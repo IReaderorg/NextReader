@@ -3,6 +3,32 @@ use super::{TestServer, queue_book, rpc_err, rpc_ok, translation_book};
 use serde_json::json;
 
 #[test]
+fn chapter_image_reads_are_revision_bound_without_creating_data_or_progress() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = rpc_ok(
+        addr,
+        "save_book",
+        json!({"title":"Test","author":"Fixture","chapters":[{"title":"Local","text":"Plain chapter"}]}),
+    )["id"].clone();
+    let read = || rpc_ok(addr, "read_prepared_chapter", json!({"id":id,"index":0}));
+    let before = read();
+    assert!(before.get("images").is_none());
+    let fetch = |revision: &str| {
+        rpc_err(
+            addr,
+            "read_chapter_image",
+            json!({
+                "db":"ignored", "id":id, "index":0, "sequence":0, "revision":revision
+            }),
+        )
+    };
+    assert_eq!(fetch("private input"), "collection.invalid");
+    assert_eq!(fetch(&"4".repeat(64)), "collection.unavailable");
+    assert_eq!(read(), before);
+}
+
+#[test]
 fn prepared_reads_pin_progress_and_reject_an_older_reader_after_another_client_saves() {
     let server = TestServer::start();
     let addr = server.addr();

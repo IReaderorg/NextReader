@@ -24,7 +24,7 @@ The original pair at `4709ab3` built with the standalone SDK at `6a61549` before
 | Test Source, original → direct SDK → migrated | 117,016 → 116,696 → 116,737 | 101,421 → 101,514 → 101,552 | 45,074 → 44,953 → 44,892 |
 | FreeWebNovel, original → direct SDK → migrated | 150,718 → 150,262 → 162,087 | 128,997 → 128,673 → 138,648 | 55,067 → 55,083 → 58,479 |
 
-These are like-for-like local builds. Gzip counts measure optional files. Actual transfer depends on server negotiation. Verify the digest of the decoded WASM. The final minified test index was 1,088 bytes and the separate icon 30,512 bytes. FreeWebNovel increased by 3,412 compressed bytes with supplied details. Skipping unused decoders and the unused chapter parser cut the first 69,501-byte draft to 58,479 bytes. Browser verification, rendering and transport stay in the app.
+At `9052e8a` the build remaps local paths, folds duplicate code and verifies both packages before upload. Two independent directories produced identical bytes for all seven files. Test Source now measures 116,673 raw, 101,070 optimized and 44,359 gzipped bytes. FreeWebNovel measures 162,007, 138,156 and 57,837 respectively. Together this saves 1,175 compressed bytes over the first migrations. FreeWebNovel still costs 2,770 compressed bytes more than its original with the new page parser. Gzip is optional. Verify the digest after decompression. The test index was 1,234 bytes with its longer base URL. The separate icon stayed at 30,512 bytes.
 
 ## What to reuse from IReader
 

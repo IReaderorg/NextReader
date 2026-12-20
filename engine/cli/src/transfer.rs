@@ -1,5 +1,5 @@
-//! File commands delegate parsing, validation, merging and writing to the
-//! application engine. Only guarded handoff tokens cross the loopback RPC.
+//! The engine owns document parsing and validation. Large archives use
+//! guarded handoff tokens. Destination paths always stay with the terminal.
 mod handoff;
 mod health;
 
@@ -42,7 +42,7 @@ pub(crate) struct ExportArgs {
     /// Use more spacing between paragraphs.
     #[arg(long)]
     relaxed_spacing: bool,
-    /// Local library book ID. All chapters must be downloaded.
+    /// Local book ID. EPUB requires all chapters offline and no chapter images.
     #[arg(long)]
     book: u32,
     #[arg(long, value_enum, default_value = "epub")]
@@ -114,11 +114,10 @@ pub(crate) fn import(ctx: &Context, args: ImportArgs) -> CliResult<Value> {
     let bytes = input.bytes;
     ctx.initialize()?;
     let (book_id, chapters) = if ctx.dry_run {
-        let book = local::load_file(input.file, Path::new(&name))
+        let book = local::load_import_file(input.file, Path::new(&name))
             .map_err(|_| CliError::new("invalid_input"))?;
-        book.digest().map_err(|_| CliError::new("invalid_input"))?;
         ctx.check()?;
-        (None, book.chapters.len() as u64)
+        (None, u64::from(book.chapter_count()))
     } else {
         let result = input.upload(ctx, "terminal_import_book", json!({"name":name}))?;
         let id = result["bookId"]
@@ -140,6 +139,41 @@ fn extension(path: &Path) -> String {
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase()
+}
+
+pub(crate) fn chapter_image(
+    ctx: &Context,
+    id: u32,
+    index: u32,
+    sequence: u32,
+    revision: &str,
+    path: &Path,
+) -> CliResult<Value> {
+    use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES as MAX_PNG;
+
+    output_path(path, "png")?;
+    let result = ctx.rpc(
+        "read_chapter_image",
+        json!({
+            "id":id,"index":index,"sequence":sequence,"revision":revision
+        }),
+    )?;
+    let encoded = result.as_str().ok_or_else(|| CliError::new("contract"))?;
+    if encoded.len() > MAX_PNG.div_ceil(3) * 4 {
+        return Err(CliError::new("limit"));
+    }
+    let png = crate::files::decode(encoded)?;
+    if png.len() > MAX_PNG || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(CliError::new("contract"));
+    }
+    ctx.check()?;
+    if !ctx.dry_run {
+        crate::files::save(path, &png)?;
+    }
+    Ok(json!({
+        "bookId":id,"chapter":index+1,"index":index,"sequence":sequence,
+        "format":"png","sizeBytes":png.len(),"dryRun":ctx.dry_run,
+    }))
 }
 
 pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart'
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/features/reader/display.dart';
 
+import 'android_illustrated_case.dart';
 import 'android_snapshot_case.dart';
 import 'library_test.dart' as native;
 
@@ -37,5 +38,6 @@ void main() {
   // The integration binding resets lifecycleState after every widget case.
   // This case must observe the actual Android resume event at launch.
   androidSnapshotCase();
+  androidIllustratedCase();
   native.main();
 }

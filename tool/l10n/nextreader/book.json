@@ -1,4 +1,22 @@
 {
+  "book.chapterIllustration": {
+    "en": "Illustration {0}",
+    "es": "Ilustración {0}",
+    "fa": "تصویر {0}",
+    "ar": "الصورة {0}"
+  },
+  "book.chapterIllustrationUnavailable": {
+    "en": "Could not load this image.",
+    "es": "No se pudo cargar esta imagen.",
+    "fa": "بارگیری این تصویر ممکن نشد.",
+    "ar": "تعذّر تحميل هذه الصورة."
+  },
+  "book.chapterIllustrationsOriginal": {
+    "en": "Show the original chapter to see its images.",
+    "es": "Muestra el capítulo original para ver sus imágenes.",
+    "fa": "برای دیدن تصاویر، فصل اصلی را نمایش دهید.",
+    "ar": "اعرض الفصل الأصلي لرؤية صوره."
+  },
   "book.webOpen": {
     "en": "Open book page",
     "es": "Abrir página del libro",

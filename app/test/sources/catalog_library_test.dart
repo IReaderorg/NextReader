@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/bridge/wire.dart' as wire;
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/downloads/domain/linked_library.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
@@ -8,6 +11,7 @@ import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/book_header.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/features/sources/data/chapter_preview.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/presentation/browse_page.dart';
@@ -59,11 +63,30 @@ class _Catalog extends TestCatalog implements OrderedCatalog {
   }
 }
 
+final _picture = wire.WasmChapterPageContent(
+  kind: 'image_url',
+  url: 'private-image',
+  alt: 'private-caption',
+);
+final _text = wire.WasmChapterPageContent(
+  kind: 'text',
+  text: ' partial prose ',
+);
+
+class _Pictures extends _Catalog {
+  @override
+  Future<String> read(Source source, RemoteChapter chapter) async {
+    calls.add(chapter.title);
+    return sourcePreviewText([if (chapter.title == 'Summer') _text, _picture]);
+  }
+}
+
 class _Local extends PreviewLibrary {
   _Local() : super(empty: true);
   int scans = 0, contentsCalls = 0, saves = 0;
   int checks = 0, revision = 0;
   bool failLookup = false;
+  Future<void>? pendingLookup;
   @override
   Future<CatalogLink?> linkedCatalog(
     String sourceId,
@@ -71,6 +94,7 @@ class _Local extends PreviewLibrary {
     Uri? chapterUrl,
   }) async {
     checks++;
+    if (pendingLookup case final pending?) await pending;
     if (failLookup) {
       throw SourceFailure(
         SourceIssue.catalogLibrary,
@@ -141,12 +165,18 @@ Future<SourceLibrary> _show(
   String language = 'es',
   double scale = 1,
   SaveSelection? save,
+  QueueProbe? queue,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final settings = ReadingPreferences(null);
   final registry = SourceRegistry(Store());
   await registry.install([testSource], null);
-  final service = SourceLibrary(library, registry, catalog, QueueProbe());
+  final service = SourceLibrary(
+    library,
+    registry,
+    catalog,
+    queue ?? QueueProbe(),
+  );
   addTearDown(settings.dispose);
   addTearDown(service.dispose);
   await tester.pumpWidget(
@@ -170,6 +200,128 @@ Future<SourceLibrary> _show(
 }
 
 void main() {
+  test('text previews preserve prose and never drop an image part', () {
+    final html = wire.WasmChapterPageContent(kind: 'html', html: ' body ');
+    expect(sourcePreviewText([_text, html]), 'partial prose\n\nbody');
+    for (final pages in [
+      [_picture],
+      [_text, _picture],
+      [_picture, html],
+    ]) {
+      expect(
+        () => sourcePreviewText(pages),
+        throwsA(
+          isA<SourceFailure>()
+              .having((e) => e.issue, 'reason', SourceIssue.illustratedChapter)
+              .having((e) => e.operation, 'operation', SourceOperation.read),
+        ),
+      );
+    }
+    expect(
+      () => sourcePreviewText([]),
+      throwsA(
+        isA<SourceFailure>().having(
+          (e) => e.issue,
+          'reason',
+          SourceIssue.content,
+        ),
+      ),
+    );
+  });
+
+  testWidgets(
+    'a picture preview downloads only the explicitly chosen chapter',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final catalog = _Pictures();
+      final queue = QueueProbe();
+      await _show(tester, library, catalog, queue: queue, scale: 1.25);
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tester.scrollUntilVisible(
+        find.text('Changed title'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tapVisible(tester, find.text('Summer').first);
+      expect(find.text(labels.safeSourceIllustratedChapter), findsOneWidget);
+      expect(find.textContaining('private-'), findsNothing);
+      expect(find.byType(ChapterBody), findsNothing);
+      expect(find.text(labels.tryAgain), findsNothing);
+      await tapVisible(tester, find.byTooltip(labels.nextChapter));
+      expect(find.text(labels.safeSourceIllustratedChapter), findsOneWidget);
+      expect(queue.adds, isEmpty);
+      expect(library.saves, 0);
+      await tapVisible(tester, find.text(labels.catalogDownload(1)));
+      final saved = (await library.books()).single;
+      expect(queue.adds.single.$1, saved.id);
+      expect(queue.adds.single.$2, [1]);
+      expect(catalog.calls, ['Summer', 'Changed title']);
+      expect(find.text(labels.catalogSaved), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a changed link cannot approve an illustrated download or persist a partial read',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(380, 840));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final catalog = _Pictures();
+      final queue = QueueProbe();
+      final saved = await _seed(library, catalog);
+      final service = await _show(tester, library, catalog, queue: queue);
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await expectLater(
+        service.readNow(saved.id, 1, () => true),
+        throwsA(
+          isA<SourceFailure>().having(
+            (e) => e.issue,
+            'reason',
+            SourceIssue.illustratedChapter,
+          ),
+        ),
+      );
+      expect((await library.contents(saved.id))[1].available, isFalse);
+      await tapVisible(tester, find.text('Summer').first);
+      library.revision++;
+      await tapVisible(tester, find.text(labels.catalogDownload(1)));
+      expect(find.text(labels.downloadChanged), findsOneWidget);
+      expect(queue.adds, isEmpty);
+      final book = (await library.books()).single;
+      expect((book.count, book.progress, library.saves), (3, .61, 1));
+    },
+  );
+
+  testWidgets(
+    'backing out during download confirmation does not close the details page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(380, 840));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final queue = QueueProbe();
+      await _show(tester, library, _Pictures(), queue: queue);
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tapVisible(tester, find.text('Summer').first);
+      final gate = Completer<void>();
+      library.pendingLookup = gate.future;
+      final before = library.checks;
+      await tester.tap(find.text(labels.catalogDownload(1)));
+      await tester.pump();
+      expect(library.checks, before + 1);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailsPage), findsOneWidget);
+      expect(queue.adds, isEmpty);
+      expect(library.saves, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Spanish source details distinguish saved progress from current source totals and open the same unstarred book',
     (tester) async {

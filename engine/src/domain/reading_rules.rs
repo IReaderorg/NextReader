@@ -48,6 +48,29 @@ pub struct PreparedChapter {
     pub display: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<ReaderPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<ChapterImages>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterImages {
+    pub revision: String,
+    pub items: Vec<ChapterImageLocation>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterImageLocation {
+    pub sequence: u32,
+    /// UTF-16 boundary in the original text. Equal offsets retain sequence order.
+    pub offset: u32,
+    /// UTF-16 boundary after reading rules. None requires the original view.
+    pub prepared_offset: Option<u32>,
+    pub alt: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u32,
 }
 
 impl RuleKind {
@@ -108,8 +131,12 @@ fn fits(value: &str, max: usize) -> bool {
     value.len() <= max || (value.len() <= max * 3 && value.encode_utf16().count() <= max)
 }
 
+fn spacing(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}'
+}
+
 fn trim(value: &str) -> &str {
-    value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+    value.trim_matches(spacing)
 }
 
 fn fields(rule: &TextRule) -> Result<(), String> {
@@ -250,6 +277,49 @@ pub fn apply(
     text: &str,
     glossary: bool,
 ) -> Result<String, String> {
+    apply_with_offsets(rules, book_id, text, glossary, &mut [])
+}
+
+/// Track only the ordered image boundaries. Each copied source slice keeps
+/// both endpoints. A boundary inside an edited gap has no exact destination.
+struct Boundaries<'a> {
+    offsets: &'a mut [Option<usize>],
+    next: usize,
+}
+
+impl<'a> Boundaries<'a> {
+    fn new(offsets: &'a mut [Option<usize>]) -> Self {
+        Self { offsets, next: 0 }
+    }
+
+    fn copied(&mut self, source: std::ops::Range<usize>, output: usize) {
+        while let Some(offset) = self.offsets.get_mut(self.next) {
+            if let Some(position) = *offset {
+                if position > source.end {
+                    break;
+                }
+                *offset = position
+                    .checked_sub(source.start)
+                    .map(|delta| output + delta);
+            }
+            self.next += 1;
+        }
+    }
+
+    fn finish(self) {
+        self.offsets[self.next..].fill(None);
+    }
+}
+
+/// Offsets are UTF-8 bytes throughout matching. On failure the caller falls
+/// back to the original text and its unmodified manifest.
+pub(crate) fn apply_with_offsets(
+    rules: &[TextRule],
+    book_id: u32,
+    text: &str,
+    glossary: bool,
+    offsets: &mut [Option<usize>],
+) -> Result<String, String> {
     use std::{borrow::Cow, collections::HashMap};
     if !fits(text, MAX_CHARACTERS) {
         return Err("rules.tooLong".into());
@@ -269,7 +339,7 @@ pub fn apply(
         .collect();
     if !filters.is_empty() {
         work.charge(text, filters.len())?;
-        if let Some(kept) = filter_lines(text, &filters)? {
+        if let Some(kept) = filter_lines(text, &filters, offsets)? {
             result = Cow::Owned(kept);
         }
     }
@@ -284,7 +354,7 @@ pub fn apply(
             }
             RuleKind::Replacement => {
                 work.charge(&result, 1)?;
-                if let Some(next) = replace_literal(&result, rule)? {
+                if let Some(next) = replace_literal(&result, rule, offsets)? {
                     result = Cow::Owned(next);
                 }
             }
@@ -299,14 +369,18 @@ pub fn apply(
             let term = result[range.clone()].to_lowercase();
             terms.get(&term).map(|target| (range, *target))
         });
-        if let Some(next) = replaced(&result, matches)? {
+        if let Some(next) = replaced(&result, matches, offsets)? {
             return Ok(next);
         }
     }
     Ok(result.into_owned())
 }
 
-fn filter_lines(text: &str, filters: &[&TextRule]) -> Result<Option<String>, String> {
+fn filter_lines(
+    text: &str,
+    filters: &[&TextRule],
+    offsets: &mut [Option<usize>],
+) -> Result<Option<String>, String> {
     let mut expressions = Vec::new();
     let mut exact = Vec::new();
     let mut folded = Vec::new();
@@ -323,6 +397,8 @@ fn filter_lines(text: &str, filters: &[&TextRule]) -> Result<Option<String>, Str
     let mut output = String::with_capacity(text.len());
     let mut kept = false;
     let mut removed = false;
+    let mut mapped = Boundaries::new(offsets);
+    let mut source = 0;
     for raw in text.split('\n') {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
         let matched = patterns.matches(line)
@@ -337,23 +413,43 @@ fn filter_lines(text: &str, filters: &[&TextRule]) -> Result<Option<String>, Str
             if kept {
                 output.push('\n');
             }
+            mapped.copied(source..source + raw.len(), output.len());
             output.push_str(raw);
             kept = true;
         }
+        source += raw.len() + 1;
     }
-    Ok(removed.then(|| matcher::collapse(trim(&output))))
+    if !removed {
+        return Ok(None);
+    }
+    mapped.finish();
+    let left = output.trim_start_matches(spacing);
+    let start = output.len() - left.len();
+    let trimmed = left.trim_end_matches(spacing);
+    let mut mapped = Boundaries::new(offsets);
+    mapped.copied(start..start + trimmed.len(), 0);
+    mapped.finish();
+    matcher::collapse(trimmed, offsets).map(Some)
 }
 
-fn replace_literal(text: &str, rule: &TextRule) -> Result<Option<String>, String> {
+fn replace_literal(
+    text: &str,
+    rule: &TextRule,
+    offsets: &mut [Option<usize>],
+) -> Result<Option<String>, String> {
     let target = rule.target.as_str();
     if rule.match_case {
         let matches = text
             .match_indices(&rule.source)
             .map(|(i, s)| (i..i + s.len(), target));
-        return replaced(text, matches);
+        return replaced(text, matches, offsets);
     }
     let literal = matcher::Literals::compile(&[&rule.source])?;
-    replaced(text, literal.ranges(text).map(|range| (range, target)))
+    replaced(
+        text,
+        literal.ranges(text).map(|range| (range, target)),
+        offsets,
+    )
 }
 
 /// Substitution values are plain text, never capture references. Enforce
@@ -361,26 +457,39 @@ fn replace_literal(text: &str, rule: &TextRule) -> Result<Option<String>, String
 fn replaced<'a>(
     text: &str,
     matches: impl Iterator<Item = (std::ops::Range<usize>, &'a str)>,
+    offsets: &mut [Option<usize>],
 ) -> Result<Option<String>, String> {
     let mut output = String::new();
     let mut remaining = MAX_CHARACTERS;
-    let mut append = |piece: &str| -> Result<(), String> {
+    let mut append = |piece: &str| -> Result<usize, String> {
         remaining = remaining
             .checked_sub(piece.encode_utf16().count())
             .ok_or("rules.expansion")?;
+        let start = output.len();
         output.push_str(piece);
-        Ok(())
+        Ok(start)
     };
+    let mut mapped = Boundaries::new(offsets);
     let mut cursor = 0;
     for (range, value) in matches {
-        append(&text[cursor..range.start])?;
+        let start = append(&text[cursor..range.start])?;
         append(value)?;
+        if mapped.next < mapped.offsets.len() {
+            let end = if &text[range.clone()] == value {
+                range.end
+            } else {
+                range.start
+            };
+            mapped.copied(cursor..end, start);
+        }
         cursor = range.end;
     }
     if cursor == 0 {
         return Ok(None);
     }
-    append(&text[cursor..])?;
+    let start = append(&text[cursor..])?;
+    mapped.copied(cursor..text.len(), start);
+    mapped.finish();
     Ok(Some(output))
 }
 
@@ -417,10 +526,14 @@ mod matcher {
         }
     }
 
-    pub fn collapse(text: &str) -> String {
+    pub fn collapse(text: &str, offsets: &mut [Option<usize>]) -> Result<String, String> {
         static BLANKS: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"(?:\r?\n){3,}").expect("static blank line pattern"));
-        BLANKS.replace_all(text, "\n\n").into_owned()
+        if offsets.is_empty() {
+            return Ok(BLANKS.replace_all(text, "\n\n").into_owned());
+        }
+        let matches = BLANKS.find_iter(text).map(|m| (m.range(), "\n\n"));
+        Ok(super::replaced(text, matches, offsets)?.unwrap_or_else(|| text.to_owned()))
     }
 
     const PATTERN_BYTES: usize = 256 * 1024;

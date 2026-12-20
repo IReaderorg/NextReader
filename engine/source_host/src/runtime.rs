@@ -168,6 +168,12 @@ impl WasmSourceHost {
         }
     }
 
+    /// Keep authorized chapter assets on the same injected single-hop transport
+    /// as the guest request. The caller must enforce policy through HttpBroker.
+    pub fn transport(&self) -> &dyn HttpTransport {
+        self.transport.as_ref()
+    }
+
     pub fn compile_cached(&self, wasm_bytes: &[u8]) -> Result<(String, Module), String> {
         if wasm_bytes.is_empty() || wasm_bytes.len() > MAX_WASM_BYTES {
             return Err("WASM module size out of bounds".into());

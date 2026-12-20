@@ -76,9 +76,9 @@ pub(super) fn import(state: &ServerState, params: &Map<String, Value>) -> Result
         .unwrap_or_default()
         .to_ascii_lowercase();
     let file = payload(params, local::import_limit(&extension)?)?;
-    let manuscript = local::load_file(file, path)?;
+    let book = local::load_import_file(file, path)?;
     let _guard = lock(&state.db_lock);
-    encode(local::save(&state.db_path(), manuscript).map_err(archive_error)?)
+    encode(local::save_import(&state.db_path(), book).map_err(archive_error)?)
 }
 
 pub(super) enum RestoreMode<'a> {

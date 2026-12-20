@@ -38,6 +38,7 @@ import 'speech_service_cases.dart';
 import 'sync_config_cases.dart';
 import 'tracking_service_cases.dart';
 import 'reading_rule_cases.dart';
+import 'probe_pixel.dart';
 import 'reader_media_cases.dart';
 import 'download_queue_cases.dart';
 import 'statistics_cases.dart';
@@ -89,11 +90,7 @@ void main() {
     'the native cover renderer rejects markup and produces PNG thumbnails',
     (tester) async {
       await ensureEngine();
-      final pixels = await api.coverThumbnail(
-        bytes: base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        ),
-      );
+      final pixels = await api.coverThumbnail(bytes: probePixel());
       expect(pixels.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
       await expectLater(
         api.coverThumbnail(bytes: utf8.encode('<html>')),

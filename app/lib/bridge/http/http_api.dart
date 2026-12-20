@@ -189,6 +189,21 @@ Future<PreparedChapter> readPreparedChapter({
   PreparedChapter.fromJson,
 );
 
+Future<Uint8List> readChapterImage({
+  required String db,
+  required int id,
+  required int index,
+  required int sequence,
+  required String revision,
+}) async => _unb64(
+  await httpApiClient.call('read_chapter_image', {
+    'id': id,
+    'index': index,
+    'sequence': sequence,
+    'revision': revision,
+  }),
+);
+
 Future<String> prepareText({
   required String db,
   required int bookId,

@@ -194,13 +194,16 @@ class _NotebookBodyState extends State<NotebookBody> {
     final body = widget.compose?.call(content) ?? content;
     if (!_failed) return body;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        TextButton.icon(
-          icon: const Icon(Icons.refresh_rounded),
-          onPressed: () => _load(++_generation),
-          label: Text(context.l10n.noteRetry),
+        ReaderTouchSurface.action(
+          child: TextButton.icon(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () => _load(++_generation),
+            label: Text(context.l10n.noteRetry),
+          ),
         ),
-        if (widget.compose == null) body else Expanded(child: body),
+        if (widget.compose == null) body else Flexible(child: body),
       ],
     );
   }

@@ -294,6 +294,54 @@ fn late_insert_and_synopsis_failures_roll_back_each_action() {
 }
 
 #[test]
+fn newly_added_exact_key_attaches_a_pending_visit_in_the_same_transaction() {
+    let lib = Fixture::new();
+    let (target, token) = lib.review();
+    let incoming = chapter("three", "Third");
+    let identity = crate::data::statistics::pending::token(
+        linked::linked_digest(&target.source_id, &target.book_url),
+        &incoming.url,
+    );
+    let conn = lib.connection();
+    conn.execute(
+        "INSERT INTO reading_sessions(session_id,book_key,ordinal,day,elapsed_ms,listening,words)
+        SELECT 'session-pending-0001',digest,8,19723,60000,0,1 FROM books WHERE id=?",
+        [lib.id],
+    )
+    .expect("earlier visit");
+    conn.execute("INSERT INTO reading_pending_chapters(session_id,book_id,identity) VALUES('session-pending-0001',?,?)",params![lib.id,&identity[..]]).expect("pending");
+    conn.execute_batch("CREATE TRIGGER stop_promote BEFORE DELETE ON reading_pending_chapters BEGIN SELECT RAISE(ABORT,'full'); END;").expect("guard");
+    assert_eq!(
+        chapters(&lib.db, &target, &token, vec![incoming.clone()]).expect_err("rollback"),
+        "refresh.storage"
+    );
+    assert_eq!(lib.review().1, token);
+    conn.execute_batch("DROP TRIGGER stop_promote")
+        .expect("retry");
+    assert_eq!(
+        chapters(&lib.db, &target, &token, vec![incoming])
+            .expect("append")
+            .added,
+        1
+    );
+    assert_eq!(
+        conn.query_row(
+            "SELECT book_id,ordinal,elapsed_ms,(SELECT count(*) FROM reading_pending_chapters)
+        FROM reading_sessions WHERE session_id='session-pending-0001'",
+            [],
+            |r| Ok((
+                r.get::<_, u32>(0)?,
+                r.get::<_, u32>(1)?,
+                r.get::<_, u32>(2)?,
+                r.get::<_, u32>(3)?
+            ))
+        )
+        .expect("attached"),
+        (lib.id, 2, 60000, 0)
+    );
+}
+
+#[test]
 fn ordinary_catalog_refresh_still_updates_matched_headings() {
     let lib = Fixture::new();
     let mut data = original();

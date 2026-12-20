@@ -148,6 +148,9 @@ fn write_link(
         };
     // Ordinary catalog refresh continues to update existing headings.
     let added = append_chapters(tx, id, &details.chapters, true)?;
+    if existing.is_some() && added > 0 {
+        super::statistics::pending::attach(tx, id).map_err(db_error)?;
+    }
     let book = by_digest(tx, &digest).map_err(db_error)?;
     Ok(RefreshResult { book, added })
 }

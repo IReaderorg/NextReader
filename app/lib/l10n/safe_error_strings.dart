@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension SafeErrorStrings on AppStrings {
+  String get safeSourceIllustratedChapter => _text(
+    'safeErrors.sourceIllustratedChapter',
+    'This chapter contains images. Download it to read the complete chapter.',
+  );
   String get safeInvalidSource => _text(
     'safeErrors.invalidSource',
     'The source ID is invalid. Select an installed source.',

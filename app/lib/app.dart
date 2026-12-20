@@ -142,7 +142,12 @@ class _NextReaderState extends State<NextReader> {
                         : PrivacyGate(controller: security, child: screen);
                   },
                   home: _started
-                      ? _Home(library: widget.library, settings: settings)
+                      ? ScaffoldMessenger(
+                          child: _Home(
+                            library: widget.library,
+                            settings: settings,
+                          ),
+                        )
                       : OnboardingScreen(
                           settings: settings,
                           repository: widget.storage!,
@@ -420,6 +425,7 @@ class _HomeState extends State<_Home> {
           ..showSnackBar(
             SnackBar(
               behavior: SnackBarBehavior.floating,
+              persist: false,
               content: Text(s.appHomeImported(book.title, book.count)),
               action: SnackBarAction(
                 label: s.appHomeSummary,

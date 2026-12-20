@@ -5,8 +5,7 @@ use nextreader_source_sdk::protocol::{
     HostHttpRequest, Listing, SourceManifest,
 };
 use nextreader_source_sdk::simple::{
-    SimpleHtmlSite, encode_query_component, extract_chapters, extract_details, extract_paragraphs,
-    resolve_relative,
+    SimpleHtmlSite, encode_query_component, extract_chapters, extract_details, resolve_relative,
 };
 
 #[cfg(feature = "extensions")]
@@ -176,12 +175,20 @@ impl Source for FixtureNovel {
             }
         }
 
-        let mut pages = extract_paragraphs(&doc, "#chapter-body p")?;
-        for img in doc.select("#chapter-body img")? {
-            if let Some(src) = img.attr("src") {
+        // A single selection keeps each illustration between its prose runs.
+        let mut pages = Vec::new();
+        for node in doc.select("#chapter-body p, #chapter-body img")? {
+            let text = node.text().trim().to_owned();
+            if !text.is_empty() {
+                pages.push(ChapterPageContent::Text { text });
+            } else if node.outer_html().starts_with("<img") {
+                let src = node
+                    .attr("src")
+                    .filter(|value| !value.trim().is_empty())
+                    .ok_or("missing chapter image")?;
                 pages.push(ChapterPageContent::ImageUrl {
                     url: resolve_relative(&base, &src),
-                    alt: img.attr("alt"),
+                    alt: node.attr("alt"),
                 });
             }
         }

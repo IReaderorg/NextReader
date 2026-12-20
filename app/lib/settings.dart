@@ -289,7 +289,7 @@ class ReadingPreferences extends ChangeNotifier {
 class PreferencesSheet extends StatefulWidget {
   const PreferencesSheet({super.key, required this.settings, this.navigation});
   final ReadingPreferences settings;
-  final WidgetBuilder? navigation;
+  final List<Widget> Function(BuildContext, ReadingPreferences)? navigation;
 
   @override
   State<PreferencesSheet> createState() => _PreferencesSheetState();
@@ -542,7 +542,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       settings.typeControls,
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
-        widget.navigation!(context),
+        ...widget.navigation!(context, settings),
       ],
     ];
   }
@@ -611,7 +611,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
   }
 
-  List<Widget> _fontsTab(BuildContext context) {
+  List<Widget> _fontsTab(BuildContext context, StateSetter refresh) {
     final settings = widget.settings;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -620,10 +620,21 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       (family: serifReaderFamily, serif: true),
       (family: sansReaderFamily, serif: false),
     ];
+    bool matches(String family, String filter) =>
+        family.toLowerCase().contains(filter);
     final filteredBuiltins = [
       for (final f in builtins)
-        if (query.isEmpty || f.family.toLowerCase().contains(query)) f,
+        if (matches(f.family, query)) f,
     ];
+    void search(String value) {
+      final next = value.trim().toLowerCase();
+      if (builtins.any(
+        (f) => matches(f.family, next) != matches(f.family, query),
+      )) {
+        refresh(() {});
+      }
+    }
+
     final fonts = settings.fonts;
     final activeCustom = fonts?.active;
 
@@ -652,7 +663,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           hintText: context.l10n.readerFontHint,
           isDense: true,
         ),
-        onChanged: (_) => setState(() {}),
+        onChanged: search,
       ),
       const SizedBox(height: Space.md),
       Row(
@@ -716,7 +727,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
   }
 
-  Widget _page(BuildContext context, int tab) => ListView(
+  Widget _page(BuildContext context, int tab, StateSetter refresh) => ListView(
     key: PageStorageKey(('reader-settings', tab)),
     primary: false,
     padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
@@ -725,7 +736,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         0 => _readerTab(context),
         1 => _generalTab(context),
         2 => _colorsTab(context),
-        _ => _fontsTab(context),
+        _ => _fontsTab(context, refresh),
       },
       const SizedBox(height: Space.lg),
       FilledButton(
@@ -764,7 +775,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                 physics: reduced ? const NeverScrollableScrollPhysics() : null,
                 children: [
                   for (var tab = 0; tab < _pages; tab++)
-                    Builder(builder: (context) => _page(context, tab)),
+                    StatefulBuilder(
+                      builder: (context, refresh) =>
+                          _page(context, tab, refresh),
+                    ),
                 ],
               ),
             ),

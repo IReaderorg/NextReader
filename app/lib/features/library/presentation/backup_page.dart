@@ -9,15 +9,28 @@ import '../../storage/domain/destination.dart';
 import '../../storage/storage_scope.dart';
 import 'backup_preview.dart';
 
-class BackupPage extends StatefulWidget {
+class BackupPage extends StatelessWidget {
   const BackupPage({super.key, required this.library, required this.onChanged});
   final BackupRepository library;
   final VoidCallback onChanged;
+
+  // Keep the result with the review. Otherwise a later route can inherit
+  // the message and cover its first actions after a quick return.
   @override
-  State<BackupPage> createState() => _BackupPageState();
+  Widget build(BuildContext context) =>
+      ScaffoldMessenger(child: _BackupView(library, onChanged));
 }
 
-class _BackupPageState extends State<BackupPage> {
+class _BackupView extends StatefulWidget {
+  const _BackupView(this.library, this.onChanged);
+  final BackupRepository library;
+  final VoidCallback onChanged;
+
+  @override
+  State<_BackupView> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends State<_BackupView> {
   bool busy = false;
   bool reviewing = false;
   Future<bool> _approve(BackupReport report) async {

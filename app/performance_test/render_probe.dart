@@ -18,6 +18,7 @@ import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/book_viewport.dart';
 import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
+import 'package:nextreader/features/reader/display.dart';
 import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
@@ -192,9 +193,20 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     });
     measuredView = view;
     viewport = ProbeViewport.capture(view);
-    active = true;
-    sampler.start();
+    final phone = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     try {
+      if (phone && !await DisplayRequest.keepScreenOn(true)) {
+        widget.report.write('failed', {'code': 'notVisible'});
+        return;
+      }
+      _check();
+      if (binding.lifecycleState != AppLifecycleState.resumed ||
+          !viewport.matches(measuredView)) {
+        widget.report.write('failed', {'code': 'notVisible'});
+        return;
+      }
+      active = true;
+      sampler.start();
       for (var i = 0; i < _work.repeats; i++) {
         _check();
         if (route != null) await _back();
@@ -243,6 +255,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     } finally {
       active = false;
       sampler.dispose();
+      if (phone) await DisplayRequest.keepScreenOn(false);
     }
   }
 

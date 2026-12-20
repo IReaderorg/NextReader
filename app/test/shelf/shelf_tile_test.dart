@@ -178,8 +178,29 @@ void main() {
 
       await show(140);
       await show(168);
+      const label = 'فتح الفصل الأخير';
+      final resume = find.byTooltip(label);
+      expect(tester.getSize(resume), const Size.square(Space.target));
+      expect(
+        tester.getSemantics(resume),
+        isSemantics(
+          tooltip: label,
+          isButton: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      // A transparent shortcut should not paint a physical button shape
+      // over every new cover in the scroll viewport.
+      expect(
+        find.descendant(
+          of: find.byType(ShelfTile),
+          matching: find.byType(PhysicalShape),
+        ),
+        findsNothing,
+      );
       await tester.tap(find.byType(BookCover));
-      await tester.tap(find.byTooltip('فتح الفصل الأخير'));
+      await tester.tap(resume);
       await tester.longPress(find.byType(BookCover));
       await tester.pumpAndSettle();
       expect(actions, ['open', 'resume', 'select']);

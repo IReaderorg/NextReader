@@ -9,15 +9,79 @@ import '../domain/reader_options.dart';
 import 'reader_appearance_controls.dart';
 
 /// Shared between the quick reading sheet and full preferences page.
-class ReaderNavigationControls extends StatefulWidget {
+class ReaderNavigationControls extends StatelessWidget {
   const ReaderNavigationControls({super.key, required this.settings});
   final ReadingPreferences settings;
+
   @override
-  State<ReaderNavigationControls> createState() =>
-      _ReaderNavigationControlsState();
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: sections(context, settings),
+  );
+
+  /// Let the sheet's list mount margins and switches as they come into view.
+  static List<Widget> sections(
+    BuildContext context,
+    ReadingPreferences settings,
+  ) {
+    final strings = context.l10n;
+    final options = settings.readerOptions;
+    final heading = Theme.of(context).textTheme.titleMedium;
+
+    return [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(strings.readingMode, style: heading),
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final mode in ReadingMode.values)
+                ChoiceChip(
+                  key: Key('reader-mode-${mode.name}'),
+                  label: switch (mode) {
+                    ReadingMode.paged => Text(strings.pageMode),
+                    ReadingMode.continuous => Text(strings.scrollMode),
+                    ReadingMode.infinite => Text(
+                      strings.readerInfinite,
+                      semanticsLabel: strings.readerInfiniteLabel,
+                    ),
+                  },
+                  tooltip: mode == ReadingMode.infinite
+                      ? strings.allChapters
+                      : null,
+                  selected: mode == options.mode,
+                  onSelected: (selected) {
+                    if (!selected) return;
+                    savePreference(
+                      context,
+                      () => settings.saveReaderOptions(
+                        options.copyWith(mode: mode),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.lg),
+          ReaderAppearanceControls(settings: settings),
+          const SizedBox(height: Space.lg),
+        ],
+      ),
+      _LayoutOptions(settings: settings),
+    ];
+  }
 }
 
-class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
+class _LayoutOptions extends StatefulWidget {
+  const _LayoutOptions({required this.settings});
+  final ReadingPreferences settings;
+  @override
+  State<_LayoutOptions> createState() => _LayoutOptionsState();
+}
+
+class _LayoutOptionsState extends State<_LayoutOptions> {
   double? _horizontal, _vertical;
 
   void _save(ReaderOptions next) {
@@ -37,7 +101,7 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     onChanged: next == null ? null : (_) => _save(next),
   );
 
-  Widget _margin(bool horizontal) {
+  Widget _margin(bool horizontal, StateSetter refresh) {
     final settings = widget.settings;
     final labels = context.l10n;
     final margin = horizontal
@@ -46,6 +110,13 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     final value = horizontal
         ? _horizontal ?? settings.sideMargin
         : _vertical ?? settings.verticalMargin;
+    void preview(double? next) => refresh(() {
+      if (horizontal) {
+        _horizontal = next;
+      } else {
+        _vertical = next;
+      }
+    });
     return Row(
       children: [
         Icon(horizontal ? Icons.swap_horiz_rounded : Icons.swap_vert_rounded),
@@ -60,18 +131,9 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
               margin,
               labels.formatNumber(n.round()),
             ),
-            onChanged: (n) => setState(() {
-              if (horizontal) {
-                _horizontal = n;
-              } else {
-                _vertical = n;
-              }
-            }),
+            onChanged: preview,
             onChangeEnd: (n) {
-              setState(() {
-                _horizontal = null;
-                _vertical = null;
-              });
+              preview(null);
               _save(
                 settings.readerOptions.copyWith(
                   margin: horizontal ? n.round() : null,
@@ -98,35 +160,6 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(strings.readingMode, style: heading),
-        const SizedBox(height: Space.sm),
-        Wrap(
-          spacing: Space.sm,
-          children: [
-            for (final mode in ReadingMode.values)
-              ChoiceChip(
-                key: Key('reader-mode-${mode.name}'),
-                label: switch (mode) {
-                  ReadingMode.paged => Text(strings.pageMode),
-                  ReadingMode.continuous => Text(strings.scrollMode),
-                  ReadingMode.infinite => Text(
-                    strings.readerInfinite,
-                    semanticsLabel: strings.readerInfiniteLabel,
-                  ),
-                },
-                tooltip: mode == ReadingMode.infinite
-                    ? strings.allChapters
-                    : null,
-                selected: mode == options.mode,
-                onSelected: (selected) {
-                  if (selected) _save(options.copyWith(mode: mode));
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: Space.lg),
-        ReaderAppearanceControls(settings: widget.settings),
-        const SizedBox(height: Space.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -140,8 +173,10 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
               ),
           ],
         ),
-        _margin(true),
-        _margin(false),
+        for (final horizontal in [true, false])
+          StatefulBuilder(
+            builder: (_, refresh) => _margin(horizontal, refresh),
+          ),
         const SizedBox(height: Space.lg),
         Text(strings.displaySettings, style: heading),
         _toggle(

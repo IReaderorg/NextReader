@@ -84,6 +84,11 @@ int fixtureSize(
   return counts.books;
 }
 
+/// Only known lab schemas may advance to review on a private copy.
+bool reviewableStartupFixture(LibraryDiagnostics diagnostics) =>
+    diagnostics.status == LibraryHealth.needsUpgrade &&
+    (diagnostics.schemaVersion == 23 || diagnostics.schemaVersion == 24);
+
 /// Seed and verify in separate processes, outside all timed launches.
 /// Every record crosses the regular native repository and Rust SQLite owner.
 Future<void> prepareFixture({
@@ -138,9 +143,7 @@ Future<void> prepareFixture({
     }
     mark(Step.verify);
     final diagnostics = await target.libraryDiagnostics(checkIntegrity: true);
-    if (!migrate &&
-        diagnostics.status == LibraryHealth.needsUpgrade &&
-        diagnostics.schemaVersion == 23) {
+    if (!migrate && reviewableStartupFixture(diagnostics)) {
       mark(Step.upgrade);
       final expected = await reviewStartupCopy(File(path), (copy) async {
         final staged = NativeLibrary(database: copy.path);

@@ -16,11 +16,14 @@ void main() {
       expect(find.text('The Night Ferry'), findsNothing);
       await tester.tap(find.text('Import a file'));
       await tester.pumpAndSettle();
+      expect(find.text('Summary'), findsOneWidget);
       await tester.tap(find.text('The Night Ferry').first);
       await tester.pumpAndSettle();
+      expect(find.text('Summary'), findsNothing);
       await tester.tap(find.text('Start reading'));
       await tester.pumpAndSettle();
       expect(find.textContaining('The last ferry'), findsOneWidget);
+      expect(find.text('Summary'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Continue Reading'), findsWidgets);

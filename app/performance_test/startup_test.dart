@@ -70,6 +70,26 @@ void main() {
     },
   );
 
+  test('only known older startup schemas can enter private review', () {
+    for (final status in LibraryHealth.values) {
+      for (final schema in [0, 22, 23, 24, 25, 26, 27]) {
+        final snapshot = LibraryDiagnostics(status, schemaVersion: schema);
+        final review = reviewableStartupFixture(snapshot);
+        expect(
+          review,
+          status == LibraryHealth.needsUpgrade && {23, 24}.contains(schema),
+          reason: '$status schema $schema',
+        );
+        if (review) {
+          expect(
+            () => fixtureSize(snapshot, allowPartial: true),
+            throwsStateError,
+          );
+        }
+      }
+    }
+  });
+
   test('only an exact local prefix can be a resumable startup fixture', () {
     LibraryDiagnostics snapshot(
       int count, {

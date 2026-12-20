@@ -4,7 +4,7 @@ import 'package:nextreader/features/reader/domain/chapter_stream.dart';
 
 ReaderSection _part(int index) {
   final text = (title: 'Part $index', text: 'Local test $index');
-  return (index: index, original: text, prepared: text);
+  return (index: index, original: text, prepared: text, images: null);
 }
 
 void _check(bool value, String reason) {
@@ -53,7 +53,7 @@ Future<void> checkStream() async {
   ReaderSection longPart(int index) {
     final raw = (title: 'Original $index', text: 'a' * (1024 * 1024));
     final edited = (title: raw.title, text: 'b' * (1024 * 1024));
-    return (index: index, original: raw, prepared: edited);
+    return (index: index, original: raw, prepared: edited, images: null);
   }
 
   final large = ChapterStream(
@@ -138,6 +138,7 @@ Future<void> checkStream() async {
             index: i,
             original: (title: '', text: ' '),
             prepared: (title: '', text: ' '),
+            images: null,
           );
         }
         return _part(i + 1);

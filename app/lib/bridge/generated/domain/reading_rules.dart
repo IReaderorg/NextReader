@@ -8,22 +8,93 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class ChapterImageLocation {
+  final int sequence;
+
+  /// UTF-16 boundary in the original text. Equal offsets retain sequence order.
+  final int offset;
+
+  /// UTF-16 boundary after reading rules. None requires the original view.
+  final int? preparedOffset;
+  final String? alt;
+  final int width;
+  final int height;
+  final int bytes;
+
+  const ChapterImageLocation({
+    required this.sequence,
+    required this.offset,
+    this.preparedOffset,
+    this.alt,
+    required this.width,
+    required this.height,
+    required this.bytes,
+  });
+
+  @override
+  int get hashCode =>
+      sequence.hashCode ^
+      offset.hashCode ^
+      preparedOffset.hashCode ^
+      alt.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterImageLocation &&
+          runtimeType == other.runtimeType &&
+          sequence == other.sequence &&
+          offset == other.offset &&
+          preparedOffset == other.preparedOffset &&
+          alt == other.alt &&
+          width == other.width &&
+          height == other.height &&
+          bytes == other.bytes;
+}
+
+class ChapterImages {
+  final String revision;
+  final List<ChapterImageLocation> items;
+
+  const ChapterImages({required this.revision, required this.items});
+
+  @override
+  int get hashCode => revision.hashCode ^ items.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterImages &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          items == other.items;
+}
+
 class PreparedChapter {
   final String title;
   final String original;
   final String? display;
   final ReaderPosition? position;
+  final ChapterImages? images;
 
   const PreparedChapter({
     required this.title,
     required this.original,
     this.display,
     this.position,
+    this.images,
   });
 
   @override
   int get hashCode =>
-      title.hashCode ^ original.hashCode ^ display.hashCode ^ position.hashCode;
+      title.hashCode ^
+      original.hashCode ^
+      display.hashCode ^
+      position.hashCode ^
+      images.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -33,7 +104,8 @@ class PreparedChapter {
           title == other.title &&
           original == other.original &&
           display == other.display &&
-          position == other.position;
+          position == other.position &&
+          images == other.images;
 }
 
 enum RuleKind { replacement, glossary, filter }

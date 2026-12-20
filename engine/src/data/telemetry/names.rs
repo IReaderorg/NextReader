@@ -108,7 +108,7 @@ pub(super) fn error(code: &str) -> &str {
         | "provider.response" => "provider",
         "collection.invalid" | "refresh.invalid" | "downloads.invalid" => "invalid_input",
         "collection.missing" | "downloads.missing" => "not_found",
-        "refresh.stale" | "downloads.stale" | "rules.stale" => "conflict",
+        "refresh.stale" | "downloads.stale" | "rules.stale" | "collection.stale" => "conflict",
         "collection.unavailable" | "platform.unavailable" | "downloads.unavailable" => {
             "unavailable"
         }

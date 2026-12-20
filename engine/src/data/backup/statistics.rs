@@ -3,7 +3,7 @@ use super::{BackupHeader, Entry, Frames, INVALID, LIMIT, MIB, Record, RestoreRep
 use crate::data::{
     restore::{RestoreNotice, RestoreNoticeKind, table_exists},
     sqlite::db_error,
-    statistics::{self as store, CONFLICT, SavedSession},
+    statistics::{self as store, CONFLICT, SavedSession, pending as chapters},
 };
 use crate::domain::statistics::{
     MAX_SESSION_MS, MIN_SESSION_MS, ReadingGoals, validate_goals, validate_session,
@@ -56,14 +56,39 @@ struct BackupSession {
     words: u32,
     #[prost(bool, tag = "9")]
     terminal: bool,
+    // v13 only. active_digest names the owner, not a local chapter slot.
+    #[prost(bytes = "vec", optional, tag = "10")]
+    pending: Option<Vec<u8>>,
 }
 impl Record for BackupSession {
     const MAX_BYTES: usize = 256;
 }
 
-// Only a failed lookup of a known chapter key proves that the incoming
-// visit cannot extend a locally attached session. Older numeric history
-// has no key to look up. Keep this distinction out of the archive format.
+// Scope both kinds of evidence once per book. A native linked duplicate
+// may know only the current provider of a reconnected legacy edition.
+fn identities(entry: &Entry) -> impl Fn(&super::BackupChapter) -> [Option<chapters::Token>; 2] {
+    let original = entry
+        .book
+        .source
+        .as_ref()
+        .map(|s| super::legacy_digest(s.id, &s.key));
+    let active = entry
+        .book
+        .link
+        .as_ref()
+        .map(|l| super::linked_digest(&l.source_id, &l.book_url));
+    move |chapter| {
+        [
+            original
+                .zip(chapter.source.as_ref())
+                .map(|(owner, c)| chapters::token(owner, &c.key)),
+            active
+                .zip(chapter.link_url.as_deref())
+                .map(|(owner, url)| chapters::token(owner, url)),
+        ]
+    }
+}
+
 struct PendingSession {
     record: BackupSession,
     unmatched: bool,
@@ -81,10 +106,14 @@ pub(super) struct Log {
 }
 
 impl Log {
+    pub(super) fn has_pending(&self) -> bool {
+        self.sessions.iter().any(|s| s.record.pending.is_some())
+    }
+
     /// Only duplicate books can have different ordinals. Resolve them before
     /// consuming the archive or testing a checkpoint against an earlier visit.
     pub(super) fn remap(&mut self, conn: &Connection, books: &[Entry]) -> rusqlite::Result<()> {
-        if !(self.linked || self.legacy) || !table_exists(conn, "reading_sessions")? {
+        if !(self.linked || self.legacy) || !table_exists(conn, "books")? {
             return Ok(());
         }
         let has_sources = self.legacy && table_exists(conn, "legacy_books")?;
@@ -120,37 +149,72 @@ impl Log {
             } else {
                 book.digest.clone()
             };
+            let available = if sessions.iter().any(|s| s.record.pending.is_some()) {
+                chapters::index(conn, id)?
+            } else {
+                HashMap::new()
+            };
             let mut mapped = HashMap::new();
+            let mut missing = HashMap::new();
+            let keys = identities(entry);
+            let original_matches = if has_sources
+                && book.link.is_some()
+                && let Some(source) = &book.source
+            {
+                conn.prepare_cached(
+                    "SELECT EXISTS(SELECT 1 FROM legacy_books
+                     WHERE book_id=? AND source_id=? AND book_key=?)",
+                )?
+                .query_row(rusqlite::params![id, source.id, source.key], |r| {
+                    r.get::<_, bool>(0)
+                })?
+            } else {
+                false
+            };
             for pending in sessions {
                 let session = &mut pending.record;
-                let ordinal = match mapped.entry(session.index) {
-                    Slot::Occupied(value) => *value.get(),
-                    Slot::Vacant(slot) => {
-                        let chapter = entry.chapters.get(session.index as usize);
-                        let target = match chapter {
-                            Some(c) => super::matched_ordinal(conn, id, book, c, session.index)?,
-                            None => None,
-                        };
-                        *slot.insert(target)
+                let ordinal = if let Some(token) = session.pending.as_deref() {
+                    available.get(token).copied()
+                } else {
+                    match mapped.entry(session.index) {
+                        Slot::Occupied(value) => *value.get(),
+                        Slot::Vacant(slot) => {
+                            let chapter = entry.chapters.get(session.index as usize);
+                            let target = match chapter {
+                                Some(c) => {
+                                    super::matched_ordinal(conn, id, book, c, session.index)?
+                                }
+                                None => None,
+                            };
+                            *slot.insert(target)
+                        }
                     }
                 };
                 if let Some(index) = ordinal {
                     session.index = index;
-                    if digest != book.digest {
-                        session.active_digest = Some(digest.clone());
-                    }
+                    session.pending = None;
                 } else {
-                    // Retain numeric activity without claiming an unrelated
-                    // chapter merely because its number is in bounds.
-                    session.active_digest = None;
                     pending.unmatched = true;
-                    if entry
-                        .chapters
-                        .get(session.index as usize)
-                        .is_some_and(|c| c.source.is_none() && c.link_url.is_none())
-                    {
-                        pending.keyless_book = Some(id);
+                    if session.pending.is_none() {
+                        let identity = missing.entry(session.index).or_insert_with(|| {
+                            let [original, active] =
+                                keys(entry.chapters.get(session.index as usize)?);
+                            if original_matches {
+                                original.or(active)
+                            } else {
+                                active.or(original)
+                            }
+                        });
+                        session.pending = identity.map(|key| key.to_vec());
                     }
+                    if session.pending.is_none() {
+                        session.active_digest = None;
+                        pending.keyless_book = Some(id);
+                        continue;
+                    }
+                }
+                if digest != book.digest {
+                    session.active_digest = Some(digest.clone());
                 }
             }
         }
@@ -175,6 +239,11 @@ impl Log {
                 "reading_sessions",
                 "SELECT * FROM reading_sessions ORDER BY session_id",
             )?;
+            guard.scan(
+                conn,
+                "reading_pending_chapters",
+                "SELECT * FROM reading_pending_chapters ORDER BY session_id",
+            )?;
         }
         Ok(())
     }
@@ -183,8 +252,9 @@ impl Log {
 pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(), String> {
     let mut stmt = conn
         .prepare(
-            "SELECT session_id,book_key,digest,ordinal,day,elapsed_ms,listening,words,terminal
-         FROM reading_sessions s LEFT JOIN books b ON b.id=s.book_id ORDER BY session_id",
+            "SELECT session_id,book_key,digest,ordinal,day,elapsed_ms,listening,words,terminal,p.identity
+         FROM reading_sessions s LEFT JOIN reading_pending_chapters p USING(session_id)
+         LEFT JOIN books b ON b.id=coalesce(s.book_id,p.book_id) ORDER BY session_id",
         )
         .map_err(db_error)?;
     let rows = stmt
@@ -199,6 +269,7 @@ pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(
                 listening: r.get(6)?,
                 words: r.get(7)?,
                 terminal: r.get(8)?,
+                pending: r.get(9)?,
             })
         })
         .map_err(db_error)?;
@@ -269,9 +340,14 @@ pub(super) fn read(
             || s.elapsed < MIN_SESSION_MS
             || s.words > 48 * MIB as u32
             || (s.terminal && s.words == 0)
-            || s.active_digest
+            || s.active_digest.as_deref().is_some_and(|d| {
+                counts
+                    .get(d)
+                    .is_none_or(|&count| s.pending.is_none() && s.index >= count)
+            })
+            || s.pending
                 .as_ref()
-                .is_some_and(|d| s.index >= counts.get(d.as_slice()).copied().unwrap_or(0))
+                .is_some_and(|token| token.len() != 32 || s.active_digest.is_none())
         {
             return Err(INVALID.into());
         }
@@ -284,13 +360,33 @@ pub(super) fn read(
     }
     let mut keys = HashMap::new();
     let mut ids = HashSet::new();
+    let mut unresolved: HashMap<&[u8], HashSet<&[u8]>> = HashMap::new();
     for pending in &sessions {
         let s = &pending.record;
+        if let (Some(owner), Some(token)) = (s.active_digest.as_deref(), s.pending.as_deref()) {
+            unresolved.entry(owner).or_default().insert(token);
+        }
         if !ids.insert(&s.id)
             || s.active_digest.as_ref().is_some_and(|d| {
                 keys.insert(d.as_slice(), &s.key)
                     .is_some_and(|key| key != &s.key)
             })
+        {
+            return Err(INVALID.into());
+        }
+    }
+    // A pending record must reference a keyed owner lacking that exact chapter.
+    for entry in books {
+        let Some(tokens) = unresolved.get(entry.book.digest.as_slice()) else {
+            continue;
+        };
+        if (entry.book.source.is_none() && entry.book.link.is_none())
+            || entry
+                .chapters
+                .iter()
+                .flat_map(identities(entry))
+                .flatten()
+                .any(|token| tokens.contains(token.as_slice()))
         {
             return Err(INVALID.into());
         }
@@ -371,11 +467,14 @@ pub(super) fn merge(
         Totals::default()
     };
     let mut attachments = HashMap::new();
+    let supports_pending =
+        active && table_exists(conn, "reading_pending_chapters").map_err(db_error)?;
     let mut changed = 0;
     for pending in log.sessions {
         let s = pending.record;
         let mut key = s.key;
         let mut book_id = None;
+        let mut pending_owner = None;
         if active && let Some(digest) = s.active_digest {
             let local = match attachments.entry(digest) {
                 Slot::Occupied(entry) => entry.into_mut(),
@@ -387,7 +486,9 @@ pub(super) fn merge(
             if let Some(local) = local {
                 // A duplicate on the device can have an older table of contents.
                 // Retain time without attaching it to a nonexistent local chapter.
-                if s.index < local.chapter_count {
+                if s.pending.is_some() {
+                    pending_owner = Some(local.id);
+                } else if s.index < local.chapter_count {
                     book_id = Some(local.id);
                 }
                 if let Some(previous) = &local.key {
@@ -397,7 +498,25 @@ pub(super) fn merge(
         }
         let mut elapsed = s.elapsed;
         let mut words = s.words;
+        let mut insert_pending = s.pending.is_some();
         if active && let Some(old) = SavedSession::find(conn, &s.id).map_err(db_error)? {
+            // Only a scoped key on both sides can prove that a detached
+            // chapter moved. Never promote anonymous or deleted history.
+            let previous = if old.book_id.is_none() && supports_pending {
+                chapters::find(conn, &s.id).map_err(db_error)?
+            } else {
+                None
+            };
+            let same_pending = match (previous, s.pending.as_ref()) {
+                (Some((owner, token)), Some(incoming))
+                    if Some(owner) == pending_owner && token.as_slice() == incoming.as_slice() =>
+                {
+                    true
+                }
+                (None, None) => false,
+                _ => return Err(CONFLICT.into()),
+            };
+            insert_pending = false;
             let unchanged = pending.keyless_book == old.book_id
                 && old.elapsed == s.elapsed
                 && old.words == s.words
@@ -405,7 +524,7 @@ pub(super) fn merge(
             if (pending.unmatched && old.book_id.is_some() && !unchanged)
                 || old.key != key
                 || old.day != s.day
-                || old.index != s.index
+                || (!same_pending && old.index != s.index)
                 || old.listening != s.listening
             {
                 return Err(CONFLICT.into());
@@ -421,7 +540,7 @@ pub(super) fn merge(
         totals.reserve(active.then_some(conn), s.day, elapsed, words)?;
         changed += 1;
         if apply {
-            SavedSession {
+            let saved = SavedSession {
                 id: s.id,
                 book_id,
                 key,
@@ -431,9 +550,17 @@ pub(super) fn merge(
                 listening: s.listening,
                 words: s.words,
                 terminal: s.terminal,
+            };
+            saved.store(conn).map_err(db_error)?;
+            if insert_pending {
+                let owner = pending_owner.ok_or(INVALID)?;
+                conn.prepare_cached(
+                    "INSERT INTO reading_pending_chapters(session_id,book_id,identity) VALUES(?,?,?)",
+                )
+                .map_err(db_error)?
+                .execute(rusqlite::params![saved.id, owner, s.pending])
+                .map_err(db_error)?;
             }
-            .store(conn)
-            .map_err(db_error)?;
         }
     }
     if changed > 0 {

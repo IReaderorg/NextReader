@@ -75,7 +75,7 @@ class _Prepared extends _Library implements PreparedChapterReader {
   int? failOnce;
 
   @override
-  Future<({Chapter original, Chapter prepared})> readPrepared(
+  Future<PreparedReading> readPrepared(
     int id,
     int index, {
     void Function(ReaderPosition)? onPosition,
@@ -90,7 +90,7 @@ class _Prepared extends _Library implements PreparedChapterReader {
       throw StateError('private chapter detail');
     }
     final chapter = await read(id, index);
-    return (original: chapter, prepared: chapter);
+    return (original: chapter, prepared: chapter, images: null);
   }
 }
 

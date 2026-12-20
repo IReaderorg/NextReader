@@ -105,4 +105,48 @@ void main() {
     page.onAnnotate!(const TextRange(start: 0, end: 3));
     expect(annotated, const TextRange(start: 5, end: 8));
   });
+
+  test('illustrated positions stay ordered across repeated UTF-16 boundaries and reflow', () async {
+    final text = 'Wave \u{1f30a} ' * 120;
+    final offsets = [
+      0,
+      0,
+      7,
+      7,
+      text.length ~/ 2,
+      text.length,
+      text.length,
+      text.length,
+      text.length,
+    ];
+    final positions = <double>[];
+    for (final viewport in [size, const Size(170, 170)]) {
+      final pages = await paginateChapter(
+        text: text,
+        imageOffsets: offsets,
+        style: style,
+        viewport: viewport,
+        direction: TextDirection.rtl,
+        scaler: TextScaler.noScaling,
+        alignment: TextAlign.start,
+      );
+      var before = -1.0;
+      for (var page = 0; page < pages.count; page++) {
+        final fraction = pages.illustratedFraction(page);
+        expect(fraction, greaterThan(before));
+        expect(pages.illustratedPage(fraction), page);
+        before = fraction;
+      }
+      expect(pages.illustratedFraction(0), 0);
+      expect(before, 1);
+      expect(pages.imageAt(pages.illustratedPage(.5)), 4);
+      expect(pages.imageAt(pages.pageAt(7)), isNull);
+      for (final (ordinal, offset) in offsets.indexed) {
+        final page = pages.pageForImage(ordinal);
+        expect(pages.range(page).start, offset);
+        if (viewport == size) positions.add(pages.illustratedFraction(page));
+        expect(pages.illustratedPage(positions[ordinal]), page);
+      }
+    }
+  });
 }

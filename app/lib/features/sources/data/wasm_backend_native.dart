@@ -10,6 +10,7 @@ import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
+import 'chapter_preview.dart';
 import 'source_errors.dart';
 
 /// Binds the active source session before the browser opens. The operation
@@ -547,24 +548,7 @@ final class NativeWasmBackend
           sourceId: source.id,
           chapterKey: chapter.url.toString(),
         );
-        final buffer = StringBuffer();
-        for (final page in pages) {
-          if (page.text case final text? when text.trim().isNotEmpty) {
-            if (buffer.isNotEmpty) buffer.write('\n\n');
-            buffer.write(text.trim());
-          } else if (page.html case final html? when html.trim().isNotEmpty) {
-            if (buffer.isNotEmpty) buffer.write('\n\n');
-            buffer.write(html.trim());
-          }
-        }
-        final text = buffer.toString();
-        if (text.isEmpty) {
-          throw const SourceFailure(
-            SourceIssue.content,
-            operation: SourceOperation.read,
-          );
-        }
-        return text;
+        return sourcePreviewText(pages);
       });
 
   @override

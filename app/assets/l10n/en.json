@@ -688,6 +688,9 @@
     "one": "The backup contains {0} category rule. You decide when to apply it.",
     "other": "The backup contains {0} category rules. You decide when to apply them."
   },
+  "book.chapterIllustration": "Illustration {0}",
+  "book.chapterIllustrationUnavailable": "Could not load this image.",
+  "book.chapterIllustrationsOriginal": "Show the original chapter to see its images.",
   "book.webOpen": "Open book page",
   "book.webSnapshot": "Saved preview of the public book page",
   "book.webUnsupported": "This app cannot open an embedded book page.",
@@ -1837,6 +1840,7 @@
   "review.summary": "{0}/{1} · {2}",
   "review.withChapters": "{0} · {1} ch.",
   "review.shareTitle": "{0} — {1} ({2}/{3})",
+  "safeErrors.sourceIllustratedChapter": "This chapter contains images. Download it to read the complete chapter.",
   "safeErrors.invalidSource": "The source ID is invalid. Select an installed source.",
   "safeErrors.sourceFailed": "Could not finish this action. Check the source and try again.",
   "safeErrors.sourceProblem": "{0} · {1}",

@@ -688,6 +688,9 @@
     "one": "La copia contiene {0} regla de categoría. Tú decides cuándo aplicarla.",
     "other": "La copia contiene {0} reglas de categoría. Tú decides cuándo aplicarlas."
   },
+  "book.chapterIllustration": "Ilustración {0}",
+  "book.chapterIllustrationUnavailable": "No se pudo cargar esta imagen.",
+  "book.chapterIllustrationsOriginal": "Muestra el capítulo original para ver sus imágenes.",
   "book.webOpen": "Abrir página del libro",
   "book.webSnapshot": "Vista previa guardada de la página pública del libro",
   "book.webUnsupported": "Esta aplicación no puede mostrar una página del libro en un navegador integrado.",
@@ -1837,6 +1840,7 @@
   "review.summary": "{0}/{1} · {2}",
   "review.withChapters": "{0} · {1} cap.",
   "review.shareTitle": "{0} — {1} ({2}/{3})",
+  "safeErrors.sourceIllustratedChapter": "Este capítulo contiene imágenes. Descárgalo para leerlo completo.",
   "safeErrors.invalidSource": "El identificador de la fuente no es válido. Selecciona una fuente instalada.",
   "safeErrors.sourceFailed": "No se pudo completar la acción. Comprueba la fuente e inténtalo de nuevo.",
   "safeErrors.sourceProblem": "{0} · {1}",

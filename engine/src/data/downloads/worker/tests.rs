@@ -10,7 +10,17 @@ use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard, mpsc};
 use std::thread;
 
+mod images;
 mod repair;
+
+impl From<&str> for ChapterParts {
+    fn from(value: &str) -> Self {
+        Self {
+            text: value.to_owned(),
+            images: Vec::new(),
+        }
+    }
+}
 
 // These tests deliberately occupy the process-wide worker budget.
 struct Library {
@@ -246,9 +256,12 @@ fn terminal_interruption_preserves_completed_bodies_and_does_not_pause_other_ses
         .expect("claim")
         .expect("worker");
     let task = Arc::new(next(&lib.db).expect("query").expect("reserved"));
-    process(&lib.db, &lease, &task, &|_, _| {
-        Ok("first checkpoint".to_owned())
-    })
+    process(
+        &lib.db,
+        &lease,
+        &task,
+        &|_, _| Ok("first checkpoint".into()),
+    )
     .expect("checkpoint");
     let (begin, started) = mpsc::channel();
     let db = lib.db.clone();
@@ -259,7 +272,7 @@ fn terminal_interruption_preserves_completed_bodies_and_does_not_pause_other_ses
             while active() && std::time::Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(5));
             }
-            Ok("late body".to_owned())
+            Ok("late body".into())
         })
         .expect("stop");
     });
@@ -386,7 +399,7 @@ fn stale_task_cannot_fail_a_replacement_attempt_or_another_owner() {
         [id],
     )
     .expect("replace link");
-    let forbidden = |_: &Task, _: &dyn Fn() -> bool| panic!("stale fetch");
+    let forbidden = |_: &Task, _: &(dyn Fn() -> bool + Sync)| panic!("stale fetch");
     process(&lib.db, &lease, &old, &forbidden).expect("discard old attempt");
     assert_eq!(downloads::load(&lib.db).expect("unchanged"), resumed);
 
@@ -493,7 +506,7 @@ fn a_rejected_checkpoint_rolls_back_body_and_progress_then_recovers() {
 fn challenges_are_scoped_in_memory_bound_to_one_job_generation_and_released_at_idle() {
     let lib = Library::new();
     let id = lib.enqueue("book", &[1]);
-    let verification = |_: &Task, _: &dyn Fn() -> bool| {
+    let verification = |_: &Task, _: &(dyn Fn() -> bool + Sync)| {
         Err(Issue {
             failure: Failure::Verification,
             request: Some("temporary-webview-marker".into()),
@@ -625,11 +638,15 @@ fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
                 break;
             }
         }
-        let body = r#"<html><body><div id="chapter-body"><p>First paragraph.</p><img src="/ignored.png"/><p>Second paragraph.</p></div></body></html>"#;
+        let body = r#"<html><body><div id="chapter-body"><p>First paragraph.</p><img src="https://8.8.8.8/panel.png"/><p>Second paragraph.</p></div></body></html>"#;
         write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).expect("response");
     });
+    let sha = images::permissions(&lib);
     let host = WasmSourceHost::new(
-        Arc::new(UreqTransport::new()),
+        Arc::new(images::FixtureTransport {
+            local: url::Url::parse(&origin).expect("loopback").origin(),
+            http: UreqTransport::new(),
+        }),
         Arc::new(WebViewChallengeCache::default()),
     );
     lib.run(&|task, active| {
@@ -643,9 +660,43 @@ fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
         let pages = host
             .chapter_content(&wasm, key.path(), &mut ctx)
             .expect("compiled fixture");
-        Ok(source::text(wasm_sources::chapter_pages(pages))?)
+        wasm_sources::parts::assemble(
+            wasm_sources::chapter_pages(pages),
+            wasm_sources::parts::Access {
+                dir: &lib.dir,
+                source_id: &task.source_id,
+                expected_sha256: &sha,
+                chapter_key: &task.url,
+                transport: host.transport(),
+                current: active,
+            },
+        )
+        .map_err(Issue::from)
     });
     server.join().expect("local fixture");
     assert_eq!(lib.body(id, 0), "First paragraph.\n\nSecond paragraph.");
+    crate::data::sqlite::evict_path(&lib.db);
+    let mut db = SqliteLibrary::open(&lib.db).expect("offline");
+    let manifest =
+        crate::data::chapter_images::manifest_in(db.connection(), id, 0, &lib.body(id, 0))
+            .expect("read pages")
+            .expect("image occurrence");
+    assert_eq!(manifest.images.len(), 1);
+    assert_eq!(manifest.images[0].sequence, 1);
+    assert_eq!(
+        manifest.images[0].text_offset,
+        "First paragraph.".len() as u32
+    );
+    assert!(
+        !crate::data::chapter_images::page(
+            &lib.db,
+            id,
+            0,
+            manifest.images[0].sequence,
+            &manifest.revision
+        )
+        .expect("offline image")
+        .is_empty()
+    );
     assert!(downloads::load(&lib.db).expect("status").jobs.is_empty());
 }

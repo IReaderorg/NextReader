@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/reader/presentation/reader_appearance_controls.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
@@ -12,7 +13,7 @@ Future<AppStrings> _open(
   ReadingPreferences settings, {
   bool disabled = false,
   bool narrow = false,
-  WidgetBuilder? navigation,
+  List<Widget> Function(BuildContext, ReadingPreferences)? navigation,
 }) async {
   tester.view.physicalSize = narrow
       ? const Size(320, 700)
@@ -51,6 +52,15 @@ Future<AppStrings> _open(
   return tester.element(find.byType(PreferencesSheet)).l10n;
 }
 
+Finder _verticalList() => find
+    .descendant(
+      of: find.byType(PreferencesSheet),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    )
+    .first;
+
 void main() {
   testWidgets(
     'a normal tab change slides the panel, then a swipe changes tabs',
@@ -61,9 +71,9 @@ void main() {
       final labels = await _open(
         tester,
         settings,
-        navigation: (_) {
+        navigation: (_, _) {
           builds++;
-          return const SizedBox.shrink();
+          return const [SizedBox.shrink()];
         },
       );
       final heading = find.text(labels.translationSettingsTitle);
@@ -97,16 +107,10 @@ void main() {
       final labels = await _open(
         tester,
         settings,
-        navigation: (_) => const SizedBox(height: 1200),
-      );
-      final vertical = find.descendant(
-        of: find.byType(PreferencesSheet),
-        matching: find.byWidgetPredicate(
-          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-        ),
+        navigation: (_, _) => const [SizedBox(height: 1200)],
       );
       double offset() =>
-          tester.state<ScrollableState>(vertical.first).position.pixels;
+          tester.state<ScrollableState>(_verticalList()).position.pixels;
       await tester.drag(find.text(labels.readerPresets), const Offset(0, -360));
       await tester.pumpAndSettle();
       final prior = offset();
@@ -232,6 +236,140 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('margin previews stay local until each slider is released', (
+    tester,
+  ) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    final labels = await _open(
+      tester,
+      settings,
+      navigation: ReaderNavigationControls.sections,
+    );
+    await tester.scrollUntilVisible(
+      find.byIcon(Icons.swap_horiz_rounded),
+      180,
+      scrollable: _verticalList(),
+    );
+    await tester.pumpAndSettle();
+    Slider margin(IconData axis) => tester.widget<Slider>(
+      find.descendant(
+        of: find.widgetWithIcon(Row, axis),
+        matching: find.byType(Slider),
+      ),
+    );
+    Slider side() => margin(Icons.swap_horiz_rounded);
+    Slider vertical() => margin(Icons.swap_vert_rounded);
+    final bionic = find.widgetWithText(SwitchListTile, labels.bionicReading);
+    final untouched = tester.widget(bionic);
+    final otherAxis = vertical();
+    side().onChanged!(31);
+    await tester.pump();
+    expect(side().value, 31);
+    expect(
+      side().semanticFormatterCallback!(31),
+      labels.readerOptionSemantics(
+        labels.readerHorizontalMargin,
+        labels.formatNumber(31),
+      ),
+    );
+    expect(settings.readerOptions.margin, isNull);
+    final siblingStable = identical(vertical(), otherAxis);
+    final switchStable = identical(tester.widget(bionic), untouched);
+    vertical().onChanged!(43);
+    await tester.pump();
+    side().onChangeEnd!(31);
+    await tester.pumpAndSettle();
+    expect(settings.readerOptions.margin, 31);
+    expect(settings.readerOptions.verticalMargin, isNull);
+    expect(vertical().value, 43);
+    vertical().onChangeEnd!(43);
+    await tester.pumpAndSettle();
+    expect(settings.readerOptions.verticalMargin, 43);
+    expect(settings.readerOptions.margin, 31);
+    expect(siblingStable, isTrue);
+    expect(switchStable, isTrue);
+  });
+
+  testWidgets('filtering fonts keeps the reader pager in place', (
+    tester,
+  ) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    final labels = await _open(tester, settings, narrow: true);
+    await tester.tap(find.text(labels.readerFonts));
+    await tester.pumpAndSettle();
+    final pager = tester.widget(find.byType(TabBarView));
+    final field = find.byType(TextField);
+    for (final query in ['Rob', 'RoB', 'roma', 'Lo', '']) {
+      await tester.enterText(field, query);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Roboto'),
+        query.isEmpty || query.startsWith('R') ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Lora'),
+        query.isEmpty || query == 'Lo' ? findsOneWidget : findsNothing,
+      );
+      expect(tester.testTextInput.isVisible, isTrue);
+    }
+    expect(tester.widget(find.byType(TabBarView)), same(pager));
+    await tester.tap(find.text(labels.reader));
+    await tester.pump(const Duration(milliseconds: 35));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(PreferencesSheet), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a swipe back to Reader defers distant controls and restores scrolled choices',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      final labels = await _open(
+        tester,
+        settings,
+        navigation: ReaderNavigationControls.sections,
+      );
+      final transitions = find.widgetWithText(
+        SwitchListTile,
+        labels.pageTransitions,
+        skipOffstage: false,
+      );
+      Future<void> returnToReader() async {
+        await tester.tap(find.text(labels.general));
+        await tester.pumpAndSettle();
+        await tester.drag(
+          find.text(labels.translationSettingsTitle),
+          const Offset(265, 0),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await returnToReader();
+      expect(find.text(labels.readerPresets).hitTestable(), findsOneWidget);
+      expect(transitions, findsNothing);
+      final label = find.text(labels.pageTransitions);
+      await tester.scrollUntilVisible(label, 180, scrollable: _verticalList());
+      await tester.pumpAndSettle();
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(settings.readerOptions.transitions, isFalse);
+      await returnToReader();
+      expect(label.hitTestable(), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(transitions).value, isFalse);
+      await tester.drag(label, const Offset(-240, 0));
+      await tester.pump(const Duration(milliseconds: 35));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PreferencesSheet), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

@@ -226,6 +226,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "index")?,
             )?)
         }
+        "read_chapter_image" => encode(b64(api::read_chapter_image(
+            db(),
+            u32_of(params, "id")?,
+            u32_of(params, "index")?,
+            u32_of(params, "sequence")?,
+            string(params, "revision")?,
+        )?)),
         "prepare_text" => {
             drop(collection_lock(state)?);
             encode(api::prepare_text(

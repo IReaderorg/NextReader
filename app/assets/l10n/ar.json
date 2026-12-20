@@ -685,6 +685,9 @@
   "backupNotice.categoryRules": {
     "other": "تحتوي النسخة على قواعد تصنيف عددها {0}. يمكنك تطبيقها في الوقت الذي تختاره."
   },
+  "book.chapterIllustration": "الصورة {0}",
+  "book.chapterIllustrationUnavailable": "تعذّر تحميل هذه الصورة.",
+  "book.chapterIllustrationsOriginal": "اعرض الفصل الأصلي لرؤية صوره.",
   "book.webOpen": "فتح صفحة الكتاب",
   "book.webSnapshot": "معاينة محفوظة لصفحة الكتاب العامة",
   "book.webUnsupported": "لا يمكن لهذا التطبيق فتح صفحة الكتاب في متصفّح مدمج.",
@@ -1894,6 +1897,7 @@
   "review.summary": "{0} من {1} · {2}",
   "review.withChapters": "{0} · {1} ف.",
   "review.shareTitle": "{0} — {1} ({2} من {3})",
+  "safeErrors.sourceIllustratedChapter": "يحتوي هذا الفصل على صور. نزّله لقراءته بالكامل.",
   "safeErrors.invalidSource": "معرّف المصدر غير صالح. اختر مصدرًا مثبّتًا.",
   "safeErrors.sourceFailed": "تعذّر إكمال الإجراء. تحقّق من المصدر وأعد المحاولة.",
   "safeErrors.sourceProblem": "{0} · {1}",

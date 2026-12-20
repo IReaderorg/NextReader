@@ -1,11 +1,16 @@
-use super::{book_summary, chapter_index, choices, distinct, invalid, page, present_book};
+use super::{
+    book_summary, chapter_index, choices, contract, distinct, invalid, page, present_book,
+};
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery, MAX_TEXT_BYTES,
 };
-use nextreader_engine::domain::{PositionUpdate, ReaderPosition, valid_position_revision};
+use nextreader_engine::domain::{
+    PositionUpdate, ReaderPosition, reading_rules::ChapterImages, valid_position_revision,
+};
 use serde_json::{Value, json};
+use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub(crate) enum BookCommand {
@@ -17,18 +22,30 @@ pub(crate) enum BookCommand {
         #[command(flatten)]
         view: ChapterArgs,
     },
-    /// Read stored text without changing progress. Continue at nextOffset.
+    /// Read stored text or inspect chapter images without changing progress.
     Read {
         id: u32,
         /// One-based chapter number.
         #[arg(long)]
         chapter: u32,
-        /// UTF-8 byte offset on a character boundary.
-        #[arg(long, default_value_t = 0)]
+        /// UTF-8 byte offset for text or zero-based item offset for --images.
+        #[arg(long, default_value_t = 0, conflicts_with = "image_sequence")]
         offset: u32,
-        /// Byte budget, from 4 to 65536.
-        #[arg(long, default_value_t = 16384)]
+        /// Text byte budget, from 4 to 65536. Continue at nextOffset.
+        #[arg(long, default_value_t = 16384, conflicts_with_all = ["images", "image_sequence"])]
         limit: u32,
+        /// List stored image positions in UTF-16 units. Continue at nextOffset.
+        #[arg(long, conflicts_with = "image_sequence")]
+        images: bool,
+        /// Save one PNG by its exact sequence from --images, including zero.
+        #[arg(long, requires_all = ["if_images", "output"])]
+        image_sequence: Option<u32>,
+        /// Require the image revision returned by --images.
+        #[arg(long, requires = "image_sequence")]
+        if_images: Option<String>,
+        /// New .png destination for --image-sequence.
+        #[arg(long, short = 'o', requires = "image_sequence")]
+        output: Option<PathBuf>,
     },
     /// Inspect progress or save a chapter and a fraction from 0 to 1.
     Progress {
@@ -92,6 +109,47 @@ pub(super) fn chapters(ctx: &Context, query: ChapterQuery) -> CliResult<Value> {
         ctx,
         query.offset,
         ctx.rpc("chapter_page", json!({"query":query}))?,
+    )
+}
+
+fn valid_images_revision(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn images_page(ctx: &Context, id: u32, index: u32, offset: u32) -> CliResult<Value> {
+    let images: Option<ChapterImages> = serde_json::from_value(
+        ctx.rpc("terminal_chapter_images", json!({"id":id,"index":index}))?,
+    )?;
+    let (revision, rows) = match images {
+        Some(set) if valid_images_revision(&set.revision) && !set.items.is_empty() => {
+            (Some(set.revision), set.items)
+        }
+        Some(_) => return Err(contract()),
+        None => (None, Vec::new()),
+    };
+    // The engine bounds the manifest. Only project numeric metadata for
+    // this page. Never forward private alternative text or unknown fields.
+    let total = rows.len();
+    let items: Vec<_> = rows
+        .into_iter()
+        .skip(offset as usize)
+        .take(ctx.page_size as usize)
+        .map(|p| {
+            json!({
+                "sequence":p.sequence, "offsetUtf16":p.offset, "width":p.width,
+                "height":p.height, "sizeBytes":p.bytes,
+            })
+        })
+        .collect();
+    page(
+        ctx,
+        offset,
+        json!({
+            "bookId":id,"chapter":index+1,"index":index,"revision":revision,"total":total,"items":items
+        }),
     )
 }
 
@@ -215,11 +273,32 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             chapter,
             offset,
             limit,
+            images,
+            image_sequence,
+            if_images,
+            output,
         } => {
-            if !(4..=MAX_TEXT_BYTES).contains(&limit) {
+            if id == 0 || !(4..=MAX_TEXT_BYTES).contains(&limit) {
                 return Err(invalid());
             }
             let index = chapter_index(chapter)?;
+            if images {
+                return images_page(ctx, id, index, offset);
+            }
+            if let Some(sequence) = image_sequence {
+                let revision = if_images
+                    .as_deref()
+                    .filter(|s| valid_images_revision(s))
+                    .ok_or_else(invalid)?;
+                return crate::transfer::chapter_image(
+                    ctx,
+                    id,
+                    index,
+                    sequence,
+                    revision,
+                    output.as_deref().ok_or_else(invalid)?,
+                );
+            }
             let mut result = ctx.rpc(
                 "chapter_text",
                 json!({

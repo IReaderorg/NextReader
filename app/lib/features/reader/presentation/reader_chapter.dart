@@ -24,6 +24,7 @@ class ReaderChapter extends StatelessWidget {
     this.pages,
     this.elapsed,
     this.headerInViewport = false,
+    this.pagedBarVisible = false,
   });
 
   final Duration Function()? elapsed;
@@ -32,32 +33,16 @@ class ReaderChapter extends StatelessWidget {
   final bool active;
   // A hidden dock gives the viewport the active title and restore action.
   final bool headerInViewport;
+  final bool pagedBarVisible;
   final ReadingPreferences settings;
   final ValueChanged<ReadingAction> onAction;
   final Widget child;
   final ValueListenable<PageProgress?>? pages;
 
-  Widget _counter(BuildContext context, PageProgress? page) {
-    final strings = context.l10n;
-    final current = (page?.page ?? index) + 1;
-    final total = page?.count ?? count;
-    return Semantics(
-      container: true,
-      child: Text(
-        strings.chapterRatio(current, total),
-        key: active ? const Key('reader-position') : null,
-        semanticsLabel: page == null
-            ? strings.chapterPosition(current, total)
-            : strings.setupPosition(current, total),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final progress = pages;
-    final paged = progress != null;
+    final paged = pages != null;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -73,13 +58,13 @@ class ReaderChapter extends StatelessWidget {
               spacing: Space.sm,
               children: [
                 if (settings.showPageNumber)
-                  progress == null
-                      ? _counter(context, null)
-                      : ValueListenableBuilder<PageProgress?>(
-                          valueListenable: progress,
-                          builder: (context, value, _) =>
-                              _counter(context, value),
-                        ),
+                  ReaderCounter(
+                    index: index,
+                    count: count,
+                    active: active,
+                    pages: pages,
+                    reserveSpace: pagedBarVisible,
+                  ),
                 if (elapsed != null)
                   active
                       ? ReaderTime(elapsed: elapsed)
@@ -94,13 +79,19 @@ class ReaderChapter extends StatelessWidget {
           container: !headerInViewport,
           header: headerInViewport ? null : true,
           excludeSemantics: headerInViewport,
-          child: Text(
-            title,
-            style: paged
-                ? theme.textTheme.titleMedium
-                : theme.textTheme.headlineMedium,
-            maxLines: paged ? 1 : null,
-            overflow: paged ? TextOverflow.ellipsis : null,
+          // The dock already shows the chapter title. Avoid painting
+          // part of it underneath the bar, keeping the heading and height.
+          child: Opacity(
+            opacity: pagedBarVisible ? 0 : 1,
+            alwaysIncludeSemantics: true,
+            child: Text(
+              title,
+              style: paged
+                  ? theme.textTheme.titleMedium
+                  : theme.textTheme.headlineMedium,
+              maxLines: paged ? 1 : null,
+              overflow: paged ? TextOverflow.ellipsis : null,
+            ),
           ),
         ),
         SizedBox(height: paged ? Space.sm : Space.section),
@@ -119,6 +110,60 @@ class ReaderChapter extends StatelessWidget {
               child: content,
             )
           : content,
+    );
+  }
+}
+
+/// Keep the inline counter's layout when the floating bar takes its place.
+/// Removing that space would repaginate the chapter on every controls tap.
+class ReaderCounter extends StatelessWidget {
+  const ReaderCounter({
+    super.key,
+    required this.index,
+    required this.count,
+    required this.pages,
+    this.active = true,
+    this.reserveSpace = false,
+  });
+
+  final int index, count;
+  final bool active, reserveSpace;
+  final ValueListenable<PageProgress?>? pages;
+
+  Widget _counter(BuildContext context, PageProgress? page) {
+    final strings = context.l10n;
+    final current = (page?.page ?? index) + 1;
+    final total = page?.count ?? count;
+    return Semantics(
+      container: true,
+      child: Text(
+        strings.chapterRatio(current, total),
+        key: active && !reserveSpace ? const Key('reader-position') : null,
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: Theme.of(context).colorScheme.primary),
+        semanticsLabel: page == null
+            ? strings.chapterPosition(current, total)
+            : strings.setupPosition(current, total),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = pages;
+    final value = progress == null
+        ? _counter(context, null)
+        : ValueListenableBuilder<PageProgress?>(
+            valueListenable: progress,
+            builder: (context, value, _) => _counter(context, value),
+          );
+    if (!reserveSpace) return value;
+    return Visibility(
+      visible: false,
+      maintainState: true,
+      maintainAnimation: true,
+      maintainSize: true,
+      child: value,
     );
   }
 }

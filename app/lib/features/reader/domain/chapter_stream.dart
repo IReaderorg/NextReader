@@ -1,6 +1,11 @@
-import '../../library/domain/library.dart' show Chapter;
+import '../../library/domain/library.dart' show Chapter, ChapterImages;
 
-typedef ReaderSection = ({int index, Chapter original, Chapter prepared});
+typedef ReaderSection = ({
+  int index,
+  Chapter original,
+  Chapter prepared,
+  ChapterImages? images,
+});
 
 /// A contiguous forward stream of local chapters, anchored where the user
 /// entered the book. Loading text never advances a reader's saved position.
@@ -39,7 +44,14 @@ final class ChapterStream {
   int _units(ReaderSection section) {
     final raw = section.original.text;
     final edited = section.prepared.text;
-    return raw.length + (identical(raw, edited) ? 0 : edited.length);
+    final illustrations = section.images;
+    var units = raw.length + (identical(raw, edited) ? 0 : edited.length);
+    if (illustrations != null) {
+      for (final image in illustrations.items) {
+        units += image.alt?.length ?? 0;
+      }
+    }
+    return units;
   }
 
   void _evict(int index) {
@@ -72,10 +84,12 @@ final class ChapterStream {
       throw StateError('Chapter unavailable.');
     }
     final part = await _read(index);
+    final illustrated = part.images?.items.isNotEmpty == true;
     if (_disposed ||
         part.index != index ||
-        part.original.text.trim().isEmpty ||
-        part.prepared.text.trim().isEmpty) {
+        (!illustrated &&
+            (part.original.text.trim().isEmpty ||
+                part.prepared.text.trim().isEmpty))) {
       throw StateError('Cannot append this chapter.');
     }
     _remember(part);

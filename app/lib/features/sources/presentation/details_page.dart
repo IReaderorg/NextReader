@@ -30,6 +30,8 @@ class DetailsPage extends StatefulWidget {
   State<DetailsPage> createState() => _DetailsPageState();
 }
 
+typedef _PreviewResult = ({CatalogLink? link, RemoteChapter? download});
+
 typedef _Snapshot = ({
   CatalogVisit visit,
   CatalogLink? link,
@@ -99,39 +101,42 @@ class _DetailsPageState extends State<DetailsPage> {
     final visit = view.visit;
     setState(() => _busy = true);
     try {
-      final current = await visit.confirm(
+      var current = await visit.confirm(
         view.link,
         chapterUrl: chapter == null
             ? null
             : view.details!.chapters[chapter].url,
       );
       if (!mounted || !identical(snapshot, _snapshot)) return;
-      if (save == null) {
-        final selected = chapter != null && current?.ordinal == null
-            ? await Navigator.of(context).push<CatalogLink>(
-                MaterialPageRoute(
-                  builder: (_) => _LiveChapter(
-                    visit: visit,
-                    link: current,
-                    start: chapter,
-                    chapters: view.details!.chapters,
-                  ),
-                ),
-              )
-            : current;
+      if (chapter != null && current?.ordinal == null) {
+        final selected = await Navigator.of(context).push<_PreviewResult>(
+          MaterialPageRoute(
+            builder: (_) => _LiveChapter(
+              visit: visit,
+              link: current,
+              start: chapter,
+              chapters: view.details!.chapters,
+            ),
+          ),
+        );
         if (!mounted || !identical(snapshot, _snapshot) || selected == null) {
           return;
         }
+        current = selected.link;
+        if (selected.download case final requested?) save = [requested];
+      }
+      if (save == null) {
+        if (current == null) return;
         final settings = ReadingScope.maybeOf(context);
         if (settings == null) {
           throw const SourceFailure(SourceIssue.catalogLibrary);
         }
         await openLibraryBook(
           context,
-          book: selected.book,
+          book: current.book,
           library: DownloadScope.of(context).library,
           settings: settings,
-          chapter: selected.ordinal,
+          chapter: current.ordinal,
         );
         return;
       }
@@ -431,29 +436,36 @@ class _LiveChapter extends StatefulWidget {
 
 class _LiveChapterState extends State<_LiveChapter> {
   late int _index = widget.start;
-  late Future<String> _text = _read();
+  Future<String>? _text;
   bool _checking = false;
   Future<String> _read() => widget.visit.preview(widget.chapters[_index]);
 
-  Future<void> _jump(int index) async {
+  Future<void> _jump(int index, {bool download = false}) async {
     if (_checking) return;
+    // The route can remain mounted during the back transition.
+    final route = ModalRoute.of(context);
     setState(() => _checking = true);
     try {
       final current = await widget.visit.confirm(
         widget.link,
         chapterUrl: widget.chapters[index].url,
       );
-      if (!mounted) return;
-      if (current?.ordinal != null) {
-        Navigator.of(context).pop(current);
+      if (!mounted || route?.isCurrent != true) return;
+      if (download || current?.ordinal != null) {
+        Navigator.of(context).pop<_PreviewResult>((
+          link: current,
+          download: download ? widget.chapters[index] : null,
+        ));
         return;
       }
       setState(() {
         _index = index;
-        _text = _read();
+        _text = null;
       });
     } catch (error) {
-      if (mounted) notify(context, sourceMessage(context.l10n, error));
+      if (mounted && route?.isCurrent == true) {
+        notify(context, sourceMessage(context.l10n, error));
+      }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -470,7 +482,8 @@ class _LiveChapterState extends State<_LiveChapter> {
     appBar: AppBar(title: Text(widget.chapters[_index].title)),
     body: SafeArea(
       child: FutureBuilder<String>(
-        future: _text,
+        // Attach the listener in the same frame, even for an immediate failure.
+        future: _text ??= _read(),
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
@@ -484,7 +497,23 @@ class _LiveChapterState extends State<_LiveChapter> {
               Space.target,
             ),
             children: [
-              if (snapshot.hasError)
+              if (snapshot.error case SourceFailure(
+                issue: SourceIssue.illustratedChapter,
+              )) ...[
+                SourceMessage(
+                  sourceMessage(context.l10n, snapshot.error),
+                  icon: Icons.image_outlined,
+                ),
+                Center(
+                  child: FilledButton.icon(
+                    onPressed: _checking
+                        ? null
+                        : () => _jump(_index, download: true),
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(context.l10n.catalogDownload(1)),
+                  ),
+                ),
+              ] else if (snapshot.hasError)
                 SourceMessage(
                   sourceMessage(context.l10n, snapshot.error),
                   retry: () => _jump(_index),

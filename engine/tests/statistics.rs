@@ -890,6 +890,366 @@ fn an_unmatched_chapter_cannot_extend_an_attached_checkpoint() {
 }
 
 #[test]
+fn detached_history_counts_keys_across_reorder_replay_and_transfer() {
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    for (name, order, index, key) in [
+        ("initial", ["d", "a", "c"], 0, 2),
+        ("moved", ["a", "d", "c"], 1, 3),
+    ] {
+        let src = path(&format!("{name}.db"));
+        linked_reading(&src, order, index, key, 60_000);
+        let archive = backup_file(&folder, &src, &format!("{name}.nrb"));
+        for _ in 0..2 {
+            merge_history(&dst, &archive);
+            let stats = api::reading_statistics(dst.clone(), MONDAY).expect("summary");
+            assert_eq!((stats.sessions, stats.total_seconds), (key, key * 60));
+            assert_eq!((stats.chapters, stats.words), (2, 10));
+        }
+    }
+    let merged = backup_file(&folder, &dst, "merged.nrb");
+    let fresh = path("fresh.db");
+    for _ in 0..2 {
+        merge_history(&fresh, &merged);
+        let stats = api::reading_statistics(fresh.clone(), MONDAY).expect("transferred");
+        assert_eq!((stats.sessions, stats.total_seconds), (3, 180));
+        assert_eq!((stats.chapters, stats.words), (2, 10));
+    }
+}
+
+fn merge_history(db: &str, file: &str) {
+    let plan = api::restore_backup_preview(db.into(), file.into()).expect("review");
+    let report =
+        api::restore_backup_checked(db.into(), file.into(), plan.preview_id).expect("merge");
+    assert_eq!(report.warnings, plan.report.warnings);
+}
+
+#[test]
+fn detached_history_does_not_suppress_the_first_local_completion() {
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    let id = linked_reading(&dst, ["a", "b", "c"], 1, 1, 60_000);
+    let src = path("remote.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
+    api::store_download(
+        dst.clone(),
+        id,
+        "https://first.example/a".into(),
+        "One two.".into(),
+    )
+    .expect("local text");
+    api::record_reading(dst.clone(), reading(id, 3, MONDAY, 60_000, 1.0)).expect("read /a");
+    let stats = api::reading_statistics(dst, MONDAY).expect("summary");
+    assert_eq!((stats.sessions, stats.total_seconds), (3, 180));
+    assert_eq!((stats.chapters, stats.words), (3, 12));
+}
+
+#[test]
+fn detached_history_rejects_another_or_unprovable_key_for_the_same_session() {
+    use nextreader_engine::data::backup::restore;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 1, 1, 60_000);
+    let src = path("remote.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    merge_history(&dst, &backup_file(&folder, &src, "initial.nrb"));
+    for code in ["e", "a", "unknown"] {
+        let other = path(&format!("{code}.db"));
+        if code == "unknown" {
+            // Model a pre-upgrade numeric row with no recoverable source or chapter.
+            drop(open(&other).expect("empty library"));
+            let key: Vec<u8> = rusqlite::Connection::open(&src)
+                .expect("source")
+                .query_row("SELECT book_key FROM reading_sessions", [], |row| {
+                    row.get(0)
+                })
+                .expect("book identity");
+            let numeric = reading(1, 2, MONDAY, 120_000, 1.0);
+            rusqlite::Connection::open(&other).expect("fixture").execute(
+                "INSERT INTO reading_sessions(session_id,book_key,ordinal,day,elapsed_ms,listening,words)
+                 VALUES(?,?,0,?,?,0,5)",
+                rusqlite::params![numeric.session_id,key,numeric.day,numeric.elapsed_ms]
+            ).expect("old numeric row");
+        } else {
+            linked_reading(&other, [code, "b", "c"], 0, 2, 120_000);
+        }
+        let archive = backup_file(&folder, &other, &format!("{code}.nrb"));
+        if code == "unknown" {
+            assert_eq!(
+                &std::fs::read(&archive).expect("old format")[..12],
+                b"NextReader\x1a\x05"
+            );
+        }
+        for apply in [false, true] {
+            assert!(
+                restore(&dst, &archive, apply)
+                    .expect_err("cannot prove this is /d")
+                    .contains("session identifier")
+            );
+            let stats = api::reading_statistics(dst.clone(), MONDAY).expect("unchanged");
+            assert_eq!((stats.sessions, stats.total_seconds), (2, 120));
+        }
+    }
+}
+
+#[test]
+fn detached_history_extends_the_same_key_once_despite_an_ordinal_change() {
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 2, 1, 60_000);
+    let old = path("old.db");
+    linked_reading(&old, ["d", "a", "c"], 0, 2, 60_000);
+    let latest = path("latest.db");
+    linked_reading(&latest, ["a", "d", "c"], 1, 2, 120_000);
+    let first = backup_file(&folder, &old, "first.nrb");
+    let second = backup_file(&folder, &latest, "second.nrb");
+    for archive in [&first, &second, &first, &second] {
+        merge_history(&dst, archive);
+    }
+    let stats = api::reading_statistics(dst, MONDAY).expect("longest checkpoint");
+    assert_eq!((stats.sessions, stats.total_seconds), (2, 180));
+    assert_eq!((stats.chapters, stats.words), (2, 10));
+}
+
+#[test]
+fn detached_history_attaches_at_the_exact_new_slot_and_accepts_a_live_checkpoint() {
+    use nextreader_engine::domain::linked::LinkedChapter;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let src = path("remote.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    let original = backup_file(&folder, &src, "remote.nrb");
+    merge_history(&dst, &original);
+    let detached = backup_file(&folder, &dst, "detached.nrb");
+
+    // The local provider adds /d at position 3. No new history has been imported.
+    let mut details = api::linked_book(dst.clone(), id)
+        .expect("lookup")
+        .expect("linked");
+    let url = "https://first.example/d".to_owned();
+    details.chapters.push(LinkedChapter {
+        url: url.clone(),
+        title: "Same chapter".into(),
+    });
+    assert_eq!(
+        api::link_source_book(dst.clone(), details)
+            .expect("append")
+            .id,
+        id
+    );
+    api::store_download(dst.clone(), id, url, "One two three four five.".into()).expect("text");
+
+    // Another device already has /d at position 1 and receives only the merged archive.
+    let other = path("other.db");
+    let other_id = linked_reading(&other, ["a", "d", "c"], 1, 3, 60_000);
+    merge_history(&other, &detached);
+    for (db, book, index, sessions) in [(dst, id, 3, 2), (other, other_id, 1, 3)] {
+        let mut next = reading(book, 2, MONDAY, 120_000, 1.0);
+        next.index = index;
+        api::record_reading(db.clone(), next).expect("continue the same visit to /d");
+        for archive in [&original, &detached] {
+            merge_history(&db, archive);
+            let stats = api::reading_statistics(db.clone(), MONDAY).expect("replay");
+            assert_eq!(
+                (stats.sessions, stats.total_seconds),
+                (sessions, (sessions + 1) * 60)
+            );
+            assert_eq!((stats.chapters, stats.words), (2, 10));
+        }
+    }
+}
+
+#[test]
+fn detached_history_upgrades_only_on_apply_and_detects_changed_identity() {
+    use nextreader_engine::data::sqlite::evict_path;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    evict_path(&dst);
+    let conn = rusqlite::Connection::open(&dst).expect("fixture");
+    conn.execute_batch("DROP TABLE IF EXISTS reading_pending_chapters; PRAGMA user_version=24;")
+        .expect("old schema");
+    let src = path("source.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    let archive = backup_file(&folder, &src, "incoming.nrb");
+    let version = || {
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .expect("schema")
+    };
+    let plan = api::restore_backup_preview(dst.clone(), archive.clone()).expect("review");
+    assert_eq!(version(), 24);
+    api::restore_backup_checked(dst.clone(), archive.clone(), plan.preview_id).expect("apply");
+    assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);
+    let plan = api::restore_backup_preview(dst.clone(), archive.clone()).expect("replay");
+    assert_eq!(
+        conn.execute(
+            "UPDATE reading_pending_chapters SET identity=? WHERE book_id=?",
+            rusqlite::params![vec![42u8; 32], id]
+        )
+        .expect("replace identity only"),
+        1
+    );
+    assert_eq!(
+        api::restore_backup_checked(dst.clone(), archive, plan.preview_id).expect_err("new review"),
+        "restore.stale"
+    );
+    let stats = api::reading_statistics(dst, MONDAY).expect("unchanged");
+    assert_eq!((stats.sessions, stats.total_seconds), (2, 120));
+}
+
+#[test]
+fn detached_history_promotion_and_link_append_roll_back_together() {
+    use nextreader_engine::domain::linked::LinkedChapter;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let src = path("source.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    let archive = backup_file(&folder, &src, "incoming.nrb");
+    merge_history(&dst, &archive);
+    let mut details = api::linked_book(dst.clone(), id)
+        .expect("lookup")
+        .expect("linked");
+    details.chapters.push(LinkedChapter {
+        url: "https://first.example/d".into(),
+        title: "Same chapter".into(),
+    });
+    let conn = rusqlite::Connection::open(&dst).expect("writer");
+    conn.execute_batch(
+        "CREATE TRIGGER stop_promote BEFORE UPDATE OF book_id ON reading_sessions
+       WHEN old.book_id IS NULL BEGIN SELECT RAISE(ABORT,'test'); END;",
+    )
+    .expect("insert failure");
+    assert!(api::link_source_book(dst.clone(), details.clone()).is_err());
+    assert_eq!(api::contents(dst.clone(), id).expect("rollback").len(), 3);
+    assert_eq!(
+        conn.query_row("SELECT count(*) FROM reading_pending_chapters", [], |row| {
+            row.get::<_, u32>(0)
+        })
+        .expect("pending"),
+        1
+    );
+    conn.execute_batch("DROP TRIGGER stop_promote")
+        .expect("retry");
+    api::link_source_book(dst.clone(), details).expect("append");
+    merge_history(&dst, &archive);
+    assert_eq!(api::contents(dst.clone(), id).expect("retry").len(), 4);
+    assert_eq!(
+        conn.query_row("SELECT count(*) FROM reading_pending_chapters", [], |row| {
+            row.get::<_, u32>(0)
+        })
+        .expect("attached"),
+        0
+    );
+    let stats = api::reading_statistics(dst, MONDAY).expect("summary");
+    assert_eq!(
+        (stats.sessions, stats.chapters, stats.total_seconds),
+        (2, 2, 120)
+    );
+}
+
+#[test]
+fn detached_history_explicit_removal_drops_pending_identity_and_keeps_numeric_activity() {
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let src = path("source.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
+    assert_eq!(
+        &api::backup_library(dst.clone()).expect("pending")[..12],
+        b"NextReader\x1a\x0d"
+    );
+    api::remove_book(dst.clone(), id).expect("forget identity");
+    let removed = backup_file(&folder, &dst, "removed.nrb");
+    assert_eq!(
+        &std::fs::read(&removed).expect("old numeric format")[..12],
+        b"NextReader\x1a\x05"
+    );
+    let other = path("empty.db");
+    merge_history(&other, &removed);
+    assert!(api::list_books(other.clone()).expect("empty").is_empty());
+    let stats = api::reading_statistics(other.clone(), MONDAY).expect("numeric");
+    assert_eq!((stats.sessions, stats.total_seconds), (2, 120));
+    for db in [&dst, &other] {
+        let book = linked_reading(db, ["a", "d", "c"], 1, 3, 60_000);
+        let mut next = reading(book, 2, MONDAY, 120_000, 1.0);
+        next.index = 1;
+        assert!(api::record_reading(db.clone(), next).is_err());
+        let stats = api::reading_statistics(db.clone(), MONDAY).expect("separate");
+        assert_eq!((stats.sessions, stats.total_seconds), (3, 180));
+    }
+}
+
+#[test]
+fn detached_history_requires_its_version_and_bounded_scoped_identity() {
+    use flate2::{Compression, read::GzDecoder, write::GzEncoder};
+    use nextreader_engine::data::backup::restore;
+    use std::io::{Read, Write};
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let src = path("source.db");
+    linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    let mut plain = api::backup_library(src.clone()).expect("linked");
+    assert_eq!(&plain[..12], b"NextReader\x1a\x05");
+    merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
+    let bytes = api::backup_library(dst).expect("pending");
+    assert_eq!(&bytes[..12], b"NextReader\x1a\x0d");
+    let mut frames = Vec::new();
+    GzDecoder::new(&bytes[12..])
+        .read_to_end(&mut frames)
+        .expect("frames");
+    let id = reading(1, 2, MONDAY, 60_000, 1.0).session_id;
+    let start = frames
+        .windows(id.len())
+        .position(|w| w == id.as_bytes())
+        .expect("record")
+        - 6;
+    let len = u32::from_le_bytes(frames[start..start + 4].try_into().expect("size"));
+    let end = start + 4 + len as usize;
+    // The last field in the nested session is tag 10, exactly one digest.
+    assert_eq!(&frames[end - 34..end - 32], [0x52, 32]);
+    let encode = |raw: &[u8]| {
+        let mut zip = GzEncoder::new(bytes[..12].to_vec(), Compression::fast());
+        zip.write_all(raw).expect("write");
+        zip.finish().expect("finish")
+    };
+    let mut short = frames.clone();
+    short[start..start + 4].copy_from_slice(&(len - 1).to_le_bytes());
+    short[end - 33] = 31;
+    short.remove(end - 1);
+    let mut unscoped = frames.clone();
+    let pointer = start + 6 + id.len() + 34;
+    assert_eq!(&unscoped[pointer..pointer + 2], [0x1a, 32]);
+    unscoped[pointer] = 0x62; // unknown field, no owner digest
+    let mut downgraded = bytes.clone();
+    downgraded[11] = 5;
+    plain[11] = 13;
+    let bad = path("bad.nrb");
+    let unused = path("unused.db");
+    for data in [plain, downgraded, encode(&short), encode(&unscoped)] {
+        std::fs::write(&bad, data).expect("malformed fixture");
+        for apply in [false, true] {
+            assert!(restore(&unused, &bad, apply).is_err());
+            assert!(!std::path::Path::new(&unused).exists());
+        }
+    }
+}
+
+#[test]
 fn replacing_a_link_invalidates_an_approved_session_merge() {
     let folder = tempfile::tempdir().expect("workspace");
     let src = folder.path().join("source.db").display().to_string();

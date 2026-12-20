@@ -2,7 +2,7 @@
 //! sender owns a short-lived private directory. No RPC accepts a path.
 use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of, upload};
 use crate::ServerState;
-use nextreader_engine::data::{backup, epub, local, ownership};
+use nextreader_engine::data::{backup, local, ownership};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
@@ -146,10 +146,10 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
             if !valid_name(&name) {
                 return Err(INVALID.into());
             }
-            let book = local::load_file(slot.read().map_err(file_error)?, Path::new(&name))
+            let book = local::load_import_file(slot.read().map_err(file_error)?, Path::new(&name))
                 .map_err(|_| INVALID)?;
             let _guard = lock(&state.db_lock);
-            let inserted = local::save(&db, book).map_err(archive_error)?;
+            let inserted = local::save_import(&db, book).map_err(archive_error)?;
             Ok(json!({"bookId":inserted.id,"chapters":inserted.chapter_count}))
         }
         "terminal_export_book" => {
@@ -161,10 +161,9 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
             };
             let book = {
                 let _guard = lock(&state.db_lock);
-                local::book_for_export(&db, id)?
+                local::epub_for_export(&db, id)?
             };
-            let output =
-                epub::export_configured_to(&book, options, slot.write().map_err(file_error)?)?;
+            let output = book.write_to(options, slot.write().map_err(file_error)?)?;
             encode(output.metadata().map_err(file_error)?.len())
         }
         "terminal_backup_create" | "terminal_backup_create_without_covers" => {

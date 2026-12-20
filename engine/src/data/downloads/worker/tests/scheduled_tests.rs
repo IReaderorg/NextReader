@@ -29,7 +29,7 @@ fn step(lib: &Library, plan: &Plan, stop: &Stop, fetch: &Fetch<'_>) -> Step {
     plan.step(&lib.db, &lib.dir, stop, fetch).expect("step")
 }
 
-fn forbidden(_: &Task, _: &dyn Fn() -> bool) -> Result<String, Issue> {
+fn forbidden(_: &Task, _: &(dyn Fn() -> bool + Sync)) -> Result<ChapterParts, Issue> {
     panic!("an unrelated or inactive job cannot reach the source")
 }
 
@@ -59,10 +59,13 @@ fn fresh_host_only_recovers_current_explicit_queued_generations() {
     let other = Plan::new(46).expect("other");
     assert_eq!(step(&lib, &other, &Stop::default(), &forbidden), Step::Idle);
     assert!(!other.pause(&lib.db, false).expect("stale action"));
-    let fetch = |task: &Task, _: &dyn Fn() -> bool| {
+    let fetch = |task: &Task, _: &(dyn Fn() -> bool + Sync)| {
         assert_eq!(task.book_id, scheduled);
         assert!(super::super::scheduled::approved(task, &installed()));
-        Ok(format!("chapter {}", task.ordinal))
+        Ok(ChapterParts {
+            text: format!("chapter {}", task.ordinal),
+            images: Vec::new(),
+        })
     };
     assert_eq!(step(&lib, &plan, &Stop::default(), &fetch), Step::More);
     assert_eq!(lib.body(scheduled, 0), "chapter 0");
@@ -142,7 +145,7 @@ fn same_hash_changes_in_grants_and_adult_flags_do_not_inherit_the_worker_approva
     let lib = Library::new();
     lib.enqueue("grants", &[1]);
     let plan = approved(&lib);
-    let check = |task: &Task, _: &dyn Fn() -> bool| {
+    let check = |task: &Task, _: &(dyn Fn() -> bool + Sync)| {
         for changed in [
             WasmInstalledSource {
                 enabled: false,

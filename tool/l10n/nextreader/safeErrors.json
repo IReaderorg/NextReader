@@ -1,4 +1,10 @@
 {
+  "safeErrors.sourceIllustratedChapter": {
+    "en": "This chapter contains images. Download it to read the complete chapter.",
+    "es": "Este capítulo contiene imágenes. Descárgalo para leerlo completo.",
+    "fa": "این فصل تصویر دارد. برای خواندن فصل کامل، آن را دانلود کنید.",
+    "ar": "يحتوي هذا الفصل على صور. نزّله لقراءته بالكامل."
+  },
   "safeErrors.invalidSource": {
     "en": "The source ID is invalid. Select an installed source.",
     "es": "El identificador de la fuente no es válido. Selecciona una fuente instalada.",

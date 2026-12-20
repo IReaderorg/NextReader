@@ -3,6 +3,7 @@ pub mod annotations;
 pub mod backup;
 mod categories;
 pub mod category_rules;
+pub(crate) mod chapter_images;
 pub mod cloud_sync;
 pub mod collection_page;
 pub mod community;

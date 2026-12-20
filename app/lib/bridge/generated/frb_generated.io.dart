@@ -97,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
 
   @protected
+  ChapterImages dco_decode_box_autoadd_chapter_images(dynamic raw);
+
+  @protected
   ChapterQuery dco_decode_box_autoadd_chapter_query(dynamic raw);
 
   @protected
@@ -313,6 +316,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterHealthReason dco_decode_chapter_health_reason(dynamic raw);
+
+  @protected
+  ChapterImageLocation dco_decode_chapter_image_location(dynamic raw);
+
+  @protected
+  ChapterImages dco_decode_chapter_images(dynamic raw);
 
   @protected
   ChapterInfo dco_decode_chapter_info(dynamic raw);
@@ -559,6 +568,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ChapterImageLocation> dco_decode_list_chapter_image_location(
+    dynamic raw,
+  );
+
+  @protected
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
 
   @protected
@@ -785,6 +799,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CatalogLink? dco_decode_opt_box_autoadd_catalog_link(dynamic raw);
+
+  @protected
+  ChapterImages? dco_decode_opt_box_autoadd_chapter_images(dynamic raw);
 
   @protected
   CloudFailure? dco_decode_opt_box_autoadd_cloud_failure(dynamic raw);
@@ -1247,6 +1264,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterImages sse_decode_box_autoadd_chapter_images(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterQuery sse_decode_box_autoadd_chapter_query(
     SseDeserializer deserializer,
   );
@@ -1549,6 +1571,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterImageLocation sse_decode_chapter_image_location(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterImages sse_decode_chapter_images(SseDeserializer deserializer);
+
+  @protected
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
@@ -1849,6 +1879,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ChapterImageLocation> sse_decode_list_chapter_image_location(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
 
   @protected
@@ -2143,6 +2178,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CatalogLink? sse_decode_opt_box_autoadd_catalog_link(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterImages? sse_decode_opt_box_autoadd_chapter_images(
     SseDeserializer deserializer,
   );
 
@@ -2706,6 +2746,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_chapter_images(
+    ChapterImages self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_chapter_query(
     ChapterQuery self,
     SseSerializer serializer,
@@ -3087,6 +3133,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_chapter_image_location(
+    ChapterImageLocation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_images(ChapterImages self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
@@ -3452,6 +3507,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_chapter_health_finding(
     List<ChapterHealthFinding> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_chapter_image_location(
+    List<ChapterImageLocation> self,
     SseSerializer serializer,
   );
 
@@ -3848,6 +3909,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_catalog_link(
     CatalogLink? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_chapter_images(
+    ChapterImages? self,
     SseSerializer serializer,
   );
 

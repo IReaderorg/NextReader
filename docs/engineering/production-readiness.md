@@ -128,6 +128,28 @@ cargo test --locked -p nextreader_engine --test backup -- --exact repeated_resto
 
 In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.
 
+### Illustrated reading
+
+The compiled fixture preserved text, an image and more text in order.
+The host rejects revoked grants and partial downloads. Synthetic tests
+cover rollback, pending history, reimport and damaged image data.
+Windows passed 70 native cases with two platform skips. The isolated
+Samsung passed 72 cases, including Arabic page reflow and a native
+two-chapter import, export, backup and reopen. Only the test window
+uses the shell permission and display flags in the inspected debug
+and profile APKs. The ordinary debug APK was inspected without install.
+
+Chrome against the Windows server rejected a missing picture, imported
+two chapters, exported three images and reimported without duplication.
+The checked backup preview and restore in a fresh WebView2 server profile
+agreed on one addition. Chrome resumed the image-only chapter in order
+with the first bookmark intact. Replay skipped the duplicate. Both import
+and restore notices stayed on their own screens during immediate navigation.
+The CLI extracted identical PNG bytes
+before and after recovery. An outdated revision left progress and the
+destination unchanged. These were synthetic offline checks. External
+providers, large media collections and video playback remain open.
+
 ### Reading history and translation approvals
 
 The Windows debug CLI restored a synthetic book containing three chapters

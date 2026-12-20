@@ -1508,17 +1508,80 @@ class ReadingServer {
   };
 }
 
+class ChapterImageLocation {
+  final int sequence;
+  final int offset;
+  final int? preparedOffset;
+  final String? alt;
+  final int width;
+  final int height;
+  final int bytes;
+
+  const ChapterImageLocation({
+    required this.sequence,
+    required this.offset,
+    this.preparedOffset,
+    this.alt,
+    required this.width,
+    required this.height,
+    required this.bytes,
+  });
+
+  factory ChapterImageLocation.fromJson(Map<String, dynamic> json) =>
+      ChapterImageLocation(
+        sequence: (json['sequence'] as num).toInt(),
+        offset: (json['offset'] as num).toInt(),
+        preparedOffset: (json['preparedOffset'] as num?)?.toInt(),
+        alt: json['alt'] as String?,
+        width: (json['width'] as num).toInt(),
+        height: (json['height'] as num).toInt(),
+        bytes: (json['bytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sequence': sequence,
+    'offset': offset,
+    'preparedOffset': preparedOffset,
+    'alt': alt,
+    'width': width,
+    'height': height,
+    'bytes': bytes,
+  };
+}
+
+class ChapterImages {
+  final String revision;
+  final List<ChapterImageLocation> items;
+
+  const ChapterImages({required this.revision, required this.items});
+
+  factory ChapterImages.fromJson(Map<String, dynamic> json) => ChapterImages(
+    revision: json['revision'] as String,
+    items: [
+      for (final e in json['items'] as List)
+        ChapterImageLocation.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'items': [for (final e in items) e.toJson()],
+  };
+}
+
 class PreparedChapter {
   final String title;
   final String original;
   final String? display;
   final ReaderPosition? position;
+  final ChapterImages? images;
 
   const PreparedChapter({
     required this.title,
     required this.original,
     this.display,
     this.position,
+    this.images,
   });
 
   factory PreparedChapter.fromJson(Map<String, dynamic> json) =>
@@ -1529,6 +1592,9 @@ class PreparedChapter {
         position: json['position'] == null
             ? null
             : ReaderPosition.fromJson(json['position'] as Map<String, dynamic>),
+        images: json['images'] == null
+            ? null
+            : ChapterImages.fromJson(json['images'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -1536,6 +1602,7 @@ class PreparedChapter {
     'original': original,
     'display': display,
     'position': position?.toJson(),
+    'images': images?.toJson(),
   };
 }
 

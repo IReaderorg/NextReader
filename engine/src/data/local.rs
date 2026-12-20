@@ -1,5 +1,11 @@
-use super::sqlite::SqliteLibrary;
-use crate::domain::{BookSummary, Chapter, LibraryRepository, Manuscript};
+use super::{
+    epub,
+    sqlite::{self, SqliteLibrary, db_error},
+    wasm_sources::parts::ChapterImage,
+};
+use crate::domain::{
+    BookSummary, Chapter, Illustrations, LibraryRepository, Manuscript, digest_with_illustrations,
+};
 use std::{
     fs::File,
     io::{self, Read, Seek},
@@ -12,11 +18,102 @@ pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
     SqliteLibrary::open(db)?.insert(&digest, &manuscript)
 }
 
+/// A checked file import. The only constructor parses all required pages
+/// and computes the content identity before the caller opens a writer.
+pub struct Import {
+    book: Manuscript,
+    digest: [u8; 32],
+    pages: Vec<(u32, Vec<ChapterImage>)>,
+}
+
+impl Import {
+    pub fn chapter_count(&self) -> u32 {
+        self.book.chapters.len() as u32
+    }
+}
+
+pub fn load_import(path: &Path) -> Result<Import, String> {
+    load_import_file(open_file(path)?, path)
+}
+
+pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
+    let (book, parsed) = read_parts(file, path)?;
+    let mut images = Illustrations::default();
+    let mut pages = Vec::with_capacity(parsed.len());
+    for (index, entries) in parsed {
+        let mut chapter = Vec::with_capacity(entries.len());
+        for (page, pixels) in entries {
+            images.record(
+                index,
+                page.sequence,
+                page.text_offset,
+                page.alt.as_deref(),
+                pixels,
+            )?;
+            chapter.push(page);
+        }
+        pages.push((index, chapter));
+    }
+    let digest = digest_with_illustrations(
+        &book.title,
+        &book.author,
+        book.chapters
+            .iter()
+            .map(|c| (c.title.as_str(), c.text.as_str())),
+        images,
+    )?;
+    Ok(Import {
+        book,
+        digest,
+        pages,
+    })
+}
+
+pub fn save_import(db: &str, import: Import) -> Result<BookSummary, String> {
+    SqliteLibrary::open(db)?.insert_with_images(&import.digest, &import.book, &import.pages)
+}
+
 /// The same metadata guard as export, without materializing chapter bodies
 /// or opening a writable library for a terminal dry-run.
 pub fn preview_export(db: &str, id: u32) -> Result<(), String> {
-    let reader = super::restore::preview_library(db)?;
-    super::sqlite::check_export(&reader, id)
+    let mut reader = super::restore::preview_library(db)?;
+    let tx = reader.transaction().map_err(db_error)?;
+    sqlite::check_epub(&tx, id)?;
+    tx.commit().map_err(db_error)
+}
+
+/// Capture the original text and verified local illustrations together.
+/// Only one page at a time crosses from SQLite into private temporary storage.
+pub fn epub_for_export(db: &str, id: u32) -> Result<epub::Publication, String> {
+    use super::{chapter_images, collection_page::STORAGE, cover::cover_media};
+    let mut library = SqliteLibrary::open(db)?;
+    let tx = library.connection().transaction().map_err(db_error)?;
+    let ordinals = sqlite::check_epub(&tx, id)?;
+    let book = sqlite::manuscript_in(&tx, id)?;
+    let mut pictures = None;
+    if !ordinals.is_empty() {
+        let parent = Path::new(db).parent().ok_or("transfer.storage")?;
+        let file = tempfile::tempfile_in(parent).map_err(|_| "transfer.storage")?;
+        let mut staged = epub::Pictures::new(file);
+        for index in ordinals {
+            let chapter = book.chapters.get(index as usize).ok_or(STORAGE)?;
+            let manifest =
+                chapter_images::manifest_in(&tx, id, index, &chapter.text)?.ok_or(STORAGE)?;
+            for page in manifest.images {
+                let png =
+                    chapter_images::page_in(&tx, id, index, page.sequence, &manifest.revision)?;
+                if page.bytes as usize != png.len()
+                    || !matches!(cover_media(&png), Some(("png", _)))
+                {
+                    return Err(STORAGE.into());
+                }
+                staged.push(index as usize, &page, &png)?;
+            }
+        }
+        pictures = Some(staged);
+    }
+    tx.commit().map_err(db_error)?;
+    Ok(epub::Publication { book, pictures })
 }
 
 /// Release the SQLite read snapshot before encoding the document.
@@ -25,6 +122,10 @@ pub fn book_for_export(db: &str, id: u32) -> Result<Manuscript, String> {
 }
 
 pub fn load(path: &Path) -> Result<Manuscript, String> {
+    load_file(open_file(path)?, path)
+}
+
+fn open_file(path: &Path) -> Result<File, String> {
     // A user-selected book can be a symlink to a normal document. Reject
     // special files before opening, and let read_book verify the actual
     // handle again. Nonblocking mode covers a race with FIFO replacement.
@@ -38,8 +139,7 @@ pub fn load(path: &Path) -> Result<Manuscript, String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NONBLOCK);
     }
-    let file = options.read(true).open(path).map_err(|_| OPEN)?;
-    load_file(file, path)
+    options.read(true).open(path).map_err(|_| OPEN.to_owned())
 }
 
 pub fn import_limit(extension: &str) -> Result<u64, String> {
@@ -53,6 +153,10 @@ pub fn import_limit(extension: &str) -> Result<u64, String> {
 
 /// The caller controls the handle. Only the extension and title come from the name.
 pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
+    epub::plain(read_parts(file, path)?)
+}
+
+fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPages), String> {
     let extension = path
         .extension()
         .and_then(|s| s.to_str())
@@ -64,12 +168,12 @@ pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
         .unwrap_or("Untitled")
         .to_string();
     if extension == "pdf" {
-        return super::pdf::load(file, title);
+        return Ok((super::pdf::load(file, title)?, epub::ImportedPages::new()));
     }
     let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
-        return super::epub::parse(&bytes);
+        return epub::parse_import(&bytes);
     }
     let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
     if text.contains('\0') {
@@ -122,12 +226,15 @@ pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
             text: body.trim().to_owned(),
         });
     }
-    Ok(Manuscript {
-        title,
-        author: String::new(),
-        chapters,
-        cover: None,
-    })
+    Ok((
+        Manuscript {
+            title,
+            author: String::new(),
+            chapters,
+            cover: None,
+        },
+        epub::ImportedPages::new(),
+    ))
 }
 
 pub(super) fn read_book(file: File, limit: u64) -> Result<Vec<u8>, String> {
@@ -150,6 +257,9 @@ pub(super) fn read_complete(mut file: File, expected: u64) -> io::Result<Vec<u8>
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod illustrated_export;
 
 #[cfg(test)]
 mod tests {

@@ -15,6 +15,7 @@ import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/notebook.dart';
 import 'position_review.dart';
 import 'reader_chapter.dart';
+import 'chapter_illustrations.dart';
 import 'reader_navigation.dart';
 import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
@@ -203,6 +204,8 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _writing = Future.value();
   Chapter? chapter;
   Chapter? original;
+  ChapterImages? _images;
+  late final _imageRequests = ChapterImageRequests();
   String? _savedText;
   bool _showSaved = true;
   String? get translated => _showSaved ? _savedText : null;
@@ -255,13 +258,27 @@ class _ReaderPageState extends State<ReaderPage> {
     if (raw == null) return;
     final key = ++_rulesVersion;
     final request = generation;
-    final next = await applyReadingRules(
-      bookId: widget.book.id,
-      text: raw.text,
-    );
-    if (!mounted || request != generation || key != _rulesVersion) return;
+    final target = index;
+    bool current() =>
+        request == generation && key == _rulesVersion && target == index;
+    // A replacement may move illustrations. Only the engine knows where.
+    final ReaderSection? section;
+    try {
+      section = _images == null ? null : await _readSection(target);
+    } catch (_) {
+      if (mounted && current()) {
+        notify(context, context.l10n.safeSourceReadTitle);
+      }
+      return;
+    }
+    if (section != null && section.original != raw) return;
+    final next =
+        section?.prepared.text ??
+        await applyReadingRules(bookId: widget.book.id, text: raw.text);
+    if (!mounted || !current()) return;
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
+      _images = section?.images;
       chapter = (title: raw.title, text: next);
       _setTranslation(null);
       showOriginal = false;
@@ -494,6 +511,7 @@ class _ReaderPageState extends State<ReaderPage> {
       _spoken = null;
       chapter = null;
       original = null;
+      _images = null;
       _setTranslation(null);
       _focus = focus;
       showOriginal = focus != null;
@@ -545,6 +563,7 @@ class _ReaderPageState extends State<ReaderPage> {
         _pages.value = null;
         _position.value = fraction;
         original = section.original;
+        _images = section.images;
         chapter = section.prepared;
         _setTranslation(
           cached,
@@ -581,13 +600,19 @@ class _ReaderPageState extends State<ReaderPage> {
         target,
         onPosition: onPosition,
       );
-      return (index: target, original: part.original, prepared: part.prepared);
+      return (
+        index: target,
+        original: part.original,
+        prepared: part.prepared,
+        images: part.images,
+      );
     }
     final raw = await widget.library.read(book, target);
     final text = await applyReadingRules(bookId: book, text: raw.text);
     return (
       index: target,
       original: raw,
+      images: null,
       prepared: (title: raw.title, text: text),
     );
   }
@@ -604,6 +629,7 @@ class _ReaderPageState extends State<ReaderPage> {
         index = section.index;
         _setTranslation(null);
         original = section.original;
+        _images = section.images;
         chapter = section.prepared;
         _focus = null;
         _spoken = null;
@@ -870,15 +896,15 @@ class _ReaderPageState extends State<ReaderPage> {
                     previous: index == 0 ? null : () => _open(index - 1),
                     next: last ? null : () => _open(index + 1),
                     chapters: _chooseChapter,
-                    onListen: speechSupported && part != null
+                    onListen:
+                        speechSupported && part != null && part.text.isNotEmpty
                         ? () => _listen(part)
                         : null,
                     onSettings: () => sheet<void>(
                       context,
                       PreferencesSheet(
                         settings: settings,
-                        navigation: (_) =>
-                            ReaderNavigationControls(settings: settings),
+                        navigation: ReaderNavigationControls.sections,
                       ),
                     ),
                   )
@@ -950,6 +976,9 @@ class _ReaderPageState extends State<ReaderPage> {
     final s = context.l10n;
     return ReaderTopBar(
       title: widget.book.title,
+      counter: _paged && part != null && widget.settings.showPageNumber
+          ? ReaderCounter(index: index, count: marks.length, pages: _pages)
+          : null,
       bookmarked: marks[index],
       onBookmark: marking ? null : _mark,
       onReload: part == null ? null : () => _open(index),
@@ -973,7 +1002,11 @@ class _ReaderPageState extends State<ReaderPage> {
             value: 'show_translation',
             child: Text(context.l10n.showTranslation),
           ),
-        PopupMenuItem(value: 'translate', child: Text(context.l10n.translate)),
+        if (original?.text.isNotEmpty == true)
+          PopupMenuItem(
+            value: 'translate',
+            child: Text(context.l10n.translate),
+          ),
         if (_savedText != null)
           PopupMenuItem(
             value: 'clear_translation',
@@ -984,7 +1017,8 @@ class _ReaderPageState extends State<ReaderPage> {
           child: Text(context.l10n.readingRuleTitle),
         ),
         PopupMenuItem(value: 'review', child: Text(context.l10n.reviewChapter)),
-        PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
+        if (part?.text.isNotEmpty == true)
+          PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
       ],
     );
   }
@@ -992,7 +1026,12 @@ class _ReaderPageState extends State<ReaderPage> {
   Widget _content(Chapter part, bool last) {
     final settings = widget.settings;
     final revision = generation;
-    final anchor = (index: index, original: original!, prepared: chapter!);
+    final ReaderSection anchor = (
+      index: index,
+      original: original!,
+      prepared: chapter!,
+      images: _images,
+    );
     Widget section(ReaderSection data) {
       final active = data.index == index;
       final shown = active
@@ -1000,41 +1039,69 @@ class _ReaderPageState extends State<ReaderPage> {
           : showOriginal
           ? data.original
           : data.prepared;
+      final images = data.images;
+      final prepared = shown.text != data.original.text;
+      final Object reader = widget.library;
+      final ChapterIllustrations? pictures =
+          images == null ||
+              images.items.isEmpty ||
+              (prepared &&
+                  (shown.text != data.prepared.text ||
+                      images.items.any((item) => item.preparedOffset == null)))
+          ? null
+          : (
+              images: images,
+              bookId: widget.book.id,
+              index: data.index,
+              reader: reader is ChapterImageReader ? reader : null,
+              requests: _imageRequests,
+              prepared: prepared,
+            );
+      final body = NotebookBody(
+        notebook: widget.library,
+        bookId: widget.book.id,
+        index: data.index,
+        text: shown.text,
+        original: data.original.text,
+        target: active ? _focus : null,
+        spoken: active && shown.text.isNotEmpty ? _paragraphs(shown) : null,
+        compose: !_paged
+            ? pictures?.flow
+            : (content) => PagedChapter(
+                key: _pager,
+                content: content,
+                pictures: pictures,
+                initialFraction: fraction,
+                transitions: settings.readerOptions.animate,
+                onBoundary: _boundary,
+                onProgress: (progress) {
+                  if (!mounted || revision != generation || !_paged) return;
+                  _pages.value = progress;
+                  _record(progress.fraction);
+                },
+              ),
+      );
       return ReaderChapter(
         title: shown.title,
         index: data.index,
         count: marks.length,
         active: active,
         headerInViewport: active && !chrome,
+        pagedBarVisible: _paged && chrome,
         pages: _paged ? _pages : null,
         settings: settings,
         onAction: _move,
         elapsed: settings.readerOptions.showReadingTime
             ? () => _session.elapsed
             : null,
-        child: NotebookBody(
-          notebook: widget.library,
-          bookId: widget.book.id,
-          index: data.index,
-          text: shown.text,
-          original: data.original.text,
-          target: active ? _focus : null,
-          spoken: active ? _paragraphs(shown) : null,
-          compose: !_paged
-              ? null
-              : (content) => PagedChapter(
-                  key: _pager,
-                  content: content,
-                  initialFraction: fraction,
-                  transitions: settings.readerOptions.animate,
-                  onBoundary: _boundary,
-                  onProgress: (progress) {
-                    if (!mounted || revision != generation || !_paged) return;
-                    _pages.value = progress;
-                    _record(progress.fraction);
-                  },
-                ),
-        ),
+        child: pictures == null && images?.items.isNotEmpty == true
+            ? originalIllustrationsNotice(
+                context,
+                paged: _paged,
+                content: body,
+                onOriginal: () => setState(() => showOriginal = true),
+              )
+            : body,
       );
     }
 

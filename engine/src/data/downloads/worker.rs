@@ -11,9 +11,10 @@ use super::{
     terminal_session, write,
 };
 use crate::data::{
-    linked,
+    chapter_images, linked,
     telemetry::{Layer, Metrics},
     trace_scope, wasm_sources,
+    wasm_sources::parts::ChapterParts,
 };
 use crate::domain::{
     downloads::{DownloadChallenge, DownloadFailure as Failure},
@@ -153,7 +154,7 @@ impl Task {
         &self,
         db: &str,
         lease: &Lease,
-        outcome: Result<String, Issue>,
+        outcome: Result<ChapterParts, Issue>,
     ) -> Result<bool, String> {
         let _guard = wasm_sources::source_guard();
         write(db, |conn| {
@@ -183,22 +184,35 @@ impl Task {
                 return Ok(false);
             }
             match outcome {
-                Ok(text) => linked::set_download(
-                    conn,
-                    self.book_id,
-                    self.revision,
-                    Some(self.ordinal),
-                    &self.url,
-                    Some(&text),
-                )
-                .map(|()| true),
+                Ok(parts) => {
+                    linked::set_download(
+                        conn,
+                        self.book_id,
+                        self.revision,
+                        Some(self.ordinal),
+                        &self.url,
+                        Some(&parts.text),
+                    )?;
+                    // This same write transaction includes the queue progress
+                    // trigger. A late image error rolls all three changes back.
+                    if !parts.images.is_empty() {
+                        chapter_images::save(
+                            conn,
+                            self.book_id,
+                            self.ordinal,
+                            &parts.text,
+                            &parts.images,
+                        )?;
+                    }
+                    Ok(true)
+                }
                 Err(issue) => self.fail(conn, issue, lease).map(|()| false),
             }
         })
     }
 }
 
-type Fetch<'a> = dyn Fn(&Task, &dyn Fn() -> bool) -> Result<String, Issue> + 'a;
+type Fetch<'a> = dyn Fn(&Task, &(dyn Fn() -> bool + Sync)) -> Result<ChapterParts, Issue> + 'a;
 
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
@@ -216,12 +230,14 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);
         let trace = trace_scope::begin(db, Layer::Worker, "downloads");
         let result =
-            trace_scope::during(trace.as_ref(), || fetch(task, &active)).and_then(|body| {
-                validate_text(&body).map_err(|_| Failure::Content)?;
-                if task.repair_token.is_some() && crate::domain::health::suspicious(&body) {
+            trace_scope::during(trace.as_ref(), || fetch(task, &active)).and_then(|parts| {
+                if parts.images.is_empty() || !parts.text.is_empty() {
+                    validate_text(&parts.text).map_err(|_| Failure::Content)?;
+                }
+                if task.repair_token.is_some() && crate::domain::health::suspicious(&parts.text) {
                     return Err(Failure::Content.into());
                 }
-                Ok(body)
+                Ok(parts)
             });
         if let Some(trace) = trace {
             let error = if task.cancelled() {
@@ -240,7 +256,14 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
                 error,
                 Metrics {
                     retry_count: Some((BACKOFF.len() - retries.len()) as u32),
-                    response_bytes: result.as_ref().ok().map(|body| body.len() as u64),
+                    response_bytes: result.as_ref().ok().map(|parts| {
+                        parts.text.len() as u64
+                            + parts
+                                .images
+                                .iter()
+                                .map(|image| image.png.len() as u64)
+                                .sum::<u64>()
+                    }),
                     ..Metrics::default()
                 },
             );

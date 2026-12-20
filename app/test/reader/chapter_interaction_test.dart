@@ -1,9 +1,80 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/library/domain/notebook.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/settings.dart';
 
+import '../notebook/memory_notebook.dart';
+
+class _Offline extends MemoryNotebook {
+  int attempts = 0;
+  @override
+  Future<List<Note>> notes(
+    int bookId, {
+    int? index,
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    attempts++;
+    throw StateError('unavailable');
+  }
+}
+
 void main() {
+  testWidgets(
+    'a nested reader action consumes only its own tap and retains keyboard activation',
+    (tester) async {
+      final actions = <ReadingAction>[];
+      final notebook = _Offline();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReaderTouchSurface(
+              options: const ReaderOptions(mode: ReadingMode.paged),
+              onAction: actions.add,
+              child: Center(
+                child: NotebookBody(
+                  notebook: notebook,
+                  bookId: 1,
+                  index: 0,
+                  text: 'Sea',
+                  original: 'Sea',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(notebook.attempts, 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(notebook.attempts, 2);
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle();
+      expect(notebook.attempts, 3);
+      expect(actions, isEmpty);
+
+      final surface = tester.getRect(find.byType(ReaderTouchSurface));
+      final background = surface.bottomCenter - const Offset(0, 40);
+      await tester.longPressAt(background);
+      await tester.tapAt(background);
+      await tester.tapAt(surface.topRight + const Offset(-20, 20));
+      await tester.tapAt(surface.centerLeft + const Offset(20, 0));
+      expect(actions, [
+        ReadingAction.controls,
+        ReadingAction.forward,
+        ReadingAction.backward,
+      ]);
+    },
+  );
+
   testWidgets(
     'a page tap yields the exact source UTF-16 offset, while long press still selects',
     (tester) async {

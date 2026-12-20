@@ -1,6 +1,6 @@
 //! Installed-source authorization and response conversion.
 use super::worker::Task;
-use crate::data::wasm_sources::{self, WasmChapterPageContent};
+use crate::data::wasm_sources::{self, parts};
 use crate::domain::downloads::DownloadFailure as Failure;
 use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
 
@@ -15,6 +15,17 @@ impl From<Failure> for Issue {
             failure,
             request: None,
         }
+    }
+}
+
+impl From<parts::Failure> for Issue {
+    fn from(error: parts::Failure) -> Self {
+        match error {
+            parts::Failure::Changed | parts::Failure::Cancelled => Failure::Changed,
+            parts::Failure::Invalid | parts::Failure::Limit => Failure::Content,
+            parts::Failure::Network => Failure::Network,
+        }
+        .into()
     }
 }
 
@@ -39,22 +50,34 @@ pub(super) fn fetch(
     host: &nextreader_source_host::runtime::WasmSourceHost,
     dir: &str,
     task: &Task,
-    current: &dyn Fn() -> bool,
-) -> Result<String, Issue> {
+    current: &(dyn Fn() -> bool + Sync),
+) -> Result<parts::ChapterParts, Issue> {
     let identity = {
         let _guard = wasm_sources::source_guard();
         authorize(dir, task)?
     };
+    let active = || current() && authorize(dir, task).is_ok_and(|actual| actual == identity);
     let result = wasm_sources::source_chapter_content_checked(
         host,
         dir,
         &task.source_id,
         &task.url,
         Some(task.cancelled.clone()),
-        || current() && authorize(dir, task).is_ok_and(|actual| actual == identity),
+        active,
     );
     let pages = result.map_err(|e| classify(&e, &task.url))?;
-    Ok(text(pages)?)
+    parts::assemble(
+        pages,
+        parts::Access {
+            dir,
+            source_id: &task.source_id,
+            expected_sha256: &identity.0,
+            chapter_key: &task.url,
+            transport: host.transport(),
+            current: &active,
+        },
+    )
+    .map_err(Issue::from)
 }
 
 fn classify(message: &str, url: &str) -> Issue {
@@ -74,30 +97,6 @@ fn classify(message: &str, url: &str) -> Issue {
         failure: Failure::Verification,
         request: Some(request),
     }
-}
-
-pub(super) fn text(pages: Vec<WasmChapterPageContent>) -> Result<String, Failure> {
-    let mut body = String::new();
-    for page in pages {
-        let Some(part) = page
-            .text
-            .as_deref()
-            .into_iter()
-            .chain(page.html.as_deref())
-            .map(str::trim)
-            .find(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        if !body.is_empty() {
-            body.push_str("\n\n");
-        }
-        if body.len() + part.len() > 8 * 1024 * 1024 {
-            return Err(Failure::Content);
-        }
-        body.push_str(part);
-    }
-    Ok(body)
 }
 
 #[cfg(test)]

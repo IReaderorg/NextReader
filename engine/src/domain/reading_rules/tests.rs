@@ -16,6 +16,66 @@ fn rule(id: &str, kind: RuleKind, source: &str, target: &str) -> TextRule {
 }
 
 #[test]
+fn repeated_matches_only_move_exact_image_boundaries() {
+    let rules = [
+        rule("first", RuleKind::Replacement, "ab", "x"),
+        rule("second", RuleKind::Replacement, "/", "水"),
+    ];
+    let text = "🐚ab/ab";
+    let mut positions = [0, 4, 5, 6, 6, 7, 8, 9].map(Some);
+    let display = apply_with_offsets(&rules, 1, text, false, &mut positions).expect("mapped");
+    assert_eq!(display, "🐚x水x");
+    assert_eq!(display, apply(&rules, 1, text, false).expect("ordinary"));
+    assert_eq!(
+        positions,
+        [
+            Some(0),
+            Some(4),
+            None,
+            Some(5),
+            Some(5),
+            Some(8),
+            None,
+            Some(9)
+        ]
+    );
+}
+
+#[test]
+fn line_removal_trim_and_collapsed_blanks_keep_only_retained_spans() {
+    let rules = [rule("ad", RuleKind::Filter, "ad", "")];
+    let text = "  水\nad\n\n\n\n🐚  ";
+    let mut positions = [0, 2, 5, 7, 9, 12, 16, 18].map(Some);
+    let display = apply_with_offsets(&rules, 1, text, false, &mut positions).expect("filtered");
+    assert_eq!(display, "水\n\n🐚");
+    assert_eq!(display, apply(&rules, 1, text, false).expect("ordinary"));
+    assert_eq!(
+        positions,
+        [None, Some(0), Some(3), None, None, Some(5), Some(9), None]
+    );
+}
+
+#[test]
+fn a_byte_identical_match_does_not_invalidate_an_interior_boundary() {
+    let rules = [
+        rule("same", RuleKind::Replacement, "ab", "ab"),
+        rule("longer", RuleKind::Replacement, "Q", "QQ"),
+    ];
+    let mut positions = [Some(1), None, Some(2), Some(3)];
+    let display = apply_with_offsets(&rules, 1, "abQ", false, &mut positions).expect("mapped");
+    assert_eq!(display, "abQQ");
+    assert_eq!(positions, [Some(1), None, Some(2), Some(4)]);
+}
+
+#[test]
+fn text_only_chapters_keep_their_earlier_json_shape() {
+    let old = serde_json::json!({"title":"Heading","original":"Plain","display":null});
+    let value: PreparedChapter = serde_json::from_value(old.clone()).expect("earlier response");
+    assert!(value.images.is_none());
+    assert_eq!(serde_json::to_value(value).expect("unchanged"), old);
+}
+
+#[test]
 fn filters_run_first_replacements_in_order_then_one_longest_glossary_pass() {
     use RuleKind::*;
     let rules = [

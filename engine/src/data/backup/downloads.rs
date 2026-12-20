@@ -271,6 +271,7 @@ mod tests {
                 BackupChapter::default(),
             ],
             marks: Vec::new(),
+            images: Default::default(),
             saved: Default::default(),
         };
         let decode = |jobs: Vec<(u32, Vec<u32>)>| {

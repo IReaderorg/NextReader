@@ -19,6 +19,7 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.disabled => s.downloadUnavailable,
     SourceIssue.locked => s.sourceInstallLocked,
     SourceIssue.content => s.downloadContent,
+    SourceIssue.illustratedChapter => s.safeSourceIllustratedChapter,
     SourceIssue.noMatch => s.noChaptersAvailable,
     SourceIssue.busy => s.safeSourceBusy,
     SourceIssue.rating => s.safeSourceRating,

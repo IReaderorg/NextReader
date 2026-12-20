@@ -666,6 +666,9 @@
   "backupNotice.categoryRules": {
     "other": "نسخهٔ پشتیبان شامل {0} قانون دسته‌بندی است. زمان اعمال آن‌ها با شماست."
   },
+  "book.chapterIllustration": "تصویر {0}",
+  "book.chapterIllustrationUnavailable": "بارگیری این تصویر ممکن نشد.",
+  "book.chapterIllustrationsOriginal": "برای دیدن تصاویر، فصل اصلی را نمایش دهید.",
   "book.webOpen": "باز کردن صفحهٔ کتاب",
   "book.webSnapshot": "پیش‌نمایش ذخیره‌شدهٔ صفحهٔ عمومی کتاب",
   "book.webUnsupported": "این برنامه نمی‌تواند صفحهٔ کتاب را در مرورگر داخلی باز کند.",
@@ -1794,6 +1797,7 @@
   "review.summary": "{0} از {1} · {2}",
   "review.withChapters": "{0} · {1} فصل",
   "review.shareTitle": "{0} — {1} ({2} از {3})",
+  "safeErrors.sourceIllustratedChapter": "این فصل تصویر دارد. برای خواندن فصل کامل، آن را دانلود کنید.",
   "safeErrors.invalidSource": "شناسهٔ منبع نامعتبر است. یکی از منابع نصب‌شده را انتخاب کنید.",
   "safeErrors.sourceFailed": "انجام این کار ممکن نشد. منبع را بررسی کنید و دوباره تلاش کنید.",
   "safeErrors.sourceProblem": "{0} · {1}",

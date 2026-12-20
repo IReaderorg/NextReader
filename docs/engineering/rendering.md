@@ -129,6 +129,8 @@ reader progress steps triggered 130 build callbacks instead of 770.
 Paired English and Arabic chapter frames matched at 0 and 2,400 dp.
 These measurements do not establish results on older phones.
 
+A repeat with the illustrated reader and updated shelf used the same text workload and a shell-only synthetic window. The Samsung stayed locked. The two runs measured 8.18 / 8.88 ms reader build p95, 205.0 / 186.7 ms chapter entry build p95 and 29.78% / 6.21% shelf frames over budget. Reader frames over budget were 1.12% / 0%. The entrance including animation took 467.9 / 467.6 ms at p95. The wide shelf range and changed window conditions preclude a speedup claim. The rendering probe rejects loss of focus and holds only its own window awake during sampling.
+
 ## First physical Android measurements
 
 The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.

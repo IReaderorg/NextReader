@@ -203,14 +203,19 @@ pub(crate) fn chapters(
     .map_err(|_| INVALID)?;
     commit(db, target, expected, |conn, _| {
         // A manually supplied list never retitles known chapters.
-        super::super::linked::append_chapters(conn, target.book_id, &incoming.chapters, false)
-            .map_err(|cause| {
-                if cause.starts_with("Could not access the library:") {
-                    STORAGE.into()
-                } else {
-                    INVALID.into()
-                }
-            })
+        let added =
+            super::super::linked::append_chapters(conn, target.book_id, &incoming.chapters, false)
+                .map_err(|cause| {
+                    if cause.starts_with("Could not access the library:") {
+                        STORAGE
+                    } else {
+                        INVALID
+                    }
+                })?;
+        if added > 0 {
+            super::super::statistics::pending::attach(conn, target.book_id).map_err(|_| STORAGE)?;
+        }
+        Ok(added)
     })
 }
 

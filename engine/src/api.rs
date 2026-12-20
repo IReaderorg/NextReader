@@ -13,8 +13,8 @@ pub fn verify_lock_secret(secret: String, verifier: String) -> Result<bool, Stri
 }
 
 pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
-    let manuscript = local::load(std::path::Path::new(&path))?;
-    local::save(&db, manuscript)
+    let book = local::load_import(std::path::Path::new(&path))?;
+    local::save_import(&db, book)
 }
 
 pub fn list_books(db: String) -> Result<Vec<BookSummary>, String> {
@@ -128,8 +128,8 @@ pub fn export_book_with_options(
     id: u32,
     options: EpubOptions,
 ) -> Result<Vec<u8>, String> {
-    let book = measured_query(&db, "export_book", || local::book_for_export(&db, id))?;
-    crate::data::epub::export_configured_to(&book, options, std::io::Cursor::new(Vec::new()))
+    let book = measured_query(&db, "export_book", || local::epub_for_export(&db, id))?;
+    book.write_to(options, std::io::Cursor::new(Vec::new()))
         .map(std::io::Cursor::into_inner)
 }
 use crate::domain::{Category, CollectionRepository, create_collection};
@@ -1079,6 +1079,17 @@ use crate::domain::reading_rules::{PreparedChapter, TextRule};
 
 pub fn read_prepared_chapter(db: String, id: u32, index: u32) -> Result<PreparedChapter, String> {
     crate::data::reading::chapter(&db, id, index)
+}
+
+/// Read one local PNG from exactly the chapter revision shown to the reader.
+pub fn read_chapter_image(
+    db: String,
+    id: u32,
+    index: u32,
+    sequence: u32,
+    revision: String,
+) -> Result<Vec<u8>, String> {
+    crate::data::chapter_images::page(&db, id, index, sequence, &revision)
 }
 
 pub fn prepare_text(

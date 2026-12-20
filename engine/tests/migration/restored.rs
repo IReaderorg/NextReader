@@ -270,6 +270,127 @@ fn restored_sessions_match_the_original_chapter_after_reconnect_and_undo() {
 }
 
 #[test]
+fn detached_history_follows_the_original_legacy_key_through_reconnect_and_undo() {
+    use nextreader_engine::domain::statistics::ReadingSession;
+    let (tmp, src, original) = fixture(vec![book("/harbour")]);
+    let mut other = book("/harbour");
+    other.chapters[1].key = "/different".into();
+    let (_local, dst, different) = fixture(vec![other]);
+    let mut reordered = book("/harbour");
+    reordered.chapters.swap(0, 1);
+    let (_target, target, moved) = fixture(vec![reordered]);
+    let load = |db: &str, path: &str| {
+        restore(db, path, true).expect("legacy");
+        api::list_books(db.into()).expect("shelf")[0].id
+    };
+    let id = load(&src, &original);
+    let local_id = load(&dst, &different);
+    let moved_id = load(&target, &moved);
+    let read = |db: &str, book_id, index, visit, elapsed_ms| {
+        api::record_reading(
+            db.into(),
+            ReadingSession {
+                session_id: format!("legacy-detached-session-{visit}"),
+                book_id,
+                index,
+                day: 20_123,
+                elapsed_ms,
+                progress: 1.0,
+                listening: false,
+            },
+        )
+        .expect("same chapter");
+    };
+    let transfer = |from: &str, to: &str, name: &str| {
+        let archive = tmp.path().join(name);
+        std::fs::write(&archive, api::backup_library(from.into()).expect("archive")).expect("save");
+        let file = archive.display().to_string();
+        let plan = api::restore_backup_preview(to.into(), file.clone()).expect("review");
+        let report = api::restore_backup_checked(to.into(), file, plan.preview_id).expect("apply");
+        assert_eq!((report.added, report.duplicates), (0, 1));
+        assert_eq!(report.warnings, plan.report.warnings);
+    };
+    // Both chapters have exactly the same title, text, book and position.
+    read(&dst, local_id, 1, 1, 60_000);
+    read(&src, id, 1, 2, 60_000);
+    let draft = same_source(id);
+    let plan = api::preview_migration(src.clone(), draft.clone()).expect("review");
+    api::apply_migration(src.clone(), draft, plan.token).expect("reconnect");
+    transfer(&src, &dst, "paired.nrb");
+    let revision = api::linked_state(src.clone(), id)
+        .expect("lookup")
+        .expect("linked")
+        .revision;
+    api::undo_migration(src.clone(), id, revision).expect("undo");
+    read(&src, id, 1, 2, 90_000);
+    transfer(&src, &dst, "original.nrb");
+    transfer(&src, &dst, "replay.nrb");
+    let stats = api::reading_statistics(dst.clone(), 20_123).expect("merged");
+    assert_eq!((stats.sessions, stats.total_seconds), (2, 150));
+    assert_eq!((stats.chapters, stats.words), (2, 6));
+    assert!(api::contents(dst.clone(), local_id).expect("index")[1].bookmarked);
+    // The local duplicate never acquired /two. A later target has /two at 0.
+    transfer(&dst, &target, "detached.nrb");
+    read(&target, moved_id, 0, 2, 120_000);
+    transfer(&src, &target, "older.nrb");
+    let after = api::reading_statistics(target, 20_123).expect("continued");
+    assert_eq!((after.sessions, after.total_seconds), (2, 180));
+    assert_eq!((after.chapters, after.words), (2, 6));
+}
+
+#[test]
+fn detached_history_uses_the_linked_key_when_only_the_active_book_matches() {
+    use nextreader_engine::domain::statistics::ReadingSession;
+    let (tmp, src, path) = fixture(vec![book("/harbour")]);
+    restore(&src, &path, true).expect("legacy");
+    let id = api::list_books(src.clone()).expect("shelf")[0].id;
+    let mut visit = ReadingSession {
+        session_id: "paired-provider-session".into(),
+        book_id: id,
+        index: 1,
+        day: 20_123,
+        elapsed_ms: 60_000,
+        progress: 1.0,
+        listening: false,
+    };
+    api::record_reading(src.clone(), visit.clone()).expect("original");
+    let draft = same_source(id);
+    let full = draft.target.clone();
+    let mut earlier = full.clone();
+    let two = earlier.chapters.remove(0);
+    let plan = api::preview_migration(src.clone(), draft.clone()).expect("review");
+    api::apply_migration(src.clone(), draft, plan.token).expect("pair");
+    let archive = tmp.path().join("paired.nrb");
+    std::fs::write(&archive, api::backup_library(src).expect("archive")).expect("save");
+    let dst = tmp.path().join("linked.db").display().to_string();
+    visit.book_id = api::link_source_book(dst.clone(), earlier)
+        .expect("provider only")
+        .id;
+    let file = archive.display().to_string();
+    let review = api::restore_backup_preview(dst.clone(), file.clone()).expect("preview");
+    let saved =
+        api::restore_backup_checked(dst.clone(), file.clone(), review.preview_id).expect("apply");
+    assert_eq!((saved.added, saved.duplicates), (0, 1));
+    assert_eq!(
+        api::link_source_book(dst.clone(), full)
+            .expect("refresh")
+            .id,
+        visit.book_id
+    );
+    api::store_download(dst.clone(), visit.book_id, two.url, "From the sea.".into())
+        .expect("available");
+    visit.index = 2;
+    visit.elapsed_ms = 120_000;
+    api::record_reading(dst.clone(), visit).expect("continue /two at its actual position");
+    api::restore_backup(dst.clone(), file, true).expect("older replay");
+    let totals = api::reading_statistics(dst, 20_123).expect("one visit");
+    assert_eq!(
+        (totals.sessions, totals.total_seconds, totals.chapters),
+        (1, 120, 1)
+    );
+}
+
+#[test]
 fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op() {
     use nextreader_engine::domain::statistics::ReadingSession;
     let (tmp, db, path) = fixture(vec![book("/harbour")]);

@@ -23,6 +23,17 @@ class ReaderTouchSurface extends StatefulWidget {
     required this.onAction,
     required this.child,
   });
+
+  /// Button taps finish before the surrounding page sees pointer-up.
+  /// Do not also turn a page or hide the reader's controls.
+  static Widget action({required Widget child}) => Builder(
+    builder: (context) => Listener(
+      onPointerUp: (_) =>
+          context.findAncestorStateOfType<_ReaderTouchSurfaceState>()?._clear(),
+      child: child,
+    ),
+  );
+
   final ReaderOptions options;
   final ValueChanged<ReadingAction> onAction;
   final Widget child;
@@ -86,9 +97,11 @@ class ReaderTopBar extends StatelessWidget {
     required this.onReload,
     required this.onAction,
     required this.actions,
+    this.counter,
   });
 
   final String title;
+  final Widget? counter;
   final bool bookmarked;
   final VoidCallback? onBookmark, onReload;
   final ValueChanged<String>? onAction;
@@ -98,6 +111,12 @@ class ReaderTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final heading = Text(
+      title,
+      maxLines: counter == null ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+    );
     final pill = FloatingSurface(
       overText: true,
       child: Padding(
@@ -110,14 +129,13 @@ class ReaderTopBar extends StatelessWidget {
               onPressed: () => Navigator.maybePop(context),
             ),
             Expanded(
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: counter == null
+                  ? heading
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [heading, counter!],
+                    ),
             ),
             IconButton(
               onPressed: onBookmark,
@@ -250,6 +268,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       required IconData icon,
       required String label,
       required String tooltip,
+      BoxConstraints? autoWidth,
       required VoidCallback? onTap,
       bool? active,
     }) {
@@ -258,44 +277,125 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
           : onTap == null
           ? colors.onSurface.withValues(alpha: .38)
           : colors.onSurface;
-      return Expanded(
-        child: Semantics(
-          container: true,
-          button: true,
-          enabled: onTap != null,
-          toggled: active,
-          child: Tooltip(
-            message: tooltip,
-            excludeFromSemantics: true,
-            child: InkWell(
-              key: key,
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 22, color: fg),
-                    const SizedBox(height: 2),
-                    Text(
-                      label,
-                      semanticsLabel: tooltip,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: fg,
-                        fontWeight: active == true
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+      final style = theme.textTheme.labelSmall?.copyWith(
+        color: fg,
+        fontWeight: active == true ? FontWeight.w600 : FontWeight.w500,
+      );
+      var caption = label;
+      if (autoWidth != null) {
+        final width = TextPainter.computeWidth(
+          text: TextSpan(text: label, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        );
+        if (width > autoWidth.minWidth) caption = labels.auto;
+      }
+      final action = Semantics(
+        container: true,
+        button: true,
+        enabled: onTap != null,
+        toggled: active,
+        child: Tooltip(
+          message: tooltip,
+          excludeFromSemantics: true,
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: 6,
+                horizontal: autoWidth == null ? 4 : 0,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 22, color: fg),
+                  const SizedBox(height: 2),
+                  Text(
+                    caption,
+                    semanticsLabel: tooltip,
+                    textAlign: TextAlign.center,
+                    maxLines: autoWidth == null ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ],
               ),
             ),
           ),
         ),
+      );
+      return autoWidth == null
+          ? Expanded(child: action)
+          : ConstrainedBox(constraints: autoWidth, child: action);
+    }
+
+    Widget actions(BuildContext context, BoxConstraints box) {
+      final others =
+          1 +
+          (widget.onListen == null ? 0 : 1) +
+          (widget.onSettings == null ? 0 : 1);
+      final slot = box.maxWidth / (others + 1);
+      // A long compact caption can take its natural width while every
+      // adjacent action keeps a full touch target.
+      final width = BoxConstraints(
+        minWidth: slot,
+        maxWidth: (box.maxWidth - others * kMinInteractiveDimension).clamp(
+          slot,
+          box.maxWidth,
+        ),
+      );
+      return Row(
+        children: [
+          bottomAction(
+            key: const Key('reader-chapters'),
+            icon: Icons.menu_rounded,
+            label: labels.chapters,
+            tooltip: labels.chapters,
+            onTap: widget.chapters,
+          ),
+          if (widget.onListen != null)
+            bottomAction(
+              icon: Icons.headphones_rounded,
+              label: labels.play,
+              tooltip: labels.bookListen,
+              onTap: widget.onListen,
+            ),
+          if (autoScroll != null)
+            ListenableBuilder(
+              listenable: autoScroll,
+              builder: (context, _) => bottomAction(
+                icon: Icons.speed_rounded,
+                label: labels.autoScroll,
+                autoWidth: width,
+                tooltip: labels.autoScroll,
+                active: autoScroll.running,
+                onTap: autoScroll.available
+                    ? () {
+                        if (autoScroll.running) {
+                          autoScroll.stop();
+                        } else {
+                          unawaited(
+                            autoScroll.start(
+                              MediaQuery.devicePixelRatioOf(context),
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+              ),
+            ),
+          if (widget.onSettings != null)
+            bottomAction(
+              icon: Icons.tune_rounded,
+              label: labels.settings,
+              tooltip: labels.bookPreferences,
+              onTap: widget.onSettings,
+            ),
+        ],
       );
     }
 
@@ -356,54 +456,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                       : child!,
                 ),
             const SizedBox(height: 2),
-            Row(
-              children: [
-                bottomAction(
-                  key: const Key('reader-chapters'),
-                  icon: Icons.menu_rounded,
-                  label: labels.chapters,
-                  tooltip: labels.chapters,
-                  onTap: widget.chapters,
-                ),
-                if (widget.onListen != null)
-                  bottomAction(
-                    icon: Icons.headphones_rounded,
-                    label: labels.play,
-                    tooltip: labels.bookListen,
-                    onTap: widget.onListen,
-                  ),
-                if (autoScroll != null)
-                  ListenableBuilder(
-                    listenable: autoScroll,
-                    builder: (context, _) => bottomAction(
-                      icon: Icons.speed_rounded,
-                      label: labels.autoScroll,
-                      tooltip: labels.autoScroll,
-                      active: autoScroll.running,
-                      onTap: autoScroll.available
-                          ? () {
-                              if (autoScroll.running) {
-                                autoScroll.stop();
-                              } else {
-                                unawaited(
-                                  autoScroll.start(
-                                    MediaQuery.devicePixelRatioOf(context),
-                                  ),
-                                );
-                              }
-                            }
-                          : null,
-                    ),
-                  ),
-                if (widget.onSettings != null)
-                  bottomAction(
-                    icon: Icons.tune_rounded,
-                    label: labels.settings,
-                    tooltip: labels.bookPreferences,
-                    onTap: widget.onSettings,
-                  ),
-              ],
-            ),
+            LayoutBuilder(builder: actions),
           ],
         ),
       ),

@@ -168,8 +168,47 @@ pub(crate) fn book_digest<'a>(
     author: &'a str,
     chapters: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
 ) -> Result<[u8; 32], String> {
+    digest_with_illustrations(title, author, chapters, Illustrations::default())
+}
+
+/// Local identity depends on content, not database IDs, resource names,
+/// cover art or the particular PNG encoder. Keep only a hash per chapter.
+#[derive(Default)]
+pub(crate) struct Illustrations(std::collections::BTreeMap<u32, (u32, sha2::Sha256)>);
+
+impl Illustrations {
+    pub(crate) fn record(
+        &mut self,
+        ordinal: u32,
+        sequence: u32,
+        offset: u32,
+        alt: Option<&str>,
+        pixels: [u8; 32],
+    ) -> Result<(), String> {
+        use sha2::Digest;
+        let (next, hash) = self.0.entry(ordinal).or_default();
+        if *next != sequence {
+            return Err("import.chapterImages".into());
+        }
+        *next = sequence.checked_add(1).ok_or("import.chapterImages")?;
+        let alt = alt.unwrap_or_default();
+        hash.update(offset.to_be_bytes());
+        hash.update((alt.len() as u64).to_be_bytes());
+        hash.update(alt.as_bytes());
+        hash.update(pixels);
+        Ok(())
+    }
+}
+
+pub(crate) fn digest_with_illustrations<'a>(
+    title: &'a str,
+    author: &'a str,
+    chapters: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
+    images: Illustrations,
+) -> Result<[u8; 32], String> {
     use sha2::{Digest, Sha256};
-    if title.trim().is_empty() || !(1..=10_000).contains(&chapters.len()) {
+    let count = chapters.len();
+    if title.trim().is_empty() || !(1..=10_000).contains(&count) {
         return Err("A book needs a title and between 1 and 10,000 chapters.".into());
     }
     let mut hash = Sha256::new();
@@ -185,12 +224,28 @@ pub(crate) fn book_digest<'a>(
     };
     add(title)?;
     add(author)?;
-    for (heading, text) in chapters {
-        if text.trim().is_empty() {
+    for (ordinal, (heading, text)) in chapters.enumerate() {
+        if text.trim().is_empty() && (!text.is_empty() || !images.0.contains_key(&(ordinal as u32)))
+        {
             return Err("The book contains an empty chapter.".into());
         }
         add(heading)?;
         add(text)?;
+    }
+    let text = hash.finalize();
+    if images.0.is_empty() {
+        return Ok(text.into());
+    }
+    let mut hash = Sha256::new()
+        .chain_update(b"nextreader/local-illustrations/v1\0")
+        .chain_update(text);
+    for (ordinal, (pages, pixels)) in images.0 {
+        if ordinal as usize >= count {
+            return Err("import.chapterImages".into());
+        }
+        hash.update(ordinal.to_be_bytes());
+        hash.update(pages.to_be_bytes());
+        hash.update(pixels.finalize());
     }
     Ok(hash.finalize().into())
 }

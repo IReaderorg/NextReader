@@ -348,6 +348,7 @@ fn assign(
         add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0])?;
         link.execute(params![id, ordinal, chapter.url])?;
     }
+    super::statistics::pending::attach(conn, id)?;
     by_digest(conn, &digest)
 }
 
@@ -380,6 +381,7 @@ fn undo(conn: &Connection, id: u32, expected: u32) -> Result<BookSummary, String
     .map_err(db_error)?;
     conn.execute("DELETE FROM migration_undo WHERE book_id=?", [id])
         .map_err(db_error)?;
+    super::statistics::pending::attach(conn, id).map_err(db_error)?;
     by_digest(conn, &digest).map_err(db_error)
 }
 

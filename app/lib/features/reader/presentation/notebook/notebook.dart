@@ -8,6 +8,7 @@ import '../../../../design/controls.dart';
 import '../../../../design/theme.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/notebook.dart';
+import '../reader_navigation.dart' show ReaderTouchSurface;
 import 'anchors.dart';
 
 export 'anchors.dart' show NotebookTarget;

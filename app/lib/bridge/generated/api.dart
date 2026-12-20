@@ -1245,6 +1245,21 @@ Future<PreparedChapter> readPreparedChapter({
   index: index,
 );
 
+/// Read one local PNG from exactly the chapter revision shown to the reader.
+Future<Uint8List> readChapterImage({
+  required String db,
+  required int id,
+  required int index,
+  required int sequence,
+  required String revision,
+}) => RustLib.instance.api.crateApiReadChapterImage(
+  db: db,
+  id: id,
+  index: index,
+  sequence: sequence,
+  revision: revision,
+);
+
 Future<String> prepareText({
   required String db,
   required int bookId,

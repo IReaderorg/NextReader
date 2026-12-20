@@ -9,6 +9,14 @@ WITH activity AS (
         PARTITION BY book_key,ordinal ORDER BY day,session_id
     ) AS occurrence
     FROM reading_sessions WHERE words>0 AND day <= ?1
+        AND session_id NOT IN (SELECT session_id FROM reading_pending_chapters)
+    UNION ALL
+    SELECT day, words, row_number() OVER (
+        PARTITION BY book_key,p.identity ORDER BY day,s.session_id
+    ) AS occurrence
+    -- Drive this branch from the usually empty pending table.
+    FROM reading_pending_chapters p CROSS JOIN reading_sessions s USING(session_id)
+    WHERE words>0 AND day <= ?1
 ), chapters AS (
     SELECT day, count(*) AS chapters, sum(words) AS words
     FROM completions WHERE occurrence=1 GROUP BY day

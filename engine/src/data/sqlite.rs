@@ -140,7 +140,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 24;
+pub const SCHEMA_VERSION: u32 = 26;
 
 pub(super) fn schema_version(conn: &Connection, allow_initial_schema: bool) -> Result<u32, String> {
     let version: u32 = conn
@@ -430,6 +430,34 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 24)
                     .map_err(db_error)?;
             }
+            if current < 25 {
+                // Recovery fixtures may retain the table when restoring an older
+                // schema. A conflicting shape must fail without discarding history.
+                let schema = include_str!("statistics/pending.sql");
+                let present: bool = txn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table'
+                     AND name='reading_pending_chapters' AND replace(sql,char(13),'')=?1)",
+                        [schema.trim().trim_end_matches(';').replace('\r', "")],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                if !present {
+                    txn.execute_batch(schema).map_err(db_error)?;
+                }
+                txn.execute_batch(
+                    "CREATE INDEX IF NOT EXISTS pending_chapters_by_book
+                    ON reading_pending_chapters(book_id,identity);",
+                )
+                .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 25)
+                    .map_err(db_error)?;
+            }
+            if current < 26 {
+                super::chapter_images::upgrade(&txn)?;
+                txn.pragma_update(None, "user_version", 26)
+                    .map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -444,13 +472,29 @@ impl SqliteLibrary {
     }
 }
 
+pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
+    // The existing manuscript format cannot preserve mixed chapter pages.
+    if conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM chapter_image_sets WHERE book_id=?1)
+                 OR EXISTS(SELECT 1 FROM chapter_images WHERE book_id=?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(db_error)?
+    {
+        return Err("export.chapterImages".into());
+    }
+    export_budget(conn, id).map(|_| ())
+}
+
 /// An absent chapter row is just as incomplete as an offline placeholder.
 /// A book can only be exported if its stored count and ordinal range agree.
-pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
+fn export_budget(conn: &Connection, id: u32) -> Result<(u32, u32), String> {
     use super::{cover::MAX_COVER, epub};
     // Check the export budget in this read snapshot before materializing
     // chapter bodies or artwork. SQLite can count bytes from row headers.
-    let (missing, fits) = conn
+    let (missing, fits, chapters, remaining) = conn
         .query_row(
             "SELECT count(c.ordinal)<>b.chapter_count
                     OR min(c.ordinal)<>0 OR max(c.ordinal)<>(b.chapter_count-1)
@@ -461,7 +505,10 @@ pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
                     AND max(octet_length(c.body))<=?4
                     AND sum(octet_length(c.title)+octet_length(c.body))<=?5
                     AND octet_length(b.title)+octet_length(b.author)<=?6
-                    AND coalesce(octet_length(b.cover),0)<=?7
+                    AND coalesce(octet_length(b.cover),0)<=?7,
+                    count(c.ordinal),
+                    max(0, ?5-coalesce(sum(octet_length(c.title)+octet_length(c.body)),0)
+                          -octet_length(b.title)-octet_length(b.author))
                  FROM books b LEFT JOIN chapters c ON c.book_id=b.id
                  WHERE b.id=?1 GROUP BY b.id",
             params![
@@ -473,7 +520,14 @@ pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
                 crate::domain::collection_page::MAX_BOOK_METADATA_BYTES as i64,
                 MAX_COVER as i64
             ],
-            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
+            |r| {
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, bool>(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                ))
+            },
         )
         .map_err(|error| match error {
             rusqlite::Error::QueryReturnedNoRows => "No such book.".to_owned(),
@@ -483,13 +537,82 @@ pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
         return Err("Cannot export a book with unavailable chapters.".into());
     }
     if !fits {
-        return Err("EPUB export is too large".into());
+        return Err(epub::EXPORT_LIMIT.into());
     }
-    Ok(())
+    Ok((chapters, remaining))
 }
 
-impl LibraryRepository for SqliteLibrary {
-    fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
+/// Return only illustrated ordinals in spine order. Charge every occurrence,
+/// including repeated PNGs and alt text, before reading any image payload.
+pub(super) fn check_epub(conn: &Connection, id: u32) -> Result<Vec<u32>, String> {
+    use super::{
+        collection_page::{STORAGE, storage},
+        epub,
+        wasm_sources::parts::MAX_IMAGES,
+    };
+    let (chapters, remaining) = export_budget(conn, id)?;
+    // Read-only previews of a pre-image library must not migrate the file.
+    if schema_version(conn, false)? < 26 {
+        let retained = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+                    WHERE name IN ('chapter_image_sets','chapter_images'))",
+                [],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(storage)?;
+        if !retained {
+            return Ok(Vec::new());
+        }
+    }
+    let slots = epub::picture_slots(chapters as usize);
+    let mut ordinals = Vec::new();
+    let mut expected = 0usize;
+    let mut query = conn
+        .prepare(
+            "SELECT ordinal,image_count FROM chapter_image_sets
+             WHERE book_id=? ORDER BY ordinal LIMIT ?",
+        )
+        .map_err(storage)?;
+    let mut rows = query.query(params![id, chapters + 1]).map_err(storage)?;
+    while let Some(row) = rows.next().map_err(storage)? {
+        let index: u32 = row.get(0).map_err(storage)?;
+        let count: u32 = row.get(1).map_err(storage)?;
+        if index >= chapters || !(1..=MAX_IMAGES as u32).contains(&count) {
+            return Err(STORAGE.into());
+        }
+        expected += count as usize;
+        if expected > slots {
+            return Err(epub::EXPORT_LIMIT.into());
+        }
+        ordinals.push(index);
+    }
+    let (actual, exceeds) = conn
+        .query_row(
+            "SELECT count(*),coalesce(sum(size),0)>?3 FROM (
+                SELECT octet_length(png)+coalesce(octet_length(alt),0) AS size
+                FROM chapter_images WHERE book_id=?1 LIMIT ?2
+             )",
+            params![id, expected as u32 + 1, remaining],
+            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, bool>(1)?)),
+        )
+        .map_err(storage)?;
+    if actual as usize != expected {
+        return Err(STORAGE.into());
+    }
+    if exceeds {
+        return Err(epub::EXPORT_LIMIT.into());
+    }
+    Ok(ordinals)
+}
+
+impl SqliteLibrary {
+    pub(super) fn insert_with_images(
+        &mut self,
+        digest: &[u8],
+        book: &Manuscript,
+        images: &[(u32, Vec<super::wasm_sources::parts::ChapterImage>)],
+    ) -> Result<BookSummary, String> {
         let txn = self.connection().transaction().map_err(db_error)?;
         let created=txn.execute("INSERT INTO books(digest,title,author,chapter_count,cover) VALUES(?,?,?,?,?) ON CONFLICT(digest) DO NOTHING",
             params![digest,book.title,book.author, book.chapters.len() as i64,book.cover]).map_err(db_error)?;
@@ -502,11 +625,32 @@ impl LibraryRepository for SqliteLibrary {
                 add.execute(params![id, index as i64, chapter.title, chapter.text])
                     .map_err(db_error)?;
             }
+            // A duplicate retains its exact local pages and reading state.
+            for (index, pages) in images {
+                let chapter = book
+                    .chapters
+                    .get(*index as usize)
+                    .ok_or("import.chapterImages")?;
+                super::chapter_images::save(
+                    &txn,
+                    u32::try_from(id).map_err(|_| super::collection_page::STORAGE)?,
+                    *index,
+                    &chapter.text,
+                    pages,
+                )?;
+            }
         }
         let result = by_digest(&txn, digest).map_err(db_error)?;
         txn.commit().map_err(db_error)?;
         Ok(result)
     }
+}
+
+impl LibraryRepository for SqliteLibrary {
+    fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
+        self.insert_with_images(digest, book, &[])
+    }
+
     fn list(&self) -> Result<Vec<BookSummary>, String> {
         let mut query = self
             .conn()
@@ -570,33 +714,39 @@ impl LibraryRepository for SqliteLibrary {
     fn manuscript(&mut self, id: u32) -> Result<Manuscript, String> {
         let txn = self.connection().transaction().map_err(db_error)?;
         check_export(&txn, id)?;
-        let (title, author, cover) = txn
-            .query_row(
-                "SELECT title,author,cover FROM books WHERE id=?",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .map_err(db_error)?;
-        let chapters = txn
-            .prepare("SELECT title,body FROM chapters WHERE book_id=? ORDER BY ordinal")
-            .map_err(db_error)?
-            .query_map([id], |r| {
-                Ok(Chapter {
-                    title: r.get(0)?,
-                    text: r.get(1)?,
-                })
-            })
-            .map_err(db_error)?
-            .collect::<Result<_, _>>()
-            .map_err(db_error)?;
+        let book = manuscript_in(&txn, id)?;
         txn.commit().map_err(db_error)?;
-        Ok(Manuscript {
-            title,
-            author,
-            cover,
-            chapters,
-        })
+        Ok(book)
     }
+}
+
+/// The caller checks the appropriate export budget in this read snapshot.
+pub(super) fn manuscript_in(conn: &Connection, id: u32) -> Result<Manuscript, String> {
+    let (title, author, cover) = conn
+        .query_row(
+            "SELECT title,author,cover FROM books WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(db_error)?;
+    let chapters = conn
+        .prepare("SELECT title,body FROM chapters WHERE book_id=? ORDER BY ordinal")
+        .map_err(db_error)?
+        .query_map([id], |r| {
+            Ok(Chapter {
+                title: r.get(0)?,
+                text: r.get(1)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error)?;
+    Ok(Manuscript {
+        title,
+        author,
+        cover,
+        chapters,
+    })
 }
 
 pub(super) fn set_flags(

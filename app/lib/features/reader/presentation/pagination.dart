@@ -6,18 +6,40 @@ final class PaginationCancelled implements Exception {
 }
 
 final class ChapterPages {
-  ChapterPages._(this._edges);
+  ChapterPages._(this._edges, this._pictures);
+  final List<int> _pictures;
+  int pageForImage(int ordinal) => _pictures[ordinal];
+  int? imageAt(int page) {
+    final ordinal = _pictures.indexOf(page);
+    return ordinal < 0 ? null : ordinal;
+  }
+
   final List<int> _edges;
   int get count => _edges.length - 1;
   TextRange range(int index) =>
       TextRange(start: _edges[index], end: _edges[index + 1]);
 
-  int pageAt(int offset) {
+  // Count each picture once alongside the displayed UTF-16 units. Adjacent
+  // pictures remain distinct even at one prose offset and across reflow.
+  int _displayStart(int page) =>
+      _edges[page] + _pictures.takeWhile((image) => image < page).length;
+
+  int get _lastUnit => _edges.last + _pictures.length - 1;
+
+  double illustratedFraction(int page) =>
+      page == count - 1 ? 1 : _displayStart(page) / _lastUnit;
+
+  int illustratedPage(double fraction) =>
+      _locate((fraction.clamp(0.0, 1.0) * _lastUnit).round(), _displayStart);
+
+  int pageAt(int offset) => _locate(offset, _edges.elementAt);
+
+  int _locate(int offset, int Function(int) startAt) {
     var low = 0;
     var high = count;
     while (high - low > 1) {
       final mid = (low + high) ~/ 2;
-      if (offset < _edges[mid]) {
+      if (offset < startAt(mid)) {
         high = mid;
       } else {
         low = mid;
@@ -41,17 +63,30 @@ Future<ChapterPages> paginateChapter({
   double paragraphSpace = 0,
   bool bionic = false,
   bool Function()? cancelled,
+  List<int> imageOffsets = const [],
 }) async {
   final edges = <int>[0];
-  if (text.isEmpty) return ChapterPages._([0, 0]);
+  final pictures = <int>[];
+  if (text.isEmpty && imageOffsets.isEmpty) {
+    return ChapterPages._([0, 0], pictures);
+  }
   // RenderEditable reserves space for the caret even for read-only text.
   final width = (viewport.width - 4).clamp(1.0, 680.0).toDouble();
-  while (edges.last < text.length) {
+  while (edges.last < text.length || pictures.length < imageOffsets.length) {
     if (cancelled?.call() == true) throw const PaginationCancelled();
     final start = edges.last;
-    var end = (start + 8192).clamp(0, text.length);
-    if (end < text.length &&
-        TextPainter.isHighSurrogate(text.codeUnitAt(end - 1))) {
+    // Give each illustration its own page, even if several share a text
+    // boundary. A note at that offset still lands on the following prose.
+    final limit = pictures.length < imageOffsets.length
+        ? imageOffsets[pictures.length]
+        : text.length;
+    if (start == limit) {
+      pictures.add(edges.length - 1);
+      edges.add(start);
+      continue;
+    }
+    var end = (start + 8192).clamp(start, limit);
+    if (end < limit && TextPainter.isHighSurrogate(text.codeUnitAt(end - 1))) {
       end--;
     }
     final chunk = text.substring(start, end);
@@ -90,11 +125,11 @@ Future<ChapterPages> paginateChapter({
         edges.add(next);
         top = line.baseline - line.ascent;
       }
-      if (end == text.length || edges.last == start) edges.add(end);
+      if (end == limit || edges.last == start) edges.add(end);
     } finally {
       painter.dispose();
     }
     if (edges.last < text.length) await Future<void>.delayed(Duration.zero);
   }
-  return ChapterPages._(edges);
+  return ChapterPages._(edges, pictures);
 }

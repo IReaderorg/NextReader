@@ -193,6 +193,12 @@ void main() {
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
       expect(library.writes, 1);
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
     },
   );
 }

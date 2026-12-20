@@ -53,6 +53,72 @@ final class _Failure {
 
 void main() {
   test(
+    'illustrated chapters keep UTF-16 offsets and fetch only one pinned PNG',
+    () async {
+      final revision = '4' * 64;
+      final calls = <_Call>[];
+      final png = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          if (call.method == 'read_prepared_chapter') {
+            return {
+              'title': 'Harbor',
+              'original': 'Ω🌊',
+              'display': 'Sea',
+              'images': {
+                'revision': revision,
+                'items': [
+                  for (final sequence in [1, 4])
+                    {
+                      'sequence': sequence,
+                      'offset': 3,
+                      'preparedOffset': sequence == 1 ? 3 : null,
+                      'alt': sequence == 1 ? 'Harbor' : null,
+                      'width': 60,
+                      'height': 90,
+                      'bytes': png.length,
+                    },
+                ],
+              },
+            };
+          }
+          if (call.method == 'read_chapter_image') {
+            expect(call.params, {
+              'id': 42,
+              'index': 7,
+              'sequence': 4,
+              'revision': revision,
+            });
+            return base64Encode(png);
+          }
+          fail('unrequested operation');
+        }, log: calls),
+      );
+      const db = 'private-test-library';
+      final chapter = await api.readPreparedChapter(db: db, id: 42, index: 7);
+      final pages = chapter.images!;
+      expect(pages.items.map((page) => page.sequence), [1, 4]);
+      expect(pages.items.first.offset, chapter.original.length);
+      expect(pages.items.first.preparedOffset, 3);
+      expect(pages.items.last.preparedOffset, isNull);
+      expect(pages.items.last.alt, isNull);
+      expect(calls, hasLength(1));
+      expect(
+        await api.readChapterImage(
+          db: db,
+          id: 42,
+          index: 7,
+          sequence: pages.items.last.sequence,
+          revision: pages.revision,
+        ),
+        png,
+      );
+      expect(calls, hasLength(2));
+    },
+  );
+
+  test(
     'shelf assignment and removal use the reviewed selection and purpose',
     () async {
       final revision = 'a' * 64;
@@ -165,6 +231,7 @@ void main() {
       expect(chapter.position?.revision, approved);
       final legacy = await api.readPreparedChapter(db: db, id: 12, index: 1);
       expect(legacy.position, isNull);
+      expect(legacy.images, isNull);
       final saved = await api.readerPosition(db: db, id: 12);
       expect(saved.lastRead, 123.25);
       final update = await api.setPositionChecked(

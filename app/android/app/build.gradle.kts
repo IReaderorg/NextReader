@@ -78,21 +78,26 @@ android {
             signingConfig = null
         }
     }
-    if (downloadTarget || integrationTarget) {
-        // Same opt-out of cloud and device transfers as the offline startup APK.
-        sourceSets.getByName("debug").res.srcDir("src/startup/res")
-    }
     if (downloadTarget) {
+        sourceSets.getByName("debug").res.srcDir("src/startup/res")
         sourceSets.getByName("debug").manifest.srcFile("src/downloadProbe/AndroidManifest.xml")
         buildTypes.getByName("debug").manifestPlaceholders["downloadOwner"] = "download-v1-$downloadOwner"
     } else if (speechOwner.isNotEmpty()) {
         sourceSets.getByName("debug") {
+            res.srcDir("src/startup/res")
             manifest.srcFile("src/speechProbe/AndroidManifest.xml")
             java.srcDir("src/speechProbe/kotlin")
         }
         buildTypes.getByName("debug").manifestPlaceholders["speechOwner"] = "speech-v1-$speechOwner"
-    } else if (integrationTarget) {
-        sourceSets.getByName("debug").manifest.srcFile("src/integrationProbe/AndroidManifest.xml")
+    } else if (integrationTarget || renderProbe) {
+        // Only the two synthetic, shell-launched entry points may present
+        // their test window while the keyguard remains in force.
+        sourceSets.configureEach {
+            if (name == "debug" || (renderProbe && name == "profile")) {
+                manifest.srcFile("src/integrationProbe/AndroidManifest.xml")
+                res.srcDir("src/startup/res")
+            }
+        }
     }
     if (startupProbe) {
         sourceSets.configureEach {

@@ -9,6 +9,7 @@ enum SourceIssue {
   disabled,
   locked,
   content,
+  illustratedChapter,
   noMatch,
   busy,
   rating,

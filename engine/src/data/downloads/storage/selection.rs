@@ -1,7 +1,7 @@
 //! Selection and write share one SQL predicate. Never collect bodies or URLs.
 use super::{INVALID, LIMIT, STALE, STORAGE};
 use crate::{
-    data::{linked::linked_digest, sqlite::db_error},
+    data::{chapter_images, linked::linked_digest, sqlite::db_error},
     domain::{linked, storage::StoragePreview},
 };
 use rusqlite::{Connection, Row, params};
@@ -27,7 +27,8 @@ fn projection(filter: &str) -> String {
           CASE WHEN octet_length(b.title)<=4096 THEN b.title END,
           CASE WHEN octet_length(m.chapter_url)<=4096 THEN m.chapter_url END,
           c.was_read,CASE WHEN octet_length(c.body)<={maximum} THEN c.body END,
-          CASE WHEN octet_length(c.title)<=4096 THEN c.title END
+          CASE WHEN octet_length(c.title)<=4096 THEN c.title END,
+          EXISTS(SELECT 1 FROM chapter_image_sets i WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)
           {filter} ORDER BY m.book_id,m.ordinal LIMIT ?3",
         maximum = linked::MAX_DOWNLOAD_BYTES
     )
@@ -131,7 +132,25 @@ impl Scope {
             if bytes > MAX_HASH_BYTES {
                 return Err(LIMIT.into());
             }
-            linked::validate_text(body).map_err(|_| INVALID)?;
+            if row.get::<_, bool>(12).map_err(db_error)? {
+                let manifest = chapter_images::manifest_in(tx, id, ordinal, body)
+                    .map_err(|_| INVALID)?
+                    .ok_or(INVALID)?;
+                // Include every referenced byte in the existing selection
+                // budget. Protect damaged copies even if metadata is intact.
+                for page in manifest.images {
+                    bytes += page.bytes as usize + page.alt.as_ref().map_or(0, String::len);
+                    if bytes > MAX_HASH_BYTES {
+                        return Err(LIMIT.into());
+                    }
+                    chapter_images::page_in(tx, id, ordinal, page.sequence, &manifest.revision)
+                        .map_err(|_| INVALID)?;
+                }
+                digest.update(b"I");
+                field(&mut digest, &manifest.revision);
+            } else {
+                linked::validate_text(body).map_err(|_| INVALID)?;
+            }
             digest.update(b"C");
             digest.update(ordinal.to_be_bytes());
             digest.update([was_read]);

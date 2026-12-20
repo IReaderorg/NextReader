@@ -65,7 +65,7 @@ pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
     })
 }
 
-fn with_image<T>(
+pub(super) fn with_image<T>(
     bytes: &[u8],
     consume: impl FnOnce(DynamicImage) -> Result<T, String>,
 ) -> Result<T, String> {

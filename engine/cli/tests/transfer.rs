@@ -1,4 +1,6 @@
 //! Public commands, disposable profiles and the real loopback server.
+#[path = "transfer/images.rs"]
+mod images;
 #[path = "transfer/limits.rs"]
 mod limits;
 use nextreader_engine::api;
@@ -59,6 +61,7 @@ impl Library {
             for private in [
                 "Private book",
                 "private-chapter",
+                "iVBORw0KGgo",
                 "sensitive",
                 "hidden settings",
                 ".nextreader-transfer-",

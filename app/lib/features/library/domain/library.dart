@@ -6,6 +6,33 @@ import 'shelf/shelf_queries.dart';
 
 typedef Chapter = ({String title, String text});
 
+/// Offsets are UTF-16 boundaries. Several pictures can share one boundary.
+typedef ChapterImage = ({
+  int sequence,
+  int offset,
+  int? preparedOffset,
+  String? alt,
+  int width,
+  int height,
+  int bytes,
+});
+
+typedef ChapterImages = ({String revision, List<ChapterImage> items});
+typedef PreparedReading = ({
+  Chapter original,
+  Chapter prepared,
+  ChapterImages? images,
+});
+
+abstract interface class ChapterImageReader {
+  Future<Uint8List> readChapterImage(
+    int id,
+    int index,
+    int sequence,
+    String revision,
+  );
+}
+
 typedef ReaderPosition = ({
   int chapter,
   double progress,
@@ -29,7 +56,7 @@ abstract interface class CheckedReaderPositions {
 /// Engine readers can return the optional transformed version in the same
 /// call as the original used for annotations and saved translation matching.
 abstract interface class PreparedChapterReader {
-  Future<({Chapter original, Chapter prepared})> readPrepared(
+  Future<PreparedReading> readPrepared(
     int id,
     int index, {
     void Function(ReaderPosition)? onPosition,

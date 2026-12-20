@@ -1,6 +1,19 @@
 part of 'app_strings.dart';
 
 extension BookStrings on AppStrings {
+  String chapterIllustration(int number) => _text(
+    'book.chapterIllustration',
+    'Illustration {0}',
+    [formatNumber(number)],
+  );
+  String get chapterIllustrationUnavailable => _text(
+    'book.chapterIllustrationUnavailable',
+    'Could not load this image.',
+  );
+  String get chapterIllustrationsOriginal => _text(
+    'book.chapterIllustrationsOriginal',
+    'Show the original chapter to see its images.',
+  );
   String get bookWebOpen => _text('book.webOpen', 'Open book page');
   String get bookWebSnapshot =>
       _text('book.webSnapshot', 'Saved preview of the public book page');

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/shelf/shelf_mutations.dart';
@@ -31,36 +32,10 @@ class ShelfTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final list = layout == ShelfLayout.list;
     final options = view ?? ShelfView();
     final showShortcut =
         !selecting && !selected && options.show(ShelfDisplay.shortcut);
-    final shortcut = IconButton(
-      tooltip: context.l10n.shelfOpenLast,
-      onPressed: resume,
-      icon: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: .94),
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .18),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(
-            Icons.import_contacts_rounded,
-            color: colors.primary,
-            size: 18,
-          ),
-        ),
-      ),
-    );
 
     Widget tile(FocusNode row) => BookTile(
       focusNode: row,
@@ -75,7 +50,7 @@ class ShelfTile extends StatelessWidget {
             : null,
       ),
       badges: _BookBadges(book, options, inline: list),
-      trailing: showShortcut ? shortcut : null,
+      trailing: showShortcut ? _ResumeButton(resume) : null,
       selected: selected,
       onTap: open,
       onLongPress: onLongPress,
@@ -85,6 +60,65 @@ class ShelfTile extends StatelessWidget {
       selected: selected,
       onSelect: library is ShelfMutations ? onLongPress : null,
       builder: tile,
+    );
+  }
+}
+
+/// The shortcut has a fixed icon and target. Keep the ink above the cover
+/// without an animated icon theme or a physical shape for every book.
+class _ResumeButton extends StatelessWidget {
+  const _ResumeButton(this.onPressed);
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final icon = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: .94),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .18),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Icon(
+          Icons.import_contacts_rounded,
+          color: colors.primary,
+          size: 18,
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: true,
+      child: Tooltip(
+        message: context.l10n.shelfOpenLast,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: const StadiumBorder(),
+            mouseCursor: WidgetStateMouseCursor.adaptiveClickable,
+            overlayColor: IconButton.styleFrom(
+              overlayColor: colors.onSurfaceVariant,
+            ).overlayColor,
+            highlightColor: Colors.transparent,
+            splashFactory: theme.splashFactory,
+            child: SizedBox.square(
+              dimension: Space.target,
+              child: Center(child: icon),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

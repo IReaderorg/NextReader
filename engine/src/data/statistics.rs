@@ -1,4 +1,5 @@
 //! The latest cumulative checkpoint for a session is its single source of truth.
+pub(super) mod pending;
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::statistics::{
     COMPLETION_THRESHOLD, DayTotals, MAX_SESSION_MS, ReadingGoals, ReadingSession, ReadingSnapshot,
@@ -108,9 +109,19 @@ pub(super) fn day_total(conn: &Connection, day: u32) -> rusqlite::Result<u32> {
 /// Use the original reading identity across source replacements. A book
 /// removed from the library leaves only opaque keys and numeric activity.
 pub(super) fn reading_key(conn: &Connection, id: u32) -> rusqlite::Result<Option<Vec<u8>>> {
-    conn.prepare_cached("SELECT book_key FROM reading_sessions WHERE book_id=? LIMIT 1")?
+    let active = conn
+        .prepare_cached("SELECT book_key FROM reading_sessions WHERE book_id=? LIMIT 1")?
         .query_row([id], |r| r.get(0))
-        .optional()
+        .optional()?;
+    if active.is_some() || !super::restore::table_exists(conn, "reading_pending_chapters")? {
+        return Ok(active);
+    }
+    conn.prepare_cached(
+        "SELECT s.book_key FROM reading_pending_chapters p
+         JOIN reading_sessions s USING(session_id) WHERE p.book_id=? LIMIT 1",
+    )?
+    .query_row([id], |r| r.get(0))
+    .optional()
 }
 
 impl StatisticsRepository for SqliteLibrary {
@@ -157,7 +168,9 @@ impl StatisticsRepository for SqliteLibrary {
             let done: bool = tx
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM reading_sessions
-                    WHERE book_key=? AND ordinal=? AND day<=? AND words>0)",
+                    WHERE book_key=? AND ordinal=? AND day<=? AND words>0
+                    AND NOT EXISTS (SELECT 1 FROM reading_pending_chapters p
+                        WHERE p.session_id=reading_sessions.session_id))",
                     params![key, session.index, session.day],
                     |r| r.get(0),
                 )

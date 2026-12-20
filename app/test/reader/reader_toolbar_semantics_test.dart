@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/reader/presentation/auto_scroll.dart';
@@ -23,6 +24,68 @@ void _expectAction(String label, {bool enabled = true, bool? toggled}) {
 }
 
 void main() {
+  testWidgets(
+    'the narrow automatic scroll control has a complete label and one full accessible name',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final settings = ReadingPreferences(null);
+      final scroll = ScrollController();
+      final progress = ValueNotifier(0.0);
+      final auto = ReaderAutoScroll(scroll, settings, () {});
+      addTearDown(settings.dispose);
+      addTearDown(scroll.dispose);
+      addTearDown(progress.dispose);
+      addTearDown(auto.dispose);
+      await tester.pumpWidget(
+        localizedFeature(
+          Scaffold(
+            bottomNavigationBar: ReaderNavigationBar(
+              index: 0,
+              count: 1,
+              progress: progress,
+              seek: (_) {},
+              previous: null,
+              next: null,
+              chapters: () {},
+              onListen: () {},
+              autoScroll: auto,
+              onSettings: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
+      _expectAction(labels.autoScroll, enabled: false, toggled: false);
+      final label = find.byWidgetPredicate(
+        (w) => w is Text && w.semanticsLabel == labels.autoScroll,
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: label, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final text = tester.widget<Text>(label).data!;
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+      );
+      expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+      for (final name in [
+        labels.chapters,
+        labels.bookListen,
+        labels.autoScroll,
+        labels.bookPreferences,
+      ]) {
+        final size = find.semantics.byLabel(name).evaluate().single.rect.size;
+        expect(
+          size.shortestSide,
+          greaterThanOrEqualTo(kMinInteractiveDimension),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Reader toolbar exposes each Spanish action once with a button role',
     (tester) async {

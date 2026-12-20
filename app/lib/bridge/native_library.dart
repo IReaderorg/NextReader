@@ -55,6 +55,7 @@ class NativeLibrary
     implements
         LinkedLibrary,
         LibraryDiagnosticsReader,
+        ChapterImageReader,
         PreparedChapterReader,
         CheckedReaderPositions,
         BackupArchive,
@@ -226,7 +227,7 @@ class NativeLibrary
   ];
 
   @override
-  Future<({Chapter original, Chapter prepared})> readPrepared(
+  Future<PreparedReading> readPrepared(
     int id,
     int index, {
     void Function(ReaderPosition)? onPosition,
@@ -241,11 +242,43 @@ class NativeLibrary
     }
     final raw = (title: result.title, text: result.original);
     final display = result.display;
+    final images = result.images;
     return (
       original: raw,
       prepared: display == null ? raw : (title: result.title, text: display),
+      images: images == null
+          ? null
+          : (
+              revision: images.revision,
+              items: [
+                for (final image in images.items)
+                  (
+                    sequence: image.sequence,
+                    offset: image.offset,
+                    preparedOffset: image.preparedOffset,
+                    alt: image.alt,
+                    width: image.width,
+                    height: image.height,
+                    bytes: image.bytes,
+                  ),
+              ],
+            ),
     );
   }
+
+  @override
+  Future<Uint8List> readChapterImage(
+    int id,
+    int index,
+    int sequence,
+    String revision,
+  ) async => api.readChapterImage(
+    db: await _db,
+    id: id,
+    index: index,
+    sequence: sequence,
+    revision: revision,
+  );
 
   @override
   Future<Chapter> read(int id, int chapter) async {

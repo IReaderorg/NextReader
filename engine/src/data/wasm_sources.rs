@@ -20,6 +20,7 @@ mod catalog;
 mod cover_preview;
 mod filters;
 mod icons;
+pub(crate) mod parts;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};

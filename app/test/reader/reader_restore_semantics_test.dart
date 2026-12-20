@@ -126,15 +126,47 @@ void main() {
     'Restoring the dock from the spoken heading keeps the active page',
     (tester) async {
       final accessible = await _read(tester, ReadingMode.paged);
+      void expectCounter({required bool docked}) {
+        final counter = find.byKey(const Key('reader-position'));
+        expect(counter, findsOneWidget);
+        expect(
+          find.descendant(of: find.byType(ReaderTopBar), matching: counter),
+          docked ? findsOneWidget : findsNothing,
+        );
+        final label = tester.widget<Text>(counter).semanticsLabel!;
+        expect(find.semantics.byLabel(label).evaluate(), hasLength(1));
+      }
+
+      expectCounter(docked: true);
       accessible.value = true;
       await tester.pumpAndSettle();
       final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
       pages.jumpToPage(2);
       await tester.pumpAndSettle();
-      await _hide(tester, find.byType(PagedChapter));
+      final chapter = find.byType(PagedChapter);
+      final viewport = tester.getRect(chapter);
+      await _hide(tester, chapter);
+      expectCounter(docked: false);
+      expect(tester.getRect(chapter), viewport);
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller,
+        same(pages),
+      );
       expect(pages.page, 2);
       await _restoreControls(tester);
+      expectCounter(docked: true);
+      expect(tester.getRect(chapter), viewport);
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller,
+        same(pages),
+      );
       expect(pages.page, 2);
+      final settings = tester
+          .widget<ReaderPage>(find.byType(ReaderPage))
+          .settings;
+      await settings.update(showPageNumber: false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reader-position')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

@@ -1,6 +1,9 @@
 use super::{
+    chapter_images,
+    collection_page::STORAGE,
     downloads::replaceable_links,
     sqlite::{SqliteLibrary, db_error},
+    wasm_sources::parts::MAX_IMAGES,
 };
 use crate::domain::health::{ChapterHealthPage, finding};
 use rusqlite::{Connection, Row, params};
@@ -19,7 +22,8 @@ const COPY: &str = "
     b.link_revision,
     CASE WHEN octet_length(s.source_id)<=512 THEN s.source_id END AS source,
     CASE WHEN octet_length(s.book_url)<=4096 THEN s.book_url END AS book_key,
-    CASE WHEN octet_length(l.chapter_url)<=4096 THEN l.chapter_url END AS chapter_key";
+    CASE WHEN octet_length(l.chapter_url)<=4096 THEN l.chapter_url END AS chapter_key,
+    EXISTS(SELECT 1 FROM chapter_image_sets i WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal) AS illustrated";
 
 /// Stream downloaded chapters in ordinal order. The extra row provides the
 /// next cursor even when offline coverage is sparse. The uncorrelated count
@@ -81,6 +85,10 @@ pub(super) fn matches(
     let Some(row) = rows.next().map_err(db_error)? else {
         return Ok(false);
     };
+    // Text heuristics cannot authorize replacement of a sequence of pages.
+    if row.get::<_, bool>("illustrated").map_err(db_error)? {
+        return Ok(false);
+    }
     let size = row.get::<_, u32>("bytes").map_err(db_error)?;
     if let Some(bytes) = admission_bytes {
         if size > remaining {
@@ -100,6 +108,35 @@ pub(super) fn matches(
     Ok(fingerprint(row, id, index)?.as_deref() == Some(token))
 }
 
+/// False defers the whole chapter to the next scan. Reuse the reader's
+/// validation without decoding images or retaining their payloads.
+fn check_images(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    body: Option<&str>,
+    bytes: &mut u64,
+    remaining: &mut usize,
+    first: bool,
+) -> Result<bool, String> {
+    if *remaining == 0 {
+        return Ok(false);
+    }
+    let manifest =
+        chapter_images::manifest_in(conn, id, index, body.ok_or(STORAGE)?)?.ok_or(STORAGE)?;
+    for image in &manifest.images {
+        *bytes += u64::from(image.bytes) + image.alt.as_ref().map_or(0, String::len) as u64;
+    }
+    if manifest.images.len() > *remaining || !first && *bytes > u64::from(PAGE_BYTES) {
+        return Ok(false);
+    }
+    *remaining -= manifest.images.len();
+    for image in manifest.images {
+        chapter_images::page_in(conn, id, index, image.sequence, &manifest.revision)?;
+    }
+    Ok(true)
+}
+
 pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> {
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
@@ -117,6 +154,7 @@ pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> 
         issues: Vec::new(),
     };
     let mut bytes = 0u64;
+    let mut remaining_images = MAX_IMAGES;
     while let Some(index) = row.get::<_, Option<u32>>(2).map_err(db_error)? {
         bytes += u64::from(row.get::<_, u32>("bytes").map_err(db_error)?);
         // Let one large document occupy its own page so a resume always advances.
@@ -132,7 +170,30 @@ pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> 
             .as_str()
             .unwrap_or_default();
         let body = row.get_ref("original").map_err(db_error)?.as_str().ok();
-        if let Some(mut issue) = finding(index, title, body) {
+        if row.get::<_, bool>("illustrated").map_err(db_error)? {
+            match check_images(
+                &tx,
+                id,
+                index,
+                body,
+                &mut bytes,
+                &mut remaining_images,
+                page.scanned_chapters == 0,
+            ) {
+                Ok(true) => {}
+                Ok(false) => {
+                    page.next_index = Some(index);
+                    break;
+                }
+                Err(error) if matches!(error.as_str(), STORAGE | "collection.unavailable") => {
+                    // A broken manifest cannot reliably report its own cost.
+                    // Text-only repair must never replace a surviving page.
+                    remaining_images = 0;
+                    page.issues.extend(finding(index, title, None));
+                }
+                Err(error) => return Err(error),
+            }
+        } else if let Some(mut issue) = finding(index, title, body) {
             issue.repair_token = fingerprint(row, id, index)?;
             issue.can_repair = issue.repair_token.is_some();
             page.issues.push(issue);

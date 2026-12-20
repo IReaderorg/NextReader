@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
 import '../domain/reader_options.dart';
+import 'chapter_illustrations.dart';
 import 'pagination.dart';
 
 typedef PageProgress = ({int page, int count, double fraction});
 typedef _Measure = ({
   String text,
+  ChapterIllustrations? pictures,
   TextStyle style,
   double spacing,
   bool bionic,
@@ -26,12 +28,14 @@ class PagedChapter extends StatefulWidget {
   const PagedChapter({
     super.key,
     required this.content,
+    this.pictures,
     required this.initialFraction,
     required this.transitions,
     required this.onProgress,
     required this.onBoundary,
   });
   final ChapterBody content;
+  final ChapterIllustrations? pictures;
   final double initialFraction;
   final bool transitions;
   final ValueChanged<PageProgress> onProgress;
@@ -46,7 +50,7 @@ class PagedChapterState extends State<PagedChapter> {
   ChapterPages? _pages;
   PageController? _controller;
   int _page = 0;
-  int? _offset;
+  int? _offset, _picture;
   double _overscroll = 0;
   int _revision = 0;
 
@@ -61,6 +65,7 @@ class PagedChapterState extends State<PagedChapter> {
     }
     // A new spoken passage changes the target, not the measured typography.
     _offset = focus.start;
+    _picture = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.content.focus != focus) return;
       final page = _pages?.pageAt(focus.start);
@@ -88,19 +93,28 @@ class PagedChapterState extends State<PagedChapter> {
     final start = pages.range(page).start;
     // Keep the exact anchor through repeated toolbar, font and viewport changes.
     // Only an intentional page turn should replace it with a new page boundary.
-    if (!reflow) _offset = start;
+    if (!reflow || _offset == null) {
+      _offset = start;
+      _picture = pages.imageAt(page);
+    }
     final fraction = pages.count == 1
         ? widget.initialFraction
+        : widget.pictures != null
+        ? pages.illustratedFraction(page)
         : page == pages.count - 1
         ? 1.0
         : start / widget.content.text.length;
     widget.onProgress((page: page, count: pages.count, fraction: fraction));
   }
 
+  int _pageAt(ChapterPages pages, double value) => widget.pictures == null
+      ? pages.pageAt(_position(value))
+      : pages.illustratedPage(value);
+
   void seek(double value) {
-    final page = _pages?.pageAt(_position(value));
-    if (page != null && _controller?.hasClients == true) {
-      _controller!.jumpToPage(page);
+    final pages = _pages;
+    if (pages != null && _controller?.hasClients == true) {
+      _controller!.jumpToPage(_pageAt(pages, value));
     }
   }
 
@@ -126,13 +140,13 @@ class PagedChapterState extends State<PagedChapter> {
 
   void _arrange(_Measure measure) {
     if (_measure == measure) return;
-    final changed = _measure?.text != measure.text;
-    final anchor = changed
-        ? widget.content.focus?.start ?? _position(widget.initialFraction)
-        : _offset ??
-              widget.content.focus?.start ??
-              _position(widget.initialFraction);
-    _offset = anchor;
+    final pictures = measure.pictures;
+    if (_measure?.text != measure.text || _measure?.pictures != pictures) {
+      _picture = null;
+      _offset =
+          widget.content.focus?.start ??
+          (pictures == null ? _position(widget.initialFraction) : null);
+    }
     _measure = measure;
     final revision = ++_revision;
     final old = _controller;
@@ -144,6 +158,9 @@ class PagedChapterState extends State<PagedChapter> {
     _layout =
         paginateChapter(
           text: measure.text,
+          imageOffsets: pictures == null
+              ? const []
+              : List.generate(pictures.images.items.length, pictures.offsetOf),
           style: measure.style,
           paragraphSpace: measure.spacing,
           bionic: measure.bionic,
@@ -156,7 +173,11 @@ class PagedChapterState extends State<PagedChapter> {
         ).then((pages) {
           if (mounted && revision == _revision) {
             _pages = pages;
-            _page = pages.pageAt(_offset ?? anchor);
+            _page = _picture != null
+                ? pages.pageForImage(_picture!)
+                : _offset == null
+                ? _pageAt(pages, widget.initialFraction)
+                : pages.pageAt(_offset!);
             _controller = PageController(initialPage: _page, keepPage: false);
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && revision == _revision) {
@@ -236,6 +257,7 @@ class PagedChapterState extends State<PagedChapter> {
       final size = Size(box.maxWidth.clamp(1.0, 680.0), box.maxHeight);
       _arrange((
         text: widget.content.text,
+        pictures: widget.pictures,
         style: ChapterBody.styleOf(context),
         spacing: ChapterBody.spacingOf(context),
         bionic: ChapterBody.bionicOf(context),
@@ -252,7 +274,9 @@ class PagedChapterState extends State<PagedChapter> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError || _pages == null) {
-            return SingleChildScrollView(child: widget.content);
+            return SingleChildScrollView(
+              child: widget.pictures?.flow(widget.content) ?? widget.content,
+            );
           }
           final pages = _pages!;
           return Listener(
@@ -269,10 +293,14 @@ class PagedChapterState extends State<PagedChapter> {
                 ),
                 itemCount: pages.count,
                 onPageChanged: _changed,
-                itemBuilder: (context, page) => SingleChildScrollView(
-                  primary: false,
-                  child: widget.content.window(pages.range(page)),
-                ),
+                itemBuilder: (context, page) {
+                  final image = pages.imageAt(page);
+                  if (image != null) return widget.pictures!.page(image);
+                  return SingleChildScrollView(
+                    primary: false,
+                    child: widget.content.window(pages.range(page)),
+                  );
+                },
               ),
             ),
           );

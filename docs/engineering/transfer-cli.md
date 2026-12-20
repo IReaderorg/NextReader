@@ -34,7 +34,9 @@ nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --dry-run --jso
 nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --yes --json
 ```
 
-Create defaults to `backup.nrb` and uses the library’s saved cover preference. New libraries include images. Use `--no-covers` to skip stored images for one archive. This preserves the saved preference, original images and source links. An older server rejects that option. A dry run checks the library and destination without writing a snapshot.
+Create defaults to `backup.nrb` and uses the library’s saved cover preference. New libraries include covers. Use `--no-covers` to skip covers in one archive. This preserves the saved preference, original images and source links. An older server rejects that option. A dry run checks the library and destination without writing a snapshot.
+
+Chapter illustrations remain part of the book even with covers disabled. Local EPUB import accepts visible, declared PNG and JPEG illustrations. Export embeds normalized PNGs in reading order. An archive with illustrations needs a reader supporting backup version 14. Pending chapter history alone needs version 13. Simpler archives keep the earlier format they need. Check the preview before restoring.
 
 Inspection checks the archive against an empty in-memory library. A preview uses the selected library’s existing state, so it can identify duplicates. On a missing library, preview uses the same empty-library plan as inspection. Restore with `--dry-run` returns the preview and leaves the target unchanged.
 

@@ -62,6 +62,16 @@ fn dispatch_checked(
         | "wasm_compare_poll"
         | "wasm_compare_cancel" => super::sources::terminal(state, method, params),
         _ if !existing => Err("profile.missing".into()),
+        "terminal_chapter_images" => {
+            let params = params.as_object().ok_or("collection.invalid")?;
+            drop(super::collection_lock(state)?);
+            let chapter = super::api::read_prepared_chapter(
+                state.db_path(),
+                super::u32_of(params, "id")?,
+                super::u32_of(params, "index")?,
+            )?;
+            super::encode(chapter.images)
+        }
         "downloads_load"
         | "downloads_poll"
         | "downloads_add_books"
@@ -92,6 +102,7 @@ fn dispatch_checked(
         "shelf_window"
         | "chapter_page"
         | "chapter_text"
+        | "read_chapter_image"
         | "category_page"
         | "category_rule_page"
         | "preview_category_rules"

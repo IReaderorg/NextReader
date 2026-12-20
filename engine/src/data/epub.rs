@@ -8,6 +8,14 @@ use std::collections::HashMap;
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use zip::ZipArchive;
 
+mod pictures;
+pub(super) use pictures::Pictures;
+#[cfg(test)]
+mod illustrated_import;
+mod illustrations;
+pub(super) use illustrations::ImportedPages;
+use illustrations::{Reference, Resources};
+
 const MIB: usize = 1024 * 1024;
 pub const MAX_ARCHIVE: usize = 128 * MIB;
 pub(super) const MAX_EXPANDED: usize = 96 * MIB;
@@ -152,6 +160,19 @@ fn resolve(package: &str, href: &str) -> Result<String, String> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
+    plain(parse_import(bytes)?)
+}
+
+pub(super) fn plain((book, pages): (Manuscript, ImportedPages)) -> Result<Manuscript, String> {
+    if !pages.is_empty() {
+        return Err("import.chapterImages".into());
+    }
+    Ok(book)
+}
+
+/// Keep image occurrences beside their original, zero-based chapter.
+/// Text-only callers cannot silently discard a required illustration.
+pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), String> {
     let mut archive = Archive::open(bytes)?;
     let container = archive.text("META-INF/container.xml", 64 * 1024)?;
     let root = xml(&container)?;
@@ -181,10 +202,8 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
         .find(|n| n.has_tag_name("meta") && n.attribute("name") == Some("cover"))
         .and_then(|n| n.attribute("content"));
     let mut items = HashMap::new();
-    for item in element("manifest")
-        .ok_or("Missing EPUB manifest")?
-        .children()
-    {
+    let manifest = element("manifest").ok_or("Missing EPUB manifest")?;
+    for item in manifest.children() {
         if let (Some(id), Some(href)) = (item.attribute("id"), item.attribute("href")) {
             if item
                 .attribute("properties")
@@ -204,14 +223,20 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
             })
         })
         .and_then(|node| node.attribute("href"));
+    let cover_path = items
+        .get(cover_id.unwrap_or("cover"))
+        .and_then(|href| resolve(&package, href).ok());
     let mut chapters = Vec::new();
+    let mut pages = ImportedPages::new();
+    let mut resources = None;
     let mut linear_count = 0;
-    for (index, item) in element("spine")
+    let mut spine = element("spine")
         .ok_or("Missing EPUB spine")?
         .children()
         .filter(|n| n.has_tag_name("itemref"))
         .enumerate()
-    {
+        .peekable();
+    while let Some((index, item)) = spine.next() {
         if index > MAX_CHAPTERS {
             return Err("Too many EPUB chapters".into());
         }
@@ -230,25 +255,50 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
             return Err("Too many EPUB chapters".into());
         }
         let source = archive.text(&path, MAX_CHAPTER)?;
-        if let Some(chapter) = read_chapter(&source, chapters.len() + 1)? {
-            chapters.push(chapter);
+        let mut refs = Vec::new();
+        let Some(chapter) = read_chapter(&source, chapters.len() + 1, &mut refs)? else {
+            continue;
+        };
+        if !refs.is_empty() {
+            for reference in &mut refs {
+                reference.path = resolve(&path, &reference.path)?;
+                if reference.path.chars().any(char::is_control) {
+                    return Err(illustrations::INVALID.into());
+                }
+            }
+            // A standalone frontispiece that only displays the declared cover
+            // is already represented by the optional cover field.
+            if linear_count == 1
+                && spine.peek().is_some()
+                && chapter.text.is_empty()
+                && refs.len() == 1
+                && cover_path.as_deref() == Some(refs[0].path.as_str())
+            {
+                continue;
+            }
+            let files =
+                resources.get_or_insert_with(|| Resources::new(&archive, &package, manifest));
+            let images = files.chapter(&mut archive, &chapter.text, refs)?;
+            pages.insert(chapters.len() as u32, images);
         }
+        chapters.push(chapter);
     }
     if chapters.is_empty() {
         return Err("No readable chapters found in EPUB".into());
     }
     // A missing thumbnail must not make the book unreadable.
-    let cover = items
-        .get(cover_id.unwrap_or("cover"))
-        .and_then(|href| resolve(&package, href).ok())
+    let cover = cover_path
         .and_then(|path| archive.read(&path, MAX_COVER).ok())
         .filter(|bytes| cover_media(bytes).is_some());
-    Ok(Manuscript {
-        title,
-        author,
-        chapters,
-        cover,
-    })
+    Ok((
+        Manuscript {
+            title,
+            author,
+            chapters,
+            cover,
+        },
+        pages,
+    ))
 }
 
 // Imported and generated XHTML must both fit the parser's DOM budget.
@@ -260,7 +310,11 @@ fn excessive_tags(source: &str) -> bool {
         .is_some()
 }
 
-fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
+fn read_chapter(
+    source: &str,
+    index: usize,
+    refs: &mut Vec<Reference>,
+) -> Result<Option<Chapter>, String> {
     if excessive_tags(source) {
         return Err("EPUB chapter has too many tags".into());
     }
@@ -274,7 +328,10 @@ fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
     };
     let mut title = String::new();
     let mut out = String::new();
-    visible_text(body, Some(&mut title), 0, &mut out)?;
+    visible_text(body, Some(&mut title), 0, &mut out, refs)?;
+    if !refs.is_empty() && select("base[href]").is_some() {
+        return Err(illustrations::INVALID.into());
+    }
     if title.is_empty() || title.len() > MAX_HEADING {
         title = select("head > title")
             .filter(|tag| tag.attr("hidden").is_none())
@@ -282,8 +339,16 @@ fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
             .filter(|title| !title.is_empty() && title.len() <= MAX_HEADING)
             .unwrap_or_else(|| format!("Chapter {index}"));
     }
-    let text = out.trim();
-    Ok((!text.is_empty()).then(|| Chapter {
+    let trimmed = out.trim_start();
+    let leading = out.len() - trimmed.len();
+    let text = trimmed.trim_end();
+    for reference in refs.iter_mut() {
+        reference.offset = reference.offset.saturating_sub(leading).min(text.len());
+        if !text.is_char_boundary(reference.offset) {
+            return Err(illustrations::INVALID.into());
+        }
+    }
+    Ok((!text.is_empty() || !refs.is_empty()).then(|| Chapter {
         title,
         text: text.into(),
     }))
@@ -305,6 +370,7 @@ fn visible_text(
     mut heading: Option<&mut String>,
     depth: usize,
     out: &mut String,
+    refs: &mut Vec<Reference>,
 ) -> Result<(), String> {
     if depth > 100 {
         return Err("EPUB markup is too deeply nested".into());
@@ -318,6 +384,9 @@ fn visible_text(
     {
         return Ok(());
     }
+    if name == "img" {
+        return Reference::collect(refs, tag, out.len());
+    }
     let paragraph = |out: &mut String| {
         if !out.is_empty() && !out.ends_with("\n\n") {
             out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
@@ -328,14 +397,22 @@ fn visible_text(
     if matches!(name, "h1" | "h2" | "h3")
         && let Some(title) = heading.as_deref_mut().filter(|s| s.is_empty())
     {
-        visible_text(tag, None, depth, title)?;
+        let first = refs.len();
+        visible_text(tag, None, depth, title, refs)?;
         *title = normalized_title(title);
         // Keep oversized headings as prose, in their original position.
         // Leave the candidate set so later headings stay in the body too.
         if title.len() > MAX_HEADING {
             paragraph(out);
+            for image in &mut refs[first..] {
+                image.offset = out.len() + image.offset.min(title.len());
+            }
             out.push_str(title);
             paragraph(out);
+        } else {
+            for image in &mut refs[first..] {
+                image.offset = out.len();
+            }
         }
         return Ok(());
     }
@@ -366,7 +443,7 @@ fn visible_text(
     }
     for child in tag.children() {
         if let Some(nested) = ElementRef::wrap(child) {
-            visible_text(nested, heading.as_deref_mut(), depth + 1, out)?;
+            visible_text(nested, heading.as_deref_mut(), depth + 1, out, refs)?;
         } else if let Some(text) = child.value().as_text() {
             for c in text.chars() {
                 if c.is_whitespace() {
@@ -435,17 +512,43 @@ impl<W: Seek> Seek for ExportTarget<W> {
     }
 }
 
-const EXPORT_LIMIT: &str = "EPUB export is too large";
+pub(super) const EXPORT_LIMIT: &str = "EPUB export is too large";
+const STORAGE: &str = "transfer.storage";
+
+// Mimetype, container, OPF and NCX are mandatory. The exact optional cover
+// and contents entries are checked when the caller supplies its options.
+pub(super) fn picture_slots(other_entries: usize) -> usize {
+    MAX_ENTRIES
+        .saturating_sub(4 + other_entries)
+        .min(super::backup::MAX_ARCHIVE_IMAGES)
+}
+
+/// A checked read snapshot. Consume it once, after releasing the DB lock.
+pub struct Publication {
+    pub(super) book: Manuscript,
+    pub(super) pictures: Option<Pictures>,
+}
+
+impl Publication {
+    pub fn write_to<W: Write + Seek>(self, options: EpubOptions, output: W) -> Result<W, String> {
+        write_book(&self.book, self.pictures, options, output)
+    }
+}
+
+fn reserve_body(body: &mut String, bytes: usize, limit: usize) -> Result<(), String> {
+    if bytes > limit.saturating_sub(body.len()) {
+        return Err(EXPORT_LIMIT.into());
+    }
+    // Let geometric growth reach the 4 MiB ceiling without overshooting it.
+    let capacity = (body.len() + bytes).next_power_of_two();
+    body.reserve_exact(capacity - body.len());
+    Ok(())
+}
 
 fn append_paragraphs(body: &mut String, text: &str, limit: usize) -> Result<(), String> {
     // XML entities and line-break markup never occupy fewer bytes than the
     // input. Reject an impossible fit before allocating any escaped copy.
-    if body.len() + text.len() > limit {
-        return Err(EXPORT_LIMIT.into());
-    }
-    // Let geometric growth reach the 4 MiB ceiling without overshooting it.
-    let capacity = (body.len() + text.len()).next_power_of_two();
-    body.reserve_exact(capacity - body.len());
+    reserve_body(body, text.len(), limit)?;
     let mut push = |part: &str| -> Result<(), String> {
         if part.len() > limit.saturating_sub(body.len()) {
             return Err(EXPORT_LIMIT.into());
@@ -520,6 +623,15 @@ pub fn export_configured_to<W: Write + Seek>(
     options: EpubOptions,
     output: W,
 ) -> Result<W, String> {
+    write_book(book, None, options, output)
+}
+
+fn write_book<W: Write + Seek>(
+    book: &Manuscript,
+    mut pictures: Option<Pictures>,
+    options: EpubOptions,
+    output: W,
+) -> Result<W, String> {
     use sha2::{Digest, Sha256};
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -532,7 +644,11 @@ pub fn export_configured_to<W: Write + Seek>(
         return Err("Invalid EPUB metadata".into());
     }
 
-    const STORAGE: &str = "transfer.storage";
+    if let Some(pictures) = &mut pictures {
+        let extras = usize::from(options.include_toc)
+            + usize::from(options.include_cover && book.cover.is_some());
+        pictures.begin(picture_slots(book.chapters.len() + extras))?;
+    }
     let mut zip = ZipWriter::new(ExportTarget {
         writer: Ok(output),
         position: 0,
@@ -541,7 +657,7 @@ pub fn export_configured_to<W: Write + Seek>(
     let mut budget = MAX_EXPANDED;
     let mut add = |path: &str, bytes: &[u8]| -> Result<usize, String> {
         budget = budget.checked_sub(bytes.len()).ok_or(EXPORT_LIMIT)?;
-        let method = if path == "mimetype" {
+        let method = if path == "mimetype" || path.starts_with("images/") {
             CompressionMethod::Stored
         } else {
             CompressionMethod::Deflated
@@ -577,7 +693,8 @@ pub fn export_configured_to<W: Write + Seek>(
         ""
     };
     for (index, chapter) in book.chapters.iter().enumerate() {
-        if chapter.text.trim().is_empty()
+        let illustrated = pictures.as_ref().is_some_and(|p| p.has_page(index));
+        if (!illustrated && chapter.text.trim().is_empty())
             || chapter.text.len() > MAX_CHAPTER
             || chapter.title.len() > MAX_HEADING
         {
@@ -598,7 +715,35 @@ pub fn export_configured_to<W: Write + Seek>(
             r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title>{style}</head>
         <body><h1>{label}</h1><p>"#
         );
-        append_paragraphs(&mut body, &chapter.text, MAX_CHAPTER - END.len())?;
+        let limit = MAX_CHAPTER - END.len();
+        let mut start = 0;
+        let mut part = 0;
+        while let Some(pictures) = &mut pictures
+            && pictures.has_page(index)
+        {
+            let page = pictures.read()?;
+            let text = chapter.text.get(start..page.offset).ok_or(STORAGE)?;
+            append_paragraphs(&mut body, text, limit)?;
+            start = page.offset;
+            part += 1;
+            let id = format!("i{number}-{part}");
+            let path = format!("images/{id}.png");
+            let alt = escape(&page.alt)
+                .replace('"', "&quot;")
+                .replace('\n', "&#10;")
+                .replace('\r', "&#13;")
+                .replace('\t', "&#9;");
+            let tag =
+                format!(r#"<img src="{path}" alt="{alt}" style="max-width:100%;height:auto"/>"#);
+            reserve_body(&mut body, tag.len(), limit)?;
+            body.push_str(&tag);
+            digest.update(page.digest);
+            add(&path, &page.png)?;
+            manifest.push_str(&format!(
+                r#"<item id="{id}" href="{path}" media-type="image/png"/>"#
+            ));
+        }
+        append_paragraphs(&mut body, &chapter.text[start..], limit)?;
         body.push_str(END);
         if excessive_tags(&body) {
             return Err(EXPORT_LIMIT.into());
@@ -624,6 +769,9 @@ pub fn export_configured_to<W: Write + Seek>(
             return Err(EXPORT_LIMIT.into());
         }
         nav.push_str(&point);
+    }
+    if pictures.is_some_and(|p| !p.finished()) {
+        return Err(STORAGE.into());
     }
     let mut guide = String::new();
     if options.include_toc {
@@ -677,6 +825,9 @@ pub fn export_configured_to<W: Write + Seek>(
       <spine toc="toc">{spine}</spine>{guide}
     </package>"#
     );
+    if package.len() > MAX_CHAPTER {
+        return Err(EXPORT_LIMIT.into());
+    }
     let remaining = add("book.opf", package.as_bytes())?;
     let toc = wrap_index(
         nav,
@@ -702,6 +853,44 @@ pub fn export_configured_to<W: Write + Seek>(
 #[cfg(test)]
 mod export_tests {
     use super::*;
+
+    #[test]
+    fn illustrated_export_rejects_split_utf8_damaged_staging_and_excess_entries() {
+        let book = Manuscript {
+            title: "Test".into(),
+            author: String::new(),
+            chapters: vec![Chapter {
+                title: "Panel".into(),
+                text: "水".into(),
+            }],
+            cover: None,
+        };
+        for (offset, damage) in [(1, false), (0, true)] {
+            let mut handle = tempfile::tempfile().expect("private spool");
+            let mut pictures = Pictures::new(handle.try_clone().expect("staging"));
+            let page = crate::data::chapter_images::Location {
+                sequence: 0,
+                text_offset: offset,
+                alt: Some("Test".to_owned()),
+                width: 1,
+                height: 1,
+                bytes: 7,
+            };
+            pictures.push(0, &page, b"fixture").expect("page");
+            assert_eq!(pictures.begin(0).expect_err("no slots"), EXPORT_LIMIT);
+            if damage {
+                handle.rewind().expect("start");
+                handle.write_all(b"X").expect("damage");
+            }
+            let result = write_book(
+                &book,
+                Some(pictures),
+                EpubOptions::default(),
+                Cursor::new(Vec::new()),
+            );
+            assert_eq!(result.expect_err("cannot publish"), STORAGE);
+        }
+    }
 
     #[test]
     fn large_indexes_use_the_remaining_entry_budget_including_their_wrappers() {
