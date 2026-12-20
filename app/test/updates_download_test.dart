@@ -31,13 +31,18 @@ class _Updates extends PreviewLibrary {
   );
   final opened = <int?>[];
   final marks = <(int, int, bool)>[];
+  final batchChanges = <(int, List<int>, bool?, bool?)>[];
   final requests = <int>[];
   final offsets = <int>[];
   final filters = <ActivityFilter>[];
+  final selectionEvents = <bool>[];
   List<Collection> categories = const [];
   Map<ActivityFilter, List<ChapterActivity>>? customPages;
+  Map<int, List<int>> linkedOrdinals = const {};
   Completer<List<ChapterActivity>>? pendingActivity;
   bool failLoad = false;
+  bool failClearUpdates = false;
+  int clearedUpdates = 0;
   int changes = 0;
   int refreshes = 0;
   bool mapped = true;
@@ -53,7 +58,7 @@ class _Updates extends PreviewLibrary {
     return LinkedBook(
       sourceId: 'shelf',
       details: catalog.current,
-      ordinals: [2, mapped ? 7 : 6],
+      ordinals: linkedOrdinals[id] ?? [2, mapped ? 7 : 6],
     );
   }
 
@@ -92,6 +97,24 @@ class _Updates extends PreviewLibrary {
     marks.add((id, index, value));
   }
 
+  @override
+  Future<int> changeChapters(
+    int bookId,
+    List<int> indices, {
+    bool? read,
+    bool? bookmarked,
+  }) async {
+    batchChanges.add((bookId, List<int>.from(indices), read, bookmarked));
+    return indices.length;
+  }
+
+  @override
+  Future<void> clearUpdates() async {
+    if (failClearUpdates) throw StateError('private-clear-error');
+    clearedUpdates++;
+    customPages = const {};
+  }
+
   Future<AppStrings> show(
     WidgetTester tester, {
     bool history = false,
@@ -128,6 +151,7 @@ class _Updates extends PreviewLibrary {
                 open: (_, index) async => opened.add(index),
                 onChanged: () => changes++,
                 onRefresh: () async => refreshes++,
+                onSelectionChanged: selectionEvents.add,
               ),
             ),
           ),
@@ -481,6 +505,189 @@ void main() {
       await tester.tap(find.text(s.categoryRuleUncategorized));
       await tester.pumpAndSettle();
       expect(library.filters.last, const ActivityFilter.uncategorized());
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Updates selection supports Select All, Invert, Between, bulk download across books, and bulk chapter edits',
+    (tester) async {
+      library.store.response = const DownloadSnapshot(
+        revision: 1,
+        jobs: [
+          active,
+          DownloadJob(
+            bookId: 5,
+            title: 'Vale',
+            total: 1,
+            completed: 0,
+            state: DownloadState.queued,
+          ),
+        ],
+      );
+      library.linkedOrdinals = {
+        2: [0, 1],
+        5: [0, 9],
+      };
+      library.customPages = {
+        const ActivityFilter.all(): const [
+          (
+            bookId: 2,
+            index: 0,
+            time: 1000.0,
+            title: 'B2-C0',
+            available: false,
+            wasRead: false,
+          ),
+          (
+            bookId: 2,
+            index: 1,
+            time: 999.0,
+            title: 'B2-C1',
+            available: false,
+            wasRead: true,
+          ),
+          (
+            bookId: 5,
+            index: 0,
+            time: 998.0,
+            title: 'B5-C0',
+            available: false,
+            wasRead: false,
+          ),
+          (
+            bookId: 5,
+            index: 2,
+            time: 997.0,
+            title: 'B5-Unmapped',
+            available: false,
+            wasRead: false,
+          ),
+        ],
+      };
+      final s = await library.show(tester);
+      final boxes = find.byType(Checkbox);
+      expect(boxes, findsNWidgets(4));
+
+      // Select first and third rows, then Select Between fills row 2 as well.
+      await tester.tap(boxes.at(0));
+      await tester.pumpAndSettle();
+      expect(library.selectionEvents, [true]);
+      await tester.tap(boxes.at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(s.selectBetween));
+      await tester.pumpAndSettle();
+      expect(find.text('3'), findsOneWidget);
+
+      // Invert leaves only row 4; Select All selects all 4.
+      await tester.tap(find.byTooltip(s.invertSelection));
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.byTooltip(s.selectAll));
+      await tester.pumpAndSettle();
+      expect(find.text('4'), findsOneWidget);
+
+      // Bulk download checks each book once and skips unmapped chapter 2 of book 5.
+      await tester.tap(find.byTooltip(s.download));
+      await tester.pumpAndSettle();
+      expect(library.requests, [2, 5]);
+      expect(library.store.adds, hasLength(2));
+      expect(library.store.adds[0].$1, 2);
+      expect(library.store.adds[0].$2, [0, 1]);
+      expect(library.store.adds[1].$1, 5);
+      expect(library.store.adds[1].$2, [0]);
+      expect(find.text(s.downloadQueuedChapters(3)), findsOneWidget);
+      expect(library.selectionEvents.last, isFalse);
+
+      // Wait for the download confirmation snackbar to clear the bottom bar.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Re-select rows and run bulk bookmark and mark read.
+      await tester.tap(boxes.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(boxes.at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(s.bookmark));
+      await tester.pumpAndSettle();
+      expect(library.batchChanges, hasLength(2));
+      expect(library.batchChanges[0].$1, 2);
+      expect(library.batchChanges[0].$2, [0]);
+      expect(library.batchChanges[0].$3, isNull);
+      expect(library.batchChanges[0].$4, isTrue);
+      expect(library.batchChanges[1].$1, 5);
+      expect(library.batchChanges[1].$2, [0]);
+      expect(library.batchChanges[1].$3, isNull);
+      expect(library.batchChanges[1].$4, isTrue);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(boxes.at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(s.markAsUnread));
+      await tester.pumpAndSettle();
+      expect(library.batchChanges.last.$1, 2);
+      expect(library.batchChanges.last.$2, [1]);
+      expect(library.batchChanges.last.$3, isFalse);
+      expect(library.batchChanges.last.$4, isNull);
+    },
+  );
+
+  testWidgets(
+    'Updates toolbar Download All and Clear Updates confirmation/error handling',
+    (tester) async {
+      final s = await library.show(tester);
+      // Toolbar Download All queues the single missing chapter (index 7 of book 2).
+      await tester.tap(find.byTooltip(s.activityDownloadUpdates));
+      await tester.pumpAndSettle();
+      expect(library.store.adds.single.$1, 2);
+      expect(library.store.adds.single.$2, [7]);
+      expect(find.text(s.downloadQueuedChapters(1)), findsOneWidget);
+
+      // Cancel Clear Updates leaves items intact.
+      await tester.tap(find.byTooltip(s.activityClearUpdates));
+      await tester.pumpAndSettle();
+      expect(find.text(s.activityClearUpdatesTitle), findsOneWidget);
+      await tester.tap(find.text(s.cancel));
+      await tester.pumpAndSettle();
+      expect(library.clearedUpdates, 0);
+      expect(find.text('Echo'), findsNWidgets(2));
+
+      // Failure shows safe localized message without raw exception text.
+      library.failClearUpdates = true;
+      await tester.tap(find.byTooltip(s.activityClearUpdates));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.clear));
+      await tester.pumpAndSettle();
+      expect(find.text(s.activityUpdatesClearFailed), findsOneWidget);
+      expect(find.textContaining('private-clear-error'), findsNothing);
+
+      // Confirm Clear Updates empties the feed.
+      library.failClearUpdates = false;
+      await tester.tap(find.byTooltip(s.activityClearUpdates));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.clear));
+      await tester.pumpAndSettle();
+      expect(library.clearedUpdates, 1);
+      expect(find.text(s.activityNoUpdates), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'narrow Arabic RTL Updates selection bar and bulk actions avoid overflow at 2x',
+    (tester) async {
+      final s = await library.show(tester, narrow: true);
+      final boxes = find.byType(Checkbox);
+      await tester.tap(boxes.first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(s.deselectAll), findsOneWidget);
+      expect(find.byTooltip(s.selectAll), findsOneWidget);
+      expect(find.byTooltip(s.bookmark), findsOneWidget);
+      expect(find.byTooltip(s.markAsRead), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip(s.deselectAll));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

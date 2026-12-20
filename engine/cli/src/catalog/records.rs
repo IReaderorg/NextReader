@@ -20,6 +20,8 @@ pub(crate) enum UpdatesCommand {
         #[arg(long)]
         uncategorized: bool,
     },
+    /// Clear the Updates feed while keeping books, chapters and Date Fetched. Requires --yes.
+    Clear,
 }
 
 #[derive(Subcommand)]
@@ -94,34 +96,43 @@ pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
     ctx.rpc("reading_statistics", json!({"today":today}))
 }
 
-pub(super) fn updates(
-    ctx: &Context,
-    UpdatesCommand::List {
-        offset,
-        category,
-        uncategorized,
-    }: UpdatesCommand,
-) -> CliResult<Value> {
-    if category == Some(0) {
-        return Err(invalid());
+pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value> {
+    match command {
+        UpdatesCommand::List {
+            offset,
+            category,
+            uncategorized,
+        } => {
+            if category == Some(0) {
+                return Err(invalid());
+            }
+            let scope = match (category, uncategorized) {
+                (Some(_), _) => ActivityScope::Category,
+                (None, true) => ActivityScope::Uncategorized,
+                (None, false) => ActivityScope::All,
+            };
+            let query = ActivityQuery {
+                history: false,
+                offset,
+                limit: ctx.page_size,
+                scope,
+                category_id: category,
+            };
+            page(
+                ctx,
+                offset,
+                ctx.rpc("library_activity_query", json!({ "query": query }))?,
+            )
+        }
+        UpdatesCommand::Clear => {
+            ctx.confirm()?;
+            if ctx.dry_run {
+                return Ok(json!({ "cleared": false, "dryRun": true }));
+            }
+            ctx.rpc("clear_updates", json!({}))?;
+            Ok(json!({ "cleared": true, "dryRun": false }))
+        }
     }
-    let scope = match (category, uncategorized) {
-        (Some(_), _) => ActivityScope::Category,
-        (None, true) => ActivityScope::Uncategorized,
-        (None, false) => ActivityScope::All,
-    };
-    let query = ActivityQuery {
-        history: false,
-        offset,
-        limit: ctx.page_size,
-        scope,
-        category_id: category,
-    };
-    page(
-        ctx,
-        offset,
-        ctx.rpc("library_activity_query", json!({ "query": query }))?,
-    )
 }
 
 pub(super) fn history(

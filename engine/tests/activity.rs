@@ -1,6 +1,7 @@
 use nextreader_engine::api::{
-    clear_history, contents, create_category, library_activity, library_activity_query,
-    mark_as_read, remove_book, save_book, set_membership, set_position,
+    bookmark, clear_history, clear_updates, contents, create_category, library_activity,
+    library_activity_query, mark_as_read, remove_book, save_book, set_membership, set_position,
+    shelf_page,
 };
 use nextreader_engine::domain::Chapter;
 use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
@@ -304,4 +305,125 @@ fn updates_category_filter_runs_before_pagination_and_preserves_order() {
     .expect("query history");
     assert_eq!(history_query, history_legacy);
     assert_eq!(history_query.len(), 2);
+}
+
+#[test]
+fn clear_updates_hides_prior_chapters_without_affecting_date_fetched_history_or_new_chapters() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let db = directory.path().join("local.db").display().to_string();
+    let ch = |title: &str| Chapter {
+        title: title.into(),
+        text: "body".into(),
+    };
+    let book_a = save_book(
+        db.clone(),
+        "Alpha".into(),
+        "".into(),
+        vec![ch("A1"), ch("A2")],
+    )
+    .expect("save A");
+    let book_b = save_book(db.clone(), "Beta".into(), "".into(), vec![ch("B1")]).expect("save B");
+    let cat = create_category(db.clone(), "Fantasy".into(), Some(book_a.id)).expect("create cat");
+    set_position(db.clone(), book_a.id, 0, 1.0).expect("visit A0");
+    bookmark(db.clone(), book_a.id, 1, true).expect("bookmark A1");
+
+    assert_eq!(
+        library_activity(db.clone(), false, 0, 50)
+            .expect("updates before")
+            .len(),
+        3
+    );
+    let fetched_before: Vec<Option<f64>> = shelf_page(db.clone(), vec![book_a.id, book_b.id])
+        .expect("shelf before")
+        .into_iter()
+        .map(|b| b.shelf.map(|s| s.fetched_at))
+        .collect();
+    assert!(fetched_before.iter().all(|v| v.is_some_and(|t| t > 0.0)));
+
+    clear_updates(db.clone()).expect("clear updates");
+
+    // Both legacy and query Updates APIs return empty across all scopes.
+    assert!(
+        library_activity(db.clone(), false, 0, 50)
+            .expect("legacy updates empty")
+            .is_empty()
+    );
+    for (scope, category_id) in [
+        (ActivityScope::All, None),
+        (ActivityScope::Uncategorized, None),
+        (ActivityScope::Category, Some(cat)),
+    ] {
+        assert!(
+            library_activity_query(
+                db.clone(),
+                ActivityQuery {
+                    history: false,
+                    offset: 0,
+                    limit: 50,
+                    scope,
+                    category_id,
+                },
+            )
+            .expect("query updates empty")
+            .is_empty()
+        );
+    }
+
+    // Idempotent when already empty.
+    clear_updates(db.clone()).expect("clear updates again");
+
+    // History, offline availability, read state, bookmarks, and Date Fetched stay intact.
+    let history = library_activity(db.clone(), true, 0, 50).expect("history kept");
+    assert_eq!(history.len(), 1);
+    assert_eq!((history[0].book_id, history[0].index), (book_a.id, 0));
+    let chapters = contents(db.clone(), book_a.id).expect("contents kept");
+    assert!(chapters[0].available && chapters[0].was_read);
+    assert!(chapters[1].available && chapters[1].bookmarked);
+    let fetched_after: Vec<Option<f64>> = shelf_page(db.clone(), vec![book_a.id, book_b.id])
+        .expect("shelf after")
+        .into_iter()
+        .map(|b| b.shelf.map(|s| s.fetched_at))
+        .collect();
+    assert_eq!(fetched_after, fetched_before);
+
+    // Newly added chapters after clearing appear in Updates.
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    let book_c = save_book(db.clone(), "Gamma".into(), "".into(), vec![ch("C1")]).expect("save C");
+    let updates_after = library_activity(db.clone(), false, 0, 50).expect("updates after C");
+    assert_eq!(updates_after.len(), 1);
+    assert_eq!(updates_after[0].book_id, book_c.id);
+    let query_after = library_activity_query(
+        db.clone(),
+        ActivityQuery {
+            history: false,
+            offset: 0,
+            limit: 50,
+            scope: ActivityScope::Uncategorized,
+            category_id: None,
+        },
+    )
+    .expect("query after C");
+    assert_eq!(query_after.len(), 1);
+    assert_eq!(query_after[0].book_id, book_c.id);
+
+    // Malformed app_kv value falls back safely to 0.0 on read and recovers on clear_updates.
+    let conn = rusqlite::Connection::open(&db).expect("open db");
+    conn.execute(
+        "UPDATE app_kv SET value_json='\"not-a-number\"' WHERE key='nextreader.updatesAfter.v1'",
+        [],
+    )
+    .expect("corrupt kv");
+    drop(conn);
+    assert_eq!(
+        library_activity(db.clone(), false, 0, 50)
+            .expect("fallback read")
+            .len(),
+        4
+    );
+    clear_updates(db.clone()).expect("repair cutoff");
+    assert!(
+        library_activity(db, false, 0, 50)
+            .expect("repaired empty")
+            .is_empty()
+    );
 }

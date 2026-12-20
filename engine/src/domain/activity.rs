@@ -31,6 +31,7 @@ pub trait ActivityRepository {
     fn page(&mut self, history: bool, offset: u32, limit: u32) -> Result<Vec<Activity>, String>;
     fn query(&mut self, query: &ActivityQuery) -> Result<Vec<Activity>, String>;
     fn clear_history(&mut self, id: Option<u32>) -> Result<(), String>;
+    fn clear_updates(&mut self) -> Result<(), String>;
     fn mark_as_read(&mut self, id: u32, index: u32, value: bool) -> Result<(), String>;
 }
 pub fn recent_chapters(

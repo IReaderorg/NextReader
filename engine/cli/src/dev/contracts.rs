@@ -263,6 +263,12 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
     if preview(native.db())?.chapters != 0 || preview(server.db())?.chapters != 0 {
         return Err(CliError::new("contract"));
     }
+    checks.check(
+        "clear_updates",
+        json!({}),
+        api::clear_updates(native.db()),
+        true,
+    )?;
     Ok(
         json!({"dryRun":false,"transport":"inProcessRpc","checks":checks.passed.len(),"methods":checks.passed}),
     )

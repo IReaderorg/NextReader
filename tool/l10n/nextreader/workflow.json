@@ -445,6 +445,36 @@
     "fa": "هیچ به‌روزرسانی تازه‌ای برای این دسته‌بندی وجود ندارد.",
     "ar": "لا توجد تحديثات حديثة للفصول تطابق هذه الفئة."
   },
+  "workflow.activityDownloadUpdates": {
+    "en": "Download all updates",
+    "es": "Descargar todas las actualizaciones",
+    "fa": "بارگیری همهٔ به‌روزرسانی‌ها",
+    "ar": "تنزيل جميع التحديثات"
+  },
+  "workflow.activityClearUpdates": {
+    "en": "Clear updates",
+    "es": "Borrar actualizaciones",
+    "fa": "پاک کردن به‌روزرسانی‌ها",
+    "ar": "مسح التحديثات"
+  },
+  "workflow.activityClearUpdatesTitle": {
+    "en": "Clear updates?",
+    "es": "¿Borrar las actualizaciones?",
+    "fa": "به‌روزرسانی‌ها پاک شوند؟",
+    "ar": "هل تريد مسح التحديثات؟"
+  },
+  "workflow.activityClearUpdatesDetail": {
+    "en": "This clears the updates feed. Books, chapters, offline text, bookmarks and reading progress stay on your device.",
+    "es": "Se limpiará la lista de actualizaciones. Los libros, capítulos, textos sin conexión, marcadores y el progreso de lectura se conservarán en el dispositivo.",
+    "fa": "فهرست به‌روزرسانی‌ها پاک می‌شود. کتاب‌ها، فصل‌ها، متن آفلاین، نشانک‌ها و پیشرفت مطالعه روی دستگاهتان باقی می‌مانند.",
+    "ar": "سيتم مسح قائمة التحديثات. ستبقى الكتب والفصول والنصوص دون اتصال والإشارات المرجعية وتقدّم القراءة على جهازك."
+  },
+  "workflow.activityUpdatesClearFailed": {
+    "en": "Could not clear updates.",
+    "es": "No se pudieron borrar las actualizaciones.",
+    "fa": "پاک کردن به‌روزرسانی‌ها ممکن نشد.",
+    "ar": "تعذّر مسح التحديثات."
+  },
   "workflow.readerExcerptCopied": {
     "en": "Chapter excerpt copied to share.",
     "es": "Se copió el fragmento del capítulo para compartirlo.",

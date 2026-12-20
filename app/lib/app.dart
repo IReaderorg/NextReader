@@ -570,6 +570,11 @@ class _HomeState extends State<_Home> {
           open: _open,
           onChanged: _refresh,
           onRefresh: _checkSources,
+          onSelectionChanged: (value) {
+            if (mounted && selecting != value) {
+              setState(() => selecting = value);
+            }
+          },
         );
       },
     );
@@ -714,18 +719,15 @@ class _HomeState extends State<_Home> {
           );
     // Library handles its own selection and search. Other root tabs return
     // there on Back, unless the privacy gate is covering this navigator.
-    var body = _body();
-    if (tab != ReaderTab.library) {
-      body = PopScope<Object?>(
-        canPop: false,
-        onPopInvokedWithResult: (popped, _) {
-          if (popped || !mounted) return;
-          if (SecurityScope.maybeOf(context)?.sealed == true) return;
-          _select(ReaderTab.library);
-        },
-        child: body,
-      );
-    }
+    var body = PopScope<Object?>(
+      canPop: tab == ReaderTab.library || selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped || !mounted || tab == ReaderTab.library || selecting) return;
+        if (SecurityScope.maybeOf(context)?.sealed == true) return;
+        _select(ReaderTab.library);
+      },
+      child: _body(),
+    );
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):

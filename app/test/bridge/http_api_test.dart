@@ -3826,6 +3826,10 @@ void main() {
     );
     expect(calls.last.method, 'library_activity');
     expect(calls.last.params, {'history': true, 'offset': 0, 'limit': 5});
+
+    await api.clearUpdates(db: 'ignored');
+    expect(calls.last.method, 'clear_updates');
+    expect(calls.last.params, isEmpty);
   });
 }
 

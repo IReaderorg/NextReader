@@ -249,6 +249,9 @@ pub fn library_activity_query(db: String, query: ActivityQuery) -> Result<Vec<Ac
 pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
     SqliteLibrary::open(&db)?.clear_history(id)
 }
+pub fn clear_updates(db: String) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.clear_updates()
+}
 pub fn mark_as_read(db: String, id: u32, index: u32, value: bool) -> Result<(), String> {
     SqliteLibrary::open(&db)?.mark_as_read(id, index, value)
 }

@@ -286,6 +286,56 @@ fn library_activity_query_filters_by_category_before_paging_and_validates_inputs
             "collection.invalid"
         );
     }
+
+    // clear_updates empties Updates without altering Date Fetched, History, or later chapters.
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id": book_a, "index": 0, "progress": 0.5}),
+    );
+    let shelf_before = rpc_ok(addr, "shelf_page", json!({"ids": [book_a]}));
+    let fetched_before = shelf_before[0]["shelf"]["fetchedAt"].clone();
+    rpc_ok(addr, "clear_updates", json!({}));
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "library_activity",
+            json!({"history": false, "offset": 0, "limit": 10})
+        ),
+        json!([])
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "library_activity_query",
+            json!({"query":{"history":false,"offset":0,"limit":10,"scope":"category","categoryId":cat_a}})
+        ),
+        json!([])
+    );
+    assert_eq!(
+        rpc_ok(addr, "shelf_page", json!({"ids": [book_a]}))[0]["shelf"]["fetchedAt"],
+        fetched_before
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "library_activity",
+            json!({"history": true, "offset": 0, "limit": 10})
+        )
+        .as_array()
+        .expect("history array")
+        .len(),
+        1
+    );
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    let book_d = save("Later", &["D1"]);
+    let later = rpc_ok(
+        addr,
+        "library_activity",
+        json!({"history": false, "offset": 0, "limit": 10}),
+    );
+    assert_eq!(later.as_array().expect("updates array").len(), 1);
+    assert_eq!(later[0]["bookId"], book_d);
 }
 
 #[test]

@@ -94,4 +94,23 @@ void main() {
     );
     expect(uncategorized.map((e) => e.bookId), [uncat.id]);
   });
+
+  test('PreviewLibrary.clearUpdates hides prior books while keeping History and new books', () async {
+    final library = PreviewLibrary(empty: true);
+    final first = await library.importBook();
+    await library.position(first.id, 0, 0.5);
+    expect(await library.activity(history: false, offset: 0), isNotEmpty);
+
+    await library.clearUpdates();
+    expect(await library.activity(history: false, offset: 0), isEmpty);
+    expect(await library.activity(history: true, offset: 0), hasLength(1));
+    expect(await library.books(), hasLength(1));
+
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final second = await library.saveBook('Later', 'Author', [
+      (title: 'L1', text: 'new text'),
+    ]);
+    final recent = await library.activity(history: false, offset: 0);
+    expect(recent.map((e) => e.bookId), [second.id]);
+  });
 }

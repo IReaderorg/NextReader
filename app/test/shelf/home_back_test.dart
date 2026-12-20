@@ -208,4 +208,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(_selected(tester), ReaderTab.more);
   });
+
+  testWidgets(
+    'Back from Updates selection clears selection first, then returns to Library',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final library = PreviewLibrary(empty: true);
+      await library.importBook();
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+
+      await _select(tester, ReaderTab.updates);
+      final box = find.byType(Checkbox).first;
+      await tester.tap(box);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderNavigation), findsNothing);
+      expect(tester.widget<Checkbox>(box).value, isTrue);
+
+      await _back(tester);
+      expect(find.byType(ReaderNavigation), findsOneWidget);
+      expect(_selected(tester), ReaderTab.updates);
+      expect(tester.widget<Checkbox>(box).value, isFalse);
+
+      await _back(tester);
+      expect(_selected(tester), ReaderTab.library);
+    },
+  );
 }

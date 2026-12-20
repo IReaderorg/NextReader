@@ -668,4 +668,28 @@ fn updates_list_filters_categories_before_paging_and_validates_flags() {
         &["updates", "list", "--category", &cat_id, "--uncategorized"],
         2,
     );
+
+    // clear requires --yes, supports --dry-run, and leaves books and Date Fetched intact.
+    assert_eq!(
+        lib.call(&["updates", "clear"], 4)["code"],
+        "confirmation_required"
+    );
+    let dry_clear = lib.ok(&["--dry-run", "updates", "clear"]);
+    assert_eq!(dry_clear["dryRun"], true);
+    assert_eq!(dry_clear["cleared"], false);
+    assert!(
+        !lib.ok(&["updates", "list"])["items"]
+            .as_array()
+            .expect("items")
+            .is_empty()
+    );
+    let cleared = lib.ok(&["--yes", "updates", "clear"]);
+    assert_eq!(cleared["cleared"], true);
+    assert!(
+        lib.ok(&["updates", "list"])["items"]
+            .as_array()
+            .expect("items")
+            .is_empty()
+    );
+    assert_eq!(lib.ok(&["library", "stats"])["books"], 2);
 }

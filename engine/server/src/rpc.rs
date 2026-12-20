@@ -532,6 +532,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::clear_history(db(), opt_u32(params, "id")?)?)
         }
+        "clear_updates" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::clear_updates(db())?)
+        }
         "mark_as_read" => {
             let _guard = lock(&state.db_lock);
             encode(api::mark_as_read(

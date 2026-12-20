@@ -200,6 +200,7 @@ abstract interface class ActivityRepository {
     ActivityFilter filter = const ActivityFilter.all(),
   });
   Future<void> clearHistory({int? id});
+  Future<void> clearUpdates();
   Future<void> markRead(int id, int index, bool value);
 }
 

@@ -18,6 +18,26 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Updates now support multi-select (`Checkbox` per row, `Shift+Space`, Select All,
+Invert, Select Between), bulk download/bookmark/mark read/unread, toolbar
+Download All Updates, and Clear Updates via the additive `clear_updates`
+operation (CLI `updates clear --yes` / `--dry-run`). Clearing stores a
+`nextreader.updatesAfter.v1` cutoff in `app_kv` without modifying
+`chapters.added_at`, preserving `Date Fetched` sorting, offline text,
+bookmarks, and History. The root `PopScope` in `app.dart` stays mounted around
+the body so toggling selection preserves `ActivityPage` state and Back clears
+selection before returning to Library. Affected checks passed: `cargo fmt`,
+strict Clippy (`-D warnings`), engine `activity` (3/3), server
+`library_activity_query` (1/1), CLI `updates_list` (1/1), dynamic contract
+parity (25/25), contract audit (`verify --require-stamp` and `diff --base
+HEAD`: 0 errors, 0 warnings, 4 additive changes), architecture check, catalog
+l10n check (31 locales, 2503 keys), `dart format` (662 files, 0 changed),
+`flutter analyze --no-pub`, and 85 affected Flutter tests
+(`updates_download_test.dart`, `activity_test.dart`, `home_back_test.dart`,
+`http_api_test.dart`, `reader/activity_labels_test.dart`). Full automated,
+browser, Windows, and isolated Android verification is scheduled for the
+combined Updates + History major milestone.
+
 Updates now filter by `All categories`, `Uncategorized` or a named category in
 SQLite before `LIMIT`/`OFFSET` pagination through the additive
 `library_activity_query` operation (`ActivityScope` and `ActivityQuery`).
@@ -308,6 +328,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `2d07639` | Filter Updates by category before pagination across engine, CLI and UI. | All 19 checks passed in 475.058 s on unchanged inputs, including the Samsung and Windows probes. Chrome and CLI verified pre-pagination filtering across server, auto and local modes. |
 | `54cb627` | Publication, shelf sorting and badges, schema 27 and portable v15 backup. | All 19 checks passed in 405.349 s on unchanged inputs, including the Samsung and Windows probes. |
 | `aa5866c` | Resume at the saved passage, offline language names, book actions and individual Updates downloads. | All 19 checks passed in 725.889 s on unchanged inputs. A CLI integration failure in the first run did not recur in five focused repeats or the combined rerun. Cause unconfirmed. |
 | `aea79aa` | Reviewed IReader text recovery and Android backup delivery. | All 19 checks passed in 467.336 s on unchanged inputs, including the Samsung and Windows probes. |

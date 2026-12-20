@@ -208,6 +208,8 @@ class NativeLibrary
   Future<void> clearHistory({int? id}) async =>
       api.clearHistory(db: await _db, id: id);
   @override
+  Future<void> clearUpdates() async => api.clearUpdates(db: await _db);
+  @override
   Future<void> markRead(int id, int index, bool value) async =>
       api.markAsRead(db: await _db, id: id, index: index, value: value);
 

@@ -679,6 +679,10 @@ Future<void> clearHistory({required String db, int? id}) async {
   await httpApiClient.call('clear_history', {'id': id});
 }
 
+Future<void> clearUpdates({required String db}) async {
+  await httpApiClient.call('clear_updates');
+}
+
 Future<void> markAsRead({
   required String db,
   required int id,

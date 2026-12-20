@@ -384,7 +384,8 @@ class PreviewLibrary
     final events =
         <ChapterActivity>[
           for (final item in _text.entries)
-            if (matchesBook(item.key))
+            if (matchesBook(item.key) &&
+                (history || _added[item.key]! > _updatesAfter))
               for (final (i, ch) in item.value.indexed)
                 if (!history || _history.containsKey((item.key, i)))
                   (
@@ -407,9 +408,20 @@ class PreviewLibrary
     return events.skip(offset).take(limit).toList();
   }
 
+  double _updatesAfter = 0;
+
   @override
   Future<void> clearHistory({int? id}) async =>
       _history.removeWhere((pair, _) => id == null || pair.$1 == id);
+  @override
+  Future<void> clearUpdates() async {
+    var cutoff = DateTime.now().millisecondsSinceEpoch / 1000;
+    for (final added in _added.values) {
+      if (added > cutoff) cutoff = added;
+    }
+    _updatesAfter = cutoff;
+  }
+
   @override
   Future<void> markRead(int id, int index, bool value) async {
     _readFlag((id, index), value);

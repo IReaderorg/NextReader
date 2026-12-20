@@ -18,9 +18,8 @@ pub(super) fn operation(name: &str) -> &'static str {
             "downloads"
         }
         "export_book" | "library export" | "quote_exports" => "export",
-        "prepare_text" | "mark_as_read" | "set_position" | "clear_history" | "chapter_text" => {
-            "reading"
-        }
+        "prepare_text" | "mark_as_read" | "set_position" | "clear_history" | "clear_updates"
+        | "chapter_text" => "reading",
         "reading_statistics" | "clear_reading_statistics" => "statistics",
         "link_source_book" | "library update" => "migration",
         "create_annotation" | "edit_annotation" | "delete_annotation" | "list_annotations" => {

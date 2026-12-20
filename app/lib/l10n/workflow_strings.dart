@@ -188,6 +188,18 @@ extension WorkflowStrings on AppStrings {
     'workflow.activityFilteredUpdatesHint',
     'No recent chapter updates match this category.',
   );
+  String get activityDownloadUpdates =>
+      _text('workflow.activityDownloadUpdates', 'Download all updates');
+  String get activityClearUpdates =>
+      _text('workflow.activityClearUpdates', 'Clear updates');
+  String get activityClearUpdatesTitle =>
+      _text('workflow.activityClearUpdatesTitle', 'Clear updates?');
+  String get activityClearUpdatesDetail => _text(
+    'workflow.activityClearUpdatesDetail',
+    'This clears the updates feed. Books, chapters, offline text, bookmarks and reading progress stay on your device.',
+  );
+  String get activityUpdatesClearFailed =>
+      _text('workflow.activityUpdatesClearFailed', 'Could not clear updates.');
 
   String get readerExcerptCopied =>
       _text('workflow.readerExcerptCopied', 'Chapter excerpt copied to share.');
