@@ -204,7 +204,6 @@ impl Case {
                 .expect("write fixture");
         }
         let out = child.wait_with_output().expect("CLI exit");
-        assert_eq!(out.status.code(), Some(exit), "unexpected CLI exit");
         assert!(!self.dir.path().join("never-open").exists());
         for body in [&out.stdout, &out.stderr] {
             let text = String::from_utf8_lossy(body);
@@ -233,6 +232,13 @@ impl Case {
             assert!(String::from_utf8_lossy(&out.stderr).contains("  translation  "));
         }
         let mut obj: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
+        assert_eq!(
+            out.status.code(),
+            Some(exit),
+            "unexpected CLI exit for {} ({})",
+            args.first().unwrap_or(&"unknown"),
+            obj["error"]["code"]
+        );
         assert_eq!(obj["ok"], exit == 0);
         obj[if exit == 0 { "result" } else { "error" }].take()
     }
