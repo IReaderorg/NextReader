@@ -1477,6 +1477,18 @@
   "options.disableHapticsHint": "لرزش هنگام تعامل با برنامه را خاموش کنید.",
   "options.disableLoadingAnimations": "غیرفعال کردن انیمیشن‌های بارگذاری",
   "options.disableLoadingAnimationsHint": "به‌جای نشانگرهای متحرک، از نشانگرهای ثابت استفاده کنید.",
+  "options.novelInfo": "جزئیات کتاب",
+  "options.hideBackdrop": "پنهان کردن پس‌زمینه",
+  "options.hideBackdropHint": "برای نمای ساده‌تر و رندر سریع‌تر، پس‌زمینهٔ محو جلد را در جزئیات کتاب پنهان کنید.",
+  "options.useFloatingReadButton": "دکمهٔ شناور مطالعه",
+  "options.useFloatingReadButtonHint": "در جزئیات کتاب، به‌جای دکمهٔ درون‌خطی، دکمهٔ شناور نمایش داده شود.",
+  "options.relativeTimestamps": "زمان‌های نسبی",
+  "options.relativeTimeOff": "خاموش",
+  "options.relativeTimeShort": "کوتاه",
+  "options.relativeTimeLong": "بلند",
+  "options.daysAgo": {
+    "other": "{0} روز پیش"
+  },
   "playground.title": "محیط آزمایش NextReader",
   "playground.catalog": "فهرست اجزا",
   "playground.options": "تنظیمات پیش‌نمایش",

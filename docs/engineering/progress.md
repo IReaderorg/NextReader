@@ -18,6 +18,22 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added Book Detail parity controls using standard Material 3 components:
+natural numeric chapter sorting (`ChapterOrder.number`), overflow `Share` and
+`Book Info` dialog, Appearance → Novel details (`Hide backdrop`,
+`Floating read button` vs inline `FilledButton.icon`), and Appearance →
+Relative timestamps (`Off`, `Short`, `Long`) wired into Updates and History.
+All changes stay strictly disjoint from the concurrent Google Fonts work in
+the working tree. Affected checks passed: `tool/architecture.py` (0 new Dart/UI
+violations; 2 manifest dependency notices belong to the uncommitted Google
+Fonts `engine/Cargo.toml`), `import_catalog.py --local-only --check` (31
+locales, 2537 keys including concurrent `readerFont.*` keys), `dart format`
+and `flutter analyze` clean on all 8 modified files, and affected Flutter tests
+(`book_detail_parity_test.dart`, `book_browser_test.dart`,
+`book_localization_test.dart`, `book_refresh_test.dart`,
+`settings_search_and_book_tags_test.dart`, `performance_settings_test.dart`,
+`activity_test.dart`, `history_page_test.dart`, `updates_download_test.dart`).
+
 Added IReader General Performance controls under Settings → Performance
 (`Max performance mode`, `Thumbnail quality` 128/256/384/512 px defaulting to
 384 px, `Disable haptic feedback`, and `Disable loading animations`), extracted

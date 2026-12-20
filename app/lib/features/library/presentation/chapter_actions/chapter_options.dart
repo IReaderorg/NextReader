@@ -41,6 +41,7 @@ class _OptionsState extends State<_Options> {
     final strings = context.l10n;
     final orders = {
       ChapterOrder.source: strings.sortBySourceOrder,
+      ChapterOrder.number: strings.chapterNumber,
       ChapterOrder.title: strings.title,
       ChapterOrder.bookmarked: strings.bookmarked,
       ChapterOrder.read: strings.read,

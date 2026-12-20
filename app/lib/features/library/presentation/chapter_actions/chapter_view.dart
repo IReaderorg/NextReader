@@ -7,7 +7,7 @@ import '../../domain/shelf/shelf_selection.dart';
 
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
-enum ChapterOrder { source, title, bookmarked, read }
+enum ChapterOrder { source, number, title, bookmarked, read }
 
 /// View state only. Persistent mutations always use the original ordinals.
 final class ChapterView {
@@ -80,6 +80,19 @@ final class ChapterView {
   ChapterView without(ChapterFilter filter) =>
       copyWith(filters: Map.unmodifiable(Map.of(filters)..remove(filter)));
 
+  static final RegExp _prefixedNumber = RegExp(
+    r'(?:chapter|ch\.?|episode|ep\.?|#)\s*(\d+(?:\.\d+)?)',
+    caseSensitive: false,
+  );
+  static final RegExp _anyNumber = RegExp(r'\d+(?:\.\d+)?');
+
+  static double? extractChapterNumber(String title) {
+    final prefixed = _prefixedNumber.firstMatch(title);
+    if (prefixed != null) return double.tryParse(prefixed.group(1)!);
+    final match = _anyNumber.firstMatch(title);
+    return match == null ? null : double.tryParse(match.group(0)!);
+  }
+
   /// Prepare filters before narrowing by search so duplicates are detected
   /// across the full book, even if only one copy matches another filter.
   List<int> prepare(List<ChapterInfo> rows) {
@@ -88,6 +101,9 @@ final class ChapterView {
             order == ChapterOrder.title
         ? [for (final row in rows) row.title.trim().toLowerCase()]
         : const <String>[];
+    final numbers = order == ChapterOrder.number
+        ? [for (final row in rows) extractChapterNumber(row.title)]
+        : const <double?>[];
     final duplicates = <String>{};
     if (filters.containsKey(ChapterFilter.duplicate)) {
       final seen = <String>{};
@@ -125,6 +141,12 @@ final class ChapterView {
         : 1;
     indices.sort((a, b) {
       final result = switch (order) {
+        ChapterOrder.number => switch ((numbers[a], numbers[b])) {
+          (final x?, final y?) => x.compareTo(y),
+          (_?, null) => -1,
+          (null, _?) => 1,
+          (null, null) => 0,
+        },
         ChapterOrder.title => titles[a].compareTo(titles[b]),
         ChapterOrder.read => first(rows[a].wasRead, rows[b].wasRead),
         ChapterOrder.bookmarked => first(

@@ -14,6 +14,8 @@ import 'features/reader/fonts.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
+enum RelativeTimeMode { off, short, long }
+
 enum ThumbnailQuality {
   low(128),
   medium(256),
@@ -55,6 +57,9 @@ class ReadingPreferences extends ChangeNotifier {
     thumbnailQuality = parent.thumbnailQuality;
     disableHapticFeedback = parent.disableHapticFeedback;
     disableLoadingAnimations = parent.disableLoadingAnimations;
+    hideNovelBackdrop = parent.hideNovelBackdrop;
+    novelInfoFab = parent.novelInfoFab;
+    relativeTime = parent.relativeTime;
   }
 
   static const _fontKey = 'readerFont.v1';
@@ -182,6 +187,13 @@ class ReadingPreferences extends ChangeNotifier {
       _store?.getBool('disableHapticFeedback.v1') ?? false;
   late bool disableLoadingAnimations =
       _store?.getBool('disableLoadingAnimations.v1') ?? false;
+  late bool hideNovelBackdrop =
+      _store?.getBool('hideNovelBackdrop.v1') ?? false;
+  late bool novelInfoFab = _store?.getBool('novelInfoFab.v1') ?? true;
+  late RelativeTimeMode relativeTime = RelativeTimeMode.values.firstWhere(
+    (v) => v.name == _store?.getString('relativeTime.v1'),
+    orElse: () => RelativeTimeMode.short,
+  );
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
   bool get staticLoading => reduceMotion || disableLoadingAnimations;
@@ -219,6 +231,9 @@ class ReadingPreferences extends ChangeNotifier {
     ThumbnailQuality? thumbnailQuality,
     bool? disableHapticFeedback,
     bool? disableLoadingAnimations,
+    bool? hideNovelBackdrop,
+    bool? novelInfoFab,
+    RelativeTimeMode? relativeTime,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -322,6 +337,24 @@ class ReadingPreferences extends ChangeNotifier {
             disableLoadingAnimations,
           ),
         );
+      }
+    }
+    if (hideNovelBackdrop != null) {
+      this.hideNovelBackdrop = hideNovelBackdrop;
+      if (store != null) {
+        writes.add(store.setBool('hideNovelBackdrop.v1', hideNovelBackdrop));
+      }
+    }
+    if (novelInfoFab != null) {
+      this.novelInfoFab = novelInfoFab;
+      if (store != null) {
+        writes.add(store.setBool('novelInfoFab.v1', novelInfoFab));
+      }
+    }
+    if (relativeTime != null) {
+      this.relativeTime = relativeTime;
+      if (store != null) {
+        writes.add(store.setString('relativeTime.v1', relativeTime.name));
       }
     }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;

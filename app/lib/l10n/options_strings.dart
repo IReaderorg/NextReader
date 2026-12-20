@@ -328,4 +328,28 @@ extension OptionsStrings on AppStrings {
     'options.disableLoadingAnimationsHint',
     'Use static progress indicators instead of animated spinners.',
   );
+  String get optionsNovelInfo => _text('options.novelInfo', 'Novel details');
+  String get optionsHideBackdrop =>
+      _text('options.hideBackdrop', 'Hide backdrop');
+  String get optionsHideBackdropHint => _text(
+    'options.hideBackdropHint',
+    'Hide blurred cover backgrounds on book details for a cleaner look and faster rendering.',
+  );
+  String get optionsUseFloatingReadButton =>
+      _text('options.useFloatingReadButton', 'Floating read button');
+  String get optionsUseFloatingReadButtonHint => _text(
+    'options.useFloatingReadButtonHint',
+    'Show a floating button instead of an inline read button on book details.',
+  );
+  String get optionsRelativeTimestamps =>
+      _text('options.relativeTimestamps', 'Relative timestamps');
+  String get optionsRelativeTimeOff => _text('options.relativeTimeOff', 'Off');
+  String get optionsRelativeTimeShort =>
+      _text('options.relativeTimeShort', 'Short');
+  String get optionsRelativeTimeLong =>
+      _text('options.relativeTimeLong', 'Long');
+  String optionsDaysAgo(int count) => _plural('options.daysAgo', count, const {
+    'one': '{0} day ago',
+    'other': '{0} days ago',
+  });
 }

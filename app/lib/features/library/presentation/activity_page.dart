@@ -777,28 +777,49 @@ class _ActivityPageState extends State<ActivityPage> {
     };
   }
 
+  int _daysDiff(DateTime stamp, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(stamp.year, stamp.month, stamp.day);
+    return today.difference(target).inDays;
+  }
+
+  RelativeTimeMode get _relativeTime =>
+      _prefs?.relativeTime ?? RelativeTimeMode.short;
+
   String _historyTimestamp(
     BuildContext context,
     DateTime stamp,
     _HistoryBucket bucket,
-  ) => switch (bucket) {
-    _HistoryBucket.today ||
-    _HistoryBucket.yesterday => TimeOfDay.fromDateTime(stamp).format(context),
-    _HistoryBucket.weekly || _HistoryBucket.earlier => MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(stamp),
-  };
+  ) {
+    final mode = _relativeTime;
+    if (mode == RelativeTimeMode.off) {
+      return TimeOfDay.fromDateTime(stamp).format(context);
+    }
+    if (mode == RelativeTimeMode.long && bucket == _HistoryBucket.weekly) {
+      final days = _daysDiff(stamp, DateTime.now());
+      if (days >= 2 && days <= 6) return context.l10n.optionsDaysAgo(days);
+    }
+    return switch (bucket) {
+      _HistoryBucket.today ||
+      _HistoryBucket.yesterday => TimeOfDay.fromDateTime(stamp).format(context),
+      _HistoryBucket.weekly || _HistoryBucket.earlier =>
+        MaterialLocalizations.of(context).formatMediumDate(stamp),
+    };
+  }
 
   DateTime _date(ChapterActivity event) =>
       DateTime.fromMillisecondsSinceEpoch((event.time * 1000).round());
   String _day(BuildContext context, DateTime stamp) {
+    final mode = _relativeTime;
+    if (mode == RelativeTimeMode.off) {
+      return MaterialLocalizations.of(context).formatMediumDate(stamp);
+    }
     final now = DateTime.now();
-    if (DateUtils.isSameDay(now, stamp)) return context.l10n.today;
-    if (DateUtils.isSameDay(
-      DateTime(now.year, now.month, now.day - 1),
-      stamp,
-    )) {
-      return context.l10n.yesterday;
+    final days = _daysDiff(stamp, now);
+    if (days == 0) return context.l10n.today;
+    if (days == 1) return context.l10n.yesterday;
+    if (mode == RelativeTimeMode.long && days >= 2 && days <= 6) {
+      return context.l10n.optionsDaysAgo(days);
     }
     return MaterialLocalizations.of(context).formatMediumDate(stamp);
   }
@@ -1137,7 +1158,8 @@ class _ActivityPageState extends State<ActivityPage> {
                         final historyBucket = history
                             ? _historyBucket(date, now)
                             : null;
-                        final first = history
+                        final first =
+                            history && _relativeTime != RelativeTimeMode.off
                             ? i == 0 ||
                                   historyBucket !=
                                       _historyBucket(_date(items[i - 1]), now)
@@ -1367,7 +1389,7 @@ class _ActivityPageState extends State<ActivityPage> {
                           children: [
                             if (first)
                               SectionHeader(
-                                history
+                                history && _relativeTime != RelativeTimeMode.off
                                     ? _historyBucketLabel(
                                         context,
                                         historyBucket!,

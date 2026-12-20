@@ -92,6 +92,54 @@ Future<void> showAppearancePreferences(
           ),
         ],
       ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsNovelInfo),
+      SettingsGroup(
+        children: [
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsHideBackdrop),
+            subtitle: Text(strings.optionsHideBackdropHint),
+            value: settings.hideNovelBackdrop,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(hideNovelBackdrop: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsUseFloatingReadButton),
+            subtitle: Text(strings.optionsUseFloatingReadButtonHint),
+            value: settings.novelInfoFab,
+            onChanged: (v) =>
+                savePreference(context, () => settings.update(novelInfoFab: v)),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsRelativeTimestamps),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: SegmentedButton<RelativeTimeMode>(
+          segments: [
+            ButtonSegment(
+              value: RelativeTimeMode.off,
+              label: Text(strings.optionsRelativeTimeOff),
+            ),
+            ButtonSegment(
+              value: RelativeTimeMode.short,
+              label: Text(strings.optionsRelativeTimeShort),
+            ),
+            ButtonSegment(
+              value: RelativeTimeMode.long,
+              label: Text(strings.optionsRelativeTimeLong),
+            ),
+          ],
+          selected: {settings.relativeTime},
+          onSelectionChanged: (selection) => savePreference(
+            context,
+            () => settings.update(relativeTime: selection.first),
+          ),
+        ),
+      ),
     ];
   },
 );

@@ -1,0 +1,260 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/activity_page.dart';
+import 'package:nextreader/features/library/presentation/book_page.dart';
+import 'package:nextreader/features/library/presentation/chapter_actions/chapter_view.dart';
+import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../l10n/feature_locale.dart';
+
+final Uint8List _samplePng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+);
+
+class _BookWithCover extends PreviewLibrary {
+  _BookWithCover() : super(empty: true);
+  @override
+  Future<Uint8List?> cover(int id) async => _samplePng;
+}
+
+class _ActivityFixture extends PreviewLibrary {
+  _ActivityFixture(this.entries) : super(empty: true);
+  final List<ChapterActivity> entries;
+  @override
+  Future<List<ChapterActivity>> activity({
+    required bool history,
+    required int offset,
+    int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
+  }) async => entries.skip(offset).take(limit).toList();
+}
+
+void main() {
+  test('ChapterView sorts by extracted chapter number with unnumbered chapters last and round-trips encoding', () {
+    const rows = <ChapterInfo>[
+      (title: 'Prologue', bookmarked: false, available: true, wasRead: false),
+      (
+        title: 'Chapter 10: Finale',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+      ),
+      (
+        title: 'Chapter 2: Gate',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+      ),
+      (
+        title: 'Ch. 3.5: Interlude',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+      ),
+      (title: 'Epilogue', bookmarked: false, available: true, wasRead: false),
+      (
+        title: 'Episode 1: Dawn',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+      ),
+    ];
+
+    const view = ChapterView(order: ChapterOrder.number);
+    expect(view.prepare(rows), [5, 2, 3, 1, 0, 4]);
+    expect(view.copyWith(descending: true).prepare(rows), [0, 4, 1, 3, 2, 5]);
+    final restored = ChapterView.restore(view.encode());
+    expect(restored.order, ChapterOrder.number);
+    expect(ChapterView.extractChapterNumber('Bonus #12.25'), 12.25);
+    expect(ChapterView.extractChapterNumber('No digits here'), isNull);
+  });
+
+  testWidgets(
+    'BookPage honors hideNovelBackdrop, novelInfoFab, Share clipboard copy, and Book Info dialog',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await SharedPreferences.getInstance();
+      final prefs = ReadingPreferences(store);
+      final library = _BookWithCover();
+      final saved = await library.saveBook('Starlight Chronicle', 'Author A', [
+        (title: 'Chapter 1', text: 'First page.'),
+        (title: 'Chapter 2', text: 'Second page.'),
+      ]);
+      final book = Book(
+        id: saved.id,
+        title: saved.title,
+        author: saved.author,
+        count: saved.count,
+        downloaded: saved.count,
+        hasCover: true,
+      );
+      final downloads = createDownloads(library);
+      addTearDown(downloads.dispose);
+
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: ReadingScope(
+            preferences: prefs,
+            child: MaterialApp(
+              supportedLocales: AppStrings.supportedLocales,
+              localizationsDelegates: AppStrings.delegates,
+              home: BookPage(book: book, library: library, settings: prefs),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default: backdrop blur and floating read button are visible.
+      expect(find.byType(ImageFiltered), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+
+      // Hide backdrop and switch to inline button.
+      await prefs.update(hideNovelBackdrop: true, novelInfoFab: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageFiltered), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Read'), findsOneWidget);
+
+      // Share copies summary to clipboard.
+      await tester.tap(find.byTooltip('Book actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(copied, contains('Starlight Chronicle'));
+      expect(copied, contains('Author A'));
+
+      // Book Info opens metadata dialog.
+      await tester.tap(find.byTooltip('Book actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Book Info'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Author: Author A'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'RelativeTimeMode changes ActivityPage labels and Appearance persists Novel Info controls in Arabic RTL 2x',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await SharedPreferences.getInstance();
+      final prefs = ReadingPreferences(store);
+      final now = DateTime.now();
+      final threeDaysAgo = DateTime(now.year, now.month, now.day - 3, 12);
+      final stamp = threeDaysAgo.millisecondsSinceEpoch / 1000;
+      final library = _ActivityFixture([]);
+      final book = await library.saveBook('Harbor', 'B', [
+        (title: 'Ch 1', text: 'text'),
+      ]);
+      library.entries.add((
+        bookId: book.id,
+        index: 0,
+        title: 'Ch 1',
+        time: stamp,
+        available: true,
+        wasRead: false,
+      ));
+
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: prefs,
+          child: MaterialApp(
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: Scaffold(
+              body: ActivityPage(
+                history: false,
+                library: library,
+                books: [book],
+                open: (_, _) async {},
+                onChanged: () {},
+                onRefresh: () async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final formatted = MaterialLocalizations.of(
+        tester.element(find.byType(ActivityPage)),
+      ).formatMediumDate(threeDaysAgo);
+      expect(find.text(formatted), findsOneWidget);
+
+      await prefs.update(relativeTime: RelativeTimeMode.long);
+      await tester.pumpAndSettle();
+      expect(find.text('3 days ago'), findsOneWidget);
+
+      await prefs.update(relativeTime: RelativeTimeMode.off);
+      await tester.pumpAndSettle();
+      expect(find.text(formatted), findsOneWidget);
+
+      // Appearance settings page renders cleanly at 320 dp Arabic RTL 2x scale.
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        localizedFeature(
+          ReadingScope(
+            preferences: prefs,
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showAppearancePreferences(context, prefs),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+          language: 'ar',
+          scale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(ListView)).l10n;
+      await tester.scrollUntilVisible(
+        find.text(s.optionsHideBackdrop),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(s.optionsHideBackdrop), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

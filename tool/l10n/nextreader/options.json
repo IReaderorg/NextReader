@@ -646,5 +646,80 @@
     "es": "Usa indicadores de progreso estáticos en lugar de animados.",
     "fa": "به‌جای نشانگرهای متحرک، از نشانگرهای ثابت استفاده کنید.",
     "ar": "استخدم مؤشرات تقدّم ثابتة بدلًا من المؤشرات المتحركة."
+  },
+  "options.novelInfo": {
+    "en": "Novel details",
+    "es": "Detalles del libro",
+    "fa": "جزئیات کتاب",
+    "ar": "تفاصيل الكتاب"
+  },
+  "options.hideBackdrop": {
+    "en": "Hide backdrop",
+    "es": "Ocultar fondo",
+    "fa": "پنهان کردن پس‌زمینه",
+    "ar": "إخفاء الخلفية"
+  },
+  "options.hideBackdropHint": {
+    "en": "Hide blurred cover backgrounds on book details for a cleaner look and faster rendering.",
+    "es": "Oculta las portadas difuminadas en los detalles del libro para un aspecto más limpio y mayor fluidez.",
+    "fa": "برای نمای ساده‌تر و رندر سریع‌تر، پس‌زمینهٔ محو جلد را در جزئیات کتاب پنهان کنید.",
+    "ar": "أخفِ خلفية الغلاف المموّهة في تفاصيل الكتاب لمظهر أبسط وعرض أسرع."
+  },
+  "options.useFloatingReadButton": {
+    "en": "Floating read button",
+    "es": "Botón flotante de lectura",
+    "fa": "دکمهٔ شناور مطالعه",
+    "ar": "زر قراءة عائم"
+  },
+  "options.useFloatingReadButtonHint": {
+    "en": "Show a floating button instead of an inline read button on book details.",
+    "es": "Muestra un botón flotante en lugar de un botón integrado en los detalles del libro.",
+    "fa": "در جزئیات کتاب، به‌جای دکمهٔ درون‌خطی، دکمهٔ شناور نمایش داده شود.",
+    "ar": "اعرض زرًا عائمًا بدلًا من زر القراءة المدمج في تفاصيل الكتاب."
+  },
+  "options.relativeTimestamps": {
+    "en": "Relative timestamps",
+    "es": "Fechas relativas",
+    "fa": "زمان‌های نسبی",
+    "ar": "التواريخ النسبية"
+  },
+  "options.relativeTimeOff": {
+    "en": "Off",
+    "es": "No",
+    "fa": "خاموش",
+    "ar": "إيقاف"
+  },
+  "options.relativeTimeShort": {
+    "en": "Short",
+    "es": "Corto",
+    "fa": "کوتاه",
+    "ar": "قصير"
+  },
+  "options.relativeTimeLong": {
+    "en": "Long",
+    "es": "Largo",
+    "fa": "بلند",
+    "ar": "طويل"
+  },
+  "options.daysAgo": {
+    "en": {
+      "one": "{0} day ago",
+      "other": "{0} days ago"
+    },
+    "es": {
+      "one": "Hace {0} día",
+      "other": "Hace {0} días"
+    },
+    "fa": {
+      "other": "{0} روز پیش"
+    },
+    "ar": {
+      "zero": "اليوم",
+      "one": "قبل يوم واحد",
+      "two": "قبل يومين",
+      "few": "قبل {0} أيام",
+      "many": "قبل {0} يومًا",
+      "other": "قبل {0} يوم"
+    }
   }
 }
