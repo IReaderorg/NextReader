@@ -8,6 +8,9 @@ use nextreader_source_host::{
 use std::io::Read;
 use std::path::PathBuf;
 
+#[path = "wasm_api/upgrade.rs"]
+mod upgrade;
+
 #[test]
 #[ignore = "requires an existing staged test-source repository in NEXTREADER_TEST_REPO"]
 fn installs_executes_and_uninstalls_external_testsource_end_to_end() {

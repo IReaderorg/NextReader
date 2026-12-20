@@ -12,6 +12,7 @@ import 'add_source_page.dart';
 import 'browse_page.dart';
 import 'installed_source_tile.dart';
 import 'shared.dart';
+import 'source_badge.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
 
@@ -155,6 +156,7 @@ class _SourcesPageState extends State<SourcesPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                leading: SourceBadge.current(_registry, source),
                 title: Text(source.name),
                 subtitle: Text(
                   dialog.l10n.sourceInstallSummary(
@@ -183,6 +185,16 @@ class _SourcesPageState extends State<SourcesPage> {
                   icon: Icons.explore_outlined,
                   title: dialog.l10n.browse,
                   onTap: () => Navigator.pop(dialog, 'browse'),
+                ),
+              if (widget.discover)
+                ActionTile(
+                  icon: item.enabled
+                      ? Icons.pause_circle_outline_rounded
+                      : Icons.play_circle_outline_rounded,
+                  title: item.enabled
+                      ? dialog.l10n.sourceHubDisable(source.name)
+                      : dialog.l10n.sourceHubEnable(source.name),
+                  onTap: () => Navigator.pop(dialog, 'toggle'),
                 ),
               ActionTile(
                 icon: Icons.tune_rounded,
@@ -215,10 +227,16 @@ class _SourcesPageState extends State<SourcesPage> {
       ),
     );
     if (!mounted || action == null || !_current(item)) return;
+    if (action == 'toggle') {
+      return _apply(_registry.enable(source.id, !item.enabled));
+    }
     if (action == 'browse') _open(source);
     if (action == 'settings') {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => SourceSettingsPage(source: source)),
+        MaterialPageRoute(
+          builder: (_) =>
+              SourceSettingsPage(source: source, registry: _registry),
+        ),
       );
       return;
     }
@@ -274,9 +292,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final theme = Theme.of(context);
     final discover = widget.discover;
     final query = widget.searchQuery.trim().toLowerCase();
-    final allEntries = _registry.entries
-        .where((item) => !discover || item.enabled)
-        .toList();
+    final allEntries = _registry.entries;
     final entries = [
       for (final item in allEntries)
         if (query.isEmpty ||
@@ -306,14 +322,9 @@ class _SourcesPageState extends State<SourcesPage> {
       ],
     );
     if (allEntries.isEmpty) {
-      final disabled = discover && _registry.entries.isNotEmpty;
       return EmptyPanel(
-        title: disabled
-            ? s.sourceHubPaused
-            : discover
-            ? s.sourceHubDiscover
-            : s.sourceHubFirst,
-        message: disabled ? s.sourceHubPausedHint : s.sourceHubEmptyHint,
+        title: discover ? s.sourceHubDiscover : s.sourceHubFirst,
+        message: s.sourceHubEmptyHint,
         action: add,
         icon: discover ? Icons.explore_outlined : Icons.extension_outlined,
       );
@@ -322,12 +333,12 @@ class _SourcesPageState extends State<SourcesPage> {
     final lastUsedEntry = _lastUsed == null
         ? null
         : entries
-              .where((e) => e.source.id == _lastUsed)
+              .where((e) => e.enabled && e.source.id == _lastUsed)
               .cast<InstalledSource?>()
               .firstOrNull;
     final pinnedEntries = [
       for (final e in entries)
-        if (_pinned.contains(e.source.id)) e,
+        if (e.enabled && _pinned.contains(e.source.id)) e,
     ];
     final byLanguage = <String, List<InstalledSource>>{};
     for (final e in entries) {
@@ -338,17 +349,19 @@ class _SourcesPageState extends State<SourcesPage> {
 
     Widget sourceRow(InstalledSource item) {
       final source = item.source;
+      final browse = discover && item.enabled;
       return InstalledSourceTile(
         name: source.name,
+        artwork: SourceBadge.installed(_registry, item),
         language: source.language,
         version: source.version,
         adult: source.adult,
         enabled: item.enabled,
-        discover: discover,
+        discover: browse,
         isPinned: _pinned.contains(source.id),
         togglePin: () => _togglePin(source.id),
         setEnabled: (value) => _apply(_registry.enable(source.id, value)),
-        onTap: () => discover ? _open(source) : _manage(item),
+        onTap: () => browse ? _open(source) : _manage(item),
         onLongPress: () => _manage(item),
       );
     }
@@ -363,6 +376,12 @@ class _SourcesPageState extends State<SourcesPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_registry.showAdult) const AdultAccessButton(),
+                    if (entries.isNotEmpty &&
+                        !allEntries.any((item) => item.enabled))
+                      Text(
+                        s.sourceHubPausedHint,
+                        style: theme.textTheme.bodyMedium,
+                      ),
                     if (_searchable(_registry).length > 1)
                       OutlinedButton.icon(
                         onPressed: () => showSourceSearch(

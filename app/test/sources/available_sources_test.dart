@@ -28,7 +28,17 @@ final class _MemoryRepoStore implements RepositoryStore {
   }
 }
 
-final class _FakeBackend implements WasmSourceBackend {
+final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
+  final icons = <(Uri, WasmRepoEntry)>[];
+  @override
+  Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry) async {
+    icons.add((repository, entry));
+    return null;
+  }
+
+  @override
+  Future<Uint8List?> sourceIcon(Source source) async => null;
+
   final List<InstalledSource> installed = [];
   WasmRepoIndex? index;
   bool failLoad = false;
@@ -349,6 +359,7 @@ void main() {
             WasmRepoEntry(
               id: 'org.example.fresh',
               name: 'Persian Tales',
+              iconUrl: 'https://example.org/repo/persian.png',
               language: 'fa',
               version: 1,
               abi: 1,
@@ -391,6 +402,9 @@ void main() {
       expect(find.text('Updates available'), findsOneWidget);
       expect(find.text('Update'), findsWidgets);
       expect(find.text('Persian Tales'), findsOneWidget);
+      await tester.ensureVisible(find.text('Persian Tales'));
+      await tester.pumpAndSettle();
+      expect(backend.icons, [(repoUri, backend.index!.sources.last)]);
       expect(find.text('Install'), findsOneWidget);
 
       await tester.tap(find.text('Install'));

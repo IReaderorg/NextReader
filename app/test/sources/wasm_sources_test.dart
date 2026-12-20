@@ -13,7 +13,17 @@ import 'package:nextreader/features/sources/presentation/repositories/repositori
 import 'package:nextreader/features/sources/presentation/source_settings_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
-final class _FakeWasmBackend implements WasmSourceBackend {
+final class _FakeWasmBackend implements WasmSourceBackend, SourceArtwork {
+  final icons = <(Uri, WasmRepoEntry)>[];
+  @override
+  Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry) async {
+    icons.add((repository, entry));
+    return null;
+  }
+
+  @override
+  Future<Uint8List?> sourceIcon(Source source) async => null;
+
   final List<InstalledSource> installed = [];
   final Map<String, Map<String, String>> settings = {};
   SourceFailure? installFailure;
@@ -248,6 +258,7 @@ void main() {
             WasmRepoEntry(
               id: 'org.example.alpha',
               name: 'Alpha Novels',
+              iconUrl: 'https://sources.example.org/alpha.png',
               language: 'en',
               version: 1,
               abi: supportedWasmAbi,
@@ -285,6 +296,14 @@ void main() {
       await tester.tap(find.text('Review repository'));
       await tester.pumpAndSettle();
       expect(find.text('Alpha Novels'), findsOneWidget);
+      await tester.ensureVisible(find.text('Alpha Novels'));
+      await tester.pumpAndSettle();
+      expect(backend.icons, [
+        (
+          Uri.parse('https://sources.example.org/index.json'),
+          backend.nextIndex!.sources.single,
+        ),
+      ]);
 
       await tester.tap(find.text('Install'));
       await tester.pumpAndSettle();

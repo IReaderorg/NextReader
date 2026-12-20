@@ -18,6 +18,14 @@ The SDK defines manifest, listings, filters, book list, search, details, chapter
 | Native engine, terminal and server | Installation identity and grants, stale overview or challenge rejection, pagination, cancellation and scoped retries. The same source installation and cache rules apply to both transports. | Single-source browsing supports guest Select choices. Global search, comparison and the unfiltered endpoints pass no filter values. |
 | Flutter text direction | Host tests preserve Arabic and Persian Unicode and query encoding. | Actual right-to-left layout, line wrapping and accessibility require a rendered client check. |
 
+## Optional capabilities and artwork
+
+The [source platform](universal-sources.md#measured-migration) keeps ABI 1. Both inspect commands report optional `media` and recognized `pageActions` only when present. Source declarations describe what the guest offers. They give no origin grant and do not imply playback. Version 1 accepts ordered text and illustrations, oriented manga and manhua pages, a film or numbered episodes with quality choices, expiry and subtitles. Unknown optional identifiers stay inert. An unsupported required declaration prevents installation.
+
+The host rechecks the exact module in a network-closed session before dispatch. It binds a supplied public document to a book key and origin, removes controls and active content, and rejects partial chapter lists. FreeWebNovel offers details only. Its ordinary paginated JSON feed is still required for chapters.
+
+Repository preview binds the profile, current index, source ID, module digest and HTTPS icon URL for five minutes. Icons stay separate from the module. The host checks any pins, caps PNG input at 128 KiB and 256 pixels per side, and re-encodes before display. The installed icon is optional and offline. A disabled, missing, stale or invalid entry uses a monogram. The legacy URL-only index read grants no icon access.
+
 ## Guest choices
 
 The source browser requests choices when its filter sheet opens. It preserves the listing order controls and stages guest options until Apply. Reset removes the guest choices while preserving the previous listing order. Dismissing the sheet discards the draft. Search within the same source, paging and refresh keep the applied choices. The guest receives each choice as the exact string from its options. The engine does not infer a provider default or remove books from a guest response. A guest may honor a choice for browsing and ignore it for search.
@@ -50,10 +58,17 @@ $env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path "$Output/wasm32-unknown-unknown/re
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
 ```
 
-For installation, set `NEXTREADER_TEST_REPO` to an absolute, staged test repository containing `index.min.json` and `wasm/org.nextreader.testsource.wasm`. The index must describe the existing synthetic guest, including its matching digest. Both opt-in suites fail when selected without their inputs.
+Use the migrated pair above. For both comparisons and rollback checks, set `NEXTREADER_ORIGINAL_WASM_DIR` to the corresponding absolute release directory built from the pinned originals. Set `NEXTREADER_TEST_REPO` to the private staged repository with both indexes, optimized modules and the separate icon. To check a legacy pair alone, filter the external test by `external_`.
 
 ```powershell
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test wasm_api -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib packaged_artwork -- --ignored
+
+# Build a separate variant of the existing test fixture directly against the SDK.
+cargo build --offline --locked --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target-dir "$Output/direct" --target wasm32-unknown-unknown --features extensions --release
+$env:NEXTREADER_TEST_EXTENDED_FIXTURE = (Resolve-Path "$Output/direct/wasm32-unknown-unknown/release/fixture_novel.wasm").Path
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test wasm_e2e direct_sdk -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources offline_inspection_reports -- --ignored
 ```
 
 Build the existing in-tree fixture into the expected output directory before running the standard host, engine and server checks.

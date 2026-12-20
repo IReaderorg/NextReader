@@ -543,6 +543,32 @@ pub fn wasm_fetch_repository_index(url: String) -> Result<WasmRepoIndex, String>
     wasm_sources::fetch_repository_index(&url)
 }
 
+/// A deliberate repository review authorizes just the listed, scoped icons.
+pub fn wasm_fetch_repository_index_for_preview(
+    dir: String,
+    url: String,
+) -> Result<WasmRepoIndex, String> {
+    wasm_sources::fetch_repository_index_for_preview(&dir, &url)
+}
+
+pub fn wasm_repository_icon(
+    dir: String,
+    repository_url: String,
+    source_id: String,
+    module_sha256: String,
+    icon_url: String,
+) -> Result<Option<Vec<u8>>, String> {
+    wasm_sources::repository_icon(&dir, &repository_url, &source_id, &module_sha256, &icon_url)
+}
+
+pub fn wasm_source_icon(
+    dir: String,
+    source_id: String,
+    module_sha256: String,
+) -> Result<Option<Vec<u8>>, String> {
+    wasm_sources::source_icon(&dir, &source_id, &module_sha256)
+}
+
 pub fn wasm_list_sources(dir: String) -> Result<Vec<WasmInstalledSource>, String> {
     wasm_sources::list_sources(&dir)
 }

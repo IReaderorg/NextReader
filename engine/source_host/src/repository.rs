@@ -44,7 +44,7 @@ pub struct RepoSourceEntry {
     pub cover_origins: Vec<String>,
     pub wasm_url: String,
     pub sha256: String,
-    #[serde(default)]
+    #[serde(default, alias = "iconUrl", deserialize_with = "optional_icon_url")]
     pub icon_url: Option<String>,
     #[serde(default)]
     pub description: String,
@@ -165,6 +165,99 @@ pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<Reposi
         }
     }
     Ok(index)
+}
+
+pub const MAX_ICON_BYTES: usize = 128 * 1024;
+
+/// Keep pins out of the v1 source literal and the installed registry.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RepositoryIcon {
+    pub module_sha256: String,
+    pub url: String,
+    pub sha256: Option<String>,
+    pub size: Option<usize>,
+}
+
+fn optional_icon_url<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value
+        .as_str()
+        .filter(|raw| {
+            !raw.contains('\\')
+                && !raw.contains(char::is_control)
+                && !raw.contains(char::is_whitespace)
+                && validate_public_https_url(raw).is_ok_and(|url| url.query().is_none())
+        })
+        .map(str::to_owned))
+}
+
+#[derive(Deserialize)]
+struct IconPins {
+    #[serde(default, alias = "iconSha256", deserialize_with = "supplied")]
+    icon_sha256: Option<serde_json::Value>,
+    #[serde(default, alias = "iconSize", deserialize_with = "supplied")]
+    icon_size: Option<serde_json::Value>,
+}
+
+// A malformed or null pin must never turn a pinned request into an unpinned one.
+fn supplied<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(d).map(Some)
+}
+
+impl IconPins {
+    fn review(&self, entry: &RepoSourceEntry, origin: &url::Origin) -> Option<RepositoryIcon> {
+        let raw = entry.icon_url.as_ref()?;
+        if &validate_public_https_url(raw).ok()?.origin() != origin {
+            return None;
+        }
+        let sha256 = match &self.icon_sha256 {
+            None => None,
+            Some(digest) => Some(digest.as_str().filter(|s| is_valid_sha256(s))?.to_owned()),
+        };
+        let size = match &self.icon_size {
+            None => None,
+            Some(value) => Some(
+                usize::try_from(value.as_u64()?)
+                    .ok()
+                    .filter(|bytes| (1..=MAX_ICON_BYTES).contains(bytes))?,
+            ),
+        };
+        Some(RepositoryIcon {
+            module_sha256: entry.sha256.clone(),
+            url: raw.clone(),
+            sha256,
+            size,
+        })
+    }
+}
+
+/// Both projections use the same bounded input. Malformed optional pin data
+/// removes artwork without granting an alternate origin or rejecting a module.
+pub fn parse_repository_with_icons(
+    raw: &[u8],
+    index_url: &str,
+) -> Result<(RepositoryIndex, BTreeMap<String, RepositoryIcon>), String> {
+    #[derive(Deserialize)]
+    struct Pins {
+        sources: Vec<IconPins>,
+    }
+    let origin = validate_public_https_url(index_url)?.origin();
+    let mut index = parse_repository_index(raw, false)?;
+    let pins = serde_json::from_slice::<Pins>(raw).ok();
+    let mut icons = BTreeMap::new();
+    for (n, entry) in index.sources.iter_mut().enumerate() {
+        match pins
+            .as_ref()
+            .and_then(|p| p.sources.get(n))
+            .and_then(|p| p.review(entry, &origin))
+        {
+            Some(icon) => {
+                icons.insert(entry.id.clone(), icon);
+            }
+            None => entry.icon_url = None,
+        }
+    }
+    Ok((index, icons))
 }
 
 fn validate_entry(entry: &RepoSourceEntry, allow_loopback: bool) -> Result<(), String> {

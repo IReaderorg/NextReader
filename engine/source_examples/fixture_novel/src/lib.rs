@@ -1,3 +1,4 @@
+use nextreader_source_sdk::Source;
 use nextreader_source_sdk::host::{html::Node, http, settings, webview};
 use nextreader_source_sdk::protocol::{
     BookDetails, BookPage, ChapterPage, ChapterPageContent, FilterDef, FilterValue,
@@ -7,7 +8,9 @@ use nextreader_source_sdk::simple::{
     SimpleHtmlSite, encode_query_component, extract_chapters, extract_details, extract_paragraphs,
     resolve_relative,
 };
-use nextreader_source_sdk::{Source, export_source};
+
+#[cfg(feature = "extensions")]
+mod extensions;
 
 #[derive(Default)]
 pub struct FixtureNovel;
@@ -109,16 +112,7 @@ impl Source for FixtureNovel {
         let base = self.base_url();
         let url = resolve_relative(&base, book_key);
         let resp = http::get(&url)?;
-        let doc = Node::parse(&resp.body)?;
-        extract_details(
-            &doc,
-            &base,
-            &url,
-            "h1.title",
-            Some(".author"),
-            Some(".summary"),
-            Some("img.cover"),
-        )
+        details(&base, &url, &resp.body)
     }
 
     fn get_chapters(&self, book_key: &str, page: Option<u32>) -> Result<ChapterPage, String> {
@@ -129,14 +123,7 @@ impl Source for FixtureNovel {
             _ => format!("{base_book}/chapters?page=1"),
         };
         let resp = http::get(&url)?;
-        let doc = Node::parse(&resp.body)?;
-        extract_chapters(
-            &doc,
-            &base,
-            "ul.chapters li a",
-            Some("a.next-chapters"),
-            false,
-        )
+        chapters(&base, &resp.body)
     }
 
     fn get_chapter_content(&self, chapter_key: &str) -> Result<Vec<ChapterPageContent>, String> {
@@ -205,4 +192,29 @@ impl Source for FixtureNovel {
     }
 }
 
-export_source!(FixtureNovel);
+fn details(base: &str, url: &str, html: &str) -> Result<BookDetails, String> {
+    extract_details(
+        &Node::parse(html)?,
+        base,
+        url,
+        "h1.title",
+        Some(".author"),
+        Some(".summary"),
+        Some("img.cover"),
+    )
+}
+
+fn chapters(base: &str, html: &str) -> Result<ChapterPage, String> {
+    extract_chapters(
+        &Node::parse(html)?,
+        base,
+        "ul.chapters li a",
+        Some("a.next-chapters"),
+        false,
+    )
+}
+
+#[cfg(not(feature = "extensions"))]
+nextreader_source_sdk::export_source!(FixtureNovel);
+#[cfg(feature = "extensions")]
+nextreader_source_sdk::export_extended_source!(FixtureNovel);

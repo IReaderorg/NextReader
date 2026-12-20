@@ -1,0 +1,353 @@
+//! Run the same public host operations against two compiled v1 modules.
+//! No fixture has a network fallback. Keep guest bytes and headers out of panics.
+use super::{BOOK, DETAILS, Pages, filter, verified_fixture};
+use nextreader_source_host::{
+    http::{HttpTransport, RawHttpResponse},
+    policy::NetworkPolicy,
+    runtime::{SourceContext, WasmSourceHost},
+    webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult, find_webview_required},
+};
+use nextreader_source_sdk::protocol::HostWebViewRequest;
+use std::sync::{Arc, Mutex, atomic::Ordering};
+use std::time::Duration;
+use url::Url;
+
+#[derive(PartialEq)]
+enum Call {
+    Get(String, Vec<(String, String)>, usize),
+    WebView(HostWebViewRequest),
+}
+
+#[derive(Default)]
+struct Fixture {
+    pages: Pages,
+    challenges: WebViewChallengeCache,
+    calls: Mutex<Vec<Call>>,
+}
+
+impl WebViewFetcher for Fixture {
+    fn fetch(&self, request: &HostWebViewRequest) -> Result<WebViewResult, String> {
+        self.calls
+            .lock()
+            .expect("trace")
+            .push(Call::WebView(request.clone()));
+        self.challenges.fetch(request)
+    }
+}
+
+impl HttpTransport for Fixture {
+    fn send_once(
+        &self,
+        url: &Url,
+        method: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+        remaining: Duration,
+        max_bytes: usize,
+    ) -> Result<RawHttpResponse, String> {
+        assert!(method == "GET" && body.is_none(), "expected a bodyless GET");
+        // The remaining deadline depends on elapsed time. Compare all wire inputs.
+        self.calls.lock().expect("trace").push(Call::Get(
+            url.as_str().to_owned(),
+            headers.to_vec(),
+            max_bytes,
+        ));
+        let data = match (url.path(), url.query()) {
+            (
+                path @ ("/sort/most-popular" | "/sort/latest-release" | "/sort/latest-novel"),
+                None,
+            ) => format!("{BOOK}<a href='{path}/2'>Next</a>"),
+            (
+                "/sort/latest-release/chinese-novel"
+                | "/sort/latest-release/japanese-novel"
+                | "/sort/latest-release/english-novel",
+                None,
+            ) => BOOK.into(),
+            ("/sort/most-popular/2", None) => return Ok(redirect("/page/2")),
+            ("/chapter/redirect", None) => return Ok(redirect("https://denied.invalid/")),
+            ("/page/2" | "/sort/latest-release/2" | "/sort/latest-novel/2", None) => {
+                LAST_LIST.into()
+            }
+            ("/search", Some(query)) if query.ends_with("&page=2") => LAST_LIST.into(),
+            ("/novel/8", None) => format!("{EDITION}{DETAILS}"),
+            ("/novel/edition", Some("ajax=chapters&page=1&pageSize=200")) => CHAPTERS.into(),
+            ("/chapter/3", None) => PROSE.into(),
+            ("/novel/malformed", None) => "<h1>Outside details</h1>".into(),
+            ("/novel/malformed", Some("ajax=chapters&page=1&pageSize=200")) => "{".into(),
+            _ => {
+                return self
+                    .pages
+                    .send_once(url, method, headers, body, remaining, max_bytes);
+            }
+        };
+        Ok(RawHttpResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "text/html; charset=utf-8".into())],
+            body: data.into_bytes(),
+        })
+    }
+}
+
+const LAST_LIST: &str = r#"<div class='ul-list1'><div class='li-row'>
+<div class='pic'><img data-src='/art/9'></div>
+<div class='txt'><a href='/novel/9' title=' Last '>...</a></div>
+</div></div>"#;
+
+const EDITION: &str = r#"<link rel='canonical' href='/novel/edition'>
+<div class='m-book1'><div class='pic'><img data-src='/art/8'></div></div>
+<span title='Genre'></span><span> A , B </span>
+<span title='Status'></span><span>complete</span>"#;
+const CHAPTERS: &str = r#"{"totalPage":1,
+"html":"<li><a href='/chapter/3' title=' Part '>...</a></li><li></li><li><a href='/chapter/4'>Part</a></li>"}"#;
+const PROSE: &str = "<div class='txt'><div id='article'><h4>  One  </h4>
+<p>سطر</p><p>  </p><p>Two &amp; Three</p></div></div>";
+
+fn redirect(target: &str) -> RawHttpResponse {
+    RawHttpResponse {
+        status: 302,
+        headers: vec![("location".into(), target.into())],
+        body: vec![],
+    }
+}
+
+struct Guest<'a> {
+    wasm: &'a [u8],
+    fixture: Arc<Fixture>,
+    host: WasmSourceHost,
+    ctx: SourceContext,
+}
+
+impl<'a> Guest<'a> {
+    fn new(wasm: &'a [u8]) -> Self {
+        let fixture = Arc::new(Fixture::default());
+        let host = WasmSourceHost::new(fixture.clone(), fixture.clone());
+        // Skip DNS only with this socket-free fixture. Start with no grants.
+        let ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![]));
+        Self {
+            wasm,
+            fixture,
+            host,
+            ctx,
+        }
+    }
+
+    fn trace(&self) -> Vec<Call> {
+        std::mem::take(&mut *self.fixture.calls.lock().expect("trace"))
+    }
+}
+
+struct Pair<'a>(Guest<'a>, Guest<'a>);
+
+impl<'a> Pair<'a> {
+    fn open(original: &'a [u8], candidate: &'a [u8]) -> (Self, String) {
+        let mut pair = Self(Guest::new(original), Guest::new(candidate));
+        let manifest = pair.ok(0, |h, w, c| h.inspect_manifest(w, c));
+        pair.ok(0, |h, w, c| h.listings(w, c));
+        pair.ok(0, |h, w, c| h.filters(w, c));
+        (pair, manifest.base_urls[0].clone())
+    }
+
+    #[track_caller]
+    fn compare<T: PartialEq>(
+        &mut self,
+        calls: usize,
+        action: impl Fn(&WasmSourceHost, &[u8], &mut SourceContext) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let Self(a, b) = self;
+        let expected = action(&a.host, a.wasm, &mut a.ctx);
+        let got = action(&b.host, b.wasm, &mut b.ctx);
+        let trace = a.trace();
+        assert!(trace == b.trace(), "HTTP or WebView requests changed");
+        assert_eq!(trace.len(), calls, "unexpected fixture traffic");
+        assert!(expected == got, "v1 result or error changed");
+        assert!(a.ctx.settings == b.ctx.settings, "settings changed");
+        assert_eq!(
+            a.ctx.http_cache.len(),
+            b.ctx.http_cache.len(),
+            "cache changed"
+        );
+        assert!(
+            serde_json::to_vec(&a.ctx.cookies).expect("original fixture cookies")
+                == serde_json::to_vec(&b.ctx.cookies).expect("replacement fixture cookies"),
+            "session changed"
+        );
+        expected
+    }
+
+    #[track_caller]
+    fn ok<T: PartialEq>(
+        &mut self,
+        calls: usize,
+        action: impl Fn(&WasmSourceHost, &[u8], &mut SourceContext) -> Result<T, String>,
+    ) -> T {
+        match self.compare(calls, action) {
+            Ok(result) => result,
+            Err(_) => panic!("expected successful v1 operation"),
+        }
+    }
+
+    #[track_caller]
+    fn fails<T: PartialEq>(
+        &mut self,
+        calls: usize,
+        action: impl Fn(&WasmSourceHost, &[u8], &mut SourceContext) -> Result<T, String>,
+    ) -> String {
+        match self.compare(calls, action) {
+            Ok(_) => panic!("expected v1 error"),
+            Err(error) => error,
+        }
+    }
+}
+
+pub(super) fn catalog(original: &[u8], candidate: &[u8]) {
+    let (mut pair, _) = Pair::open(original, candidate);
+    let mut books = vec![];
+    for listing in ["popular", "latest"] {
+        for page in 0..=3 {
+            let result = pair.ok(0, |h, w, c| h.book_list(w, listing, page, vec![], c));
+            if listing == "popular" && (1..=2).contains(&page) {
+                books.extend(result.books);
+            }
+        }
+    }
+    for genre in [
+        "All",
+        "Fantasy",
+        "Sci-Fi",
+        "Mystery",
+        "Historical",
+        "unknown",
+    ] {
+        pair.ok(0, |h, w, c| {
+            h.book_list(w, "latest", 1, filter("genre", genre), c)
+        });
+    }
+    for query in ["", "  cLOckwork ", "Mystery", "no match"] {
+        for page in 1..=2 {
+            pair.ok(0, |h, w, c| {
+                h.search(w, query, page, filter("genre", "Historical"), c)
+            });
+        }
+    }
+    // Use keys from the pinned guest in both calls. Equality includes order,
+    // numbers, dates and every content segment on both sides of the page break.
+    assert_eq!(books.len(), 4);
+    for (book, count) in books.iter().zip([5, 3, 2, 2]) {
+        let details = pair.ok(0, |h, w, c| h.book_details(w, &book.key, c));
+        let mut chapters = vec![];
+        for page in [None, Some(2), Some(3)] {
+            let result = pair.ok(0, |h, w, c| h.chapters(w, &details.key, page, c));
+            chapters.extend(result.chapters);
+        }
+        assert_eq!(chapters.len(), count);
+        for chapter in chapters {
+            let pages = pair.ok(0, |h, w, c| h.chapter_content(w, &chapter.key, c));
+            assert!(!pages.is_empty());
+        }
+    }
+
+    pair.fails(0, |h, w, c| h.book_details(w, "unknown", c));
+    pair.fails(0, |h, w, c| h.chapters(w, "unknown", None, c));
+    for key in ["unknown", "unknown/1", "unknown/0", "unknown/NaN"] {
+        pair.fails(0, |h, w, c| h.chapter_content(w, key, c));
+    }
+    pair.fails(0, |h, w, c| {
+        h.chapter_content(w, format!("{}/99", books[0].key), c)
+    });
+}
+
+pub(super) fn novels(original: &[u8], candidate: &[u8]) {
+    let (mut pair, origin) = Pair::open(original, candidate);
+    let korean = |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| {
+        h.book_list(w, "latest", 1, filter("region", "Korean"), c)
+    };
+    assert!(pair.fails(0, korean).contains("origin not approved"));
+    for guest in [&mut pair.0, &mut pair.1] {
+        guest.ctx.policy.approved_origins.push(origin.clone());
+    }
+    assert!(pair.fails(1, korean).contains("429"));
+    let books = pair.ok(1, korean).books;
+    assert_eq!(books.len(), 2);
+
+    for listing in ["popular", "latest", "new_novels"] {
+        let first = pair.ok(1, |h, w, c| h.book_list(w, listing, 1, vec![], c));
+        assert!(first.has_next_page);
+        let hops = if listing == "popular" { 2 } else { 1 };
+        let last = pair.ok(hops, |h, w, c| h.book_list(w, listing, 2, vec![], c));
+        assert!(!last.has_next_page && last.books.len() == 1);
+    }
+    for region in ["Chinese", "Japanese", "English"] {
+        pair.ok(1, |h, w, c| {
+            h.book_list(w, "latest", 0, filter("region", region), c)
+        });
+    }
+    // Same URL, different row filter. A cached hit must still re-run the guest parser.
+    let subset = pair.ok(0, |h, w, c| {
+        h.book_list(w, "popular", 1, filter("region", "Korean"), c)
+    });
+    assert_eq!(subset.books.len(), 1);
+    pair.ok(0, |h, w, c| h.search(w, "   ", 1, vec![], c));
+    for page in 1..=2 {
+        let found = pair.ok(1, |h, w, c| {
+            h.search(w, "  شب & روز  ", page, filter("region", "Korean"), c)
+        });
+        assert_eq!(found.has_next_page, page == 1);
+    }
+
+    let details = pair.ok(1, |h, w, c| h.book_details(w, &books[1].key, c));
+    assert!(details.key != books[1].key && details.cover_url.is_some());
+    let both = pair.ok(1, |h, w, c| h.chapters(w, &details.key, Some(0), c));
+    assert_eq!(both.chapters.len(), 2);
+    let pages = pair.ok(1, |h, w, c| h.chapter_content(w, &both.chapters[0].key, c));
+    assert_eq!(pages.len(), 3);
+
+    let malformed = "/novel/malformed";
+    assert!(
+        pair.fails(1, |h, w, c| h.book_details(w, malformed, c))
+            .contains("missing book title")
+    );
+    assert!(
+        pair.fails(1, |h, w, c| h.chapters(w, malformed, None, c))
+            .contains("failed to parse")
+    );
+    assert!(
+        pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/redirect", c))
+            .contains("origin not approved")
+    );
+    pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/unmatched", c));
+
+    let book = pair.ok(1, |h, w, c| h.book_details(w, &books[0].key, c));
+    let first = pair.ok(1, |h, w, c| h.chapters(w, &book.key, None, c));
+    pair.ok(0, |h, w, c| h.chapters(w, &book.key, Some(1), c));
+    let last = pair.ok(1, |h, w, c| h.chapters(w, &book.key, Some(2), c));
+    assert!(first.has_next_page && !last.has_next_page);
+    let gated = &first.chapters[0].key;
+    let protected = &last.chapters[0].key;
+    let read =
+        |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| h.chapter_content(w, protected, c);
+    assert!(pair.fails(1, read).contains("401"));
+    let blocked = pair.fails(2, |h, w, c| h.chapter_content(w, gated, c));
+    assert!(find_webview_required(&blocked).is_some_and(|request| request.url == *gated));
+    for guest in [&mut pair.0, &mut pair.1] {
+        guest
+            .fixture
+            .challenges
+            .store(gated, verified_fixture(&origin, gated));
+    }
+    pair.ok(2, |h, w, c| h.chapter_content(w, gated, c));
+    pair.ok(1, read);
+    pair.ok(0, read);
+    for guest in [&mut pair.0, &mut pair.1] {
+        guest.ctx.policy.approved_origins.clear();
+    }
+    assert!(pair.fails(0, read).contains("origin not approved"));
+    for guest in [&mut pair.0, &mut pair.1] {
+        guest.ctx.policy.approved_origins.push(origin.clone());
+        guest.ctx.cancelled.store(true, Ordering::Relaxed);
+    }
+    assert!(pair.fails(0, read).contains("cancelled"));
+    for guest in [&mut pair.0, &mut pair.1] {
+        guest.ctx.cancelled.store(false, Ordering::Relaxed);
+    }
+    pair.ok(0, read);
+}

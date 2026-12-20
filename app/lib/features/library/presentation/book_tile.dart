@@ -36,7 +36,11 @@ class BookTile extends StatelessWidget {
     final listAction = selected
         ? Icon(Icons.check_circle_rounded, color: colors.primary)
         : trailing;
-    final caption = BookCaption(title: title, author: author);
+    final caption = BookCaption(
+      title: title,
+      author: author,
+      overlay: layout == ShelfLayout.compact,
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -79,80 +83,63 @@ class BookTile extends StatelessWidget {
                   ),
                 ),
               )
-            : LayoutBuilder(
-                builder: (context, box) {
-                  final width = box.maxWidth;
-                  final comfortable = layout == ShelfLayout.comfortable;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: width,
-                        height: width * Space.coverRatio,
-                        child: ClipRRect(
-                          borderRadius: Space.book,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              cover,
-                              if (layout == ShelfLayout.compact)
-                                Align(
-                                  alignment: AlignmentDirectional.bottomStart,
-                                  child: BookCaption(
-                                    title: title,
-                                    author: author,
-                                    overlay: true,
-                                  ),
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1 / Space.coverRatio,
+                    child: ClipRRect(
+                      borderRadius: Space.book,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          cover,
+                          if (layout == ShelfLayout.compact)
+                            Align(
+                              alignment: AlignmentDirectional.bottomStart,
+                              child: caption,
+                            ),
+                          if (badges != null)
+                            PositionedDirectional(
+                              start: 6,
+                              top: 6,
+                              end: trailing != null ? 44 : 6,
+                              child: badges!,
+                            ),
+                          if (trailing != null)
+                            Align(
+                              alignment: AlignmentDirectional.topEnd,
+                              child: trailing!,
+                            ),
+                          if (selected)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.primary.withValues(alpha: .18),
+                                borderRadius: Space.book,
+                                border: Border.all(
+                                  width: 3,
+                                  color: colors.primary,
                                 ),
-                              if (badges != null)
-                                PositionedDirectional(
-                                  start: 6,
-                                  top: 6,
-                                  end: trailing != null ? 44 : 6,
-                                  child: badges!,
+                              ),
+                              child: Center(
+                                child: CircleAvatar(
+                                  backgroundColor: colors.primary,
+                                  foregroundColor: colors.onPrimary,
+                                  radius: 18,
+                                  child: const Icon(Icons.check, size: 22),
                                 ),
-                              if (trailing != null)
-                                Align(
-                                  alignment: AlignmentDirectional.topEnd,
-                                  child: trailing!,
-                                ),
-                              if (selected)
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: colors.primary.withValues(
-                                      alpha: .18,
-                                    ),
-                                    borderRadius: Space.book,
-                                    border: Border.all(
-                                      width: 3,
-                                      color: colors.primary,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: CircleAvatar(
-                                      backgroundColor: colors.primary,
-                                      foregroundColor: colors.onPrimary,
-                                      radius: 18,
-                                      child: const Icon(Icons.check, size: 22),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                              ),
+                            ),
+                        ],
                       ),
-                      if (comfortable)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: 7,
-                            left: 2,
-                            right: 2,
-                          ),
-                          child: caption,
-                        ),
-                    ],
-                  );
-                },
+                    ),
+                  ),
+                  if (layout == ShelfLayout.comfortable)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 7, left: 2, right: 2),
+                      child: caption,
+                    ),
+                ],
               ),
       ),
     );

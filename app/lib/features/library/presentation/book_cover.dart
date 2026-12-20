@@ -30,13 +30,18 @@ class BookCover extends StatelessWidget {
   final Widget? missingLabel;
 
   @override
-  Widget build(BuildContext context) => BookArtwork(
-    identity: (library, book.id, book.hasCover),
-    seed: book.id,
-    width: width,
-    missingLabel: missingLabel,
-    load: book.hasCover ? () => library.cover(book.id) : null,
-  );
+  Widget build(BuildContext context) {
+    if (width == null && !book.hasCover) {
+      return MissingBookCover(seed: book.id, label: missingLabel);
+    }
+    return BookArtwork(
+      identity: (library, book.id, book.hasCover),
+      seed: book.id,
+      width: width,
+      missingLabel: missingLabel,
+      load: book.hasCover ? () => library.cover(book.id) : null,
+    );
+  }
 }
 
 /// Keep the last load through unrelated layout changes. A different book,

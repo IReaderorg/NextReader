@@ -1144,6 +1144,44 @@ Future<WasmRepoIndex> wasmFetchRepositoryIndex({required String url}) async =>
       WasmRepoIndex.fromJson,
     );
 
+Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
+  required String dir,
+  required String url,
+}) async => _one(
+  await httpApiClient.call('wasm_fetch_repository_index_for_preview', {
+    'url': url,
+  }),
+  WasmRepoIndex.fromJson,
+);
+
+Future<Uint8List?> wasmRepositoryIcon({
+  required String dir,
+  required String repositoryUrl,
+  required String sourceId,
+  required String moduleSha256,
+  required String iconUrl,
+}) async {
+  final raw = await httpApiClient.call('wasm_repository_icon', {
+    'repositoryUrl': repositoryUrl,
+    'sourceId': sourceId,
+    'moduleSha256': moduleSha256,
+    'iconUrl': iconUrl,
+  });
+  return raw == null ? null : _unb64(raw);
+}
+
+Future<Uint8List?> wasmSourceIcon({
+  required String dir,
+  required String sourceId,
+  required String moduleSha256,
+}) async {
+  final raw = await httpApiClient.call('wasm_source_icon', {
+    'sourceId': sourceId,
+    'moduleSha256': moduleSha256,
+  });
+  return raw == null ? null : _unb64(raw);
+}
+
 Future<List<WasmInstalledSource>> wasmListSources({
   required String dir,
 }) async => _many(

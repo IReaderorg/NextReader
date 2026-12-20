@@ -11,6 +11,7 @@ import '../domain/wasm_backend.dart';
 import '../repositories.dart';
 import '../source_services.dart';
 import 'shared.dart';
+import 'source_badge.dart';
 import 'source_install_controls.dart';
 
 /// Installs external Rust WebAssembly (`.wasm`) sources from a user-provided
@@ -342,6 +343,12 @@ class _AddSourcePageState extends State<AddSourcePage> {
               for (final entry in visible)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: SourceBadge.repository(
+                    _registry,
+                    _backend,
+                    _origin,
+                    entry,
+                  ),
                   title: Text(entry.name),
                   subtitle: Text(
                     entry.adult

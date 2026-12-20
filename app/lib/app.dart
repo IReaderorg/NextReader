@@ -949,7 +949,7 @@ class _SourcesHubState extends State<_SourcesHub> {
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
-        final installedCount = _registry.entries.where((e) => e.enabled).length;
+        final installedCount = _registry.entries.length;
         return Column(
           children: [
             if (_searching)

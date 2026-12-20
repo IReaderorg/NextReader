@@ -2759,6 +2759,63 @@ void main() {
     });
   });
 
+  test(
+    'repository and installed icons bind the row and omit the local directory',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          return switch (call.method) {
+            'wasm_fetch_repository_index_for_preview' => {
+              'name': 'Books',
+              'repoVersion': 1,
+              'sources': <Object>[],
+            },
+            'wasm_repository_icon' => base64Encode([137, 80, 78, 71]),
+            'wasm_source_icon' => null,
+            _ => fail('Unexpected method ${call.method}'),
+          };
+        }, log: calls),
+      );
+      const repo = 'https://repo.example.test/index.json';
+      const url = 'https://repo.example.test/book.png';
+      final index = await api.wasmFetchRepositoryIndexForPreview(
+        dir: 'ignored',
+        url: repo,
+      );
+      expect(index.name, 'Books');
+      expect(calls.single.params, {'url': repo});
+      expect(
+        await api.wasmRepositoryIcon(
+          dir: 'ignored',
+          repositoryUrl: repo,
+          sourceId: 'fixture',
+          moduleSha256: 'digest',
+          iconUrl: url,
+        ),
+        [137, 80, 78, 71],
+      );
+      expect(calls.last.params, {
+        'repositoryUrl': repo,
+        'sourceId': 'fixture',
+        'moduleSha256': 'digest',
+        'iconUrl': url,
+      });
+      expect(
+        await api.wasmSourceIcon(
+          dir: 'ignored',
+          sourceId: 'fixture',
+          moduleSha256: 'digest',
+        ),
+        isNull,
+      );
+      expect(calls.last.params, {
+        'sourceId': 'fixture',
+        'moduleSha256': 'digest',
+      });
+    },
+  );
+
   test('repository installs bind the selected ID and module hash without a local path', () async {
     final calls = <_Call>[];
     api.configureHttpApi(

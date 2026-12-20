@@ -4,18 +4,26 @@ import 'package:nextreader/design/navigation.dart';
 import 'package:nextreader/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart';
 import 'shared.dart';
+import 'source_badge.dart';
 
 /// Per-source settings editor backed by `wasm_source_get_settings` and
 /// `wasm_source_set_setting` in the Rust WASM source host.
 class SourceSettingsPage extends StatefulWidget {
-  const SourceSettingsPage({super.key, required this.source, this.backend});
+  const SourceSettingsPage({
+    super.key,
+    required this.source,
+    this.backend,
+    this.registry,
+  });
 
   final Source source;
   final WasmSourceBackend? backend;
+  final SourceRegistry? registry;
 
   @override
   State<SourceSettingsPage> createState() => _SourceSettingsPageState();
@@ -129,7 +137,11 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
             SettingsGroup(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.extension_outlined),
+                  leading: SourceBadge.current(
+                    widget.registry ?? sourceRegistry,
+                    source,
+                    size: 44,
+                  ),
                   title: Text(source.name),
                   subtitle: Text(
                     s.sourceInstallSummary(

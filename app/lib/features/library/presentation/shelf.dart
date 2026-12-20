@@ -62,6 +62,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   late ShelfView view = ShelfView.decode(widget.settings.shelfView);
   final selection = ShelfSelection();
   final _searchScroll = ScrollController(keepScrollOffset: false);
+  final _pageArrived = ValueNotifier(0);
   List<int> scope = const [];
   List<ShelfTab> _tabs = const [];
   ShelfPages? _pages;
@@ -95,6 +96,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   void dispose() {
     _debounce?.cancel();
     _pages?.dispose();
+    _pageArrived.dispose();
     _searchScroll.dispose();
     super.dispose();
   }
@@ -161,7 +163,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       _pages = ShelfPages(
         result,
         load: library.shelfPage,
-        changed: () => setState(() {}),
+        changed: () => _pageArrived.value++,
         failed: failed,
       );
     });
@@ -701,19 +703,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         columns: widget.settings.columns,
         itemCount: pages.snapshot.ids.length,
         itemBuilder: (context, i, layout) {
-          final b = pages.at(i);
-          if (b == null) {
-            return const SizedBox(
-              height: 96,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            );
-          }
-          return ShelfTile(
+          Widget tile(Book b) => ShelfTile(
             key: ValueKey(b.id),
             book: b,
             library: widget.library,
@@ -730,6 +720,30 @@ class LibraryShelfState extends State<LibraryShelf> {
             },
             resume: () => widget.open(b, b.chapter),
             onLongPress: () => _toggle(b),
+          );
+          if (i < pages.snapshot.items.length) {
+            return tile(pages.snapshot.items[i]);
+          }
+          // Retain one row only for this builder's lifetime. Selection, view
+          // or snapshot changes replace the builder and its callbacks.
+          Widget? ready;
+          return ValueListenableBuilder<int>(
+            key: ValueKey(pages.snapshot.ids[i]),
+            valueListenable: _pageArrived,
+            builder: (_, _, _) {
+              if (ready != null) return ready!;
+              final book = pages.at(i);
+              if (book != null) return ready = tile(book);
+              return const SizedBox(
+                height: 96,
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),

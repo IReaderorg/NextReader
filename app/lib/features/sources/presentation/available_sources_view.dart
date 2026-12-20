@@ -11,6 +11,7 @@ import '../repositories.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
 import 'shared.dart';
+import 'source_badge.dart';
 import 'source_install_controls.dart';
 
 final class AvailableSourceItem {
@@ -281,10 +282,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               current != null && entry.version > current.source.version;
           final isInstalled = current != null && !hasUpdate;
           final busy = _busyId == entry.id;
-          final monogram = entry.name.trim().isEmpty
-              ? '?'
-              : entry.name.trim().characters.first.toUpperCase();
-
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 4,
@@ -293,21 +290,12 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
-            leading: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                monogram,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            leading: SourceBadge.repository(
+              _registry,
+              _backend,
+              item.repository.url,
+              entry,
+              active: () => !_loading && _directory.active(item.repository),
             ),
             title: Row(
               children: [

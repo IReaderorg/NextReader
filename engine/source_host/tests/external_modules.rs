@@ -1,5 +1,7 @@
 //! Opt-in compatibility checks for previously authored external guests.
 //! No request can leave this test. The guest SDK and selectors are real.
+//! Supply NEXTREADER_ORIGINAL_WASM_DIR as well to compare a pinned v1 build
+//! against NEXTREADER_TEST_WASM_DIR. Each guest gets independent host state.
 use nextreader_source_host::{
     cookies::StoredCookie,
     http::{HttpTransport, RawHttpResponse},
@@ -19,15 +21,75 @@ use std::sync::{
 use std::time::Duration;
 use url::Url;
 
-fn module(name: &str) -> Vec<u8> {
-    let dir = PathBuf::from(
+#[path = "external_modules/compatibility.rs"]
+mod compatibility;
+
+#[test]
+#[ignore = "requires migrated FreeWebNovel in NEXTREADER_TEST_WASM_DIR"]
+fn supplied_details_use_the_ordinary_parser_without_transport() {
+    use nextreader_source_host::page::Document;
+    use nextreader_source_sdk::page::Action;
+    use nextreader_source_sdk::protocol::SourceResponse;
+    let (wasm, original) = modules("source_en_freewebnovel.wasm");
+    let pages = Arc::new(Pages::default());
+    let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
+    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel");
+    let key = format!("{origin}/novel/7");
+    let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
+    let (page, _) = Document::review(&key, DETAILS).expect("approved public book");
+    let review = host.inspect_media(&wasm, &ctx).expect("page review");
+    assert_eq!(review.page_actions, [Action::BookDetails]);
+    let expected = host
+        .book_details(&wasm, &key, &mut ctx)
+        .expect("ordinary request");
+    let parse = |module: &[u8], page: &Document, ctx: &SourceContext| {
+        host.parse_book_page(module, &key, page, Action::BookDetails, ctx)
+    };
+    let got = parse(&wasm, &page, &ctx).expect("authorized document");
+    assert_eq!(got, SourceResponse::BookDetails { details: expected });
+    for (url, html) in [
+        (key.clone(), "<h1>Missing markup</h1>"),
+        (format!("{origin}/novel/8"), DETAILS),
+        ("https://other.invalid/novel/7".into(), DETAILS),
+    ] {
+        let (invalid, _) = Document::review(&url, html).expect("review");
+        assert!(parse(&wasm, &invalid, &ctx).is_err());
+    }
+    assert!(
+        host.parse_book_page(&wasm, &key, &page, Action::Chapters, &ctx)
+            .is_err()
+    );
+    let cover_only =
+        SourceContext::new(NetworkPolicy::strict(vec![]).with_cover_origins(vec![origin]));
+    assert!(parse(&wasm, &page, &cover_only).is_err());
+    if let Some(old) = original {
+        assert!(
+            host.inspect_media(&old, &ctx)
+                .expect("v1")
+                .page_actions
+                .is_empty()
+        );
+        assert!(parse(&old, &page, &ctx).is_err());
+    }
+    ctx.cancelled.store(true, Ordering::Relaxed);
+    assert!(parse(&wasm, &page, &ctx).is_err());
+    assert_eq!(pages.calls.load(Ordering::Relaxed), 1);
+}
+
+fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>) {
+    let read = |root| {
+        let dir = PathBuf::from(root);
+        assert!(
+            dir.is_absolute() && dir.is_dir(),
+            "expected an absolute guest directory"
+        );
+        read_module(&dir.join(name)).expect("required compiled guest")
+    };
+    let candidate = read(
         std::env::var_os("NEXTREADER_TEST_WASM_DIR").expect("select a compiled guest directory"),
     );
-    assert!(
-        dir.is_absolute() && dir.is_dir(),
-        "expected an absolute guest directory"
-    );
-    read_module(&dir.join(name)).expect("required compiled guest")
+    let original = std::env::var_os("NEXTREADER_ORIGINAL_WASM_DIR").map(read);
+    (candidate, original)
 }
 
 fn filter(id: &str, value: &str) -> Vec<FilterValue> {
@@ -59,9 +121,14 @@ fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str) -> String {
 #[test]
 #[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
 fn external_catalog_filters_and_pagination_require_no_transport() {
-    let wasm = module("source_en_testsource.wasm");
+    let (wasm, original) = modules("source_en_testsource.wasm");
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
+    let (_, module) = host.compile_cached(&wasm).expect("existing offline guest");
+    assert!(
+        module.imports().next().is_none(),
+        "the offline guest requires no host imports"
+    );
     inspect(&host, &wasm, "org.nextreader.testsource");
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![]));
     assert!(matches!(
@@ -105,6 +172,10 @@ fn external_catalog_filters_and_pagination_require_no_transport() {
         .expect("chapter");
     assert!(!content.is_empty());
     assert_eq!(pages.calls.load(Ordering::Relaxed), 0);
+    if let Some(original) = original {
+        compatibility::catalog(&original, &wasm);
+        eprintln!("Test Source v1 comparison passed");
+    }
 }
 
 const BOOK: &str = r#"<div class='ul-list1'>
@@ -181,7 +252,7 @@ impl HttpTransport for Pages {
 #[test]
 #[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
 fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
-    let wasm = module("source_en_freewebnovel.wasm");
+    let (wasm, original) = modules("source_en_freewebnovel.wasm");
     let pages = Arc::new(Pages::default());
     let challenges = Arc::new(WebViewChallengeCache::default());
     let host = WasmSourceHost::new(pages.clone(), challenges.clone());
@@ -231,29 +302,7 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     let error = read(gated, &mut ctx).expect_err("verification required");
     let challenge = find_webview_required(&error).expect("wrapped structured request");
     assert_eq!(challenge.url, *gated);
-    challenges.store(
-        gated,
-        WebViewResult {
-            response: HostHttpResponse {
-                status: 200,
-                final_url: gated.clone(),
-                headers: Default::default(),
-                body: CONTENT.into(),
-            },
-            cookies: vec![StoredCookie {
-                name: "session".into(),
-                value: "fixture".into(),
-                domain: Url::parse(&origin)
-                    .expect("origin")
-                    .host_str()
-                    .expect("host")
-                    .into(),
-                path: "/".into(),
-                secure: true,
-                expires_at_unix: None,
-            }],
-        },
-    );
+    challenges.store(gated, verified_fixture(&origin, gated));
     let text = vec![ChapterPageContent::Text {
         text: "أهلا بالعالم".into(),
     }];
@@ -263,4 +312,31 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     let before = pages.calls.load(Ordering::Relaxed);
     assert!(read(protected, &mut ctx).is_err());
     assert_eq!(before, pages.calls.load(Ordering::Relaxed));
+    if let Some(original) = original {
+        compatibility::novels(&original, &wasm);
+        eprintln!("FreeWebNovel v1 comparison passed");
+    }
+}
+
+fn verified_fixture(origin: &str, gated: &str) -> WebViewResult {
+    WebViewResult {
+        response: HostHttpResponse {
+            status: 200,
+            final_url: gated.to_owned(),
+            headers: Default::default(),
+            body: CONTENT.into(),
+        },
+        cookies: vec![StoredCookie {
+            name: "session".into(),
+            value: "fixture".into(),
+            domain: Url::parse(origin)
+                .expect("origin")
+                .host_str()
+                .expect("host")
+                .into(),
+            path: "/".into(),
+            secure: true,
+            expires_at_unix: None,
+        }],
+    }
 }

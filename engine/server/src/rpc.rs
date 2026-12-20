@@ -905,6 +905,27 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.source_lock);
             encode(api::wasm_fetch_repository_index(string(params, "url")?)?)
         }
+        "wasm_fetch_repository_index_for_preview" => encode(
+            api::wasm_fetch_repository_index_for_preview(dir(), string(params, "url")?)?,
+        ),
+        "wasm_repository_icon" => encode(
+            api::wasm_repository_icon(
+                dir(),
+                string(params, "repositoryUrl")?,
+                string(params, "sourceId")?,
+                string(params, "moduleSha256")?,
+                string(params, "iconUrl")?,
+            )?
+            .map(b64),
+        ),
+        "wasm_source_icon" => encode(
+            api::wasm_source_icon(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "moduleSha256")?,
+            )?
+            .map(b64),
+        ),
         "wasm_compare_start" | "wasm_compare_poll" | "wasm_compare_cancel" => {
             comparison::dispatch(state, method, params)
         }

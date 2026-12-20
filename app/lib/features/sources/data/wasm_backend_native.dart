@@ -25,7 +25,11 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
-    implements WasmSourceBackend, SourceDiagnosticsReader, FilteredCatalog {
+    implements
+        WasmSourceBackend,
+        SourceDiagnosticsReader,
+        FilteredCatalog,
+        SourceArtwork {
   NativeWasmBackend({
     this.directory,
     this.onCover,
@@ -249,10 +253,43 @@ final class NativeWasmBackend
   }
 
   @override
+  Future<Uint8List?> sourceIcon(Source source) async {
+    if (source.sha256.isEmpty) return null;
+    try {
+      return await api.wasmSourceIcon(
+        dir: await _dir(),
+        sourceId: source.id,
+        moduleSha256: source.sha256,
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.cover, error, stack);
+    }
+  }
+
+  @override
+  Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry) async {
+    final iconUrl = entry.iconUrl;
+    if (iconUrl == null || iconUrl.isEmpty) return null;
+    try {
+      return await api.wasmRepositoryIcon(
+        dir: await _dir(),
+        repositoryUrl: repository.toString(),
+        sourceId: entry.id,
+        moduleSha256: entry.sha256,
+        iconUrl: iconUrl,
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.repository, error, stack);
+    }
+  }
+
+  @override
   Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
     try {
-      await ensureEngine();
-      final idx = await api.wasmFetchRepositoryIndex(url: url.toString());
+      final idx = await api.wasmFetchRepositoryIndexForPreview(
+        dir: await _dir(),
+        url: url.toString(),
+      );
       return WasmRepoIndex(
         repoVersion: idx.repoVersion,
         name: idx.name,

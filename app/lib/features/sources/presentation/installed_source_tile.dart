@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
+import 'source_badge.dart';
 
 class InstalledSourceTile extends StatelessWidget {
   const InstalledSourceTile({
     super.key,
     required this.name,
+    this.artwork,
     required this.language,
     required this.version,
     required this.adult,
@@ -19,6 +21,7 @@ class InstalledSourceTile extends StatelessWidget {
   });
 
   final String name, language;
+  final Widget? artwork;
   final int version;
   final bool adult, enabled, discover, isPinned;
   final VoidCallback togglePin, onTap, onLongPress;
@@ -29,32 +32,10 @@ class InstalledSourceTile extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final monogram = name.trim().isEmpty
-        ? null
-        : name.trim().characters.first.toUpperCase();
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      leading: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        alignment: Alignment.center,
-        child: ExcludeSemantics(
-          child: monogram == null
-              ? Icon(Icons.public, color: colors.onPrimaryContainer)
-              : Text(
-                  monogram,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-        ),
-      ),
+      leading: artwork ?? SourceBadge(name),
       title: Row(
         children: [
           Flexible(

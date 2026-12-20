@@ -4,8 +4,10 @@ use crate::html::HtmlTable;
 use crate::http::{
     BrowserTransport, DEFAULT_MAX_REDIRECTS, DEFAULT_MAX_RESPONSE_BYTES, HttpBroker, HttpTransport,
 };
+use crate::media::{self, ManifestReview};
 use crate::policy::NetworkPolicy;
 use crate::webview::{UnavailableWebView, WebViewFetcher};
+use nextreader_source_sdk::media::{Command, Operation, Request, Response, VERSION};
 use nextreader_source_sdk::protocol::{
     ABI_VERSION, BookDetails, BookPage, ChapterPage, ChapterPageContent, FilterDef, FilterValue,
     HostHttpRequest, HostWebViewRequest, Listing, SourceManifest, SourceRequest, SourceResponse,
@@ -21,7 +23,7 @@ use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
 const MAX_CACHED_MODULES: usize = 32;
 const MAX_WASM_BYTES: usize = 8 * 1024 * 1024;
-const MAX_GUEST_PAYLOAD: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_GUEST_PAYLOAD: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct ExecutionLimits {
@@ -92,6 +94,14 @@ pub struct SourceContext {
 }
 
 impl SourceContext {
+    fn without_session(&self) -> Self {
+        let mut clean = Self::new(NetworkPolicy::strict(Vec::new()));
+        clean.limits = self.limits.clone();
+        clean.limits.max_requests = 0;
+        clean.cancelled = Arc::clone(&self.cancelled);
+        clean
+    }
+
     pub fn new(policy: NetworkPolicy) -> Self {
         Self {
             policy,
@@ -202,6 +212,99 @@ impl WasmSourceHost {
         request: &SourceRequest,
         ctx: &mut SourceContext,
     ) -> Result<SourceResponse, String> {
+        let bytes = self.invoke(module, request, ctx, MAX_GUEST_PAYLOAD)?;
+        if matches!(request, SourceRequest::Manifest) {
+            media::extensions(&bytes)?;
+        }
+        let response: SourceResponse = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("invalid response from WASM source: {e}"))?;
+        if let SourceResponse::Error { message } = response {
+            return Err(message);
+        }
+        Ok(response)
+    }
+
+    /// Review the exact module without exposing settings, grants or cookies.
+    pub fn inspect_media(
+        &self,
+        wasm_bytes: &[u8],
+        ctx: &SourceContext,
+    ) -> Result<ManifestReview, String> {
+        let (_, module) = self.compile_cached(wasm_bytes)?;
+        self.review(&module, ctx)
+    }
+
+    fn review(&self, module: &Module, ctx: &SourceContext) -> Result<ManifestReview, String> {
+        let bytes = self.invoke(
+            module,
+            &SourceRequest::Manifest,
+            &mut ctx.without_session(),
+            MAX_GUEST_PAYLOAD,
+        )?;
+        media::decode_manifest(&bytes)
+    }
+
+    /// Descriptors only. Re-negotiate against this same module at every call.
+    pub fn media(
+        &self,
+        wasm_bytes: &[u8],
+        request: &Request,
+        ctx: &SourceContext,
+    ) -> Result<Response, String> {
+        let (_, module) = self.compile_cached(wasm_bytes)?;
+        let review = self.review(&module, ctx)?;
+        media::resolve(review.media.as_ref(), request, &ctx.policy, || {
+            let command = Command {
+                op: Operation::Media,
+                version: VERSION,
+                request: request.clone(),
+            };
+            self.invoke(
+                &module,
+                &command,
+                &mut ctx.without_session(),
+                media::MAX_REPLY_BYTES,
+            )
+        })
+    }
+
+    /// The caller rechecks the linked book revision and installation on apply.
+    /// Supplied documents may use the host HTML functions but no session or IO.
+    pub fn parse_book_page(
+        &self,
+        wasm_bytes: &[u8],
+        book_key: &str,
+        document: &crate::page::Document,
+        action: nextreader_source_sdk::page::Action,
+        ctx: &SourceContext,
+    ) -> Result<SourceResponse, String> {
+        let (_, module) = self.compile_cached(wasm_bytes)?;
+        let review = self.review(&module, ctx)?;
+        let command = document.command(book_key, action, &review, &ctx.policy)?;
+        let reply = self
+            .invoke(
+                &module,
+                &command,
+                &mut ctx.without_session(),
+                crate::page::MAX_BYTES,
+            )
+            .map_err(|error| {
+                if error == media::LIMIT {
+                    "page.limit".to_string()
+                } else {
+                    error
+                }
+            })?;
+        crate::page::checked_response(&reply, &command, &ctx.policy)
+    }
+
+    fn invoke(
+        &self,
+        module: &Module,
+        request: &impl serde::Serialize,
+        ctx: &mut SourceContext,
+        max_reply: usize,
+    ) -> Result<Vec<u8>, String> {
         if ctx.cancelled.load(Ordering::Relaxed) {
             return Err("source operation cancelled".into());
         }
@@ -260,13 +363,11 @@ impl WasmSourceHost {
         }
 
         let (out_ptr, out_len) = unpack_ptr_len(packed);
-        let out_bytes = read_guest_bytes(&store, &instance, out_ptr, out_len)?;
-        let response: SourceResponse = serde_json::from_slice(&out_bytes)
-            .map_err(|e| format!("invalid response from WASM source: {e}"))?;
-        if let SourceResponse::Error { message } = response {
-            return Err(message);
+        store.data().check_alive()?;
+        if max_reply < MAX_GUEST_PAYLOAD && out_len > 0 && out_len as usize > max_reply {
+            return Err(media::LIMIT.into());
         }
-        Ok(response)
+        read_guest_bytes(&store, &instance, out_ptr, out_len)
     }
 
     pub fn inspect_manifest(

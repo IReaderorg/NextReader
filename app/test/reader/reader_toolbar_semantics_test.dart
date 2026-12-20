@@ -63,6 +63,55 @@ void main() {
     },
   );
 
+  testWidgets('progress ticks and seeking keep both chapter actions intact', (
+    tester,
+  ) async {
+    final progress = ValueNotifier(.2);
+    addTearDown(progress.dispose);
+    final calls = <double>[];
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          body: ReaderNavigationBar(
+            index: 1,
+            count: 3,
+            progress: progress,
+            seek: (value) {
+              calls.add(value);
+              progress.value = value;
+            },
+            previous: () {},
+            next: () {},
+            chapters: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final arrows = find.descendant(
+      of: find.byType(ReaderNavigationBar),
+      matching: find.byType(IconButton),
+    );
+    final before = tester.widgetList<IconButton>(arrows).toList();
+    expect(before, hasLength(2));
+    Slider slider() =>
+        tester.widget<Slider>(find.byKey(const Key('reader-progress')));
+    progress.value = .4;
+    await tester.pump();
+    expect(slider().value, .4);
+    expect(tester.widgetList<IconButton>(arrows), before);
+    slider().onChanged!(.8);
+    progress.value = .5;
+    await tester.pump();
+    expect(slider().value, .8);
+    expect(calls, isEmpty);
+    slider().onChangeEnd!(.8);
+    await tester.pumpAndSettle();
+    expect(calls, [.8]);
+    expect(tester.widgetList<IconButton>(arrows), before);
+    expect(slider().value, .8);
+  });
+
   testWidgets(
     'RTL auto-scroll reports disabled, available, running and stopped',
     (tester) async {
@@ -109,10 +158,16 @@ void main() {
       final context = tester.element(find.byType(ReaderNavigationBar));
       expect(Directionality.of(context), TextDirection.rtl);
       final label = context.l10n.autoScroll;
+      final slider = find.byKey(const Key('reader-progress'));
+      final initial = tester.widget<Slider>(slider);
+      final menu = find.byKey(const Key('reader-chapters'));
+      final chapters = tester.widget<InkWell>(menu);
       _expectAction(label, enabled: false, toggled: false);
       auto.report(scroll.position);
       await tester.pumpAndSettle();
       _expectAction(label, toggled: false);
+      expect(tester.widget<Slider>(slider), same(initial));
+      expect(tester.widget<InkWell>(menu), same(chapters));
       tester.semantics.tap(find.semantics.byLabel(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -122,6 +177,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(auto.running, isFalse);
       _expectAction(label, toggled: false);
+      expect(tester.widget<InkWell>(menu), same(chapters));
       expect(ends, 0);
       expect(tester.takeException(), isNull);
     },

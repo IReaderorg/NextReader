@@ -255,6 +255,9 @@ class ChapterBody extends StatefulWidget {
     var offset = 0;
     for (final span in marks ?? [TextSpan(text: text)]) {
       final value = span.text ?? '';
+      late final lead = (span.style ?? const TextStyle()).copyWith(
+        height: height,
+      );
       var from = 0;
       while (from < value.length) {
         final at = offset + from;
@@ -266,12 +269,7 @@ class ChapterBody extends StatefulWidget {
           // grapheme on the next line to reserve its extra leading.
           final grapheme = CharacterRange.at(value, from, from + 1);
           final end = value.length - grapheme.stringAfterLength;
-          pieces.add(
-            TextSpan(
-              text: value.substring(from, end),
-              style: (span.style ?? const TextStyle()).copyWith(height: height),
-            ),
-          );
+          pieces.add(TextSpan(text: value.substring(from, end), style: lead));
           from = end;
         }
         final newline = value.indexOf('\n', from);

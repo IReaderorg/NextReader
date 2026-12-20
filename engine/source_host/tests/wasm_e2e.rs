@@ -10,8 +10,10 @@ use nextreader_source_host::repository::{
 use nextreader_source_host::runtime::{ExecutionLimits, SourceContext, WasmSourceHost, sha256_hex};
 use nextreader_source_host::webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult};
 use nextreader_source_sdk::protocol::{
-    ABI_VERSION, ChapterPageContent, HostHttpResponse, HostWebViewRequest,
+    ABI_VERSION, ChapterPageContent, HostHttpResponse, HostWebViewRequest, SourceManifest,
+    SourceRequest, SourceResponse,
 };
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -19,6 +21,133 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+
+#[test]
+#[ignore = "requires existing Fixture Novel compiled with --features extensions"]
+fn direct_sdk_negotiates_media_and_complete_reader_supplied_pages() {
+    use nextreader_source_host::page::Document;
+    use nextreader_source_sdk::media::{Direction, Part, Request};
+    use nextreader_source_sdk::page::Action;
+    let path =
+        std::env::var_os("NEXTREADER_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
+    let wasm =
+        nextreader_source_host::repository::read_module(&PathBuf::from(path)).expect("fixture");
+    let host = WasmSourceHost::default();
+    let origin = "https://fixture.example.test";
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![origin.into()]));
+    ctx.settings
+        .insert("base_url".into(), "https://other.invalid".into());
+    let review = host.inspect_media(&wasm, &ctx).expect("direct SDK");
+    assert_eq!(review.manifest.id, "test.fixture.novel");
+    assert_eq!(review.manifest.base_urls, [origin]);
+    assert_eq!(review.page_actions, [Action::BookDetails, Action::Chapters]);
+    let request = |name: &str| Request {
+        work_key: "work_9".into(),
+        media_kind: name.into(),
+    };
+    for kind in ["novel", "manga", "manhua", "movie", "serial"] {
+        let reply = host.media(&wasm, &request(kind), &ctx).expect("descriptor");
+        assert_eq!(reply.work_key, "work_9");
+        assert_eq!(reply.media_kind, kind);
+        let first = &reply.items[0];
+        match kind {
+            "novel" => assert!(matches!(
+                first.parts.as_slice(),
+                [Part::Text { .. }, Part::Image { .. }, Part::Text { .. }]
+            )),
+            "manga" | "manhua" => {
+                assert!(matches!(
+                    first.parts.as_slice(),
+                    [Part::Image { .. }, Part::Image { .. }]
+                ));
+                assert!(matches!(
+                    (&first.direction, kind),
+                    (Some(Direction::Rtl), "manga") | (Some(Direction::Vertical), "manhua")
+                ));
+            }
+            _ => {
+                let Part::Video { choices, .. } = &first.parts[0] else {
+                    panic!("video")
+                };
+                assert_eq!(choices[0].subtitles[0].language, "en");
+                if kind == "serial" {
+                    assert_eq!(reply.items.len(), 2);
+                    assert_eq!(reply.items[1].episode, Some(2));
+                } else {
+                    assert_eq!(reply.items.len(), 1);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        host.media(&wasm, &request("later"), &ctx)
+            .expect_err("unknown"),
+        "media.unsupported"
+    );
+    let denied = SourceContext::new(NetworkPolicy::strict(vec![]));
+    assert_eq!(
+        host.media(&wasm, &request("movie"), &denied)
+            .expect_err("missing grant"),
+        "media.permission"
+    );
+    let key = format!("{origin}/work/9");
+    let body = r#"<h1 class="title">Paper</h1><p class="author">Writer</p>
+        <ul class="chapters"><li><a href="/chapter/1">One</a></li><li><a href="/chapter/2">Two</a></li></ul>"#;
+    let (page, _) = Document::review(&key, body).expect("page");
+    let details = host
+        .parse_book_page(&wasm, &key, &page, Action::BookDetails, &ctx)
+        .expect("details");
+    assert!(
+        matches!(details,SourceResponse::BookDetails{details} if details.title=="Paper" && details.key==key)
+    );
+    let list = host
+        .parse_book_page(&wasm, &key, &page, Action::Chapters, &ctx)
+        .expect("complete list");
+    assert!(
+        matches!(list,SourceResponse::ChapterPage{page} if page.chapters.len()==2 && page.chapters[1].key==format!("{origin}/chapter/2"))
+    );
+    let partial = format!(r#"{body}<a class="next-chapters" href="/page/2">More</a>"#);
+    let (page, _) = Document::review(&key, &partial).expect("page");
+    assert!(
+        host.parse_book_page(&wasm, &key, &page, Action::Chapters, &ctx)
+            .is_err()
+    );
+}
+
+#[test]
+fn supplied_page_operations_are_optional_and_strictly_negotiated() {
+    use nextreader_source_sdk::page::Action;
+    let inspect = |extension: &str| {
+        let reply = format!(
+            r#"{{"kind":"manifest","manifest":{{"id":"test.fixture.novel","name":"Fixture Novel","lang":"en","version":1,"base_urls":[]}},"extensions":{{"page":{extension}}}}}"#
+        );
+        nextreader_source_host::media::decode_manifest(reply.as_bytes())
+    };
+    let allowed = inspect(r#"{"version":1,"actions":["book_details","chapters","later"]}"#)
+        .expect("known actions");
+    assert_eq!(
+        allowed.page_actions,
+        [Action::BookDetails, Action::Chapters]
+    );
+    assert!(
+        inspect(r#"{"version":2,"actions":["book_details"]}"#)
+            .expect("future version")
+            .page_actions
+            .is_empty()
+    );
+    for invalid in [
+        "null",
+        "[]",
+        "{}",
+        r#"{"version":0,"actions":["chapters"]}"#,
+        r#"{"version":1,"actions":[]}"#,
+        r#"{"version":1,"actions":["chapters","chapters"]}"#,
+        r#"{"version":1,"actions":["chapters"],"actions":["book_details"]}"#,
+        r#"{"version":1,"actions":["bad value"]}"#,
+    ] {
+        assert!(inspect(invalid).is_err());
+    }
+}
 
 fn load_fixture_wasm() -> Vec<u8> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -31,6 +160,207 @@ fn load_fixture_wasm() -> Vec<u8> {
             wasm_path.display()
         )
     })
+}
+
+fn fixture_manifest_reply() -> SourceResponse {
+    let mut denied = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    let reply = WasmSourceHost::default()
+        .execute(&load_fixture_wasm(), &SourceRequest::Manifest, &mut denied)
+        .expect("inspect compiled fixture without network grants");
+    assert!(denied.policy.approved_origins.is_empty());
+    assert!(denied.policy.cover_origins.is_empty());
+    assert!(denied.cookies.is_empty());
+    assert!(denied.settings.is_empty());
+    reply
+}
+
+#[test]
+fn v1_fixture_accepts_the_original_manifest_literal_and_wire_shape() {
+    assert_eq!(ABI_VERSION, 1);
+    assert_eq!(json!(SourceRequest::Manifest), json!({"op":"manifest"}));
+    let SourceResponse::Manifest { manifest } = fixture_manifest_reply() else {
+        panic!("expected the original manifest reply");
+    };
+    // Keep the old public struct literal valid for independently built guests.
+    let original = SourceManifest {
+        id: "test.fixture.novel".into(),
+        name: manifest.name.clone(),
+        lang: "en".into(),
+        version: 1,
+        nsfw: false,
+        base_urls: vec!["https://fixture.example.test".into()],
+        supports_latest: true,
+        description: manifest.description.clone(),
+    };
+    assert_eq!(manifest, original);
+    let wire = json!({
+        "kind": "manifest",
+        "manifest": {
+            "id": original.id, "name": original.name, "lang": original.lang,
+            "version": original.version, "nsfw": original.nsfw,
+            "base_urls": original.base_urls, "supports_latest": original.supports_latest,
+            "description": original.description,
+        },
+    });
+    assert_eq!(json!(SourceResponse::Manifest { manifest }), wire);
+    let mut extended = wire;
+    extended["extensions"] = json!({"media": {
+        "version": 1, "kinds": ["novel"], "capabilities": ["text", "future_audio"],
+    }});
+    let legacy: SourceResponse =
+        serde_json::from_value(extended).expect("v1 ignores optional keys");
+    assert_eq!(legacy, SourceResponse::Manifest { manifest: original });
+    assert!(serde_json::from_value::<SourceRequest>(json!({"op":"future_audio"})).is_err());
+}
+
+mod manifest_extensions {
+    use super::*;
+    use serde_json::Value;
+
+    fn reviewed_envelope(bytes: &[u8]) -> Result<Value, String> {
+        let reviewed = nextreader_source_host::media::decode_manifest(bytes)?;
+        let mut wire = json!(SourceResponse::Manifest {
+            manifest: reviewed.manifest
+        });
+        if let Some(media) = reviewed.media {
+            wire["extensions"] = json!({"media":media});
+        }
+        Ok(wire)
+    }
+
+    #[test]
+    fn a_missing_extension_is_legacy_and_a_declared_one_survives_review() {
+        let original = json!(fixture_manifest_reply());
+        let encode = |value: &Value| serde_json::to_vec(value).expect("fixture JSON");
+        assert_eq!(
+            reviewed_envelope(&encode(&original)).expect("legacy"),
+            original
+        );
+        let mut advertised = original.clone();
+        advertised["extensions"] = json!({"media": {
+            "version": 1,
+            "kinds": ["novel", "manga", "manhua", "movie", "serial", "future_kind"],
+            "capabilities": ["text", "images", "video", "future_audio"],
+        }});
+        let inspected = reviewed_envelope(&encode(&advertised)).expect("bounded advertisement");
+        assert_eq!(inspected["manifest"], original["manifest"]);
+        assert_eq!(inspected["extensions"], advertised["extensions"]);
+        // A declared string is data, never a new ABI v1 operation.
+        for token in ["future_kind", "future_audio"] {
+            assert!(serde_json::from_value::<SourceRequest>(json!({"op":token})).is_err());
+        }
+    }
+
+    #[test]
+    fn declared_broken_metadata_must_not_silently_become_an_old_guest() {
+        let mut reply = json!(fixture_manifest_reply());
+        let valid = json!({"version":1,"kinds":["novel"],"capabilities":["text"]});
+        let mut malformed = vec![
+            Value::Null,
+            json!([]),
+            json!({"media":null}),
+            json!({"media":{}}),
+        ];
+        for (field, invalid) in [
+            ("version", json!(false)),
+            ("version", json!("1")),
+            ("version", json!(0)),
+            ("version", json!(1.5)),
+            ("kinds", json!("novel")),
+            ("kinds", json!([])),
+            ("kinds", json!(["novel", "novel"])),
+            ("kinds", json!([""])),
+            ("kinds", json!(["x".repeat(4097)])),
+            ("capabilities", json!([true])),
+            ("capabilities", json!(["text\nimages"])),
+            ("capabilities", json!(["text", "text"])),
+        ] {
+            let mut media = valid.clone();
+            media[field] = invalid;
+            malformed.push(json!({"media":media}));
+        }
+        for (index, bad) in malformed.into_iter().enumerate() {
+            reply["extensions"] = bad;
+            let bytes = serde_json::to_vec(&reply).expect("valid JSON");
+            assert!(
+                reviewed_envelope(&bytes).is_err(),
+                "accepted invalid declaration {index}"
+            );
+        }
+    }
+
+    #[test]
+    fn repeated_declaration_keys_are_rejected_before_projection_to_a_map() {
+        let manifest = json!(fixture_manifest_reply())["manifest"].to_string();
+        let media = r#"{"version":1,"kinds":["novel"],"capabilities":["text"]}"#;
+        let bytes = format!(
+            r#"{{"kind":"manifest","manifest":{manifest},"extensions":{{"media":{media},"media":{media}}}}}"#
+        );
+        assert!(reviewed_envelope(bytes.as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn legacy_fixture_declines_the_new_operation_without_inheriting_session_state() {
+    use nextreader_source_sdk::media::Request;
+    let guest = load_fixture_wasm();
+    let host = WasmSourceHost::default();
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![
+        "https://fixture.example.test".into(),
+    ]));
+    ctx.settings
+        .insert("base_url".into(), "https://alternate.example.test".into());
+    let review = host.inspect_media(&guest, &ctx).expect("old guest");
+    assert_eq!(review.manifest.base_urls, ["https://fixture.example.test"]);
+    assert!(review.media.is_none());
+    let request = Request {
+        work_key: "fixture".into(),
+        media_kind: "novel".into(),
+    };
+    assert_eq!(
+        host.media(&guest, &request, &ctx)
+            .expect_err("no advertisement"),
+        "media.unsupported"
+    );
+    assert_eq!(ctx.settings["base_url"], "https://alternate.example.test");
+    assert!(ctx.cookies.is_empty());
+    ctx.cancelled.store(true, Ordering::Relaxed);
+    assert!(host.inspect_media(&guest, &ctx).is_err());
+    assert!(host.media(&guest, &request, &ctx).is_err());
+}
+
+#[test]
+fn incompatible_required_metadata_and_duplicate_keys_fail_closed() {
+    use nextreader_source_host::media::decode_manifest;
+    let original = json!(fixture_manifest_reply());
+    let mut reply = original.clone();
+    let future = json!({"version":2,"kinds":["novel"],"capabilities":["text"]});
+    reply["extensions"] = json!({"media":future});
+    let review = decode_manifest(reply.to_string().as_bytes()).expect("optional future version");
+    assert_eq!(json!(review.media), future);
+    for declaration in [
+        json!({"version":2,"kinds":["novel"],"capabilities":["text"],"required":true}),
+        json!({"version":1,"kinds":["unknown"],"capabilities":["images"],"required":true}),
+        json!({"version":1,"kinds":["novel"],"capabilities":["future_audio"],"required":true}),
+        json!({"version":1,"kinds":["novel"],"capabilities":["text"],"required":"true"}),
+        json!([1, ["novel"], ["text"]]),
+    ] {
+        reply["extensions"] = json!({"media":declaration});
+        assert!(decode_manifest(reply.to_string().as_bytes()).is_err());
+    }
+    let raw = format!(
+        r#"{{"kind":"manifest","manifest":{},"extensions":{{"media":{{"version":2,"version":1,"kinds":["novel"],"capabilities":["text"]}}}}}}"#,
+        original["manifest"]
+    );
+    assert!(decode_manifest(raw.as_bytes()).is_err());
+    let mut large = original;
+    large["manifest"]["description"] = json!("x".repeat(66_000));
+    assert!(decode_manifest(large.to_string().as_bytes()).is_ok());
+    large["extensions"] = json!({"media":future});
+    assert_eq!(
+        decode_manifest(large.to_string().as_bytes()).expect_err("metadata budget"),
+        "media.limit"
+    );
 }
 
 struct LocalTestServer {

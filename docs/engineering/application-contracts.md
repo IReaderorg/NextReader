@@ -64,6 +64,7 @@ The native bridge, web adapter, server and explicit terminal allowlist expose ei
 | --- | --- | --- |
 | [Reading progress](library-cli.md) | `reader_position`, `set_position_checked` | `PreparedChapter.position` is optional. Conflicts return the current position without writing. The CLI reports a conflict with exit 5. |
 | [Guest filters](source-cli.md) | `wasm_source_filters`, `wasm_source_filtered_books` | Discovery has no network access. A query binds the current guest, approved origins and choices. Filtering is optional and guest-specific. |
+| [Source icons](source-compatibility.md#optional-capabilities-and-artwork) | `wasm_fetch_repository_index_for_preview`, `wasm_repository_icon`, `wasm_source_icon` | Native and GUI HTTP only. The server supplies the profile. Repository reviews grant only the reviewed icon. Installed reads are local. CLI inspection never needs artwork. |
 | [Storage](storage-cleanup.md) | `storage_list`, `storage_preview`, `storage_cleanup` | A reviewed scope and current selection are required for writes. The server requires an explicit book ID or null for a library-wide read cleanup. |
 | [Repair](storage-cleanup.md#repair-an-offline-chapter) | `downloads_repair` | `ChapterHealthFinding.repairToken` is optional. Only flagged, replaceable text has a token. The terminal takes one confirmed choice and queues it paused. |
 

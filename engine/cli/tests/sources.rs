@@ -3,11 +3,34 @@ use source_fixture::*;
 use std::fs;
 
 #[test]
+#[ignore = "requires existing Fixture Novel compiled with --features extensions"]
+fn offline_inspection_reports_declared_extensions_without_a_session() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path().join("uninitialized");
+    let file = std::env::var("NEXTREADER_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
+    let info = run(&root, &["source", "inspect", &file], 0);
+    assert_eq!(info["id"], ID);
+    assert_eq!(info["media"]["version"], 1);
+    assert_eq!(
+        info["media"]["kinds"],
+        serde_json::json!(["novel", "manga", "manhua", "movie", "serial"])
+    );
+    assert_eq!(
+        info["pageActions"],
+        serde_json::json!(["book_details", "chapters"])
+    );
+    assert!(!info.to_string().contains(".mp4"));
+    assert!(!root.exists());
+}
+
+#[test]
 fn offline_inspection_and_preview_do_not_initialize_a_profile_or_expand_permissions() {
     let tmp = tempfile::tempdir().expect("temp");
     let root = tmp.path().join("uninitialized");
     let info = run(&root, &["source", "inspect", FILE], 0);
     assert_eq!(info["id"], ID);
+    assert!(info.get("media").is_none());
+    assert!(info.get("pageActions").is_none());
     assert_eq!(info["origins"], serde_json::json!([ORIGIN]));
     let dry = run(
         &root,

@@ -6,6 +6,13 @@ import 'webview_handoff.dart';
 
 typedef SourceSetting = ({String key, String value});
 
+/// Optional, bounded artwork from the Rust host. Installed icons are local.
+/// Missing, stale or unavailable artwork keeps the source monogram.
+abstract interface class SourceArtwork {
+  Future<Uint8List?> sourceIcon(Source source);
+  Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry);
+}
+
 /// Unified contract for external Rust WebAssembly source management and execution.
 /// Native platforms delegate to `nextreader_source_host` (`wasmi`) via FFI;
 /// the Chrome preview uses an empty in-memory stub with zero hardcoded sources.

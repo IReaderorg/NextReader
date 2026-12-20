@@ -3,8 +3,8 @@ use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::repository::{
-    CatalogSession, InstalledWasmSource, RepoSourceEntry, SOURCE_ID_MISMATCH, SourceInstaller,
-    WasmVerification, is_valid_source_id, parse_repository_index,
+    CatalogSession, InstalledWasmSource, RepoSourceEntry, RepositoryIndex, SOURCE_ID_MISMATCH,
+    SourceInstaller, WasmVerification, is_valid_source_id, parse_repository_with_icons,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
 use nextreader_source_host::webview::{parse_webview_required, webview_required_error};
@@ -18,11 +18,13 @@ mod browser_tests;
 mod catalog;
 mod cover_preview;
 mod filters;
+mod icons;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
 pub use filters::{check_filter_values, source_filtered_books, source_filters};
+pub use icons::{repository_icon, source_icon};
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -278,12 +280,16 @@ fn map_book_page(page: nextreader_source_sdk::protocol::BookPage) -> WasmBookPag
     }
 }
 
-fn download_public_https(url_str: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+fn download_public_https(
+    url_str: &str,
+    max_bytes: usize,
+    client: &dyn HttpTransport,
+) -> Result<Vec<u8>, String> {
     let url = validate_public_https_url(url_str)?;
     let origin = NetworkPolicy::canonical_origin(&url)?;
     let policy = NetworkPolicy::strict(vec![origin]);
     let validated = policy.validate_request_url(url.as_str(), false)?;
-    let resp = transport().send_once(
+    let resp = client.send_once(
         &validated,
         "GET",
         &[("Accept".into(), "*/*".into())],
@@ -364,17 +370,32 @@ pub fn add_repository(dir: &str, url: &str) -> Result<(), String> {
 }
 
 pub fn remove_repository(dir: &str, url: &str) -> Result<(), String> {
-    SourceInstaller::new(dir).remove_repository(url)
+    let _guard = source_write_guard();
+    SourceInstaller::new(dir).remove_repository(url)?;
+    icons::revoke(dir, url);
+    Ok(())
 }
 
 pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
-    let bytes = download_public_https(url, MAX_REPO_INDEX_BYTES)?;
-    let parsed = parse_repository_index(&bytes, false)?;
-    Ok(WasmRepoIndex {
+    let bytes = download_public_https(url, MAX_REPO_INDEX_BYTES, &*icons::TRANSPORT)?;
+    let (parsed, _) = parse_repository_with_icons(&bytes, url)?;
+    Ok(map_index(parsed))
+}
+
+/// Only this explicit, profile-scoped browse grants short-lived icon previews.
+pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
+    icons::review(dir, url, || {
+        download_public_https(url, MAX_REPO_INDEX_BYTES, &*icons::TRANSPORT)
+    })
+    .map(map_index)
+}
+
+fn map_index(parsed: RepositoryIndex) -> WasmRepoIndex {
+    WasmRepoIndex {
         repo_version: parsed.repo_version,
         name: parsed.name,
         sources: parsed.sources.into_iter().map(map_repo_entry).collect(),
-    })
+    }
 }
 
 pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
@@ -385,9 +406,18 @@ pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
         .collect())
 }
 
+/// Read declared capabilities from the same closed sandbox as module review.
+pub fn review_module(
+    wasm_bytes: &[u8],
+) -> Result<nextreader_source_host::media::ManifestReview, String> {
+    host().inspect_media(
+        wasm_bytes,
+        &SourceContext::new(NetworkPolicy::strict(Vec::new())),
+    )
+}
+
 pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
-    let mut ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-    let manifest = host().inspect_manifest(wasm_bytes, &mut ctx)?;
+    let manifest = review_module(wasm_bytes)?.manifest;
     Ok(WasmSourceInspect {
         id: manifest.id,
         name: manifest.name,
@@ -418,6 +448,7 @@ pub fn install_from_url(
         dir,
         wasm_url,
         WasmVerification::Digest(expected_sha256),
+        None,
         approved_origins,
         cover_origins,
         repository_url,
@@ -443,6 +474,7 @@ pub fn install_from_url_for_source(
             nsfw: entry.nsfw,
             lang: &entry.lang,
         },
+        entry.icon_url.as_deref(),
         entry.origins,
         entry.cover_origins,
         repository_url,
@@ -453,11 +485,26 @@ fn install_repository_module(
     dir: &str,
     wasm_url: &str,
     verification: WasmVerification<'_>,
+    icon_url: Option<&str>,
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
     repository_url: Option<String>,
 ) -> Result<WasmInstalledSource, String> {
-    let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
+    let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES, transport())?;
+    // Only an explicitly selected, digest-matching package can use the
+    // current review. All network and decoding complete outside the guard.
+    let artwork = match (verification, repository_url.as_deref(), icon_url) {
+        (
+            WasmVerification::Repository {
+                source_id, sha256, ..
+            },
+            Some(repo),
+            Some(icon),
+        ) if sha256_hex(&bytes) == sha256 => {
+            icons::prepare(dir, repo, source_id, sha256, icon, &*icons::TRANSPORT)
+        }
+        _ => None,
+    };
     let _guard = source_write_guard();
     let installed = SourceInstaller::new(dir).install_wasm_verified(
         host(),
@@ -467,6 +514,7 @@ fn install_repository_module(
         cover_origins,
         repository_url,
     )?;
+    icons::replace(dir, &installed, artwork);
     source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
@@ -486,6 +534,7 @@ pub fn install_from_bytes(
         cover_origins,
         None,
     )?;
+    icons::remove(dir, &installed.id);
     source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
@@ -500,6 +549,7 @@ pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(
 pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).uninstall(source_id)?;
+    icons::remove(dir, source_id);
     source_changed(dir, source_id);
     Ok(())
 }

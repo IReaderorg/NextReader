@@ -5,7 +5,7 @@ mod catalog;
 use crate::{CliError, CliResult, Context, files, output::safe_text};
 use nextreader_engine::{
     data::wasm_sources::{
-        WasmFilterValue, WasmInstalledSource, check_filter_values, inspect_bytes,
+        WasmFilterValue, WasmInstalledSource, check_filter_values, review_module,
     },
     domain::diagnostics::SourceDiagnostics,
 };
@@ -113,7 +113,9 @@ fn module(
 ) -> CliResult<Value> {
     ctx.check()?;
     let bytes = files::read(file, WASM_LIMIT)?;
-    let inspected = inspect_bytes(&bytes).map_err(|_| CliError::new("invalid_input"))?;
+    let review = review_module(&bytes).map_err(|_| CliError::new("invalid_input"))?;
+    let inspected = review.manifest;
+    let sha256 = nextreader_source_host::runtime::sha256_hex(&bytes);
     if inspected.nsfw {
         return Err(CliError::new("permission"));
     }
@@ -123,13 +125,19 @@ fn module(
     let origins = manifest_origins(&inspected.base_urls).map_err(CliError::engine)?;
     let mut info = json!({"id":inspected.id,"name":safe_text(&inspected.name,160),
         "language":safe_text(&inspected.lang,16),"version":inspected.version,
-        "sha256":inspected.sha256,"origins":origins});
+        "sha256":sha256,"origins":origins});
+    if let Some(media) = review.media {
+        info["media"] = json!(media);
+    }
+    if !review.page_actions.is_empty() {
+        info["pageActions"] = json!(review.page_actions);
+    }
     let Some((approved, expected)) = install else {
         return Ok(info);
     };
     if expected
         .as_ref()
-        .is_some_and(|expected| expected != &inspected.sha256)
+        .is_some_and(|expected| expected != &sha256)
     {
         return Err(CliError::new("conflict"));
     }
@@ -146,12 +154,12 @@ fn module(
     let row: WasmInstalledSource = serde_json::from_value(ctx.rpc(
         "wasm_install_from_bytes",
         json!({
-            "wasmBytes":files::encode(&bytes),"expectedSha256":inspected.sha256,
+            "wasmBytes":files::encode(&bytes),"expectedSha256":sha256,
             "approvedOrigins":approved,"coverOrigins":[],"consent":true,
         }),
     )?)?;
     if row.id != inspected.id
-        || row.sha256 != inspected.sha256
+        || row.sha256 != sha256
         || row.nsfw
         || row.approved_origins != approved
         || !row.cover_origins.is_empty()

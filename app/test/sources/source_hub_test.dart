@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/wasm_backend.dart';
 import 'package:nextreader/features/sources/presentation/sources_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
@@ -10,7 +13,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
 
-final class _Installed implements SourceRepository {
+final class _Installed implements SourceRepository, SourceArtwork {
+  final icons = <Source>[];
+  final previews = <WasmRepoEntry>[];
+  @override
+  Future<Uint8List?> sourceIcon(Source source) async {
+    icons.add(source);
+    return null;
+  }
+
+  @override
+  Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry) async {
+    previews.add(entry);
+    return null;
+  }
+
   List<InstalledSource> entries = [InstalledSource(testSource, null, true)];
   bool failRead = false;
   bool failWrite = false;
@@ -80,6 +97,76 @@ Future<void> _remove(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a paused installation can be enabled in place and disabled from its sheet',
+    (tester) async {
+      final store = _Installed()
+        ..entries = [
+          InstalledSource(
+            testSource,
+            Uri.parse('https://sources.example.org/index.json'),
+            false,
+          ),
+        ];
+      final registry = SourceRegistry(store);
+      await _page(tester, registry, discover: true);
+      expect(find.text(testSource.name), findsOneWidget);
+      expect(store.icons, isEmpty);
+      expect(find.byType(Switch), findsOneWidget);
+      await tester.tap(find.text(testSource.name));
+      await tester.pumpAndSettle();
+      expect(find.text('Ajustes de la fuente'), findsOneWidget);
+      expect(store.icons, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(store.entries.single.enabled, isTrue);
+      expect(store.icons, [testSource]);
+      expect(find.byType(Switch), findsNothing);
+      await tester.longPress(find.text(testSource.name));
+      await tester.pumpAndSettle();
+      final disable = find.text('Desactivar ${testSource.name}');
+      expect(disable, findsOneWidget);
+      await tester.ensureVisible(disable);
+      await tester.pumpAndSettle();
+      await tester.tap(disable);
+      await tester.pumpAndSettle();
+      expect(store.entries.single.enabled, isFalse);
+      expect(find.byType(Switch), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'only enabled installed sources request local artwork in the row and management sheet',
+    (tester) async {
+      final store = _Installed()
+        ..entries = [
+          InstalledSource(
+            testSource,
+            Uri.parse('https://sources.example.org/index.json'),
+            true,
+          ),
+        ];
+      final registry = SourceRegistry(store);
+      await _page(tester, registry);
+      expect(store.icons, [testSource]);
+      await tester.tap(find.text(testSource.name));
+      await tester.pumpAndSettle();
+      expect(store.icons, [testSource, testSource]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await registry.enable(testSource.id, false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(testSource.name));
+      await tester.pumpAndSettle();
+      expect(store.icons, hasLength(2));
+      expect(store.previews, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Spanish Sources hub localizes both tabs, counts, search and menu',
     (tester) async {

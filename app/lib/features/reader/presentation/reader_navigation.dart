@@ -189,69 +189,60 @@ class ReaderNavigationBar extends StatefulWidget {
 }
 
 class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
-  double? _drag;
+  final _drag = ValueNotifier<double?>(null);
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final autoScroll = widget.autoScroll;
-    if (autoScroll == null) return _buildBar(context, null);
-    return ListenableBuilder(
-      listenable: autoScroll,
-      builder: (context, _) => _buildBar(context, autoScroll),
-    );
-  }
-
-  Widget _buildBar(BuildContext context, ReaderAutoScroll? autoScroll) {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final current = labels.formatNumber(widget.index + 1);
-    final progressSlider = ValueListenableBuilder<double>(
-      valueListenable: widget.progress,
-      builder: (context, value, _) {
-        final progress = (_drag ?? value).clamp(0.0, 1.0);
-        return Row(
-          children: [
-            IconButton(
-              onPressed: widget.previous,
-              icon: const Icon(Icons.arrow_back_rounded, size: 20),
-              tooltip: labels.previousChapter,
-              visualDensity: VisualDensity.compact,
+    late final current = labels.formatNumber(widget.index + 1);
+    late final progressSlider = Row(
+      children: [
+        IconButton(
+          onPressed: widget.previous,
+          icon: const Icon(Icons.arrow_back_rounded, size: 20),
+          tooltip: labels.previousChapter,
+          visualDensity: VisualDensity.compact,
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 8,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
             ),
-            Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 8,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 7,
-                  ),
-                ),
-                child: Slider(
-                  key: const Key('reader-progress'),
-                  value: progress,
-                  semanticFormatterCallback: (candidate) =>
-                      labels.readerProgressPercent((candidate * 100).round()),
-                  onChanged: widget.seek == null
-                      ? null
-                      : (n) => setState(() => _drag = n),
-                  onChangeEnd: widget.seek == null
-                      ? null
-                      : (n) {
-                          setState(() => _drag = null);
-                          widget.seek?.call(n);
-                        },
-                ),
+            child: ListenableBuilder(
+              listenable: Listenable.merge([widget.progress, _drag]),
+              builder: (_, _) => Slider(
+                key: const Key('reader-progress'),
+                value: (_drag.value ?? widget.progress.value).clamp(0.0, 1.0),
+                semanticFormatterCallback: (candidate) =>
+                    labels.readerProgressPercent((candidate * 100).round()),
+                onChanged: widget.seek == null ? null : (n) => _drag.value = n,
+                onChangeEnd: widget.seek == null
+                    ? null
+                    : (n) {
+                        _drag.value = null;
+                        widget.seek?.call(n);
+                      },
               ),
             ),
-            IconButton(
-              onPressed: widget.next,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-              tooltip: labels.nextChapter,
-              visualDensity: VisualDensity.compact,
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        IconButton(
+          onPressed: widget.next,
+          icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+          tooltip: labels.nextChapter,
+          visualDensity: VisualDensity.compact,
+        ),
+      ],
     );
 
     Widget bottomAction({
@@ -308,7 +299,6 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       );
     }
 
-    final scrolling = autoScroll?.running == true;
     final card = FloatingSurface(
       overText: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -351,15 +341,20 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 ],
               ),
             ),
-            if (widget.seek != null) ...[
-              if (scrolling && autoScroll != null)
-                AutomaticScrollBar(
-                  controller: autoScroll,
-                  progress: progressSlider,
-                )
+            if (widget.seek != null)
+              if (autoScroll == null)
+                progressSlider
               else
-                progressSlider,
-            ],
+                ListenableBuilder(
+                  listenable: autoScroll,
+                  child: progressSlider,
+                  builder: (_, child) => autoScroll.running
+                      ? AutomaticScrollBar(
+                          controller: autoScroll,
+                          progress: child!,
+                        )
+                      : child!,
+                ),
             const SizedBox(height: 2),
             Row(
               children: [
@@ -378,24 +373,27 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                     onTap: widget.onListen,
                   ),
                 if (autoScroll != null)
-                  bottomAction(
-                    icon: Icons.speed_rounded,
-                    label: labels.autoScroll,
-                    tooltip: labels.autoScroll,
-                    active: scrolling,
-                    onTap: autoScroll.available
-                        ? () {
-                            if (scrolling) {
-                              autoScroll.stop();
-                            } else {
-                              unawaited(
-                                autoScroll.start(
-                                  MediaQuery.devicePixelRatioOf(context),
-                                ),
-                              );
+                  ListenableBuilder(
+                    listenable: autoScroll,
+                    builder: (context, _) => bottomAction(
+                      icon: Icons.speed_rounded,
+                      label: labels.autoScroll,
+                      tooltip: labels.autoScroll,
+                      active: autoScroll.running,
+                      onTap: autoScroll.available
+                          ? () {
+                              if (autoScroll.running) {
+                                autoScroll.stop();
+                              } else {
+                                unawaited(
+                                  autoScroll.start(
+                                    MediaQuery.devicePixelRatioOf(context),
+                                  ),
+                                );
+                              }
                             }
-                          }
-                        : null,
+                          : null,
+                    ),
                   ),
                 if (widget.onSettings != null)
                   bottomAction(

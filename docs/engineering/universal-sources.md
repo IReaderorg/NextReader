@@ -15,6 +15,17 @@ The v1 host accepts exported WebAssembly entry points with tagged JSON. Existing
 
 These are separate baselines. Packaged sizes are from the locally available repository revision `2b97c283c3f4`. Compare identical compiler, optimizer and packaging steps before attributing any improvement. Track raw WASM, optimized WASM, actual compressed transfer, index and icon costs separately. Preserve the digest of the installed bytes.
 
+## Measured migration
+
+The original pair at `4709ab3` built with the standalone SDK at `6a61549` before the optional factory at `436939a`. Test Source moved in `56ef198`, then FreeWebNovel in `10f101c`. Both retain their v1 IDs and normal actions. The [controlled comparisons](source-compatibility.md#repeat-the-checks) run the original and replacement on the same inputs and exercise upgrade, reopen and rollback with linked reader data. No repository was published.
+
+| Existing guest | Release WASM bytes | Optimized bytes | Gzip bytes |
+| --- | ---: | ---: | ---: |
+| Test Source, original → direct SDK → migrated | 117,016 → 116,696 → 116,737 | 101,421 → 101,514 → 101,552 | 45,074 → 44,953 → 44,892 |
+| FreeWebNovel, original → direct SDK → migrated | 150,718 → 150,262 → 162,087 | 128,997 → 128,673 → 138,648 | 55,067 → 55,083 → 58,479 |
+
+These are like-for-like local builds. Gzip counts measure optional files. Actual transfer depends on server negotiation. Verify the digest of the decoded WASM. The final minified test index was 1,088 bytes and the separate icon 30,512 bytes. FreeWebNovel increased by 3,412 compressed bytes with supplied details. Skipping unused decoders and the unused chapter parser cut the first 69,501-byte draft to 58,479 bytes. Browser verification, rendering and transport stay in the app.
+
 ## What to reuse from IReader
 
 The read-only `source-api` reference at `1773288d520e` splits a family of sites into listing and search, detail, chapter list and content fetchers in `SourceFactory.kt`. Pre-fetched pages share the same parsing rules. Reuse that separation. Name the two chapter orders explicitly. The original factory reverses document order when its reverse flag is false, while the existing Rust helper reverses only on request. Test the final order and pagination across pages before adopting either default.

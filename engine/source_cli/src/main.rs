@@ -44,13 +44,11 @@ fn run() -> Result<(), String> {
     let host = WasmSourceHost::default();
 
     if cmd == "inspect" {
-        let mut ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let manifest = host.inspect_manifest(&wasm_bytes, &mut ctx)?;
-        let out = serde_json::json!({
-            "sha256": sha256_hex(&wasm_bytes),
-            "bytes": wasm_bytes.len(),
-            "manifest": manifest,
-        });
+        let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+        let review = host.inspect_media(&wasm_bytes, &ctx)?;
+        let mut out = serde_json::json!(review);
+        out["sha256"] = sha256_hex(&wasm_bytes).into();
+        out["bytes"] = wasm_bytes.len().into();
         println!(
             "{}",
             serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?

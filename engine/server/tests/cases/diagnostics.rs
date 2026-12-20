@@ -68,6 +68,26 @@ fn repository_installs_require_a_bound_identity_before_any_download() {
 }
 
 #[test]
+fn repository_artwork_requires_a_profile_review_and_exact_install() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let invalid = json!({"dir":"ignored","url":"file:///not-an-index"});
+    assert_eq!(
+        rpc_err(addr, "wasm_fetch_repository_index_for_preview", invalid),
+        "source.conflict"
+    );
+    let row = json!({"dir":"ignored","sourceId":"test.fixture.novel","moduleSha256":"a".repeat(64),
+        "repositoryUrl":"https://repo.example.test/index.json","iconUrl":"https://repo.example.test/icon.png"});
+    assert_eq!(
+        rpc_ok(addr, "wasm_repository_icon", row.clone()),
+        json!(null)
+    );
+    assert_eq!(rpc_ok(addr, "wasm_source_icon", row.clone()), json!(null));
+    install_fixture_source(addr);
+    assert_eq!(rpc_ok(addr, "wasm_source_icon", row), json!(null));
+}
+
+#[test]
 fn source_diagnostics_use_installed_metadata_and_reject_stale_cover_approvals() {
     let server = TestServer::start();
     let addr = server.addr();

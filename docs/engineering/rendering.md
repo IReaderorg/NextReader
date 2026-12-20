@@ -108,6 +108,27 @@ Scrolling improved in both runs. Opening a chapter remains variable and
 the shelf still misses budget. Repeat on older hardware, with actual covers
 and interactive tab changes before making a broader performance claim.
 
+### Paging and reader controls
+
+Same physical profile workload, two fresh launches per change, with the
+stationary tint and all bars visible. Values are the largest warm sample
+from each launch. Each row includes the changes in the preceding rows.
+
+| Change | Shelf frames over budget | Shelf intervals over 25 ms | Reader build p95 (ms) | Chapter entry build p95 (ms) |
+| --- | --- | --- | --- | --- |
+| Stationary tint | 26.55% / 24.29% | 1.71% / 2.29% | 9.40 / 9.47 | 217.8 / 191.7 |
+| Update only waiting shelf rows | 15.56% / 32.40% | 0.56% / 1.14% | 9.53 / 9.47 | 195.7 / 187.8 |
+| Reuse tile layout and skip empty artwork | 22.03% / 27.22% | 1.71% / 1.13% | 9.63 / 9.79 | 194.5 / 189.2 |
+| Share paragraph styles and isolate slider updates | 26.82% / 16.95% | 1.14% / 1.14% | 6.64 / 7.78 | 215.5 / 233.1 |
+
+Both reader scroll runs used less build time. The longest chapter build
+increased and shelf timing varied. The first frame still lays out all 420
+paragraphs. Idle RSS was 130.4 / 134.7 MiB in the last pair. In separate
+debug widget comparisons, paging built 76 tiles instead of 86, and ten
+reader progress steps triggered 130 build callbacks instead of 770.
+Paired English and Arabic chapter frames matched at 0 and 2,400 dp.
+These measurements do not establish results on older phones.
+
 ## First physical Android measurements
 
 The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.

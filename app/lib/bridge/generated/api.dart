@@ -597,6 +597,39 @@ Future<void> wasmRemoveRepository({required String dir, required String url}) =>
 Future<WasmRepoIndex> wasmFetchRepositoryIndex({required String url}) =>
     RustLib.instance.api.crateApiWasmFetchRepositoryIndex(url: url);
 
+/// A deliberate repository review authorizes just the listed, scoped icons.
+Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
+  required String dir,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmFetchRepositoryIndexForPreview(
+  dir: dir,
+  url: url,
+);
+
+Future<Uint8List?> wasmRepositoryIcon({
+  required String dir,
+  required String repositoryUrl,
+  required String sourceId,
+  required String moduleSha256,
+  required String iconUrl,
+}) => RustLib.instance.api.crateApiWasmRepositoryIcon(
+  dir: dir,
+  repositoryUrl: repositoryUrl,
+  sourceId: sourceId,
+  moduleSha256: moduleSha256,
+  iconUrl: iconUrl,
+);
+
+Future<Uint8List?> wasmSourceIcon({
+  required String dir,
+  required String sourceId,
+  required String moduleSha256,
+}) => RustLib.instance.api.crateApiWasmSourceIcon(
+  dir: dir,
+  sourceId: sourceId,
+  moduleSha256: moduleSha256,
+);
+
 Future<List<WasmInstalledSource>> wasmListSources({required String dir}) =>
     RustLib.instance.api.crateApiWasmListSources(dir: dir);
 

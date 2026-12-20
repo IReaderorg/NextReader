@@ -9,7 +9,7 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
 | Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 24 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Verify bounded file import and reviewed recovery of missing IReader text. Keep ordinary duplicate restore unchanged. |
-| Rust source and queue | Existing compiled guests, Select choices, paging, Samsung download recovery and [baseline package sizes](universal-sources.md#baseline-and-compatibility) anchor compatibility. | Pin ABI v1 before optional media support. Preserve images, add a shared factory and compare sizes. Keep the source list unchanged. Check network transitions, notification refusal and authorized providers separately. |
+| Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork and negotiated media have controlled checks. | Connect reader-approved pages and preserve ordered images through storage, reading and recovery. Keep the source list unchanged. Check network transitions, notification refusal and authorized providers separately. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Measure navigation and settings paging, fix offline scripts and verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
 | Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#android-repeats-after-the-chapter-layout-change) and [app startup](android-startup.md#physical-android-measurements) missed opening and memory targets. Reserve one device run at a time. | Investigate work before the first frame and on the way to a usable shelf. Repeat the same measurements after fixes. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
@@ -17,6 +17,24 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+The [source migrations](universal-sources.md#measured-migration) passed all
+12 opt-in Rust tests, including independently compiled SDK actions,
+original versus migrated guests, stored icon verification and recovery.
+The [UI comparison](rendering.md#paging-and-reader-controls) still shows
+slow chapter openings. The bridge audit counted 280 Rust operations with
+three additional profile-scoped icon operations on both GUI transports.
+
+On the Windows server, Chrome showed the packaged PNG from a seeded
+test cache in the list, sheet and settings. Test Source returned four
+works. All five chapters of the selected work downloaded. After both
+sources were disabled and the server restarted in WebView2 mode, Chrome
+resumed the bookmarked second chapter at the same line. The missing
+reactivation control failed a focused Spanish test in 2 s. The fix passed
+136 source, HTTP and recovery tests in 17 s, excluding tool startup.
+Both switches worked on the live server and disabling removed the icon.
+The reader control regressions reproduced in 1 s and 143 reader checks
+passed in 37 s. No live provider or movie playback was tested.
 
 The [navigation comparison](rendering.md#android-with-the-navigation-and-reader-bars)
 has two valid physical launches per variant and one rejected sample.
@@ -167,6 +185,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `c620da8` | Checked category writes, settings navigation, profile controls and the SDK-first migration plan. | All 19 checks passed in 447.957 s on unchanged inputs, including the Samsung probe. |
 | `d5d65f2` | History and translation conflicts, privacy gates, selection checks, startup controls and the reordered reference plan. | All 19 checks passed in 490.312 s on unchanged inputs. |
 | `6f9f466` | Phases 24, 26 and 27. Bounded EPUB headings, offline Persian and Arabic rendering, reader direction, signed startup recovery and safe Android failure hints. | All 19 checks passed in 497.376 s on unchanged inputs. Five physical startup pairs and three rendering runs still missed targets. Chrome, WebView2 and the CLI exercised the isolated import profile. |
 | `cba1b35` | Phases 18, 23, 24 and 26. Chapter identity, manual window launches, fresh resume and read-only paragraph rendering. | All 19 checks passed in 361.738 s on unchanged inputs. Also verified 208 focused Flutter tests, the isolated native launch probe, two Chrome tabs and a WebView2 restart. The 14 profile sessions measured 28 warm chapter visits per build. Physical foreground timing remains open. |

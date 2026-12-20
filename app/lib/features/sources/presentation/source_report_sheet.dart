@@ -9,6 +9,7 @@ import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart';
 import 'shared.dart' show sourceAccess;
+import 'source_badge.dart';
 import 'source_install_controls.dart';
 import 'source_settings_page.dart';
 
@@ -171,8 +172,11 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
   Future<void> _showSettings() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            SourceSettingsPage(source: _item.source, backend: widget.backend),
+        builder: (_) => SourceSettingsPage(
+          source: _item.source,
+          backend: widget.backend,
+          registry: widget.registry,
+        ),
       ),
     );
     if (mounted) await _refresh();
@@ -301,12 +305,20 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
               ),
             ],
           ),
-          MetadataLabel(
-            _item.source.name,
-            maxLines: 2,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              SourceBadge.current(widget.registry, _item.source, size: 64),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: MetadataLabel(
+                  _item.source.name,
+                  maxLines: 2,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: Space.md),
           if (_busy) LinearProgressIndicator(semanticsLabel: s.loading),

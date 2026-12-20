@@ -24,6 +24,7 @@ class _ObservedShelf extends PreviewLibrary {
   int fullReads = 0;
   int queries = 0;
   int staleReads = 0;
+  Completer<void>? holdPage;
   int? rejectCategory;
   List<List<int>> pages = [];
   final waiting = Completer<ShelfSnapshot>();
@@ -49,6 +50,9 @@ class _ObservedShelf extends PreviewLibrary {
     if (staleReads > 0) {
       staleReads--;
       throw const StaleShelf();
+    }
+    if (holdPage case final hold?) {
+      return hold.future.then((_) => super.shelfPage(ids));
     }
     return super.shelfPage(ids);
   }
@@ -241,6 +245,55 @@ void main() {
     expect(find.text('An Atlas of Rain'), findsNothing);
     expect(find.text('Wild Orchard'), findsOneWidget);
   });
+
+  testWidgets(
+    'a page result fills waiting slots without rebuilding visible books',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final library = _ObservedShelf.large();
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(BookViewport),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      Finder row(int id) =>
+          find.byWidgetPredicate((w) => w is ShelfTile && w.book.id == id);
+      final stride =
+          tester.getTopLeft(row(3)).dy - tester.getTopLeft(row(1)).dy;
+      expect(stride, greaterThan(0));
+      for (final page in [1, 2]) {
+        final hold = Completer<void>();
+        library.holdPage = hold;
+        final end = page * ShelfPages.size;
+        position.jumpTo((end ~/ 2 - 1) * stride);
+        await tester.pump();
+        await tester.pump();
+        expect(library.pages, hasLength(page));
+        expect(row(end + 1), findsNothing);
+        final visible = tester.widget<ShelfTile>(row(end - 1));
+        hold.complete();
+        await tester.pumpAndSettle();
+        expect(row(end + 1), findsOneWidget);
+        expect(tester.widget<ShelfTile>(row(end - 1)), same(visible));
+      }
+      final loaded = row(2 * ShelfPages.size + 1);
+      await tester.longPress(loaded);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShelfTile>(loaded).selected, isTrue);
+      expect(library.pages, hasLength(2));
+      expect(library.queries, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'a stale page reloads the snapshot and does not paint an old item',

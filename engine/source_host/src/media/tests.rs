@@ -1,0 +1,267 @@
+use super::*;
+use serde_json::{Value, json};
+
+const ORIGIN: &str = "https://fixture.example.test";
+
+fn advertised() -> Advertisement {
+    serde_json::from_value(json!({
+        "version":1,
+        "kinds":["novel","manga","manhua","movie","serial","future_kind"],
+        "capabilities":["text","images","video","future_audio"]
+    }))
+    .expect("declaration")
+}
+
+fn request(kind: &str) -> Request {
+    Request {
+        work_key: "work-3".into(),
+        media_kind: kind.into(),
+    }
+}
+
+fn reply(kind: &str, items: Value) -> Value {
+    json!({"kind":"media","version":1,"work_key":"work-3","media_kind":kind,"items":items})
+}
+
+fn check(data: &Value) -> Result<Response, String> {
+    let kind = data["media_kind"].as_str().expect("kind");
+    let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+    resolve(Some(&advertised()), &request(kind), &policy, || {
+        Ok(data.to_string().into_bytes())
+    })
+}
+
+fn page(key: &str) -> Value {
+    json!({"kind":"image","key":key,"url":format!("{ORIGIN}/{key}.png"),"alt":"An illustration"})
+}
+
+fn video() -> Value {
+    json!({"kind":"video","key":"main","choices":[{
+        "quality":"720p","url":format!("{ORIGIN}/video?token=short"),
+        "expires_at":4102444800u64,
+        "subtitles":[{"language":"es","url":format!("{ORIGIN}/sub.vtt")}]
+    }]})
+}
+
+#[test]
+fn media_uses_a_separate_operation_with_strict_request_binding() {
+    use nextreader_source_sdk::media::{Command, Operation};
+    use nextreader_source_sdk::protocol::SourceRequest;
+    let req = request("movie");
+    let wire = json!(Command {
+        op: Operation::Media,
+        version: VERSION,
+        request: req.clone()
+    });
+    assert_eq!(
+        wire,
+        json!({"op":"media","version":1,"work_key":"work-3","media_kind":"movie"})
+    );
+    assert!(serde_json::from_value::<SourceRequest>(wire.clone()).is_err());
+    let decoded: Command = serde_json::from_value(wire).expect("new operation");
+    assert_eq!(decoded.request, req);
+    let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+    let items = json!([{"key":"film","title":"Film","parts":[video()]}]);
+    let data = reply("movie", items.clone());
+    let duplicate = data.to_string().replacen('{', r#"{"work_key":"other","#, 1);
+    for bad in [
+        duplicate,
+        json!(["media", 1, "work-3", "movie", items]).to_string(),
+        reply("serial", items).to_string(),
+        json!({"kind":"error","message":"private response"}).to_string(),
+    ] {
+        assert_eq!(
+            resolve(Some(&advertised()), &req, &policy, || Ok(bad.into_bytes()))
+                .expect_err("bad response"),
+            INVALID
+        );
+    }
+    let movie = check(&data).expect("valid descriptor");
+    assert!(!format!("{movie:?}").contains("token=short"));
+    assert_eq!(
+        decode_manifest(br#"{"kind":"error","message":"private response"}"#).expect_err("private"),
+        INVALID
+    );
+}
+
+#[test]
+fn legacy_unknown_optional_and_unadvertised_media_do_not_call_the_guest() {
+    let policy = NetworkPolicy::strict(Vec::new());
+    let mut ad = advertised();
+    let no_call = || -> Result<Vec<u8>, String> { panic!("unexpected media request") };
+    assert_eq!(
+        resolve(None, &request("novel"), &policy, no_call).expect_err("v1"),
+        UNSUPPORTED
+    );
+    for kind in ["future_kind", "future_audio", "text", "images"] {
+        assert_eq!(
+            resolve(Some(&ad), &request(kind), &policy, no_call).expect_err("unknown"),
+            UNSUPPORTED
+        );
+    }
+    ad.kinds.retain(|kind| kind != "movie");
+    assert_eq!(
+        resolve(Some(&ad), &request("movie"), &policy, no_call).expect_err("missing kind"),
+        UNSUPPORTED
+    );
+    ad.capabilities.retain(|token| token != "video");
+    assert_eq!(
+        resolve(Some(&ad), &request("serial"), &policy, no_call).expect_err("missing capability"),
+        UNSUPPORTED
+    );
+    ad.version = 2;
+    assert_eq!(
+        resolve(Some(&ad), &request("novel"), &policy, no_call).expect_err("future version"),
+        UNSUPPORTED
+    );
+}
+
+#[test]
+fn prose_illustrations_and_comics_preserve_order_and_direction() {
+    let text = json!({"kind":"text","key":"3","text":"Three"});
+    let mixed = reply(
+        "novel",
+        json!([{"key":"chapter","title":"Three","parts":[text,page("1")]}]),
+    );
+    let checked = check(&mixed).expect("mixed chapter");
+    assert_eq!(
+        json!(checked)["items"][0]["parts"],
+        mixed["items"][0]["parts"]
+    );
+    let mut only_text = advertised();
+    only_text.capabilities = vec!["text".into()];
+    let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+    assert_eq!(
+        resolve(Some(&only_text), &request("novel"), &policy, || Ok(mixed
+            .to_string()
+            .into_bytes()))
+        .expect_err("unadvertised images"),
+        UNSUPPORTED
+    );
+    for kind in ["manga", "manhua"] {
+        let pages = reply(
+            kind,
+            json!([{"key":"c-1","title":"One","direction":"rtl","parts":[page("9"),page("1")]}]),
+        );
+        let checked = check(&pages).expect("ordered art");
+        assert_eq!(json!(checked)["items"], pages["items"]);
+        let mut duplicate = pages.clone();
+        duplicate["items"][0]["parts"][1]["key"] = json!("9");
+        assert!(check(&duplicate).is_err());
+        let mut wrong_renderer = pages;
+        wrong_renderer["items"][0]["parts"][0] = video();
+        assert!(check(&wrong_renderer).is_err());
+    }
+}
+
+#[test]
+fn a_movie_has_one_playable_item_and_episodes_have_stable_keys() {
+    let item = json!({"key":"film","title":"A film","parts":[video()]});
+    let film = reply("movie", json!([item]));
+    let checked = check(&film).expect("standalone film");
+    assert_eq!(json!(checked)["items"], film["items"]);
+    assert!(check(&reply("movie", json!([item, item]))).is_err());
+    assert!(check(&reply("serial", json!([item]))).is_err());
+    let episode = |key: &str, season: u32| json!({"key":key,"title":"Episode","season":season,"episode":1,"parts":[video()]});
+    let series = reply("serial", json!([episode("s2e1", 2), episode("s1e1", 1)]));
+    assert_eq!(
+        json!(check(&series).expect("season order"))["items"],
+        series["items"]
+    );
+    for other in [episode("s2e1", 1), episode("other", 2)] {
+        assert!(check(&reply("serial", json!([episode("s2e1", 2), other]))).is_err());
+    }
+}
+
+#[test]
+fn returned_descriptors_are_scoped_to_the_request_and_current_website_grants() {
+    let original = reply(
+        "movie",
+        json!([{"key":"film","title":"Film","parts":[video()]}]),
+    );
+    let policy = NetworkPolicy::strict(Vec::new()).with_cover_origins(vec![ORIGIN.into()]);
+    assert_eq!(
+        resolve(Some(&advertised()), &request("movie"), &policy, || Ok(
+            original.to_string().into_bytes()
+        ))
+        .expect_err("cover grant"),
+        PERMISSION
+    );
+    for link in [
+        "https://unapproved.example.test/a?token=private",
+        "https://127.0.0.1/foo",
+        "https://x@fixture.example.test/part",
+        "http://fixture.example.test/a",
+        "https://fixture.example.test/a#fragment",
+        "https://fixture.example.test/pa\nge",
+    ] {
+        let mut film = original.clone();
+        film["items"][0]["parts"][0]["choices"][0]["subtitles"][0]["url"] = json!(link);
+        assert_eq!(check(&film).expect_err("subtitle link"), PERMISSION);
+        let art = reply(
+            "manga",
+            json!([{"key":"c","title":"Chapter","parts":[{"kind":"image","key":"1","url":link}]}]),
+        );
+        assert_eq!(check(&art).expect_err("page link"), PERMISSION);
+    }
+    let mut expired = original.clone();
+    expired["items"][0]["parts"][0]["choices"][0]["expires_at"] = json!(1);
+    assert_eq!(check(&expired).expect_err("stale descriptor"), EXPIRED);
+    for (field, invalid) in [
+        ("kind", json!("book")),
+        ("work_key", json!("other")),
+        ("version", json!(2)),
+        ("items", json!([])),
+    ] {
+        let mut film = original.clone();
+        film[field] = invalid;
+        assert!(check(&film).is_err());
+    }
+}
+
+#[test]
+fn request_and_response_limits_reject_bad_identities_and_oversize_payloads() {
+    let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+    let ad = advertised();
+    let mut req = request("movie");
+    for key in [
+        "",
+        "  ",
+        "https://fixture.example.test/video?token=tmp",
+        "id\nextra",
+    ] {
+        req.work_key = key.into();
+        assert_eq!(
+            resolve(Some(&ad), &req, &policy, || panic!("bad key dispatched")).expect_err("key"),
+            INVALID
+        );
+    }
+    assert_eq!(
+        resolve(Some(&ad), &request("movie"), &policy, || Ok(vec![
+            b' ';
+            MAX_REPLY_BYTES
+                + 1
+        ]))
+        .expect_err("byte limit"),
+        LIMIT
+    );
+    let mut film = reply(
+        "movie",
+        json!([{"key":"film","title":"Film","parts":[video()]}]),
+    );
+    film["items"][0]["parts"][0]["choices"] = json!(vec![video()["choices"][0].clone(); 9]);
+    assert!(check(&film).is_err());
+    let mut empty = reply(
+        "movie",
+        json!([{"key":"film","title":"Film","parts":[video()]}]),
+    );
+    empty["items"][0]["parts"][0]["choices"] = json!([]);
+    assert!(check(&empty).is_err());
+    let mut chapter = reply(
+        "manga",
+        json!([{"key":"c","title":"Chapter","parts":[page("1")]}]),
+    );
+    chapter["items"][0]["parts"] =
+        json!((0..513).map(|id| page(&id.to_string())).collect::<Vec<_>>());
+    assert!(check(&chapter).is_err());
+}
