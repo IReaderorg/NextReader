@@ -12,11 +12,12 @@ abstract interface class ShelfMutations {
   Future<void> changeShelfCategories(
     List<int> bookIds,
     List<int> added,
-    List<int> removed,
-  );
+    List<int> removed, {
+    required String revision,
+  });
 
   /// Clear favorite and membership flags, retaining books and chapter data.
-  Future<void> unfileShelf(List<int> bookIds);
+  Future<void> unfileShelf(List<int> bookIds, {required String revision});
 }
 
 /// A mixed value means keep the books' different memberships unchanged.
@@ -54,7 +55,10 @@ final class ShelfCategoryEdits {
     }
   }
 
-  Future<void> apply(ShelfMutations repository) async {
+  Future<void> apply(
+    ShelfMutations repository, {
+    required String revision,
+  }) async {
     if (!changed) return;
     List<int> categories(bool include) => [
       for (final entry in _changes.entries)
@@ -64,6 +68,7 @@ final class ShelfCategoryEdits {
       _ids,
       categories(true),
       categories(false),
+      revision: revision,
     );
   }
 }

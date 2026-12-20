@@ -57,7 +57,7 @@ NextReader paths start at the repository root. `F/` expands to `app/lib/features
 
 ## Visual checkpoints
 
-All 19 [reference images](../ireader-ui-reference/README.md) were inspected. Their numbers identify specific states in the reference pack. They establish the intended layout and hierarchy. A theme choice, badge count, source name, provider or selected switch in one image cannot determine a fresh install's defaults.
+All 19 images from the original pack were inspected. The numbers below refer to that pack. The [current index](ireader-screen-coverage.md) uses its own numbering. They establish the intended layout and hierarchy. A theme choice, badge count, source name, provider or selected switch in one image cannot determine a fresh install's defaults.
 
 | Images | Compare on the active surface |
 | --- | --- |

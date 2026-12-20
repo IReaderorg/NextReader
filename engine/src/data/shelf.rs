@@ -1,3 +1,6 @@
+mod filing;
+pub use filing::{file_checked, review_filing};
+
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::shelf::{Filing, ShelfRepository};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -22,6 +25,46 @@ fn apply(db: &Connection, read: bool) -> Result<usize, String> {
     db.execute("UPDATE chapters SET was_read=? WHERE (book_id,ordinal) IN (SELECT book_id,ordinal FROM shelf_delta)",[read]).map_err(db_error)
 }
 
+/// Return false on a missing category before executing the first change.
+fn file_in(
+    tx: &rusqlite::Transaction<'_>,
+    books: &[u32],
+    edit: Filing<'_>,
+) -> rusqlite::Result<bool> {
+    match edit {
+        Filing::Change { added, removed } => {
+            let mut known = tx.prepare("SELECT 1 FROM categories WHERE id=?")?;
+            for &category in added.iter().chain(removed) {
+                if !known.exists([category])? {
+                    return Ok(false);
+                }
+            }
+            let mut add = tx.prepare(
+                "INSERT INTO membership(book_id,category_id) VALUES(?,?) ON CONFLICT DO NOTHING",
+            )?;
+            let mut remove =
+                tx.prepare("DELETE FROM membership WHERE book_id=? AND category_id=?")?;
+            for &book in books {
+                for &category in added {
+                    add.execute([book, category])?;
+                }
+                for &category in removed {
+                    remove.execute([book, category])?;
+                }
+            }
+        }
+        Filing::Unfile => {
+            let mut clear = tx.prepare("DELETE FROM membership WHERE book_id=?")?;
+            let mut favorite = tx.prepare("UPDATE books SET favorite=0 WHERE id=?")?;
+            for &book in books {
+                clear.execute([book])?;
+                favorite.execute([book])?;
+            }
+        }
+    }
+    Ok(true)
+}
+
 impl ShelfRepository for SqliteLibrary {
     fn file(&mut self, books: &[u32], edit: Filing<'_>) -> Result<(), String> {
         let tx = self
@@ -29,41 +72,8 @@ impl ShelfRepository for SqliteLibrary {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         check_books(&tx, books)?;
-        match edit {
-            Filing::Change { added, removed } => {
-                let mut known = tx
-                    .prepare("SELECT 1 FROM categories WHERE id=?")
-                    .map_err(db_error)?;
-                for &category in added.iter().chain(removed) {
-                    if !known.exists([category]).map_err(db_error)? {
-                        return Err("A category was removed. Refresh your library.".into());
-                    }
-                }
-                let mut add=tx.prepare("INSERT INTO membership(book_id,category_id) VALUES(?,?) ON CONFLICT DO NOTHING").map_err(db_error)?;
-                let mut remove = tx
-                    .prepare("DELETE FROM membership WHERE book_id=? AND category_id=?")
-                    .map_err(db_error)?;
-                for &book in books {
-                    for &category in added {
-                        add.execute([book, category]).map_err(db_error)?;
-                    }
-                    for &category in removed {
-                        remove.execute([book, category]).map_err(db_error)?;
-                    }
-                }
-            }
-            Filing::Unfile => {
-                let mut clear = tx
-                    .prepare("DELETE FROM membership WHERE book_id=?")
-                    .map_err(db_error)?;
-                let mut favorite = tx
-                    .prepare("UPDATE books SET favorite=0 WHERE id=?")
-                    .map_err(db_error)?;
-                for &book in books {
-                    clear.execute([book]).map_err(db_error)?;
-                    favorite.execute([book]).map_err(db_error)?;
-                }
-            }
+        if !file_in(&tx, books, edit).map_err(db_error)? {
+            return Err("A category was removed. Refresh your library.".into());
         }
         tx.commit().map_err(db_error)
     }

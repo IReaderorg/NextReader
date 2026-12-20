@@ -123,6 +123,39 @@ pub(crate) struct Selection {
     ids: Vec<u32>,
 }
 
+#[derive(Args)]
+pub(crate) struct FilingSelection {
+    #[command(flatten)]
+    selection: Selection,
+    /// Require the same state reviewed by --dry-run. Never refresh implicitly.
+    #[arg(long)]
+    filing_revision: Option<String>,
+}
+
+impl FilingSelection {
+    fn validate(&self, ctx: &Context) -> CliResult<()> {
+        distinct(&self.selection.ids)?;
+        if self.filing_revision.as_ref().is_some_and(|s| {
+            ctx.dry_run || s.len() != 64 || !s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
+        }) {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn review(
+        &self,
+        ctx: &Context,
+        purpose: nextreader_engine::domain::shelf::FilingPurpose,
+    ) -> CliResult<nextreader_engine::domain::shelf::FilingReview> {
+        let value = ctx.rpc(
+            "review_shelf_filing",
+            json!({"bookIds": self.selection.ids,"purpose":purpose}),
+        )?;
+        serde_json::from_value(value).map_err(|_| contract())
+    }
+}
+
 fn selection(ctx: &Context, ids: &[u32]) -> CliResult<Vec<BookSummary>> {
     distinct(ids)?;
     let books: Vec<BookSummary> =

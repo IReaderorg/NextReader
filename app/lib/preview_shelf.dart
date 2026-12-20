@@ -7,6 +7,14 @@ mixin _PreviewShelf implements ShelfMutations {
   final _collections = <int, Collection>{};
   final _members = <int, Set<int>>{};
   int _serial = 0;
+  int _filingVersion = 0;
+
+  String _filingRevision(bool unfile) => 'preview-$_filingVersion-$unfile';
+
+  void _checkFiling(String revision, bool unfile) {
+    if (revision != _filingRevision(unfile)) throw const StaleShelf();
+  }
+
   Set<(int, int)> _delta = {};
   bool _prior = false;
 
@@ -61,14 +69,17 @@ mixin _PreviewShelf implements ShelfMutations {
   Future<void> changeShelfCategories(
     List<int> bookIds,
     List<int> added,
-    List<int> removed,
-  ) async {
+    List<int> removed, {
+    required String revision,
+  }) async {
+    _checkFiling(revision, false);
     _books(bookIds);
     final categories = {...added, ...removed};
     if (categories.length != added.length + removed.length ||
         !categories.every(_collections.containsKey)) {
       throw StateError('Refresh your categories.');
     }
+    _filingVersion++;
     for (final id in added) {
       _members.putIfAbsent(id, () => {}).addAll(bookIds);
     }
@@ -78,8 +89,13 @@ mixin _PreviewShelf implements ShelfMutations {
   }
 
   @override
-  Future<void> unfileShelf(List<int> bookIds) async {
+  Future<void> unfileShelf(
+    List<int> bookIds, {
+    required String revision,
+  }) async {
+    _checkFiling(revision, true);
     _books(bookIds);
+    _filingVersion++;
     for (final items in _members.values) {
       items.removeAll(bookIds);
     }

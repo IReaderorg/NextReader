@@ -34,8 +34,10 @@ class Workload {
     ),
     this.targetHz = const int.fromEnvironment('RENDER_HZ', defaultValue: 60),
     this.ticks = const int.fromEnvironment('RENDER_TICKS'),
+    this.chrome = const bool.fromEnvironment('RENDER_CHROME'),
   });
 
+  final bool chrome;
   final int books,
       paragraphs,
       repeats,
@@ -72,5 +74,6 @@ class Workload {
     'idleSeconds': idleSeconds,
     'sessionSeconds': sessionSeconds,
     'targetHz': targetHz,
+    if (chrome) 'chromeVersion': 1,
   };
 }

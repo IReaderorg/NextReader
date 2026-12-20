@@ -70,7 +70,7 @@ selection. ReaderChapter renders ChapterBody using in-memory reading
 preferences. ReaderAppearanceControls handles appearance settings.
 ReaderNavigation switches to the rail on wide viewports. The two source rows
 show the same InstalledSourceTile in management and discovery modes.
-Compare these controls with the [IReader references](../ireader-ui-reference/README.md),
+Compare these controls with the [IReader references](ireader-screen-coverage.md),
 especially the shelf, chapter lists, reader and source hub. Preserve NextReader's
 WebAssembly badge and project identity.
 

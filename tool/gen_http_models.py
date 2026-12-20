@@ -47,6 +47,7 @@ SOURCES = [
     GENERATED / "domain" / "community.dart",
     GENERATED / "domain" / "diagnostics.dart",
     GENERATED / "domain" / "reviews.dart",
+    GENERATED / "domain" / "shelf.dart",
     GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",
     GENERATED / "data" / "wasm_sources.dart",

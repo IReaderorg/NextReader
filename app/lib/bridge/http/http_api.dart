@@ -1060,6 +1060,44 @@ Future<bool> restoreShelfRead({
 }) async =>
     await httpApiClient.call('restore_shelf_read', {'token': token}) as bool;
 
+Future<FilingReview> reviewShelfFiling({
+  required String db,
+  required List<int> bookIds,
+  required FilingPurpose purpose,
+}) async => _one(
+  await httpApiClient.call('review_shelf_filing', {
+    'bookIds': bookIds,
+    'purpose': purpose.name,
+  }),
+  FilingReview.fromJson,
+);
+
+Future<void> changeShelfCategoriesChecked({
+  required String db,
+  required List<int> bookIds,
+  required List<int> added,
+  required List<int> removed,
+  required String revision,
+}) async {
+  await httpApiClient.call('change_shelf_categories_checked', {
+    'bookIds': bookIds,
+    'added': added,
+    'removed': removed,
+    'revision': revision,
+  });
+}
+
+Future<void> unfileShelfChecked({
+  required String db,
+  required List<int> bookIds,
+  required String revision,
+}) async {
+  await httpApiClient.call('unfile_shelf_checked', {
+    'bookIds': bookIds,
+    'revision': revision,
+  });
+}
+
 Future<void> changeShelfCategories({
   required String db,
   required List<int> bookIds,

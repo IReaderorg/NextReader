@@ -39,7 +39,11 @@ void main() {
         await tester.scrollUntilVisible(
           awake,
           200,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
         );
         await tester.pumpAndSettle();
         final tile = tester.widget<SwitchListTile>(

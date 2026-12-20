@@ -245,7 +245,9 @@ void main() {
         scrollable: find
             .descendant(
               of: find.byType(PreferencesSheet),
-              matching: find.byType(Scrollable),
+              matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
             )
             .first,
       );

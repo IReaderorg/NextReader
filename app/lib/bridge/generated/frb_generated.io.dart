@@ -31,6 +31,7 @@ import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
+import 'domain/shelf.dart';
 import 'domain/shelf_query.dart';
 import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
@@ -479,6 +480,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FeaturePluginItem dco_decode_feature_plugin_item(dynamic raw);
+
+  @protected
+  FilingPurpose dco_decode_filing_purpose(dynamic raw);
+
+  @protected
+  FilingReview dco_decode_filing_review(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -1739,6 +1746,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FeaturePluginItem sse_decode_feature_plugin_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  FilingPurpose sse_decode_filing_purpose(SseDeserializer deserializer);
+
+  @protected
+  FilingReview sse_decode_filing_review(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -3314,6 +3327,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     FeaturePluginItem self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_filing_purpose(FilingPurpose self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_filing_review(FilingReview self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

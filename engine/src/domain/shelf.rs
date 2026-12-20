@@ -1,5 +1,24 @@
 //! Whole-book actions preserve chapter text, bookmarks, history and positions.
+use super::category_rules::CategoryEntry;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+
+/// A category editor reviews the available labels before choosing a delta.
+/// Removing from the shelf additionally clears the selected favorites.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum FilingPurpose {
+    Change,
+    Unfile,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FilingReview {
+    pub categories: Vec<CategoryEntry>,
+    /// Opaque state comparison for this selection and purpose.
+    pub revision: String,
+}
 
 pub enum Filing<'a> {
     Change {
@@ -44,12 +63,19 @@ pub fn file(
     edit: Filing<'_>,
 ) -> Result<(), String> {
     validate(books)?;
+    if has_changes(&edit)? {
+        store.file(books, edit)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn has_changes(edit: &Filing<'_>) -> Result<bool, String> {
     if let Filing::Change { added, removed } = edit {
-        let ids: Vec<_> = added.iter().chain(removed).copied().collect();
+        let ids: Vec<_> = added.iter().chain(removed.iter()).copied().collect();
         if ids.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         validate(&ids)?;
     }
-    store.file(books, edit)
+    Ok(true)
 }

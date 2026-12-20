@@ -14,9 +14,11 @@ param(
     [ValidateRange(120,2000)] [int] $Paragraphs = 420,
     [ValidateRange(500,10000)] [int] $ScrollMs = 3000,
     [ValidateRange(2,30)] [int] $IdleSeconds = 5,
-    [ValidateRange(0,3600)] [int] $SessionSeconds = 0
+    [ValidateRange(0,3600)] [int] $SessionSeconds = 0,
+    [switch] $RenderChrome
 )
 $ErrorActionPreference = 'Stop'
+if ($RenderChrome -and !$Render) { throw 'Floating controls require the render probe.' }
 if ($SpeechProbe -and $DownloadProbe) { throw 'Choose one Android probe at a time.' }
 if ($PreviousDownload -and (!$DownloadProbe -or $PreviousDownload -cnotmatch '^[a-f0-9]{32}$')) {
     throw 'Only an identified interrupted download probe can use this recovery path.'
@@ -78,6 +80,7 @@ try {
             "--dart-define=RENDER_REPEATS=$Repeats","--dart-define=RENDER_SCROLL_MS=$ScrollMs",
             "--dart-define=RENDER_IDLE_SECONDS=$IdleSeconds","--dart-define=RENDER_SESSION_SECONDS=$SessionSeconds",
             "--dart-define=RENDER_HZ=$Hz","--dart-define=RENDER_TICKS=$ticks")
+        if ($RenderChrome) { $build += '--dart-define=RENDER_CHROME=true' }
     } elseif ($DownloadProbe) {
         $build += @('-t','integration_test/android_download_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
     } elseif ($ProbeId) {

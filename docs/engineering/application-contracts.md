@@ -67,7 +67,7 @@ The native bridge, web adapter, server and explicit terminal allowlist expose ei
 | [Storage](storage-cleanup.md) | `storage_list`, `storage_preview`, `storage_cleanup` | A reviewed scope and current selection are required for writes. The server requires an explicit book ID or null for a library-wide read cleanup. |
 | [Repair](storage-cleanup.md#repair-an-offline-chapter) | `downloads_repair` | `ChapterHealthFinding.repairToken` is optional. Only flagged, replaceable text has a token. The terminal takes one confirmed choice and queues it paused. |
 
-The standalone verification runs 16 comparisons, including a stale save reply, storage review and cleanup in isolated profiles, and a rejected repair with a missing token. Compiled guests, successful replacement, real HTTP transport and Flutter rendering require their separate workflow checks.
+The standalone verification runs 19 comparisons, including a cross-profile category conflict, a checked removal, a stale save reply, storage review and cleanup in isolated profiles, and a rejected repair with a missing token. Compiled guests, successful replacement, real HTTP transport and Flutter rendering require their separate workflow checks.
 
 ## Generation metadata
 

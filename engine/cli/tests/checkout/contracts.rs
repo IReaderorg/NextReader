@@ -124,6 +124,9 @@ fn no_script_on_standalone_verification_dry_runs_or_unsafe_refs() {
     for method in [
         "reader_position",
         "set_position_checked",
+        "review_shelf_filing",
+        "change_shelf_categories_checked",
+        "unfile_shelf_checked",
         "storage_list",
         "storage_preview",
         "storage_cleanup",

@@ -18,6 +18,18 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+The [navigation comparison](rendering.md#android-with-the-navigation-and-reader-bars)
+has two valid physical launches per variant and one rejected sample.
+Five pager cases and three floating surface cases first failed. The
+combined 147-test Flutter run took 29 s. A focused CLI contract regression
+took 0.22 s to reproduce and the three checks passed in 1.48 s after the
+fix, excluding compilation. All 19 native and RPC comparisons passed.
+
+In `nextreader-sources`, `6a61549` adds optional SDK operations and
+`aa71137` verifies package replacement, icon pins and optional gzip.
+Both original guests built directly against the SDK before factory use.
+Raw and optimized modules passed the existing controlled host tests.
+
 The [screen inventory](ireader-screen-coverage.md) matches all 94 entries
 in the supplied order, including two duplicate pairs. The reordered plan
 retains all 33 phases. The [factory comparison](universal-sources.md)
@@ -26,10 +38,10 @@ icon. It keeps existing source IDs and adds no source.
 
 Four shelf confirmation cases and two undo cases initially failed. All
 136 targeted checks passed after guarding observed revision, owner, route,
-selection and privacy session. An actual second client could still change
-membership without notifying the open editor. See the [two-client
-replay](production-readiness.md#concurrent-category-review). Compare a
-reviewed snapshot inside the write transaction before closing this gap.
+selection and privacy session. The [two-client
+replay](production-readiness.md#concurrent-category-review) exposed a
+change the editor could not observe. The write transaction now compares
+the reviewed books, labels and memberships before applying a change.
 
 The first reading-history comparison failed six of seven CLI cases after
 chapter reordering, and it accepted the wrong checkpoint. Six Rust merge
@@ -155,6 +167,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `d5d65f2` | History and translation conflicts, privacy gates, selection checks, startup controls and the reordered reference plan. | All 19 checks passed in 490.312 s on unchanged inputs. |
 | `6f9f466` | Phases 24, 26 and 27. Bounded EPUB headings, offline Persian and Arabic rendering, reader direction, signed startup recovery and safe Android failure hints. | All 19 checks passed in 497.376 s on unchanged inputs. Five physical startup pairs and three rendering runs still missed targets. Chrome, WebView2 and the CLI exercised the isolated import profile. |
 | `cba1b35` | Phases 18, 23, 24 and 26. Chapter identity, manual window launches, fresh resume and read-only paragraph rendering. | All 19 checks passed in 361.738 s on unchanged inputs. Also verified 208 focused Flutter tests, the isolated native launch probe, two Chrome tabs and a WebView2 restart. The 14 profile sessions measured 28 warm chapter visits per build. Physical foreground timing remains open. |
 | `b21ef92` | Phase 16 architecture checks, CLI reports and safe Cargo failure reproduction. | All 19 checks passed in 403.080 s on unchanged inputs. Both base comparisons agreed between Python and Rust. Cargo failure output selected the checked-in checkout test without exposing private paths or raw output. |

@@ -35,9 +35,15 @@ def number(value, lower=0, upper=2**53-1, integer=False):
             and lower <= value <= upper and math.isfinite(value))
 
 
+def repeated(work):
+    if 'chromeVersion' in work:
+        return ('previewQuery', 'shelfOpen', 'shelfScroll', 'chapterEnter', 'readerScroll')
+    return REPEATED
+
+
 def plan(work):
     for i in range(work['repeats']):
-        for name in REPEATED:
+        for name in repeated(work):
             yield name, i, 'warm' if i else 'first'
     yield 'idle', 0, 'steady'
     for i in range((work['sessionSeconds'] + 9) // 10):
@@ -61,9 +67,14 @@ def start(row):
     if row['ticksPerSecond'] is not None:
         require(row['platform'] == 'android')
         number(row['ticksPerSecond'], 1, 100000, True)
-    fields(row['workload'], BOUNDS)
-    for key, (low, high) in BOUNDS.items():
-        number(row['workload'][key], low, high, True)
+    work = row['workload']
+    require(type(work) is dict)
+    bounds = BOUNDS
+    if 'chromeVersion' in work:
+        bounds = dict(BOUNDS, chromeVersion=(1, 1), disableAnimations=(0, 1), highContrast=(0, 1))
+    fields(work, bounds)
+    for key, (low, high) in bounds.items():
+        number(work[key], low, high, True)
 
 
 def quantiles(values):
@@ -132,6 +143,11 @@ def phase(row, expected, header):
     intervals = samples(f['interval'])
     require(intervals <= max(0, f['frames']-1))
     require(intervals > 0 or not name.endswith('Scroll'), 'missing_frames')
+    if 'chromeVersion' in header['workload'] and name not in ('idle', 'previewQuery'):
+        require(f['frames'] > 0 and (header['platform'] == 'web' or timed == f['frames']),
+                'missing_frames')
+        if name.endswith('Scroll'):
+            require(intervals == f['frames'] - 1, 'missing_frames')
     number(f['longIntervals'], 0, intervals, True)
     for key in ('slowPipeline60', 'slowPipeline120'):
         if timed:
@@ -161,7 +177,7 @@ def summarize(events, lab):
     require(summary['kind'] == 'complete', 'incomplete')
     metrics = {}
     warm_wall = {}
-    for name in REPEATED:
+    for name in repeated(header['workload']):
         warm = [r for r in events[1:-1] if r['name'] == name and r['condition'] == 'warm']
         if not warm:
             continue
@@ -169,13 +185,17 @@ def summarize(events, lab):
         warm_wall[name] = wall
         if not name.endswith('Scroll'):
             metrics[name+'.p95Us'] = wall['p95Us']
-            continue
+            if name != 'chapterEnter':
+                continue
         frames = [r['frames'] for r in warm]
-        if all(r['interval']['samples'] == r['frames']-1 for r in frames):
+        if name.endswith('Scroll') and all(r['interval']['samples'] == r['frames']-1 for r in frames):
             metrics[name+'.longIntervalPct'] = max(r['longIntervalPct'] for r in frames)
             metrics[name+'.intervalP95Us'] = max(r['interval']['p95Us'] for r in frames)
         if all(r['timedFrames'] == r['frames'] for r in frames):
             metrics[name+'.slowPipelinePct'] = max(r['slowPipelinePct'] for r in frames)
+            if 'chromeVersion' in header['workload']:
+                for stage in ('build', 'raster'):
+                    metrics[name+'.'+stage+'P95Us'] = max(r[stage]['p95Us'] for r in frames)
     require(summary['warmWall'] == warm_wall)
     idle = next(r for r in events[1:-1] if r['name'] == 'idle')['usage']
     for src, dst in [('rssAfterBytes', 'idle.rssBytes'), ('cpuOneCorePct', 'idle.cpuOneCorePct')]:

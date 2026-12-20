@@ -69,6 +69,45 @@ The default chapter contains 420 reproducible paragraphs. Android options `-Book
 - Native resident memory and process high-water values are in bytes when supported. Session growth compares the first and last segment samples. Inspect all rows for garbage collection, warm caches and sustained trends. A pair of samples cannot establish a leak.
 - Android process CPU uses user and system ticks from the process itself and the device-reported clock tick rate. One fully used core is 100%. The value may exceed 100% and short phases can round to zero. Missing tick rate or restricted access yields no CPU value. Windows CPU and browser process counters are unavailable in this probe. Browser memory and raster values remain absent.
 
+## Optional floating controls workload
+
+The default scenes omit the floating phone navigation, title bar and reader footer. To measure those surfaces, add `-Chrome` to the protected Android render probe or `--dart-define=RENDER_CHROME=true` to a standalone run. The option mounts the phone controls over the same synthetic shelf and prose, even in a wide window. It uses the continuous reader margins, scrollbar and changing progress value. Input remains blocked. No user library, translation storage, playback, tab switching or provider work is involved.
+
+The header adds `chromeVersion=1`, `disableAnimations` and `highContrast` to the workload. Only compare matching runs. The optional `chapterEnter` phase measures from the chapter row callback through the completed Material entrance animation. Session openings also include that transition. Use a standard run for `chapterFirstFrame`. Legacy reports retain their original fields and comparison rules.
+
+For a paired Android comparison, run the identical harness on each build with the same lab, display, thermal and power conditions. Use a fresh baseline file. Keep the two JSON reports and review individual first and warm rows as well as overall changes.
+
+```powershell
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Chrome -Repeats 5 -Hz 60 |
+    Out-File -Encoding utf8 -NoClobber .local/controls-before.json
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Chrome -Repeats 5 -Hz 60 -Baseline .local/controls-before.json
+```
+
+In the optional workload, each measured native scene requires engine timings for every observed frame. Scroll phases also require complete intervals. The `shelfScroll`, `chapterEnter` and `readerScroll` metrics include the largest warm per-run `buildP95Us`, `rasterP95Us` and `slowPipelinePct` on native platforms. Browser samples still expose cadence only for scrolling. These statistics cannot establish physical display presentation or touch latency.
+
+### Android with the navigation and reader bars
+
+The original probe omitted all three floating bars. Its optional controls
+workload now uses the production widgets. Lab 1, physical Samsung, profile,
+60 Hz target, 10,000 synthetic books, 420 paragraphs, five repetitions and
+three seconds per scroll. Two launches per variant. Each number is the
+largest warm sample in one launch. One additional tint run was rejected for
+missing frame timings.
+
+| Metric | Live blur | Stationary tint |
+| --- | --- | --- |
+| Reader raster p95 (ms) | 20.98 / 21.25 | 7.67 / 7.63 |
+| Reader intervals over 25 ms | 2.87% / 3.47% | 0.56% / 0.00% |
+| Shelf raster p95 (ms) | 22.08 / 23.63 | 17.31 / 19.73 |
+| Shelf intervals over 25 ms | 5.36% / 5.36% | 1.71% / 2.29% |
+| Shelf frames over the stage budget | 31.36% / 34.32% | 26.55% / 24.29% |
+| Chapter entrance including transition (ms) | 467.57 / 487.68 | 477.71 / 474.52 |
+| Chapter entrance frames over budget | 25.00% / 23.53% | 13.33% / 76.47% |
+
+Scrolling improved in both runs. Opening a chapter remains variable and
+the shelf still misses budget. Repeat on older hardware, with actual covers
+and interactive tab changes before making a broader performance claim.
+
 ## First physical Android measurements
 
 The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.

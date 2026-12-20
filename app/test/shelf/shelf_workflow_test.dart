@@ -6,8 +6,8 @@ import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
@@ -30,8 +30,11 @@ class BulkLibrary extends PreviewLibrary implements ShelfMutations {
   Completer<void>? readReady;
 
   @override
-  Future<Map<Collection, int>> selectionCategories(List<int> ids) async {
-    final snapshot = await super.selectionCategories(ids);
+  Future<ShelfFilingReview> reviewShelfFiling(
+    List<int> ids, {
+    bool unfile = false,
+  }) async {
+    final snapshot = await super.reviewShelfFiling(ids, unfile: unfile);
     await categoriesReady?.future;
     return snapshot;
   }
@@ -56,21 +59,16 @@ class BulkLibrary extends PreviewLibrary implements ShelfMutations {
   Future<void> changeShelfCategories(
     List<int> ids,
     List<int> added,
-    List<int> removed,
-  ) async {
+    List<int> removed, {
+    required String revision,
+  }) async {
+    await super.changeShelfCategories(ids, added, removed, revision: revision);
     changes.add([...ids]);
-    for (final id in ids) {
-      for (final category in added) {
-        await assign(category, id, true);
-      }
-      for (final category in removed) {
-        await assign(category, id, false);
-      }
-    }
   }
 
   @override
-  Future<void> unfileShelf(List<int> ids) async {
+  Future<void> unfileShelf(List<int> ids, {required String revision}) async {
+    await super.unfileShelf(ids, revision: revision);
     unfiled.addAll(ids);
   }
 }
@@ -241,6 +239,36 @@ void main() {
 
   for (final remove in [false, true]) {
     final action = remove ? 'Remove' : 'Change category';
+    testWidgets(
+      '$action refuses a membership change without any shelf notification',
+      (tester) async {
+        final library = BulkLibrary();
+        final group = await library.createCollection('Batch', bookId: 1);
+        await library.assign(group, 2, true);
+        final other = await library.createCollection('Weekend', bookId: 3);
+        await mount(tester, library);
+        await press(tester, find.text('Batch'));
+        await tester.longPress(find.text('An Atlas of Rain'));
+        await tester.pumpAndSettle();
+        await press(tester, find.byTooltip('Select All'));
+        await press(tester, find.byTooltip(action));
+        if (!remove) {
+          await press(tester, find.widgetWithText(CheckboxListTile, 'Weekend'));
+        }
+        await library.assign(group, 1, false);
+        // Unlike the observed-revision test, no widget has learned of this write.
+        await press(tester, find.text(remove ? 'Remove' : 'Apply'));
+        expect(library.unfiled, isEmpty);
+        expect(library.changes, isEmpty);
+        expect(await library.members(group), {2});
+        expect(await library.members(other), {3});
+        expect(
+          find.text('Could not update the selected books. Try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('An Atlas of Rain'), findsNothing);
+      },
+    );
     testWidgets(
       '$action approval expires when another client narrows the active category',
       (tester) async {

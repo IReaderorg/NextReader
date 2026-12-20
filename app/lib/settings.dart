@@ -296,7 +296,7 @@ class PreferencesSheet extends StatefulWidget {
 }
 
 class _PreferencesSheetState extends State<PreferencesSheet> {
-  int _tab = 0;
+  static const _pages = 4;
   final _fontSearch = TextEditingController();
 
   @override
@@ -315,60 +315,102 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       strings.readerColors,
       strings.readerFonts,
     ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: .72),
-        borderRadius: Space.pill,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            for (var i = 0; i < labels.length; i++)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: _tab == i,
-                  child: InkWell(
-                    borderRadius: Space.pill,
-                    onTap: () => setState(() => _tab = i),
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 140),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _tab == i ? colors.surface : Colors.transparent,
-                        borderRadius: Space.pill,
-                      ),
-                      alignment: Alignment.center,
-                      constraints: const BoxConstraints(
-                        minHeight: Space.target,
-                      ),
-                      child: Text(
-                        labels[i],
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: _tab == i
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: _tab == i
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
+    final tabs = DefaultTabController.of(context);
+    Widget segment(int index) {
+      final selected = tabs.index == index;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            borderRadius: Space.pill,
+            onTap: () => tabs.animateTo(index),
+            child: Container(
+              alignment: Alignment.center,
+              constraints: const BoxConstraints(minHeight: Space.target),
+              padding: const EdgeInsets.symmetric(
+                vertical: Space.sm,
+                horizontal: Space.xs,
+              ),
+              child: Text(
+                labels[index],
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget strip(int start, int count) {
+      final selected = tabs.index - start;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: .72),
+          borderRadius: Space.pill,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(Space.xs),
+          child: Stack(
+            children: [
+              if (selected >= 0 && selected < count)
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    alignment: AlignmentDirectional(
+                      2 * selected / (count - 1) - 1,
+                      0,
+                    ),
+                    duration: tabs.animationDuration,
+                    curve: Curves.ease,
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / count,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          borderRadius: Space.pill,
                         ),
                       ),
                     ),
                   ),
                 ),
+              Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  children: [
+                    for (var i = start; i < start + count; i++) segment(i),
+                  ],
+                ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
+      );
+    }
+
+    // Follow the reference panel's 74 dp per label at the current text scale.
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final count = bounds.maxWidth < 74 * _pages * scale ? 2 : _pages;
+        return ListenableBuilder(
+          listenable: tabs,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: Space.xs,
+            children: [
+              for (var start = 0; start < labels.length; start += count)
+                strip(start, count),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -604,6 +646,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     return [
       TextField(
         controller: _fontSearch,
+        onTapOutside: (_) => FocusScope.of(context).unfocus(),
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search_rounded),
           hintText: context.l10n.readerFontHint,
@@ -673,47 +716,62 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
   }
 
+  Widget _page(BuildContext context, int tab) => ListView(
+    key: PageStorageKey(('reader-settings', tab)),
+    primary: false,
+    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
+    children: [
+      ...switch (tab) {
+        0 => _readerTab(context),
+        1 => _generalTab(context),
+        2 => _colorsTab(context),
+        _ => _fontsTab(context),
+      },
+      const SizedBox(height: Space.lg),
+      FilledButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.l10n.done),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.settings,
-    builder: (context, _) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.page,
-            Space.sm,
-            Space.page,
-            Space.md,
-          ),
-          child: _tabBar(context),
-        ),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(
-              Space.page,
-              0,
-              Space.page,
-              Space.xl,
-            ),
-            children: [
-              ...switch (_tab) {
-                0 => _readerTab(context),
-                1 => _generalTab(context),
-                2 => _colorsTab(context),
-                _ => _fontsTab(context),
-              },
-              const SizedBox(height: Space.lg),
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(context.l10n.done),
+    builder: (context, _) {
+      final reduced =
+          widget.settings.readerOptions.reducedMotion ||
+          widget.settings.palette == Palette.ink ||
+          MediaQuery.disableAnimationsOf(context);
+      return DefaultTabController(
+        length: _pages,
+        animationDuration: reduced
+            ? Duration.zero
+            : const Duration(milliseconds: 140),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.md,
+                Space.sm,
+                Space.md,
+                Space.md,
               ),
-            ],
-          ),
+              child: Builder(builder: _tabBar),
+            ),
+            Expanded(
+              child: TabBarView(
+                physics: reduced ? const NeverScrollableScrollPhysics() : null,
+                children: [
+                  for (var tab = 0; tab < _pages; tab++)
+                    Builder(builder: (context) => _page(context, tab)),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   );
 }
 

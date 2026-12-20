@@ -1,4 +1,4 @@
-use super::{Selection, choices, distinct, invalid, page, selection};
+use super::{FilingSelection, Selection, choices, distinct, invalid, page, selection};
 use crate::{CliResult, Context};
 use clap::{Args, Subcommand};
 use nextreader_engine::domain::shelf_query::{
@@ -33,7 +33,7 @@ pub(crate) enum LibraryCommand {
     /// Mark every chapter of selected books as unread.
     MarkUnread(Selection),
     /// Clear favorites and memberships for selected books. Requires --yes.
-    Unfile(Selection),
+    Unfile(FilingSelection),
 }
 
 const SORT: &[(&str, ShelfOrder)] = &[
@@ -103,22 +103,34 @@ fn list(ctx: &Context, view: ShelfArgs, category: i64, search: Option<String>) -
     )
 }
 
-fn change(ctx: &Context, selected: Selection, read: Option<bool>) -> CliResult<Value> {
+fn mark(ctx: &Context, selected: Selection, read: bool) -> CliResult<Value> {
     let ids = selected.ids;
     distinct(&ids)?;
-    if read.is_none() {
-        ctx.confirm()?;
-    }
-    let mut result = json!({"bookIds":ids,"dryRun":ctx.dry_run});
-    if let Some(value) = read {
-        result["read"] = json!(value);
-    }
+    let mut result = json!({"bookIds":ids,"dryRun":ctx.dry_run,"read":read});
     if ctx.dry_run {
         selection(ctx, &ids)?;
-    } else if let Some(value) = read {
+    } else {
         // The undo token belongs to the engine. Only report whether anything changed.
-        let token = ctx.rpc("mark_shelf_read", json!({"bookIds":ids,"read":value}))?;
+        let token = ctx.rpc("mark_shelf_read", json!({"bookIds":ids,"read":read}))?;
         result["changed"] = json!(!token.is_null());
+    }
+    Ok(result)
+}
+
+fn unfile(ctx: &Context, selected: FilingSelection) -> CliResult<Value> {
+    selected.validate(ctx)?;
+    ctx.confirm()?;
+    let ids = &selected.selection.ids;
+    let mut result = json!({"bookIds":ids,"dryRun":ctx.dry_run});
+    if ctx.dry_run {
+        let reviewed =
+            selected.review(ctx, nextreader_engine::domain::shelf::FilingPurpose::Unfile)?;
+        result["filingRevision"] = json!(reviewed.revision);
+    } else if let Some(revision) = selected.filing_revision {
+        ctx.rpc(
+            "unfile_shelf_checked",
+            json!({"bookIds":ids,"revision":revision}),
+        )?;
     } else {
         ctx.rpc("unfile_shelf", json!({"bookIds":ids}))?;
     }
@@ -133,8 +145,8 @@ pub(super) fn run(ctx: &Context, command: LibraryCommand) -> CliResult<Value> {
         Search { query, view } => list(ctx, view, 0, Some(query)),
         Export(args) => crate::transfer::backup(ctx, crate::transfer::BackupCommand::Create(args)),
         Stats => Ok(serde_json::to_value(ctx.counts()?)?),
-        MarkRead(selected) => change(ctx, selected, Some(true)),
-        MarkUnread(selected) => change(ctx, selected, Some(false)),
-        Unfile(selected) => change(ctx, selected, None),
+        MarkRead(selected) => mark(ctx, selected, true),
+        MarkUnread(selected) => mark(ctx, selected, false),
+        Unfile(selected) => unfile(ctx, selected),
     }
 }

@@ -57,16 +57,23 @@ mixin _NativeShelf implements ShelfMutations, ShelfQueries {
   }
 
   @override
-  Future<Map<Collection, int>> selectionCategories(List<int> ids) =>
-      _withSnapshot(() async {
-        final rows = await api.shelfSelectionCategories(
-          db: await _db,
-          ids: ids,
-        );
-        return {
-          for (final row in rows) Collection(row.id, row.name): row.memberCount,
-        };
-      });
+  Future<ShelfFilingReview> reviewShelfFiling(
+    List<int> ids, {
+    bool unfile = false,
+  }) => _withSnapshot(() async {
+    final review = await api.reviewShelfFiling(
+      db: await _db,
+      bookIds: ids,
+      purpose: unfile ? wire.FilingPurpose.unfile : wire.FilingPurpose.change,
+    );
+    return (
+      revision: review.revision,
+      memberships: {
+        for (final row in review.categories)
+          Collection(row.id, row.name): row.memberCount,
+      },
+    );
+  });
 
   Future<T> _withSnapshot<T>(Future<T> Function() run) async {
     try {
@@ -87,14 +94,24 @@ mixin _NativeShelf implements ShelfMutations, ShelfQueries {
   Future<void> changeShelfCategories(
     List<int> bookIds,
     List<int> added,
-    List<int> removed,
-  ) async => api.changeShelfCategories(
-    db: await _db,
-    bookIds: bookIds,
-    added: added,
-    removed: removed,
+    List<int> removed, {
+    required String revision,
+  }) => _withSnapshot(
+    () async => api.changeShelfCategoriesChecked(
+      db: await _db,
+      bookIds: bookIds,
+      added: added,
+      removed: removed,
+      revision: revision,
+    ),
   );
   @override
-  Future<void> unfileShelf(List<int> bookIds) async =>
-      api.unfileShelf(db: await _db, bookIds: bookIds);
+  Future<void> unfileShelf(List<int> bookIds, {required String revision}) =>
+      _withSnapshot(
+        () async => api.unfileShelfChecked(
+          db: await _db,
+          bookIds: bookIds,
+          revision: revision,
+        ),
+      );
 }

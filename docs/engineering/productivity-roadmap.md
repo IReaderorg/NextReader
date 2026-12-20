@@ -124,6 +124,8 @@ Planning and local verification do not authorize any push, publication, tester c
 
 ## Development rules
 
+- **Keep everyday changes simple.** Start with the smallest complete feature or fix in the existing owner. Reuse shared controls, operations and test fixtures. Add a layer, dependency or tool only when it solves a concrete problem worth its maintenance cost. Skip pass-through wrappers, speculative extension points and duplicate documentation.
+- Make bugs easy to reproduce with a focused test and a repeatable command. Run affected tests and integrations while iterating. Run the full required suite and platform checks on the exact combined milestone before committing. Keep independent work moving without changing the inputs under verification.
 - The engine owns application behavior and durable work. FFI, server and CLI share operations. Keep UI, native lifecycle and developer helpers in their own layers. Consider the CLI for every data, automation, debugging or job feature. UI-only behavior stays in Flutter.
 - One integrator owns public contracts, schemas, dependency locks and generated code. Assign independent files or worktrees, isolated databases and unique runtime resources. Never touch the sibling IReader project or assume another checkout is disposable.
 - Start with a failing behavior check. Verify the smallest useful workflow, then the combined milestone. Use fast, feature, milestone and release verification levels. Run full Rust format, tests and Clippy, Dart formatting, analysis, Flutter tests, architecture and localization checks for integrated software. Verify changed bridge behavior through HTTP, the real Windows-backed UI, Windows native and the isolated Android probe.
@@ -131,6 +133,8 @@ Planning and local verification do not authorize any push, publication, tester c
 - Every verified milestone gets a local commit. Keep CI validation, distribution, platform checks and live external checks distinct. Do not push or publish without authorization.
 
 ## Measurement targets
+
+Use existing logs to compare time from a feature request to a verified change, from a bug report to reproduction and a verified fix, and from an edit to a focused test result. Compare similar tasks and environments. Check escaped regressions, flaky results and rework alongside time saved. Keep every quality gate in place.
 
 Track warm focused Rust under 5 s, Flutter under 10 s, incremental Rust under 10 s, profile reset under 2 s and preview update under 3 s. Measure engine opens under 100 ms, shelf of 10,000 under 300 ms and local search under 100 ms. Evaluate application startup under 1.5 s cold and 500 ms warm, 60 and 120 Hz frame budgets, less than 1% jank, idle memory under 150 MB, low idle CPU and sustained-session stability on each real platform.
 

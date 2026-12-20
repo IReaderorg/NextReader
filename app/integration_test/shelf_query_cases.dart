@@ -52,7 +52,7 @@ void shelfQueryTests() {
           throwsA(isA<StaleShelf>()),
         );
         await expectLater(
-          library.selectionCategories([z, c]),
+          library.reviewShelfFiling([z, c]),
           throwsA(isA<StaleShelf>()),
         );
         expect((await library.queryShelf(ShelfView())).ids, [a, b, z]);
@@ -118,6 +118,48 @@ void shelfQueryTests() {
       expect((await library.queryShelf(combined)).ids, [z]);
     });
 
+    testWidgets('a second client cannot change reviewed filing or removal', (
+      tester,
+    ) async {
+      final a = await add('North', 'Reader', 1);
+      final b = await add('South', 'Reader', 1);
+      final before = await library.createCollection('Before', bookId: a);
+      final after = await library.createCollection('After');
+      final ids = [a, b];
+      final editing = await library.reviewShelfFiling(ids);
+      final clearing = await library.reviewShelfFiling(ids, unfile: true);
+      await library.assign(before, a, false);
+      await library.assign(before, b, true);
+      await expectLater(
+        library.changeShelfCategories(
+          ids,
+          [after],
+          [],
+          revision: editing.revision,
+        ),
+        throwsA(isA<StaleShelf>()),
+      );
+      await expectLater(
+        library.unfileShelf(ids, revision: clearing.revision),
+        throwsA(isA<StaleShelf>()),
+      );
+      expect(await library.members(before), {b});
+      expect(await library.members(after), isEmpty);
+      final retry = await library.reviewShelfFiling([b]);
+      await library.changeShelfCategories(
+        [b],
+        [after],
+        [],
+        revision: retry.revision,
+      );
+      expect(await library.members(after), {b});
+      final remove = await library.reviewShelfFiling([b], unfile: true);
+      await library.unfileShelf([b], revision: remove.revision);
+      expect(await library.members(after), isEmpty);
+      expect(await library.members(before), isEmpty);
+      expect((await library.contents(b)).single.title, 'Chapter 0');
+    });
+
     testWidgets(
       'search ignores the chosen tab, category actions include off-page books',
       (tester) async {
@@ -136,7 +178,8 @@ void shelfQueryTests() {
         expect(first.tabs.first.count, 0);
         expect(first.ids, [a, b]);
         expect(first.items.single.id, a);
-        final selected = await library.selectionCategories(first.ids);
+        final selected = (await library.reviewShelfFiling(first.ids))
+            .memberships;
         expect(
           {for (final row in selected.entries) row.key.id: row.value},
           {group: 2, other: 0, both: 2},

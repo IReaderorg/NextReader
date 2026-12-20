@@ -43,7 +43,89 @@ def stream(rows):
     )).encode())
 
 
+def chrome_run():
+    rows = run(seconds=31)
+    rows[0]['workload'].update(chromeVersion=1, disableAnimations=0, highContrast=0)
+    for row in rows:
+        if row.get('name') == 'chapterFirstFrame':
+            row['name'] = 'chapterEnter'
+    warm = rows[-1]['warmWall']
+    warm['chapterEnter'] = warm.pop('chapterFirstFrame')
+    return rows
+
+
 class RenderReport(unittest.TestCase):
+    def test_chrome_has_a_distinct_route_window_and_comparable_raster_samples(self):
+        events = chrome_run()
+        report = render.extract(stream(events), 4)
+        self.assertIn('chapterEnter.p95Us', report['metrics'])
+        self.assertNotIn('chapterFirstFrame.p95Us', report['metrics'])
+        for phase in ('shelfScroll', 'chapterEnter', 'readerScroll'):
+            self.assertEqual(report['metrics'][phase + '.rasterP95Us'], 3000)
+            self.assertEqual(report['metrics'][phase + '.buildP95Us'], 4000)
+            self.assertEqual(report['metrics'][phase + '.slowPipelinePct'], 0)
+        warm = next(row for row in events if row.get('name') == 'readerScroll'
+                    and row['condition'] == 'warm')
+        warm['frames']['raster'].update(p95Us=5000, p99Us=5000, maxUs=5000)
+        current = render.extract(stream(events), 4)
+        self.assertEqual(render.evaluate(current, report, [], ['readerScroll.rasterP95Us=20']),
+                         ['readerScroll.rasterP95Us'])
+
+    def test_chrome_rejects_mixed_workloads_versions_and_accessibility_states(self):
+        report = render.extract(stream(chrome_run()), 4)
+        legacy = render.extract(stream(run(31)), 4)
+        self.assertEqual(render.evaluate(legacy, legacy, [], []), [])
+        self.assertNotIn('readerScroll.rasterP95Us', legacy['metrics'])
+        for left, right in ((legacy, report), (report, legacy)):
+            with self.assertRaisesRegex(render.Invalid, 'incompatible_baseline'):
+                render.evaluate(left, right, [], [])
+        for key in ('disableAnimations', 'highContrast'):
+            changed = chrome_run()
+            changed[0]['workload'][key] = 1
+            with self.assertRaisesRegex(render.Invalid, 'incompatible_baseline'):
+                render.evaluate(report, render.extract(stream(changed), 4), [], [])
+        for bad in (0, 2, True, 1.0, '1'):
+            changed = chrome_run()
+            changed[0]['workload']['chromeVersion'] = bad
+            with self.assertRaises(render.Invalid):
+                render.extract(stream(changed), 4)
+        altered = chrome_run()
+        del altered[0]['workload']['highContrast']
+        with self.assertRaises(render.Invalid):
+            render.extract(stream(altered), 4)
+        wrong_window = run(31)
+        wrong_window[0]['workload'].update(chromeVersion=1, disableAnimations=0, highContrast=0)
+        with self.assertRaises(render.Invalid):
+            render.extract(stream(wrong_window), 4)
+
+    def test_chrome_refuses_missing_native_timings_including_first_and_session(self):
+        for name in ('shelfOpen', 'shelfScroll', 'chapterEnter', 'readerScroll',
+                     'sessionChapter', 'sessionScroll'):
+            with self.subTest(name=name):
+                rows = chrome_run()
+                frames = next(row for row in rows if row.get('name') == name)['frames']
+                frames.update(timedFrames=1)
+                for key in ['build', 'raster', 'totalSpan']:
+                    frames[key]['samples'] = 1
+                with self.assertRaisesRegex(render.Invalid, 'missing_frames'):
+                    render.extract(stream(rows), 4)
+
+    def test_chrome_web_keeps_cadence_without_claiming_engine_timings(self):
+        events = chrome_run()
+        events[0]['platform'] = 'web'
+        for row in events[1:-1]:
+            row['usage'] = dict.fromkeys(row['usage'])
+            row['frames'].update(timedFrames=0, build=None, raster=None, totalSpan=None,
+                                 slowPipeline60=None, slowPipeline120=None, slowPipelinePct=None)
+        metrics = render.extract(stream(events), 4)['metrics']
+        self.assertIn('readerScroll.intervalP95Us', metrics)
+        self.assertNotIn('chapterEnter.rasterP95Us', metrics)
+        self.assertNotIn('readerScroll.slowPipelinePct', metrics)
+        first = next(row for row in events if row.get('name') == 'readerScroll')
+        first['frames']['frames'] += 1
+        with self.assertRaisesRegex(render.Invalid, 'missing_frames'):
+            render.extract(stream(events), 4)
+
     def test_only_complete_measured_summaries_and_no_raw_stdout(self):
         report=render.extract(stream(run()),12)
         self.assertEqual(report['metrics']['chapterFirstFrame.p95Us'],50000)

@@ -297,21 +297,21 @@ class LibraryShelfState extends State<LibraryShelf> {
       String? undo;
       switch (action) {
         case ShelfAction.categories:
-          var memberships = await widget.library.selectionCategories(
-            ids.toList(),
-          );
-          if (memberships.isEmpty) {
+          var review = await widget.library.reviewShelfFiling(ids.toList());
+          if (review.memberships.isEmpty) {
             if (!current()) return;
             await _categories();
             if (!current()) return;
-            memberships = await widget.library.selectionCategories(
-              ids.toList(),
-            );
+            review = await widget.library.reviewShelfFiling(ids.toList());
           }
-          if (!mounted || memberships.isEmpty || !current()) return;
-          final edits = await editShelfCategories(context, memberships, ids);
+          if (!mounted || review.memberships.isEmpty || !current()) return;
+          final edits = await editShelfCategories(
+            context,
+            review.memberships,
+            ids,
+          );
           if (edits == null || !current(submitting: true)) return;
-          await edits.apply(repo);
+          await edits.apply(repo, revision: review.revision);
         case ShelfAction.read:
         case ShelfAction.unread:
           undo = await repo.markShelfRead(
@@ -319,11 +319,16 @@ class LibraryShelfState extends State<LibraryShelf> {
             action == ShelfAction.read,
           );
         case ShelfAction.remove:
+          final removal = await widget.library.reviewShelfFiling(
+            ids.toList(),
+            unfile: true,
+          );
+          if (!mounted || !current()) return;
           if (!await confirmUnfile(context, ids.length) ||
               !current(submitting: true)) {
             return;
           }
-          await repo.unfileShelf(ids.toList());
+          await repo.unfileShelf(ids.toList(), revision: removal.revision);
         case ShelfAction.download:
         case ShelfAction.downloadUnread:
           await _transfer(

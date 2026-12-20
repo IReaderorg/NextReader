@@ -12,7 +12,8 @@ param(
     [ValidateRange(0,3600)] [int] $SessionSeconds = 0,
     [string] $Baseline,
     [string[]] $Maximum,
-    [string[]] $Regress
+    [string[]] $Regress,
+    [switch] $Chrome
 )
 $ErrorActionPreference = 'Stop'
 $package = 'dev.nextreader.app.probe'
@@ -40,6 +41,7 @@ try {
         Repeats=$Repeats; Hz=$Hz; Books=$Books; Paragraphs=$Paragraphs
         ScrollMs=$ScrollMs; IdleSeconds=$IdleSeconds; SessionSeconds=$SessionSeconds
     }
+    if ($Chrome) { $probe.RenderChrome = $true }
     $problem = 'probe_install_failed'
     & "$PSScriptRoot/install-android.ps1" @probe *> $null
     if ($LASTEXITCODE) { throw 'Probe installation failed.' }
@@ -73,6 +75,10 @@ try {
             $json = $line.Substring($offset + $marker.Length)
             if ($json.Length -gt 4096) { throw 'Oversize event.' }
             $row = $json | ConvertFrom-Json
+            if ($row.kind -ceq 'start' -and
+                $Chrome.IsPresent -ne ($null -ne $row.workload.PSObject.Properties['chromeVersion'])) {
+                throw 'Unexpected rendering workload.'
+            }
             if ($row.seq -lt $events.Count) { continue }
             if ($row.seq -ne $events.Count -or $events.Count -ge 540) {
                 throw 'Missing or repeated event.'

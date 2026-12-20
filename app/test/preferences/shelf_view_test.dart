@@ -41,7 +41,7 @@ void main() {
         throwsA(isA<StaleShelf>()),
       );
       await expectLater(
-        library.selectionCategories([131, 65]),
+        library.reviewShelfFiling([131, 65]),
         throwsA(isA<StaleShelf>()),
       );
     },

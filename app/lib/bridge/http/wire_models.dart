@@ -155,6 +155,8 @@ enum LibraryHealth {
   inconsistent,
 }
 
+enum FilingPurpose { change, unfile }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -5110,6 +5112,26 @@ class ReviewRecord {
     'body': body,
     'spoiler': spoiler,
     'updatedAtUs': updatedAtUs,
+  };
+}
+
+class FilingReview {
+  final List<CategoryEntry> categories;
+  final String revision;
+
+  const FilingReview({required this.categories, required this.revision});
+
+  factory FilingReview.fromJson(Map<String, dynamic> json) => FilingReview(
+    categories: [
+      for (final e in json['categories'] as List)
+        CategoryEntry.fromJson(e as Map<String, dynamic>),
+    ],
+    revision: json['revision'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'categories': [for (final e in categories) e.toJson()],
+    'revision': revision,
   };
 }
 

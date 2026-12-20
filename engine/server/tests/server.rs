@@ -1876,6 +1876,82 @@ fn category_rules_migrate_apply_once_and_restore_by_name_without_silent_assignme
 }
 
 #[test]
+fn shelf_filing_reviews_expire_before_the_first_write_and_never_downgrade() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let old = rpc_ok(
+        addr,
+        "create_category",
+        json!({"name":"Before","bookId":id}),
+    );
+    let next = rpc_ok(addr, "create_category", json!({"name":"After"}));
+    let review = |purpose: &str| {
+        rpc_ok(
+            addr,
+            "review_shelf_filing",
+            json!({"bookIds":[id],"purpose":purpose}),
+        )
+    };
+    let change = review("change");
+    let unfile = review("unfile");
+    assert_eq!(
+        change["categories"].as_array().expect("categories").len(),
+        2
+    );
+    assert_eq!(
+        unfile["categories"].as_array().expect("categories").len(),
+        1
+    );
+    assert_ne!(unfile["revision"], change["revision"]);
+    assert!(
+        !rpc_err(
+            addr,
+            "review_shelf_filing",
+            json!({"bookIds":[id],"purpose":"future"})
+        )
+        .is_empty()
+    );
+    let remove = json!({"bookIds":[id],"added":[],"removed":[old]});
+    rpc_ok(addr, "change_shelf_categories", remove);
+    let update = json!({"bookIds":[id],"added":[next],"removed":[]});
+    assert!(!rpc_err(addr, "change_shelf_categories_checked", update.clone()).is_empty());
+    let add = |value: &Value| json!({"bookIds":[id],"added":[next],"removed":[],"revision":value["revision"]});
+    assert_eq!(
+        rpc_err(addr, "change_shelf_categories_checked", add(&change)),
+        "shelf.stale"
+    );
+    let discard = |value: &Value| json!({"bookIds":[id],"revision":value["revision"]});
+    assert_eq!(
+        rpc_err(addr, "unfile_shelf_checked", discard(&unfile)),
+        "shelf.stale"
+    );
+    assert!(
+        review("unfile")["categories"]
+            .as_array()
+            .expect("categories")
+            .is_empty()
+    );
+    rpc_ok(
+        addr,
+        "change_shelf_categories_checked",
+        add(&review("change")),
+    );
+    assert_eq!(review("unfile")["categories"][0]["id"], next);
+    assert_eq!(
+        rpc_err(addr, "unfile_shelf_checked", discard(&review("change"))),
+        "shelf.stale"
+    );
+    rpc_ok(addr, "unfile_shelf_checked", discard(&review("unfile")));
+    assert!(
+        review("unfile")["categories"]
+            .as_array()
+            .expect("categories")
+            .is_empty()
+    );
+}
+
+#[test]
 fn shelf_queries_return_compact_scopes_and_consistent_selection_counts() {
     let server = TestServer::start();
     let addr = server.addr();

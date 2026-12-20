@@ -31,6 +31,12 @@ final class ShelfSnapshot {
   final Book? resume;
 }
 
+/// The revision belongs to the reviewed books, memberships and operation.
+typedef ShelfFilingReview = ({
+  Map<Collection, int> memberships,
+  String revision,
+});
+
 abstract interface class ShelfQueries {
   /// A null search uses the chosen tab. An empty search still searches the
   /// entire library with the active filters and ordering.
@@ -46,8 +52,11 @@ abstract interface class ShelfQueries {
 
   Future<Book?> randomBook();
 
-  /// Include every category, even when none of the selected books belong to it.
-  Future<Map<Collection, int>> selectionCategories(List<int> ids);
+  /// Category editing needs all labels. Removal reviews only affected groups.
+  Future<ShelfFilingReview> reviewShelfFiling(
+    List<int> ids, {
+    bool unfile = false,
+  });
 }
 
 final class StaleShelf implements Exception {

@@ -23,6 +23,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+import 'chrome.dart';
 import 'fixtures.dart';
 import 'libraries.dart';
 import 'sampler.dart';
@@ -179,7 +180,13 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
       'heightPx': view.physicalSize.height.round(),
       'pixelRatio': view.devicePixelRatio,
       'textScale': MediaQuery.textScalerOf(context).scale(16) / 16,
-      'workload': _work.json,
+      'workload': {
+        ..._work.json,
+        if (_work.chrome) ...{
+          'disableAnimations': MediaQuery.disableAnimationsOf(context) ? 1 : 0,
+          'highContrast': MediaQuery.highContrastOf(context) ? 1 : 0,
+        },
+      },
       'textUnits': text.length,
       'ticksPerSecond': _work.ticks == 0 ? null : _work.ticks,
     });
@@ -324,14 +331,22 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     final row = rowKeys[selected].currentWidget! as ChapterRow;
     opening = null;
     await sampler.measure(
-      repeated ? 'chapterFirstFrame' : 'sessionChapter',
+      repeated
+          ? (_work.chrome ? 'chapterEnter' : 'chapterFirstFrame')
+          : 'sessionChapter',
       run,
       () async {
         row.open!();
         await opening!;
+        // Include all entrance frames before the sampler waits for callbacks.
+        if (_work.chrome) await _waitForRoute();
       },
       repeated: repeated,
     );
+    if (!_work.chrome) await _waitForRoute();
+  }
+
+  Future<void> _waitForRoute() async {
     final animation = route!.animation!;
     while (animation.status != AnimationStatus.completed) {
       _check();
@@ -347,34 +362,43 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     if (!mounted) return;
     _check();
     final next = MaterialPageRoute<void>(
-      builder: (_) => ReadingScope(
-        preferences: settings,
-        child: Scaffold(
-          body: SafeArea(
-            child: IgnorePointer(
-              child: ReaderPaper(
-                settings: settings,
-                child: SingleChildScrollView(
-                  controller: reader,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: settings.sideMargin,
-                    vertical: settings.verticalMargin,
-                  ),
-                  child: ReaderChapter(
-                    title: chapter.title,
-                    index: index,
-                    count: rows.length,
-                    active: true,
-                    settings: settings,
-                    onAction: (_) => _unexpected(),
-                    child: ChapterBody(text: chapter.text),
+      builder: (_) {
+        final content = ReaderChapter(
+          title: chapter.title,
+          index: index,
+          count: rows.length,
+          active: true,
+          settings: settings,
+          onAction: (_) => _unexpected(),
+          child: ChapterBody(text: chapter.text),
+        );
+        return ReadingScope(
+          preferences: settings,
+          child: _work.chrome
+              ? RenderReader(
+                  title: book.title,
+                  scroll: reader,
+                  chapter: content,
+                )
+              : Scaffold(
+                  body: SafeArea(
+                    child: IgnorePointer(
+                      child: ReaderPaper(
+                        settings: settings,
+                        child: SingleChildScrollView(
+                          controller: reader,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: settings.sideMargin,
+                            vertical: settings.verticalMargin,
+                          ),
+                          child: content,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
     route = next;
     unawaited(Navigator.of(context).push<void>(next));
@@ -397,9 +421,14 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
 
   Never _unexpected() => throw StateError('unexpected interaction');
 
+  bool get _showPill => _work.chrome && scene == _Scene.shelf;
+
   @override
   Widget build(BuildContext context) => Scaffold(
+    extendBody: _showPill,
+    bottomNavigationBar: _showPill ? renderNavigation() : null,
     body: SafeArea(
+      bottom: !_showPill,
       child: ExcludeFocus(
         child: IgnorePointer(
           child: switch (scene) {

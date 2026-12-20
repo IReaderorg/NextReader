@@ -11,7 +11,7 @@ use crate::domain::{
 use rusqlite::{Connection, OptionalExtension, Rows, params_from_iter};
 use std::collections::HashMap;
 
-const STALE: &str = "shelf.stale";
+pub(super) const STALE: &str = "shelf.stale";
 
 fn next_pair(rows: &mut Rows<'_>) -> Result<Option<(u32, u32)>, String> {
     rows.next()
@@ -75,7 +75,7 @@ pub(super) fn hydrate(conn: &Connection, ids: &[u32]) -> Result<Vec<BookSummary>
         .collect()
 }
 
-fn placeholders(count: usize) -> String {
+pub(super) fn placeholders(count: usize) -> String {
     std::iter::repeat_n("?", count)
         .collect::<Vec<_>>()
         .join(",")
@@ -127,15 +127,27 @@ pub fn selection_categories(db: &str, ids: Vec<u32>) -> Result<Vec<CategoryEntry
     shelf::validate(&ids)?;
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
-    let categories = categories::list_in(&tx)?;
+    let entries = selection_in(&tx, &ids, |_, _| Ok(()))?;
+    tx.commit().map_err(db_error)?;
+    Ok(entries)
+}
+
+/// Count and observe the same pairs. Reviews pass sorted IDs so changing
+/// selection order or crossing a query chunk never changes the revision.
+pub(super) fn selection_in(
+    conn: &Connection,
+    ids: &[u32],
+    mut observe: impl FnMut(u32, u32) -> Result<(), String>,
+) -> Result<Vec<CategoryEntry>, String> {
+    let categories = categories::list_in(conn)?;
     let mut counts = HashMap::<u32, u32>::new();
     for chunk in ids.chunks(400) {
         let sql = format!(
             "SELECT b.id,m.category_id FROM books b LEFT JOIN membership m ON m.book_id=b.id
-             WHERE b.id IN ({}) ORDER BY b.id",
+             WHERE b.id IN ({}) ORDER BY b.id,m.category_id",
             placeholders(chunk.len())
         );
-        let mut stmt = tx.prepare_cached(&sql).map_err(db_error)?;
+        let mut stmt = conn.prepare_cached(&sql).map_err(db_error)?;
         let rows = stmt
             .query_map(params_from_iter(chunk), |r| {
                 Ok((r.get::<_, u32>(0)?, r.get::<_, Option<u32>>(1)?))
@@ -150,6 +162,7 @@ pub fn selection_categories(db: &str, ids: Vec<u32>) -> Result<Vec<CategoryEntry
                 last = Some(id);
             }
             if let Some(category) = category {
+                observe(id, category)?;
                 *counts.entry(category).or_default() += 1;
             }
         }
@@ -157,7 +170,6 @@ pub fn selection_categories(db: &str, ids: Vec<u32>) -> Result<Vec<CategoryEntry
             return Err(STALE.into());
         }
     }
-    tx.commit().map_err(db_error)?;
     Ok(categories
         .into_iter()
         .map(|cat| {

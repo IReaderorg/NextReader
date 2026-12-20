@@ -105,6 +105,13 @@ void main() {
     'deterministic fixture',
   );
   check(allowedNonce('0123456789abcdef0123456789abcdef'), 'nonce');
+  final fingerprint = const Workload().json;
+  check(
+    const bool.fromEnvironment('RENDER_CHROME')
+        ? fingerprint['chromeVersion'] == 1
+        : !fingerprint.containsKey('chromeVersion'),
+    'floating navigation workload must be explicit and versioned',
+  );
   check(
     !allowedNonce('private') && !allowedNonce('A' * 32),
     'arbitrary labels rejected',

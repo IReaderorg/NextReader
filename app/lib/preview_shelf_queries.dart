@@ -126,13 +126,18 @@ mixin _PreviewShelfQueries on _PreviewShelf implements ShelfQueries {
   Future<Book?> randomBook() async => _shelf.values.firstOrNull;
 
   @override
-  Future<Map<Collection, int>> selectionCategories(List<int> ids) async {
+  Future<ShelfFilingReview> reviewShelfFiling(
+    List<int> ids, {
+    bool unfile = false,
+  }) async {
     if (!ids.every(_shelf.containsKey)) throw const StaleShelf();
-    return {
+    final memberships = {
       for (final group in _collections.values)
         group: ids
             .where((id) => _members[group.id]?.contains(id) ?? false)
             .length,
     };
+    if (unfile) memberships.removeWhere((_, count) => count == 0);
+    return (memberships: memberships, revision: _filingRevision(unfile));
   }
 }

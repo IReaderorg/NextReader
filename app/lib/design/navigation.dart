@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import 'floating_surface.dart';
 import 'theme.dart';
 
 enum ReaderTab {
@@ -97,7 +97,6 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     if (widget.rail) {
       // Only the five rail buttons participate. Grow for translated labels
       // in fixed steps so a change of selection does not shift the shelf.
@@ -121,17 +120,7 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
         ),
       );
     }
-    final simple = MediaQuery.disableAnimationsOf(context);
-    final pill = Material(
-      shape: StadiumBorder(
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .42)),
-      ),
-      color: simple
-          ? colors.surface
-          : colors.surfaceContainerHigh.withValues(alpha: .84),
-      shadowColor: colors.shadow.withValues(alpha: .28),
-      elevation: simple ? 0 : 8,
-      clipBehavior: Clip.antiAlias,
+    final pill = FloatingSurface(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
         child: Row(
@@ -150,15 +139,7 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
-          child: simple
-              ? pill
-              : ClipRRect(
-                  borderRadius: Space.pill,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: pill,
-                  ),
-                ),
+          child: pill,
         ),
       ),
     );

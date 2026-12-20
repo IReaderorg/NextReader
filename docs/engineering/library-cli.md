@@ -63,7 +63,7 @@ The preview leaves the position and history untouched. The save checks the revis
 nextreader --profile demo category list --book 2
 nextreader --profile demo category create Coastal
 nextreader --profile demo category assign 1 --book 2,3 --dry-run
-nextreader --profile demo category assign 1 --book 2,3
+nextreader --profile demo category assign 1 --book 2,3 --filing-revision "$revision"
 nextreader --profile demo category rules list
 nextreader --profile demo category rules apply --dry-run
 nextreader --profile demo library mark-read --book 2,3 --dry-run
@@ -74,6 +74,8 @@ nextreader --profile demo book remove 2 --dry-run
 ```
 
 Select up to 128 distinct IDs with repeated or comma-separated `--book` or `--chapter` options. Chapter flags and shelf changes each run in a single transaction. Whole-book read flags leave the saved position intact. Removing a book, clearing memberships and favorites with `library unfile`, removing membership with `category assign --remove`, and clearing bookmarks require `--yes`. Review the selection with `--dry-run` first.
+
+For `category assign` and `library unfile`, set `revision` to the preview's `filingRevision`. It checks the reviewed books, memberships and labels in this profile. Unfile also checks favorites. A changed selection or purpose returns `conflict` (exit 5) before any writes. Review again before retrying. This optional comparison does not authorize an edit or replace `--yes`. Older commands without it still act on the specified IDs.
 
 Rule previews count new memberships in a read-only transaction. Existing memberships and multiple matches for the same pair count once. Applying rechecks the current library and ignores existing pairs. Preview uses the rules already stored in the database, without migrating older preferences. Complete pending preference imports before comparing counts. A category creation preview checks name length and the optional book. A duplicate name is rejected on insertion.
 

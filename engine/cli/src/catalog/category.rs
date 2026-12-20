@@ -1,7 +1,7 @@
-use super::{Selection, book_summary, distinct, invalid, page, selection};
+use super::{FilingSelection, book_summary, invalid, page};
 use crate::{CliResult, Context};
 use clap::Subcommand;
-use nextreader_engine::domain::shelf_query::{ShelfOrder, ShelfQuery};
+use nextreader_engine::domain::shelf::FilingPurpose;
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]
@@ -23,7 +23,7 @@ pub(crate) enum CategoryCommand {
     Assign {
         id: u32,
         #[command(flatten)]
-        books: Selection,
+        books: FilingSelection,
         #[arg(long)]
         remove: bool,
     },
@@ -74,40 +74,34 @@ pub(super) fn run(ctx: &Context, command: CategoryCommand) -> CliResult<Value> {
             if id == 0 {
                 return Err(invalid());
             }
-            distinct(&books.ids)?;
+            books.validate(ctx)?;
             if remove {
                 ctx.confirm()?;
             }
+            let ids = &books.selection.ids;
+            let mut result =
+                json!({"categoryId":id,"bookIds":ids,"remove":remove,"dryRun":ctx.dry_run});
             if ctx.dry_run {
-                selection(ctx, &books.ids)?;
-                // Validate the requested category, without requesting a full
-                // list of all memberships for all selected books.
-                let query = ShelfQuery {
-                    category: i64::from(id),
-                    order: ShelfOrder::DateAdded,
-                    ascending: true,
-                    filters: Vec::new(),
-                    search: None,
-                    show_all: true,
-                    show_smart: false,
-                    hide_categorized: false,
-                    limit: 1,
-                };
-                ctx.rpc("shelf_window", json!({"query":query,"offset":0}))?;
+                let reviewed = books.review(ctx, FilingPurpose::Change)?;
+                if !reviewed.categories.iter().any(|entry| entry.id == id) {
+                    return Err(invalid());
+                }
+                result["filingRevision"] = json!(reviewed.revision);
             } else {
                 let (added, removed) = if remove {
                     (vec![], vec![id])
                 } else {
                     (vec![id], vec![])
                 };
-                ctx.rpc(
-                    "change_shelf_categories",
-                    json!({
-                        "bookIds":books.ids,"added":added,"removed":removed,
-                    }),
-                )?;
+                let mut params = json!({"bookIds":ids,"added":added,"removed":removed});
+                if let Some(revision) = books.filing_revision {
+                    params["revision"] = json!(revision);
+                    ctx.rpc("change_shelf_categories_checked", params)?;
+                } else {
+                    ctx.rpc("change_shelf_categories", params)?;
+                }
             }
-            Ok(json!({"categoryId":id,"bookIds":books.ids,"remove":remove,"dryRun":ctx.dry_run}))
+            Ok(result)
         }
         Rules(RulesCommand::List { offset }) => page(
             ctx,

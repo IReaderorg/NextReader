@@ -426,6 +426,7 @@ class PreviewLibrary
   Future<Set<int>> members(int category) async => _members[category] ?? {};
   @override
   Future<int> createCollection(String name, {int? bookId}) async {
+    _filingVersion++;
     final id = ++_last;
     _collections[id] = Collection(id, name);
     if (bookId != null) await assign(id, bookId, true);
@@ -434,6 +435,7 @@ class PreviewLibrary
 
   @override
   Future<void> assign(int category, int id, bool value) async {
+    _filingVersion++;
     final set = _members.putIfAbsent(category, () => {});
     if (value) {
       set.add(id);
@@ -444,6 +446,7 @@ class PreviewLibrary
 
   @override
   Future<void> deleteCollection(int category) async {
+    _filingVersion++;
     _collections.remove(category);
     _members.remove(category);
   }

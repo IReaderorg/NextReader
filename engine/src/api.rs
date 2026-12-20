@@ -459,6 +459,44 @@ pub fn restore_shelf_read(db: String, token: String) -> Result<bool, String> {
     crate::domain::shelf::restore_read(&mut crate::data::shelf::open(&db)?, &token)
 }
 
+use crate::domain::shelf::{Filing, FilingPurpose, FilingReview};
+
+/// One snapshot for an editor or removal confirmation, including the selected
+/// membership pairs even when the visible counts have not changed.
+pub fn review_shelf_filing(
+    db: String,
+    book_ids: Vec<u32>,
+    purpose: FilingPurpose,
+) -> Result<FilingReview, String> {
+    crate::data::shelf::review_filing(&db, &book_ids, purpose)
+}
+
+pub fn change_shelf_categories_checked(
+    db: String,
+    book_ids: Vec<u32>,
+    added: Vec<u32>,
+    removed: Vec<u32>,
+    revision: String,
+) -> Result<(), String> {
+    crate::data::shelf::file_checked(
+        &db,
+        &book_ids,
+        Filing::Change {
+            added: &added,
+            removed: &removed,
+        },
+        &revision,
+    )
+}
+
+pub fn unfile_shelf_checked(
+    db: String,
+    book_ids: Vec<u32>,
+    revision: String,
+) -> Result<(), String> {
+    crate::data::shelf::file_checked(&db, &book_ids, Filing::Unfile, &revision)
+}
+
 pub fn change_shelf_categories(
     db: String,
     book_ids: Vec<u32>,
@@ -468,7 +506,7 @@ pub fn change_shelf_categories(
     crate::domain::shelf::file(
         &mut crate::data::shelf::open(&db)?,
         &book_ids,
-        crate::domain::shelf::Filing::Change {
+        Filing::Change {
             added: &added,
             removed: &removed,
         },
@@ -478,7 +516,7 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
     crate::domain::shelf::file(
         &mut crate::data::shelf::open(&db)?,
         &book_ids,
-        crate::domain::shelf::Filing::Unfile,
+        Filing::Unfile,
     )
 }
 

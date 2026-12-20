@@ -254,6 +254,63 @@ fn progress_and_chapter_flags_validate_whole_batches_and_track_real_history() {
 }
 
 #[test]
+fn reviewed_category_and_unfile_commands_reject_unseen_edits() {
+    let lib = Library::new();
+    lib.ok(&["category", "create", "Batch"]);
+    lib.ok(&["category", "create", "Weekend"]);
+    lib.ok(&["category", "assign", "1", "--book", "1,2"]);
+    let assignment = ["category", "assign", "2", "--book", "1,2"];
+    let remove = ["library", "unfile", "--book", "1,2"];
+    let token = |args: &[&str]| {
+        let preview = lib.ok(&[args, &["--dry-run"]].concat());
+        let revision = preview["filingRevision"]
+            .as_str()
+            .expect("review")
+            .to_owned();
+        assert_eq!(revision.len(), 64);
+        revision
+    };
+    let filing = token(&assignment);
+    let clearing = token(&remove);
+    assert_ne!(filing, clearing);
+    lib.ok(&[
+        "category", "assign", "1", "--book", "1", "--remove", "--yes",
+    ]);
+    lib.call(
+        &[&assignment[..], &["--filing-revision", &filing]].concat(),
+        5,
+    );
+    lib.call(
+        &[&remove[..], &["--filing-revision", &clearing, "--yes"]].concat(),
+        5,
+    );
+    assert_eq!(lib.ok(&["library", "list", "--category", "1"])["total"], 1);
+    assert_eq!(lib.ok(&["library", "list", "--category", "2"])["total"], 0);
+    lib.call(
+        &[&assignment[..], &["--filing-revision", "wrong"]].concat(),
+        2,
+    );
+    lib.call(
+        &[
+            &assignment[..],
+            &["--dry-run", "--filing-revision", &filing],
+        ]
+        .concat(),
+        2,
+    );
+    lib.ok(&[&assignment[..], &["--filing-revision", &token(&assignment)]].concat());
+    assert_eq!(lib.ok(&["library", "list", "--category", "2"])["total"], 2);
+    let reviewed = token(&remove);
+    lib.call(
+        &[&remove[..], &["--filing-revision", &reviewed]].concat(),
+        4,
+    );
+    lib.ok(&[&remove[..], &["--filing-revision", &reviewed, "--yes"]].concat());
+    assert_eq!(lib.ok(&["library", "list", "--category", "2"])["total"], 0);
+    assert_eq!(lib.ok(&["library", "stats"])["books"], 2);
+}
+
+#[test]
 fn category_rules_dry_run_counts_only_new_assignments_and_stale_writes_are_atomic() {
     let lib = Library::new();
     let category = lib.ok(&["category", "create", "Tides"]);

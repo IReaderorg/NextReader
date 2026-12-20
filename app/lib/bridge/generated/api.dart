@@ -25,6 +25,7 @@ import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
+import 'domain/shelf.dart';
 import 'domain/shelf_query.dart';
 import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
@@ -532,6 +533,42 @@ Future<String?> markShelfRead({
 
 Future<bool> restoreShelfRead({required String db, required String token}) =>
     RustLib.instance.api.crateApiRestoreShelfRead(db: db, token: token);
+
+/// One snapshot for an editor or removal confirmation, including the selected
+/// membership pairs even when the visible counts have not changed.
+Future<FilingReview> reviewShelfFiling({
+  required String db,
+  required List<int> bookIds,
+  required FilingPurpose purpose,
+}) => RustLib.instance.api.crateApiReviewShelfFiling(
+  db: db,
+  bookIds: bookIds,
+  purpose: purpose,
+);
+
+Future<void> changeShelfCategoriesChecked({
+  required String db,
+  required List<int> bookIds,
+  required List<int> added,
+  required List<int> removed,
+  required String revision,
+}) => RustLib.instance.api.crateApiChangeShelfCategoriesChecked(
+  db: db,
+  bookIds: bookIds,
+  added: added,
+  removed: removed,
+  revision: revision,
+);
+
+Future<void> unfileShelfChecked({
+  required String db,
+  required List<int> bookIds,
+  required String revision,
+}) => RustLib.instance.api.crateApiUnfileShelfChecked(
+  db: db,
+  bookIds: bookIds,
+  revision: revision,
+);
 
 Future<void> changeShelfCategories({
   required String db,

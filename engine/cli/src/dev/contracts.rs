@@ -5,7 +5,7 @@ use crate::{
     CliError, CliResult, Context,
     fixture::{Preset, Recipe},
 };
-use nextreader_engine::api;
+use nextreader_engine::{api, domain::shelf::FilingPurpose};
 use nextreader_server::{ServerConfig, ServerState, rpc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -118,6 +118,35 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         "set_position_checked",
         json!({"id":2,"index":0,"progress":0.5,"expectedRevision":stale}),
         position,
+        true,
+    )?;
+    // A filing revision belongs to one database, even for identical copies.
+    // Match the exact wire response to its own profile and reject a swap.
+    let filing =
+        |db| api::review_shelf_filing(db, vec![2], FilingPurpose::Change).map_err(CliError::engine);
+    let left = filing(native.db())?;
+    let right = filing(server.db())?;
+    if left.categories != right.categories || left.revision == right.revision {
+        return Err(CliError::new("contract"));
+    }
+    checks.check(
+        "review_shelf_filing",
+        json!({"bookIds":[2],"purpose":"change"}),
+        Ok(&right),
+        true,
+    )?;
+    checks.check(
+        "change_shelf_categories_checked",
+        json!({"bookIds":[2],"added":[1],"removed":[],"revision":left.revision}),
+        api::change_shelf_categories_checked(native.db(), vec![2], vec![1], vec![], right.revision),
+        false,
+    )?;
+    let unfile =
+        |db| api::review_shelf_filing(db, vec![2], FilingPurpose::Unfile).map_err(CliError::engine);
+    checks.check(
+        "unfile_shelf_checked",
+        json!({"bookIds":[2],"revision":unfile(server.db())?.revision}),
+        api::unfile_shelf_checked(native.db(), vec![2], unfile(native.db())?.revision),
         true,
     )?;
     checks.check(

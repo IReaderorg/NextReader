@@ -53,6 +53,72 @@ final class _Failure {
 
 void main() {
   test(
+    'shelf assignment and removal use the reviewed selection and purpose',
+    () async {
+      final revision = 'a' * 64;
+      final log = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          expect(call.params['bookIds'], [12, 14]);
+          switch (call.method) {
+            case 'review_shelf_filing':
+              return {
+                'categories': [
+                  {'id': 4, 'name': 'Sea', 'memberCount': 1, 'checked': false},
+                ],
+                'revision': revision,
+              };
+            case 'change_shelf_categories_checked':
+              expect(call.params['revision'], revision);
+              expect(call.params['added'], [4]);
+              expect(call.params['removed'], isEmpty);
+              return const _Failure('shelf.stale');
+            case 'unfile_shelf_checked':
+              expect(call.params['revision'], revision);
+              return null;
+            default:
+              throw StateError('Unexpected filing operation');
+          }
+        }, log: log),
+      );
+      const ids = [12, 14];
+      final plan = await api.reviewShelfFiling(
+        db: 'db',
+        bookIds: ids,
+        purpose: wire.FilingPurpose.change,
+      );
+      expect(plan.categories.single.memberCount, 1);
+      expect(plan.revision, revision);
+      expect(log.first.params['purpose'], 'change');
+      await expectLater(
+        api.changeShelfCategoriesChecked(
+          db: 'db',
+          bookIds: ids,
+          added: [4],
+          removed: [],
+          revision: plan.revision,
+        ),
+        throwsA(
+          isA<api.RpcFailure>().having((e) => e.message, 'code', 'shelf.stale'),
+        ),
+      );
+      final before = await api.reviewShelfFiling(
+        db: 'db',
+        bookIds: ids,
+        purpose: wire.FilingPurpose.unfile,
+      );
+      expect(log.last.params['purpose'], 'unfile');
+      await api.unfileShelfChecked(
+        db: 'db',
+        bookIds: ids,
+        revision: before.revision,
+      );
+      expect(log, hasLength(4));
+    },
+  );
+
+  test(
     'position saves carry only the approved checkpoint and target',
     () async {
       final approved = 'a' * 64;

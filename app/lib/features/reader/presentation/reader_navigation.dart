@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
+import 'package:nextreader/design/floating_surface.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -77,6 +77,90 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   );
 }
 
+class ReaderTopBar extends StatelessWidget {
+  const ReaderTopBar({
+    super.key,
+    required this.title,
+    required this.bookmarked,
+    required this.onBookmark,
+    required this.onReload,
+    required this.onAction,
+    required this.actions,
+  });
+
+  final String title;
+  final bool bookmarked;
+  final VoidCallback? onBookmark, onReload;
+  final ValueChanged<String>? onAction;
+  final PopupMenuItemBuilder<String> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final pill = FloatingSurface(
+      overText: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onBookmark,
+              tooltip: bookmarked
+                  ? s.readerRemoveBookmark
+                  : s.readerBookmarkChapter,
+              icon: Icon(
+                bookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+              ),
+            ),
+            IconButton(
+              onPressed: onReload,
+              tooltip: s.readerReloadChapter,
+              icon: const Icon(Icons.sync_rounded),
+            ),
+            PopupMenuButton<String>(
+              tooltip: s.readerActions,
+              enabled: onAction != null,
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: onAction,
+              itemBuilder: actions,
+            ),
+          ],
+        ),
+      ),
+    );
+    return SafeArea(
+      bottom: false,
+      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: pill,
+        ),
+      ),
+    );
+  }
+}
+
 class ReaderNavigationBar extends StatefulWidget {
   const ReaderNavigationBar({
     super.key,
@@ -121,7 +205,6 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final simple = MediaQuery.disableAnimationsOf(context);
     final current = labels.formatNumber(widget.index + 1);
     final progressSlider = ValueListenableBuilder<double>(
       valueListenable: widget.progress,
@@ -226,17 +309,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     }
 
     final scrolling = autoScroll?.running == true;
-    final card = Material(
-      color: simple
-          ? colors.surfaceContainerLow
-          : colors.surfaceContainerHigh.withValues(alpha: .92),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .42)),
-      ),
-      elevation: simple ? 0 : 8,
-      shadowColor: colors.shadow.withValues(alpha: .28),
-      clipBehavior: Clip.antiAlias,
+    final card = FloatingSurface(
+      overText: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         child: Column(
@@ -344,15 +419,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: simple
-              ? card
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: card,
-                  ),
-                ),
+          child: card,
         ),
       ),
     );

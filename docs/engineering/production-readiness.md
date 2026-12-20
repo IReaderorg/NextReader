@@ -203,9 +203,16 @@ After a browser reload, cancelling the reopened editor left the selection
 unchanged in storage. The CLI connected to the same synthetic profile
 after a Windows WebView2 app-mode restart. Both category sets, three
 sessions, four minutes, the bookmark, note and two quotes survived.
-Database integrity passed. This reproduces a stale approval even with
-UI checks for observed changes. Verify the same replay rejects the
-entire write, then reopen, review the new selection and apply again.
+Database integrity passed. This reproduced a stale approval.
+
+After the transaction check, the same two-client replay rejected both
+editing categories and removing memberships. The first category kept 3,
+the second kept 1. Chrome selected only 3 for fresh approval. Repeated
+CLI edits with the old reviews returned exit 5 and changed nothing.
+New reviews succeeded. The Windows-backed web UI retained the settings
+scroll offset and font query across rapid tab changes. After an app-mode
+restart, the CLI confirmed all three books, the reader bookmark and the
+final category sets (empty and 1). Integrity passed.
 
 ### Rollback during a batch cancellation
 

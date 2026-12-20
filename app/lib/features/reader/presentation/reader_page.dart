@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/translation.dart';
@@ -10,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
-import '../../../design/theme.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
@@ -950,127 +948,44 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Widget _floatingTopBar(BuildContext context, Chapter? part) {
     final s = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final simple = MediaQuery.disableAnimationsOf(context);
-    final pill = Material(
-      shape: StadiumBorder(
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .42)),
-      ),
-      color: simple
-          ? colors.surfaceContainerLow
-          : colors.surfaceContainerHigh.withValues(alpha: .90),
-      elevation: simple ? 0 : 6,
-      shadowColor: colors.shadow.withValues(alpha: .25),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: () => Navigator.maybePop(context),
+    return ReaderTopBar(
+      title: widget.book.title,
+      bookmarked: marks[index],
+      onBookmark: marking ? null : _mark,
+      onReload: part == null ? null : () => _open(index),
+      onAction: part == null ? null : _readerAction,
+      actions: (_) => [
+        PopupMenuItem(value: 'search', child: Text(s.readerSearchChapter)),
+        PopupMenuItem(value: 'notes', child: Text(s.bookNotes)),
+        if (translated != null || original?.text != chapter?.text)
+          PopupMenuItem(
+            value: 'original',
+            child: Text(
+              !showOriginal
+                  ? context.l10n.showOriginal
+                  : translated == null
+                  ? context.l10n.translationApplyReplacements
+                  : context.l10n.showTranslation,
             ),
-            Expanded(
-              child: Text(
-                widget.book.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: marking ? null : _mark,
-              tooltip: marks[index]
-                  ? s.readerRemoveBookmark
-                  : s.readerBookmarkChapter,
-              icon: Icon(
-                marks[index]
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-              ),
-            ),
-            IconButton(
-              onPressed: part == null ? null : () => _open(index),
-              tooltip: s.readerReloadChapter,
-              icon: const Icon(Icons.sync_rounded),
-            ),
-            PopupMenuButton<String>(
-              tooltip: s.readerActions,
-              enabled: part != null,
-              icon: const Icon(Icons.more_horiz_rounded),
-              onSelected: _readerAction,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'search',
-                  child: Text(s.readerSearchChapter),
-                ),
-                PopupMenuItem(value: 'notes', child: Text(s.bookNotes)),
-                if (translated != null || original?.text != chapter?.text)
-                  PopupMenuItem(
-                    value: 'original',
-                    child: Text(
-                      !showOriginal
-                          ? context.l10n.showOriginal
-                          : translated == null
-                          ? context.l10n.translationApplyReplacements
-                          : context.l10n.showTranslation,
-                    ),
-                  ),
-                if (_savedText != null && !_showSaved)
-                  PopupMenuItem(
-                    value: 'show_translation',
-                    child: Text(context.l10n.showTranslation),
-                  ),
-                PopupMenuItem(
-                  value: 'translate',
-                  child: Text(context.l10n.translate),
-                ),
-                if (_savedText != null)
-                  PopupMenuItem(
-                    value: 'clear_translation',
-                    child: Text(context.l10n.savedTranslationClear),
-                  ),
-                PopupMenuItem(
-                  value: 'rules',
-                  child: Text(context.l10n.readingRuleTitle),
-                ),
-                PopupMenuItem(
-                  value: 'review',
-                  child: Text(context.l10n.reviewChapter),
-                ),
-                PopupMenuItem(
-                  value: 'share',
-                  child: Text(s.readerShareChapter),
-                ),
-              ],
-            ),
-          ],
+          ),
+        if (_savedText != null && !_showSaved)
+          PopupMenuItem(
+            value: 'show_translation',
+            child: Text(context.l10n.showTranslation),
+          ),
+        PopupMenuItem(value: 'translate', child: Text(context.l10n.translate)),
+        if (_savedText != null)
+          PopupMenuItem(
+            value: 'clear_translation',
+            child: Text(context.l10n.savedTranslationClear),
+          ),
+        PopupMenuItem(
+          value: 'rules',
+          child: Text(context.l10n.readingRuleTitle),
         ),
-      ),
-    );
-    return SafeArea(
-      bottom: false,
-      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: simple
-              ? pill
-              : ClipRRect(
-                  borderRadius: Space.pill,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: pill,
-                  ),
-                ),
-        ),
-      ),
+        PopupMenuItem(value: 'review', child: Text(context.l10n.reviewChapter)),
+        PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
+      ],
     );
   }
 

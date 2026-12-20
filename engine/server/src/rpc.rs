@@ -848,6 +848,32 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::restore_shelf_read(db(), string(params, "token")?)?)
         }
+        "review_shelf_filing" => {
+            let _guard = collection_lock(state)?;
+            encode(api::review_shelf_filing(
+                db(),
+                u32_list(params, "bookIds")?,
+                typed(params, "purpose")?,
+            )?)
+        }
+        "change_shelf_categories_checked" => {
+            let _guard = collection_lock(state)?;
+            encode(api::change_shelf_categories_checked(
+                db(),
+                u32_list(params, "bookIds")?,
+                u32_list(params, "added")?,
+                u32_list(params, "removed")?,
+                string(params, "revision")?,
+            )?)
+        }
+        "unfile_shelf_checked" => {
+            let _guard = collection_lock(state)?;
+            encode(api::unfile_shelf_checked(
+                db(),
+                u32_list(params, "bookIds")?,
+                string(params, "revision")?,
+            )?)
+        }
         "change_shelf_categories" => {
             let _guard = lock(&state.db_lock);
             encode(api::change_shelf_categories(

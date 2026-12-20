@@ -7,8 +7,10 @@ class Writes implements ShelfMutations {
   Future<void> changeShelfCategories(
     List<int> ids,
     List<int> added,
-    List<int> removed,
-  ) async {
+    List<int> removed, {
+    required String revision,
+  }) async {
+    expect(revision, 'reviewed');
     writes.add([ids, added, removed]);
   }
 
@@ -17,7 +19,7 @@ class Writes implements ShelfMutations {
   @override
   Future<bool> restoreShelfRead(String undo) async => false;
   @override
-  Future<void> unfileShelf(List<int> ids) async {}
+  Future<void> unfileShelf(List<int> ids, {required String revision}) async {}
 }
 
 void main() {
@@ -36,11 +38,11 @@ void main() {
     edits.toggle(10);
     expect(edits.value(10), isNull);
     expect(edits.changed, isFalse);
-    await edits.apply(repo);
+    await edits.apply(repo, revision: 'reviewed');
     expect(repo.writes, isEmpty);
     edits.toggle(11);
     edits.toggle(12);
-    await edits.apply(repo);
+    await edits.apply(repo, revision: 'reviewed');
     expect(repo.writes, [
       [
         [1, 2],
