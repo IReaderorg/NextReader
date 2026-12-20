@@ -72,6 +72,7 @@ final class _Comparison implements SourceComparator {
 }
 
 final class _Verification implements WebViewChallengeBridge {
+  final opened = Completer<void>();
   final pending = Completer<WebViewChallengeSolution?>();
   int shown = 0;
 
@@ -80,6 +81,7 @@ final class _Verification implements WebViewChallengeBridge {
     WebViewChallengeRequest request,
   ) {
     shown++;
+    if (!opened.isCompleted) opened.complete();
     return pending.future;
   }
 }
@@ -137,13 +139,19 @@ Future<SourceLibrary> _mount(
 void main() {
   test('an obsolete native challenge never caches a page or cookies', () async {
     final handoff = _Verification();
-    final backend = NativeWasmBackend(challengeBridge: handoff);
+    final backend = NativeWasmBackend(
+      challengeBridge: handoff,
+      prepareVerification: (_, _) async => (_) async {
+        fail('An abandoned handoff must never publish a page.');
+      },
+    );
     var stopped = false;
     final attempt = backend.verifyChallenge(
       testSource.id,
       '$webViewRequiredMarker{"url":"https://novels.example.org/verify"}',
       cancelled: () => stopped,
     );
+    await handoff.opened.future;
     expect(handoff.shown, 1);
     stopped = true;
     handoff.pending.complete(
@@ -156,6 +164,119 @@ void main() {
     await attempt;
     await backend.verifyChallenge(testSource.id, '', cancelled: () => stopped);
     expect(handoff.shown, 1);
+  });
+
+  test(
+    'verification only opens after approval and rejects a stale commit',
+    () async {
+      const marker =
+          '$webViewRequiredMarker{"url":"https://novels.example.org/verify"}';
+      final handoff = _Verification();
+      final ready = Completer<SubmitVerification>();
+      var attempted = 0;
+      var updated = 0;
+      final backend = NativeWasmBackend(
+        challengeBridge: handoff,
+        prepareVerification: (id, url) {
+          expect(id, testSource.id);
+          expect(url, 'https://novels.example.org/verify');
+          return ready.future;
+        },
+        onSessionChanged: (_) => updated++,
+      );
+      final pending = backend.verifyChallenge(testSource.id, marker);
+      expect(handoff.shown, 0);
+      ready.complete((WebViewChallengeSolution page) async {
+        attempted++;
+        expect(page.cookies.single.value, 'fixture');
+        throw StateError('source.conflict');
+      });
+      await handoff.opened.future;
+      handoff.pending.complete(
+        const WebViewChallengeSolution(
+          finalUrl: 'https://novels.example.org/verify',
+          html: '<p>private</p>',
+          cookies: [
+            HarvestedCookie(
+              name: 'session',
+              value: 'fixture',
+              domain: 'novels.example.org',
+            ),
+          ],
+        ),
+      );
+      await expectLater(
+        pending,
+        throwsA(
+          isA<SourceFailure>().having(
+            (failure) => failure.issue,
+            'issue',
+            SourceIssue.verification,
+          ),
+        ),
+      );
+      expect(attempted, 1);
+      expect(updated, 0);
+    },
+  );
+
+  test(
+    'cancelling while Rust checks the session keeps the browser closed',
+    () async {
+      final handoff = _Verification();
+      final ready = Completer<SubmitVerification>();
+      var stopped = false;
+      final backend = NativeWasmBackend(
+        challengeBridge: handoff,
+        prepareVerification: (_, _) => ready.future,
+      );
+      final pending = backend.verifyChallenge(
+        testSource.id,
+        '$webViewRequiredMarker{"url":"https://novels.example.org/verify"}',
+        cancelled: () => stopped,
+      );
+      stopped = true;
+      ready.complete((page) async => fail('Cancelled before browser launch.'));
+      await pending;
+      expect(handoff.shown, 0);
+    },
+  );
+
+  test('browser clients without a WebView never request a receipt', () async {
+    final backend = NativeWasmBackend(
+      challengeBridge: const UnsupportedWebViewChallengeBridge(),
+      prepareVerification: (_, _) async => fail('No native browser.'),
+    );
+    await expectLater(
+      backend.verifyChallenge(
+        testSource.id,
+        '$webViewRequiredMarker{"url":"https://novels.example.org/verify"}',
+      ),
+      throwsA(
+        isA<SourceFailure>().having(
+          (failure) => failure.issue,
+          'issue',
+          SourceIssue.nativeVerification,
+        ),
+      ),
+    );
+  });
+
+  test('an unapproved browser request never opens a WebView', () async {
+    final handoff = _Verification();
+    final backend = NativeWasmBackend(
+      challengeBridge: handoff,
+      prepareVerification: (_, _) async =>
+          throw StateError('source.permission'),
+    );
+    await expectLater(
+      backend.verifyChallenge(
+        testSource.id,
+        '$webViewRequiredMarker{"url":"https://unapproved.example.test/"}',
+      ),
+      throwsA(isA<SourceFailure>()),
+    );
+    expect(handoff.shown, 0);
   });
 
   test('comparison results share catalog book keys and cover registration', () {

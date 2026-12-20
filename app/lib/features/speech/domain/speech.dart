@@ -32,6 +32,8 @@ class Narration {
   );
 
   final int? bookId, chapterIndex;
+  bool get scoped => remember && bookId != null && chapterIndex != null;
+
   final bool remember;
   final SpeechServer? server;
 
@@ -70,6 +72,7 @@ class SpeechState {
     this.canNext = false,
     this.hasPosition = false,
     this.canPrevious = false,
+    this.resumeOnFocus = false,
     this.minutes = 0,
     this.error,
     this.serverIssue,
@@ -91,16 +94,24 @@ class SpeechState {
   final bool canNext;
   final bool hasPosition;
   final bool canPrevious;
+  final bool resumeOnFocus;
   final int minutes;
   final String? error;
   final SpeechIssue? serverIssue;
 
+  // A transient interruption suspends sound while the session still intends
+  // to resume. Both the Pause button and Pause on Exit can cancel that intent.
+  bool get playWhenReady => switch (phase) {
+    SpeechPhase.speaking || SpeechPhase.preparing => true,
+    SpeechPhase.paused => resumeOnFocus,
+    SpeechPhase.idle || SpeechPhase.failed => false,
+  };
+
   SpeechAction actionFor(Narration chapter, {bool continued = false}) {
     if (!continued && chapterId != chapter.id) return SpeechAction.start;
-    return switch (phase) {
-      SpeechPhase.speaking || SpeechPhase.preparing => SpeechAction.pause,
-      SpeechPhase.paused => SpeechAction.resume,
-      SpeechPhase.idle || SpeechPhase.failed => SpeechAction.start,
-    };
+    if (playWhenReady) return SpeechAction.pause;
+    return phase == SpeechPhase.paused
+        ? SpeechAction.resume
+        : SpeechAction.start;
   }
 }

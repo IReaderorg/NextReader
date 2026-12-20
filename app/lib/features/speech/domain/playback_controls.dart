@@ -9,7 +9,7 @@ import 'playback.dart';
 import 'speech.dart';
 import 'speech_server.dart';
 
-enum PlaybackFailure implements Exception { unavailable, stale }
+enum PlaybackFailure implements Exception { unavailable, stale, olderMissing }
 
 /// One player route controls one book. The platform continues to own audio,
 /// queue transitions, interruption and the sleep deadline.
@@ -145,6 +145,42 @@ final class PlaybackControls {
       return;
     }
     if (!_detached) throw PlaybackFailure.unavailable;
+  }
+
+  OlderListeningPositions? get _positions {
+    final device = repository;
+    if (_detached || !_state.hasPosition || !selected.scoped) return null;
+    if (_state.phase != SpeechPhase.idle &&
+        _state.phase != SpeechPhase.failed) {
+      return null;
+    }
+    return device is OlderListeningPositions ? device : null;
+  }
+
+  Future<bool> hasPreviousPosition() async {
+    final device = _positions;
+    return device != null && await device.hasPreviousPosition(selected);
+  }
+
+  /// Restore the idle cursor only. Play still uses its ordinary authorization
+  /// flow, and cancelling a choice leaves any requested seek untouched.
+  Future<void> recoverPosition(Future<bool> Function() confirm) async {
+    final chapter = selected;
+    final device = _positions;
+    if (device == null) throw PlaybackFailure.stale;
+    bool current() => _positions == device && identical(selected, chapter);
+    final point = await device.previousPosition(chapter);
+    if (!current()) throw PlaybackFailure.stale;
+    if (point == null) throw PlaybackFailure.olderMissing;
+    if (point.ambiguous) {
+      if (!await confirm()) return;
+      if (!current() ||
+          await device.previousPosition(chapter) != point ||
+          !current()) {
+        throw PlaybackFailure.stale;
+      }
+    }
+    _requested = point.offset;
   }
 
   Future<void> seek(int target) async {

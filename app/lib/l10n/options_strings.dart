@@ -75,7 +75,29 @@ extension OptionsStrings on AppStrings {
       _text('options.schedule', 'Background download scheduling');
   String get optionsScheduleHint => _text(
     'options.scheduleHint',
-    'Resume pending downloads and check for chapters at the selected interval.',
+    'Let Android download chapters you queue or resume, even when NextReader is closed.',
+  );
+  String get optionsScheduledTransfers => _text(
+    'options.scheduledTransfers',
+    'Pause or resume transfers in Downloads. Check for new chapters manually.',
+  );
+  String get optionsScheduledData => _text(
+    'options.scheduledData',
+    'These limits apply only to scheduled downloads. Choose Wi-Fi only to avoid mobile data. Reading online can still use mobile data.',
+  );
+  String get optionsScheduledAlerts => _text(
+    'options.scheduledAlerts',
+    'Alerts are for scheduled downloads only. New chapter alerts and quiet hours are unavailable.',
+  );
+  String get optionsBlockedAlerts => _text(
+    'options.blockedAlerts',
+    'Android notifications are off. Allow them here or in Android settings.',
+  );
+  String get optionsRequestAlerts =>
+      _text('options.requestAlerts', 'Request notification permission');
+  String get optionsVerifySchedule => _text(
+    'options.verifySchedule',
+    'Could not confirm your download settings. Check them before resuming downloads.',
   );
   String get optionsManual => _text('options.manual', 'Manual');
   String optionsInterval(int hours) =>

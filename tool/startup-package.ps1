@@ -19,10 +19,14 @@ function Read-StartupProfile {
         throw 'Missing startup scope.'
     }
     $owner = $Matches[1]
+    return @{package='dev.nextreader.app.probe.startup';versionCode=$version;scope=1;
+             owner=$owner;signer=(Read-ProbeSigner $Certificates)}
+}
+
+function Read-ProbeSigner([string[]] $Certificates) {
     $signers = @($Certificates -cmatch '^Signer #\d+ certificate SHA-256 digest:')
     if ($signers.Count -ne 1 -or $signers[0] -notmatch '^Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})\s*$') {
-        throw 'Expected a single signed startup APK.'
+        throw 'Expected one signed test package.'
     }
-    return @{package='dev.nextreader.app.probe.startup';versionCode=$version;scope=1;
-             owner=$owner;signer=$Matches[1].ToLowerInvariant()}
+    return $Matches[1].ToLowerInvariant()
 }

@@ -162,8 +162,8 @@ impl SqliteLibrary {
         if let Some(ref lookup) = key
             // A second name can appear while a connection is idle. Match
             // cold admission without opening another file descriptor on Unix.
-            && super::ownership::database_metadata(Path::new(path))
-                .is_ok_and(|file| file.len() > 0)
+            && super::ownership::database_files(Path::new(path))
+                .is_ok_and(|entry| entry.is_some_and(|file| file.len() > 0))
             && let Ok(mut guard) = pool().lock()
             && let Some(bucket) = guard.get_mut(lookup)
             && let Some((conn, lease)) = bucket.pop()

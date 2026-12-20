@@ -1,4 +1,5 @@
 import '../../bridge/local_verifier.dart';
+import '../../platform/backup_schedule.dart';
 import '../../platform/display.dart';
 import '../../platform/secure_vault.dart';
 import '../sources/source_services.dart' show sourceRegistry;
@@ -11,7 +12,10 @@ SecurityController createSecurity() {
   const device = DeviceAuth();
   return SecurityController(
     AppLock(
-      PrivacyStore(PlatformVault('nextreader_lock')),
+      PrivacyStore(
+        PlatformVault('nextreader_lock'),
+        revokeBackups: platformBackupSchedule.revoke,
+      ),
       const RustLocalVerifier(),
     ),
     protect: DeviceDisplay.secureScreen,

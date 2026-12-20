@@ -5,6 +5,9 @@ import java.util.concurrent.atomic.AtomicLong
 /** Main-thread cursor. A callback may arrive after stop(), even for a different chapter. */
 internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
     data class Utterance(val id: String, val text: String, val start: Int)
+    data class ParagraphWindow(val starts: List<Int>, val index: Int)
+    lateinit var window: ParagraphWindow
+        private set
 
     private var active: Utterance? = null
     var offset = resumeAt.takeIf { it in text.indices } ?: 0
@@ -36,12 +39,23 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
             while (start < text.length && text[start].isWhitespace()) start++
             return start
         }
-        var before = startOfParagraph(offset) - 1
+        val start = startOfParagraph(offset)
+        var before = start - 1
         while (before >= 0 && text[before].isWhitespace()) before--
         previous = if (before < 0) -1 else startOfParagraph(before)
         next = offset
         while (next < text.length && !text[next].endsParagraph()) next++
         while (next < text.length && text[next].isWhitespace()) next++
+        // Media3 checks timeline neighbors before it dispatches a seek.
+        // Reuse the cursor's boundaries without sending prose to the session.
+        window = ParagraphWindow(
+            buildList(3) {
+                if (canPrevious) add(previous)
+                add(start)
+                if (canNext) add(next)
+            },
+            if (canPrevious) 1 else 0,
+        )
     }
 
     fun seek(forward: Boolean): Boolean {

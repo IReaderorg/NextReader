@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:testOnly="true" android:allowBackup="false"
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/startup_extraction"
+        tools:replace="android:fullBackupContent,android:dataExtractionRules">
+        <meta-data android:name="nextreader.download" android:value="${downloadOwner}" />
+        <service android:name="dev.nextreader.app.speech.SpeechService" tools:node="remove" />
+        <activity android:name="dev.nextreader.app.MainActivity"
+            android:permission="android.permission.DUMP">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+    </application>
+</manifest>

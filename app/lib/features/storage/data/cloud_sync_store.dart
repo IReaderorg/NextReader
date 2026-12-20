@@ -5,6 +5,7 @@ import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/native_library.dart' show mapBackupReport;
 import '../../../bridge/wire.dart' as wire;
+import '../../../platform/backup_schedule.dart';
 import '../../../platform/engine_vault.dart' show prepareCloudAccess;
 import '../../../shared/data/external_browser.dart';
 import '../../library/domain/library.dart';
@@ -363,16 +364,20 @@ final class EngineCloudSyncStore implements CloudSyncStore {
       fileId: file.id,
       transfer: transfer,
     );
-    var accepted = false;
+    var applying = false;
     try {
-      accepted = await approve(mapBackupReport(preview.report));
+      if (!await approve(mapBackupReport(preview.report))) return null;
+      return await platformBackupSchedule.duringRestore(() async {
+        applying = true;
+        return mapBackupReport(
+          await api.driveApply(db: db, token: preview.token),
+        );
+      });
     } finally {
-      if (!accepted) {
+      if (!applying) {
         await api.driveDiscard(db: db, token: preview.token);
       }
     }
-    if (!accepted) return null;
-    return mapBackupReport(await api.driveApply(db: db, token: preview.token));
   });
 
   @override

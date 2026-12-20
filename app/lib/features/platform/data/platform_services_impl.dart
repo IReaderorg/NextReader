@@ -17,20 +17,23 @@ final class SharedPreferencesPlatformSettingsStore
   Future<PlatformAutomationSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
-    if (raw == null || raw.trim().isEmpty) {
-      return const PlatformAutomationSettings();
+    var settings = const PlatformAutomationSettings();
+    if (raw != null && raw.trim().isNotEmpty) {
+      try {
+        settings = PlatformAutomationSettings.fromJson(jsonDecode(raw));
+      } on FormatException {
+        // The native scheduler still owns its persisted device grant.
+      }
     }
-    try {
-      return PlatformAutomationSettings.fromJson(jsonDecode(raw));
-    } catch (_) {
-      return const PlatformAutomationSettings();
-    }
+    return const PlatformNotificationBridge()._installedSettings(settings);
   }
 
   @override
   Future<void> save(PlatformAutomationSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
+    if (!await prefs.setString(_key, jsonEncode(settings.toJson()))) {
+      throw StateError('platform.storage');
+    }
   }
 }
 
@@ -97,28 +100,91 @@ final class PlatformNotificationBridge {
     }
   }
 
-  Future<void> syncSchedule(PlatformAutomationSettings settings) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<bool> _available(String method) async {
+    if (!_android) return false;
     try {
-      await _channel.invokeMethod<void>(
-        'configureBackgroundPolicy',
-        settings.toJson(),
-      );
-    } catch (_) {}
+      return await _channel.invokeMethod<bool>(method) == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
-  Future<void> reportDownloadProgress({
-    required int completed,
-    required int total,
-    required String title,
-  }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  Future<bool> supportsDownloadScheduling() =>
+      _available('supportsDownloadScheduling');
+
+  Future<bool> downloadNotificationsAllowed() =>
+      _available('downloadNotificationsAllowed');
+
+  Future<PlatformAutomationSettings> _installedSettings(
+    PlatformAutomationSettings editor,
+  ) async {
+    if (!_android) return editor;
     try {
-      await _channel.invokeMethod<void>('downloadProgress', {
-        'completed': completed,
-        'total': total,
-        'title': title,
-      });
-    } catch (_) {}
+      final installed = await _channel.invokeMapMethod<String, bool>(
+        'downloadPolicy',
+      );
+      if (installed != null) {
+        return PlatformAutomationSettings.fromJson({
+          ...editor.toJson(),
+          ...installed,
+        });
+      }
+    } on MissingPluginException {
+      // A restored editor preference alone is never permission to schedule.
+    }
+    return editor.copyWith(backgroundSchedulingApproved: false);
+  }
+
+  /// The app's preference store remains the editor. Android must separately
+  /// acknowledge this installation's opt-in before a worker can run.
+  Future<void> applyDownloadSettings(
+    PlatformSettingsStore store,
+    PlatformAutomationSettings previous,
+    PlatformAutomationSettings next, {
+    required DownloadAlertLabels labels,
+    bool requestPermission = false,
+  }) async {
+    await store.save(next);
+    if (!_android) return;
+    try {
+      final accepted = await _channel.invokeMethod<bool>(
+        'configureBackgroundPolicy',
+        {
+          ...next.toJson(),
+          'grantScheduling':
+              next.backgroundDownloadScheduling &&
+              next.backgroundSchedulingApproved &&
+              !(previous.backgroundDownloadScheduling &&
+                  previous.backgroundSchedulingApproved),
+          'requestPermission': requestPermission,
+          'labels': {
+            'channel': labels.channel,
+            'running': labels.running,
+            'done': labels.done,
+            'pause': labels.pause,
+          },
+        },
+      );
+      if (accepted != true) throw StateError('platform.schedule');
+    } catch (error, stack) {
+      await store.save(previous);
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
+
+  /// False explicitly permits the existing foreground path. A missing plugin,
+  /// failed enrollment or ambiguous reply cannot bypass the saved policy.
+  Future<bool> scheduleDownloadQueue() async {
+    if (!_android) return false;
+    final scheduled = await _channel.invokeMethod<bool>(
+      'scheduleDownloadQueue',
+    );
+    if (scheduled == null) throw StateError('platform.schedule');
+    return scheduled;
   }
 }

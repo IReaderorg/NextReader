@@ -8,6 +8,49 @@ import org.junit.Test
 
 class PlaybackSessionTest {
     @Test
+    fun acceptedStartReportsChapterAndPauseWithoutProseOrRendererData() {
+        val pending = PendingPlayback(chapter.copy(offset = 4, renderer = "a".repeat(32)))
+        assertEquals(
+            mapOf("id" to "a", "title" to "Morning", "offset" to 4, "phase" to "preparing"),
+            pending.snapshot(),
+        )
+        pending.playWhenReady = false
+        assertEquals("paused", pending.snapshot()["phase"])
+    }
+
+    @Test
+    fun aPauseBeforeServiceDeliveryPreventsSpeakingAndRetainsOnlyTheMatchingNextChapter() {
+        val focus = FocusPolicy()
+        val start = PendingPlayback(chapter)
+        val next = Chapter("next", "Two", "More.")
+        start.enqueue("a", next)
+        start.enqueue("obsolete", null)
+        start.playWhenReady = false
+        val session = start.open(null, ready = true, focus = focus)
+        assertEquals("paused", session.phase)
+        assertNull(session.next())
+        session.resume()
+        while (true) {
+            val part = session.next() ?: break
+            assertTrue(session.complete(part.id))
+        }
+        assertEquals(next, session.takeNextChapter())
+    }
+
+    @Test
+    fun aReplacementDuringTemporaryFocusLossAlsoWaitsForGain() {
+        val focus = FocusPolicy()
+        focus.interrupt(transient = true, wasPlaying = true)
+        val waiting = PendingPlayback(chapter).open(null, ready = false, focus = focus)
+        waiting.ready = true
+        assertEquals("paused", waiting.phase)
+        assertNull(waiting.next())
+        assertTrue(focus.resumeOnGain())
+        waiting.resume()
+        assertEquals("One sentence.", waiting.next()?.text)
+    }
+
+    @Test
     fun pendingServerAudioDoesNotAccrueListeningTime() {
         val session = PlaybackSession(Chapter("one", "Read", "First\nLater"))
         session.ready = true

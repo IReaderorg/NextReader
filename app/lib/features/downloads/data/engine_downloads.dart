@@ -17,10 +17,12 @@ final class EngineDownloads implements DownloadStore, CoverRenderer {
     String? database,
     String? sourceDirectory,
     NativeWasmBackend? sources,
+    this._schedule,
   }) : assert(sourceDirectory == null || sources == null),
        _database = EngineDatabase(database),
        _sources = sources ?? NativeWasmBackend(directory: sourceDirectory);
 
+  final Future<bool> Function()? _schedule;
   final EngineDatabase _database;
   final NativeWasmBackend _sources;
 
@@ -152,9 +154,12 @@ final class EngineDownloads implements DownloadStore, CoverRenderer {
       );
 
   @override
-  Future<DownloadSnapshot> work() => _run(
-    (db) async => _map(
+  Future<DownloadSnapshot> work() => _run((db) async {
+    if (await _schedule?.call() == true) {
+      return _map(await api.downloadsLoad(db: db));
+    }
+    return _map(
       await api.downloadsWork(db: db, dir: await _sources.sourceDirectory),
-    ),
-  );
+    );
+  });
 }

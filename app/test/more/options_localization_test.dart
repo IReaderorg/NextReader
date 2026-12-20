@@ -24,10 +24,21 @@ Future<void> _press(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+void _withoutScheduler(WidgetTester tester) {
+  const channel = MethodChannel('dev.nextreader.app/notifications');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    expect(call.method, 'supportsDownloadScheduling');
+    return false;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+}
+
 void main() {
   testWidgets('Spanish download limits and deep links are usable', (
     tester,
   ) async {
+    _withoutScheduler(tester);
     await tester.binding.setSurfaceSize(const Size(340, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final opened = <AppDeepLink>[];
@@ -55,6 +66,7 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'supportsDownloadScheduling') return false;
         calls.add(call.method);
         return false;
       });
@@ -130,6 +142,7 @@ void main() {
   testWidgets('Persian device options fit a narrow screen at large text', (
     tester,
   ) async {
+    _withoutScheduler(tester);
     await tester.binding.setSurfaceSize(const Size(320, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(

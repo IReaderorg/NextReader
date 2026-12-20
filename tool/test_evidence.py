@@ -119,6 +119,11 @@ class Inputs(unittest.TestCase):
                 b"class Fixture(unittest.TestCase):\n"
                 b"    def test_file(self):\n        self.assertTrue(Path('source.rs').is_file())\n"
             )
+        # Match the checked-in contract command and fail if its freshness
+        # requirement ever disappears from the portable verification lane.
+        (tool / "contracts.py").write_bytes(
+            b"import sys\nassert sys.argv[1:] == ['verify', '--require-stamp']\n"
+        )
         self.git("add", "--", "tool")
         self.git("commit", "-qm", "add tooling")
         args = parse(["verify", "--feature", "tooling", "--jobs", "2", "--reuse", "--json"])
@@ -126,6 +131,9 @@ class Inputs(unittest.TestCase):
         def verify():
             report = report_for(self.root, args)
             self.assertEqual(report["status"], "passed", report["plans"][0]["results"])
+            audit = [row for row in report["plans"][0]["results"] if row["id"] == "contracts.audit"]
+            self.assertEqual(len(audit), 1)
+            self.assertFalse(audit[0].get("reused"))
             self.assertIsNotNone(ledger.save(self.root, report))
             return {row["id"] for row in report["plans"][0]["results"] if row.get("reused")}
 

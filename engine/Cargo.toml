@@ -64,6 +64,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 [lints.clippy]
 unwrap_used = "deny"
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
 

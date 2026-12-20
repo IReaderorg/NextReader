@@ -93,6 +93,32 @@ fn pooled_reads_and_edits_reject_a_second_name_until_the_original_is_safe() {
 }
 
 #[test]
+fn a_new_wal_alias_cannot_receive_writes_through_an_idle_connection() {
+    let dir = tempfile::tempdir().expect("private folder");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    let wal = dir.path().join("library.sqlite3-wal");
+    let alias = dir.path().join("other-wal");
+    api::create_category(db.clone(), "Original".into(), None).expect("committed edit");
+    fs::hard_link(&wal, &alias).expect("second name for the live journal");
+    let bytes = fs::metadata(&alias).expect("journal").len();
+    for _ in 0..2 {
+        assert_eq!(
+            api::create_category(db.clone(), "New".into(), None).expect_err("blocked edit"),
+            "profile.unsafe"
+        );
+        assert_eq!(fs::metadata(&alias).expect("unchanged").len(), bytes);
+    }
+    fs::remove_file(alias).expect("detach test alias");
+    let categories = api::categories(db.clone()).expect("readable");
+    assert_eq!(categories.len(), 1);
+    assert_eq!(categories[0].name, "Original");
+    api::create_category(db.clone(), "New".into(), None).expect("safe retry");
+    api::release_idle_library(db.clone());
+    assert_eq!(api::categories(db.clone()).expect("cold reopen").len(), 2);
+    api::release_idle_library(db);
+}
+
+#[test]
 fn a_linked_lock_or_an_invalid_guard_never_becomes_a_database() {
     let dir = tempfile::tempdir().expect("profile");
     let target = dir.path().join("unrelated");

@@ -21,6 +21,8 @@ use std::{
 
 #[path = "integrations/cancellation.rs"]
 mod cancellation;
+#[path = "integrations/cloud_edits.rs"]
+mod cloud_edits;
 #[path = "integrations/guardrails.rs"]
 mod guardrails;
 #[path = "integrations/private_io.rs"]

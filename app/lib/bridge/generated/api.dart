@@ -726,8 +726,38 @@ Future<void> wasmSourceMergeCookies({
 Future<String> wasmSourceUserAgent() =>
     RustLib.instance.api.crateApiWasmSourceUserAgent();
 
-/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
-/// so the next retried WASM source call can consume it through `webview_fetch`.
+/// Approve one bounded, single-use handoff for this installation and account.
+Future<String> wasmSourceBeginWebview({
+  required String dir,
+  required String sourceId,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmSourceBeginWebview(
+  dir: dir,
+  sourceId: sourceId,
+  url: url,
+);
+
+/// Consume the receipt issued before opening a native WebView.
+Future<void> wasmSourceCacheWebviewChecked({
+  required String dir,
+  required String sourceId,
+  required String url,
+  required String finalUrl,
+  required String body,
+  required List<WasmCookie> cookies,
+  required String receipt,
+}) => RustLib.instance.api.crateApiWasmSourceCacheWebviewChecked(
+  dir: dir,
+  sourceId: sourceId,
+  url: url,
+  finalUrl: finalUrl,
+  body: body,
+  cookies: cookies,
+  receipt: receipt,
+);
+
+/// Legacy wire shape. An unbound solution can never identify the account
+/// that opened the browser, so it always fails with source.conflict.
 Future<void> wasmSourceCacheWebview({
   required String dir,
   required String sourceId,
@@ -1532,6 +1562,20 @@ Future<SpeechProfiles> speechProfileDelete({
   dbPath: dbPath,
   id: id,
   expectedRevision: expectedRevision,
+);
+
+/// Current eligibility for an exact local v2 position. Returns 0 for
+/// ineligible, 1 for a unique heading and 2 for an ambiguous heading.
+Future<int> speechLegacyMatches({
+  required String db,
+  required int bookId,
+  required int index,
+  required String title,
+}) => RustLib.instance.api.crateApiSpeechLegacyMatches(
+  db: db,
+  bookId: bookId,
+  index: index,
+  title: title,
 );
 
 Future<Uint32List> speechPassageEnds({required String text}) =>

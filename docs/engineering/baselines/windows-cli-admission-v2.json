@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "baseline": "windows-cli-v2.json",
+  "identity": {
+    "arch": "x86_64",
+    "books": 10000,
+    "chapters": 100000,
+    "cpuClass": "avx2",
+    "cpuFeatures": "sse4.2+popcnt+bmi2+fma+avx2",
+    "databaseSchema": 23,
+    "fixtureVersion": 1,
+    "iterations": 15,
+    "logicalCpus": 16,
+    "os": "windows",
+    "profile": "release",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "target": "x86_64-pc-windows-msvc",
+    "workload": "all"
+  },
+  "thresholdPercent": 20,
+  "minDeltaUs": 1000,
+  "measurements": [
+    {
+      "candidate": "dfa0223",
+      "exeBytes": 23925760,
+      "mediansUs": {
+        "processStartup": 11870,
+        "engineStartup": 140,
+        "shelf": 18839,
+        "shelfPage": 238,
+        "chapterOpen": 150,
+        "search": 16623,
+        "databaseCounts": 8992,
+        "databaseIntegrity": 70227,
+        "importEpub": 3007,
+        "backupCreate": 338320,
+        "downloadQueue": 6891,
+        "translationLookup": 215,
+        "readingRules": 1250,
+        "httpShelf": 23949,
+        "httpSearch": 21749,
+        "httpShelfPage": 5445,
+        "httpChapterText": 5440
+      },
+      "regressions": []
+    },
+    {
+      "candidate": "content",
+      "exeBytes": 25492480,
+      "mediansUs": {
+        "processStartup": 11293,
+        "engineStartup": 464,
+        "shelf": 17211,
+        "shelfPage": 561,
+        "chapterOpen": 467,
+        "search": 15368,
+        "databaseCounts": 9195,
+        "databaseIntegrity": 73899,
+        "importEpub": 8892,
+        "backupCreate": 335515,
+        "downloadQueue": 11039,
+        "translationLookup": 501,
+        "readingRules": 1189,
+        "httpShelf": 21590,
+        "httpSearch": 17389,
+        "httpShelfPage": 2516,
+        "httpChapterText": 3087
+      },
+      "regressions": [
+        "importEpub",
+        "downloadQueue"
+      ]
+    },
+    {
+      "candidate": "content",
+      "exeBytes": 25492480,
+      "mediansUs": {
+        "processStartup": 11527,
+        "engineStartup": 491,
+        "shelf": 19928,
+        "shelfPage": 564,
+        "chapterOpen": 446,
+        "search": 16293,
+        "databaseCounts": 9779,
+        "databaseIntegrity": 73541,
+        "importEpub": 7906,
+        "backupCreate": 359622,
+        "downloadQueue": 12099,
+        "translationLookup": 506,
+        "readingRules": 1171,
+        "httpShelf": 20495,
+        "httpSearch": 18898,
+        "httpShelfPage": 2362,
+        "httpChapterText": 2799
+      },
+      "regressions": [
+        "importEpub",
+        "downloadQueue"
+      ]
+    },
+    {
+      "candidate": "dfa0223",
+      "exeBytes": 23925760,
+      "mediansUs": {
+        "processStartup": 11462,
+        "engineStartup": 141,
+        "shelf": 19526,
+        "shelfPage": 241,
+        "chapterOpen": 145,
+        "search": 15690,
+        "databaseCounts": 9407,
+        "databaseIntegrity": 73516,
+        "importEpub": 2921,
+        "backupCreate": 355361,
+        "downloadQueue": 6011,
+        "translationLookup": 208,
+        "readingRules": 1178,
+        "httpShelf": 25427,
+        "httpSearch": 21690,
+        "httpShelfPage": 5334,
+        "httpChapterText": 5449
+      },
+      "regressions": []
+    },
+    {
+      "candidate": "content",
+      "exeBytes": 25492480,
+      "mediansUs": {
+        "processStartup": 11063,
+        "engineStartup": 483,
+        "shelf": 19196,
+        "shelfPage": 517,
+        "chapterOpen": 427,
+        "search": 16568,
+        "databaseCounts": 9472,
+        "databaseIntegrity": 72613,
+        "importEpub": 6990,
+        "backupCreate": 321430,
+        "downloadQueue": 12002,
+        "translationLookup": 503,
+        "readingRules": 1170,
+        "httpShelf": 20197,
+        "httpSearch": 18786,
+        "httpShelfPage": 2238,
+        "httpChapterText": 2963
+      },
+      "regressions": [
+        "importEpub",
+        "downloadQueue"
+      ]
+    },
+    {
+      "candidate": "attributes",
+      "exeBytes": 25496576,
+      "mediansUs": {
+        "processStartup": 11457,
+        "engineStartup": 467,
+        "shelf": 19833,
+        "shelfPage": 571,
+        "chapterOpen": 464,
+        "search": 17308,
+        "databaseCounts": 9733,
+        "databaseIntegrity": 78011,
+        "importEpub": 3042,
+        "backupCreate": 325449,
+        "downloadQueue": 7035,
+        "translationLookup": 456,
+        "readingRules": 1162,
+        "httpShelf": 19980,
+        "httpSearch": 19491,
+        "httpShelfPage": 2585,
+        "httpChapterText": 3385
+      },
+      "regressions": []
+    },
+    {
+      "candidate": "attributes",
+      "exeBytes": 25496576,
+      "mediansUs": {
+        "processStartup": 11352,
+        "engineStartup": 447,
+        "shelf": 19284,
+        "shelfPage": 568,
+        "chapterOpen": 463,
+        "search": 15546,
+        "databaseCounts": 9518,
+        "databaseIntegrity": 73471,
+        "importEpub": 3858,
+        "backupCreate": 340308,
+        "downloadQueue": 6954,
+        "translationLookup": 528,
+        "readingRules": 1283,
+        "httpShelf": 21970,
+        "httpSearch": 18274,
+        "httpShelfPage": 2569,
+        "httpChapterText": 3239
+      },
+      "regressions": []
+    },
+    {
+      "candidate": "content",
+      "exeBytes": 25492480,
+      "mediansUs": {
+        "processStartup": 11232,
+        "engineStartup": 470,
+        "shelf": 18822,
+        "shelfPage": 554,
+        "chapterOpen": 496,
+        "search": 16955,
+        "databaseCounts": 9368,
+        "databaseIntegrity": 79597,
+        "importEpub": 9994,
+        "backupCreate": 361584,
+        "downloadQueue": 13022,
+        "translationLookup": 539,
+        "readingRules": 1272,
+        "httpShelf": 20764,
+        "httpSearch": 19579,
+        "httpShelfPage": 2676,
+        "httpChapterText": 3365
+      },
+      "regressions": [
+        "importEpub",
+        "downloadQueue"
+      ]
+    }
+  ]
+}

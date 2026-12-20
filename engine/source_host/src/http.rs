@@ -61,19 +61,45 @@ impl Default for BrowserTransport {
 
 impl BrowserTransport {
     pub fn new() -> Self {
+        let client = Self::builder()
+            .build()
+            .unwrap_or_else(|_| reqwest::blocking::Client::new());
+        Self { client }
+    }
+
+    /// Keep a separate pool for the worker. A restricted client must never
+    /// replace a failed interface binding with an unrestricted connection.
+    #[cfg(target_os = "android")]
+    pub fn for_scheduled_downloads(wifi: Option<&str>) -> Result<Self, String> {
+        let mut builder = Self::builder();
+        if let Some(name) = wifi {
+            if name.is_empty()
+                || name.len() > 15
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            {
+                return Err("downloads.network".into());
+            }
+            builder = builder.interface(name);
+        }
+        builder
+            .build()
+            .map(|client| Self { client })
+            .map_err(|_| "downloads.network".into())
+    }
+
+    fn builder() -> reqwest::blocking::ClientBuilder {
         // Ensure rustls has the ring crypto provider installed (idempotent).
         #[allow(deprecated)]
         let _ = tls_provider().install_default();
-        let client = reqwest::blocking::Client::builder()
+        reqwest::blocking::Client::builder()
             .use_rustls_tls()
             .redirect(reqwest::redirect::Policy::none())
             .pool_max_idle_per_host(8)
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_keepalive(Duration::from_secs(60))
             .user_agent(DEFAULT_USER_AGENT)
-            .build()
-            .unwrap_or_else(|_| reqwest::blocking::Client::new());
-        Self { client }
     }
 }
 

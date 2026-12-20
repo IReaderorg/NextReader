@@ -25,14 +25,18 @@ internal class SpeechPlayer(
         Player.COMMAND_GET_TIMELINE,
     ).build()
     private var commands = defaults
-    private var item: MediaItemData? = null
+    private var chapterId: String? = null
+    private var window: SpeechQueue.ParagraphWindow? = null
+    private var items: List<MediaItemData> = emptyList()
     private var status: String = "idle"
+    private var suspended = false
 
-    fun update(playback: PlaybackSession?) {
+    fun update(playback: PlaybackSession?, resumeOnFocus: Boolean = false) {
         val chapter = playback?.chapter
-        if (chapter == null) {
-            item = null
-        } else if (item?.uid != chapter.id) {
+        val target = playback?.window
+        if (chapter == null || target == null) {
+            items = emptyList()
+        } else if (chapter.id != chapterId || target != window) {
             val metadata = MediaMetadata.Builder()
                 .setTitle(chapter.title)
                 .setArtist("NextReader")
@@ -42,11 +46,15 @@ internal class SpeechPlayer(
                 .setMediaId(chapter.id)
                 .setMediaMetadata(metadata)
                 .build()
-            item = MediaItemData.Builder(chapter.id)
-                .setMediaItem(media)
-                .setMediaMetadata(metadata)
-                .build()
+            items = target.starts.map { start ->
+                MediaItemData.Builder("${chapter.id}:$start")
+                    .setMediaItem(media)
+                    .setMediaMetadata(metadata)
+                    .build()
+            }
         }
+        chapterId = chapter?.id
+        window = target
         commands = defaults.buildUpon().apply {
             if (playback?.canPrevious == true) {
                 add(Player.COMMAND_SEEK_TO_PREVIOUS)
@@ -58,6 +66,7 @@ internal class SpeechPlayer(
             }
         }.build()
         status = playback?.phase ?: "idle"
+        suspended = status == "paused" && resumeOnFocus
         invalidateState()
     }
 
@@ -69,10 +78,15 @@ internal class SpeechPlayer(
         }
         return State.Builder()
             .setAvailableCommands(commands)
-            .setPlaylist(listOfNotNull(item))
+            .setPlaylist(items)
+            .apply { this@SpeechPlayer.window?.let { setCurrentMediaItemIndex(it.index) } }
             .setPlaybackState(mode)
+            .setPlaybackSuppressionReason(
+                if (suspended) Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+                else Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+            )
             .setPlayWhenReady(
-                status == "preparing" || status == "speaking",
+                suspended || status == "preparing" || status == "speaking",
                 Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             ).build()
     }

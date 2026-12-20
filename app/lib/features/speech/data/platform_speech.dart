@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/server_session.dart';
 import '../domain/voices.dart';
 import '../domain/speech_feed.dart';
 import 'speech_backend_interface.dart';
+import 'speech_bridge.dart';
 
-final class PlatformSpeech implements SpeechBackend {
+final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
   PlatformSpeech({this.servers});
   final ServerSession? servers;
   Future<Object?> _synthesis(MethodCall call) async {
@@ -34,17 +38,57 @@ final class PlatformSpeech implements SpeechBackend {
   @override
   Stream<SpeechState> get changes => feed.changes;
 
+  // Private channel keys, independent of the isolate and of the renderer.
+  // Keep the existing per-book encoding for explicit recovery and old callers.
+  String _scope(String value) =>
+      sha256.convert(utf8.encode('nextreader:speech:$value')).toString();
+
   Map<String, Object> _chapter(Narration chapter) => {
     'id': chapter.id,
     'title': chapter.title,
     'text': chapter.text,
     if (!chapter.remember)
       'remember': false
-    else if (chapter.bookId case final id?)
-      'book': sha256
-          .convert(utf8.encode('nextreader:speech:v1:$id'))
-          .toString(),
+    else if (chapter.bookId case final id?) ...{
+      'book': _scope('v1:$id'),
+      if (chapter.chapterIndex case final index?)
+        'slot': _scope('v3:$id:$index:${chapter.title}'),
+    },
   };
+
+  @override
+  Future<bool> hasPreviousPosition(Narration chapter) async {
+    if (!chapter.scoped) return false;
+    return await _channel.invokeMethod<bool>('hasPreviousPosition', {
+          'book': _scope('v1:${chapter.bookId}'),
+        }) ==
+        true;
+  }
+
+  @override
+  Future<OlderListeningPosition?> previousPosition(Narration chapter) async {
+    if (!chapter.scoped) return null;
+    final offset = await _channel.invokeMethod<int>(
+      'previousPosition',
+      _chapter(chapter),
+    );
+    if (offset == null || offset <= 0 || offset >= chapter.text.length) {
+      return null;
+    }
+    final matches = await speechCall('previousPosition', () async {
+      return api.speechLegacyMatches(
+        db: await EngineDatabase().path,
+        bookId: chapter.bookId!,
+        index: chapter.chapterIndex!,
+        title: chapter.title,
+      );
+    });
+    return switch (matches) {
+      1 => (offset: offset, ambiguous: false),
+      2 => (offset: offset, ambiguous: true),
+      _ => null,
+    };
+  }
 
   @override
   Future<void> play(Narration chapter, {int? offset}) async {
@@ -212,6 +256,8 @@ final class PlatformSpeech implements SpeechBackend {
       progress: ((event['progress'] as num?) ?? 0).clamp(0, 1).toDouble(),
       pitch: ((event['pitch'] as num?) ?? 1).clamp(.5, 2).toDouble(),
       canPrevious: event['canPrevious'] == true,
+      resumeOnFocus:
+          event['phase'] == 'paused' && event['resumeOnFocus'] == true,
       canNext: event['canNext'] == true,
       hasPosition: event['hasPosition'] == true,
       rate: ((event['rate'] as num?) ?? 1).clamp(.5, 2).toDouble(),

@@ -195,6 +195,20 @@ final class AppLock {
     _locked = value.protected;
   });
 
+  /// Never approve an unattended export while a credential is present,
+  /// being changed, or could not be verified against the device store.
+  Future<T> ifUnprotected<T>(Future<T> Function() approve) =>
+      _exclusive(() async {
+        _requireOpen();
+        final revision = _revision;
+        if (profile.protected || (await _repository.load()).protected) {
+          throw const LockFailure(LockIssue.locked);
+        }
+        _requireOpen();
+        if (_revision != revision) throw const LockFailure(LockIssue.changed);
+        return approve();
+      });
+
   void background() {
     if (_left != null) return;
     _left = _clock();

@@ -11,6 +11,7 @@ final class PlatformAutomationSettings {
     this.quietStartHour = 22,
     this.quietEndHour = 7,
     this.backgroundDownloadScheduling = true,
+    this.backgroundSchedulingApproved = false,
     this.backgroundUpdateIntervalHours = 12,
     this.wifiOnlyDownloads = true,
     this.chargingOnlyBackground = false,
@@ -27,6 +28,8 @@ final class PlatformAutomationSettings {
   final int quietStartHour;
   final int quietEndHour;
   final bool backgroundDownloadScheduling;
+  // Earlier versions stored an inert scheduling preference.
+  final bool backgroundSchedulingApproved;
   final int backgroundUpdateIntervalHours;
   final bool wifiOnlyDownloads;
   final bool chargingOnlyBackground;
@@ -52,6 +55,7 @@ final class PlatformAutomationSettings {
     int? quietStartHour,
     int? quietEndHour,
     bool? backgroundDownloadScheduling,
+    bool? backgroundSchedulingApproved,
     int? backgroundUpdateIntervalHours,
     bool? wifiOnlyDownloads,
     bool? chargingOnlyBackground,
@@ -70,6 +74,8 @@ final class PlatformAutomationSettings {
     quietEndHour: quietEndHour ?? this.quietEndHour,
     backgroundDownloadScheduling:
         backgroundDownloadScheduling ?? this.backgroundDownloadScheduling,
+    backgroundSchedulingApproved:
+        backgroundSchedulingApproved ?? this.backgroundSchedulingApproved,
     backgroundUpdateIntervalHours:
         backgroundUpdateIntervalHours ?? this.backgroundUpdateIntervalHours,
     wifiOnlyDownloads: wifiOnlyDownloads ?? this.wifiOnlyDownloads,
@@ -90,6 +96,7 @@ final class PlatformAutomationSettings {
     'quietStartHour': quietStartHour,
     'quietEndHour': quietEndHour,
     'backgroundDownloadScheduling': backgroundDownloadScheduling,
+    'backgroundSchedulingApproved': backgroundSchedulingApproved,
     'backgroundUpdateIntervalHours': backgroundUpdateIntervalHours,
     'wifiOnlyDownloads': wifiOnlyDownloads,
     'chargingOnlyBackground': chargingOnlyBackground,
@@ -115,6 +122,7 @@ final class PlatformAutomationSettings {
       quietEndHour: end is int ? end.clamp(0, 23) : 7,
       backgroundDownloadScheduling:
           raw['backgroundDownloadScheduling'] != false,
+      backgroundSchedulingApproved: raw['backgroundSchedulingApproved'] == true,
       backgroundUpdateIntervalHours: interval is int
           ? interval.clamp(0, 168)
           : 12,
@@ -126,6 +134,13 @@ final class PlatformAutomationSettings {
     );
   }
 }
+
+typedef DownloadAlertLabels = ({
+  String channel,
+  String running,
+  String done,
+  String pause,
+});
 
 abstract interface class PlatformSettingsStore {
   Future<PlatformAutomationSettings> load();

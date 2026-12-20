@@ -1,0 +1,175 @@
+//! A single short OS slice. JNI can interrupt it from another thread without
+//! acquiring a database, installation or HTTP lock. Other clients keep using
+//! their normal source host and connection pool.
+use super::Stop;
+use nextreader_source_host::http::{HttpTransport, RawHttpResponse};
+use std::sync::{Arc, Mutex, atomic::Ordering};
+use std::time::{Duration, Instant};
+use url::Url;
+
+static ACTIVE: Mutex<Option<(i64, Arc<Stop>)>> = Mutex::new(None);
+
+pub(super) struct Slice {
+    id: i64,
+}
+
+impl Slice {
+    pub(super) fn acquire(id: i64) -> Option<Self> {
+        let mut slot = ACTIVE.lock().ok()?;
+        if id <= 0 || slot.is_some() {
+            return None;
+        }
+        *slot = Some((id, Arc::default()));
+        Some(Self { id })
+    }
+
+    pub(super) fn begin(&self) -> Option<Arc<Stop>> {
+        let mut slot = ACTIVE.lock().ok()?;
+        let (id, previous) = slot.as_mut()?;
+        if *id != self.id || previous.deferred.load(Ordering::Acquire) {
+            return None;
+        }
+        // A revoked task's token must not cancel the next book.
+        *previous = Arc::default();
+        Some(Arc::clone(previous))
+    }
+
+    pub(super) fn interrupt(id: i64) {
+        if let Ok(slot) = ACTIVE.lock()
+            && let Some((active, stop)) = slot.as_ref()
+            && *active == id
+        {
+            stop.defer();
+        }
+    }
+
+    pub(super) fn guard<T: HttpTransport>(
+        &self,
+        transport: T,
+        deadline: Instant,
+    ) -> impl HttpTransport + use<T> {
+        Guarded {
+            transport,
+            deadline,
+            id: self.id,
+        }
+    }
+}
+
+impl Drop for Slice {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = ACTIVE.lock()
+            && slot.as_ref().is_some_and(|(active, _)| *active == self.id)
+        {
+            *slot = None;
+        }
+    }
+}
+
+struct Guarded<T> {
+    transport: T,
+    deadline: Instant,
+    id: i64,
+}
+
+impl<T: HttpTransport> HttpTransport for Guarded<T> {
+    fn send_once(
+        &self,
+        url: &Url,
+        method: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<RawHttpResponse, String> {
+        let stop = ACTIVE
+            .lock()
+            .ok()
+            .and_then(|slot| {
+                slot.as_ref()
+                    .filter(|(id, _)| *id == self.id)
+                    .map(|(_, stop)| Arc::clone(stop))
+            })
+            .ok_or("downloads.stale")?;
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            stop.defer();
+        }
+        if stop.cancelled.load(Ordering::Acquire) {
+            return Err("downloads.stale".into());
+        }
+        let result = self.transport.send_once(
+            url,
+            method,
+            headers,
+            body,
+            timeout.min(remaining),
+            max_bytes,
+        );
+        if Instant::now() >= self.deadline {
+            stop.defer();
+        }
+        if stop.cancelled.load(Ordering::Acquire) {
+            return Err("downloads.stale".into());
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicU32;
+
+    struct Hop(Arc<AtomicU32>);
+    impl HttpTransport for Hop {
+        fn send_once(
+            &self,
+            _: &Url,
+            _: &str,
+            _: &[(String, String)],
+            _: Option<&[u8]>,
+            _: Duration,
+            _: usize,
+        ) -> Result<RawHttpResponse, String> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Err("fake".into())
+        }
+    }
+
+    #[test]
+    fn stopped_and_expired_slices_deny_redirects_and_ignore_stale_controls() {
+        let called = Arc::new(AtomicU32::new(0));
+        let url = Url::parse("https://books.example/").expect("synthetic url");
+        let slice = Slice::acquire(10).expect("slice");
+        let step = slice.begin().expect("step");
+        assert!(Slice::acquire(11).is_none());
+        let client = slice.guard(
+            Hop(called.clone()),
+            Instant::now() + Duration::from_secs(60),
+        );
+        let send = || client.send_once(&url, "GET", &[], None, Duration::from_secs(1), 512);
+        Slice::interrupt(11);
+        assert!(send().is_err());
+        assert_eq!(called.load(Ordering::Relaxed), 1);
+        step.cancelled.store(true, Ordering::Release);
+        assert!(send().is_err());
+        assert_eq!(called.load(Ordering::Relaxed), 1);
+        let next = slice.begin().expect("other book");
+        assert!(!next.cancelled.load(Ordering::Acquire));
+        Slice::interrupt(10);
+        assert!(send().is_err());
+        assert!(slice.begin().is_none());
+        drop(slice);
+        let replacement = Slice::acquire(11).expect("reclaim");
+        assert!(send().is_err());
+        let expired = replacement.guard(Hop(called.clone()), Instant::now());
+        assert!(
+            expired
+                .send_once(&url, "GET", &[], None, Duration::from_secs(5), 512)
+                .is_err()
+        );
+        assert!(replacement.begin().is_none());
+        assert_eq!(called.load(Ordering::Relaxed), 1);
+    }
+}

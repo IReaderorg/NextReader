@@ -1,4 +1,6 @@
 //! A bounded, process-owned worker per active library.
+#[cfg(any(test, target_os = "android"))]
+pub(super) mod scheduled;
 #[cfg(test)]
 mod tests;
 use super::{
@@ -25,6 +27,8 @@ const BACKOFF: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(
 
 pub(super) struct Task {
     pub terminal: bool,
+    pub(super) owner: String,
+    deferred: Option<Arc<AtomicBool>>,
     pub book_id: u32,
     pub generation: String,
     pub revision: u32,
@@ -35,20 +39,30 @@ pub(super) struct Task {
 }
 
 fn next(db: &str) -> Result<Option<Task>, String> {
+    next_for(db, None)
+}
+
+// The normal worker and an OS appointment have disjoint ownership.
+// An appointment can never dispatch a foreground or terminal request.
+fn next_for(db: &str, scheduled: Option<&str>) -> Result<Option<Task>, String> {
     SqliteLibrary::open(db)?
         .connection()
         .prepare_cached(
-            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url,j.owner=?2
+            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url,j.owner=?2,j.owner
          FROM download_jobs j JOIN linked_books l USING(book_id)
          JOIN download_pending p ON p.position=(
             SELECT position FROM download_pending WHERE book_id=j.book_id ORDER BY position LIMIT 1)
          JOIN linked_chapters c ON c.book_id=p.book_id AND c.ordinal=p.ordinal
-         WHERE j.state='queued' AND j.owner IN (?1,?2) ORDER BY j.position LIMIT 1",
+         WHERE j.state='queued' AND (
+            (?3 IS NULL AND j.owner IN (?1,?2)) OR (?3 IS NOT NULL AND j.owner GLOB ?3)
+          ) ORDER BY j.position LIMIT 1",
         )
         .map_err(db_error)?
-        .query_row([session()?,terminal_session()?], |row| {
+        .query_row(params![session()?,terminal_session()?,scheduled], |row| {
             Ok(Task {
                 terminal: row.get(6)?,
+                owner:row.get(7)?,
+                deferred:None,
                 book_id: row.get(0)?,
                 generation: row.get(1)?,
                 revision: row.get(2)?,
@@ -63,14 +77,6 @@ fn next(db: &str) -> Result<Option<Task>, String> {
 }
 
 impl Task {
-    fn owner(&self) -> Result<&'static str, String> {
-        if self.terminal {
-            terminal_session()
-        } else {
-            session()
-        }
-    }
-
     fn current(&self, conn: &Connection) -> Result<bool, String> {
         conn.prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM download_jobs j JOIN download_pending p USING(book_id)
@@ -84,7 +90,7 @@ impl Task {
             params![
                 self.book_id,
                 self.generation,
-                self.owner()?,
+                &self.owner,
                 self.revision,
                 self.source_id,
                 self.ordinal,
@@ -134,9 +140,18 @@ impl Task {
         db: &str,
         lease: &Lease,
         outcome: Result<String, Issue>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let _guard = wasm_sources::source_guard();
         write(db, |conn| {
+            // OS resource loss is transient. A later host must be able to
+            // claim this exact selection without reviving a user pause.
+            if self
+                .deferred
+                .as_ref()
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
+            {
+                return Ok(false);
+            }
             if !self.current(conn)? {
                 // A stale link can leave the same job at the front forever.
                 // Never fail a replacement attempt, a pause, or another owner.
@@ -144,13 +159,14 @@ impl Task {
                     "UPDATE download_jobs SET state='failed',owner=NULL,failure='changed'
                      WHERE book_id=?1 AND generation=?2 AND owner=?3 AND state='queued'
                      AND link_revision=?4 AND link_revision<>(SELECT link_revision FROM books WHERE id=?1)",
-                    params![self.book_id, self.generation, self.owner()?, self.revision],
+                    params![self.book_id, self.generation, &self.owner, self.revision],
                 )
                 .map_err(db_error)?;
-                return Ok(());
+                return Ok(false);
             }
             if self.cancelled() {
-                return self.fail(conn, Failure::Changed.into(), lease);
+                self.fail(conn, Failure::Changed.into(), lease)?;
+                return Ok(false);
             }
             match outcome {
                 Ok(text) => linked::set_download(
@@ -160,8 +176,9 @@ impl Task {
                     Some(self.ordinal),
                     &self.url,
                     Some(&text),
-                ),
-                Err(issue) => self.fail(conn, issue, lease),
+                )
+                .map(|()| true),
+                Err(issue) => self.fail(conn, issue, lease).map(|()| false),
             }
         })
     }
@@ -169,7 +186,7 @@ impl Task {
 
 type Fetch<'a> = dyn Fn(&Task, &dyn Fn() -> bool) -> Result<String, Issue> + 'a;
 
-fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<(), String> {
+fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
     let mut retries = BACKOFF.into_iter();
     loop {
@@ -209,6 +226,7 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
         if result
             .as_ref()
             .is_err_and(|issue| issue.failure == Failure::Network)
+            && !task.cancelled()
             && let Some(delay) = retries.next()
         {
             lease.wait(version, delay);
@@ -252,7 +270,7 @@ pub(super) fn start(db: &str, dir: &str) -> Result<(), String> {
                 queued.map(|at| u64::try_from(at.elapsed().as_micros()).unwrap_or(u64::MAX));
             let result = trace_scope::during(trace.as_ref(), || {
                 drain(&db, &lease, &|task, active| {
-                    source::fetch(&dir, task, active)
+                    source::fetch(wasm_sources::host(), &dir, task, active)
                 })
             });
             if let Some(trace) = trace {

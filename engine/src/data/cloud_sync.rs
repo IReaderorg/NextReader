@@ -203,7 +203,16 @@ fn edit(
     revision: i64,
     action: impl FnOnce(&Connection) -> Result<(), String>,
 ) -> Result<CloudSyncState, String> {
-    transaction(db, TransactionBehavior::Immediate, |conn| {
+    edit_with(db, revision, TransactionBehavior::Immediate, action)
+}
+
+fn edit_with(
+    db: &str,
+    revision: i64,
+    mode: TransactionBehavior,
+    action: impl FnOnce(&Connection) -> Result<(), String>,
+) -> Result<CloudSyncState, String> {
+    transaction(db, mode, |conn| {
         expect_revision(conn, revision)?;
         action(conn)?;
         bump(conn)?;

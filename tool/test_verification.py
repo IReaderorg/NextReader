@@ -213,6 +213,17 @@ class Selection(unittest.TestCase):
         self.assertIn("contracts.models", steps)
         self.assertNotIn("native.windows", steps)
 
+    def test_contract_verification_checks_owned_generation_inputs_without_rewriting(self):
+        for args in (("verify", "--full"), ("verify", "--level", "release"),
+                     ("verify", "--feature", "downloads"), ("verify", "--changed")):
+            with self.subTest(args=args):
+                paths = ("engine/src/api.rs",) if "--changed" in args else ()
+                steps = self.commands(*paths, args=args)
+                self.assertEqual(tuple(steps["contracts.audit"]), (
+                    "python", "-B", "tool/contracts.py", "verify", "--require-stamp",
+                ))
+        self.assertNotIn("contracts.audit", self.commands(args=("test", "--rust")))
+
     def test_shared_contracts_schema_l10n_and_network_cover_dependents(self):
         for api in ("engine/src/api.rs", "engine/src/frb_generated.rs",
                     "app/lib/bridge/generated/domain/example.dart",

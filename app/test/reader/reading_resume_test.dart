@@ -1,0 +1,317 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
+import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+
+import '../l10n/feature_locale.dart';
+
+class _Library extends PreviewLibrary {
+  _Library() : super(empty: true);
+
+  final writes = <(int, double)>[];
+  int? failOnce;
+  Completer<void>? blocked;
+
+  @override
+  Future<Chapter> read(int id, int chapter) async {
+    final pending = blocked;
+    blocked = null;
+    if (pending != null) await pending.future;
+    if (failOnce == chapter) {
+      failOnce = null;
+      throw StateError('private chapter detail');
+    }
+    return super.read(id, chapter);
+  }
+
+  @override
+  Future<void> position(int id, int chapter, double progress) {
+    writes.add((chapter, progress));
+    return super.position(id, chapter, progress);
+  }
+
+  Future<Book> get latest async => (await books()).single;
+}
+
+const _openButton = Key('continue-reading');
+
+Future<_Library> _mount(
+  WidgetTester tester, {
+  ReadingMode mode = ReadingMode.continuous,
+  bool incognito = false,
+  bool search = false,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.binding.setSurfaceSize(const Size(360, 740));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final settings = ReadingPreferences(null);
+  addTearDown(settings.dispose);
+  await settings.saveReaderOptions(
+    ReaderOptions(mode: mode, transitions: false),
+  );
+  await settings.update(incognito: incognito);
+  final library = _Library();
+  // Identical text can still belong to separate chapters.
+  final text = 'La luz sobre el puerto.\n' * 120;
+  final saved = await library.saveBook('El faro', 'Luz', [
+    (title: 'Alba', text: text),
+    (title: 'Ocaso', text: text),
+  ]);
+  await library.position(saved.id, 0, .31);
+  library.writes.clear();
+  final start = text.lastIndexOf('puerto');
+  final hit = (
+    index: 0,
+    title: 'Alba',
+    start: start,
+    end: start + 6,
+    excerpt: 'puerto',
+  );
+  await tester.pumpWidget(
+    ReadingScope(
+      preferences: settings,
+      child: localizedFeature(
+        Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              key: _openButton,
+              onPressed: () async {
+                final book = await library.latest;
+                if (!context.mounted) return;
+                await openChapter(
+                  context,
+                  book: book,
+                  library: library,
+                  settings: settings,
+                  index: book.chapter,
+                  focus: search
+                      ? NotebookTarget.search(book.id, hit, 'puerto')
+                      : null,
+                );
+              },
+              child: const Text('Leer'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return library;
+}
+
+AppStrings _labels(WidgetTester tester) =>
+    tester.element(find.byType(ReaderPage)).l10n;
+
+Slider _progress(WidgetTester tester) =>
+    tester.widget<Slider>(find.byKey(const Key('reader-progress')));
+
+double _page(WidgetTester tester) =>
+    tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+
+Future<void> _seek(WidgetTester tester) async {
+  final slider = _progress(tester);
+  slider.onChanged!(.63);
+  slider.onChangeEnd!(.63);
+  await tester.pumpAndSettle();
+  expect(_progress(tester).value, greaterThan(.45));
+}
+
+Future<void> _leave(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  expect(find.byType(ReaderPage), findsNothing);
+}
+
+void main() {
+  for (final delayed in [false, true]) {
+    testWidgets(
+      delayed
+          ? 'a superseded read cannot replace the last displayed position'
+          : 'returning from a failed read retains the last displayed position',
+      (tester) async {
+        final library = await _mount(tester);
+        await tapVisible(tester, find.byKey(_openButton));
+        final labels = _labels(tester);
+        // The last displayed chapter now differs from the original book row.
+        await tapVisible(tester, find.byTooltip(labels.nextChapter));
+        await _seek(tester);
+        final selected = _progress(tester).value;
+        await tester.pump(const Duration(milliseconds: 500));
+        expect((await library.latest).chapter, 1);
+        expect((await library.latest).progress, closeTo(selected, .001));
+        library.writes.clear();
+        final pending = Completer<void>();
+        if (delayed) {
+          library.blocked = pending;
+        } else {
+          library.failOnce = 0;
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pump();
+        if (delayed) {
+          expect(library.blocked, isNull);
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        } else {
+          await tester.pumpAndSettle();
+          expect(find.text(labels.retry), findsOneWidget);
+        }
+        // The toolbar hides its slider, but chapter shortcuts stay active.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        pending.complete();
+        await tester.pumpAndSettle();
+        expect(_progress(tester).value, closeTo(selected, .001));
+        await _leave(tester);
+        expect((await library.latest).chapter, 1);
+        expect((await library.latest).progress, closeTo(selected, .001));
+        expect(library.writes, isNot(contains((1, 0.0))));
+      },
+    );
+  }
+
+  testWidgets('reload saves the current location and reopening restores it', (
+    tester,
+  ) async {
+    final library = await _mount(tester);
+    final open = find.byKey(_openButton);
+    await tapVisible(tester, open);
+    await _seek(tester);
+    final selected = _progress(tester).value;
+    final reload = find.byTooltip(_labels(tester).readerReloadChapter);
+    await tapVisible(tester, reload);
+    expect(_progress(tester).value, closeTo(selected, .001));
+    expect((await library.latest).progress, closeTo(selected, .001));
+    await _leave(tester);
+    await tapVisible(tester, open);
+    expect(_progress(tester).value, closeTo(selected, .001));
+    expect(library.writes, isNot(contains((0, 0.0))));
+    await _leave(tester);
+  });
+
+  testWidgets(
+    'initial read failure and reload failure retain their own anchor',
+    (tester) async {
+      final library = await _mount(tester);
+      library.failOnce = 0;
+      await tapVisible(tester, find.byKey(_openButton));
+      expect(find.textContaining('private chapter detail'), findsNothing);
+      expect(library.writes, isEmpty);
+      final retry = find.text(_labels(tester).retry);
+      await tapVisible(tester, retry);
+      expect(_progress(tester).value, closeTo(.31, .001));
+      await _seek(tester);
+      final selected = _progress(tester).value;
+      library.failOnce = 0;
+      await tapVisible(
+        tester,
+        find.byTooltip(_labels(tester).readerReloadChapter),
+      );
+      expect((await library.latest).progress, closeTo(selected, .001));
+      await tapVisible(tester, retry);
+      expect(_progress(tester).value, closeTo(selected, .001));
+      await _leave(tester);
+      expect((await library.latest).progress, closeTo(selected, .001));
+    },
+  );
+
+  testWidgets('a failed chapter switch retries at the new chapter start', (
+    tester,
+  ) async {
+    final library = await _mount(tester);
+    await tapVisible(tester, find.byKey(_openButton));
+    await _seek(tester);
+    final selected = _progress(tester).value;
+    final labels = _labels(tester);
+    library.failOnce = 1;
+    await tapVisible(tester, find.byTooltip(labels.nextChapter));
+    expect((await library.latest).chapter, 0);
+    expect((await library.latest).progress, closeTo(selected, .001));
+    await tapVisible(tester, find.text(labels.retry));
+    expect(_progress(tester).value, 0);
+    expect(library.writes.last, (1, 0.0));
+    await tapVisible(tester, find.byTooltip(labels.previousChapter));
+    expect(_progress(tester).value, 0);
+    expect(library.writes.last, (0, 0.0));
+    await _leave(tester);
+  });
+
+  testWidgets('reload keeps the page but a second identical chapter does not', (
+    tester,
+  ) async {
+    final library = await _mount(tester, mode: ReadingMode.paged);
+    await tapVisible(tester, find.byKey(_openButton));
+    await _seek(tester);
+    final selected = _page(tester);
+    expect(selected, greaterThan(0));
+    final labels = _labels(tester);
+    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    expect(_page(tester), selected);
+    expect(_progress(tester).value, greaterThan(.45));
+    await tapVisible(tester, find.byTooltip(labels.nextChapter));
+    expect(_page(tester), 0);
+    expect(_progress(tester).value, 0);
+    expect(library.writes.last, (1, 0.0));
+    await _leave(tester);
+  });
+
+  testWidgets('retry still reaches the requested search result', (
+    tester,
+  ) async {
+    final library = await _mount(tester, search: true);
+    library.failOnce = 0;
+    await tapVisible(tester, find.byKey(_openButton));
+    await tapVisible(tester, find.text(_labels(tester).retry));
+    final body = tester.widget<NotebookBody>(find.byType(NotebookBody));
+    expect(body.target?.start, body.text.lastIndexOf('puerto'));
+    expect(_progress(tester).value, greaterThan(.7));
+    await _leave(tester);
+  });
+
+  testWidgets('private reload keeps a transient position without saving it', (
+    tester,
+  ) async {
+    final library = await _mount(tester, incognito: true);
+    await tapVisible(tester, find.byKey(_openButton));
+    await _seek(tester);
+    final selected = _progress(tester).value;
+    await tapVisible(
+      tester,
+      find.byTooltip(_labels(tester).readerReloadChapter),
+    );
+    expect(_progress(tester).value, closeTo(selected, .001));
+    await _leave(tester);
+    expect(library.writes, isEmpty);
+    expect((await library.latest).progress, .31);
+  });
+
+  testWidgets('an initial read arriving during close writes no history', (
+    tester,
+  ) async {
+    final library = await _mount(tester);
+    final pending = Completer<void>();
+    library.blocked = pending;
+    await tester.tap(find.byKey(_openButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(library.blocked, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    // The route still exists until the reverse animation finishes.
+    expect(find.byType(ReaderPage, skipOffstage: false), findsOneWidget);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsNothing);
+    expect(library.writes, isEmpty);
+  });
+}

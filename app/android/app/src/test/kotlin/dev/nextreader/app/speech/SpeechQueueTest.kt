@@ -7,6 +7,31 @@ import org.junit.Test
 
 class SpeechQueueTest {
     @Test
+    fun mediaWindowPointsToRealNeighborsAndNeverExposesTheWholeChapter() {
+        val text = "  First\n\n 🌿Second\nThird\u2028Fourth"
+        val starts = listOf("First", "🌿Second", "Third", "Fourth").map { text.indexOf(it) }
+        val queue = SpeechQueue(text)
+        assertEquals(starts.take(2), queue.window.starts)
+        assertEquals(0, queue.window.index)
+        assertTrue(queue.seek(true))
+        assertEquals(starts.take(3), queue.window.starts)
+        assertEquals(1, queue.window.index)
+        val part = queue.begin()
+        assertTrue(queue.markRange(part.id, 2))
+        assertEquals(starts.take(3), queue.window.starts)
+        assertTrue(queue.complete(part.id))
+        assertEquals(starts.drop(1), queue.window.starts)
+        assertEquals(1, queue.window.index)
+        assertTrue(queue.seek(true))
+        assertEquals(starts.takeLast(2), queue.window.starts)
+        assertEquals(1, queue.window.index)
+        assertFalse(queue.seek(true))
+        assertTrue(queue.seek(false))
+        assertEquals(starts.drop(1), queue.window.starts)
+        assertEquals(listOf(0), SpeechQueue("Only one").window.starts)
+    }
+
+    @Test
     fun staleCallbacksCannotAdvanceAReplayedOrStoppedUtterance() {
         val queue = SpeechQueue("One two.\nThird paragraph.")
         val first = queue.begin()

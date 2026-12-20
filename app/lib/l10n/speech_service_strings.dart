@@ -198,6 +198,27 @@ extension SpeechServiceStrings on AppStrings {
     'speechService.profileLimit',
     'You can save up to 128 voice engines. Remove an unused profile to add another.',
   );
+  String get speechOlderPosition =>
+      _text('speechService.olderPosition', 'Recover older position');
+  String get speechOlderHint => _text(
+    'speechService.olderHint',
+    'Check for a position saved by an earlier version for this chapter. '
+        'Audio stays stopped.',
+  );
+  String get speechOlderMissing => _text(
+    'speechService.olderMissing',
+    'No matching older position was found for this chapter. Your saved '
+        'positions are unchanged.',
+  );
+  String get speechOlderConfirm =>
+      _text('speechService.olderConfirm', 'Use the position in this chapter?');
+  String get speechOlderDuplicate => _text(
+    'speechService.olderDuplicate',
+    'Several chapters have this title. The older position matches this text, '
+        'but has no chapter number. You can try it here and keep the original '
+        'position.',
+  );
+  String get speechOlderUse => _text('speechService.olderUse', 'Use position');
   String get speechMissingChapter => _text(
     'speechService.missingChapter',
     'This chapter is no longer available for playback.',

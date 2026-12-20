@@ -563,6 +563,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostHttpRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid http request: {e}"))?;
                         let state = caller.data_mut();
+                        state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         // Serve fresh persistent HTTP cache hits before touching the network.
                         if let Some(cached) = state.ctx.http_cache.get(&req) {
                             state
@@ -598,7 +599,11 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             );
                             broker.execute(&req)?
                         };
-                        state.ctx.http_cache.put_request(&req, &resp);
+                        // A login or a redirect can rotate the cookie jar. A
+                        // cached handshake must never stand in for signing in.
+                        if !state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)? {
+                            state.ctx.http_cache.put_request(&req, &resp);
+                        }
                         Ok(resp)
                     })();
                 encode_json_to_guest(&mut caller, &result)
@@ -618,6 +623,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostWebViewRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid webview request: {e}"))?;
                         let state = caller.data_mut();
+                        state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {
                             state
                                 .ctx
@@ -638,6 +644,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         for cookie in fetched.cookies {
                             state.ctx.cookies.insert(cookie);
                         }
+                        state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         state.ctx.http_cache.put_url(
                             &req.url,
                             &fetched.response,
@@ -775,11 +782,15 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                 if k.is_empty() || k.len() > 128 || v.len() > 4096 {
                     return 0;
                 }
-                let settings = &mut caller.data_mut().ctx.settings;
+                let ctx = &mut caller.data_mut().ctx;
+                let settings = &mut ctx.settings;
                 if settings.len() >= 128 && !settings.contains_key(&k) {
                     return 0;
                 }
-                settings.insert(k, v);
+                if settings.get(&k) != Some(&v) {
+                    ctx.http_cache.clear();
+                    settings.insert(k, v);
+                }
                 1
             },
         )

@@ -301,6 +301,70 @@ fn same_digest_replacement_during_browser_verification_discards_page_and_cookies
     assert!(installer.load_http_cache(ID).is_empty());
 }
 
+struct AccountChange(Option<String>);
+
+impl ChallengeSolver for AccountChange {
+    fn solve(&self, request: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+        if let Some(dir) = &self.0 {
+            api::wasm_source_merge_cookies(
+                dir.clone(),
+                ID.into(),
+                vec![nextreader_engine::data::wasm_sources::WasmCookie {
+                    name: "session".into(),
+                    value: "current".into(),
+                    domain: "93.184.216.34".into(),
+                    path: "/".into(),
+                    secure: true,
+                }],
+            )?;
+        }
+        Ok(Some(SolvedChallenge {
+            final_url: request.url.clone(),
+            html: "<div id='chapter-body'><p>Checked handoff</p></div>".into(),
+            cookies: vec![ChallengeCookie {
+                name: "session".into(),
+                value: "rendered".into(),
+                domain: "93.184.216.34".into(),
+                path: "/".into(),
+                secure: true,
+            }],
+        }))
+    }
+}
+
+#[test]
+fn desktop_solver_commits_only_for_the_account_that_started_verification() {
+    for changed in [false, true] {
+        let temp = tempfile::tempdir().expect("profile");
+        let dir = temp.path().join("wasm_sources");
+        let solver = AccountChange(changed.then(|| dir.to_string_lossy().into_owned()));
+        let state =
+            ServerState::with_challenge(ServerConfig::new(temp.path()), Some(Arc::new(solver)))
+                .expect("server");
+        api::wasm_install_from_bytes(
+            state.sources_dir(),
+            module(),
+            vec![ORIGIN.into(), CHALLENGE_ORIGIN.into()],
+            vec![],
+        )
+        .expect("fixture");
+        let params = json!({"sourceId":ID,"chapterKey":format!("{CHALLENGE_ORIGIN}/chapter/csr-challenge/account")});
+        let result = rpc::envelope(&state, "wasm_source_chapter_content", &params);
+        let installer = SourceInstaller::new(dir);
+        if changed {
+            assert_eq!(result, json!({"ok":false,"error":"source.conflict"}));
+            assert!(installer.load_http_cache(ID).is_empty());
+        } else {
+            assert_eq!(result["result"][0]["text"], "Checked handoff");
+        }
+        let jar = serde_json::to_value(installer.load_cookies(ID)).expect("fixture session");
+        assert_eq!(
+            jar["cookies"][0]["value"],
+            if changed { "current" } else { "rendered" }
+        );
+    }
+}
+
 #[test]
 fn terminal_and_browser_comparison_tokens_cannot_be_exchanged() {
     let (_temp, state, _args) = setup();

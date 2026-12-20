@@ -161,6 +161,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
   bool _leaving = false;
   String Function(AppStrings)? _failure;
   bool _busy = false;
+  String? _olderFor;
   late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
 
@@ -281,6 +282,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       _failure = (labels) => switch (failure) {
         PlaybackFailure.unavailable => labels.speechMissingChapter,
         PlaybackFailure.stale => labels.speechMoved,
+        PlaybackFailure.olderMissing => labels.speechOlderMissing,
       };
     } on ListeningSaveFailure {
       _failure = (labels) => labels.speechPreference;
@@ -383,6 +385,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       },
       child: Scaffold(
         key: _scaffold,
+        onEndDrawerChanged: _settingsOpened,
         drawer: book == null
             ? null
             : ListeningChapters(
@@ -426,6 +429,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
           paged: _paged,
           setPaged: (value) => setState(() => _paged = value),
           clearResume: _clearResume,
+          recoverPosition: _olderFor == _controls.selected.id
+              ? _recoverPosition
+              : null,
           onSleepTimer: awaiting
               ? null
               : (value) =>
@@ -484,7 +490,8 @@ class _SpeechSheetState extends State<SpeechSheet> {
               ),
         body: Column(
           children: [
-            if (_busy || (active && state.phase == SpeechPhase.preparing))
+            if ((_busy || (active && state.phase == SpeechPhase.preparing)) &&
+                ModalRoute.isCurrentOf(context) != false)
               const LinearProgressIndicator(),
             if (issue != null || other)
               Semantics(
@@ -535,6 +542,42 @@ class _SpeechSheetState extends State<SpeechSheet> {
                 settings: () => _scaffold.currentState?.openEndDrawer(),
               ),
       ),
+    );
+  }
+
+  Future<void> _settingsOpened(bool open) async {
+    if (!open) {
+      if (_olderFor != null) setState(() => _olderFor = null);
+      return;
+    }
+    final id = _controls.selected.id;
+    try {
+      if (await _controls.hasPreviousPosition() &&
+          mounted &&
+          _scaffold.currentState?.isEndDrawerOpen == true) {
+        setState(() => _olderFor = id);
+      }
+    } on MissingPluginException {
+      // An older host has no explicit recovery operation.
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _failure = (labels) => labels.speechUnavailable);
+      }
+    }
+  }
+
+  Future<void> _recoverPosition() async {
+    _scaffold.currentState?.closeEndDrawer();
+    await _run(
+      () => _controls.recoverPosition(() {
+        final labels = context.l10n;
+        return confirmReaderAction(
+          context,
+          labels.speechOlderConfirm,
+          labels.speechOlderDuplicate,
+          action: labels.speechOlderUse,
+        );
+      }),
     );
   }
 

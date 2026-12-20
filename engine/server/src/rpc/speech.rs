@@ -34,6 +34,12 @@ pub(super) fn dispatch(
             let db = state.db_path();
             let revision = || typed(params, "expectedRevision").map_err(|_| REJECTED);
             match method {
+                "speech_legacy_matches" => encode(api::speech_legacy_matches(
+                    db,
+                    typed(params, "bookId").map_err(|_| REJECTED)?,
+                    typed(params, "index").map_err(|_| REJECTED)?,
+                    get("title")?,
+                )?),
                 "speech_profiles_load" => encode(api::speech_profiles_load(db)?),
                 "speech_profile_save" => encode(api::speech_profile_save(
                     db,

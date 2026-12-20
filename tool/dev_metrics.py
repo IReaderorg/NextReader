@@ -12,7 +12,7 @@ from verification import VerificationError, ledger
 ROOT = Path(__file__).resolve().parents[1]
 BUILDS = {"rust.fixture", "server.build", "web.build", "android.build", "windows.package"}
 TESTS = {"android.unit", "native.android", "native.windows", "web.lan",
-         "tooling.verification", "tooling.architecture", "contracts.models",
+         "tooling.verification", "tooling.architecture", "contracts.models", "contracts.audit",
          "performance.regression"}
 OUTCOMES = ("passed", "failed", "reused", "blocked", "unavailable")
 LIMITATIONS = [

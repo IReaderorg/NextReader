@@ -1,0 +1,183 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:nextreader/features/security/security_controller.dart';
+import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+
+import '../security/session_case.dart' show TestVault, TestVerifier;
+import 'cloud_fixture.dart';
+import 'sync_config_fixture.dart';
+
+Future<void> _press(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final android = TargetPlatformVariant.only(TargetPlatform.android);
+  const channel = MethodChannel('dev.nextreader.app/folders');
+  const schedule = ValueKey('backup-schedule');
+  const accept = ValueKey('backup-schedule-approve');
+  const refresh = ValueKey('backup-schedule-refresh');
+  final calls = <MethodCall>[];
+  var policy = <String, Object>{'state': 'off'};
+
+  Future<AppStrings> mount(
+    WidgetTester tester, {
+    bool protected = false,
+    String language = 'es',
+    double scale = 1,
+  }) async {
+    policy = {'state': 'off'};
+    calls.clear();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'backupSchedule') return policy;
+      calls.add(call);
+      if (call.method == 'approveBackups') {
+        policy = {
+          'state': 'active',
+          'hours': 72,
+          'maximum': 3,
+          'covers': false,
+          'saved': 0,
+        };
+      } else if (call.method == 'revokeBackups') {
+        policy = {'state': 'off'};
+      }
+      return true;
+    });
+    final security = SecurityController(
+      AppLock(TestVault(), TestVerifier()),
+      protect: (_) async => true,
+      supportsDevice: () async => false,
+      authenticate: (_) async => false,
+    );
+    await security.load();
+    if (protected) await security.session.setSecret(SecretKind.pin, '4567');
+    addTearDown(() {
+      security.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: Locale(language),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: SecurityScope(controller: security, child: child!),
+        ),
+        home: SyncAndBackupPage(
+          library: PreviewLibrary(),
+          store: SyncConfigFixture(
+            state: const SyncConfig(
+              autoBackupEnabled: true,
+              backupIntervalHours: 72,
+              maxLocalBackups: 3,
+              includeCovers: false,
+            ),
+          ),
+          cloudStore: CloudFixture(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return tester.element(find.byType(SyncAndBackupPage)).l10n;
+  }
+
+  testWidgets(
+    'a legacy flag never starts a schedule and consent is destination-specific',
+    (tester) async {
+      final s = await mount(tester);
+      final tile = find.byKey(schedule);
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(calls, isEmpty);
+      await _press(tester, tile);
+      expect(find.text(s.cloudScheduleConsent), findsOneWidget);
+      expect(find.textContaining('Download/NextReader Backups'), findsWidgets);
+      await _press(tester, find.text(s.cancel).last);
+      expect(calls, isEmpty);
+      await _press(tester, tile);
+      await _press(tester, find.byKey(accept));
+      expect(calls.single.method, 'approveBackups');
+      expect(calls.single.arguments, {
+        'consent': true,
+        'destination': 'primaryDownloadsV1',
+        'hours': 72,
+        'maximum': 3,
+        'covers': false,
+      });
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      policy = {...policy, 'state': 'full', 'saved': 3};
+      await _press(tester, find.byKey(refresh));
+      expect(find.text(s.cloudScheduleFull), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(calls, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
+    'an unlocked session with a PIN still forbids unattended exports',
+    (tester) async {
+      final s = await mount(tester, protected: true);
+      expect(find.text(s.cloudScheduleLocked), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(find.byKey(schedule)).onChanged,
+        isNull,
+      );
+      expect(calls, isEmpty);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
+    'turning off a running schedule does not request another grant',
+    (tester) async {
+      await mount(tester);
+      final tile = find.byKey(schedule);
+      await _press(tester, tile);
+      await _press(tester, find.byKey(accept));
+      await _press(tester, tile);
+      expect(calls.map((call) => call.method), [
+        'approveBackups',
+        'revokeBackups',
+      ]);
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
+    'a narrow Arabic confirmation cannot outlive a resume check',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(340, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final s = await mount(tester, language: 'ar', scale: 1.25);
+      await _press(tester, find.byKey(schedule));
+      final notice = find.text(s.cloudScheduleConsent);
+      expect(Directionality.of(tester.element(notice)), TextDirection.rtl);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await _press(tester, find.byKey(accept));
+      expect(calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+}

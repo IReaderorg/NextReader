@@ -45,6 +45,8 @@ Android volume navigation is opt-in. Only the resumed, visible reader owns the r
 
 Use the slider to seek within a chapter. The chapter button opens the searchable list at the current chapter. A picked chapter uses the same offline checks, on-demand download and progress path as a chapter opened from the book screen. Advancing past the end completes the chapter and opens the next one or closes the finished book.
 
+Reloading the same chapter keeps the current position. If the read fails, Retry keeps that position or the requested search result. Moving to a different chapter starts it at the beginning unless you selected a specific passage. Page mode opens the page containing the saved position. Incognito keeps these changes within the open reader.
+
 ### Infinite reading
 
 Select **Infinite** in either reader settings surface to keep reading from one downloaded chapter into the next. Standard Scroll Mode and Page Mode still open one chapter at a time. Infinite mode starts with the chosen chapter and lets you scroll back as far as that starting point. Previous Chapter and the chapter list can start a new stream elsewhere in the book.

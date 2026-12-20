@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../storage/cloud_fixture.dart';
 import '../storage/sync_config_fixture.dart';
+import '../support/manual_downloads.dart';
 import '../tracking/tracking_fixture.dart';
 
 void main() {
@@ -224,6 +225,7 @@ void main() {
   testWidgets(
     'the deep link tester clears legacy codes and never renders provider errors',
     (tester) async {
+      useManualDownloads(tester);
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
@@ -249,6 +251,7 @@ void main() {
   testWidgets(
     'platform links and sync work without changing dormant preferences',
     (tester) async {
+      useManualDownloads(tester);
       final platformStore = SharedPreferencesPlatformSettingsStore();
       const previous = PlatformAutomationSettings(
         quietHoursEnabled: true,

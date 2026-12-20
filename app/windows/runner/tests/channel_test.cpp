@@ -35,6 +35,7 @@ class Messenger : public flutter::BinaryMessenger {
       const auto& data = std::get<Map>(*request->arguments());
       assert(std::get<std::string>(data.at(Value("renderer"))) == std::string(32, 'a'));
       assert(!data.count(Value("title")) && !data.count(Value("text")));
+      assert(!data.count(Value("slot")) && !data.count(Value("book")));
       if (request->method_name() == "synthesize") {
         assert(std::get<int>(data.at(Value("length"))) == 4);
         assert(std::get<int>(data.at(Value("start"))) == 0);
@@ -145,6 +146,16 @@ int main() {
     assert(host.Call(kCommands, "start", chapter) == "invalid_argument");
     assert(host.requests.empty());
     chapter[Value("renderer")] = Value(std::string(32, 'a'));
+    chapter[Value("book")] = Value(std::string(64, 'b'));
+    chapter[Value("slot")] = Value("not-a-digest");
+    assert(host.Call(kCommands, "start", chapter) == "invalid_argument");
+    chapter[Value("slot")] = Value(std::string(64, 'c'));
+    chapter[Value("remember")] = Value(false);
+    assert(host.Call(kCommands, "start", chapter) == "invalid_argument");
+    chapter.erase(Value("remember"));
+    assert(host.Call(kCommands, "hasPreviousPosition", chapter) == "ok");
+    assert(host.Call(kCommands, "previousPosition", chapter) == "ok");
+    assert(host.requests.empty());
     assert(host.Call(kCommands, "start", chapter) == "ok");
     assert(host.pending && host.requests.size() == 1 && host.requests.front() == "synthesize");
     assert(host.Call(kCommands, "stop") == "ok");

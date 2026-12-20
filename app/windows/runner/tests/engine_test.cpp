@@ -187,6 +187,32 @@ int main() {
   }
   {
     nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Listen();
+    const std::string first(64, 'c');
+    nextreader::SpeechChapter old{"previous", "One", "Start then end", book_a, true, first};
+    assert(engine.HasPreviousPosition(book_a));
+    assert(engine.PreviousPosition(old) == 6);
+    old.remember = false;
+    assert(!engine.PreviousPosition(old));
+    old.remember = true;
+    old.text = "Edited";
+    assert(!engine.PreviousPosition(old));
+    old.text = "Start then end";
+    engine.Start("first", old.title, old.text, std::nullopt, book_a, true, {}, first);
+    assert(snapshot.offset == 0);  // v2 needs an explicit choice.
+    assert(engine.SeekTo("first", 11));
+    engine.Control(nextreader::SpeechCommand::pause);
+    assert(engine.PreviousPosition(old) == 6);
+  }
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    const std::string first(64, 'c');
+    const std::string second(64, 'd');
+    engine.Start("fresh", "One", "Start then end", std::nullopt, book_a, true, {}, first);
+    assert(snapshot.offset == 11);
+    engine.Start("same", "One", "Start then end", std::nullopt, book_a, true, {}, second);
+    assert(snapshot.offset == 0);
+    assert(engine.HasPreviousPosition(book_a));
     engine.Start("private", "One", "Start then end", std::nullopt, book_a, false);
     assert(snapshot.offset == 0);
     engine.Control(nextreader::SpeechCommand::pause);

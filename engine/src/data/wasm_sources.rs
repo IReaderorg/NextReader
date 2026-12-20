@@ -1,5 +1,4 @@
 use super::{telemetry::Layer, trace_scope};
-use nextreader_source_host::cache::DEFAULT_HTTP_CACHE_TTL_SECS;
 use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
@@ -8,17 +7,18 @@ use nextreader_source_host::repository::{
     WasmVerification, is_valid_source_id, parse_repository_index,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_host::webview::{
-    WebViewChallengeCache, WebViewResult, parse_webview_required, webview_required_error,
-};
-use nextreader_source_sdk::protocol::{ChapterPageContent, HostHttpResponse};
-use std::collections::BTreeMap;
+use nextreader_source_host::webview::{parse_webview_required, webview_required_error};
+use nextreader_source_sdk::protocol::ChapterPageContent;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
+mod browser;
+#[cfg(test)]
+mod browser_tests;
 mod catalog;
 mod cover_preview;
 
+pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
 
@@ -27,7 +27,6 @@ const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 
 static HOST: OnceLock<WasmSourceHost> = OnceLock::new();
 static TRANSPORT: OnceLock<BrowserTransport> = OnceLock::new();
-static WEBVIEW_CACHE: OnceLock<Arc<WebViewChallengeCache>> = OnceLock::new();
 // Serialize installation changes against download authorization and final
 // checkpoints. Neither side holds this lock during a network request.
 static INSTALLATIONS: RwLock<()> = RwLock::new(());
@@ -40,14 +39,10 @@ pub(super) fn source_write_guard() -> RwLockWriteGuard<'static, ()> {
     INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner())
 }
 
-fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
-    WEBVIEW_CACHE.get_or_init(|| Arc::new(WebViewChallengeCache::default()))
-}
-
 pub(super) fn host() -> &'static WasmSourceHost {
-    HOST.get_or_init(|| {
-        WasmSourceHost::new(Arc::new(BrowserTransport::new()), webview_cache().clone())
-    })
+    // The default host requests verification on a miss. Only the current
+    // installation's response cache can satisfy a previously solved request.
+    HOST.get_or_init(WasmSourceHost::default)
 }
 
 fn transport() -> &'static BrowserTransport {
@@ -568,10 +563,11 @@ pub fn source_chapter_content(
     source_id: &str,
     chapter_key: &str,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
-    source_chapter_content_checked(dir, source_id, chapter_key, None, || true)
+    source_chapter_content_checked(host(), dir, source_id, chapter_key, None, || true)
 }
 
 pub(super) fn source_chapter_content_checked(
+    runtime: &WasmSourceHost,
     dir: &str,
     source_id: &str,
     chapter_key: &str,
@@ -587,7 +583,7 @@ pub(super) fn source_chapter_content_checked(
             if let Some(token) = cancellation {
                 ctx.cancelled = token;
             }
-            host().chapter_content(wasm, chapter_key, ctx)
+            runtime.chapter_content(wasm, chapter_key, ctx)
         },
     )
     .map(chapter_pages)
@@ -679,85 +675,6 @@ pub fn source_merge_cookies(
     }
     installer.save_cookies(source_id, &jar)?;
     cover_preview::invalidate(dir, source_id);
-    Ok(())
-}
-
-/// Stores a page rendered/verified in a native WebView so a retried WASM source
-/// operation can consume it through its `webview_fetch` host import, and merges the
-/// cookies harvested from that WebView session into the source's cookie jar.
-pub fn source_cache_webview(
-    dir: &str,
-    source_id: &str,
-    url: &str,
-    final_url: &str,
-    body: String,
-    cookies: Vec<WasmCookie>,
-) -> Result<(), String> {
-    if url.trim().is_empty() {
-        return Err("webview page URL is empty".into());
-    }
-    let _guard = source_write_guard();
-    let installer = SourceInstaller::new(dir);
-    let installed = installer
-        .list_sources()?
-        .into_iter()
-        .find(|s| s.enabled && s.id == source_id)
-        .ok_or("source.permission")?;
-    NetworkPolicy::strict(installed.approved_origins)
-        .validate_cached_response(url, final_url.trim())
-        .map_err(|_| "source.permission")?;
-    let stored: Vec<StoredCookie> = cookies
-        .into_iter()
-        .filter(|c| !c.name.is_empty() && !c.domain.is_empty())
-        .map(|c| StoredCookie {
-            name: c.name,
-            value: c.value,
-            domain: c.domain,
-            path: if c.path.is_empty() {
-                "/".into()
-            } else {
-                c.path
-            },
-            secure: c.secure,
-            expires_at_unix: None,
-        })
-        .collect();
-    if !stored.is_empty() {
-        let mut jar = installer.load_cookies(source_id);
-        for cookie in &stored {
-            jar.insert(cookie.clone());
-        }
-        installer.save_cookies(source_id, &jar)?;
-        cover_preview::invalidate(dir, source_id);
-    }
-    let mut headers = BTreeMap::new();
-    headers.insert(
-        "content-type".to_string(),
-        "text/html; charset=utf-8".to_string(),
-    );
-    let response = HostHttpResponse {
-        status: 200,
-        final_url: if final_url.trim().is_empty() {
-            url.to_string()
-        } else {
-            final_url.to_string()
-        },
-        headers,
-        body,
-    };
-    let mut http_cache = installer.load_http_cache(source_id);
-    http_cache.put_url(
-        url,
-        &response,
-        Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
-    );
-    let _ = installer.save_http_cache(source_id, &http_cache);
-
-    let result = WebViewResult {
-        response,
-        cookies: stored,
-    };
-    webview_cache().store(url, result);
     Ok(())
 }
 

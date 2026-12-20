@@ -90,8 +90,8 @@ bool Write(const fs::path& file, const SpeechSettings& settings) {
 }
 }  // namespace
 
-std::string ChapterKey(const std::string& title, const std::string& text) {
-  std::string input = std::to_string(title.size()) + ":" + title + text;
+std::string ChapterKey(const std::string& title, const std::string& text, const std::string& slot) {
+  std::string input = std::to_string(slot.size() + title.size()) + ":" + slot + title + text;
   std::array<BYTE, 32> digest{};
   if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0,
           reinterpret_cast<PUCHAR>(input.data()), static_cast<ULONG>(input.size()),
@@ -105,27 +105,51 @@ std::string ChapterKey(const std::string& title, const std::string& text) {
   return result;
 }
 
-int SpeechSettings::Resume(const std::string& book, const std::string& key) const {
-  if (key.empty()) return 0;
+bool SpeechSettings::HasPrevious(const std::string& book) const {
+  return Digest(book) && std::any_of(positions.begin(), positions.end(),
+      [&](const BookPosition& position) { return position.book == book; });
+}
+
+int SpeechSettings::Previous(const std::string& book, const std::string& key) const {
+  if (!Digest(book) || !Digest(key)) return 0;
   for (const auto& position : positions) {
     if (book == position.book) return key == position.chapter ? position.offset : 0;
   }
+  return 0;
+}
+
+int SpeechSettings::Resume(const std::string& book, const std::string& key, bool scoped) const {
+  if (key.empty()) return 0;
+  if (scoped) {
+    return Digest(book) ? Previous(ChapterKey("nextreader:speech:v3", book), key) : 0;
+  }
+  if (HasPrevious(book)) return Previous(book, key);
   return key == chapter ? offset : 0;  // Legacy single-position file.
 }
 
-void SpeechSettings::Mark(const std::string& book, const std::string& key, int at) {
+void SpeechSettings::Mark(const std::string& book, const std::string& key, int at, bool scoped) {
   if ((!book.empty() && !Digest(book)) || !Digest(key) || at < 0 || at >= 2000000) return;
-  chapter.clear();
-  offset = 0;
+  const auto scope = scoped ? ChapterKey("nextreader:speech:v3", book) : book;
+  if (scoped) {
+    if (book.empty() || scope.empty()) return;
+  } else {
+    chapter.clear();
+    offset = 0;
+  }
   if (book.empty()) {
     if (at) chapter = key;
     offset = at;
     return;
   }
-  std::erase_if(positions, [&](const BookPosition& value) { return value.book == book; });
+  std::erase_if(positions, [&](const BookPosition& value) { return value.book == scope; });
   if (!at) return;
-  if (positions.size() == kBooks) positions.erase(positions.begin());
-  positions.push_back({book, key, at});
+  if (positions.size() == kBooks) {
+    // Don't evict this book's earlier position while recording a new one.
+    auto first = positions.begin();
+    if (scoped && first->book == book) ++first;
+    positions.erase(first);
+  }
+  positions.push_back({scope, key, at});
 }
 
 fs::path SpeechStore::LocalFile() {

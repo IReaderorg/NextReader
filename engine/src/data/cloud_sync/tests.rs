@@ -1,3 +1,5 @@
+mod library_sync;
+
 use super::*;
 use crate::{
     api,

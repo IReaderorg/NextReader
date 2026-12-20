@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/bridge/api_client.dart' as api;
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/features/speech/data/audio_studio_store.dart';
 import 'package:nextreader/features/speech/data/server_synthesis.dart';
@@ -12,6 +13,28 @@ import 'package:nextreader/features/speech/domain/speech_server.dart';
 import '../test/speech/remote_checks.dart' show waveBytes;
 
 void speechServiceTests() {
+  test('native lookup distinguishes stale and duplicate titles', () async {
+    final directory = await Directory.systemTemp.createTemp('reader-audio-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = '${directory.path}/library.db';
+    final library = NativeLibrary(database: db);
+    addTearDown(library.releaseIdleConnections);
+    final book = await library.saveBook('Lake', 'Ada', const [
+      (title: 'Same', text: 'First.'),
+      (title: 'Same', text: 'Second.'),
+      (title: 'Last', text: 'Third.'),
+    ]);
+    Future<int> matches(int index, String title) => api.speechLegacyMatches(
+      db: db,
+      bookId: book.id,
+      index: index,
+      title: title,
+    );
+    expect(await matches(1, 'Lake · Same'), 2);
+    expect(await matches(2, 'Lake · Last'), 1);
+    expect(await matches(2, 'Lake · Same'), 0);
+  });
+
   test(
     'native speech profiles survive reopening and reject competing updates',
     () async {

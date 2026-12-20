@@ -8,7 +8,10 @@ internal data class Chapter(
     val book: String = "",
     val remember: Boolean = true,
     val renderer: String? = null,
+    val slot: String = "",
 ) {
+    val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
+
     companion object {
         fun from(args: Map<*, *>): Chapter {
             val id = args["id"] as? String
@@ -26,7 +29,13 @@ internal data class Chapter(
             require(ListeningPositions.validBook(book))
             val renderer = if ("renderer" in args) requireNotNull(args["renderer"] as? String) else null
             require(renderer == null || renderer.matches(Regex("[0-9a-f]{32}")))
-            return Chapter(id, title.take(256), text, offset, book, remember, renderer)
+            val slot = if ("slot" in args) {
+                val value = requireNotNull(args["slot"] as? String)
+                require(remember && book.isNotEmpty() && value.isNotEmpty() &&
+                    ListeningPositions.validBook(value))
+                value
+            } else ""
+            return Chapter(id, title.take(256), text, offset, book, remember, renderer, slot)
         }
     }
 }
@@ -37,7 +46,11 @@ internal data class DeviceVoice(
     val language: String,
     val online: Boolean,
     val installed: Boolean = true,
-)
+) {
+    fun matches(actual: DeviceVoice?): Boolean =
+        actual != null && id == actual.id && tag == actual.tag &&
+            installed && actual.installed && online == actual.online
+}
 
 internal data class SpeechOptions(
     val rate: Float = 1f,

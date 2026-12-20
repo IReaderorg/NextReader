@@ -927,10 +927,36 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::wasm_source_merge_cookies(
                 dir(),
                 string(params, "sourceId")?,
-                typed::<Vec<WasmCookie>>(params, "cookies")?,
+                typed::<Vec<WasmCookie>>(params, "cookies").map_err(|_| "source.invalid")?,
             )?)
         }
         "wasm_source_user_agent" => encode(api::wasm_source_user_agent()),
+        "wasm_source_begin_webview" => {
+            if params.len() != 2 {
+                return Err("source.permission".into());
+            }
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_begin_webview(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "url")?,
+            )?)
+        }
+        "wasm_source_cache_webview_checked" => {
+            if params.len() != 6 {
+                return Err("source.permission".into());
+            }
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_cache_webview_checked(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "url")?,
+                string(params, "finalUrl")?,
+                string(params, "body")?,
+                typed::<Vec<WasmCookie>>(params, "cookies").map_err(|_| "source.invalid")?,
+                string(params, "receipt")?,
+            )?)
+        }
         "wasm_source_cache_webview" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_source_cache_webview(
@@ -939,7 +965,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "url")?,
                 string(params, "finalUrl")?,
                 string(params, "body")?,
-                typed::<Vec<WasmCookie>>(params, "cookies")?,
+                typed::<Vec<WasmCookie>>(params, "cookies").map_err(|_| "source.invalid")?,
             )?)
         }
         // -------------------------------------------------------- server platform
@@ -1077,6 +1103,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_profile_save"
         | "speech_profile_delete"
         | "speech_profile_select"
+        | "speech_legacy_matches"
         | "speech_passage_ends"
         | "speech_validate"
         | "speech_render"
@@ -1249,19 +1276,24 @@ fn verify_challenge(
     let Some(request) = parse_challenge(marker) else {
         return Ok(false);
     };
-    let selected = {
-        let _guard = lock(&state.source_lock);
-        sources::active(&state.sources_dir(), source_id)?
+    let Some(solver) = state.challenge_solver.as_deref() else {
+        return Ok(false);
     };
-    let Some(solved) = state
-        .challenge_solver
-        .as_deref()
-        .and_then(|solver| solver.solve(&request).ok().flatten())
-    else {
+    let (selected, receipt) = {
+        let _guard = lock(&state.source_lock);
+        let selected = sources::active(&state.sources_dir(), source_id)?;
+        let receipt = api::wasm_source_begin_webview(
+            state.sources_dir(),
+            source_id.into(),
+            request.url.clone(),
+        )?;
+        (selected, receipt)
+    };
+    let Some(solved) = solver.solve(&request).ok().flatten() else {
         return Ok(false);
     };
     still_current()?;
-    Ok(store_verified_page(state, &selected, &request, solved).is_ok())
+    Ok(store_verified_page(state, &selected, &request, solved, receipt).is_ok())
 }
 
 fn store_verified_page(
@@ -1269,6 +1301,7 @@ fn store_verified_page(
     selected: &nextreader_engine::data::wasm_sources::WasmInstalledSource,
     request: &ChallengeRequest,
     solved: SolvedChallenge,
+    receipt: String,
 ) -> Result<(), String> {
     let _guard = lock(&state.source_lock);
     if sources::active(&state.sources_dir(), &selected.id)? != *selected {
@@ -1285,13 +1318,14 @@ fn store_verified_page(
             secure: cookie.secure,
         })
         .collect();
-    api::wasm_source_cache_webview(
+    api::wasm_source_cache_webview_checked(
         state.sources_dir(),
         selected.id.clone(),
         request.url.clone(),
         solved.final_url,
         solved.html,
         cookies,
+        receipt,
     )
 }
 

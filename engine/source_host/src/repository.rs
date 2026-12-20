@@ -596,12 +596,9 @@ impl SourceInstaller {
     }
 
     pub fn load_http_cache(&self, source_id: &str) -> HttpCache {
-        let mut cache: HttpCache = fs::read(self.http_cache_path(source_id))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        cache.prune_expired();
-        cache
+        self.cached_context(source_id)
+            .map(|context| context.http_cache)
+            .unwrap_or_default()
     }
 
     pub fn save_http_cache(&self, source_id: &str, cache: &HttpCache) -> Result<(), String> {

@@ -90,6 +90,15 @@ pub fn open_single(path: &Path, options: &mut OpenOptions) -> io::Result<File> {
     Ok(file)
 }
 
+#[cfg(windows)]
+fn metadata_handle(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_READ_ATTRIBUTES;
+    // Admission needs file identity and attributes only. Requesting content
+    // access here can repeatedly stall on a recently written SQLite WAL.
+    open_single(path, OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES))
+}
+
 /// Check a database or journal entry without disturbing a running SQLite
 /// transaction. On POSIX closing even an unrelated descriptor for the same
 /// inode releases this process's advisory locks.
@@ -114,7 +123,7 @@ pub fn database_metadata(path: &Path) -> io::Result<Metadata> {
         // its handle and checking the link count. Retry the full guarded
         // lookup, never treating a failed handle check alone as absence.
         for delay in [0, 1, 2, 4] {
-            match open_single(path, OpenOptions::new().read(true)) {
+            match metadata_handle(path) {
                 Ok(file) => return file.metadata(),
                 Err(error)
                     if error.kind() == io::ErrorKind::PermissionDenied
@@ -213,6 +222,7 @@ fn acquire(root: &Path, writer: bool) -> Result<Arc<File>, String> {
 pub fn claim(root: &Path) -> Result<Arc<File>, String> {
     acquire(root, true)
 }
+
 pub fn shared(root: &Path) -> Result<Arc<File>, String> {
     acquire(root, false)
 }
@@ -232,4 +242,19 @@ pub(super) fn database(path: &str) -> Result<Option<Arc<File>>, String> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     shared(root).map(Some)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn metadata_admission_does_not_open_database_contents_for_reading() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().expect("private directory");
+    let file = dir.path().join("library.sqlite3-wal");
+    fs::write(&file, b"synthetic").expect("synthetic log");
+    let mut handle = metadata_handle(&file).expect("metadata handle");
+    assert_eq!(handle.metadata().expect("attributes").len(), 9);
+    assert_eq!(
+        handle.read(&mut [0]).expect_err("no content access").kind(),
+        io::ErrorKind::PermissionDenied
+    );
 }

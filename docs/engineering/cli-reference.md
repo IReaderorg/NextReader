@@ -137,9 +137,14 @@ nextreader dev fixture snapshot create baseline --preset small
 nextreader --profile worker-a dev fixture snapshot restore baseline
 nextreader dev migration test
 nextreader dev contracts verify
+nextreader dev contracts verify --project "$PWD" --json
+nextreader dev contracts coverage --project "$PWD" --json
+nextreader dev contracts diff --project "$PWD" --base HEAD --json
 nextreader benchmark startup --iterations 9
 nextreader benchmark all --json
 ```
+
+[Contract verification](application-contracts.md) without a project runs paired native and server operations on temporary libraries. For source checks, give `--project` an absolute path to a trusted checkout. That mode executes its Python tools. `coverage` lists static exposure and gaps. `diff` compares source contracts against a Git revision. Test platform behavior separately.
 
 See the [fixture guide](fixtures.md) for scenario scope, the [service guide](services.md) for controlled loopback failures and the [benchmark guide](benchmarking.md) for fixture compatibility and regression thresholds. Use the actual Flutter clients for visual interaction, platform credentials, WebView challenges, files, Android services and lifecycle behavior.
 

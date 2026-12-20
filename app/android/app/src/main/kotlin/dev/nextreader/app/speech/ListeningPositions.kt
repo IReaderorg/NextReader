@@ -10,11 +10,34 @@ internal class ListeningPositions {
 
     fun get(book: String) = entries[book]
 
-    fun save(book: String, point: PlaybackSession.Bookmark?) {
+    fun saved(chapter: Chapter, legacy: PlaybackSession.Bookmark?): PlaybackSession.Bookmark? {
+        if (!chapter.remember) return null
+        return entries[chapter.storageBook] ?: legacy?.takeIf { chapter.slot.isEmpty() }
+    }
+
+    fun hasPrevious(book: String) = digest(book) && entries.containsKey(book)
+
+    // Explicit, read-only recovery of a book-scoped v2 position. The engine
+    // still has to identify the heading in the current library snapshot.
+    fun previous(chapter: Chapter): Int? {
+        if (!chapter.remember || chapter.slot.isEmpty() || chapter.title.length >= 256) return null
+        val point = entries[chapter.book] ?: return null
+        return point.offset.takeIf {
+            SpeechQueue.validOffset(chapter.text, it) &&
+                point.key == fingerprint(chapter.title, chapter.text)
+        }
+    }
+
+    fun save(chapter: Chapter, point: PlaybackSession.Bookmark?) {
+        if (!chapter.remember) return
+        save(chapter.storageBook, point, chapter.book.takeIf { chapter.slot.isNotEmpty() })
+    }
+
+    fun save(book: String, point: PlaybackSession.Bookmark?, preserve: String? = null) {
         if (!validBook(book)) return
         entries.remove(book)
         if (point == null || !digest(point.key) || point.offset !in 1 until 2_000_000) return
-        if (entries.size == LIMIT) entries.remove(entries.keys.first())
+        if (entries.size == LIMIT) entries.remove(entries.keys.first { it != preserve })
         entries[book] = point
     }
 
@@ -28,10 +51,14 @@ internal class ListeningPositions {
         private fun digest(value: String) = value.length == 64 && value.all { it in HEX }
         fun validBook(value: String) = value.isEmpty() || digest(value)
 
-        fun key(chapter: Chapter): String {
+        fun currentBook(book: String) = fingerprint("nextreader:speech:v3", book)
+
+        fun key(chapter: Chapter) = fingerprint(chapter.slot + chapter.title, chapter.text)
+
+        private fun fingerprint(title: String, text: String): String {
             val hash = MessageDigest.getInstance("SHA-256")
-            hash.update("${chapter.title.length}:${chapter.title}".toByteArray())
-            val bytes = hash.digest(chapter.text.toByteArray())
+            hash.update("${title.length}:$title".toByteArray())
+            val bytes = hash.digest(text.toByteArray())
             return buildString(64) {
                 for (byte in bytes) {
                     append(HEX[(byte.toInt() ushr 4) and 15])

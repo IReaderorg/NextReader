@@ -1,0 +1,144 @@
+package dev.nextreader.app.storage
+
+import androidx.work.ExistingWorkPolicy
+import org.junit.Assert.*
+import org.junit.Test
+
+class DownloadPolicyTest {
+    private val request = mapOf(
+        "backgroundDownloadScheduling" to true,
+        "backgroundSchedulingApproved" to true,
+        "grantScheduling" to true,
+        "wifiOnlyDownloads" to true,
+        "chargingOnlyBackground" to false,
+        "pauseOnLowBattery" to true,
+        "downloadProgressNotifications" to true,
+        "downloadCompleteNotifications" to false,
+        "labels" to mapOf(
+            "channel" to "Descargas", "running" to "Descargando",
+            "done" to "Listo", "pause" to "Pausar todo",
+        ),
+    )
+
+    @Test
+    fun legacyOrRestoredPreferencesCannotGrantExecution() {
+        val legacy = request - "backgroundSchedulingApproved"
+        assertFalse(DownloadPolicy.from(legacy, null) { error("no grant") }.enabled)
+        val restored = request + ("grantScheduling" to false)
+        assertThrows(IllegalArgumentException::class.java) {
+            DownloadPolicy.from(restored, null) { error("no grant") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DownloadPolicy.from(request - "wifiOnlyDownloads", null) { 11 }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DownloadPolicy.from(request, null) { 0 }
+        }
+    }
+
+    @Test
+    fun notificationChangesDoNotBroadenAuthorization() {
+        val first = DownloadPolicy.from(request, null) { 18 }
+        val update = request + mapOf(
+            "grantScheduling" to false, "downloadCompleteNotifications" to true,
+        )
+        val next = DownloadPolicy.from(update, first) { error("retained") }
+        assertEquals(first.epoch, next.epoch)
+        assertTrue(next.complete)
+        assertTrue(next.wifi)
+        assertFalse(next.charging)
+        assertTrue(next.battery)
+        assertEquals("Descargando", next.labels.running)
+        val off = DownloadPolicy.from(update + ("backgroundDownloadScheduling" to false), next) { 19 }
+        assertFalse(off.enabled)
+        assertEquals(0L, off.epoch)
+        assertThrows(IllegalArgumentException::class.java) {
+            DownloadPolicy.from(update, off) { 19 }
+        }
+    }
+
+    @Test
+    fun wakingAnOldRequestCannotBypassTheNewBatteryOrChargingRequirements() {
+        val old = DownloadPolicy.from(
+            request + ("pauseOnLowBattery" to false), null,
+        ) { 18 }
+        val tags = setOf("DownloadWorker", old.constraintTag)
+        val edited = request + ("grantScheduling" to false)
+        val charging = DownloadPolicy.from(
+            edited + mapOf("chargingOnlyBackground" to true, "pauseOnLowBattery" to false),
+            old,
+        ) { error("same grant") }
+        val battery = DownloadPolicy.from(edited, old) { error("same grant") }
+        assertTrue(old.acceptsRequest(tags))
+        assertFalse(charging.acceptsRequest(tags))
+        assertFalse(battery.acceptsRequest(tags))
+        assertFalse(old.copy(wifi = false).acceptsRequest(tags))
+        assertFalse(old.copy(epoch = 0).acceptsRequest(tags))
+        assertFalse(old.acceptsRequest(setOf("DownloadWorker")))
+        assertTrue(charging.acceptsRequest(setOf(charging.constraintTag)))
+        assertTrue(battery.acceptsRequest(setOf(battery.constraintTag)))
+        assertTrue(old.copy(complete = true).acceptsRequest(tags))
+        assertEquals(old.constraintTag, old.copy(epoch = 1).constraintTag)
+    }
+
+    @Test
+    fun recoveryAfterSavingRelaxedConstraintsReplacesTheOldPrerequisite() {
+        val old = DownloadPolicy.from(
+            request + ("chargingOnlyBackground" to true), null,
+        ) { 18 }
+        val predecessor = setOf("DownloadWorker", old.constraintTag)
+        for (next in listOf(
+            old.copy(charging = false),
+            old.copy(wifi = false),
+            old.copy(battery = false),
+        )) {
+            val current = setOf(next.constraintTag)
+            assertEquals(ExistingWorkPolicy.REPLACE, next.wakeMode(listOf(predecessor)))
+            // A matching blocked successor cannot run until the old head is eligible.
+            assertEquals(ExistingWorkPolicy.REPLACE, next.wakeMode(listOf(current, predecessor)))
+        }
+        assertEquals(ExistingWorkPolicy.REPLACE, old.wakeMode(listOf(emptySet())))
+    }
+
+    @Test
+    fun recoveryPreservesMatchingBackoffAndWakesWhenOnlyTheFinishingWorkerRemains() {
+        val active = DownloadPolicy.from(request, null) { 18 }
+        val waiting = listOf(setOf(active.constraintTag))
+        assertNull(active.wakeMode(waiting))
+        assertNull(active.copy(complete = true).wakeMode(waiting))
+        assertNull(active.copy(epoch = 0).wakeMode(waiting))
+        assertNull(active.copy(epoch = 0).wakeMode(emptyList()))
+        assertEquals(ExistingWorkPolicy.APPEND_OR_REPLACE, active.wakeMode(emptyList()))
+    }
+
+    @Test
+    fun aWithdrawnWorkerCannotPauseTheReplacementOrReleaseItsSlot() {
+        val runs = DownloadRuns()
+        assertFalse(runs.accepts(0))
+        assertTrue(runs.claim(42))
+        assertTrue(runs.accepts(42))
+        assertEquals(42L, runs.withdraw())
+        assertFalse(runs.accepts(42))
+        assertFalse(runs.claim(43))
+        runs.release(42)
+        assertTrue(runs.claim(43))
+        runs.release(42)
+        assertFalse(runs.accepts(42))
+        assertTrue(runs.accepts(43))
+        runs.release(43)
+        assertFalse(runs.accepts(43))
+    }
+
+    @Test
+    fun wifiIsAValidatedUnambiguousTransportNotAMeteringFlag() {
+        val only = DownloadPolicy.from(request, null) { 9 }
+        assertTrue(only.accepts(true, true, false, false, "wlan0"))
+        assertFalse(only.accepts(false, true, false, false, "wlan0"))
+        assertFalse(only.accepts(true, true, true, false, "wlan0"))
+        assertFalse(only.accepts(true, true, false, true, "tun0"))
+        assertFalse(only.accepts(true, false, false, false, "eth0"))
+        assertFalse(only.accepts(true, true, false, false, null))
+        assertFalse(only.accepts(true, true, false, false, ""))
+        assertTrue(only.copy(wifi = false).accepts(true, false, true, false, null))
+    }
+}

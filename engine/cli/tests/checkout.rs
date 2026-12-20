@@ -6,6 +6,9 @@ use std::{
     process::Command,
 };
 
+#[path = "checkout/contracts.rs"]
+mod contracts;
+
 const BEFORE: &str = "11111111111111111111111111111111";
 const AFTER: &str = "22222222222222222222222222222222";
 
@@ -67,6 +70,10 @@ impl Checkout {
     }
 
     fn invoke(&self, args: &[&str], code: i32) -> Value {
+        self.tool("metrics", args, code)
+    }
+
+    fn tool(&self, name: &str, args: &[&str], code: i32) -> Value {
         let private = self.caller.join("unopened");
         let out = Command::new(env!("CARGO_BIN_EXE_nextreader"))
             .current_dir(&self.caller)
@@ -74,7 +81,7 @@ impl Checkout {
             .env("NEXTREADER_DEV_HOME", &private)
             .env("PYTHONPATH", &self.caller)
             .env("NEXTREADER_SECRET", "private-string")
-            .args(["--json", "dev", "metrics"])
+            .args(["--json", "dev", name])
             .args(args)
             .output()
             .expect("CLI");

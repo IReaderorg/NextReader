@@ -98,12 +98,7 @@ class ListeningPreferences {
     SpeechState state, {
     required bool matches,
   }) async {
-    if (!matches ||
-        !_value.pauseOnExit ||
-        (state.phase != SpeechPhase.speaking &&
-            state.phase != SpeechPhase.preparing)) {
-      return;
-    }
+    if (!matches || !_value.pauseOnExit || !state.playWhenReady) return;
     try {
       await repository.command(SpeechAction.pause);
     } on Exception {

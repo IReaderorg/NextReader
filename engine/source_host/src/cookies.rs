@@ -26,6 +26,7 @@ pub struct CookieJar {
 }
 
 const MAX_COOKIES_PER_SOURCE: usize = 128;
+pub(crate) const COOKIES_LIMIT: u64 = 1024 * 1024;
 
 impl CookieJar {
     pub fn new() -> Self {
@@ -34,6 +35,15 @@ impl CookieJar {
 
     pub fn is_empty(&self) -> bool {
         self.cookies.is_empty()
+    }
+
+    /// Opaque state comparison shared by the catalog guard and page cache.
+    pub(crate) fn identity(&self) -> Result<String, String> {
+        let bytes = serde_json::to_vec(self).map_err(|_| "catalog.storage")?;
+        if bytes.len() as u64 > COOKIES_LIMIT {
+            return Err("catalog.limit".into());
+        }
+        Ok(crate::runtime::sha256_hex(&bytes))
     }
 
     pub fn clear(&mut self) {

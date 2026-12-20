@@ -5,6 +5,7 @@ import 'data/sync_config_store.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/destination.dart';
 
+export '../../platform/backup_schedule.dart';
 export 'domain/cloud_sync.dart';
 export 'domain/sync_config.dart';
 

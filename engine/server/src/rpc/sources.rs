@@ -15,7 +15,7 @@ use nextreader_source_host::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 const INVALID: &str = "source.invalid";
 const CONFLICT: &str = "source.conflict";
@@ -31,6 +31,12 @@ pub(super) fn active(dir: &str, id: &str) -> Result<WasmInstalledSource, String>
         .ok_or_else(|| "source.disabled".into())
 }
 
+#[derive(Default)]
+struct Review {
+    selected: OnceCell<WasmInstalledSource>,
+    receipt: Cell<Option<String>>,
+}
+
 pub(super) fn dispatch(
     state: &ServerState,
     method: &str,
@@ -40,12 +46,18 @@ pub(super) fn dispatch(
     let Some(solver) = solver else {
         return invoke(state, method, params, None);
     };
-    let review = OnceCell::new();
+    let review = Review::default();
     retry_with_challenge(
         solver,
         || invoke(state, method, params, Some(&review)),
         |request, solved| {
-            store_verified_page(state, review.get().ok_or(CONFLICT)?, request, solved)
+            store_verified_page(
+                state,
+                review.selected.get().ok_or(CONFLICT)?,
+                request,
+                solved,
+                review.receipt.take().ok_or(CONFLICT)?,
+            )
         },
     )
 }
@@ -54,16 +66,20 @@ fn invoke(
     state: &ServerState,
     method: &str,
     params: &Map<String, Value>,
-    review: Option<&OnceCell<WasmInstalledSource>>,
+    review: Option<&Review>,
 ) -> Result<Value, String> {
     let dir = state.sources_dir();
     let guard = lock(&state.source_lock);
     let checked = if let Some(review) = review {
         let row = active(&dir, &string(params, "sourceId")?)?;
-        if review.get().is_some_and(|expected| expected != &row) {
+        if review
+            .selected
+            .get()
+            .is_some_and(|expected| expected != &row)
+        {
             return Err(CONFLICT.into());
         }
-        Some(review.get_or_init(|| row))
+        Some(review.selected.get_or_init(|| row))
     } else {
         None
     };
@@ -73,13 +89,16 @@ fn invoke(
         drop(guard);
     }
     let result = query(dir, method, params, checked);
-    if let (Some(row), Err(error)) = (checked, &result)
+    if let (Some(row), Some(review), Err(error)) = (checked, review, &result)
         && let Some(request) = parse_challenge(error)
     {
         // Only a challenge within the same grants may reach the solver.
         NetworkPolicy::strict(row.approved_origins.clone())
             .validate_cached_response(&request.url, "")
             .map_err(|_| PERMISSION)?;
+        let receipt =
+            api::wasm_source_begin_webview(state.sources_dir(), row.id.clone(), request.url)?;
+        review.receipt.set(Some(receipt));
     }
     result
 }

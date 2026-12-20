@@ -4,11 +4,24 @@ import '../../../platform/domain/secure_vault.dart';
 import '../domain/app_lock.dart';
 
 final class PrivacyStore implements PrivacyRepository {
-  const PrivacyStore(this._vault);
+  const PrivacyStore(this._vault, {this.revokeBackups});
   final SecureVault _vault;
+  final Future<void> Function()? revokeBackups;
   static const _key = 'nextreader.privacy.v1';
   @override
   Future<PrivacyProfile> load() async {
+    final PrivacyProfile profile;
+    try {
+      profile = await _read();
+    } catch (_) {
+      await revokeBackups?.call();
+      rethrow;
+    }
+    if (profile.protected) await revokeBackups?.call();
+    return profile;
+  }
+
+  Future<PrivacyProfile> _read() async {
     final raw = await LockFailure.guard(
       LockOperation.readVault,
       () => _vault.read(_key),
@@ -63,20 +76,23 @@ final class PrivacyStore implements PrivacyRepository {
   }
 
   @override
-  Future<void> save(PrivacyProfile profile) => LockFailure.guard(
-    LockOperation.writeVault,
-    () => _vault.replace(
-      _key,
-      jsonEncode({
-        'version': 1,
-        'kind': profile.credential?.kind.name ?? 'off',
-        'verifier': profile.credential?.verifier,
-        'timeout': profile.delay.name,
-        'device': profile.deviceUnlock,
-        'adultLock': profile.adultLock,
-        'covers': profile.hideCovers,
-        'secure': profile.secureScreen,
-      }),
-    ),
-  );
+  Future<void> save(PrivacyProfile profile) =>
+      LockFailure.guard(LockOperation.writeVault, () async {
+        // Revoke first. Even a failed or interrupted credential save must
+        // never leave an older backup grant running.
+        if (profile.protected) await revokeBackups?.call();
+        await _vault.replace(
+          _key,
+          jsonEncode({
+            'version': 1,
+            'kind': profile.credential?.kind.name ?? 'off',
+            'verifier': profile.credential?.verifier,
+            'timeout': profile.delay.name,
+            'device': profile.deviceUnlock,
+            'adultLock': profile.adultLock,
+            'covers': profile.hideCovers,
+            'secure': profile.secureScreen,
+          }),
+        );
+      });
 }

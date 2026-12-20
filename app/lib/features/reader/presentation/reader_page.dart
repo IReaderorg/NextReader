@@ -127,7 +127,7 @@ class _ReaderPageState extends State<ReaderPage> {
   ReadingActivity? activity;
   bool _visible = false;
   final _display = DisplayRequest();
-  final _pager = GlobalKey<PagedChapterState>();
+  var _pager = GlobalKey<PagedChapterState>();
   var _stream = GlobalKey<InfiniteReaderState>();
   bool get _infinite =>
       widget.settings.readerOptions.mode == ReadingMode.infinite &&
@@ -360,6 +360,7 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _leave() async {
     if (closing) return;
     closing = true;
+    generation++; // Ignore a pending read during the route exit animation.
     activity?.clock.progress(fraction);
     _syncActivity();
     _debounce?.cancel();
@@ -403,6 +404,12 @@ class _ReaderPageState extends State<ReaderPage> {
 
   bool marking = false;
   double fraction = 0;
+  // A requested chapter may fail or be superseded before it can be shown.
+  // Keep the last open chapter's location until another one actually opens.
+  late ({int chapter, double progress}) _resume = (
+    chapter: widget.book.chapter,
+    progress: widget.book.progress,
+  );
   late final marks = [for (final row in widget.chapters) row.bookmarked];
 
   @override
@@ -417,24 +424,23 @@ class _ReaderPageState extends State<ReaderPage> {
         unawaited(_save());
       },
     );
-    unawaited(_open(index, initial: true, focus: widget.focus));
+    unawaited(_open(index, focus: widget.focus));
   }
 
-  Future<void> _open(
-    int target, {
-    bool initial = false,
-    NotebookTarget? focus,
-  }) async {
+  Future<void> _open(int target, {NotebookTarget? focus}) async {
     if (target < 0 || target >= marks.length || closing) return;
-    if (!initial && chapter != null) {
+    if (chapter != null) {
+      _resume = (chapter: index, progress: fraction);
       activity?.clock.progress(fraction);
       unawaited(_save());
     }
-    final nextChapter = !initial && target == index + 1;
+    final nextChapter = target == index + 1;
     final revision = ++generation;
     _debounce?.cancel();
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
+      _pager = GlobalKey<PagedChapterState>();
+      fraction = target == _resume.chapter ? _resume.progress : 0;
       index = target;
       _spoken = null;
       chapter = null;
@@ -478,9 +484,6 @@ class _ReaderPageState extends State<ReaderPage> {
         }
       }
       if (!mounted || revision != generation) return;
-      fraction = initial && target == widget.book.chapter
-          ? widget.book.progress
-          : 0;
       setState(() {
         _pages.value = null;
         _position.value = fraction;
@@ -754,7 +757,8 @@ class _ReaderPageState extends State<ReaderPage> {
                                   title: context.l10n.safeSourceReadTitle,
                                   message: error!.label(context.l10n),
                                   action: FilledButton(
-                                    onPressed: () => _open(index),
+                                    onPressed: () =>
+                                        _open(index, focus: _focus),
                                     child: Text(context.l10n.retry),
                                   ),
                                 )

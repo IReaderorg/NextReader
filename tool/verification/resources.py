@@ -14,7 +14,7 @@ _CARGO = frozenset(("rust.test", "rust.clippy", "server.test", "sources.test",
 _FLUTTER = frozenset(("flutter.pub", "flutter.format", "flutter.analyze", "flutter.test",
                       "web.build", "windows.package", "native.windows"))
 _ANDROID = frozenset(("android.build", "android.unit", "android.package", "native.android"))
-_READ_ONLY = frozenset(("tooling.verification", "tooling.architecture", "contracts.models",
+_READ_ONLY = frozenset(("tooling.verification", "tooling.architecture", "contracts.models", "contracts.audit",
                         "l10n.test", "l10n.check", "architecture", "rust.format"))
 _LOCKS = ("cargo", "fixture", "flutter", "device")
 

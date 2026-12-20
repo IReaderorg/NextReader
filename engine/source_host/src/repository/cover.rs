@@ -1,5 +1,5 @@
-//! Read-only authorization for remote covers. A cover never runs a module,
-//! writes a session, or imports a source's page cache.
+//! Read-only snapshots for remote covers and interactive WebView handoffs.
+//! Neither operation executes a guest or loads the page cache.
 use super::{
     CookieJar, NetworkPolicy, REGISTRY_LIMIT, SourceContext, SourceInstaller, WASM_LIMIT,
     is_valid_sha256, is_valid_source_id, read_limited, read_module, sha256_hex,
@@ -37,6 +37,36 @@ impl SourceInstaller {
         image: &str,
         verify_binary: bool,
     ) -> Result<(String, SourceContext), String> {
+        self.request_session(source_id, expected_sha256, image, verify_binary)
+            .map_err(|_| UNAVAILABLE.into())
+    }
+
+    /// The browser can receive only a website origin. A cover-only grant
+    /// does not authorize loading a page or merging its cookies.
+    pub fn webview_revision(&self, source_id: &str, url: &str) -> Result<String, String> {
+        const DENIED: &str = "source.permission";
+        let (revision, context) = self
+            .request_session(source_id, None, url, true)
+            .map_err(|_| DENIED)?;
+        context
+            .policy
+            .validate_cached_response(url, "")
+            .map_err(|_| DENIED)?;
+        // Bind to the exact profile and requested URL, including its query.
+        // None of these inputs leaves the engine or enters the receipt store.
+        let identity =
+            serde_json::to_vec(&(self.root.as_os_str().as_encoded_bytes(), url, revision))
+                .map_err(|_| DENIED)?;
+        Ok(sha256_hex(&identity))
+    }
+
+    fn request_session(
+        &self,
+        source_id: &str,
+        expected_sha256: Option<&str>,
+        url: &str,
+        verify_binary: bool,
+    ) -> Result<(String, SourceContext), String> {
         if !is_valid_source_id(source_id) {
             return Err(UNAVAILABLE.into());
         }
@@ -45,6 +75,7 @@ impl SourceInstaller {
             .installed_source_bounded(source_id, REGISTRY_LIMIT)?
             .filter(|s| {
                 s.enabled
+                    && s.abi == super::ABI_VERSION
                     && is_valid_sha256(&s.sha256)
                     && expected_sha256.is_none_or(|value| value == s.sha256)
             })
@@ -54,7 +85,7 @@ impl SourceInstaller {
             .with_cover_origins(source.cover_origins.clone());
         // Only parse the URL here. HttpBroker enforces approved origins and
         // resolves DNS after the caller has released its installation guard.
-        let approved = crate::policy::validate_public_https_url(image).map_err(|_| UNAVAILABLE)?;
+        let approved = crate::policy::validate_public_https_url(url).map_err(|_| UNAVAILABLE)?;
         let module = revision(&path, WASM_LIMIT)?;
         if verify_binary && sha256_hex(&read_module(&path)?) != source.sha256 {
             return Err(UNAVAILABLE.into());

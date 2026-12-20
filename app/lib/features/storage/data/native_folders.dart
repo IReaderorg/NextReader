@@ -76,6 +76,16 @@ final class NativeFolders implements FolderDriver {
     if (mobile == null && !path.equals(root, id)) {
       throw StateError('Folder changed.');
     }
+    if (mobile != null) {
+      // Check the channel, grant and exact Android cache before creating
+      // private bytes. An unavailable writer must never start an export.
+      final cache = await _channel.invokeMethod<String>('prepareWrite', {
+        'id': id,
+      });
+      if (cache == null || !path.equals(cache, root)) {
+        throw StateError('Backup staging directory unavailable.');
+      }
+    }
     final staging = await archive.backupToFolder(
       directory: root,
       name: name,
@@ -85,23 +95,19 @@ final class NativeFolders implements FolderDriver {
       if (staging != null) throw StateError('Unexpected staged backup.');
       return;
     }
-    // Validate before constructing a path, including for failure cleanup.
+    // Rust removes failed exports. Only the native writer may consume the
+    // staged file after dispatch. The same name can already be in use again.
     if (staging == null ||
         _stage.matchAsPrefix(staging)?.end != staging.length) {
       throw StateError('Invalid backup staging name.');
     }
-    final file = File(path.join(root, staging));
-    try {
-      if (!await _isStagedFile(file)) {
-        throw StateError('Backup staging file unavailable.');
-      }
-      await _channel.invokeMethod<void>('write', {
-        'id': id,
-        'name': name,
-        'staging': staging,
-      });
-    } finally {
-      if (await _isStagedFile(file)) await file.delete();
+    if (!await _isStagedFile(File(path.join(root, staging)))) {
+      throw StateError('Backup staging file unavailable.');
     }
+    await _channel.invokeMethod<void>('write', {
+      'id': id,
+      'name': name,
+      'staging': staging,
+    });
   }
 }

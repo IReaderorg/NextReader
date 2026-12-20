@@ -9,6 +9,18 @@ val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").conta
 
 val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").containsMatchIn(readerTarget)
 
+val speechOwner = providers.environmentVariable("NEXTREADER_SPEECH_ID").orNull.orEmpty()
+val downloadOwner = providers.environmentVariable("NEXTREADER_DOWNLOAD_ID").orNull.orEmpty()
+val downloadTarget = Regex("""(?:^|/)integration_test/android_download_probe\.dart$""").containsMatchIn(readerTarget)
+require(downloadTarget == downloadOwner.isNotEmpty() &&
+    (!downloadTarget || downloadOwner.matches(Regex("[a-f0-9]{32}")))
+) { "Invalid download probe target." }
+if (speechOwner.isNotEmpty()) {
+    require(speechOwner.matches(Regex("[a-f0-9]{32}")) &&
+        Regex("""(?:^|/)integration_test/android_probe\.dart$""").containsMatchIn(readerTarget)
+    ) { "Invalid silent speech probe target." }
+}
+
 android {
     namespace = "dev.nextreader.app"
     compileSdk = flutter.compileSdkVersion
@@ -52,7 +64,11 @@ android {
         debug {
             // A test runner must never replace the user's library or its grants.
             if (integration && !renderProbe) {
-                applicationIdSuffix = ".probe"
+                applicationIdSuffix = when {
+                    downloadTarget -> ".probe.jobs"
+                    speechOwner.isNotEmpty() -> ".probe.voice"
+                    else -> ".probe"
+                }
                 manifestPlaceholders["readerLabel"] = "NextReader tests"
             }
         }
@@ -60,6 +76,20 @@ android {
             // Distribute only after a separate release signing step.
             signingConfig = null
         }
+    }
+    if (downloadTarget || speechOwner.isNotEmpty()) {
+        // Same opt-out of cloud and device transfers as the offline startup APK.
+        sourceSets.getByName("debug").res.srcDir("src/startup/res")
+    }
+    if (downloadTarget) {
+        sourceSets.getByName("debug").manifest.srcFile("src/downloadProbe/AndroidManifest.xml")
+        buildTypes.getByName("debug").manifestPlaceholders["downloadOwner"] = "download-v1-$downloadOwner"
+    } else if (speechOwner.isNotEmpty()) {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/speechProbe/AndroidManifest.xml")
+            java.srcDir("src/speechProbe/kotlin")
+        }
+        buildTypes.getByName("debug").manifestPlaceholders["speechOwner"] = "speech-v1-$speechOwner"
     }
     if (startupProbe) {
         sourceSets.configureEach {
@@ -78,7 +108,9 @@ android {
     }
 }
 
-if (startupProbe) {
+if (downloadTarget || speechOwner.isNotEmpty()) {
+    androidComponents.beforeVariants { if (it.buildType != "debug") it.enable = false }
+} else if (startupProbe) {
     androidComponents.beforeVariants { if (it.buildType != "profile") it.enable = false }
 } else if (renderProbe) {
     androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
@@ -97,6 +129,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.12.0")
     implementation("androidx.media3:media3-session:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }

@@ -20,12 +20,25 @@ class BackupRulesTest {
             .map { rules.item(it) as Element }
             .filter { it.getAttribute("domain") == "sharedpref" }
             .map { it.getAttribute("path") }
+        assertTrue("Download consent must stay local in $tagName", "nextreader_downloads.xml" in exclusions)
         for (namespace in listOf("nextreader_tracking","nextreader_lock")) {
             for (prefix in listOf("", "FlutterSecureKeyStorage:", "FlutterSecureStorageConfiguration:")) {
                 val file = "$prefix$namespace.xml"
                 assertTrue("$file must stay local in $tagName", file in exclusions)
             }
         }
+    }
+
+    @Test fun constrainedDownloadsHaveNetworkAccessAndAPrivatePauseAction() {
+        val manifest = xml("AndroidManifest.xml")
+        fun declarations(tag: String, name: String): List<Element> {
+            val nodes = manifest.getElementsByTagName(tag)
+            return (0 until nodes.length).map { nodes.item(it) as Element }
+                .filter { it.getAttribute("android:name") == name }
+        }
+        assertTrue(declarations("uses-permission", "android.permission.ACCESS_NETWORK_STATE").isNotEmpty())
+        val receiver = declarations("receiver", ".storage.DownloadPauseReceiver").single()
+        assertEquals("false", receiver.getAttribute("android:exported"))
     }
 
     @Test fun localCredentialsStayOffCloudAndDeviceTransfers() {

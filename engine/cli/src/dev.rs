@@ -34,9 +34,9 @@ pub(crate) enum DevCommand {
     /// Read local verification metrics from an explicitly trusted checkout.
     #[command(subcommand)]
     Metrics(checkout::metrics::MetricsCommand),
-    /// Compare typed native operations with their server RPC contracts.
+    /// Compare native and server behavior or audit an explicitly trusted checkout.
     #[command(subcommand)]
-    Contracts(ContractCommand),
+    Contracts(checkout::contracts::ContractCommand),
     /// Exercise production upgrades against historical SQLite schemas.
     #[command(subcommand)]
     Migration(MigrationCommand),
@@ -77,12 +77,6 @@ pub(crate) enum FixtureCommand {
         #[command(flatten)]
         options: RecipeOptions,
     },
-}
-
-#[derive(Subcommand)]
-pub(crate) enum ContractCommand {
-    /// Compare success, failure and mutation envelopes without opening a socket.
-    Verify,
 }
 
 #[derive(Subcommand)]
@@ -171,7 +165,7 @@ pub(crate) fn run(ctx: &Context, command: DevCommand) -> CliResult<Value> {
         DevCommand::Reproduce { id } => scenarios::reproduce(ctx, &id),
         DevCommand::Services(command) => services::run(ctx, command),
         DevCommand::Metrics(command) => checkout::metrics::run(ctx, command),
-        DevCommand::Contracts(ContractCommand::Verify) => contracts::verify(ctx),
+        DevCommand::Contracts(command) => checkout::contracts::run(ctx, command),
         DevCommand::Migration(MigrationCommand::Test) => {
             if !ctx.dry_run {
                 let tested = dev_fixture::verify_migrations(|| ctx.cancelled());

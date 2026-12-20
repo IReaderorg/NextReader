@@ -34,7 +34,7 @@ Record the observed delay, demonstrated regression or otherwise difficult check,
 | --- | --- |
 | `verify` or `--level fast` | Defaults to changed files. Formats, analyzes and tests the affected side. Rust uses library tests and named integration targets. Flutter uses feature tests and representative callers. |
 | `--feature downloads` or `--level feature` | Expands affected features across both clients and engine, including relevant HTTP model, server and Dart contracts. Repeat `--feature` to combine scopes. |
-| `--full` or `--level milestone` | Checks the complete Rust workspace, Flutter suites, architecture, tooling, localization, Windows native integration, web build and authenticated loopback server. |
+| `--full` or `--level milestone` | Checks the complete Rust workspace, Flutter suites, architecture, the [application contract audit](application-contracts.md) with its required generator stamp, tooling, localization, Windows native integration, web build and authenticated loopback server. |
 | `--feature cli` | Builds the existing WASM fixture and verifies both command-line programs, the source SDK and the host without launching Flutter. |
 | `--level release` | Adds Android and Windows packages, Android unit and package checks, a release web build and a [release benchmark comparison](benchmarking.md). Place a compatible `nextreader-benchmark.json` in the checkout root before running. Missing or incompatible baselines fail the check. |
 

@@ -386,3 +386,56 @@ fn invalid_requests_and_read_only_previews_never_create_or_upgrade_a_library() {
     assert!(api::preview_category_rules(db.clone()).is_err());
     assert_eq!(std::fs::read(db).expect("test read"), before);
 }
+
+#[test]
+fn older_listening_position_needs_the_current_available_chapter() {
+    let library = Library::new();
+    let id = library.add("Voyage", &["First", "Repeat", "Repeat", "Last"]);
+    let matches = |index, title: &str| {
+        api::speech_legacy_matches(library.db.clone(), id, index, title.into()).expect("match")
+    };
+    assert_eq!(matches(0, "Voyage · First"), 1);
+    assert_eq!(matches(3, "Voyage · First"), 0);
+    assert_eq!(matches(4, "Voyage · Last"), 0);
+    assert_eq!(matches(0, "Renamed · First"), 0);
+    assert_eq!(matches(0, "Voyage · first"), 0);
+    assert_eq!(matches(1, "Voyage · Repeat"), 2);
+    assert_eq!(matches(2, "Voyage · Repeat"), 2);
+    let conn = rusqlite::Connection::open(&library.db).expect("fixture");
+    conn.execute(
+        "UPDATE chapters SET available=0 WHERE book_id=? AND ordinal=1",
+        [id],
+    )
+    .expect("removed copy");
+    assert_eq!(matches(1, "Voyage · Repeat"), 0);
+    assert_eq!(matches(2, "Voyage · Repeat"), 2);
+    conn.execute("UPDATE books SET link_revision=1 WHERE id=?", [id])
+        .expect("replaced source");
+    assert_eq!(matches(0, "Voyage · First"), 0);
+    conn.execute("UPDATE books SET link_revision=0 WHERE id=?", [id])
+        .expect("reset fixture");
+    assert_eq!(matches(0, "Voyage · First"), 1);
+    conn.execute("DELETE FROM books WHERE id=?", [id])
+        .expect("deleted book");
+    assert_eq!(matches(0, "Voyage · First"), 0);
+}
+
+#[test]
+fn older_listening_position_cannot_identify_a_truncated_heading() {
+    let library = Library::new();
+    let heading = "🌊".repeat(125);
+    let id = library.add("ABC", &[&heading]);
+    let matches = |title: String| {
+        api::speech_legacy_matches(library.db.clone(), id, 0, title).expect("match")
+    };
+    let title = format!("ABC · {heading}");
+    assert_eq!(title.encode_utf16().count(), 256);
+    assert_eq!(matches(title.clone()), 0);
+    assert_eq!(matches(format!("{title}X")), 0);
+    assert_eq!(matches("x".repeat(1 << 20)), 0);
+    let missing = library._dir.path().join("missing.sqlite3");
+    let error = api::speech_legacy_matches(missing.display().to_string(), id, 0, title[..3].into())
+        .expect_err("missing database");
+    assert_eq!(error, "speech.storage");
+    assert!(!missing.exists());
+}

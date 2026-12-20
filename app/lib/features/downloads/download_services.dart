@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../bridge/native_library.dart';
+import '../platform/platform_services.dart';
 import '../sources/data/engine_source_comparison.dart';
 import '../sources/data/wasm_backend_native.dart';
 import '../sources/source_services.dart';
@@ -18,6 +19,12 @@ SourceLibrary createDownloads(LinkedLibrary library) {
     library is NativeLibrary
         ? EngineDownloads(
             database: library.database,
+            schedule:
+                library.database == null &&
+                    sources is NativeWasmBackend &&
+                    sources.directory == null
+                ? platformNotificationBridge.scheduleDownloadQueue
+                : null,
             sources: sources is NativeWasmBackend ? sources : null,
           )
         : PreviewDownloads(library),

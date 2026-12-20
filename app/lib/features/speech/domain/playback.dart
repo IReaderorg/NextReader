@@ -15,6 +15,14 @@ abstract interface class SpeechRepository {
   });
 }
 
+typedef OlderListeningPosition = ({int offset, bool ambiguous});
+
+/// Device-local, read-only recovery. Browsers have no native listening store.
+abstract interface class OlderListeningPositions implements SpeechRepository {
+  Future<bool> hasPreviousPosition(Narration chapter);
+  Future<OlderListeningPosition?> previousPosition(Narration chapter);
+}
+
 class ToggleNarration {
   const ToggleNarration(this.repository);
   final SpeechRepository repository;

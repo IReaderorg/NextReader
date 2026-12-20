@@ -6,6 +6,8 @@ The [development roadmap](docs/engineering/productivity-roadmap.md) and [progres
 
 The UI depends on a small Dart contract. Native adapters translate generated messages and load the Rust engine. The web adapter calls the same Rust operations through [the local server](docs/web-server.md). Preview fixtures stay separate from production storage. A screen never branches on a platform to decide which records to show.
 
+[Contract verification](docs/engineering/application-contracts.md) maps public Rust operations, wire models, Flutter calls, server exposure and direct CLI calls. Source coverage and executable parity cases have different scopes. An adapter still needs explicit authorization and input bounds. [Android workers](docs/engineering/android-workers.md) provide OS scheduling, power and connectivity constraints. Rust validates the approved library, current owner and source before it mutates the queue. A scheduled backup needs independent local approval.
+
 ## One owner per change
 
 | Concern | Owner | Verification |

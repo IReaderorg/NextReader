@@ -1,0 +1,71 @@
+# Application contract verification
+
+Rust owns the public operation signatures in `engine/src/api.rs` and the serializable application types they reference. The reader chooses how to expose each capability. Server routes, the terminal allowlist, and the web adapter are explicit. The checks never generate or authorize an endpoint.
+
+## Run the checks
+
+Run `nextreader dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.
+
+To audit the source as well, choose an absolute path to a local NextReader checkout you trust. The commands below use the current directory in a POSIX shell. In PowerShell, pass `(Get-Location).Path` for the project path.
+
+```sh
+nextreader dev contracts verify --project "$PWD" --json
+nextreader dev contracts coverage --project "$PWD" --json
+nextreader dev contracts diff --project "$PWD" --base HEAD --json
+```
+
+`verify --project` runs the source audit first and adds its summary under `audit` in the dynamic result. The dynamic cases belong to the installed CLI. Build that CLI from the selected revision when testing a release. `coverage` and `diff` require a project. `--dry-run` validates the request and checkout location without executing Python or creating fixtures.
+
+The CLI runs the selected checkout’s `tool/dev.py` with a cleared environment, fixed arguments, a 30-second ceiling and at most 256 KiB of output. It does not discover a project from the caller’s working directory. Supply only checkouts whose tools you trust. Missing Flutter client or adapter evidence returns `unavailable` with `missingFlutter`. The source audit does not invoke a Flutter SDK.
+
+For a compact static summary or the detailed source findings, run the underlying tools in the checkout.
+
+```sh
+python -B tool/dev.py contracts coverage --json
+python -B tool/contracts.py verify --require-stamp --json
+python -B tool/contracts.py coverage
+python -B tool/contracts.py diff --base HEAD --json
+python -B -m unittest discover -s tool -p test_contracts.py
+```
+
+`diff` compares owned declarations in the working tree, including new files, with a local Git revision. The base defaults to `HEAD`. Use a branch, tag, commit or numeric ancestry selector such as `HEAD~2`. The terminal rejects options, revision ranges, object paths, reflog expressions and missing-base sentinels. Fetch any required history separately. The checker reads plain blobs and never executes code from the comparison tree. The standalone `tool/contracts.py` checker also accepts `--base` on `verify`.
+
+### Capability matrix
+
+`coverage` computes the matrix on each run. Each row names a feature. Each number counts distinct Rust operations with the corresponding evidence. The same operation may appear in several columns. New operation families initially appear under `other`. Extend the feature mapping in `tool/contract_audit/clients.py` when a new family needs its own row.
+
+| Column | Evidence |
+| --- | --- |
+| Rust | A parsed public operation in the application API |
+| Flutter | A call through an imported application API, including its Dart parts |
+| HTTP | An explicit route connected to its matching engine operation |
+| CLI | A named engine call or an authorized RPC call in a registered production module |
+| Tests | An operation reference in a native, HTTP, Flutter or terminal test |
+
+JSON separates `nativeOnly`, `webAdapters`, `nativeTests`, `httpTests`, `flutterTests` and `cliTests`. Native preferences and credential imports are deliberately kept off direct RPC. The server owns its database, source storage and backup destination. Website uploads, vault namespaces and local shell utilities have platform-specific entry points. Counts of server routes and terminal names therefore differ from counts of shared Rust operations.
+
+Treat a zero as an absence of recognized references. Dynamic dispatch, indirect tests and process tests using command labels alone may be absent from these counts. Reviewing callers and exercising success and failure through both transports remain required. For example, a method mentioned in an HTTP refusal test can have test evidence while the direct route remains unavailable.
+
+### Check a change
+
+1. Add the typed application operation and targeted behavior tests. Keep service-specific details and credentials inside their existing owners.
+2. Select the applicable clients explicitly. For a web operation, register its route and align the Dart named arguments, nullable types, request keys and result type. If the operation uses a new wire module, list it in the HTTP generator's owned `SOURCES` manifest. Give terminal calls a reviewed allowlist entry and a localized error mapping.
+3. Exercise the same success and failure through native and HTTP callers. Include missing optional fields, unexpected values, prior versions, authorization denial and interruption where relevant. Check representative CLI invocations and the corresponding UI controls.
+4. Review the diff before enabling a new sender. Keep old operations and required fields available through the supported transition period. Adding an optional field is additive for readers that accept unknown keys. A strict reader may require omission until upgraded. A new enum value produces a review warning because earlier clients may reject it. Preserve wire names and native variant order. Handle unknown values with the project's safe failure or explicit compatibility policy.
+5. Regenerate and verify the release inputs. A removed operation, removed route, changed signature, incompatible field, removed variant or newly strict reader is a breaking change. Retain a compatible entry point or coordinate a versioned migration.
+
+The scanner follows the project's regular public Rust declarations, named fields, unit enums, hand-written Dart HTTP functions and explicit Rust match arms. For checked backup restore it follows the chosen upload mode through preview validation, confirmation and apply on the shared restore operation. A new macro, generic wire shape or dispatch pattern needs its own parser test. The tool checks structural consistency. Compiler checks, request-level tests and the release generation job establish behavior.
+
+## Generation metadata
+
+Run `./tool/dev.ps1 generate` to regenerate the pinned native bindings and HTTP models together. The script formats them and records the input stamp on success. Use `python -B tool/contracts.py stamp --write` only as the final step of that same process. A read-only `stamp --json` prints the proposed input metadata. The fixed `tool/contract_inputs.json` file records stable SHA-256 digests of the API declarations, reachable model shapes and module names, bridge configuration, Flutter/Rust version pins and HTTP generator source. Body-only edits do not invalidate the stamp. The tool refuses to replace an unrecognized metadata file.
+
+The checker never opens generated Dart or Rust bindings or the generated HTTP model file. The stamp measures generator inputs. It cannot detect a missing or independently edited output. The release gate must regenerate with pinned tools and require a clean Git comparison for the generated paths. A missing stamp is a warning during initial adoption and an error with `--require-stamp`. A changed stamp fails verification.
+
+## Report contract
+
+The Python entry point is `contracts.report(root, operation="verify", base=None, require_stamp=False)`. The version 1 JSON object includes `operation`, `ok`, `status`, `counts`, `matrix`, `freshness`, `issues` and `changes`. Each finding has a stable code, severity, repository-relative path, line and static guidance. Counts cover every finding. The payload retains up to 128 findings and 256 changes. Source scans allow up to 5,000 files, 2 MiB per file and 64 MiB total per snapshot.
+
+The standalone checker exits with 0 for success, 1 for a failed check or incompatible change, and 2 for invalid options or inaccessible inputs. An imported checker reports `notApplicable` for an independent fixture with no application API. Source checks require the application checkout. No input snippets, absolute machine paths, Git diagnostics or profile values appear in reports.
+
+The CLI projects numeric counts, freshness, fixed finding categories, change totals and the coverage matrix. `omitted` counts findings or changes beyond the sample limits. Use `python -B tool/contracts.py` with the same operation for source locations. CLI exit 2 indicates invalid input, 7 an unavailable capability and 9 a failed check or invalid tool response. With `--json`, review the safe summary under `error.details` for a failed audit. A successful source scan still requires separate generated-file checks and behavior tests.

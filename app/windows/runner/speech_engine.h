@@ -20,6 +20,7 @@ struct SpeechChapter {
   std::string text;
   std::string book{};
   bool remember = true;
+  std::string slot{};
 };
 
 // The engine sends cursor metadata only. The Dart owner selects an explicitly
@@ -73,10 +74,12 @@ class SpeechEngine {
   static std::vector<SpeechVoice> Voices();
   void Listen();
   void ClearResume();
+  bool HasPreviousPosition(const std::string& book) const;
+  int PreviousPosition(const SpeechChapter& chapter) const;
   void SetRenderer(SpeechRenderer renderer);
   void Start(std::string id, std::string title, const std::string& text,
              std::optional<int> offset = std::nullopt, std::string book = {}, bool remember = true,
-             std::string renderer = {});
+             std::string renderer = {}, std::string slot = {});
   bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);

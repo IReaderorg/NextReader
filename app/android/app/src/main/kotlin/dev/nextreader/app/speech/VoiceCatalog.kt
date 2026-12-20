@@ -13,6 +13,16 @@ internal fun Voice.describe() = DeviceVoice(
     TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty(),
 )
 
+/** Selection belongs to this TTS client only. Reject an unexpected fallback,
+ * a missing voice or an engine that changed the voice's network requirement. */
+internal fun TextToSpeech.applySelectedVoice(options: SpeechOptions): DeviceVoice? {
+    val choices = voices.orEmpty()
+    val selected = options.selectVoice(choices.map { it.describe() }, voice?.name) ?: return null
+    val target = choices.singleOrNull { it.name == selected.id } ?: return null
+    if (setVoice(target) != TextToSpeech.SUCCESS) return null
+    return selected.takeIf { it.matches(voice?.describe()) }
+}
+
 @Suppress("DEPRECATION")
 internal fun Context.speechEngines(): Map<String, String> {
     val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)

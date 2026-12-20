@@ -83,12 +83,26 @@ class SpeechEngine::Impl {
     Publish();
   }
 
+  bool HasPreviousPosition(const std::string& book) const {
+    return store_ && store_->Current().HasPrevious(book);
+  }
+
+  int PreviousPosition(const SpeechChapter& chapter) const {
+    if (!chapter.remember || chapter.slot.empty() || !HasPreviousPosition(chapter.book)) return 0;
+    const auto content = Validate(chapter.id, chapter.title, chapter.text, chapter.book,
+                                  chapter.remember, chapter.slot);
+    const auto at = store_->Current().Previous(chapter.book, ChapterKey(chapter.title, chapter.text));
+    if (!at) return 0;
+    SpeechSession sample{std::wstring(content)};
+    return sample.SeekTo(at) ? at : 0;
+  }
+
   void Start(std::string id, std::string title, const std::string& text, std::optional<int> offset,
-             std::string book, bool remember, std::string renderer) {
+             std::string book, bool remember, std::string renderer, const std::string& slot) {
     server_.Validate(renderer);
     if (renderer.empty()) EnsureVoice();
     else EnsureStore();
-    auto chapter = Prepare(std::move(id), std::move(title), text, !offset, std::move(book), remember);
+    auto chapter = Prepare(std::move(id), std::move(title), text, !offset, std::move(book), remember, slot);
     if (offset && !chapter.session.SeekTo(*offset)) {
       throw std::invalid_argument("Invalid listening position.");
     }
@@ -112,7 +126,7 @@ class SpeechEngine::Impl {
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter) {
     if (!session_ || state_.chapter_id != after_id || chapter.id == after_id) return false;
     auto prepared = Prepare(std::move(chapter.id), std::move(chapter.title), chapter.text, false,
-                            std::move(chapter.book), chapter.remember);
+                            std::move(chapter.book), chapter.remember, chapter.slot);
     queued_.reset();
     Begin(std::move(prepared), true);
     return true;
@@ -124,7 +138,7 @@ class SpeechEngine::Impl {
       queued_.reset();
     } else if (chapter->id != after_id) {
       queued_ = Prepare(std::move(chapter->id), std::move(chapter->title), chapter->text, false,
-                        std::move(chapter->book), chapter->remember);
+                        std::move(chapter->book), chapter->remember, chapter->slot);
     }
   }
 
@@ -290,12 +304,17 @@ class SpeechEngine::Impl {
     std::string key;
     std::string book;
     SpeechSession session;
+    bool scoped;
   };
 
-  PreparedChapter Prepare(std::string id, std::string title, const std::string& text, bool resume,
-                          std::string book, bool remember) {
-    if (!book.empty() && (book.size() != 64 ||
-        book.find_first_not_of("0123456789abcdef") != std::string::npos)) {
+  static winrt::hstring Validate(const std::string& id, const std::string& title,
+                                 const std::string& text, const std::string& book,
+                                 bool remember, const std::string& slot) {
+    const auto valid = [](const std::string& digest) {
+      return digest.size() == 64 && digest.find_first_not_of("0123456789abcdef") == std::string::npos;
+    };
+    if ((!book.empty() && !valid(book)) ||
+        (!slot.empty() && (!remember || book.empty() || !valid(slot)))) {
       throw std::invalid_argument("Invalid book scope.");
     }
     if (id.empty() || id.size() > 128 || text.size() > 6000000 || title.size() > 4096) {
@@ -305,17 +324,25 @@ class SpeechEngine::Impl {
     if (content.size() > 2000000) {
       throw std::invalid_argument("Choose a chapter under two million characters.");
     }
-    auto key = settings_file_.empty() || !remember ? std::string{} : ChapterKey(title, text);
+    return content;
+  }
+
+  PreparedChapter Prepare(std::string id, std::string title, const std::string& text, bool resume,
+                          std::string book, bool remember, const std::string& slot) {
+    const auto content = Validate(id, title, text, book, remember, slot);
+    auto key = settings_file_.empty() || !remember ? std::string{} : ChapterKey(title, text, slot);
     const auto& saved = store_->Current();
-    auto chapter = SpeechSession(std::wstring(content), resume ? saved.Resume(book, key) : 0);
+    auto chapter = SpeechSession(std::wstring(content), resume ? saved.Resume(book, key, !slot.empty()) : 0);
     if (chapter.Finished()) throw std::invalid_argument("This chapter is empty.");
-    return {std::move(id), std::move(title), std::move(key), std::move(book), std::move(chapter)};
+    return {std::move(id), std::move(title), std::move(key), std::move(book),
+            std::move(chapter), !slot.empty()};
   }
 
   void Begin(PreparedChapter chapter, bool continuing) {
     CancelAudio();
     chapter_key_ = std::move(chapter.key);
     book_key_ = std::move(chapter.book);
+    scoped_ = chapter.scoped;
     session_ = std::move(chapter.session);
     state_.chapter_id = std::move(chapter.id);
     state_.title = std::move(chapter.title);
@@ -517,7 +544,7 @@ class SpeechEngine::Impl {
     saved.pitch = state_.pitch;
     if (synth_) saved.voice = state_.voice;
     if (session_ && !chapter_key_.empty()) {
-      saved.Mark(book_key_, chapter_key_, session_->Finished() ? 0 : session_->Offset());
+      saved.Mark(book_key_, chapter_key_, session_->Finished() ? 0 : session_->Offset(), scoped_);
     }
     store_->Save(std::move(saved));
     state_.has_position = store_->Current().HasPosition();
@@ -546,6 +573,7 @@ class SpeechEngine::Impl {
   std::unique_ptr<SpeechStore> store_;
   std::string chapter_key_;
   std::string book_key_;
+  bool scoped_ = false;
   bool paused_ = false;
   LPARAM generation_ = 0;
   SpeechState state_;
@@ -565,9 +593,17 @@ SpeechEngine::~SpeechEngine() = default;
 void SpeechEngine::Listen() { impl_->Listen(); }
 void SpeechEngine::SetRenderer(SpeechRenderer renderer) { impl_->SetRenderer(std::move(renderer)); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }
+bool SpeechEngine::HasPreviousPosition(const std::string& book) const {
+  return impl_->HasPreviousPosition(book);
+}
+int SpeechEngine::PreviousPosition(const SpeechChapter& chapter) const {
+  return impl_->PreviousPosition(chapter);
+}
 void SpeechEngine::Start(std::string id, std::string title, const std::string& text,
-                         std::optional<int> offset, std::string book, bool remember, std::string renderer) {
-  impl_->Start(std::move(id), std::move(title), text, offset, std::move(book), remember, std::move(renderer));
+                         std::optional<int> offset, std::string book, bool remember,
+                         std::string renderer, std::string slot) {
+  impl_->Start(std::move(id), std::move(title), text, offset, std::move(book), remember,
+               std::move(renderer), slot);
 }
 bool SpeechEngine::SeekTo(const std::string& id, int offset) {
   return impl_->SeekTo(id, offset);

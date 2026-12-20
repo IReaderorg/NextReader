@@ -2,7 +2,7 @@
 
 NextReader ships with **zero hardcoded sources and zero hardcoded repositories**. Every external source is a Rust crate compiled to `wasm32-unknown-unknown` (`.wasm`) and executed inside the Rust engine via **`wasmi`** (a pure-Rust interpreter with no JIT).
 
-Because `wasmi` needs no JIT and no OS-specific child process sandboxes, the **exact same `.wasm` binary** runs identically on **Android, iOS, Windows, macOS, and Linux**.
+The same guest binary targets the Rust host on each supported platform. Browser handoff and device behavior still need platform-specific verification. See the [source compatibility matrix](engineering/source-compatibility.md) for the tested operations and limits.
 
 ---
 
@@ -15,9 +15,9 @@ Because `wasmi` needs no JIT and no OS-specific child process sandboxes, the **e
   - Wall-clock deadline and cooperative cancellation
   - Compiled `wasmi::Module` cache keyed by SHA-256 so batch chapter downloads and global search reuse compiled modules
   - **Host-owned capabilities** exposed via integer handles so `.wasm` files stay small (~100–150 KB before `wasm-opt -Oz`):
-    - `http_request` — pure-Rust `ureq`/`rustls` HTTP client with hop-by-hop SSRF-checked redirects, bounded `gzip`/`brotli` decompression, charset decoding, and per-source isolated cookie jars
+    - `http_request` — the app's `reqwest`/`rustls` transport and the host's `ureq` transport with hop-by-hop SSRF-checked redirects, bounded `gzip`/`brotli` decompression, charset decoding, and per-source isolated cookie jars
     - `html_*` — host-owned `scraper` CSS selector engine
-    - `webview_fetch` — optional platform WebView port for JS-rendered (CSR/SPA) pages and Cloudflare challenges (cookies harvested from WebView merge automatically into the source's Rust cookie jar)
+    - `webview_fetch` — optional platform WebView port for JS-rendered (CSR/SPA) pages and Cloudflare challenges with a bounded retry for the current source, grants and browser session
     - `setting_get` / `setting_set` — source-scoped key-value preferences
 
 ---

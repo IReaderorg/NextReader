@@ -1,3 +1,4 @@
+use crate::cookies::CookieJar;
 use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,6 +35,10 @@ impl CachedHttpEntry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpCache {
     #[serde(default)]
+    installation: String,
+    #[serde(default)]
+    session: String,
+    #[serde(default)]
     entries: BTreeMap<String, CachedHttpEntry>,
 }
 
@@ -52,6 +57,54 @@ impl HttpCache {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+    }
+
+    pub(crate) fn bind_installation(&mut self, fingerprint: String) {
+        if self.installation != fingerprint {
+            // Previous URL-only files have no binding. Discard only response
+            // data, leaving source preferences, cookies and saved books intact.
+            self.clear();
+            self.installation = fingerprint;
+        }
+    }
+
+    pub(crate) fn bind_cookies(&mut self, cookies: &mut CookieJar) -> Result<bool, String> {
+        cookies.prune_expired();
+        let fingerprint = if cookies.is_empty() {
+            String::new()
+        } else {
+            cookies.identity()?
+        };
+        if self.session == fingerprint {
+            return Ok(false);
+        }
+        self.clear();
+        self.session = fingerprint;
+        Ok(true)
+    }
+
+    pub(crate) fn contains_url(&self, url: &str) -> bool {
+        self.entries.contains_key(&normalize_cache_url(url))
+    }
+
+    /// Retire the verified URL and aliases before accepting a replacement.
+    pub(crate) fn invalidate_page(&mut self, url: &str, final_url: &str) {
+        let request = normalize_cache_url(url);
+        let target = normalize_cache_url(final_url);
+        let previous = self
+            .entries
+            .get(&request)
+            .map(|entry| normalize_cache_url(&entry.response.final_url));
+        self.entries.retain(|key, entry| {
+            let end = normalize_cache_url(&entry.response.final_url);
+            ![key, &end].into_iter().any(|candidate| {
+                candidate == &request
+                    || candidate == &target
+                    || previous
+                        .as_ref()
+                        .is_some_and(|old| !old.is_empty() && old == candidate)
+            })
+        });
     }
 
     pub fn prune_expired(&mut self) {
@@ -153,21 +206,13 @@ impl HttpCache {
 }
 
 pub fn is_cacheable_request(req: &HostHttpRequest) -> bool {
-    if !req.method.eq_ignore_ascii_case("GET") {
-        return false;
-    }
-    if req.body.as_deref().is_some_and(|b| !b.is_empty()) {
-        return false;
-    }
-    for (k, v) in &req.headers {
-        if k.eq_ignore_ascii_case("cache-control")
-            && (v.to_ascii_lowercase().contains("no-cache")
-                || v.to_ascii_lowercase().contains("no-store"))
-        {
-            return false;
-        }
-    }
-    true
+    // The URL index has one representation. Guest authorization, custom
+    // headers, anonymous requests and redirect overrides must bypass it.
+    req.method.eq_ignore_ascii_case("GET")
+        && req.body.as_deref().is_none_or(str::is_empty)
+        && req.headers.is_empty()
+        && req.use_cookies
+        && req.allow_redirects
 }
 
 pub fn is_cacheable_response(resp: &HostHttpResponse) -> bool {
@@ -178,12 +223,17 @@ pub fn is_cacheable_response(resp: &HostHttpResponse) -> bool {
     if is_challenge_interstitial(resp) {
         return false;
     }
-    for (k, v) in &resp.headers {
-        if k.eq_ignore_ascii_case("cache-control") && v.to_ascii_lowercase().contains("no-store") {
-            return false;
-        }
-    }
-    true
+    !resp.headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("cache-control")
+            && value.split(',').any(|item| {
+                let (directive, arg) = item.split_once('=').unwrap_or((item, ""));
+                match directive.trim().to_ascii_lowercase().as_str() {
+                    "private" | "no-cache" | "no-store" => true,
+                    "max-age" => arg.trim().trim_matches('"') == "0",
+                    _ => false,
+                }
+            })
+    })
 }
 
 /// Detects Cloudflare / DDoS-Guard interstitials so they are never mistakenly cached.
@@ -269,6 +319,39 @@ mod tests {
             Duration::from_secs(600),
         );
         assert!(cache.get_url("https://example.org/cf").is_none());
+    }
+
+    #[test]
+    fn guest_headers_and_cookie_opt_out_never_share_a_url_only_response() {
+        let url = "https://example.test/reader";
+        let public = HostHttpRequest::get(url);
+        let mut pages = HttpCache::new();
+        pages.put_request(&public, &ok_response(url, "public"));
+        for name in ["Authorization", "X-Api-Key", "Accept-Language"] {
+            let mut custom = public.clone();
+            custom.headers.insert(name.into(), "synthetic".into());
+            assert!(pages.get(&custom).is_none());
+            pages.put_request(&custom, &ok_response(url, "private"));
+            assert_eq!(pages.get(&public).expect("anonymous").body, "public");
+        }
+        let mut no_cookies = public.clone();
+        no_cookies.use_cookies = false;
+        assert!(pages.get(&no_cookies).is_none());
+        pages.put_request(&no_cookies, &ok_response(url, "separate mode"));
+        assert_eq!(pages.get(&public).expect("public mode").body, "public");
+    }
+
+    #[test]
+    fn private_and_revalidation_required_responses_are_never_stored() {
+        let url = "https://example.test/reader";
+        let req = HostHttpRequest::get(url);
+        for value in ["private", "No-Cache", "max-age=0", "public, no-store"] {
+            let mut resp = ok_response(url, "unshareable");
+            resp.headers.insert("Cache-Control".into(), value.into());
+            let mut pages = HttpCache::new();
+            pages.put_request(&req, &resp);
+            assert!(pages.get(&req).is_none());
+        }
     }
 
     #[test]

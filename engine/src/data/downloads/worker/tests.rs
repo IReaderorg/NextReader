@@ -1,3 +1,5 @@
+mod scheduled_tests;
+
 use super::*;
 use crate::data::downloads::{self, registry};
 use crate::domain::{

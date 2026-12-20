@@ -1,20 +1,34 @@
 use nextreader_engine::api;
 use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
-use nextreader_source_host::repository::parse_repository_index;
+use nextreader_source_host::{
+    repository::{parse_repository_index, read_module},
+    runtime::WasmSourceHost,
+};
+use std::io::Read;
 use std::path::PathBuf;
 
 #[test]
+#[ignore = "requires an existing staged test-source repository in NEXTREADER_TEST_REPO"]
 fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
-    let sibling_repo =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../nextreader-sources/repo");
-    let index_path = sibling_repo.join("index.min.json");
-    let wasm_path = sibling_repo.join("wasm/org.nextreader.testsource.wasm");
-    if !index_path.exists() || !wasm_path.exists() {
-        return;
-    }
+    let repo =
+        PathBuf::from(std::env::var_os("NEXTREADER_TEST_REPO").expect("select a test repository"));
+    assert!(
+        repo.is_absolute() && repo.is_dir(),
+        "expected an absolute repository directory"
+    );
+    let index_path = repo.join("index.min.json");
+    let wasm_path = repo.join("wasm/org.nextreader.testsource.wasm");
 
-    // 1. Validate the published repository index.min.json from nextreader-sources.
-    let index_bytes = std::fs::read(&index_path).expect("read index.min.json");
+    // 1. Validate the selected repository locally without fetching from a URL.
+    let mut index_bytes = vec![];
+    nextreader_engine::data::ownership::open_single(
+        &index_path,
+        std::fs::OpenOptions::new().read(true),
+    )
+    .expect("required index.min.json")
+    .take(2 * 1024 * 1024 + 1)
+    .read_to_end(&mut index_bytes)
+    .expect("read index");
     let parsed = parse_repository_index(&index_bytes, false).expect("valid v1 repository index");
     assert_eq!(parsed.repo_version, 1);
     let entry = parsed
@@ -24,10 +38,22 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         .expect("testsource entry in index");
 
     // 2. Verify SHA-256 matches compiled .wasm and inspect inside zero-network wasmi sandbox.
-    let wasm_bytes = std::fs::read(&wasm_path).expect("read compiled testsource.wasm");
+    let wasm_bytes = read_module(&wasm_path).expect("required compiled guest");
+    // This application-level test uses the real production transport. The
+    // selected synthetic guest must have no host imports, including HTTP.
+    let (_, module) = WasmSourceHost::default()
+        .compile_cached(&wasm_bytes)
+        .expect("guest");
+    assert!(
+        module.imports().next().is_none(),
+        "expected the offline guest"
+    );
     let inspected = api::wasm_inspect_bytes(wasm_bytes.clone()).expect("inspect testsource");
     assert_eq!(inspected.id, entry.id);
     assert_eq!(inspected.sha256, entry.sha256);
+    assert_eq!(inspected.version, entry.version);
+    assert_eq!(inspected.lang, entry.lang);
+    assert_eq!(inspected.nsfw, entry.nsfw);
 
     // 3. Install into an isolated temp NextReader sources dir + temp SQLite library.
     let tmp = tempfile::tempdir().expect("temp dir");

@@ -2,12 +2,15 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../platform_services.dart';
+
+part 'download_policy_controls.dart';
 
 Future<void> showPlatformSettingsPage(
   BuildContext context, {
@@ -90,61 +93,12 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SectionHeader(
-                    s.optionsBackground,
-                    icon: Icons.download_outlined,
-                  ),
-                  SettingsGroup(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.signal_cellular_alt),
-                        title: Text(s.optionsDownloadConnection),
-                        subtitle: Text(
-                          kIsWeb
-                              ? s.optionsWebTransferLimits
-                              : s.optionsTransferLimits,
-                        ),
-                      ),
-                      if (widget.onDownloads case final open?)
-                        ActionTile(
-                          icon: Icons.download_outlined,
-                          title: s.downloads,
-                          subtitle: s.optionsManualTransfers,
-                          onTap: open,
-                        )
-                      else
-                        ListTile(
-                          leading: const Icon(Icons.download_outlined),
-                          title: Text(s.downloads),
-                          subtitle: Text(s.optionsManualTransfers),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: Space.lg),
-                  SectionHeader(
-                    s.optionsNotificationSettings,
-                    icon: Icons.notifications_active_outlined,
-                  ),
-                  SettingsGroup(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.notifications_off_outlined),
-                        title: Text(s.optionsAlertLimits),
-                      ),
-                      if (isAndroid)
-                        ActionTile(
-                          icon: Icons.settings_applications_outlined,
-                          title: s.optionsAndroid,
-                          subtitle: s.optionsAndroidHint,
-                          onTap: () async {
-                            final ok = await platformNotificationBridge
-                                .openOsNotificationSettings();
-                            if (!ok && context.mounted) {
-                              notify(context, s.optionsAndroidFallback);
-                            }
-                          },
-                        ),
-                    ],
+                  _DownloadControls(
+                    store: isAndroid
+                        ? AppServicesScope.maybeOf(context)?.platformSettings ??
+                              platformSettingsStore
+                        : null,
+                    onDownloads: widget.onDownloads,
                   ),
                   const SizedBox(height: Space.lg),
                   SectionHeader(s.optionsDesktop, icon: Icons.devices_rounded),

@@ -1,13 +1,130 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:nextreader/features/library/presentation/book_cover.dart';
 import 'package:nextreader/features/library/presentation/book_tile.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/features/security/presentation/covered_art.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+class _Covers extends PreviewLibrary {
+  _Covers() : super(empty: true);
+
+  int reads = 0;
+
+  @override
+  Future<Uint8List?> cover(int id) async {
+    reads++;
+    return base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+  }
+}
+
 void main() {
+  testWidgets(
+    'a framed photo keeps its size, decode limit and RTL E-Ink actions',
+    (tester) async {
+      final library = _Covers();
+      final actions = <String>[];
+      Future<void> show(double width) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            locale: const Locale('ar'),
+            theme: ReaderDesign.theme(Palette.ink, Brightness.light),
+            home: Scaffold(
+              body: Center(
+                child: MediaQuery(
+                  data: const MediaQueryData(
+                    devicePixelRatio: 1.75,
+                    disableAnimations: true,
+                  ),
+                  child: SizedBox(
+                    width: width,
+                    height: width * Space.coverRatio,
+                    child: ShelfTile(
+                      book: const Book(
+                        id: 1,
+                        title: 'قمر',
+                        author: 'A',
+                        count: 7,
+                        hasCover: true,
+                      ),
+                      library: library,
+                      layout: ShelfLayout.compact,
+                      open: () => actions.add('open'),
+                      resume: () => actions.add('resume'),
+                      onLongPress: () => actions.add('select'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final frame = find.ancestor(
+          of: find.byType(CoveredArt),
+          matching: find.byType(ClipRRect),
+        );
+        expect(tester.widget<ClipRRect>(frame).borderRadius, Space.book);
+        expect(tester.getRect(find.byType(CoveredArt)), tester.getRect(frame));
+        expect(
+          find.descendant(
+            of: find.byType(BookCover),
+            matching: find.byType(ClipPath),
+          ),
+          findsNothing,
+        );
+        final image = tester.widget<Image>(find.byType(Image));
+        expect((image.image as ResizeImage).width, (width * 1.75).ceil());
+        expect(library.reads, 1);
+      }
+
+      await show(140);
+      await show(168);
+      await tester.tap(find.byType(BookCover));
+      await tester.tap(find.byTooltip('فتح الفصل الأخير'));
+      await tester.longPress(find.byType(BookCover));
+      await tester.pumpAndSettle();
+      expect(actions, ['open', 'resume', 'select']);
+    },
+  );
+
+  testWidgets('standalone artwork still owns a rounded cover frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: BookCover(
+            book: const Book(id: 1, title: 'Title', author: '', count: 1),
+            library: PreviewLibrary(empty: true),
+            width: 140,
+          ),
+        ),
+      ),
+    );
+    final fallback = find.byType(MissingBookCover);
+    expect(tester.getSize(fallback), Size(140, 140 * Space.coverRatio));
+    expect(
+      find.descendant(
+        of: find.byType(BookCover),
+        matching: find.byType(ClipPath),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'caption keeps each name in its own direction and aligns to the shelf',
     (tester) async {

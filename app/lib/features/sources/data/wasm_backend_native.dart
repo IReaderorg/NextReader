@@ -12,6 +12,16 @@ import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
 import 'source_errors.dart';
 
+/// Binds the active source session before the browser opens. The operation
+/// returned to the caller owns the receipt and can publish one result.
+typedef SubmitVerification = Future<void> Function(
+  WebViewChallengeSolution page,
+);
+typedef PrepareVerification = Future<SubmitVerification> Function(
+  String sourceId,
+  String url,
+);
+
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
@@ -21,12 +31,14 @@ final class NativeWasmBackend
     this.onCover,
     this.onSessionChanged,
     WebViewChallengeBridge? challengeBridge,
+    this._prepareVerification,
   }) : challengeBridge = challengeBridge ?? createChallengeBridge();
 
   final String? directory;
   final void Function(Source source, Uri book, Uri image)? onCover;
   final void Function(String sourceId)? onSessionChanged;
   final WebViewChallengeBridge challengeBridge;
+  final PrepareVerification? _prepareVerification;
   Future<String>? _root;
 
   Future<String> get sourceDirectory => _dir();
@@ -94,6 +106,15 @@ final class NativeWasmBackend
     bool Function()? cancelled,
   }) async {
     try {
+      // A server without a solver cannot delegate to a browser-only client.
+      // Let the unsupported bridge report its localized failure immediately.
+      if (challengeBridge is UnsupportedWebViewChallengeBridge) {
+        await challengeBridge.solveChallenge(request);
+        return;
+      }
+      final prepare = _prepareVerification ?? _beginVerification;
+      final submit = await prepare(sourceId, request.url);
+      if (cancelled?.call() == true) return;
       final solution = await challengeBridge.solveChallenge(request);
       // A replacement search or installation can make this handoff obsolete
       // while the native verification screen is open.
@@ -104,29 +125,42 @@ final class NativeWasmBackend
           operation: SourceOperation.verify,
         );
       }
-      final dir = await _dir();
-      if (cancelled?.call() == true) return;
-      await api.wasmSourceCacheWebview(
-        dir: dir,
-        sourceId: sourceId,
-        url: request.url,
-        finalUrl: solution.finalUrl,
-        body: solution.html,
-        cookies: [
-          for (final c in solution.cookies)
-            wire.WasmCookie(
-              name: c.name,
-              value: c.value,
-              domain: c.domain,
-              path: c.path,
-              secure: c.secure,
-            ),
-        ],
-      );
+      await submit(solution);
       if (solution.cookies.isNotEmpty) onSessionChanged?.call(sourceId);
     } catch (error, stack) {
       _fail(SourceOperation.verify, error, stack);
     }
+  }
+
+  Future<SubmitVerification> _beginVerification(
+    String sourceId,
+    String url,
+  ) async {
+    final dir = await _dir();
+    final receipt = await api.wasmSourceBeginWebview(
+      dir: dir,
+      sourceId: sourceId,
+      url: url,
+    );
+    return (WebViewChallengeSolution solution) =>
+        api.wasmSourceCacheWebviewChecked(
+          dir: dir,
+          sourceId: sourceId,
+          url: url,
+          finalUrl: solution.finalUrl,
+          body: solution.html,
+          cookies: [
+            for (final c in solution.cookies)
+              wire.WasmCookie(
+                name: c.name,
+                value: c.value,
+                domain: c.domain,
+                path: c.path,
+                secure: c.secure,
+              ),
+          ],
+          receipt: receipt,
+        );
   }
 
   Future<String> _dir() async {

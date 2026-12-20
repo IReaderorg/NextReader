@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application android:testOnly="true" android:allowBackup="false"
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/startup_extraction"
+        tools:replace="android:fullBackupContent,android:dataExtractionRules">
+        <meta-data android:name="nextreader.speech" android:value="${speechOwner}" />
+        <activity android:name="dev.nextreader.app.MainActivity" tools:node="remove" />
+        <service android:name="dev.nextreader.app.speech.SpeechService" tools:node="remove" />
+        <provider android:name="androidx.startup.InitializationProvider" tools:node="remove" />
+    </application>
+    <instrumentation
+        android:name="dev.nextreader.app.speech.SpeechProbe"
+        android:targetPackage="dev.nextreader.app.probe.voice"
+        android:targetProcesses="dev.nextreader.app.probe.voice" />
+</manifest>

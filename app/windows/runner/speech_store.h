@@ -12,7 +12,8 @@
 
 namespace nextreader {
 
-std::string ChapterKey(const std::string& title, const std::string& text);
+std::string ChapterKey(const std::string& title, const std::string& text,
+                       const std::string& slot = {});
 
 struct BookPosition {
   std::string book;
@@ -30,8 +31,10 @@ struct SpeechSettings {
   std::vector<BookPosition> positions{};
 
   bool HasPosition() const { return !chapter.empty() || !positions.empty(); }
-  int Resume(const std::string& book, const std::string& key) const;
-  void Mark(const std::string& book, const std::string& key, int at);
+  bool HasPrevious(const std::string& book) const;
+  int Previous(const std::string& book, const std::string& key) const;
+  int Resume(const std::string& book, const std::string& key, bool scoped = false) const;
+  void Mark(const std::string& book, const std::string& key, int at, bool scoped = false);
 
   bool operator==(const SpeechSettings&) const = default;
 };

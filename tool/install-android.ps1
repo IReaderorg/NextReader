@@ -4,6 +4,9 @@ param(
     [ValidatePattern('^[0-9a-f]{32}$')] [string] $ProbeId,
     [switch] $Render,
     [switch] $StartupBuild,
+    [switch] $DownloadProbe,
+    [string] $PreviousDownload,
+    [switch] $SpeechProbe,
     [ValidateSet('debug','profile')] [string] $ProbeMode = 'debug',
     [ValidateRange(1,10)] [int] $Repeats = 3,
     [ValidateRange(24,240)] [int] $Hz = 60,
@@ -14,6 +17,13 @@ param(
     [ValidateRange(0,3600)] [int] $SessionSeconds = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($SpeechProbe -and $DownloadProbe) { throw 'Choose one Android probe at a time.' }
+if ($PreviousDownload -and (!$DownloadProbe -or $PreviousDownload -cnotmatch '^[a-f0-9]{32}$')) {
+    throw 'Only an identified interrupted download probe can use this recovery path.'
+}
+if (($SpeechProbe -or $DownloadProbe) -and ($StartupBuild -or $Render -or !$ProbeId -or $ProbeId -cnotmatch '^[0-9a-f]{32}$' -or $ProbeMode -ne 'debug')) {
+    throw 'This standalone probe requires a fresh debug test identifier.'
+}
 if ($Render -and (!$ProbeId -or $ProbeId -cnotmatch '^[0-9a-f]{32}$')) {
     throw 'The render probe needs a fresh test identifier.'
 }
@@ -68,11 +78,30 @@ try {
             "--dart-define=RENDER_REPEATS=$Repeats","--dart-define=RENDER_SCROLL_MS=$ScrollMs",
             "--dart-define=RENDER_IDLE_SECONDS=$IdleSeconds","--dart-define=RENDER_SESSION_SECONDS=$SessionSeconds",
             "--dart-define=RENDER_HZ=$Hz","--dart-define=RENDER_TICKS=$ticks")
+    } elseif ($DownloadProbe) {
+        $build += @('-t','integration_test/android_download_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
     } elseif ($ProbeId) {
         $build += @('-t','integration_test/android_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
     }
-    flutter @build
-    if ($LASTEXITCODE) { throw 'Android build failed.' }
+    $previousSpeechId = $env:NEXTREADER_SPEECH_ID
+    $previousDownloadId = $env:NEXTREADER_DOWNLOAD_ID
+    try {
+        $env:NEXTREADER_SPEECH_ID = if ($SpeechProbe) { $ProbeId } else { $null }
+        $env:NEXTREADER_DOWNLOAD_ID = if ($DownloadProbe) { $ProbeId } else { $null }
+        flutter @build
+        if ($LASTEXITCODE) { throw 'Android build failed.' }
+    } finally {
+        $env:NEXTREADER_SPEECH_ID = $previousSpeechId
+        $env:NEXTREADER_DOWNLOAD_ID = $previousDownloadId
+    }
+    if ($DownloadProbe -or $SpeechProbe) {
+        $purpose = if ($SpeechProbe) { 'speech' } else { 'download' }
+        $installArgs = @('-B',"$PSScriptRoot/android_probe_host.py",'--device',$Device,'--run',$ProbeId,'--install',$purpose)
+        if ($PreviousDownload) { $installArgs += @('--finish',$PreviousDownload) }
+        & python @installArgs
+        if ($LASTEXITCODE) { throw 'Android probe install refused. Preserve the test package for review.' }
+        return
+    }
     $apk = "build/app/outputs/flutter-apk/app-$ProbeMode.apk"
     # Keep the inspected APK open for reading through install. On Windows this
     # prevents a concurrent build from replacing it between those two steps.

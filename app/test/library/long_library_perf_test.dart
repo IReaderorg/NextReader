@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/presentation/book_cover.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/library/presentation/shelf_pages.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
@@ -74,8 +75,28 @@ void main() {
       final tiles = find.byType(ShelfTile);
       Iterable<int> visible() =>
           tester.widgetList<ShelfTile>(tiles).map((w) => w.book.id);
+      void checkFrames() {
+        final covers = find.descendant(
+          of: tiles,
+          matching: find.byType(MissingBookCover),
+        );
+        expect(covers, findsNWidgets(visible().length));
+        for (final cover in tester.elementList(covers)) {
+          var clips = 0, layouts = 0;
+          cover.visitAncestorElements((element) {
+            final part = element.widget;
+            if (part is ClipRRect || part is ClipPath) clips++;
+            if (part is LayoutBuilder) layouts++;
+            return part is! ShelfTile;
+          });
+          expect(clips, 1, reason: 'One rounded cover frame per tile');
+          expect(layouts, lessThanOrEqualTo(1));
+        }
+      }
+
       await render(0);
       expect(find.text('Volume 0000'), findsOneWidget);
+      checkFrames();
       expect(library.queries, 1);
       expect(library.pages, 0);
       expect(visible().length, lessThan(ShelfPages.size));
@@ -84,6 +105,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(visible(), contains(10000));
       expect(visible(), isNot(contains(1)));
+      checkFrames();
       expect(library.queries, 1);
       expect(library.pages, inInclusiveRange(1, 2));
       expect(library.largestFetch, lessThanOrEqualTo(ShelfPages.size));
@@ -97,6 +119,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(visible(), contains(9999));
       expect(visible(), isNot(contains(10000)));
+      checkFrames();
       expect(library.largestFetch, lessThanOrEqualTo(ShelfPages.size));
       expect(tester.takeException(), isNull);
     },

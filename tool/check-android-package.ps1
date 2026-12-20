@@ -2,13 +2,22 @@
 param(
     [Parameter(Mandatory=$true)] [string] $Apk,
     [switch] $Probe,
-    [switch] $Startup
+    [switch] $Startup,
+    [ValidateSet('speech','download')] [string] $Worker,
+    [string] $ProbeId
 )
 $ErrorActionPreference = 'Stop'
 # Inspect the actual artifact immediately before installation. Flutter reuses
 # app-debug.apk for the reader, the integration listener and standalone tests.
-if ($Probe -and $Startup) { throw 'Select only one probe identity.' }
-$expected = if ($Startup) { 'dev.nextreader.app.probe.startup' } elseif ($Probe) { 'dev.nextreader.app.probe' } else { 'dev.nextreader.app' }
+if (($Probe -and $Startup) -or ($Worker -and ($Probe -or $Startup)) -or
+    ($Worker -and $ProbeId -cnotmatch '^[a-f0-9]{32}$') -or (!$Worker -and $ProbeId)) {
+    throw 'Select only one valid probe identity.'
+}
+$expected = if ($Worker -eq 'download') { 'dev.nextreader.app.probe.jobs' }
+    elseif ($Worker -eq 'speech') { 'dev.nextreader.app.probe.voice' }
+    elseif ($Startup) { 'dev.nextreader.app.probe.startup' }
+    elseif ($Probe) { 'dev.nextreader.app.probe' }
+    else { 'dev.nextreader.app' }
 $platformTools = Split-Path (Get-Command adb -CommandType Application).Source
 $roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Split-Path $platformTools))
 $aapt = $null
@@ -33,15 +42,21 @@ $packageLine = @($badging | Where-Object { $_ -match '^package: ' })
 if ($packageLine.Count -ne 1 -or $packageLine[0] -cnotmatch "^package: name='([^']+)'" -or $Matches[1] -cne $expected) {
     throw "Expected $expected. Refusing to install a different APK."
 }
-if ($Startup) {
-    . "$PSScriptRoot/startup-package.ps1"
+if ($Startup -or $Worker) {
     $name = if ([IO.Path]::DirectorySeparatorChar -eq '\') { 'apksigner.bat' } else { 'apksigner' }
     $signer = Join-Path (Split-Path -Parent $aapt) $name
     if (!(Test-Path -LiteralPath $signer -PathType Leaf)) { throw 'Missing package signer verifier.' }
     $tree = & $aapt dump xmltree $path AndroidManifest.xml
-    if ($LASTEXITCODE) { throw 'Cannot inspect startup manifest.' }
+    if ($LASTEXITCODE) { throw 'Cannot inspect test manifest.' }
     $certs = & $signer verify --print-certs $path
-    if ($LASTEXITCODE) { throw 'Startup APK signature validation failed.' }
+    if ($LASTEXITCODE) { throw 'Test APK signature validation failed.' }
+    . "$PSScriptRoot/startup-package.ps1"
+    if ($Worker) {
+        . "$PSScriptRoot/worker-package.ps1"
+        Read-WorkerProfile -PackageLine $packageLine[0] -Manifest $tree -Certificates $certs -Worker $Worker -ProbeId $ProbeId |
+            ConvertTo-Json -Compress
+        return
+    }
     Read-StartupProfile -PackageLine $packageLine[0] -Manifest $tree -Certificates $certs |
         ConvertTo-Json -Compress
     return

@@ -122,3 +122,27 @@ fn web_speech_sends_only_approved_passages_and_returns_audio_or_metadata() {
     assert_eq!(audio, BASE64.encode(pcm()));
     fixture.join().expect("provider");
 }
+
+#[test]
+fn older_listening_position_checks_the_server_library_only() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let book = rpc_ok(
+        addr,
+        "save_book",
+        json!({"title":"Lake","author":"Ada","chapters":[
+            {"title":"Same","text":"First."},
+            {"title":"Same","text":"Second."},
+            {"title":"Last","text":"Third."}
+        ]}),
+    );
+    let method = "speech_legacy_matches";
+    let args = |index: i32, name: &str| json!({"bookId":book["id"],"index":index,"title":name,"db":"ignored"});
+    assert_eq!(rpc_ok(addr, method, args(1, "Lake · Same")), 2);
+    assert_eq!(rpc_ok(addr, method, args(2, "Lake · Last")), 1);
+    assert_eq!(rpc_ok(addr, method, args(2, "Lake · Same")), 0);
+    assert_eq!(
+        rpc_err(addr, method, args(-1, "Lake · Last")),
+        "speech.rejected"
+    );
+}

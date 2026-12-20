@@ -27,6 +27,39 @@ stored images in manual archives, including Save As, folder saves and
 Turning it off leaves source links in the archive and keeps the original
 images in your library. Google Drive backups still include stored covers.
 
+## Scheduling local backups on Android
+
+On Android 10 or later, open **Sync & Cloud Backup → Local backups** and turn
+on **Scheduled local backups**. Review the destination, interval, copy limit
+and cover choice before selecting **Start backups**. Old settings and folder
+permissions cannot start a schedule. The first file can be created as soon
+as you approve it. Android may defer subsequent runs, including when space
+is low. The default interval is 24 hours and the default limit is five files.
+
+Scheduled files go only to **Download/NextReader Backups** on the device's
+primary shared storage. This is separate from the manual backup folder.
+These **unencrypted** files include books you add later, offline chapters,
+reading history and private notes. Anyone or any app with access to that
+folder may be able to read or sync them. Choose the cover option separately
+for this schedule. Changing the manual switch leaves an active schedule alone.
+
+Use **Refresh** to see how many copies NextReader saved for this schedule.
+The count measures successful publications, even if you later move the files.
+Reaching the limit stops the schedule. NextReader never rotates, deletes or
+overwrites earlier copies. Check your files before approving another schedule.
+To change the interval, limit or image choice, stop and start again.
+
+App lock prevents scheduling, even during an unlocked session. Enabling the
+lock, approving a local or Drive restore, changing the active library or
+updating the app invalidates the grant. An interrupted or uncertain write
+can also stop the schedule. Review the folder, save a manual backup and
+stop the old schedule before approving a new one. Check the files yourself
+after a crash. A completed file can remain even if the app did not confirm
+the final count. Android handles expiration of unidentified pending files.
+
+On other platforms use manual backups or the CLI. This feature does not
+grant a desktop server or the browser access to Android storage.
+
 ## What travels with the library
 
 - Book titles, authors, optional cover images, chapter order and offline text

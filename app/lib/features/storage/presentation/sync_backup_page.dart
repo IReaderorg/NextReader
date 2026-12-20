@@ -11,11 +11,13 @@ import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/backup_preview.dart';
+import '../../security/security_controller.dart';
 import '../../tracking/tracking.dart';
 import '../storage_scope.dart';
 
 part 'cloud_controls.dart';
 part 'drive_controls.dart';
+part 'scheduled_backups.dart';
 
 Future<void> showSyncAndBackupConfig(
   BuildContext context, {
@@ -364,7 +366,14 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Widget _backup() {
     final s = context.l10n;
     return _Section(s.cloudLocalTitle, [
-      Text(s.cloudManualBackup),
+      if (SecurityScope.maybeOf(context) case final owner?
+          when platformBackupSchedule.supportedPlatform)
+        _ScheduledBackups(
+          owner,
+          _failed || _saving || widget.library == null ? null : _config,
+        )
+      else
+        Text(s.cloudManualBackup),
       if (_config case final config? when !_failed)
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,

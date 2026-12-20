@@ -102,10 +102,46 @@
     "ar": "جدولة التنزيلات في الخلفية"
   },
   "options.scheduleHint": {
-    "en": "Resume pending downloads and check for chapters at the selected interval.",
-    "es": "Reanudar las descargas pendientes y buscar capítulos en el intervalo elegido.",
-    "fa": "دانلودهای باقی‌مانده از سر گرفته شوند و فصل‌ها در بازهٔ انتخابی بررسی شوند.",
-    "ar": "استئناف التنزيلات المعلّقة والبحث عن الفصول حسب الفترة المحددة."
+    "en": "Let Android download chapters you queue or resume, even when NextReader is closed.",
+    "es": "Permite que Android descargue los capítulos que pongas en cola o reanudes, incluso con NextReader cerrado.",
+    "fa": "اجازه دهید Android فصل‌هایی را که به صف می‌افزایید یا دانلودشان را از سر می‌گیرید، حتی وقتی NextReader بسته است دانلود کند.",
+    "ar": "اسمح لنظام Android بتنزيل الفصول التي تضيفها إلى قائمة الانتظار أو تستأنف تنزيلها حتى عند إغلاق NextReader."
+  },
+  "options.scheduledTransfers": {
+    "en": "Pause or resume transfers in Downloads. Check for new chapters manually.",
+    "es": "Pausa o reanuda las descargas en Descargas. Busca nuevos capítulos manualmente.",
+    "fa": "دانلودها را در بخش دانلودها متوقف کنید یا از سر بگیرید. فصل‌های تازه را دستی بررسی کنید.",
+    "ar": "أوقف التنزيلات مؤقتًا أو استأنفها من قسم التنزيلات. تحقّق من الفصول الجديدة يدويًا."
+  },
+  "options.scheduledData": {
+    "en": "These limits apply only to scheduled downloads. Choose Wi-Fi only to avoid mobile data. Reading online can still use mobile data.",
+    "es": "Estos límites solo se aplican a las descargas programadas. Elige solo Wi-Fi para evitar el uso de datos móviles. Leer en línea puede seguir consumiéndolos.",
+    "fa": "این محدودیت‌ها فقط برای دانلودهای زمان‌بندی‌شده‌اند. برای مصرف نشدن اینترنت همراه، گزینهٔ «فقط وای‌فای» را انتخاب کنید. مطالعهٔ آنلاین همچنان می‌تواند از اینترنت همراه استفاده کند.",
+    "ar": "تسري هذه القيود على التنزيلات المجدولة فقط. اختر Wi-Fi فقط لتجنّب استخدام بيانات الجوّال. قد تستهلك القراءة عبر الإنترنت بيانات الجوّال."
+  },
+  "options.scheduledAlerts": {
+    "en": "Alerts are for scheduled downloads only. New chapter alerts and quiet hours are unavailable.",
+    "es": "Los avisos solo se aplican a las descargas programadas. Los avisos de capítulos nuevos y el horario de silencio no están disponibles.",
+    "fa": "اعلان‌ها فقط برای دانلودهای زمان‌بندی‌شده‌اند. هشدار فصل‌های تازه و ساعات سکوت در دسترس نیستند.",
+    "ar": "تقتصر التنبيهات على التنزيلات المجدولة. تنبيهات الفصول الجديدة وساعات الهدوء غير متاحة."
+  },
+  "options.blockedAlerts": {
+    "en": "Android notifications are off. Allow them here or in Android settings.",
+    "es": "Las notificaciones de Android están desactivadas. Permítelas aquí o en los ajustes de Android.",
+    "fa": "اعلان‌های Android خاموش‌اند. اینجا یا در تنظیمات Android آن‌ها را فعال کنید.",
+    "ar": "إشعارات Android متوقفة. اسمح بها هنا أو في إعدادات Android."
+  },
+  "options.requestAlerts": {
+    "en": "Request notification permission",
+    "es": "Solicitar permiso para enviar notificaciones",
+    "fa": "درخواست مجوز اعلان‌ها",
+    "ar": "طلب إذن الإشعارات"
+  },
+  "options.verifySchedule": {
+    "en": "Could not confirm your download settings. Check them before resuming downloads.",
+    "es": "No se pudieron confirmar los ajustes de descarga. Revísalos antes de reanudar las descargas.",
+    "fa": "تنظیمات دانلود تأیید نشد. پیش از ادامهٔ دانلودها، تنظیمات را بررسی کنید.",
+    "ar": "تعذّر تأكيد إعدادات التنزيل. راجعها قبل استئناف التنزيلات."
   },
   "options.manual": {
     "en": "Manual",

@@ -1,0 +1,63 @@
+# Source compatibility checks
+
+These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
+
+## What the host supports
+
+ABI v1 exchanges UTF-8 JSON through exported memory. The host checks `nextreader_abi_version() -> i32` for 1, writes the request with `nextreader_alloc(i32) -> i32` and reads the pointer and length returned by `nextreader_call(i32, i32) -> i64`. It calls `nextreader_dealloc(i32, i32)` when the guest exports it. All three guests below export these functions.
+
+The SDK defines manifest, listings, filters, book list, search, details, chapter list and chapter content. The host registers ten imports under `nextreader_host`. The two HTML guests use HTTP, WebView and the HTML parse, select, text, attribute and drop functions. The in-tree fixture also reads settings. These guests supply no runtime evidence for `html_outer` or `setting_set`.
+
+| Existing guest or caller | Controlled evidence | Limits |
+| --- | --- | --- |
+| In-tree Fixture Novel | Real loopback HTTP, gzip, redirect, two chapter pages, embedded JSON, text and illustration, cookie handshake, authenticated Persian text, logout and another handshake | The fixture advertises Genre and ignores the selected value. Its WebView is simulated. |
+| External Test Source | No host imports. Four books over two pages, a Historical genre selection, search, details and five chapters of the first book over two pages. The explicit repository test installs and removes it and reopens saved text. | Its search ignores filters. The test index exercises local parsing and digest checks. |
+| External FreeWebNovel | Fixed socket-free responses drive the existing guest. Region changes the latest listing URL and filters search results. The guest encodes a Persian query, parses HTML and two JSON chapter pages, handles a 429 retry, requests verification after 403 and uses the returned synthetic cookie to read Arabic text. | This exercises guest selectors and host behavior on invented data. Live service markup, real authentication and device WebView behavior remain unverified. |
+| Native engine, terminal and server | Installation identity and grants, stale overview or challenge rejection, pagination, cancellation and scoped retries. The same source installation and cache rules apply to both transports. | The Flutter filter sheet chooses a listing order. Public book list, search and comparison send empty guest filter lists. Neither CLI exposes guest filter inputs. |
+| Flutter text direction | Host tests preserve Arabic and Persian Unicode and query encoding. | Actual right-to-left layout, line wrapping and accessibility require a rendered client check. |
+
+## Sessions and retry
+
+A verified page belongs to one source installation within the selected profile. Changes to the module, approved origins, cover grants, settings or cookies invalidate earlier responses. Expired cookies are pruned. Older unbound response caches are discarded on read. Saved books, chapter bodies and source settings remain intact.
+
+The URL cache skips custom request headers and cookie or redirect overrides. Private, no-store, no-cache and zero-age responses are excluded. Solved pages have the same limits as other entries, with up to 2 MiB per body, 12 MiB of bodies and 128 responses per source. After an oversized or still-challenged handoff the caller must verify again. A failed replacement leaves the previous installation intact. A successful account change invalidates late work through the existing catalog guard.
+
+## Browser handoff compatibility
+
+Before opening a verification window, call `wasm_source_begin_webview` with the source ID and exact requested page. Return its opaque receipt to `wasm_source_cache_webview_checked` with the solution. A receipt can authorize one attempt for up to six minutes, including the wait to acquire the source lock. Closing a window can leave an unused receipt. The process retains at most 64 and retires the oldest when full. Restarting clears all receipts.
+
+At publication the engine checks the profile, requested page, source registry, verified module, approved origins, settings and active cookies again. A change to the registry, even for an unrelated source, may require a new verification. The checks use bounded reads, including 1 MiB per cookie or settings file. Only a source's website grants authorize a page. An image grant alone cannot authorize one. Browser handoffs are unavailable over the terminal protocol.
+
+If verification reports `source.conflict`, discard the rendered page and cookies. Check that the selected source and account are still correct and start verification again. The old `wasm_source_cache_webview` signature remains available for compatibility but always returns this conflict because it cannot identify the original session. Upgrade the client and engine together. Never resend a failed solution through the legacy route. Keep receipts, rendered pages, cookies and addresses out of logs and persistent preferences.
+
+## Repeat the checks
+
+Use a previously reviewed, offline copy of the external source workspace. Build the two existing packages from its checked-in lockfile. Keep the output outside any reader profile. The commands below run from the NextReader root in PowerShell. Set `$External` and `$Output` to absolute local directories for the isolated source copy and build output.
+
+```powershell
+cargo build --offline --locked --manifest-path "$External/Cargo.toml" --target-dir $Output --target wasm32-unknown-unknown --release -p source_en_testsource -p source_en_freewebnovel
+$env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path "$Output/wasm32-unknown-unknown/release").Path
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
+```
+
+For installation, set `NEXTREADER_TEST_REPO` to an absolute, staged test repository containing `index.min.json` and `wasm/org.nextreader.testsource.wasm`. The index must describe the existing synthetic guest, including its matching digest. Both opt-in suites fail when selected without their inputs.
+
+```powershell
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test wasm_api -- --ignored
+```
+
+Build the existing in-tree fixture into the expected output directory before running the standard host, engine and server checks.
+
+```powershell
+cargo build --offline --locked --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target-dir engine/source_examples/fixture_novel/target --target wasm32-unknown-unknown --release
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib wasm_sources
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib source_comparison
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_catalog
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_comparison
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test terminal_sources
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test server webview_receipts
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources
+```
+
+See [source installation and approval](../wasm-sources.md) and [terminal workflows](source-cli.md) for the production paths.

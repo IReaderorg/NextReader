@@ -63,19 +63,12 @@ class ShelfTile extends StatelessWidget {
       title: book.title,
       author: book.author,
       layout: layout,
-      cover: LayoutBuilder(
-        builder: (context, box) => BookCover(
-          book: book,
-          library: library,
-          width: box.maxWidth,
-          missingLabel: layout == ShelfLayout.cover
-              ? BookCaption(
-                  title: book.title,
-                  author: book.author,
-                  overlay: true,
-                )
-              : null,
-        ),
+      cover: BookCover.inTile(
+        book: book,
+        library: library,
+        missingLabel: layout == ShelfLayout.cover
+            ? BookCaption(title: book.title, author: book.author, overlay: true)
+            : null,
       ),
       badges: _BookBadges(book, options, inline: list),
       trailing: showShortcut ? shortcut : null,

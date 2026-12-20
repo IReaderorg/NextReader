@@ -17,6 +17,54 @@ fn wait(mut read: impl FnMut() -> Option<Value>) -> Value {
 }
 
 #[test]
+fn webview_receipts_recheck_the_account_and_cannot_be_replayed_or_overridden() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    install_fixture_source(addr);
+    let source = &rpc_ok(addr, "wasm_list_sources", json!({}))[0];
+    let url = "https://fixture.example.test/verified";
+    let args = json!({"sourceId":source["id"], "url":url});
+    let begin = || rpc_ok(addr, "wasm_source_begin_webview", args.clone());
+    let mut page = json!({"sourceId":source["id"],"url":url,"finalUrl":url,"body":"synthetic-private","cookies":[]});
+    assert_eq!(
+        rpc_err(addr, "wasm_source_cache_webview", page.clone()),
+        "source.conflict"
+    );
+    let mut altered = args.clone();
+    altered["dir"] = json!("foreign");
+    assert_eq!(
+        rpc_err(addr, "wasm_source_begin_webview", altered),
+        "source.permission"
+    );
+    page["receipt"] = begin();
+    assert_eq!(page["receipt"].as_str().expect("opaque receipt").len(), 32);
+    rpc_ok(
+        addr,
+        "wasm_source_merge_cookies",
+        json!({
+            "sourceId":source["id"],
+            "cookies":[{"domain":"fixture.example.test","name":"session","value":"current","path":"/","secure":true}]
+        }),
+    );
+    assert_eq!(
+        rpc_err(addr, "wasm_source_cache_webview_checked", page.clone()),
+        "source.conflict"
+    );
+    page["receipt"] = begin();
+    rpc_ok(addr, "wasm_source_cache_webview_checked", page.clone());
+    assert_eq!(
+        rpc_err(addr, "wasm_source_cache_webview_checked", page.clone()),
+        "source.conflict"
+    );
+    page["receipt"] = begin();
+    page["dir"] = json!("foreign");
+    assert_eq!(
+        rpc_err(addr, "wasm_source_cache_webview_checked", page),
+        "source.permission"
+    );
+}
+
+#[test]
 fn web_comparison_pins_selected_installations_and_returns_only_compact_rows() {
     let server = TestServer::start();
     let addr = server.addr();
@@ -37,10 +85,15 @@ fn web_comparison_pins_selected_installations_and_returns_only_compact_rows() {
         ),
     ] {
         let url = format!("https://fixture.example.test{path}");
+        let receipt = rpc_ok(
+            addr,
+            "wasm_source_begin_webview",
+            json!({"sourceId":source["id"],"url":url}),
+        );
         rpc_ok(
             addr,
-            "wasm_source_cache_webview",
-            json!({"sourceId":source["id"],"url":url,"finalUrl":url,"body":body,"cookies":[]}),
+            "wasm_source_cache_webview_checked",
+            json!({"sourceId":source["id"],"url":url,"finalUrl":url,"body":body,"cookies":[],"receipt":receipt}),
         );
     }
     let bad = json!({"query":"Waves","sources":[{"id":"invalid/name","sha256":"0".repeat(64)}]});

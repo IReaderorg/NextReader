@@ -7,6 +7,24 @@ import 'narration_identity_test.dart' show repeatedBook;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'only an interrupted play request maps a paused native tick to Pause',
+    () {
+      const target = Narration(title: 'One', text: 'Read.');
+      SpeechAction action(Object? pending, {String phase = 'paused'}) =>
+          PlatformSpeech.decode({
+            'id': target.id,
+            'phase': phase,
+            'resumeOnFocus': pending,
+          }).actionFor(target);
+      expect(action(true), SpeechAction.pause);
+      expect(action(false), SpeechAction.resume);
+      expect(action(null), SpeechAction.resume);
+      expect(action('true'), SpeechAction.resume);
+      expect(action(true, phase: 'idle'), SpeechAction.start);
+    },
+  );
+
   const channel = MethodChannel('dev.nextreader.app/speech');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -116,40 +134,42 @@ void main() {
     },
   );
 
-  test(
-    'duplicate chapters use opaque channel IDs without new platform fields',
-    () async {
-      final sent = <Map<Object?, Object?>>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        sent.add(call.arguments as Map<Object?, Object?>);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final service = PlatformSpeech();
-      final first = repeatedBook().opened;
-      final second = repeatedBook(index: 1).opened;
-      final private = repeatedBook(remember: false).opened;
-      await service.play(first);
-      await service.enqueue(first.id, second);
-      await service.play(private);
-      expect(sent.first.keys, unorderedEquals(['title', 'text', 'id', 'book']));
-      expect(
-        sent[1].keys,
-        unorderedEquals(['title', 'text', 'id', 'book', 'afterId']),
-      );
-      expect(
-        sent.last.keys,
-        unorderedEquals(['title', 'text', 'id', 'remember']),
-      );
-      expect(sent.first['book'], sent[1]['book']);
-      expect(sent.last['remember'], isFalse);
-      expect(sent[1]['afterId'], sent.first['id']);
-      expect(sent.map((map) => map['id']).toSet(), hasLength(3));
-      for (final fields in sent) {
-        expect(fields['id'], matches(RegExp(r'^[0-9:]{1,128}$')));
-      }
-    },
-  );
+  test('duplicate chapters carry only opaque book and slot keys', () async {
+    final sent = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call.arguments as Map<Object?, Object?>);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final service = PlatformSpeech();
+    final first = repeatedBook().opened;
+    final second = repeatedBook(index: 1).opened;
+    final private = repeatedBook(remember: false).opened;
+    await service.play(first);
+    await service.enqueue(first.id, second);
+    await service.play(private);
+    expect(
+      sent.first.keys,
+      unorderedEquals(['title', 'text', 'id', 'book', 'slot']),
+    );
+    expect(sent.first['slot'], matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(sent[1]['slot'], isNot(sent.first['slot']));
+    expect(
+      sent[1].keys,
+      unorderedEquals(['title', 'text', 'id', 'book', 'slot', 'afterId']),
+    );
+    expect(
+      sent.last.keys,
+      unorderedEquals(['title', 'text', 'id', 'remember']),
+    );
+    expect(sent.first['book'], sent[1]['book']);
+    expect(sent.last['remember'], isFalse);
+    expect(sent[1]['afterId'], sent.first['id']);
+    expect(sent.map((map) => map['id']).toSet(), hasLength(3));
+    for (final fields in sent) {
+      expect(fields['id'], matches(RegExp(r'^[0-9:]{1,128}$')));
+    }
+  });
 
   test(
     'platform resume scopes separate books without retaining private playback',
@@ -181,6 +201,35 @@ void main() {
       expect(sent.last.containsKey('book'), isFalse);
     },
   );
+
+  test('private and unscoped playback skip older positions', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == 'hasPreviousPosition' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final service = PlatformSpeech();
+    final current = repeatedBook().opened;
+    for (final voice in [
+      repeatedBook(remember: false).opened,
+      const Narration(title: 'Old', text: 'Day', bookId: 12),
+    ]) {
+      expect(await service.hasPreviousPosition(voice), isFalse);
+      expect(await service.previousPosition(voice), isNull);
+    }
+    expect(calls, isEmpty);
+    await service.play(current);
+    await service.switchChapter(current.id, repeatedBook(index: 1).opened);
+    expect(calls.map((call) => call.method), ['start', 'switchChapter']);
+    expect(await service.hasPreviousPosition(current), isTrue);
+    final lookup = calls.last.arguments as Map;
+    expect(lookup.keys, ['book']);
+    expect(lookup['book'], (calls.first.arguments as Map)['book']);
+    expect(await service.previousPosition(current), isNull);
+    expect(calls.last.method, 'previousPosition');
+    expect((calls.last.arguments as Map).containsKey('renderer'), isFalse);
+  });
 
   test('native events preserve progress and reject unknown status values', () {
     final state = PlatformSpeech.decode({

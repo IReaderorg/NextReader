@@ -43,6 +43,48 @@ int main() {
     assert(settings.voice == expected.voice);
   }
   {
+    auto settings = expected;
+    const auto book = nextreader::ChapterKey("book", "old");
+    const auto slot = nextreader::ChapterKey("slot", "first");
+    const auto other = nextreader::ChapterKey("slot", "second");
+    const auto current = nextreader::ChapterKey("A secret title", "Private text", slot);
+    const auto duplicate = nextreader::ChapterKey("A secret title", "Private text", other);
+    assert(current != duplicate && current != key);
+    assert(!settings.Previous(book, key));  // Never claim a global row.
+    settings.Mark(book, key, 18);
+    assert(settings.Previous(book, key) == 18);
+    assert(!settings.Previous(book, current));
+    assert(!settings.Resume(book, current, true));
+    settings.Mark(book, current, 9, true);
+    assert(settings.Resume(book, current, true) == 9);
+    assert(!settings.Resume(book, duplicate, true));
+    settings.Mark(book, current, 0, true);
+    assert(!settings.Resume(book, current, true));
+    assert(settings.Previous(book, key) == 18);
+    for (int i = 0; i != 63; ++i) {
+      settings.Mark(nextreader::ChapterKey("book", std::to_string(i)), key, 3);
+    }
+    settings.chapter = key;
+    settings.offset = 15;
+    settings.Mark(book, current, 8, true);
+    assert(settings.Previous(book, key) == 18);
+    assert(settings.positions.size() == 64);
+    assert(settings.chapter == key && settings.offset == 15);
+    assert(!settings.Resume(book, key, true));
+    SpeechStore store(file);
+    store.Save(settings);
+  }
+  {
+    SpeechStore store(file);
+    const auto& saved = store.Current();
+    const auto book = nextreader::ChapterKey("book", "old");
+    const auto slot = nextreader::ChapterKey("slot", "first");
+    const auto current = nextreader::ChapterKey("A secret title", "Private text", slot);
+    assert(saved.Previous(book, key) == 18);
+    assert(saved.Resume(book, current, true) == 8);
+    assert(store.ClearPosition());
+  }
+  {
     // The parent is an ordinary file, so the atomic write must fail.
     SpeechStore blocked(file / "blocked");
     blocked.Save(expected);

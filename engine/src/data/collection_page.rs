@@ -107,6 +107,46 @@ pub fn shelf_window(db: &str, query: ShelfQuery, offset: u32) -> Result<ShelfWin
     })
 }
 
+/// An older, device-local position had a title and text digest but no
+/// ordinal. Its owner checks the exact digest and UTF-16 cursor. We check the
+/// live heading in one read-only snapshot. An unavailable sibling still makes
+/// the heading ambiguous. Android capped headings at 256 UTF-16 units.
+pub fn speech_legacy_matches(
+    db: &str,
+    book_id: u32,
+    index: u32,
+    title: &str,
+) -> Result<u32, String> {
+    if title.is_empty() || title.len() > 3 * 255 || title.encode_utf16().count() >= 256 {
+        return Ok(0);
+    }
+    read(db, |conn| {
+        conn.query_row(
+            "SELECT 1 + EXISTS (
+                 SELECT 1 FROM chapters other
+                 WHERE other.book_id=c.book_id AND other.ordinal<>c.ordinal
+                   AND other.ordinal BETWEEN 0 AND ?4-1
+                   AND other.title=c.title COLLATE BINARY
+             )
+             FROM books b JOIN chapters c ON c.book_id=b.id
+             WHERE b.id=?1 AND c.ordinal=?2 AND c.ordinal<b.chapter_count
+               AND b.chapter_count BETWEEN 1 AND ?4
+               AND c.available=1 AND b.link_revision=0
+               AND octet_length(b.title)+octet_length(c.title)+4=octet_length(?3)
+               AND b.title || ' · ' || c.title = ?3 COLLATE BINARY",
+            params![book_id, index, title, MAX_CHAPTERS as i64],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()
+        .map(|value| value.unwrap_or(0))
+        .map_err(storage)
+    })
+    .map_err(|error| match error.as_str() {
+        "collection.busy" => "speech.busy".into(),
+        _ => "speech.storage".into(),
+    })
+}
+
 pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String> {
     query.validate()?;
     read(db, |conn| {

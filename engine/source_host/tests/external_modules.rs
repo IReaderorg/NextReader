@@ -4,13 +4,13 @@ use nextreader_source_host::{
     cookies::StoredCookie,
     http::{HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
+    repository::read_module,
     runtime::{SourceContext, WasmSourceHost},
     webview::{WebViewChallengeCache, WebViewResult, find_webview_required},
 };
 use nextreader_source_sdk::protocol::{
     ABI_VERSION, ChapterPageContent, FilterDef, FilterValue, HostHttpResponse,
 };
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{
     Arc,
@@ -27,18 +27,7 @@ fn module(name: &str) -> Vec<u8> {
         dir.is_absolute() && dir.is_dir(),
         "expected an absolute guest directory"
     );
-    let path = dir.join(name);
-    let meta = path.symlink_metadata().expect("required compiled guest");
-    const LIMIT: u64 = 8 * 1024 * 1024;
-    assert!(meta.is_file() && (8..=LIMIT).contains(&meta.len()));
-    let mut bytes = vec![];
-    std::fs::File::open(path)
-        .expect("compiled guest")
-        .take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .expect("read guest");
-    assert_eq!(bytes.len() as u64, meta.len());
-    bytes
+    read_module(&dir.join(name)).expect("required compiled guest")
 }
 
 fn filter(id: &str, value: &str) -> Vec<FilterValue> {

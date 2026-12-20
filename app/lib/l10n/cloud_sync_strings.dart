@@ -28,7 +28,7 @@ extension CloudSyncStrings on AppStrings {
   String get cloudTitle => _text('cloudSync.title', 'Sync & Cloud Backup');
   String get cloudSettingsHint => _text(
     'cloudSync.settingsHint',
-    'Supabase, Google Drive and manual backups',
+    'Supabase, Google Drive and local backups',
   );
   String get cloudWifiHint => _text(
     'cloudSync.wifiHint',
@@ -107,7 +107,48 @@ extension CloudSyncStrings on AppStrings {
       _text('cloudSync.schedule', 'Scheduled local backups');
   String get cloudScheduleHint => _text(
     'cloudSync.scheduleHint',
-    'Keep recent .nrb backups of your library.',
+    'Save unencrypted .nrb files in Download/NextReader Backups on this device. The schedule stops at your limit and never deletes backups.',
+  );
+  String get cloudScheduleConsent => _text(
+    'cloudSync.scheduleConsent',
+    'The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating NextReader stops this schedule.',
+  );
+  String get cloudScheduleLocked => _text(
+    'cloudSync.scheduleLocked',
+    'Scheduled backups are unavailable with app lock. You can still save a manual backup.',
+  );
+  String get cloudScheduleError => _text(
+    'cloudSync.scheduleError',
+    'Could not confirm the backup schedule. Refresh to check its status.',
+  );
+  String get cloudScheduleStart =>
+      _text('cloudSync.scheduleStart', 'Start backups');
+  String get cloudScheduleStop =>
+      _text('cloudSync.scheduleStop', 'Stop scheduled backups');
+  String get cloudScheduleHours =>
+      _text('cloudSync.scheduleHours', 'Interval in hours');
+  String get cloudScheduleMaximum =>
+      _text('cloudSync.scheduleMaximum', 'Maximum new backups');
+  String cloudScheduleProgress(int saved, int limit, int hours) => _text(
+    'cloudSync.scheduleProgress',
+    'Saved {0} of {1} · Interval {2} h',
+    [formatNumber(saved), formatNumber(limit), formatNumber(hours)],
+  );
+  String get cloudScheduleCovers => _text(
+    'cloudSync.scheduleCovers',
+    'Scheduled copies include saved covers.',
+  );
+  String get cloudScheduleNoCovers => _text(
+    'cloudSync.scheduleNoCovers',
+    'Scheduled copies omit stored cover images.',
+  );
+  String get cloudScheduleFull => _text(
+    'cloudSync.scheduleFull',
+    'Limit reached. The schedule has stopped. Review your files before starting again.',
+  );
+  String get cloudScheduleInterrupted => _text(
+    'cloudSync.scheduleInterrupted',
+    'The schedule needs review. Check your files, stop the schedule, then start again.',
   );
   String get cloudThreeDays => _text('cloudSync.threeDays', 'Every 3 days');
   String get cloudCovers => _text('cloudSync.covers', 'Include book covers');

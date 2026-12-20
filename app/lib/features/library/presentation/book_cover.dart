@@ -12,12 +12,21 @@ class BookCover extends StatelessWidget {
     super.key,
     required this.book,
     required this.library,
-    required this.width,
+    required double this.width,
     this.missingLabel,
   });
+
+  /// BookTile already sizes and clips the cover together with its overlays.
+  const BookCover.inTile({
+    super.key,
+    required this.book,
+    required this.library,
+    this.missingLabel,
+  }) : width = null;
+
   final Book book;
   final LibraryRepository library;
-  final double width;
+  final double? width;
   final Widget? missingLabel;
 
   @override
@@ -43,7 +52,9 @@ class BookArtwork extends StatefulWidget {
   });
   final Object identity;
   final int seed;
-  final double width;
+
+  /// A null width fills a tight, already rounded tile.
+  final double? width;
   final Widget? missingLabel;
   final Future<Uint8List?> Function()? load;
 
@@ -67,36 +78,40 @@ class _BookArtworkState extends State<BookArtwork> {
       seed: widget.seed,
       label: widget.missingLabel,
     );
+    if (w == null) {
+      // Only a stored image needs the tile's width for its decode budget.
+      if (_bytes == null) return fallback;
+      return LayoutBuilder(builder: (_, box) => _image(box.maxWidth, fallback));
+    }
     return Container(
       width: w,
       height: w * Space.coverRatio,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(borderRadius: Space.book),
-      child: _bytes == null
-          ? fallback
-          : FutureBuilder<Uint8List?>(
-              future: _bytes,
-              builder: (context, snapshot) {
-                final bytes = snapshot.data;
-                if (bytes == null ||
-                    snapshot.connectionState != ConnectionState.done) {
-                  return fallback;
-                }
-                return CoveredArt(
-                  key: ValueKey(widget.identity),
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.cover,
-                    cacheWidth: (w * MediaQuery.devicePixelRatioOf(context))
-                        .ceil()
-                        .clamp(1, 720),
-                    errorBuilder: (_, _, _) => fallback,
-                  ),
-                );
-              },
-            ),
+      child: _bytes == null ? fallback : _image(w, fallback),
     );
   }
+
+  Widget _image(double width, Widget fallback) => FutureBuilder<Uint8List?>(
+    future: _bytes,
+    builder: (context, snapshot) {
+      final bytes = snapshot.data;
+      if (bytes == null || snapshot.connectionState != ConnectionState.done) {
+        return fallback;
+      }
+      return CoveredArt(
+        key: ValueKey(widget.identity),
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+              .ceil()
+              .clamp(1, 720),
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      );
+    },
+  );
 }
 
 /// Port of IReader's MissingBookCover. The same book keeps its artwork across screens.

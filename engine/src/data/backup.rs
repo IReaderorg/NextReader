@@ -8,6 +8,8 @@ mod folder;
 mod quotes;
 mod reading_rules;
 mod reviews;
+#[cfg(any(test, target_os = "android"))]
+mod scheduled;
 mod statistics;
 mod translations;
 use annotations::BackupAnnotation;
@@ -595,6 +597,14 @@ pub fn export_configured_to<W: Write>(
         Some(value) => value,
         None => super::sync_config::include_covers_in(&txn)?,
     };
+    write_archive(txn, inner, include_covers)
+}
+
+fn write_archive<W: Write>(
+    txn: rusqlite::Transaction<'_>,
+    inner: W,
+    include_covers: bool,
+) -> Result<W, String> {
     let text_rules = super::reading_rules::rules_in(&txn, None)?;
     let counts = LibraryCounts {
         quotes: super::quotes::count_in(&txn)?,

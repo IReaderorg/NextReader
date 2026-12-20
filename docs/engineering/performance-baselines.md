@@ -103,3 +103,20 @@ The comparison used a temporary file-backed SQLite library, an unoptimized build
 Reproduce with `cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --test refresh_cost -- --ignored --nocapture`. There is no wall-clock threshold in unit tests.
 
 A repeat through the public Rust API returned identical byte and call counts. Median reads on 500 books were 1,161.611 ms and 12.695 ms. On three books they were 5.476 ms and 1.794 ms. The repeat ran during other development checks.
+
+## Windows database admission, contract milestone
+
+The [eight runs in execution order](baselines/windows-cli-admission-v2.json) use the same release profile, x86-64 Windows target, 16 logical processors, Rust 1.98.1, fixture version 1 and schema 23. Each command measures 10,000 synthetic books and 100,000 chapters with 15 warm samples. The v2 comparison flags a median increase that exceeds both 20% and 1 ms. The two comparison groups each reverse the order for the second pair.
+
+| Candidate | EPUB import medians | Download queue medians | Flagged cases per run |
+| --- | ---: | ---: | ---: |
+| Rebuilt `dfa0223` | 3.007 and 2.921 ms | 6.891 and 6.011 ms | 0 of 17 |
+| Integrated changes before the fix, first comparison | 8.892 and 7.906 ms | 11.039 and 12.099 ms | 2 of 17 |
+| Same binary, second comparison | 6.990 and 9.994 ms | 12.002 and 13.022 ms | 2 of 17 |
+| Attribute-only Windows handle | 3.042 and 3.858 ms | 7.035 and 6.954 ms | 0 of 17 |
+
+A controlled probe on a recently written SQLite WAL in the temporary directory isolated a cost in opening a handle with read access to the contents. [Windows access rights](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) and Rust’s [OpenOptionsExt](https://doc.rust-lang.org/std/os/windows/fs/trait.OpenOptionsExt.html) permit requesting just the attributes. The fix keeps type, reparse-point, single-link and sidecar checks, transaction durability and queue ownership. A Windows test checks that reading through the admission handle fails and its metadata remains usable.
+
+The fixed executable was 25,496,576 bytes, compared with 23,925,760 bytes at `dfa0223`. Warm engine admission still measured 447–467 µs versus 140–141 µs at that earlier revision. The additional validation remains in place. These are host observations. They provide no evidence about Android rendering or device battery use.
+
+Run each compatible release binary from the repository root with `nextreader --json --quiet benchmark baseline compare --file docs/engineering/baselines/windows-cli-v2.json`. Use the same build and fixture parameters. Keep incompatible schema or toolchain results in a separate series.

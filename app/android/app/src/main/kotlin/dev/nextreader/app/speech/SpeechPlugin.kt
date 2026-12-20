@@ -13,8 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 @androidx.annotation.OptIn(UnstableApi::class)
 internal object SpeechHost {
     var service: SpeechService? = null
-    var pending: Chapter? = null
-    var pendingNext: Chapter? = null
+    var pending: PendingPlayback? = null
     var options = SpeechOptions()
     private var positions = ListeningPositions()
     private var legacy: PlaybackSession.Bookmark? = null
@@ -22,6 +21,24 @@ internal object SpeechHost {
     var error: String? = null
     var events: EventChannel.EventSink? = null
     var synthesis: MethodChannel? = null
+
+    fun setPlaying(value: Boolean) {
+        pending?.let {
+            it.playWhenReady = value
+            // A paused old chapter must not restart while its replacement is pending.
+            if (value || service == null) {
+                publish()
+                return
+            }
+        }
+        service?.setPlaying(value)
+    }
+
+    fun stop() {
+        pending = null
+        error = null
+        service?.end() ?: publish()
+    }
 
     fun restore(prefs: SharedPreferences) {
         val saved = prefs.all
@@ -33,14 +50,21 @@ internal object SpeechHost {
         } else null
     }
 
-    fun saved(chapter: Chapter) = if (chapter.remember) positions.get(chapter.book) ?: legacy else null
+    fun saved(chapter: Chapter) = positions.saved(chapter, legacy)
+
+    fun hasPrevious(book: String) = positions.hasPrevious(book)
+
+    fun previous(chapter: Chapter) = positions.previous(chapter)
 
     fun store(prefs: SharedPreferences, chapter: Chapter, point: PlaybackSession.Bookmark?) {
         if (!chapter.remember) return
-        positions.save(chapter.book, point)
-        legacy = null
-        prefs.edit().remove("lastChapter").remove("lastOffset")
-            .putString("positions.v2", positions.encode()).apply()
+        positions.save(chapter, point)
+        val edit = prefs.edit()
+        if (chapter.slot.isEmpty()) {
+            legacy = null
+            edit.remove("lastChapter").remove("lastOffset")
+        }
+        edit.putString("positions.v2", positions.encode()).apply()
     }
 
     fun erasePosition(prefs: SharedPreferences) {
@@ -51,7 +75,8 @@ internal object SpeechHost {
 
     fun publish() {
         if (events == null) return
-        val state = service?.snapshot() ?: mapOf("phase" to if (error == null) "idle" else "failed")
+        val state = pending?.snapshot() ?: service?.snapshot()
+            ?: mapOf("phase" to if (error == null) "idle" else "failed")
         events?.success(state + mapOf(
             "error" to error,
             "hasPosition" to hasPosition,
@@ -122,15 +147,21 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
             val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
             val service = SpeechHost.service
             when (call.method) {
+                "hasPreviousPosition" -> return result.success(
+                    SpeechHost.hasPrevious(requireNotNull(args["book"] as? String))
+                )
+                "previousPosition" -> return result.success(SpeechHost.previous(Chapter.from(args)))
                 "voiceCatalog" -> return catalog.load(args["engine"] as? String ?: "", result)
                 "installVoices" -> catalog.install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
                     SpeechHost.error = null
-                    SpeechHost.pending = chapter
-                    SpeechHost.pendingNext = null
+                    SpeechHost.pending = PendingPlayback(chapter)
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
-                    checkNotNull(context.startService(Intent(context, SpeechService::class.java)))
+                    val start = Intent(context, SpeechService::class.java).setAction(START_SPEECH)
+                    checkNotNull(context.startService(start))
+                    // Back may arrive before Android delivers onStartCommand.
+                    SpeechHost.publish()
                 }
                 "switchChapter" -> {
                     val after = requireNotNull(args["afterId"] as? String)
@@ -143,8 +174,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     val pending = SpeechHost.pending
                     if (pending == null) {
                         service?.enqueue(after, next)
-                    } else if (pending.id == after) {
-                        SpeechHost.pendingNext = next
+                    } else {
+                        pending.enqueue(after, next)
                     }
                 }
                 "seekTo" -> {
@@ -154,18 +185,14 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                 }
                 "previous" -> service?.seek(false)
                 "next" -> service?.seek(true)
-                "pause" -> service?.setPlaying(false)
-                "resume" -> service?.setPlaying(true)
+                "pause" -> SpeechHost.setPlaying(false)
+                "resume" -> SpeechHost.setPlaying(true)
                 "clearResume" -> {
                     service?.forgetPosition()
                     SpeechHost.erasePosition(prefs)
                     SpeechHost.publish()
                 }
-                "stop" -> {
-                    SpeechHost.pending = null
-                    SpeechHost.pendingNext = null
-                    service?.end()
-                }
+                "stop" -> SpeechHost.stop()
                 "configure" -> {
                     val previous = SpeechHost.options
                     val next = previous.update(args)
@@ -187,7 +214,6 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         } catch (_: RuntimeException) {
             if (call.method == "start") {
                 SpeechHost.pending = null
-                SpeechHost.pendingNext = null
             }
             result.error("unavailable", "Android could not start narration. Reopen this chapter and try again.", null)
         }

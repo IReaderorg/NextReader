@@ -1,5 +1,31 @@
 package dev.nextreader.app.speech
 
+/** A start command can be paused or have its successor staged before Android
+ * delivers it to the service. Keeping them together discards both on Stop. */
+internal class PendingPlayback(val chapter: Chapter) {
+    var playWhenReady = true
+    private var queued: Chapter? = null
+
+    fun snapshot() = mapOf(
+        "id" to chapter.id,
+        "title" to chapter.title,
+        "offset" to (chapter.offset ?: 0),
+        "phase" to if (playWhenReady) "preparing" else "paused",
+    )
+
+    fun enqueue(after: String, next: Chapter?) {
+        if (chapter.id == after) queued = next
+    }
+
+    fun open(saved: PlaybackSession.Bookmark?, ready: Boolean, focus: FocusPolicy): PlaybackSession {
+        val session = PlaybackSession(chapter, saved)
+        session.ready = ready
+        session.enqueue(chapter.id, queued)
+        if (!playWhenReady || !focus.requestPlay()) session.pause()
+        return session
+    }
+}
+
 /** Single-owner session. All mutation happens on the service main looper. */
 internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     // The stored position never includes prose, a title, or a Dart-isolate-specific ID.
@@ -7,7 +33,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     private val key = if (chapter.remember) ListeningPositions.key(chapter) else ""
     private val queue = SpeechQueue(chapter.text, chapter.offset ?: resume?.takeIf {
-        chapter.remember && (it.key == key || it.key ==
+        chapter.remember && (it.key == key || chapter.slot.isEmpty() && it.key ==
             "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}")
     }?.offset ?: 0)
     var canSavePosition = chapter.remember
@@ -20,6 +46,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     val bookmark get() = Bookmark(key, queue.offset)
     val canPrevious get() = queue.canPrevious
     val canNext get() = queue.canNext
+    val window get() = queue.window
     private var queued: Chapter? = null
     private var currentId: String? = null
     var preparingAudio: Boolean = false

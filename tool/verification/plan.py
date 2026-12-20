@@ -241,6 +241,10 @@ def build_plan(root: Path, args, paths, *, windows: bool, base="HEAD", level=Non
         ))
     elif "contracts" in gates:
         steps.append(Step("contracts.models", ("python", "-B", "tool/test_gen_http_models.py")))
+    if verify and gates & {"tools", "contracts"}:
+        steps.append(Step("contracts.audit", (
+            "python", "-B", "tool/contracts.py", "verify", "--require-stamp",
+        )))
     if "localization" in gates or "tools" in gates:
         steps.append(Step("l10n.test", (
             "python", "-B", "-m", "unittest", "discover", "-s", "tool/l10n", "-p", "test_import.py",

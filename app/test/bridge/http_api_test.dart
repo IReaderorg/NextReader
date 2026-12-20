@@ -408,6 +408,58 @@ void main() {
     );
   });
 
+  test(
+    'browser handoff binds a single receipt and never retries unbound',
+    () async {
+      const address = 'https://fixture.example.test/login';
+      const receipt = 'aa991122334455667788990011223344';
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          if (call.method == 'wasm_source_begin_webview') return receipt;
+          return const _Failure('source.conflict');
+        }, log: calls),
+      );
+      final ticket = await api.wasmSourceBeginWebview(
+        dir: 'local-only',
+        sourceId: 'fixture',
+        url: address,
+      );
+      expect(ticket, receipt);
+      await expectLater(
+        api.wasmSourceCacheWebviewChecked(
+          dir: 'local-only',
+          sourceId: 'fixture',
+          url: address,
+          finalUrl: address,
+          body: '<p>fixture</p>',
+          cookies: const [],
+          receipt: ticket,
+        ),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.message,
+            'code',
+            'source.conflict',
+          ),
+        ),
+      );
+      expect(calls.map((call) => call.method), [
+        'wasm_source_begin_webview',
+        'wasm_source_cache_webview_checked',
+      ]);
+      expect(calls.first.params, {'sourceId': 'fixture', 'url': address});
+      expect(calls.last.params, {
+        'sourceId': 'fixture',
+        'url': address,
+        'finalUrl': address,
+        'body': '<p>fixture</p>',
+        'cookies': <Object?>[],
+        'receipt': receipt,
+      });
+    },
+  );
+
   test('engine errors keep their raw message and challenge marker', () async {
     const message =
         'Cloudflare challenge on https://freewebnovel.com/sort/most-popular '
@@ -1947,6 +1999,13 @@ void main() {
         switch (call.method) {
           case 'speech_validate':
             return call.params['server'];
+          case 'speech_legacy_matches':
+            expect(call.params, {
+              'bookId': 7,
+              'index': 2,
+              'title': 'Lake · Same',
+            });
+            return 2;
           case 'speech_passage_ends':
             return [319, 321];
           case 'speech_render':
@@ -1997,6 +2056,15 @@ void main() {
     );
     expect((await api.speechValidate(server: server)).kind, server.kind);
     expect(await api.speechPassageEnds(text: '${'a' * 319}😀'), [319, 321]);
+    expect(
+      await api.speechLegacyMatches(
+        db: db,
+        bookId: 7,
+        index: 2,
+        title: 'Lake · Same',
+      ),
+      2,
+    );
     final saved = await api.speechProfilesLoad(dbPath: db);
     expect(saved.items.single.server.address, server.address);
     expect(saved.activeId, voice.id);
@@ -2032,7 +2100,7 @@ void main() {
       [0, 127, 255],
     );
     await api.speechCancel(requestId: 'stop-me');
-    expect(calls, hasLength(9));
+    expect(calls, hasLength(10));
   });
 
   test(

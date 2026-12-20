@@ -230,6 +230,12 @@ fn handle_route(path: &str, has_session_cookie: bool) -> Vec<u8> {
             ],
             b"ok",
         ),
+        "/chapter/session" if has_session_cookie => http_response(
+            "200 OK",
+            &[("Content-Type", "text/html; charset=utf-8")],
+            r#"<div id="chapter-body"><p dir="rtl">سلام دنیا</p></div>"#.as_bytes(),
+        ),
+        "/chapter/session" => http_response("401 Unauthorized", &[], b"sign in"),
         "/chapter/cookie-gated" => {
             if has_session_cookie {
                 let html = r#"<html><body><div id="chapter-body"><p>Unlocked by session cookie.</p></div></body></html>"#;
@@ -400,6 +406,38 @@ fn executes_real_compiled_wasm_against_live_http_server() {
 
     // Module remained cached throughout all calls
     assert_eq!(host.cached_module_count(), 1);
+}
+
+#[test]
+fn signed_in_pages_follow_the_active_session_and_current_approval() {
+    let wasm = load_fixture_wasm();
+    let server = LocalTestServer::start();
+    let host = WasmSourceHost::new(Arc::new(UreqTransport::new()), Arc::new(MockWebView));
+    let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![server.base_url.clone()]));
+    ctx.settings
+        .insert("base_url".into(), server.base_url.clone());
+    let read = |key: &str, ctx: &mut SourceContext| host.chapter_content(&wasm, key, ctx);
+    assert!(read("/chapter/session", &mut ctx).is_err());
+    read("/chapter/cookie-gated", &mut ctx).expect("handshake");
+    let signed = read("/chapter/session", &mut ctx).expect("session page");
+    assert_eq!(
+        signed,
+        vec![ChapterPageContent::Text {
+            text: "سلام دنیا".into()
+        }]
+    );
+
+    // A cached result cannot override revoked approval or log the user back in.
+    ctx.policy.approved_origins.clear();
+    assert!(read("/chapter/session", &mut ctx).is_err());
+    ctx.policy.approved_origins.push(server.base_url.clone());
+    ctx.cookies.clear();
+    assert!(read("/chapter/session", &mut ctx).is_err());
+    assert!(ctx.cookies.is_empty());
+
+    read("/chapter/cookie-gated", &mut ctx).expect("fresh handshake");
+    assert!(!ctx.cookies.is_empty());
+    assert_eq!(read("/chapter/session", &mut ctx).expect("retry"), signed);
 }
 
 #[test]

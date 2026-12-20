@@ -643,8 +643,32 @@ pub fn wasm_source_user_agent() -> String {
     nextreader_source_host::http::DEFAULT_USER_AGENT.to_string()
 }
 
-/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
-/// so the next retried WASM source call can consume it through `webview_fetch`.
+/// Approve one bounded, single-use handoff for this installation and account.
+pub fn wasm_source_begin_webview(
+    dir: String,
+    source_id: String,
+    url: String,
+) -> Result<String, String> {
+    wasm_sources::source_begin_webview(&dir, &source_id, &url)
+}
+
+/// Consume the receipt issued before opening a native WebView.
+pub fn wasm_source_cache_webview_checked(
+    dir: String,
+    source_id: String,
+    url: String,
+    final_url: String,
+    body: String,
+    cookies: Vec<WasmCookie>,
+    receipt: String,
+) -> Result<(), String> {
+    wasm_sources::source_cache_webview_checked(
+        &dir, &source_id, &url, &final_url, body, cookies, &receipt,
+    )
+}
+
+/// Legacy wire shape. An unbound solution can never identify the account
+/// that opened the browser, so it always fails with source.conflict.
 pub fn wasm_source_cache_webview(
     dir: String,
     source_id: String,
@@ -653,7 +677,7 @@ pub fn wasm_source_cache_webview(
     body: String,
     cookies: Vec<WasmCookie>,
 ) -> Result<(), String> {
-    wasm_sources::source_cache_webview(&dir, &source_id, &url, &final_url, body, cookies)
+    wasm_source_cache_webview_checked(dir, source_id, url, final_url, body, cookies, String::new())
 }
 
 /// Native legacy import is write-only. The server migrates its own vault.
@@ -1338,6 +1362,17 @@ pub fn speech_profile_delete(
     expected_revision: i64,
 ) -> Result<SpeechProfiles, String> {
     speech_profiles::delete(&db_path, &id, expected_revision)
+}
+
+/// Current eligibility for an exact local v2 position. Returns 0 for
+/// ineligible, 1 for a unique heading and 2 for an ambiguous heading.
+pub fn speech_legacy_matches(
+    db: String,
+    book_id: u32,
+    index: u32,
+    title: String,
+) -> Result<u32, String> {
+    collection_page::speech_legacy_matches(&db, book_id, index, &title)
 }
 
 pub fn speech_passage_ends(text: String) -> Result<Vec<u32>, String> {

@@ -104,13 +104,15 @@ fn rejected_browser_redirect_cannot_replace_the_session_or_cache() {
     let tmp = tempfile::tempdir().expect("sources");
     let job = installed(&tmp);
     let id = &job.sources[0].id;
-    let error = wasm_sources::source_cache_webview(
+    let receipt = wasm_sources::source_begin_webview(&job.dir, id, URL).expect("approved handoff");
+    let error = wasm_sources::source_cache_webview_checked(
         &job.dir,
         id,
         URL,
         "https://removed.example.test/return",
         "old".into(),
         vec![verified_cookie()],
+        &receipt,
     )
     .expect_err("origin revoked");
     assert_eq!(error, "source.permission");
@@ -170,13 +172,16 @@ fn verification_replays_the_interrupted_page_with_fresh_host_context() {
     thread::scope(|scope| {
         scope.spawn(|| {
             until(|| !job.progress().pending.is_empty());
-            wasm_sources::source_cache_webview(
+            let receipt = wasm_sources::source_begin_webview(&job.dir, &job.sources[0].id, URL)
+                .expect("approved handoff");
+            wasm_sources::source_cache_webview_checked(
                 &job.dir,
                 &job.sources[0].id,
                 URL,
                 URL,
                 "verified".into(),
                 vec![verified_cookie()],
+                &receipt,
             )
             .expect("cache WebView reply");
             approve(&job);

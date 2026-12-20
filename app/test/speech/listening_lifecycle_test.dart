@@ -11,6 +11,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'playback_test.dart' show TestSpeech;
 
 void main() {
+  testWidgets('Back cancels an interrupted automatic resume for this player', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = ListeningPreferences(LocalListeningStore());
+    await prefs.load();
+    final events = StreamController<SpeechState>.broadcast(sync: true);
+    addTearDown(events.close);
+    final speech = TestSpeech(stream: events.stream);
+    const chapter = Narration(title: 'First', text: 'A.');
+    final navigation = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigation, home: const SizedBox.shrink()),
+    );
+    final route = navigation.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => SpeechSheet(
+          chapter: chapter,
+          repository: speech,
+          preferences: prefs,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    events.add(
+      SpeechState(
+        chapterId: chapter.id,
+        phase: SpeechPhase.paused,
+        resumeOnFocus: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(speech.actions, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await route;
+    expect(speech.actions, [SpeechAction.pause]);
+  });
+
   for (final enabled in [true, false]) {
     testWidgets(
       'Home and closing controls leave active speech playing when pause-on-exit is $enabled',

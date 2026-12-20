@@ -1,0 +1,160 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:nextreader/features/library/presentation/book_cover.dart';
+import 'package:nextreader/features/library/presentation/book_tile.dart';
+import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+
+const _ratio = 1.75;
+const _surface = ValueKey('tile');
+typedef _Frame = ({Rect bounds, int width, Uint32List pixels});
+
+Future<_Frame> _paint(
+  WidgetTester tester,
+  Widget tile, {
+  bool legacy = false,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppStrings.delegates,
+      supportedLocales: AppStrings.supportedLocales,
+      home: Material(
+        child: Center(
+          child: RepaintBoundary(
+            key: _surface,
+            child: SizedBox(width: 140, height: 280, child: tile),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final frame = find.ancestor(
+    of: find.byType(MissingBookCover),
+    matching: find.byType(ClipRRect),
+  );
+  final clip = tester.widget<ClipRRect>(frame);
+  expect(clip.borderRadius, Space.book);
+  expect(clip.clipBehavior, Clip.antiAlias);
+  expect(frame, paintsExactlyCountTimes(#clipRRect, 1));
+  expect(frame, paintsExactlyCountTimes(#clipPath, legacy ? 1 : 0));
+  final surface = find.byKey(_surface);
+  final bounds = tester.getRect(frame).shift(-tester.getTopLeft(surface));
+  final target = tester.renderObject<RenderRepaintBoundary>(surface);
+  final result = await tester.runAsync(() async {
+    final image = await target.toImage(pixelRatio: _ratio);
+    try {
+      final rgba = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      return (
+        bounds: bounds,
+        width: image.width,
+        pixels: rgba.buffer.asUint32List(
+          rgba.offsetInBytes,
+          rgba.lengthInBytes ~/ 4,
+        ),
+      );
+    } finally {
+      image.dispose();
+    }
+  });
+  return result!;
+}
+
+void main() {
+  testWidgets('one rounded frame paints the same shelf in all layouts', (
+    tester,
+  ) async {
+    const book = Book(id: 3, title: 'T', author: 'A', count: 1);
+    final library = PreviewLibrary(empty: true);
+    for (final layout in ShelfLayout.values) {
+      final label = layout == ShelfLayout.cover
+          ? BookCaption(title: book.title, author: book.author, overlay: true)
+          : null;
+      Widget reference(Widget art) => BookTile(
+        title: book.title,
+        author: book.author,
+        layout: layout,
+        cover: art,
+        badges: const SizedBox.shrink(),
+        onTap: () {},
+      );
+
+      final old = await _paint(
+        tester,
+        reference(
+          LayoutBuilder(
+            builder: (_, box) => BookCover(
+              book: book,
+              library: library,
+              width: box.maxWidth,
+              missingLabel: label,
+            ),
+          ),
+        ),
+        legacy: true,
+      );
+      final single = await _paint(
+        tester,
+        reference(MissingBookCover(seed: book.id, label: label)),
+      );
+      final current = await _paint(
+        tester,
+        ShelfTile(
+          book: book,
+          library: library,
+          layout: layout,
+          view: ShelfView(
+            overrides: const {
+              ShelfDisplay.shortcut,
+              ShelfDisplay.unread,
+              ShelfDisplay.downloaded,
+            },
+          ),
+          open: () {},
+          resume: () {},
+          onLongPress: () {},
+        ),
+      );
+      final width = layout == ShelfLayout.list ? 54.0 : 140.0;
+      expect(
+        tester.getSize(find.byType(MissingBookCover)),
+        Size(width, width * Space.coverRatio),
+      );
+      expect(current.bounds, old.bounds);
+      expect(current.bounds, single.bounds);
+      expect(current.pixels.length, old.pixels.length);
+      expect(current.pixels.length, single.pixels.length);
+
+      // Every pixel must equal the shared BookTile painted with raw artwork.
+      // Applying coverage twice previously affected boundary samples, including
+      // fractional straight edges. No other old-vs-new change is expected.
+      final shape = Space.book.toRRect(current.bounds);
+      final inner = shape.deflate(1 / _ratio);
+      final outer = shape.inflate(1 / _ratio);
+      for (var i = 0; i < current.pixels.length; i++) {
+        if (current.pixels[i] != single.pixels[i]) {
+          fail('Unexpected single-frame pixel in $layout at $i');
+        }
+        if (old.pixels[i] == current.pixels[i]) continue;
+        final center = Offset(
+          (i % current.width + .5) / _ratio,
+          (i ~/ current.width + .5) / _ratio,
+        );
+        if (inner.contains(center) || !outer.contains(center)) {
+          fail('Changed outside the antialiased boundary in $layout at $i');
+        }
+      }
+    }
+  });
+}

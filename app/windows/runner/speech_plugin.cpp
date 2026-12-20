@@ -34,9 +34,15 @@ const std::string& Required(const Map& options, const char* key) {
   if (const auto* value = Find<std::string>(options, key)) return *value;
   throw std::invalid_argument("Incomplete speech request.");
 }
+std::string Slot(const Map& args) {
+  const auto* slot = Find<std::string>(args, "slot");
+  if (slot && slot->empty()) throw std::invalid_argument("Invalid speech slot.");
+  return slot ? *slot : "";
+}
 SpeechChapter Chapter(const Map& args) {
   return {Required(args, "id"), Required(args, "title"), Required(args, "text"),
-          Option<std::string>(args, "book").value_or(""), Option<bool>(args, "remember").value_or(true)};
+          Option<std::string>(args, "book").value_or(""), Option<bool>(args, "remember").value_or(true),
+          Slot(args)};
 }
 }  // namespace
 
@@ -84,6 +90,17 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
                 {Value("engines"), Value(Map{{Value("windows"), Value("Windows")}})},
                 {Value("engine"), Value("windows")},
                 {Value("voices"), Value(std::move(voices))}}));
+          } else if (call.method_name() == "hasPreviousPosition" ||
+                     call.method_name() == "previousPosition") {
+            const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+            if (!args) throw std::invalid_argument("Expected speech arguments.");
+            if (call.method_name() == "hasPreviousPosition") {
+              result->Success(Value(engine_.HasPreviousPosition(Required(*args, "book"))));
+            } else {
+              const auto at = engine_.PreviousPosition(Chapter(*args));
+              if (at) result->Success(Value(at));
+              else result->Success();
+            }
           } else if (call.method_name() == "seekTo") {
             const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
             const auto* offset = args ? Find<int>(*args, "offset") : nullptr;
@@ -146,7 +163,7 @@ bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
                     Required(*options, "text"), Option<int>(*options, "offset"),
                     Option<std::string>(*options, "book").value_or(""),
                     Option<bool>(*options, "remember").value_or(true),
-                    Option<std::string>(*options, "renderer").value_or(""));
+                    Option<std::string>(*options, "renderer").value_or(""), Slot(*options));
     } else if (name == "enqueue") {
       const auto& after = Required(*options, "afterId");
       const auto* id = Find<std::string>(*options, "id");

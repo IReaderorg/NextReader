@@ -93,13 +93,16 @@ fn cached_rendered_pages_produce_a_compact_match_alongside_an_unavailable_instal
         ("/search?q=Missing&page=1", "<p>No matches</p>"),
     ] {
         let url = format!("https://fixture.example.test{path}");
-        api::wasm_source_cache_webview(
+        let receipt = api::wasm_source_begin_webview(dir.clone(), source.id.clone(), url.clone())
+            .expect("approved handoff");
+        api::wasm_source_cache_webview_checked(
             dir.clone(),
             source.id.clone(),
             url.clone(),
             url,
             body.into(),
             vec![],
+            receipt,
         )
         .expect("cache synthetic page");
     }

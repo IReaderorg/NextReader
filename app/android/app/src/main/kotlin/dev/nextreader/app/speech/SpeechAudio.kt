@@ -18,9 +18,21 @@ internal class SpeechAudio(
         .build()
 
     private val manager = context.getSystemService(AudioManager::class.java)
-    private var held = false
-    private val listener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (held) {
+    private var active: Request? = null
+
+    // Android can already have posted a callback when the listener is
+    // abandoned. A new request must never inherit the old listener's events.
+    private inner class Request : AudioManager.OnAudioFocusChangeListener {
+        val focus = if (Build.VERSION.SDK_INT >= 26) {
+            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attributes)
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(this)
+                .build()
+        } else null
+
+        override fun onAudioFocusChange(change: Int) {
+            if (active !== this) return
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> onInterruption(false)
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -29,30 +41,31 @@ internal class SpeechAudio(
             }
         }
     }
-    private val request = if (Build.VERSION.SDK_INT >= 26) {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(attributes)
-            .setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener(listener)
-            .build()
-    } else null
 
     @Suppress("DEPRECATION")
     fun acquire(): Boolean {
-        if (held) return true
-        val result = if (Build.VERSION.SDK_INT >= 26 && request != null) {
-            manager.requestAudioFocus(request)
-        } else {
-            manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        if (active != null) return true
+        val listener = Request()
+        val request = listener.focus
+        val result = try {
+            if (Build.VERSION.SDK_INT >= 26 && request != null) {
+                manager.requestAudioFocus(request)
+            } else {
+                manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
+        } catch (_: RuntimeException) {
+            return false
         }
-        held = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return held
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        active = listener
+        return true
     }
 
     @Suppress("DEPRECATION")
     fun abandon() {
-        if (!held) return
-        held = false
+        val listener = active ?: return
+        active = null
+        val request = listener.focus
         if (Build.VERSION.SDK_INT >= 26 && request != null) {
             manager.abandonAudioFocusRequest(request)
         } else {

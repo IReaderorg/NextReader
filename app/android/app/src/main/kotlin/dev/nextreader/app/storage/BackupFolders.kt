@@ -2,14 +2,19 @@ package dev.nextreader.app.storage
 
 import android.app.Activity
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.Executors
 
 /** App-private data stays private. A document tree is used only for explicit exports. */
@@ -19,36 +24,109 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var picker: MethodChannel.Result? = null
-    private var closed = false
+    @Volatile private var closed = false
 
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pick" -> pick(result)
+                "backupSchedule" -> background(result) {
+                    if (Build.VERSION.SDK_INT < 29) null else BackupSchedule.status(activity.applicationContext)
+                }
+                "approveBackups" -> {
+                    val approval = BackupApproval { !closed }
+                    background(result) {
+                        if (Build.VERSION.SDK_INT < 29) return@background false
+                        BackupSchedule.approve(
+                            activity.applicationContext,
+                            requireNotNull(call.arguments as? Map<*, *>),
+                            approval,
+                        )
+                        true
+                    }
+                }
+                "revokeBackups" -> background(result) {
+                    if (Build.VERSION.SDK_INT >= 29) BackupSchedule.revoke(activity.applicationContext)
+                    true
+                }
                 "release" -> background(result) {
                     val tree = tree(call.argument<String>("id"))
                     if (granted(tree)) resolver.releasePersistableUriPermission(tree, ACCESS)
                     null
                 }
+                "prepareWrite" -> background(result) {
+                    require(granted(tree(call.argument<String>("id"))))
+                    AndroidBackupStage.prepare(activity.cacheDir)
+                }
                 "write" -> background(result) {
                     val name = requireNotNull(call.argument<String>("name"))
                     val stage = requireNotNull(call.argument<String>("staging"))
-                    BackupTransfer.useStaged(activity.cacheDir, name, stage) { input, size ->
+                    BackupTransfer.useStaged(activity.cacheDir, name, stage, AndroidBackupStage) { input, size ->
                         val tree = tree(call.argument<String>("id"))
                         require(granted(tree))
                         val document = DocumentsContract.createDocument(
                             resolver, root(tree), "application/octet-stream", name
                         ) ?: throw IOException("Could not create a new backup")
+                        val id = DocumentsContract.getDocumentId(document)
+                        require(!id.isNullOrBlank() && id != DocumentsContract.getTreeDocumentId(tree))
+                        require(document == DocumentsContract.buildDocumentUriUsingTree(tree, id))
+                        fun verified(bytes: Long) =
+                            granted(tree) && metadata(document)?.matches(id, name, bytes) == true
+                        var opened = false
                         BackupTransfer.copy(
-                            input, size,
-                            { resolver.openOutputStream(document, "w") ?: throw IOException("Could not write backup") },
-                            { DocumentsContract.deleteDocument(resolver, document) }
+                            input, size, ::verified,
+                            { openEmpty(document) { verified(0) }.also { opened = true } },
+                            { if (opened) DocumentsContract.deleteDocument(resolver, document) }
                         )
                     }
                     null
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun metadata(document: Uri): BackupDocument? {
+        val columns = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE,
+        )
+        return resolver.query(document, columns, null, null, null)?.use { row ->
+            if (!row.moveToFirst() || !row.isLast) return@use null
+            val size = row.getColumnIndexOrThrow(Document.COLUMN_SIZE)
+            if (row.getType(size) != Cursor.FIELD_TYPE_INTEGER) return@use null
+            val type = row.getString(row.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE))
+            BackupDocument(
+                row.getString(row.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)),
+                row.getString(row.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)),
+                !type.isNullOrBlank() && type != Document.MIME_TYPE_DIR, row.getLong(size),
+            )
+        }
+    }
+
+    private fun openEmpty(document: Uri, verified: () -> Boolean): OutputStream {
+        // Prefer a non-truncating descriptor. Some document providers support
+        // only a stream. Recheck that exact new empty row before using it.
+        val descriptor = try {
+            resolver.openFileDescriptor(document, "rw") ?: throw IOException()
+        } catch (_: FileNotFoundException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (descriptor == null) {
+            check(verified())
+            return resolver.openOutputStream(document, "w") ?: throw IOException()
+        }
+        val output = ParcelFileDescriptor.AutoCloseOutputStream(descriptor)
+        try {
+            check(descriptor.statSize in -1L..0L && verified())
+            return output
+        } catch (failure: Exception) {
+            runCatching { output.close() }
+            throw failure
         }
     }
 

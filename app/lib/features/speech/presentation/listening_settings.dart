@@ -39,6 +39,7 @@ class ListeningSettings extends StatelessWidget {
     required this.paged,
     required this.setPaged,
     required this.clearResume,
+    this.recoverPosition,
     this.onSleepTimer,
   });
   final SpeechState state;
@@ -58,6 +59,7 @@ class ListeningSettings extends StatelessWidget {
   final String? nextStatus;
   final ValueChanged<bool> setPaged;
   final VoidCallback clearResume;
+  final VoidCallback? recoverPosition;
   final ValueChanged<int>? onSleepTimer;
 
   @override
@@ -317,6 +319,15 @@ class ListeningSettings extends StatelessWidget {
                             : () => run(
                                 () => repository.command(SpeechAction.stop),
                               ),
+                      ),
+                    if (editable &&
+                        state.hasPosition &&
+                        recoverPosition != null)
+                      ActionTile(
+                        icon: Icons.restore_rounded,
+                        title: labels.speechOlderPosition,
+                        subtitle: labels.speechOlderHint,
+                        onTap: awaiting ? null : recoverPosition,
                       ),
                     if (state.hasPosition)
                       ActionTile(

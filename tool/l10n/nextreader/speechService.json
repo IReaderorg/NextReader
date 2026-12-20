@@ -544,5 +544,41 @@
     "es": "Usar la ruta anterior {0}.",
     "fa": "استفاده از مسیر قدیمی {0}.",
     "ar": "استخدام المسار القديم {0}."
+  },
+  "speechService.olderPosition": {
+    "en": "Recover older position",
+    "es": "Recuperar posición anterior",
+    "fa": "بازیابی موقعیت قبلی",
+    "ar": "استعادة الموضع السابق"
+  },
+  "speechService.olderHint": {
+    "en": "Check for a position saved by an earlier version for this chapter. Audio stays stopped.",
+    "es": "Busca una posición de este capítulo guardada por una versión anterior. El audio seguirá detenido.",
+    "fa": "موقعیت ذخیره‌شده برای این فصل در نسخهٔ قبلی بررسی می‌شود. پخش شروع نمی‌شود.",
+    "ar": "ابحث عن موضع لهذا الفصل حفظه إصدار سابق. لن يبدأ تشغيل الصوت."
+  },
+  "speechService.olderMissing": {
+    "en": "No matching older position was found for this chapter. Your saved positions are unchanged.",
+    "es": "No se encontró una posición anterior que coincida con este capítulo. Tus posiciones guardadas siguen intactas.",
+    "fa": "موقعیت قبلی منطبق با این فصل پیدا نشد. موقعیت‌های ذخیره‌شده تغییری نکرده‌اند.",
+    "ar": "لم يُعثر على موضع سابق يطابق هذا الفصل. لم تتغير مواضعك المحفوظة."
+  },
+  "speechService.olderConfirm": {
+    "en": "Use the position in this chapter?",
+    "es": "¿Usar la posición en este capítulo?",
+    "fa": "از این موقعیت در همین فصل استفاده شود؟",
+    "ar": "هل تريد استخدام الموضع في هذا الفصل؟"
+  },
+  "speechService.olderDuplicate": {
+    "en": "Several chapters have this title. The older position matches this text, but has no chapter number. You can try it here and keep the original position.",
+    "es": "Varios capítulos tienen este título. La posición anterior coincide con este texto, pero no indica el número de capítulo. Puedes probarla aquí sin perder la original.",
+    "fa": "چند فصل این عنوان را دارند. موقعیت قبلی با این متن مطابقت دارد، ولی شمارهٔ فصل ندارد. می‌توانید آن را در این فصل امتحان کنید. موقعیت اصلی حفظ می‌شود.",
+    "ar": "تحمل عدة فصول هذا العنوان. يطابق الموضع السابق هذا النص لكنه لا يتضمن رقم الفصل. يمكنك تجربته هنا مع الاحتفاظ بالموضع الأصلي."
+  },
+  "speechService.olderUse": {
+    "en": "Use position",
+    "es": "Usar posición",
+    "fa": "استفاده از موقعیت",
+    "ar": "استخدام الموضع"
   }
 }

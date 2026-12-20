@@ -1,6 +1,8 @@
 package dev.nextreader.app
 
+import dev.nextreader.app.storage.BackupDocument
 import dev.nextreader.app.storage.BackupTransfer
+import dev.nextreader.app.storage.JvmBackupStage
 import org.junit.Assert.*
 import org.junit.Assume.assumeNoException
 import org.junit.Rule
@@ -14,6 +16,7 @@ import java.nio.file.Files
 
 class BackupTransferTest {
     @get:Rule val folder = TemporaryFolder()
+    private val verified = { _: Long -> true }
     private val stage = ".nextreader-" + "7".repeat(32) + ".tmp"
     private val name = "NextReader-2026-12-17T230645851121.nrb"
 
@@ -24,16 +27,72 @@ class BackupTransferTest {
         assertFalse(BackupTransfer.valid("book.nrb",stage))
         val sink = ByteArrayOutputStream()
         var discarded = 0
-        BackupTransfer.copy("abc".byteInputStream(),3, {sink}) {discarded++}
+        BackupTransfer.copy("abc".byteInputStream(),3, verified, {sink}) {discarded++}
         assertEquals("abc", sink.toString())
         assertEquals(0, discarded)
         assertThrows(IOException::class.java){
-            BackupTransfer.copy("abc".byteInputStream(),4, {ByteArrayOutputStream()}) {discarded++}
+            BackupTransfer.copy("abc".byteInputStream(),4, verified, {ByteArrayOutputStream()}) {discarded++}
         }
         assertThrows(IOException::class.java){
-            BackupTransfer.copy("abc".byteInputStream(),3, {throw IOException()}) {discarded++}
+            BackupTransfer.copy("abc".byteInputStream(),3, verified, {throw IOException()}) {discarded++}
         }
         assertEquals(2, discarded)
+    }
+
+    @Test fun invalidSizesNeverOpenOrDeleteAProviderDocument() {
+        for (invalid in listOf(0L, 128L * 1024 * 1024 + 1)) {
+            var opened = false
+            var deleted = false
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupTransfer.copy("abc".byteInputStream(), invalid, verified, {
+                    opened = true
+                    ByteArrayOutputStream()
+                }) { deleted = true }
+            }
+            assertFalse(opened)
+            assertFalse(deleted)
+        }
+    }
+
+    @Test fun onlyAnIdentifiedEmptyNewDocumentCanBeOpened() {
+        for (row in listOf(
+            null, BackupDocument("other", name, true, 0),
+            BackupDocument("id", "other", true, 0),
+            BackupDocument("id", name, false, 0),
+            BackupDocument("id", name, true, null),
+            BackupDocument("id", name, true, -1),
+            BackupDocument("id", name, true, 1),
+        )) {
+            val source = "abc".byteInputStream()
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupTransfer.copy(
+                    source, 3, { row?.matches("id", name, it) == true },
+                    { error("Opened an unverified document") }, { fail() },
+                )
+            }
+            assertEquals(3, source.available())
+        }
+    }
+
+    @Test fun aFailedWriteOnlyDiscardsTheMatchingPartialDocument() {
+        val initial = BackupDocument("id", name, true, 0)
+        val ours = BackupDocument("id", name, true, 3)
+        for (afterFailure in listOf(
+            ours, null, initial, BackupDocument("other", name, true, 3),
+            BackupDocument("id", "other", true, 3), BackupDocument("id", name, true, 4),
+        )) {
+            var deleted = false
+            var current: BackupDocument? = initial
+            val output = ByteArrayOutputStream()
+            assertThrows(IOException::class.java) {
+                BackupTransfer.copy(
+                    "abc".byteInputStream(), 4, { current?.matches("id", name, it) == true },
+                    { current = afterFailure; output }, { deleted = true },
+                )
+            }
+            assertEquals("abc", output.toString())
+            assertEquals(afterFailure === ours, deleted)
+        }
     }
 
     @Test fun aGrowingSourceCannotWritePastTheDeclaredLength() {
@@ -41,7 +100,7 @@ class BackupTransferTest {
         val sink = ByteArrayOutputStream()
         var discarded = false
         assertThrows(IOException::class.java) {
-            BackupTransfer.copy(source, 3, { sink }) { discarded = true }
+            BackupTransfer.copy(source, 3, verified, { sink }) { discarded = true }
         }
         assertEquals("abc", sink.toString())
         assertEquals(2, source.available()) // one byte checked for growth
@@ -54,9 +113,9 @@ class BackupTransferTest {
         val bytes = ByteArray(70_000) { it.toByte() }
         file.writeBytes(bytes)
         val sink = ByteArrayOutputStream()
-        BackupTransfer.useStaged(folder.root, name, stage) { source, size ->
+        BackupTransfer.useStaged(folder.root, name, stage, JvmBackupStage) { source, size ->
             assertEquals(bytes.size.toLong(), size)
-            BackupTransfer.copy(source, size, { sink }) { fail() }
+            BackupTransfer.copy(source, size, verified, { sink }) { fail() }
         }
         assertArrayEquals(bytes, sink.toByteArray())
         assertFalse(file.exists())
@@ -64,7 +123,7 @@ class BackupTransferTest {
         file.writeBytes(bytes)
         val revoked = SecurityException()
         val failure = assertThrows(SecurityException::class.java) {
-            BackupTransfer.useStaged(folder.root, name, stage) { _, _ -> throw revoked }
+            BackupTransfer.useStaged(folder.root, name, stage, JvmBackupStage) { _, _ -> throw revoked }
         }
         assertSame(revoked, failure)
         assertFalse(file.exists())
@@ -79,14 +138,14 @@ class BackupTransferTest {
             name to "../$stage", name to file.absolutePath, "../$name" to stage
         )) {
             assertThrows(IllegalArgumentException::class.java) {
-                BackupTransfer.useStaged(cache, target, staging) { _, _ -> fail() }
+                BackupTransfer.useStaged(cache, target, staging, JvmBackupStage) { _, _ -> fail() }
             }
         }
         assertTrue(outside.isFile)
         assertEquals("archive", file.readText())
         file.writeBytes(byteArrayOf())
         assertThrows(IllegalArgumentException::class.java) {
-            BackupTransfer.useStaged(cache, name, stage) { _, _ -> fail() }
+            BackupTransfer.useStaged(cache, name, stage, JvmBackupStage) { _, _ -> fail() }
         }
         assertFalse(file.exists())
     }
@@ -103,9 +162,30 @@ class BackupTransferTest {
             assumeNoException(failure)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            BackupTransfer.useStaged(cache, name, stage) { _, _ -> fail() }
+            BackupTransfer.useStaged(cache, name, stage, JvmBackupStage) { _, _ -> fail() }
         }
         assertTrue(Files.isSymbolicLink(link))
         assertEquals("kept", outside.readText())
+    }
+
+    @Test fun aRedirectedCacheIsNeverAdoptedAsTheStagingDirectory() {
+        val other = folder.newFolder("other")
+        val outside = File(other, stage).apply { writeText("kept") }
+        val link = File(folder.root, "cache").toPath()
+        try {
+            Files.createSymbolicLink(link, other.toPath())
+        } catch (failure: FileSystemException) {
+            if (File.separatorChar != '\\') throw failure
+            assumeNoException(failure)
+        }
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupTransfer.useStaged(link.toFile(), name, stage, JvmBackupStage) { _, _ -> fail() }
+            }
+            assertTrue(Files.isSymbolicLink(link))
+            assertEquals("kept", outside.readText())
+        } finally {
+            Files.deleteIfExists(link)
+        }
     }
 }

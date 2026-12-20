@@ -9,6 +9,7 @@ import '../features/library/domain/shelf/shelf_queries.dart';
 import '../features/library/domain/shelf/shelf_view.dart';
 import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
+import '../platform/backup_schedule.dart';
 import 'api_client.dart' as api;
 import 'wire.dart' as wire;
 import 'engine.dart';
@@ -364,7 +365,9 @@ class NativeLibrary
     try {
       final plan = await preview();
       if (!await approve(mapBackupReport(plan.report))) return null;
-      return mapBackupReport(await apply(plan.previewId));
+      return await platformBackupSchedule.duringRestore(
+        () async => mapBackupReport(await apply(plan.previewId)),
+      );
     } catch (error, stack) {
       final issue = switch (error.toString()) {
         'restore.stale' => RestoreIssue.stale,

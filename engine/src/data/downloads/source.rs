@@ -26,17 +26,27 @@ fn authorize(dir: &str, task: &Task) -> Result<Identity, Failure> {
         .into_iter()
         .find(|s| s.enabled && s.id == task.source_id && (!task.terminal || !s.nsfw))
         .ok_or(Failure::Unavailable)?;
+    #[cfg(any(test, target_os = "android"))]
+    if task.owner.starts_with("android-v1:") && !super::worker::scheduled::approved(task, &source) {
+        return Err(Failure::Changed);
+    }
     wasm_sources::check_linked_origin(&task.url, &source.approved_origins)
         .map_err(|_| Failure::Changed)?;
     Ok((source.sha256, source.version, source.approved_origins))
 }
 
-pub(super) fn fetch(dir: &str, task: &Task, current: &dyn Fn() -> bool) -> Result<String, Issue> {
+pub(super) fn fetch(
+    host: &nextreader_source_host::runtime::WasmSourceHost,
+    dir: &str,
+    task: &Task,
+    current: &dyn Fn() -> bool,
+) -> Result<String, Issue> {
     let identity = {
         let _guard = wasm_sources::source_guard();
         authorize(dir, task)?
     };
     let result = wasm_sources::source_chapter_content_checked(
+        host,
         dir,
         &task.source_id,
         &task.url,

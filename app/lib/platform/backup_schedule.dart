@@ -1,0 +1,84 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+enum DeviceBackupState { off, active, full, interrupted }
+
+typedef DeviceBackupPlan = ({int hours, int maximum, bool covers});
+typedef DeviceBackupStatus = ({
+  DeviceBackupState state,
+  int saved,
+  DeviceBackupPlan? plan,
+});
+
+final platformBackupSchedule = PlatformBackupSchedule._();
+
+/// Android owns the destination and durable consent. The platform channel
+/// never receives a directory, account, book or saved privacy credential.
+final class PlatformBackupSchedule extends ChangeNotifier {
+  PlatformBackupSchedule._();
+  static const _channel = MethodChannel('dev.nextreader.app/folders');
+  bool get supportedPlatform =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  int _restores = 0;
+
+  Future<DeviceBackupStatus?> status() async {
+    if (!supportedPlatform) return null;
+    final Map<String, Object?>? values;
+    try {
+      values = await _channel.invokeMapMethod<String, Object?>(
+        'backupSchedule',
+      );
+    } on MissingPluginException {
+      return null;
+    }
+    if (values == null) return null;
+    final state = DeviceBackupState.values.byName(values['state']! as String);
+    return (
+      state: state,
+      saved: values['saved'] as int? ?? 0,
+      plan: state == DeviceBackupState.active || state == DeviceBackupState.full
+          ? (
+              hours: values['hours']! as int,
+              maximum: values['maximum']! as int,
+              covers: values['covers']! as bool,
+            )
+          : null,
+    );
+  }
+
+  Future<void> approve(DeviceBackupPlan plan) async {
+    if (!supportedPlatform || _restores != 0) {
+      throw StateError('backup.unavailable');
+    }
+    final granted = await _channel.invokeMethod<bool>('approveBackups', {
+      'consent': true,
+      'destination': 'primaryDownloadsV1',
+      'hours': plan.hours,
+      'maximum': plan.maximum,
+      'covers': plan.covers,
+    });
+    if (granted != true) throw StateError('backup.unavailable');
+  }
+
+  /// Missing or ambiguous support cannot be treated as successful revocation.
+  Future<void> revoke() async {
+    if (!supportedPlatform) return;
+    if (await _channel.invokeMethod<bool>('revokeBackups') != true) {
+      throw StateError('backup.unavailable');
+    }
+    notifyListeners();
+  }
+
+  /// Guard the interval between withdrawal and the Rust merge, including
+  /// restore attempts that fail due to a changed preview.
+  Future<T> duringRestore<T>(Future<T> Function() apply) async {
+    if (!supportedPlatform) return apply();
+    _restores++;
+    try {
+      await revoke();
+      return await apply();
+    } finally {
+      _restores--;
+    }
+  }
+}

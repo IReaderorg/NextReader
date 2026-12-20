@@ -14,6 +14,13 @@ use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use std::collections::HashSet;
 
+#[cfg(any(test, target_os = "android"))]
+use super::worker::scheduled::visible_pattern;
+#[cfg(not(any(test, target_os = "android")))]
+fn visible_pattern() -> Option<String> {
+    None
+}
+
 pub(super) fn snapshot(
     conn: &Connection,
     db: &str,
@@ -21,7 +28,8 @@ pub(super) fn snapshot(
 ) -> Result<DownloadQueue, String> {
     let mut statement = conn
         .prepare_cached(
-            "SELECT j.book_id,b.title,j.completed,j.state,j.failure,j.owner IN (?1,?3),j.generation,
+            "SELECT j.book_id,b.title,j.completed,j.state,j.failure,(j.owner IN (?1,?3)
+              OR (?4 IS NOT NULL AND j.owner GLOB ?4)),j.generation,
             (SELECT count(*) FROM download_pending p WHERE p.book_id=j.book_id)
          FROM download_jobs j JOIN books b ON b.id=j.book_id ORDER BY j.position LIMIT ?2",
         )
@@ -30,7 +38,8 @@ pub(super) fn snapshot(
         .query(params![
             session()?,
             (MAX_JOBS + 1) as u32,
-            terminal_session()?
+            terminal_session()?,
+            visible_pattern()
         ])
         .map_err(db_error)?;
     let mut jobs = Vec::new();
@@ -158,13 +167,15 @@ pub(super) fn control(
             conn.execute(
                 "UPDATE download_jobs SET state='queued',owner=?1,failure=NULL,
                 generation=lower(hex(randomblob(16))) WHERE (?2 IS NULL OR book_id=?2)
-                AND (state<>'queued' OR owner NOT IN (?4,?5)) AND (?3=0 OR state='failed')",
+                AND (state<>'queued' OR (owner NOT IN (?4,?5) AND NOT coalesce(owner GLOB ?6,0)))
+                AND (?3=0 OR state='failed')",
                 params![
                     owner,
                     id,
                     action == DownloadAction::RetryFailed,
                     session()?,
-                    terminal_session()?
+                    terminal_session()?,
+                    visible_pattern()
                 ],
             )
             .map_err(db_error)?;
@@ -226,13 +237,21 @@ fn can_resume(
     owner: &str,
 ) -> Result<bool, String> {
     conn.prepare_cached(
-        "SELECT CASE WHEN state='queued' AND owner IN (?2,?4) THEN owner=?5 ELSE
+        "SELECT CASE WHEN state='queued' AND owner IN (?2,?4) THEN owner=?5
+            WHEN state='queued' AND owner GLOB ?6 THEN ?5=?2 ELSE
             (SELECT count(*) FROM download_pending WHERE book_id=?1)=?3 END
          FROM download_jobs WHERE book_id=?1",
     )
     .map_err(db_error)?
     .query_row(
-        params![id, session()?, selected_pending, terminal_session()?, owner],
+        params![
+            id,
+            session()?,
+            selected_pending,
+            terminal_session()?,
+            owner,
+            visible_pattern()
+        ],
         |row| row.get(0),
     )
     .map_err(db_error)
@@ -442,12 +461,25 @@ fn merge_job(
             ..
         } => ("paused", None, completed + offline, None),
     };
-    conn.prepare_cached("INSERT INTO download_jobs(book_id,link_revision,state,owner,completed,failure)
+    conn.prepare_cached(
+        "INSERT INTO download_jobs(book_id,link_revision,state,owner,completed,failure)
         VALUES(?1,?2,?3,?4,?5,?6)
         ON CONFLICT(book_id) DO UPDATE SET generation=lower(hex(randomblob(16))),
-        state=excluded.state,owner=excluded.owner,completed=excluded.completed,failure=excluded.failure")
-        .map_err(db_error)?
-        .execute(params![id,revision,state,owner,completed,failure]).map_err(db_error)?;
+        state=excluded.state,owner=CASE WHEN excluded.state='queued' AND download_jobs.owner GLOB ?7
+            THEN download_jobs.owner ELSE excluded.owner END,
+        completed=excluded.completed,failure=excluded.failure",
+    )
+    .map_err(db_error)?
+    .execute(params![
+        id,
+        revision,
+        state,
+        owner,
+        completed,
+        failure,
+        visible_pattern()
+    ])
+    .map_err(db_error)?;
     Ok(())
 }
 

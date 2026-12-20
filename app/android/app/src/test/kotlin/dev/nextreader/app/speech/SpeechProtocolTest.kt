@@ -6,6 +6,17 @@ import org.junit.Test
 
 class SpeechProtocolTest {
     @Test
+    fun aBoundVoiceMustKeepItsInstalledIdentityLanguageAndNetworkRequirement() {
+        val selected = DeviceVoice("local", "en-US", "English", online = false)
+        assertEquals(true, selected.matches(selected.copy(language = "Inglés")))
+        assertEquals(false, selected.matches(null))
+        assertEquals(false, selected.matches(selected.copy(id = "fallback")))
+        assertEquals(false, selected.matches(selected.copy(tag = "en-GB")))
+        assertEquals(false, selected.matches(selected.copy(online = true)))
+        assertEquals(false, selected.matches(selected.copy(installed = false)))
+    }
+
+    @Test
     fun onlyOpaqueRendererSessionsAreAccepted() {
         val valid = mapOf("id" to "one", "title" to "Chapter", "text" to "Read this.")
         val token = "0123456789abcdef".repeat(2)

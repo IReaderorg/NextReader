@@ -101,12 +101,15 @@ void main() {
         if (call.method == 'pick') return {'id': id, 'label': 'Test'};
         final args = call.arguments as Map<Object?, Object?>;
         expect(args['id'], id);
+        if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
         if (call.method == 'write') {
           expect(args, {'id': id, 'name': name, 'staging': stage});
           expect(await File(path.join(root.path, stage)).readAsBytes(), [
             30,
             42,
           ]);
+          // Kotlin unlinks the descriptor it owns before contacting SAF.
+          await File(path.join(root.path, stage)).delete();
           if (revoked) throw PlatformException(code: 'revoked');
         }
         return null;
@@ -138,8 +141,81 @@ void main() {
       );
       expect(await root.list().isEmpty, isTrue);
       await folder.release(grant.id);
-      expect(messages, ['pick', 'write', 'write', 'release']);
+      expect(messages, [
+        'pick',
+        'prepareWrite',
+        'write',
+        'prepareWrite',
+        'write',
+        'release',
+      ]);
     });
+
+    test(
+      'a provider result cannot delete a replacement at the old staging name',
+      () async {
+        final file = File(path.join(root.path, stage));
+        final archive = RecordingArchive()
+          ..onExport = (_, _) async {
+            await file.writeAsBytes([30, 42]);
+            return stage;
+          };
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
+          expect(call.method, 'write');
+          await file.delete();
+          await file.writeAsString('replacement');
+          if (revoked) throw PlatformException(code: 'revoked');
+          return null;
+        });
+        await folder.write(id, name, archive);
+        expect(await file.readAsString(), 'replacement');
+        await file.delete();
+        revoked = true;
+        await expectLater(
+          folder.write(id, name, archive),
+          throwsA(isA<PlatformException>()),
+        );
+        expect(await file.readAsString(), 'replacement');
+      },
+    );
+
+    test(
+      'a missing Android writer never receives an exported archive',
+      () async {
+        messenger.setMockMethodCallHandler(channel, null);
+        final archive = RecordingArchive()
+          ..onExport = (_, _) async {
+            await File(path.join(root.path, stage)).writeAsBytes([30, 42]);
+            return stage;
+          };
+        await expectLater(
+          folder.write(id, name, archive),
+          throwsA(isA<MissingPluginException>()),
+        );
+        expect(archive.requests, isEmpty);
+        expect(await root.list().isEmpty, isTrue);
+      },
+    );
+
+    test(
+      'a mismatched Android cache or revoked grant stops before export',
+      () async {
+        final archive = RecordingArchive();
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'prepareWrite');
+          if (revoked) throw PlatformException(code: 'revoked');
+          return path.join(root.path, 'other');
+        });
+        await expectLater(folder.write(id, name, archive), throwsStateError);
+        revoked = true;
+        await expectLater(
+          folder.write(id, name, archive),
+          throwsA(isA<PlatformException>()),
+        );
+        expect(archive.requests, isEmpty);
+      },
+    );
 
     test(
       'staging failures and invalid paths cause no transfer or unsafe cleanup',
@@ -168,7 +244,8 @@ void main() {
           archive.onExport = (_, _) async => invalid;
           await expectLater(folder.write(id, name, archive), throwsStateError);
         }
-        expect(messages, isEmpty);
+        expect(messages, isNotEmpty);
+        expect(messages, everyElement('prepareWrite'));
         expect(await unrelated.readAsString(), 'another export');
       },
     );

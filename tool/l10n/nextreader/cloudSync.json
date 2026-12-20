@@ -78,10 +78,10 @@
     "ar": "السماح بالوصول عبر شبكة WiFi المحلية"
   },
   "cloudSync.settingsHint": {
-    "en": "Supabase, Google Drive and manual backups",
-    "es": "Supabase, Google Drive y copias de seguridad manuales",
-    "fa": "Supabase، ‏Google Drive و پشتیبان‌گیری دستی",
-    "ar": "Supabase وGoogle Drive والنسخ الاحتياطي اليدوي"
+    "en": "Supabase, Google Drive and local backups",
+    "es": "Supabase, Google Drive y copias locales",
+    "fa": "Supabase، Google Drive و پشتیبان‌های محلی",
+    "ar": "Supabase وGoogle Drive والنسخ الاحتياطية المحلية"
   },
   "cloudSync.wifiHint": {
     "en": "Use NextReader on trusted devices over your local network",
@@ -222,10 +222,82 @@
     "ar": "نسخ محلية مجدولة"
   },
   "cloudSync.scheduleHint": {
-    "en": "Keep recent .nrb backups of your library.",
-    "es": "Conserva copias .nrb recientes de tu biblioteca.",
-    "fa": "نسخه‌های پشتیبان اخیر کتابخانه را با پسوند ‎.nrb نگه دارید.",
-    "ar": "احتفظ بنسخ ‎.nrb حديثة من المكتبة."
+    "en": "Save unencrypted .nrb files in Download/NextReader Backups on this device. The schedule stops at your limit and never deletes backups.",
+    "es": "Guarda archivos .nrb sin cifrar en Download/NextReader Backups en este dispositivo. La programación se detiene al llegar al límite y nunca elimina copias.",
+    "fa": "فایل‌های ‎.nrb‎ بدون رمزگذاری در پوشهٔ ‎Download/NextReader Backups‎ این دستگاه ذخیره می‌شوند. پس از رسیدن به حد تعیین‌شده، برنامه متوقف می‌شود و هیچ نسخه‌ای را حذف نمی‌کند.",
+    "ar": "تُحفَظ ملفات ‎.nrb‎ دون تشفير في ‎Download/NextReader Backups‎ على هذا الجهاز. تتوقف الجدولة عند بلوغ الحد الذي تختاره ولا تحذف أي نسخة."
+  },
+  "cloudSync.scheduleConsent": {
+    "en": "The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating NextReader stops this schedule.",
+    "es": "La primera copia puede empezar ahora. Se incluyen capítulos sin conexión, historial, notas y los libros que añadas. Otras personas o aplicaciones con acceso a Descargas podrían leer o sincronizar estos archivos. Android puede retrasar las copias. Activar el bloqueo de la aplicación, aprobar una restauración o actualizar NextReader detiene la programación.",
+    "fa": "اولین نسخه ممکن است همین حالا ایجاد شود. فصل‌های آفلاین، سابقهٔ مطالعه، یادداشت‌ها و کتاب‌هایی که بعداً اضافه می‌کنید نیز در نسخه‌ها قرار می‌گیرند. افراد یا برنامه‌هایی که به بارگیری‌ها دسترسی دارند ممکن است آن‌ها را بخوانند یا همگام کنند. Android ممکن است پشتیبان‌گیری را به تأخیر بیندازد. فعال کردن قفل برنامه، تأیید بازیابی یا به‌روزرسانی NextReader زمان‌بندی را متوقف می‌کند.",
+    "ar": "قد يبدأ النسخ الآن. تشمل النسخ الفصول المتاحة دون اتصال وسجل القراءة والملاحظات والكتب التي ستضيفها. يمكن لأشخاص أو تطبيقات أخرى لها صلاحية الوصول إلى التنزيلات قراءة الملفات أو مزامنتها. قد يؤخّر Android النسخ. تتوقف الجدولة عند تفعيل قفل التطبيق أو الموافقة على استعادة أو تحديث NextReader."
+  },
+  "cloudSync.scheduleLocked": {
+    "en": "Scheduled backups are unavailable with app lock. You can still save a manual backup.",
+    "es": "Las copias programadas no están disponibles con el bloqueo de la aplicación. Puedes guardar una copia manual.",
+    "fa": "هنگام فعال بودن قفل برنامه، پشتیبان‌گیری زمان‌بندی‌شده در دسترس نیست. همچنان می‌توانید نسخهٔ دستی بگیرید.",
+    "ar": "لا تتاح النسخ المجدولة عند تفعيل قفل التطبيق. يمكنك حفظ نسخة يدويًا."
+  },
+  "cloudSync.scheduleError": {
+    "en": "Could not confirm the backup schedule. Refresh to check its status.",
+    "es": "No se pudo confirmar la programación de copias. Actualiza para comprobar su estado.",
+    "fa": "زمان‌بندی پشتیبان‌گیری تأیید نشد. برای بررسی وضعیت، صفحه را تازه کنید.",
+    "ar": "تعذّر تأكيد جدول النسخ الاحتياطي. حدّث الصفحة للتحقق من حالته."
+  },
+  "cloudSync.scheduleStart": {
+    "en": "Start backups",
+    "es": "Iniciar copias",
+    "fa": "شروع پشتیبان‌گیری",
+    "ar": "بدء النسخ"
+  },
+  "cloudSync.scheduleStop": {
+    "en": "Stop scheduled backups",
+    "es": "Detener copias programadas",
+    "fa": "توقف پشتیبان‌گیری زمان‌بندی‌شده",
+    "ar": "إيقاف النسخ المجدولة"
+  },
+  "cloudSync.scheduleHours": {
+    "en": "Interval in hours",
+    "es": "Intervalo en horas",
+    "fa": "فاصله به ساعت",
+    "ar": "الفاصل بالساعات"
+  },
+  "cloudSync.scheduleMaximum": {
+    "en": "Maximum new backups",
+    "es": "Máximo de copias nuevas",
+    "fa": "حداکثر تعداد نسخه‌های جدید",
+    "ar": "الحد الأقصى للنسخ الجديدة"
+  },
+  "cloudSync.scheduleProgress": {
+    "en": "Saved {0} of {1} · Interval {2} h",
+    "es": "Copias guardadas: {0} de {1} · Intervalo: {2} h",
+    "fa": "نسخه‌های ذخیره‌شده: {0} از {1} · فاصله: {2} ساعت",
+    "ar": "النسخ المحفوظة: {0} من {1} · الفاصل: {2} ساعة"
+  },
+  "cloudSync.scheduleCovers": {
+    "en": "Scheduled copies include saved covers.",
+    "es": "Las copias programadas incluyen las portadas guardadas.",
+    "fa": "جلدهای ذخیره‌شده در نسخه‌های زمان‌بندی‌شده گنجانده می‌شوند.",
+    "ar": "تشمل النسخ المجدولة الأغلفة المحفوظة."
+  },
+  "cloudSync.scheduleNoCovers": {
+    "en": "Scheduled copies omit stored cover images.",
+    "es": "Las copias programadas omiten las portadas guardadas.",
+    "fa": "جلدهای ذخیره‌شده در نسخه‌های زمان‌بندی‌شده گنجانده نمی‌شوند.",
+    "ar": "لا تشمل النسخ المجدولة صور الأغلفة المحفوظة."
+  },
+  "cloudSync.scheduleFull": {
+    "en": "Limit reached. The schedule has stopped. Review your files before starting again.",
+    "es": "Se alcanzó el límite y se detuvo la programación. Revisa tus archivos antes de volver a empezar.",
+    "fa": "تعداد نسخه‌ها به حد تعیین‌شده رسید و زمان‌بندی متوقف شد. پیش از شروع دوباره، فایل‌ها را بررسی کنید.",
+    "ar": "بلغت النسخ الحدّ وتوقفت الجدولة. راجع الملفات قبل البدء من جديد."
+  },
+  "cloudSync.scheduleInterrupted": {
+    "en": "The schedule needs review. Check your files, stop the schedule, then start again.",
+    "es": "Revisa los archivos, detén la programación y vuelve a iniciarla.",
+    "fa": "زمان‌بندی به بررسی نیاز دارد. فایل‌ها را بررسی کنید، زمان‌بندی را متوقف کنید و دوباره شروع کنید.",
+    "ar": "تحتاج الجدولة إلى مراجعة. تحقّق من ملفاتك وأوقف الجدولة ثم ابدأ من جديد."
   },
   "cloudSync.threeDays": {
     "en": "Every 3 days",

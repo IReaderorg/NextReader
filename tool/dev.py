@@ -23,6 +23,9 @@ def configure_sdk():
 
 
 def main(args):
+    if args and args[0] == "contracts":
+        from contracts import main as contracts
+        return contracts(args[1:], root=ROOT, checkout=True)
     if args and args[0] == "metrics":
         from dev_metrics import main as metrics
         return metrics(args[1:])

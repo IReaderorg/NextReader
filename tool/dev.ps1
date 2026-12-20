@@ -18,6 +18,9 @@ param(
     [switch] $Rust,
     [switch] $Flutter,
     [switch] $Native,
+    [switch] $DownloadProbe,
+    [switch] $FinishInterruptedDownload,
+    [switch] $SpeechProbe,
     [switch] $Web,
     [switch] $Integration,
     [switch] $CompareFull,
@@ -45,6 +48,11 @@ param(
     [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
+if ($SpeechProbe -and $DownloadProbe) { throw 'Choose one Android probe at a time.' }
+if ($FinishInterruptedDownload -and !$DownloadProbe) { throw 'Finishing an interrupted run requires -DownloadProbe.' }
+if (($SpeechProbe -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device -or $Device -eq 'windows' -or $Release)) {
+    throw 'This Android probe requires native -Device <id> in debug mode.'
+}
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
 $previousRegistry = $env:PUB_HOSTED_URL
@@ -259,6 +267,29 @@ try {
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
+            if ($DownloadProbe -or $SpeechProbe) {
+                $run = [Guid]::NewGuid().ToString('N')
+                $probeScript = if ($SpeechProbe) { 'android_speech_probe.py' } else { 'android_download_probe.py' }
+                $probeArgs = @('-B',"$PSScriptRoot/$probeScript",'--device',$Device,'--run',$run)
+                $previous = $null
+                if ($FinishInterruptedDownload) {
+                    $previous = & python @probeArgs --preflight --interrupted-owner
+                    if ($LASTEXITCODE -or $previous -isnot [string] -or $previous -cnotmatch '^[a-f0-9]{32}$') {
+                        throw 'Expected a previous authorized download probe with an active synthetic library.'
+                    }
+                    $probeArgs += @('--finish',$previous)
+                } else {
+                    & python @probeArgs --preflight
+                }
+                if ($DownloadProbe -and $LASTEXITCODE -eq 2) { throw 'Android is deferring scheduled work. Retry after normal foreground use.' }
+                if ($LASTEXITCODE) { throw 'Android probe preflight failed.' }
+                & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $run -DownloadProbe:$DownloadProbe -SpeechProbe:$SpeechProbe -PreviousDownload $previous
+                & python @probeArgs
+                if ($DownloadProbe -and $LASTEXITCODE -eq 2) { throw 'Android is deferring scheduled work. Retry after normal foreground use.' }
+                if ($SpeechProbe -and $LASTEXITCODE -eq 2) { throw 'Offline synthesis could not be verified.' }
+                if ($LASTEXITCODE) { throw 'Android probe failed.' }
+                break
+            }
             if (!$Device) { $Device='windows' }
             # The Flutter test runner may use a previous reader APK's ID for
             # teardown. Launch a verified standalone test package on Android.
@@ -285,9 +316,20 @@ try {
                     }
                 }
             }
+            $contracts = Join-Path $root 'tool/contracts.py'
+            $inputs = Invoke-ReaderTool python @('-B', $contracts, 'stamp', '--json')
             Invoke-ReaderTool flutter_rust_bridge_codegen @('generate')
             Set-Location (Join-Path $root engine)
             Invoke-ReaderTool cargo @('fmt')
+            Set-Location (Join-Path $root app)
+            Invoke-ReaderTool python @('-B', (Join-Path $root 'tool/gen_http_models.py'))
+            Invoke-ReaderTool dart @('format', 'lib/bridge/http/wire_models.dart')
+            $current = Invoke-ReaderTool python @('-B', $contracts, 'stamp', '--json')
+            if (!$inputs -or $inputs -cne $current) {
+                throw 'Contract inputs changed during generation. Run generate again on stable inputs.'
+            }
+            Invoke-ReaderTool python @('-B', $contracts, 'stamp', '--write')
+            Invoke-ReaderTool python @('-B', $contracts, 'verify', '--require-stamp')
         }
         check {
             Set-Location (Join-Path $root engine)

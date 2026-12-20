@@ -24,9 +24,9 @@ def token(value):
     require(type(value) is str and NONCE.fullmatch(value), 'invalid_nonce')
 
 
-def identity(row):
+def identity(row, package=PACKAGE):
     fields(row, ('package','versionCode','scope','signer','owner'))
-    require(row['package'] == PACKAGE, 'wrong_package')
+    require(row['package'] == package, 'wrong_package')
     number(row['scope'], 1, 1, True)
     number(row['versionCode'], 1, 2**31-1, True)
     token(row['owner'])
@@ -39,9 +39,9 @@ def upgrade_allowed(old, new):
             and old['owner'] != new['owner'], 'incompatible_upgrade')
 
 
-def installed_path(raw):
+def installed_path(raw, package=PACKAGE):
     match = re.fullmatch(r'package:(/data/app/(?:~~[a-zA-Z0-9=_-]{1,128}/)?'
-                         + re.escape(PACKAGE) + r'-[a-zA-Z0-9=_-]{1,128}/base\.apk)', raw)
+                         + re.escape(package) + r'-[a-zA-Z0-9=_-]{1,128}/base\.apk)', raw)
     require(match, 'unexpected_install_scope')
     return match[1]
 

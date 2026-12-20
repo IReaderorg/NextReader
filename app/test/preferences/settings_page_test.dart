@@ -15,6 +15,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import '../support/category_rules_fixture.dart';
+import '../support/manual_downloads.dart';
 
 Future<ReadingPreferences> openSettings(
   WidgetTester tester, {
@@ -81,6 +82,7 @@ void main() {
   testWidgets(
     'manual downloads remain reachable without promising a Wi-Fi restriction',
     (tester) async {
+      useManualDownloads(tester);
       await tester.pumpWidget(NextReader(library: PreviewLibrary()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').last);

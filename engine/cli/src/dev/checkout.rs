@@ -1,6 +1,7 @@
 //! Explicit trust boundary for checkout-only developer tools.
 //! The caller selects an absolute project. No script, module or interpreter
 //! name can come from the working directory or command-line passthrough.
+pub(super) mod contracts;
 pub(super) mod metrics;
 
 use crate::{CliError, CliResult, Context};
@@ -84,7 +85,12 @@ impl Checkout {
         if ctx.dry_run {
             return Ok(None);
         }
-        let mut command = Command::new(python(&self.project)?);
+        let python = if cfg!(windows) {
+            "python.exe"
+        } else {
+            "python3"
+        };
+        let mut command = Command::new(executable(&self.project, python)?);
         command
             .current_dir(&self.project)
             .env_clear()
@@ -97,6 +103,16 @@ impl Checkout {
         #[cfg(windows)]
         if let Some(system) = env::var_os("SystemRoot") {
             command.env("SystemRoot", system);
+        }
+        if (tool, action) == ("contracts", "diff") {
+            // Historical comparisons need only one trusted binary directory.
+            // Never inherit the caller's full PATH or any Git overrides.
+            let name = if cfg!(windows) { "git.exe" } else { "git" };
+            let git = executable(&self.project, name)?;
+            command.env(
+                "PATH",
+                git.parent().ok_or_else(|| CliError::new("unavailable"))?,
+            );
         }
         for (key, value) in options {
             command.arg(key).arg(value);
@@ -119,15 +135,10 @@ impl Checkout {
     }
 }
 
-fn python(project: &Path) -> CliResult<PathBuf> {
+fn executable(project: &Path, name: &str) -> CliResult<PathBuf> {
     let path = env::var_os("PATH").ok_or_else(|| CliError::new("unavailable"))?;
     let caller = env::current_dir()?.canonicalize()?;
     let project = project.canonicalize()?;
-    let name = if cfg!(windows) {
-        "python.exe"
-    } else {
-        "python3"
-    };
     for folder in env::split_paths(&path).take(128) {
         if !local_absolute(&folder) {
             continue;

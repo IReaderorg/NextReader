@@ -5,52 +5,84 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
+/** Platform file operations for one app-private staged backup. The key must
+ * identify the containing directory and file independently of their names. */
+internal interface BackupStage {
+    data class Entry(val key: Any, val size: Long)
+    fun inspect(file: File): Entry
+    fun open(file: File, consume: (input: InputStream, opened: Entry, detach: () -> Unit) -> Unit)
+}
+
+/** Snapshot of one provider-created document, never a directory listing. */
+internal class BackupDocument(
+    private val id: String?, private val name: String?,
+    private val file: Boolean, private val bytes: Long?,
+) {
+    fun matches(expectedId: String, expectedName: String, written: Long) =
+        file && expectedId.isNotBlank() && id == expectedId &&
+            name == expectedName && bytes == written
+}
+
 /** Only accept names created by the reader. Never take paths from a channel. */
 internal object BackupTransfer {
+    private const val MAX_BYTES = 128L * 1024 * 1024
     private val archive = Regex("""NextReader-[0-9T-]{15,32}\.nrb""")
     private val staged = Regex("""\.nextreader-[a-f0-9]{32}\.tmp""")
     fun valid(name: String, staging: String) = archive.matches(name) && staged.matches(staging)
 
-    // The activity can close before the worker replies to Flutter.
-    fun useStaged(cache: File, name: String, staging: String, transfer: (InputStream, Long) -> Unit) {
-        require(valid(name, staging))
-        val file = File(cache.canonicalFile, staging)
-        require(file.isFile && file.canonicalFile == file.absoluteFile)
-        var removed = false
-        try {
-            val size = file.length()
-            require(size in 1L..128L * 1024 * 1024)
-            file.inputStream().use { input ->
-                // Android retains the open descriptor after unlink. Even a
-                // process exit during a long provider copy leaves no cache entry.
-                removed = file.delete()
-                transfer(input, size)
-            }
-        } finally {
-            if (!removed) runCatching {
-                if (file.isFile && file.canonicalFile == file.absoluteFile) file.delete()
-            }
+    fun useStaged(
+        cache: File, name: String, staging: String, files: BackupStage,
+        transfer: (InputStream, Long) -> Unit,
+    ) {
+        require(cache.isAbsolute && valid(name, staging))
+        val file = File(cache, staging)
+        val expected = files.inspect(file)
+        files.open(file) { input, opened, detach ->
+            require(opened == expected && files.inspect(file) == opened)
+            // Never reopen or delete the name after handing the descriptor to
+            // a provider. Even an invalid length consumes only this exact file.
+            detach()
+            require(opened.size in 1L..MAX_BYTES)
+            transfer(input, opened.size)
         }
     }
 
-    fun copy(source: InputStream, size: Long, open: () -> OutputStream, discard: () -> Unit) {
+    fun copy(
+        source: InputStream, size: Long, verified: (Long) -> Boolean,
+        open: () -> OutputStream, discard: () -> Unit,
+    ) {
+        require(size in 1L..MAX_BYTES && verified(0))
+        var written = 0L
         try {
             open().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var remaining = size
-                while (remaining > 0) {
-                    val count = source.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
-                    if (count <= 0) throw IOException("Incomplete backup")
-                    output.write(buffer, 0, count)
-                    remaining -= count
-                }
-                if (source.read() != -1) throw IOException("Incomplete backup")
-                output.flush()
+                copyBytes(source, size, output, { true }) { written = it }
             }
         } catch (failure: Exception) {
-            // Remove only the new document created by this operation.
-            runCatching { discard() }
+            // A replacement or unverifiable partial document is not ours to delete.
+            runCatching { if (verified(written)) discard() }
             throw failure
         }
+    }
+
+    fun stream(source: InputStream, size: Long, output: OutputStream, proceed: () -> Boolean = { true }) =
+        copyBytes(source, size, output, proceed) {}
+
+    private fun copyBytes(
+        source: InputStream, size: Long, output: OutputStream,
+        proceed: () -> Boolean, progress: (Long) -> Unit,
+    ) {
+        require(size in 1L..MAX_BYTES)
+        val buffer = ByteArray(64 * 1024)
+        var remaining = size
+        while (remaining > 0) {
+            if (!proceed()) throw IOException("Cancelled")
+            val count = source.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+            if (count <= 0) throw IOException("Incomplete backup")
+            output.write(buffer, 0, count)
+            remaining -= count
+            progress(size - remaining)
+        }
+        if (source.read() != -1) throw IOException("Incomplete backup")
+        output.flush()
     }
 }

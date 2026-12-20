@@ -1235,8 +1235,36 @@ Future<void> wasmSourceMergeCookies({
 Future<String> wasmSourceUserAgent() async =>
     await httpApiClient.call('wasm_source_user_agent') as String;
 
-/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
-/// so the next retried WASM source call can consume it through `webview_fetch`.
+Future<String> wasmSourceBeginWebview({
+  required String dir,
+  required String sourceId,
+  required String url,
+}) async => await httpApiClient.call('wasm_source_begin_webview', {
+  'sourceId': sourceId,
+  'url': url,
+}) as String;
+
+Future<void> wasmSourceCacheWebviewChecked({
+  required String dir,
+  required String sourceId,
+  required String url,
+  required String finalUrl,
+  required String body,
+  required List<WasmCookie> cookies,
+  required String receipt,
+}) async {
+  await httpApiClient.call('wasm_source_cache_webview_checked', {
+    'sourceId': sourceId,
+    'url': url,
+    'finalUrl': finalUrl,
+    'body': body,
+    'cookies': [for (final cookie in cookies) cookie.toJson()],
+    'receipt': receipt,
+  });
+}
+
+/// Legacy method kept for wire compatibility. Current servers reject an
+/// unbound handoff. Never retry a checked failure via this method.
 Future<void> wasmSourceCacheWebview({
   required String dir,
   required String sourceId,
@@ -1925,6 +1953,17 @@ Future<SpeechProfiles> speechProfileSelect({
   'id': id,
   'expectedRevision': expectedRevision,
 });
+
+Future<int> speechLegacyMatches({
+  required String db,
+  required int bookId,
+  required int index,
+  required String title,
+}) async => await httpApiClient.call('speech_legacy_matches', {
+  'bookId': bookId,
+  'index': index,
+  'title': title,
+}) as int;
 
 Future<Uint32List> speechPassageEnds({required String text}) async =>
     Uint32List.fromList([

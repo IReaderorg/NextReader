@@ -5,16 +5,18 @@ use super::{
     ABI_VERSION, CookieJar, HttpCache, InstalledWasmSource, NetworkPolicy, REGISTRY_LIMIT,
     SourceContext, SourceInstaller, WASM_LIMIT, read_limited, read_module, sha256_hex,
 };
+use crate::cache::{DEFAULT_HTTP_CACHE_TTL_SECS, MAX_CACHED_ENTRY_BYTES, is_cacheable_response};
+use crate::cookies::{COOKIES_LIMIT, StoredCookie};
+use nextreader_source_sdk::protocol::HostHttpResponse;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const STALE: &str = "catalog.stale";
 const STORAGE: &str = "catalog.storage";
 const SETTINGS_LIMIT: u64 = 4 * 1024 * 1024;
-const COOKIES_LIMIT: u64 = 1024 * 1024;
 // JSON escaping can expand a body byte into six bytes. Allow separately for
 // metadata, without trusting a file size read before the file was opened.
 const CACHE_LIMIT: u64 = crate::cache::MAX_CACHE_TOTAL_BYTES as u64 * 6 + 4 * 1024 * 1024;
@@ -40,24 +42,20 @@ fn read_state<T: Default + DeserializeOwned>(path: &Path, limit: u64) -> Result<
     serde_json::from_slice(&bytes).map_err(|_| STORAGE.into())
 }
 
-fn cookie_identity(cookies: &CookieJar) -> Result<String, String> {
-    let bytes = serde_json::to_vec(cookies).map_err(|_| STORAGE)?;
-    if bytes.len() as u64 > COOKIES_LIMIT {
-        return Err("catalog.limit".into());
-    }
-    Ok(sha256_hex(&bytes))
-}
-
 fn read_browser_state(
     installer: &SourceInstaller,
-    id: &str,
+    source: &InstalledWasmSource,
+    binary: Revision,
     context: &mut SourceContext,
 ) -> Result<(String, Revision), String> {
+    let id = &source.id;
     context.cookies = read_state(&installer.cookie_path(id), COOKIES_LIMIT)?;
-    let cookies = cookie_identity(&context.cookies)?;
-    context.cookies.prune_expired();
+    let cookies = context.cookies.identity()?;
     let cache = revision(&installer.http_cache_path(id), CACHE_LIMIT)?;
     context.http_cache = read_state::<HttpCache>(&installer.http_cache_path(id), CACHE_LIMIT)?;
+    let binding = serde_json::to_vec(&(source, binary, &context.settings)).map_err(|_| STORAGE)?;
+    context.http_cache.bind_installation(sha256_hex(&binding));
+    context.http_cache.bind_cookies(&mut context.cookies)?;
     context.http_cache.prune_expired();
     Ok((cookies, cache))
 }
@@ -71,6 +69,78 @@ pub struct CatalogSession {
 }
 
 impl SourceInstaller {
+    /// Recover the same bounded browser state as catalog execution without
+    /// compiling a guest or reading the binary while holding a write guard.
+    pub(super) fn cached_context(&self, id: &str) -> Result<SourceContext, String> {
+        let source = self
+            .installed_source_bounded(id, REGISTRY_LIMIT)
+            .map_err(|_| STORAGE)?
+            .filter(|s| s.enabled && s.abi == ABI_VERSION)
+            .ok_or("source.permission")?;
+        let binary = revision(&self.binary_path(&source).map_err(|_| STALE)?, WASM_LIMIT)?;
+        if binary.is_none() {
+            return Err(STALE.into());
+        }
+        let mut context =
+            SourceContext::new(NetworkPolicy::strict(source.approved_origins.clone()));
+        context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        read_browser_state(self, &source, binary, &mut context)?;
+        Ok(context)
+    }
+
+    /// The caller serializes this operation against installation and account
+    /// changes. A retry can only consume a rendered page from this installation.
+    pub fn store_verified_page(
+        &self,
+        id: &str,
+        url: &str,
+        response: &HostHttpResponse,
+        cookies: Vec<StoredCookie>,
+        verify: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut context = self.cached_context(id)?;
+        context
+            .policy
+            .validate_cached_response(url, &response.final_url)
+            .map_err(|_| "source.permission")?;
+        let cache = &mut context.http_cache;
+        cache.invalidate_page(url, &response.final_url);
+        if !is_cacheable_response(response) {
+            // A failed new handoff must not silently serve an earlier success.
+            verify()?;
+            self.save_http_cache(id, cache).map_err(|_| STORAGE)?;
+            return Err(if response.body.len() > MAX_CACHED_ENTRY_BYTES {
+                "catalog.limit"
+            } else {
+                "catalog.verification"
+            }
+            .into());
+        }
+        for cookie in cookies {
+            context.cookies.insert(cookie);
+        }
+        let changed = cache.bind_cookies(&mut context.cookies)?;
+        cache.put_url(
+            url,
+            response,
+            Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
+        );
+        // Recheck the selection and time budget after loading and validating
+        // the page, immediately before the first persistent change.
+        verify()?;
+        self.save_http_cache(id, cache).map_err(|_| STORAGE)?;
+        if !cache.contains_url(url) {
+            return Err("catalog.limit".into());
+        }
+        // Persist the session last. An interrupted handoff leaves a cache
+        // fingerprint that the previous cookie jar cannot open.
+        if changed {
+            self.save_cookies(id, &context.cookies)
+                .map_err(|_| STORAGE)?;
+        }
+        Ok(())
+    }
+
     pub fn catalog_session(
         &self,
         id: &str,
@@ -102,7 +172,7 @@ impl SourceInstaller {
             .with_cover_origins(source.cover_origins.clone());
         let mut context = SourceContext::new(policy);
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
-        let (cookies, cache) = read_browser_state(self, id, &mut context)?;
+        let (cookies, cache) = read_browser_state(self, &source, binary, &mut context)?;
         let session = CatalogSession {
             source,
             binary,
@@ -145,8 +215,8 @@ impl CatalogSession {
 
     pub fn verify(&self, installer: &SourceInstaller, publishing: bool) -> Result<(), String> {
         self.verify_selection(installer, publishing)?;
-        let stored = read_state(&installer.cookie_path(&self.source.id), COOKIES_LIMIT)?;
-        if cookie_identity(&stored)? != self.cookies {
+        let stored: CookieJar = read_state(&installer.cookie_path(&self.source.id), COOKIES_LIMIT)?;
+        if stored.identity()? != self.cookies {
             return Err(STALE.into());
         }
         Ok(())
@@ -160,7 +230,8 @@ impl CatalogSession {
         context: &mut SourceContext,
     ) -> Result<(), String> {
         self.verify_selection(installer, false)?;
-        (self.cookies, self.cache) = read_browser_state(installer, &self.source.id, context)?;
+        (self.cookies, self.cache) =
+            read_browser_state(installer, &self.source, self.binary, context)?;
         Ok(())
     }
 
@@ -173,7 +244,7 @@ impl CatalogSession {
     ) -> Result<(), String> {
         self.verify(installer, true)?;
         let id = &self.source.id;
-        let cookies = cookie_identity(&context.cookies)?;
+        let cookies = context.cookies.identity()?;
         if context.settings != self.settings {
             if serde_json::to_vec(&context.settings)
                 .map_err(|_| STORAGE)?
