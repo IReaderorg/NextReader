@@ -18,6 +18,22 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Upgraded the Library overflow menu (`shelf.dart`) with Material 3 leading icons,
+distinct `Update Library` (source check) and `Refresh` (local shelf reload)
+actions, and a `Sync & backup` entry decoupled through `LibraryShelf.onSync`,
+replaced shelf progress indicators with `LoadingBar`/`LoadingSpinner`, and
+refactored `BookTagChips` (`book_header.dart`) to standard Material 3
+`ActionChip` widgets. Affected checks passed: `dart format` and
+`flutter analyze` clean on all 4 Dart files, `tool/architecture.py` (0 new
+violations from this commit; 1 `dart.importCycle` on `chapter_body.dart` comes
+from the concurrent uncommitted `reader_font_choice.dart` import of
+`design/motion.dart` and 2 `manifest.dependency` notices come from uncommitted
+`engine/Cargo.toml`), `shelf_more_menu_test.dart` (3/3 including
+`disableLoadingAnimations` and 320 dp Arabic RTL 2×), 82/82 existing tests in
+`test/shelf/`, `settings_search_and_book_tags_test.dart` and
+`book_detail_parity_test.dart`, plus unchanged goldens for `book-details`,
+`library` and `library-tablet-dark`.
+
 Added Book Detail parity controls using standard Material 3 components:
 natural numeric chapter sorting (`ChapterOrder.number`), overflow `Share` and
 `Book Info` dialog, Appearance → Novel details (`Hide backdrop`,

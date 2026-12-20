@@ -28,7 +28,7 @@ class _CountingLibrary extends PreviewLibrary {
   Future<ShelfSnapshot> queryShelf(
     ShelfView view, {
     String? search,
-    required int limit,
+    int limit = 200,
   }) async {
     queries++;
     if (gate != null) await gate!.future;
@@ -37,7 +37,8 @@ class _CountingLibrary extends PreviewLibrary {
 }
 
 Future<void> _openMenu(WidgetTester tester) async {
-  await tester.tap(find.byType(PopupMenuButton<dynamic>));
+  final tooltip = tester.element(find.byType(LibraryShelf)).l10n.moreOptions;
+  await tester.tap(find.byTooltip(tooltip));
   await tester.pumpAndSettle();
 }
 
@@ -89,39 +90,40 @@ void main() {
       await tester.pumpAndSettle();
       final initialQueries = library.queries;
 
+      final s = tester.element(find.byType(LibraryShelf)).l10n;
       await _openMenu(tester);
-      expect(find.text('Update Library'), findsOneWidget);
-      expect(find.text('Update Category'), findsOneWidget);
-      expect(find.text('Import a file'), findsOneWidget);
-      expect(find.text('Categories'), findsOneWidget);
-      expect(find.text('Open Random'), findsOneWidget);
-      expect(find.text('Cloud Sync & Backup'), findsOneWidget);
-      expect(find.text('Refresh'), findsOneWidget);
+      expect(find.text(s.updateLibrary), findsOneWidget);
+      expect(find.text(s.updateCategory), findsOneWidget);
+      expect(find.text(s.importFile), findsOneWidget);
+      expect(find.text(s.categories), findsOneWidget);
+      expect(find.text(s.openRandom), findsOneWidget);
+      expect(find.text(s.cloudTitle), findsOneWidget);
+      expect(find.text(s.refresh), findsOneWidget);
       expect(find.byIcon(Icons.update_rounded), findsOneWidget);
       expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
       expect(find.byIcon(Icons.shuffle_rounded), findsOneWidget);
 
-      await tester.tap(find.text('Update Library'));
+      await tester.tap(find.text(s.updateLibrary));
       await tester.pumpAndSettle();
       expect(refreshedLibrary, 1);
 
       await _openMenu(tester);
-      await tester.tap(find.text('Import a file'));
+      await tester.tap(find.text(s.importFile));
       await tester.pumpAndSettle();
       expect(imported, 1);
 
       await _openMenu(tester);
-      await tester.tap(find.text('Cloud Sync & Backup'));
+      await tester.tap(find.text(s.cloudTitle));
       await tester.pumpAndSettle();
       expect(synced, 1);
 
       await _openMenu(tester);
-      await tester.tap(find.text('Open Random'));
+      await tester.tap(find.text(s.openRandom));
       await tester.pumpAndSettle();
       expect(openedBook, isNotNull);
 
       await _openMenu(tester);
-      await tester.tap(find.text('Refresh'));
+      await tester.tap(find.text(s.refresh));
       await tester.pumpAndSettle();
       expect(library.queries, greaterThan(initialQueries));
       expect(refreshedLibrary, 1);
@@ -144,7 +146,7 @@ void main() {
       AppServicesScope(
         services: services,
         child: ReadingScope(
-          settings: settings,
+          preferences: settings,
           child: MaterialApp(
             home: Scaffold(
               body: LibraryShelf(
@@ -203,7 +205,7 @@ void main() {
             child: MaterialApp(
               locale: const Locale('ar'),
               supportedLocales: AppStrings.supportedLocales,
-              localizationsDelegates: AppStrings.localizationsDelegates,
+              localizationsDelegates: AppStrings.delegates,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: const TextScaler.linear(2.0)),
