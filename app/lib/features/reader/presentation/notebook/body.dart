@@ -28,7 +28,9 @@ class NotebookBody extends StatefulWidget {
 class _NotebookBodyState extends State<NotebookBody> {
   int _generation = 0;
   List<Note> _marks = const [];
-  List<TextSpan>? _spans;
+  // The reader can toggle its bars without rebuilding the same prose.
+  // ChapterBody still listens to typography, selection and accessibility.
+  ChapterBody? _content;
   ColorScheme? _colors;
   bool _photo = false;
   TextRange? _focus, _spanFocus;
@@ -72,7 +74,7 @@ class _NotebookBodyState extends State<NotebookBody> {
   void _reset() {
     _generation++;
     _marks = const [];
-    _spans = null;
+    _content = null;
     _focus = null;
     _failed = false;
     if (widget.text != widget.original) return;
@@ -125,7 +127,7 @@ class _NotebookBodyState extends State<NotebookBody> {
       if (!_failed && _marks.isEmpty && valid.isEmpty) return;
       setState(() {
         _marks = valid;
-        _spans = null;
+        _content = null;
         _failed = false;
       });
     } catch (_) {
@@ -183,20 +185,19 @@ class _NotebookBodyState extends State<NotebookBody> {
       _spanFocus = focus;
       _colors = colors;
       _photo = photo;
-      _spans = null;
+      _content = null;
     }
-    if (_marks.isNotEmpty || focus != null) {
-      _spans ??= highlightedSpans(
-        widget.text,
-        _marks,
-        focus,
-        colors,
-        overPhoto: photo,
-      );
-    }
-    final content = ChapterBody(
+    final content = _content ??= ChapterBody(
       text: widget.text,
-      spans: _spans,
+      spans: _marks.isEmpty && focus == null
+          ? null
+          : highlightedSpans(
+              widget.text,
+              _marks,
+              focus,
+              colors,
+              overPhoto: photo,
+            ),
       focus: focus,
       onAnnotate: _annotate,
     );

@@ -11,6 +11,7 @@ class BookHeader extends StatelessWidget {
     required this.title,
     required this.author,
     this.source,
+    this.onSearch,
     this.status,
     this.statusIcon,
     this.tracked = false,
@@ -23,6 +24,7 @@ class BookHeader extends StatelessWidget {
   final String title;
   final String author;
   final String? source;
+  final VoidCallback? onSearch;
   final String? status;
   final IconData? statusIcon;
   final bool tracked;
@@ -31,6 +33,39 @@ class BookHeader extends StatelessWidget {
   final String? chapterLabel;
   final int read;
   final Widget Function(double width) cover;
+
+  Future<void> _showTitle(BuildContext context) async {
+    final search = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SelectableText(title),
+            const SizedBox(height: Space.md),
+            TextButton(
+              onPressed: () => copyText(context, title),
+              child: Text(context.l10n.bookCopyTitle),
+            ),
+            if (onSearch != null)
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(context.l10n.sourceHubSearchAll),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.close),
+          ),
+        ],
+      ),
+    );
+    if (context.mounted && search == true) onSearch?.call();
+  }
 
   void _preview(BuildContext context) => showDialog<void>(
     context: context,
@@ -54,6 +89,9 @@ class BookHeader extends StatelessWidget {
     final colors = theme.colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(16) >= 20.8;
     final width = large ? 88.0 : 104.0;
+    final titleStyle = (large ? type.titleMedium : type.titleLarge)?.copyWith(
+      fontWeight: FontWeight.bold,
+    );
     final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
     Widget stat(
       String value,
@@ -133,31 +171,23 @@ class BookHeader extends StatelessWidget {
                         ],
                         Semantics(
                           header: true,
-                          child: GestureDetector(
+                          button: true,
+                          child: InkWell(
                             onLongPress: () => copyText(context, title),
-                            onTap: () => showDialog<void>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                content: SelectableText(title),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: Text(context.l10n.close),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => copyText(context, title),
-                                    child: Text(context.l10n.bookCopyTitle),
-                                  ),
-                                ],
+                            onTap: () => _showTitle(context),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: Space.target,
                               ),
-                            ),
-                            child: Text(
-                              title,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  (large ? type.titleMedium : type.titleLarge)
-                                      ?.copyWith(fontWeight: FontWeight.bold),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  title,
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: titleStyle,
+                                ),
+                              ),
                             ),
                           ),
                         ),

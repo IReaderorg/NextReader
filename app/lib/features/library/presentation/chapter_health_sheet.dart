@@ -4,7 +4,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/downloads.dart';
-import '../../downloads/presentation/download_messages.dart';
+import '../../downloads/download_actions.dart';
 import '../domain/chapter_health.dart';
 import '../domain/library.dart';
 

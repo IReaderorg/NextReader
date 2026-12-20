@@ -46,6 +46,14 @@ flutter:
     - assets/l10n/
     - assets/fonts/OFL.txt
     - assets/fonts/NotoNaskhArabic-OFL.txt
+    - assets/fonts/NOTICE.txt
+    - assets/fonts/Bengali-OFL.txt
+    - assets/fonts/Devanagari-OFL.txt
+    - assets/fonts/Malayalam-OFL.txt
+    - assets/fonts/Tamil-OFL.txt
+    - assets/fonts/Sinhala-OFL.txt
+    - assets/fonts/Thai-OFL.txt
+    - assets/fonts/CJK-OFL.txt
     - assets/fonts/roboto_license.txt
     - assets/licenses/ireader/NOTICE.txt
     - assets/licenses/iris/NOTICE.txt
@@ -65,3 +73,33 @@ flutter:
     - family: NotoNaskhArabic
       fonts:
         - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
+    - family: NextReader UI Bengali
+      fonts:
+        - asset: assets/fonts/NextReaderUIBengali.ttf
+    - family: NextReader UI Devanagari
+      fonts:
+        - asset: assets/fonts/NextReaderUIDevanagari.ttf
+    - family: NextReader UI Malayalam
+      fonts:
+        - asset: assets/fonts/NextReaderUIMalayalam.ttf
+    - family: NextReader UI Tamil
+      fonts:
+        - asset: assets/fonts/NextReaderUITamil.ttf
+    - family: NextReader UI Sinhala
+      fonts:
+        - asset: assets/fonts/NextReaderUISinhala.ttf
+    - family: NextReader UI Thai
+      fonts:
+        - asset: assets/fonts/NextReaderUIThai.ttf
+    - family: NextReader UI JP
+      fonts:
+        - asset: assets/fonts/NextReaderUIJP.ttf
+    - family: NextReader UI KR
+      fonts:
+        - asset: assets/fonts/NextReaderUIKR.ttf
+    - family: NextReader UI SC
+      fonts:
+        - asset: assets/fonts/NextReaderUISC.ttf
+    - family: NextReader UI TC
+      fonts:
+        - asset: assets/fonts/NextReaderUITC.ttf

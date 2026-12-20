@@ -42,6 +42,7 @@ Future<void> openBook(
   ReadingPreferences? settings,
   Size size = const Size(480, 1100),
   double scale = 1,
+  EdgeInsets viewInsets = EdgeInsets.zero,
   bool rtl = false,
   Locale? locale,
 }) async {
@@ -70,6 +71,7 @@ Future<void> openBook(
         home: MediaQuery(
           data: MediaQueryData(
             size: size,
+            viewInsets: viewInsets,
             textScaler: TextScaler.linear(scale),
           ),
           child: Directionality(

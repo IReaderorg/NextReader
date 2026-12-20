@@ -49,6 +49,7 @@ Future<_Library> _mount(
   ReadingMode mode = ReadingMode.continuous,
   bool incognito = false,
   bool search = false,
+  int paragraphs = 120,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.binding.setSurfaceSize(const Size(360, 740));
@@ -61,7 +62,7 @@ Future<_Library> _mount(
   await settings.update(incognito: incognito);
   final library = _Library();
   // Identical text can still belong to separate chapters.
-  final text = 'La luz sobre el puerto.\n' * 120;
+  final text = 'La luz sobre el puerto.\n' * paragraphs;
   final saved = await library.saveBook('El faro', 'Luz', [
     (title: 'Alba', text: text),
     (title: 'Ocaso', text: text),
@@ -133,6 +134,93 @@ Future<void> _leave(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'toggling controls leaves the visible prose and position intact',
+    (tester) async {
+      await _mount(tester, paragraphs: 420);
+      await tapVisible(tester, find.byKey(_openButton));
+      final scroll = find.byKey(const Key('reader-scroll'));
+      final position = tester
+          .widget<SingleChildScrollView>(scroll)
+          .controller!
+          .position;
+      final extent = position.maxScrollExtent;
+      final offset = position.pixels;
+      final chapter = find.byType(ChapterBody);
+      final blocks = find.descendant(
+        of: chapter,
+        matching: find.byType(RichText),
+      );
+      final prose = tester.widgetList<RichText>(blocks).toList();
+      expect(prose.length, greaterThan(1));
+      expect(offset, closeTo(.31 * extent, .001));
+
+      for (final visible in [false, true]) {
+        await tester.tapAt(tester.getCenter(scroll));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('reader-progress')),
+          visible ? findsOneWidget : findsNothing,
+        );
+        expect(position.maxScrollExtent, extent);
+        expect(position.pixels, offset);
+        expect(tester.widgetList<RichText>(blocks), orderedEquals(prose));
+      }
+
+      final settings = tester
+          .widget<ReadingScope>(find.byType(ReadingScope))
+          .notifier!;
+      await settings.saveReaderOptions(
+        settings.readerOptions.copyWith(selectable: true),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: chapter, matching: find.byType(EditableText)),
+        findsOneWidget,
+      );
+      expect(position.maxScrollExtent, closeTo(extent, 1));
+      expect(position.pixels, closeTo(offset, 1));
+      await _leave(tester);
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets('continuous chapters paint at the saved or new position', (
+    tester,
+  ) async {
+    final library = await _mount(tester);
+    final ready = Completer<void>();
+    library.blocked = ready;
+    await tester.tap(find.byKey(_openButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ChapterBody), findsNothing);
+
+    final frames = <double>[];
+    void firstPaint(Duration _) {
+      final view = tester.widget<SingleChildScrollView>(
+        find.byKey(const Key('reader-scroll')),
+      );
+      final position = view.controller!.position;
+      frames.add(position.pixels / position.maxScrollExtent);
+    }
+
+    tester.binding.addPostFrameCallback(firstPaint);
+    ready.complete();
+    await tester.idle();
+    await tester.pumpAndSettle();
+    expect(_progress(tester).value, closeTo(.31, .000001));
+
+    // The next chapter has the same text and finishes before the next frame.
+    tester.binding.addPostFrameCallback(firstPaint);
+    await tester.tap(find.byTooltip(_labels(tester).nextChapter));
+    await tester.idle();
+    await tester.pumpAndSettle();
+    expect(_progress(tester).value, 0);
+    expect(frames, [closeTo(.31, .000001), 0.0]);
+    await _leave(tester);
+  });
+
   for (final delayed in [false, true]) {
     testWidgets(
       delayed

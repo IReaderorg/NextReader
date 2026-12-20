@@ -81,11 +81,15 @@ class _DetailsPageState extends State<DetailsPage> {
     if (!_selected.remove(uri)) _selected.add(uri);
   });
 
+  Future<void> _browse(WidgetBuilder builder) => _afterBrowse(
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: builder)),
+  );
+
   // A nested search or comparison may have saved this book. Only recheck the
   // local identity on return, keeping the reviewed remote chapter list.
-  Future<void> _browse(WidgetBuilder builder) async {
+  Future<void> _afterBrowse(Future<void> navigation) async {
     final snapshot = _snapshot;
-    await Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
+    await navigation;
     if (mounted && identical(snapshot, _snapshot)) {
       setState(() => _snapshot = null);
     }
@@ -247,6 +251,16 @@ class _DetailsPageState extends State<DetailsPage> {
                   children: [
                     BookHeader(
                       title: book.title,
+                      onSearch: _busy || _selecting
+                          ? null
+                          : () => _afterBrowse(
+                              showSourceSearch(
+                                context,
+                                registry: DownloadScope.of(context).registry,
+                                onSave: widget.onSave,
+                                initialQuery: book.title,
+                              ),
+                            ),
                       author: book.author,
                       source: widget.match.source.name,
                       chapters: link?.book.count ?? chapters.length,

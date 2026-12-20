@@ -101,6 +101,10 @@ extension BookStrings on AppStrings {
   String get bookPreferences =>
       _text('book.preferences', 'Reading preferences');
   String get bookJump => _text('book.jump', 'Jump to current chapter');
+  String get bookCurrentChapterHidden => _text(
+    'book.currentChapterHidden',
+    'Your search or filters hide the current chapter.',
+  );
   String get bookFinish => _text('book.finish', 'Finish book');
   String bookOrdinal(String number) =>
       _text('book.ordinal', 'Chapter {0}', [number]);

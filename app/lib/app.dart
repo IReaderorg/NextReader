@@ -11,8 +11,7 @@ import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
-import 'features/downloads/presentation/downloads_page.dart';
-import 'features/downloads/presentation/storage_cleanup_page.dart';
+import 'features/downloads/download_actions.dart';
 import 'features/platform/platform_services.dart';
 import 'features/preferences/settings_page.dart';
 import 'features/reader/domain/reader_backdrop.dart';
@@ -84,6 +83,12 @@ class _NextReaderState extends State<NextReader> {
   late final AppServices services =
       widget.services ?? AppServices.create(preferences: widget.preferences);
   late final ReadingActivity? activity = _activity();
+  // The theme is built above MaterialApp's Localizations widget.
+  late final _systemLocale = LocalizationsResolver(
+    supportedLocales: AppStrings.supportedLocales,
+    localeListResolutionCallback: AppStrings.resolve,
+  );
+  late final _themeChanges = Listenable.merge([settings, _systemLocale]);
 
   ReadingActivity? _activity() {
     final repo = widget.statistics ?? widget.library;
@@ -97,6 +102,7 @@ class _NextReaderState extends State<NextReader> {
     if (widget.downloads == null) downloads.dispose();
     if (widget.services == null) services.dispose();
     activity?.dispose();
+    _systemLocale.dispose();
     settings.dispose();
     super.dispose();
   }
@@ -113,21 +119,24 @@ class _NextReaderState extends State<NextReader> {
           child: ReadingScope(
             preferences: settings,
             child: ListenableBuilder(
-              listenable: settings,
+              listenable: _themeChanges,
               builder: (context, _) {
-                final ink = settings.palette == Palette.ink;
+                final palette = settings.palette;
+                final ink = palette == Palette.ink;
+                final selected = AppStrings.localeFor(settings.languageTag);
+                final locale = selected ?? _systemLocale.locale;
                 return MaterialApp(
                   onGenerateTitle: (context) => context.l10n.appHomeTitle,
                   navigatorKey: challengeNavigatorKey,
-                  locale: AppStrings.localeFor(settings.languageTag),
+                  locale: selected,
                   supportedLocales: AppStrings.supportedLocales,
                   localizationsDelegates: AppStrings.delegates,
                   localeListResolutionCallback: AppStrings.resolve,
                   debugShowCheckedModeBanner: false,
-                  theme: ReaderDesign.theme(settings.palette, Brightness.light),
-                  darkTheme: ReaderDesign.theme(
-                    settings.palette,
-                    Brightness.dark,
+                  theme: ReaderDesign.theme(
+                    palette,
+                    MediaQuery.platformBrightnessOf(context),
+                    locale: locale,
                   ),
                   themeAnimationDuration: ink
                       ? Duration.zero
@@ -505,6 +514,7 @@ class _HomeState extends State<_Home> {
   Widget _body() {
     if (tab == ReaderTab.more) {
       return MorePage(
+        key: const PageStorageKey(ReaderTab.more),
         library: widget.library,
         settings: widget.settings,
         onChanged: () {

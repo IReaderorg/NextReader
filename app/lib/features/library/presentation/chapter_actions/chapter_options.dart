@@ -97,6 +97,7 @@ class ChapterTools extends StatelessWidget {
     super.key,
     required this.view,
     required this.search,
+    required this.searchFocus,
     required this.onSearch,
     required this.onQuery,
     required this.onView,
@@ -106,6 +107,7 @@ class ChapterTools extends StatelessWidget {
   });
   final ChapterView view;
   final TextEditingController? search;
+  final FocusNode searchFocus;
   final VoidCallback onSearch;
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
@@ -115,6 +117,7 @@ class ChapterTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final hasQuery = search?.text.isNotEmpty ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -137,8 +140,9 @@ class ChapterTools extends StatelessWidget {
                 IconButton(
                   tooltip: search == null
                       ? strings.searchChapters
-                      : strings.close,
-                  icon: Icon(search == null ? Icons.search : Icons.close),
+                      : strings.closeSearch,
+                  isSelected: search != null,
+                  icon: const Icon(Icons.search),
                   onPressed: active ? onSearch : null,
                 ),
                 if (onLocate != null)
@@ -182,12 +186,28 @@ class ChapterTools extends StatelessWidget {
         if (search != null)
           TextField(
             controller: search,
+            focusNode: searchFocus,
+            textInputAction: TextInputAction.search,
             autofocus: true,
             enabled: active,
             onChanged: onQuery,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
               hintText: strings.searchChapters,
+              hintMaxLines: 4,
+              suffixIcon: IconButton(
+                tooltip: hasQuery ? strings.clearSearch : strings.close,
+                icon: const Icon(Icons.close),
+                onPressed: !active
+                    ? null
+                    : !hasQuery
+                    ? onSearch
+                    : () {
+                        search!.clear();
+                        onQuery('');
+                        searchFocus.requestFocus();
+                      },
+              ),
             ),
           ),
       ],

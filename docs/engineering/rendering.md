@@ -148,6 +148,12 @@ Two further Samsung profile runs used the same locked test window, 60 Hz target,
 
 Keep the split for the lower shelf build peaks and fewer long intervals. Raster overruns still vary widely. Chapter builds and entrance times increased in both pairs, and the synthetic chapter bypasses storage. Measure layout separately before drawing conclusions about opening from a real library.
 
+### Continuous reader resume
+
+On the Windows debug software tester, a 420-paragraph chapter at 31% opened at the saved passage on the first frame in 32 of 32 trials, previously zero. Median time from chapter delivery to that frame fell from 42.43 to 37.42 ms. Fresh opens showed no consistent speedup. Reusing the visible prose reduced median controls hide/show time from 21.53 to 20.32 ms with selection off and 29.29 to 28.20 ms with selection on across 192 pairs per mode.
+
+The separate Samsung profile workload above bypasses storage and the notebook. With the new fonts, two runs had zero reader intervals above 25 ms and reader build p95 of 7.81 and 7.57 ms. Shelf build p95 rose to 11.27 and 11.69 ms. Shelf raster p95 stayed high at 19.23 and 18.98 ms. Chapter entrance took 486 and 465 ms. Idle RSS was 159 and 183 MiB, above target. Narrowing the UI fallback list alone showed no reliable memory gain. Keep cold layout, shelf painting, memory and older devices open.
+
 ## First physical Android measurements
 
 The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.

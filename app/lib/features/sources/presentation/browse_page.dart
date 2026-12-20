@@ -7,15 +7,17 @@ import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart' show sheet;
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
+import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
-
 import '../../library/presentation/book_tile.dart';
 import '../../library/presentation/book_viewport.dart';
 import '../../preferences/presentation/library_display.dart';
+import '../../security/security_controller.dart';
 import '../domain/browse_feed.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import 'browse_filters.dart';
@@ -24,14 +26,71 @@ import 'catalog_cover.dart';
 import 'shared.dart';
 import 'source_settings_page.dart';
 
+List<Source> searchableSources(SourceRegistry registry) => [
+  for (final entry in registry.entries)
+    if (entry.enabled && entry.source.canSearch) entry.source,
+];
+
+Future<void> showSourceSearch(
+  BuildContext context, {
+  required SourceRegistry registry,
+  required SaveSelection onSave,
+  bool Function()? stillCurrent,
+  String? initialQuery,
+}) async {
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  final route = ModalRoute.of(context);
+  bool active() =>
+      security?.sealed != true && security?.coverSession == session;
+  bool current() =>
+      route?.isCurrent == true && active() && stillCurrent?.call() != false;
+  try {
+    await registry.load();
+  } catch (_) {
+    if (context.mounted && current()) {
+      notify(context, context.l10n.sourceHubLoadFailed);
+    }
+    return;
+  }
+  if (!context.mounted ||
+      !current() ||
+      !identical(security, SecurityScope.maybeOf(context))) {
+    return;
+  }
+  final sources = searchableSources(registry);
+  if (sources.isEmpty) {
+    notify(context, context.l10n.sourceHubNoSearch);
+    return;
+  }
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (context) {
+        final owner = SecurityScope.maybeOf(context);
+        final prefill =
+            initialQuery != null && identical(owner, security) && active();
+        return BrowsePage(
+          key: ValueKey(prefill),
+          sources: sources,
+          onSave: onSave,
+          searchOnly: true,
+          draft: prefill ? (text: initialQuery, active: active) : null,
+        );
+      },
+    ),
+  );
+}
+
 class BrowsePage extends StatefulWidget {
   const BrowsePage({
     super.key,
     required this.sources,
     required this.onSave,
     this.searchOnly = false,
+    this.draft,
   });
   final bool searchOnly;
+  final ({String text, bool Function() active})? draft;
   final List<Source> sources;
   final SaveSelection onSave;
   @override
@@ -39,7 +98,12 @@ class BrowsePage extends StatefulWidget {
 }
 
 class _BrowsePageState extends State<BrowsePage> {
-  final _input = TextEditingController();
+  // Only an explicit submission sends the editable title to the sources.
+  late final _input = TextEditingController(
+    text: widget.draft?.text.characters
+        .take(HomeToolbar.maxSearchLength)
+        .toString(),
+  );
   final _scroll = ScrollController();
   final _saving = <(String, Uri)>{};
   final _saved = <(String, Uri)>{};
@@ -73,6 +137,7 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   bool _allowed(Source source) {
+    if (!mounted || widget.draft?.active() == false) return false;
     final item = _downloads.registry.find(source.id);
     return item != null && item.enabled && identical(item.source, source);
   }
@@ -121,6 +186,12 @@ class _BrowsePageState extends State<BrowsePage> {
         _more();
       }
     });
+  }
+
+  void _submit(String query) {
+    if (!mounted || _expired || widget.draft?.active() == false) return;
+    FocusScope.of(context).unfocus();
+    _load(query: query);
   }
 
   void _close() {
@@ -217,10 +288,7 @@ class _BrowsePageState extends State<BrowsePage> {
                 hint: strings.search,
                 controller: _input,
                 onClose: _searching && !_expired ? _close : null,
-                onSubmit: (query) {
-                  FocusScope.of(context).unfocus();
-                  _load(query: query);
-                },
+                onSubmit: _submit,
                 onClear: () {
                   _input.clear();
                   _load(query: '');
@@ -323,11 +391,40 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Widget _content(ShelfLayout layout, int columns) {
     if (_feed.waitingForQuery) {
-      return Center(
-        child: SourceMessage(
-          context.l10n.catalogSearchHint,
-          icon: Icons.search,
-        ),
+      final prompt = SourceMessage(
+        context.l10n.catalogSearchHint,
+        icon: Icons.search,
+      );
+      if (widget.draft == null) {
+        return Center(child: SingleChildScrollView(child: prompt));
+      }
+      return ListView.builder(
+        padding: const EdgeInsets.all(Space.page),
+        itemCount: widget.sources.length + 1,
+        itemBuilder: (_, index) {
+          if (index == 0) {
+            return ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _input,
+              builder: (context, value, _) => value.text.trim().isEmpty
+                  ? prompt
+                  : FilledButton.icon(
+                      onPressed: () => _submit(_input.text),
+                      icon: const Icon(Icons.search),
+                      label: Text(
+                        context.l10n.sourceHubSearchAll,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(top: Space.md),
+            child: Text(
+              widget.sources[index - 1].name,
+              textAlign: TextAlign.center,
+            ),
+          );
+        },
       );
     }
     final entries = _feed.matches;

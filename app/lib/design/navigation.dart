@@ -217,6 +217,8 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
 }
 
 class HomeToolbar extends StatelessWidget {
+  static const maxSearchLength = 200;
+
   const HomeToolbar(
     this.title, {
     super.key,
@@ -261,7 +263,7 @@ class HomeToolbar extends StatelessWidget {
                   controller: controller,
                   onChanged: onSearch,
                   onSubmitted: onSubmit,
-                  maxLength: onSubmit == null ? null : 200,
+                  maxLength: onSubmit == null ? null : maxSearchLength,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: hint ?? context.l10n.search,

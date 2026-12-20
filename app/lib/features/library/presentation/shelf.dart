@@ -15,7 +15,7 @@ import '../domain/shelf/shelf_transfer.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/source_library.dart';
-import '../../downloads/presentation/download_messages.dart';
+import '../../downloads/download_actions.dart';
 import '../../security/security_controller.dart';
 import 'book_cover.dart';
 import 'book_viewport.dart';

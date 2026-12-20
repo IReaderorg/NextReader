@@ -1,11 +1,36 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
 import 'package:nextreader/design/chapter_list.dart';
 
 import 'fixtures.dart';
 
 void main() {
+  testWidgets(
+    'a current ordinal missing from the loaded book is not a filtered chapter',
+    (tester) async {
+      final library = ChapterLibrary();
+      final book = await library.saveBook('Synthetic', 'Author', [
+        (title: 'Here', text: 'Keep'),
+      ]);
+      await openBook(
+        tester,
+        library,
+        Book(
+          id: book.id,
+          title: book.title,
+          author: book.author,
+          count: 10,
+          chapter: 9,
+          lastRead: 1,
+        ),
+      );
+      expect(find.text('Here'), findsOneWidget);
+      expect(find.byTooltip('Find Current Chapter'), findsNothing);
+    },
+  );
+
   testWidgets(
     'find current chapter anchors distant variable-height rows and supports both scroll directions',
     (tester) async {

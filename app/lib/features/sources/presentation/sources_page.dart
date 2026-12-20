@@ -16,38 +16,7 @@ import 'source_badge.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
 
-List<Source> _searchable(SourceRegistry registry) => [
-  for (final entry in registry.entries)
-    if (entry.enabled && entry.source.canSearch) entry.source,
-];
-
-Future<void> showSourceSearch(
-  BuildContext context, {
-  required SourceRegistry registry,
-  required SaveSelection onSave,
-  bool Function()? stillCurrent,
-}) async {
-  try {
-    await registry.load();
-  } catch (_) {
-    if (context.mounted && stillCurrent?.call() != false) {
-      notify(context, context.l10n.sourceHubLoadFailed);
-    }
-    return;
-  }
-  if (!context.mounted || stillCurrent?.call() == false) return;
-  final sources = _searchable(registry);
-  if (sources.isEmpty) {
-    notify(context, context.l10n.sourceHubNoSearch);
-    return;
-  }
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) =>
-          BrowsePage(sources: sources, onSave: onSave, searchOnly: true),
-    ),
-  );
-}
+export 'browse_page.dart' show showSourceSearch;
 
 class SourcesPage extends StatefulWidget {
   const SourcesPage({
@@ -382,7 +351,7 @@ class _SourcesPageState extends State<SourcesPage> {
                         s.sourceHubPausedHint,
                         style: theme.textTheme.bodyMedium,
                       ),
-                    if (_searchable(_registry).length > 1)
+                    if (searchableSources(_registry).length > 1)
                       OutlinedButton.icon(
                         onPressed: () => showSourceSearch(
                           context,

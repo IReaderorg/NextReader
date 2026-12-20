@@ -16,6 +16,7 @@ void main() {
         'Roboto': 'Copyright 2011 Google Inc.',
         'Lora': 'The Lora Project Authors',
         'Noto Naskh Arabic': 'Copyright 2014 Google Inc.',
+        'NextReader UI': 'NextReader UI fallback fonts',
       };
       final found = <String>[];
       await for (final entry in LicenseRegistry.licenses) {
@@ -25,11 +26,34 @@ void main() {
           expect(
             text,
             contains(
-              const {'Lora', 'Noto Naskh Arabic'}.contains(name)
+              const {
+                    'Lora',
+                    'Noto Naskh Arabic',
+                    'NextReader UI',
+                  }.contains(name)
                   ? 'SIL OPEN FONT LICENSE'
                   : 'Apache License',
             ),
           );
+          if (name == 'NextReader UI') {
+            for (final family in [
+              'Bengali',
+              'Devanagari',
+              'Malayalam',
+              'Tamil',
+              'Sinhala',
+              'Thai',
+              'JP',
+              'KR',
+              'SC',
+              'TC',
+            ]) {
+              expect(text, contains('NextReader UI $family'));
+            }
+            expect(text, contains('Copyright 2025 The Noto Project Authors'));
+            expect(text, contains("Reserved Font Name 'Source'"));
+            expect('SIL OPEN FONT LICENSE'.allMatches(text), hasLength(7));
+          }
           found.add(name);
         }
       }

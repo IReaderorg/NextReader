@@ -1,0 +1,72 @@
+NextReader UI fallback fonts
+
+These modified fonts are distributed under the SIL Open Font License,
+Version 1.1. The accompanying OFL files contain the copyright notices
+and license text supplied with the original fonts by Google Fonts.
+
+NextReader extracted the Regular 400 instance at normal width, kept
+script-specific glyphs and shaping data for its interface, and changed
+the family names, identifiers and PostScript names. The original
+authors and projects are credited for their work on the source fonts.
+
+NextReader UI Bengali (NextReaderUIBengali.ttf)
+Derived from Noto Sans Bengali Version 3.011
+Copyright 2025 The Noto Project Authors (https://github.com/notofonts/bengali)
+The companion OFL carries an earlier copyright notice.
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali)
+See Bengali-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosansbengali
+
+NextReader UI Devanagari (NextReaderUIDevanagari.ttf)
+Derived from Noto Sans Devanagari Version 2.007
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+See Devanagari-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosansdevanagari
+
+NextReader UI Malayalam (NextReaderUIMalayalam.ttf)
+Derived from Noto Sans Malayalam Version 2.104
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
+See Malayalam-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosansmalayalam
+
+NextReader UI Tamil (NextReaderUITamil.ttf)
+Derived from Noto Sans Tamil Version 2.004
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+See Tamil-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosanstamil
+
+NextReader UI Sinhala (NextReaderUISinhala.ttf)
+Derived from Noto Sans Sinhala Version 2.006
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/sinhala)
+See Sinhala-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosanssinhala
+
+NextReader UI Thai (NextReaderUIThai.ttf)
+Derived from Noto Sans Thai Version 2.002
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+See Thai-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosansthai
+
+NextReader UI JP (NextReaderUIJP.ttf)
+Derived from Noto Sans JP Thin Version 2.004-H2
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+See CJK-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosansjp
+
+NextReader UI KR (NextReaderUIKR.ttf)
+Derived from Noto Sans KR Thin Version 2.004-H2
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+See CJK-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosanskr
+
+NextReader UI SC (NextReaderUISC.ttf)
+Derived from Noto Sans SC Thin Version 2.004-H2
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+See CJK-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosanssc
+
+NextReader UI TC (NextReaderUITC.ttf)
+Derived from Noto Sans TC Thin Version 2.004-H2
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+See CJK-OFL.txt
+https://github.com/google/fonts/tree/main/ofl/notosanstc

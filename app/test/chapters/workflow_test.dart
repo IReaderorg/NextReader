@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_list.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 
@@ -9,6 +10,45 @@ import '../sources/fixtures.dart';
 import 'fixtures.dart';
 
 void main() {
+  for (final rtl in [false, true]) {
+    testWidgets(
+      'the last search result and download stay clear of Read (RTL $rtl)',
+      (tester) async {
+        final library = ChapterLibrary();
+        final registry = SourceRegistry(Store());
+        await registry.install([testSource], null);
+        final catalog = TestCatalog()..release.complete();
+        final store = QueueProbe();
+        final service = SourceLibrary(library, registry, catalog, store);
+        final book = await service.save(testSource, catalog.current, []);
+        await openBook(
+          tester,
+          library,
+          book,
+          service: service,
+          size: const Size(320, 720),
+          scale: rtl ? 1.6 : 1,
+          rtl: rtl,
+          viewInsets: EdgeInsets.only(bottom: rtl ? 164 : 0),
+        );
+        await press(tester, find.byTooltip('Search chapters'));
+        await tester.enterText(find.byType(TextField), 'umm');
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ChapterList), const Offset(0, -900));
+        await tester.pumpAndSettle();
+        expect(find.text('Summer').hitTestable(), findsOneWidget);
+        final download = find.byTooltip('Download');
+        expect(download, findsOneWidget);
+        expect(download.hitTestable(), findsOneWidget);
+        await tester.tap(download);
+        await tester.pumpAndSettle();
+        expect(store.adds.single.$2, [1]);
+        expect(catalog.calls, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'select all and invert stay scoped to search and edit original ordinals',
     (tester) async {

@@ -64,8 +64,17 @@ class _LanguagePickerState extends State<_LanguagePicker> {
         }
         final tag = languages[index - 1];
         final active = tag == widget.selected;
+        final locale = AppStrings.localeFor(tag);
         return ListTile(
-          title: Text(strings.languageName(tag)),
+          title: Text(
+            strings.languageName(tag),
+            locale: locale,
+            style: locale == null
+                ? null
+                : TextStyle(
+                    fontFamilyFallback: ReaderDesign.uiFallback(locale),
+                  ),
+          ),
           selected: active,
           leading: tag.isEmpty ? const Icon(Icons.language_rounded) : null,
           trailing: active ? const Icon(Icons.check_rounded) : null,

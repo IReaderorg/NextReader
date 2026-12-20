@@ -746,6 +746,7 @@
   "book.listen": "Escuchar",
   "book.preferences": "Preferencias de lectura",
   "book.jump": "Ir al capítulo actual",
+  "book.currentChapterHidden": "La búsqueda o los filtros ocultan el capítulo actual.",
   "book.finish": "Terminar el libro",
   "book.ordinal": "Capítulo {0}",
   "book.offlineCount": {

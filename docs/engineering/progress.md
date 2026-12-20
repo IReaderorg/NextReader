@@ -8,15 +8,24 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
-| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 26 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Prioritize IReader workflows and older-device performance. Verify offline scripts, chapter controls and restored reading position before the first frame. |
+| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 26 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Prioritize shelf metadata, Updates and History alongside [older-device performance](rendering.md#continuous-reader-resume). |
 | Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork, reviewed updates, negotiated media and ordered images have controlled checks. | Keep the source list unchanged. Check network transitions, notification refusal, playback and authorized providers separately. |
-| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Measure navigation and settings paging, fix offline scripts and verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
+| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
 | Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#android-repeats-after-the-chapter-layout-change) and [app startup](android-startup.md#physical-android-measurements) missed opening and memory targets. Reserve one device run at a time. | Investigate work before the first frame and on the way to a usable shelf. Repeat the same measurements after fixes. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
 
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+Ten focused failures preceded 189 passing Flutter tests. A second 114-case
+run passed after reviewing the 48 dp title target in the book golden. The
+architecture review found that the existing book and catalog navigation
+cycle now includes the shared action exports. With external requests blocked,
+Chrome showed all language names, explicit title search and the final row
+of 110 chapters. After restarting the Windows server in window mode, the
+saved passage in a 420-paragraph chapter matched pixel for pixel. Updates
+retained only the requested chapter of five from the existing Test Source.
 
 [Missing-text recovery](production-readiness.md#recovering-missing-chapters) and
 scheduled backup changes passed 241 focused Rust, CLI and server tests, 19
@@ -251,6 +260,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `aea79aa` | Reviewed IReader text recovery and Android backup delivery. | All 19 checks passed in 467.336 s on unchanged inputs, including the Samsung and Windows probes. |
 | `a157a83` | Reader opening, appearance, speech and diagnostic test isolation. | All 19 checks passed in 445.584 s on unchanged inputs. Samsung passed 73 cases and Windows 71. |
 | `4288ec7` | Illustrated reading, EPUB round trips, portable backups and pending chapter history. | All 19 checks passed in 455.649 s on unchanged inputs. Samsung passed 72 cases and Windows 70. |
 | `07f6422` | Reviewed linked updates, read-only snapshot parser and restored Android test coverage. | All 19 checks passed in 553.600 s on unchanged inputs. Samsung passed 70 cases and Windows 69. |

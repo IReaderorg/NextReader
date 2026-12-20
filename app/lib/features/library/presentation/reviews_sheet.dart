@@ -18,14 +18,12 @@ class _ReviewLoadError extends StatelessWidget {
   final VoidCallback retry;
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => OverflowBar(
+    alignment: MainAxisAlignment.spaceBetween,
+    overflowAlignment: OverflowBarAlignment.start,
+    spacing: Space.sm,
     children: [
-      Expanded(
-        child: Semantics(
-          liveRegion: true,
-          child: Text(context.l10n.reviewLoadFailed),
-        ),
-      ),
+      Semantics(liveRegion: true, child: Text(context.l10n.reviewLoadFailed)),
       TextButton(onPressed: retry, child: Text(context.l10n.retry)),
     ],
   );

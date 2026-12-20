@@ -361,7 +361,7 @@ extension ReaderTypography on ReadingPreferences {
 
   TextStyle get prose => TextStyle(
     fontFamily: fonts?.active?.family ?? (serif ? serifReaderFamily : null),
-    fontFamilyFallback: ReaderDesign.fontFallback,
+    fontFamilyFallback: ReaderDesign.proseFallback,
     fontSize: size,
     height: (size * leading).round() / size,
     fontWeight: FontWeight(readerOptions.weight),

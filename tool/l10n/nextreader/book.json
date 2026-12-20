@@ -281,6 +281,12 @@
     "fa": "رفتن به فصل فعلی",
     "ar": "الانتقال إلى الفصل الحالي"
   },
+  "book.currentChapterHidden": {
+    "en": "Your search or filters hide the current chapter.",
+    "es": "La búsqueda o los filtros ocultan el capítulo actual.",
+    "fa": "جستجو یا فیلترها فصل فعلی را پنهان کرده‌اند.",
+    "ar": "الفصل الحالي مخفي بسبب البحث أو عوامل التصفية."
+  },
   "book.finish": {
     "en": "Finish book",
     "es": "Terminar el libro",

@@ -11,6 +11,7 @@ void main() {
     (tester) async {
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
+      await settings.update(shelfView: ShelfView(category: 42).encode());
       Future<void> tap(String label) async {
         final item = find.text(label);
         await tester.ensureVisible(item);
@@ -61,6 +62,19 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(settings.shelfView, saved.encode());
+
+      await tap('Options');
+      await tap('Reset');
+      await tap('Apply');
+      expect(settings.shelfView, ShelfView(category: 42).encode());
+
+      final smart = ShelfView(category: SmartCategory.unread.id)
+          .toggleDisplay(ShelfDisplay.smartCategories);
+      await settings.update(shelfView: smart.encode());
+      await tap('Options');
+      await tap('Reset');
+      await tap('Apply');
+      expect(settings.shelfView, ShelfView().encode());
     },
   );
 }

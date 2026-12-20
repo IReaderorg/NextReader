@@ -15,6 +15,16 @@ void registerAssetLicenses() {
       'Roboto': ['fonts/roboto_license.txt'],
       'Lora': ['fonts/OFL.txt'],
       'Noto Naskh Arabic': ['fonts/NotoNaskhArabic-OFL.txt'],
+      'NextReader UI': [
+        'fonts/NOTICE.txt',
+        'fonts/Bengali-OFL.txt',
+        'fonts/Devanagari-OFL.txt',
+        'fonts/Malayalam-OFL.txt',
+        'fonts/Tamil-OFL.txt',
+        'fonts/Sinhala-OFL.txt',
+        'fonts/Thai-OFL.txt',
+        'fonts/CJK-OFL.txt',
+      ],
     };
     for (final entry in notices.entries) {
       final parts = await Future.wait(

@@ -108,7 +108,9 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> {
   late int index = widget.start;
-  final scroll = ScrollController();
+  late final scroll = _ReaderScroll(
+    () => _infinite || _focus != null ? 0 : fraction,
+  );
   final _session = Stopwatch();
   late final _auto = ReaderAutoScroll(
     scroll,
@@ -610,12 +612,12 @@ class _ReaderPageState extends State<ReaderPage> {
       if (focus == null) {
         unawaited(_save());
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || revision != generation || !scroll.hasClients) return;
-        if (focus == null) {
+      if (focus == null && _infinite) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || revision != generation || !scroll.hasClients) return;
           _seek(fraction);
-        }
-      });
+        });
+      }
     } catch (e) {
       if (mounted && revision == generation) {
         setState(
@@ -1146,6 +1148,8 @@ class _ReaderPageState extends State<ReaderPage> {
     }
 
     Widget flow() => ReaderScrollEvents(
+      // Even an immediate read of identical text starts a new chapter.
+      key: _infinite ? null : ValueKey(revision),
       controller: _auto,
       onFraction: _infinite ? null : _record,
       onViewport: _infinite
@@ -1193,5 +1197,45 @@ class _ReaderPageState extends State<ReaderPage> {
         child: _paged ? section(anchor) : flow(),
       ),
     );
+  }
+}
+
+/// Resolve a saved fraction once the real continuous chapter height is known,
+/// before the viewport paints. Search hits and infinite sections own their
+/// own anchors. A rebuilt position keeps Flutter's existing scroll offset.
+class _ReaderScroll extends ScrollController {
+  _ReaderScroll(this.initialFraction);
+  final double Function() initialFraction;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) {
+    final start = initialFraction();
+    if (oldPosition != null || start <= 0) {
+      return super.createScrollPosition(physics, context, oldPosition);
+    }
+    return _ResumedPosition(
+      physics: physics,
+      context: context,
+      fraction: start.clamp(0, 1),
+    );
+  }
+}
+
+class _ResumedPosition extends ScrollPositionWithSingleContext {
+  _ResumedPosition({
+    required super.physics,
+    required super.context,
+    required this.fraction,
+  });
+  final double fraction;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    if (!hasContentDimensions) correctPixels(fraction * maxScrollExtent);
+    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
   }
 }

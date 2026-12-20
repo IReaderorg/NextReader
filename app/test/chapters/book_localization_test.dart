@@ -1,6 +1,9 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/chapter_actions/chapter_options.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'fixtures.dart';
 
@@ -18,6 +21,52 @@ class _ExportLibrary extends ChapterLibrary {
 }
 
 void main() {
+  for (final language in ['es', 'ar']) {
+    testWidgets(
+      'a large $language chapter hint fits without changing search input',
+      (tester) async {
+        final library = ChapterLibrary();
+        final book = await library.saveBook('Sea', 'A', [
+          (title: 'Noon', text: 'Day'),
+          (title: 'Dawn', text: 'Morning'),
+        ]);
+        await openBook(
+          tester,
+          library,
+          book,
+          locale: Locale(language),
+          rtl: language == 'ar',
+          scale: 2,
+          size: const Size(320, 720),
+        );
+        final labels = tester.element(find.byType(ChapterTools)).l10n;
+        await press(tester, find.byTooltip(labels.searchChapters));
+        final field = find.byType(TextField);
+        final hint = find.descendant(
+          of: field,
+          matching: find.text(labels.searchChapters),
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.widget<TextField>(field).maxLines, 1);
+        await tester.enterText(field, 'aw');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isFalse);
+        expect(find.text('Noon'), findsNothing);
+        await press(tester, find.byTooltip(labels.clearSearch));
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(
+          tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('a local chapter announces each status once in Spanish', (
     tester,
   ) async {

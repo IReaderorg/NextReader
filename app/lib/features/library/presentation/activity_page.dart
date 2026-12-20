@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../downloads/domain/downloads.dart';
+import '../../downloads/domain/source_library.dart';
+import '../../downloads/download_services.dart';
+import '../../downloads/download_actions.dart';
 import '../domain/library.dart';
 import 'book_cover.dart';
 
@@ -32,6 +38,11 @@ class ActivityPage extends StatefulWidget {
 class _ActivityPageState extends State<ActivityPage> {
   static const pageSize = 60;
   final items = <ChapterActivity>[];
+  final _adding = <(int, int)>{};
+  final _queued = <(int, int)>{};
+  StreamSubscription<void>? _changes;
+  SourceLibrary? _downloads;
+  bool _replacing = false;
   int generation = 0;
   bool loading = false, more = true, failed = false;
   @override
@@ -41,17 +52,106 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final downloads = context
+        .dependOnInheritedWidgetOfExactType<DownloadScope>()
+        ?.downloads;
+    if (_downloads != downloads) _stopWatching();
+    _downloads = downloads;
+  }
+
+  @override
   void didUpdateWidget(ActivityPage old) {
     super.didUpdateWidget(old);
-    if (old.history != widget.history || old.books != widget.books) {
+    final replaced =
+        old.history != widget.history || old.library != widget.library;
+    if (replaced) {
+      _stopWatching();
+      items.clear();
+    }
+    if (replaced || old.books != widget.books) {
       _load(reset: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  void _stopWatching() {
+    unawaited(_changes?.cancel());
+    _changes = null;
+    _queued.clear();
+  }
+
+  void _queueChanged(DownloadQueue queue) {
+    if (!mounted || _queued.isEmpty) return;
+    final before = _queued.length;
+    _queued.removeWhere(
+      (row) =>
+          queue.issue != null ||
+          !queue.jobs.any(
+            (job) => job.bookId == row.$1 && job.state == DownloadState.queued,
+          ),
+    );
+    if (_queued.length == before) return;
+    if (_queued.isEmpty) _stopWatching();
+    if (queue.issue case final issue?) {
+      notify(context, context.l10n.queueIssue(issue));
+    }
+    setState(() {});
+    widget.onChanged();
+  }
+
+  Future<void> _download(Book book, ChapterActivity event) async {
+    final service = _downloads;
+    final row = (book.id, event.index);
+    if (service == null ||
+        _replacing ||
+        _queued.contains(row) ||
+        !_adding.add(row)) {
+      return;
+    }
+    final ticket = generation;
+    bool current() => ticket == generation && service == _downloads;
+    setState(() {});
+    try {
+      // A migrated book can have gaps in its source mapping. Look up only on tap.
+      final link = await service.library.linkedBook(book.id);
+      if (!mounted || !current()) return;
+      if (link == null || !link.byIndex.containsKey(event.index)) {
+        notify(context, context.l10n.downloadUnavailable);
+        return;
+      }
+      await service.download(book, [event.index]);
+      if (!mounted || !current()) return;
+      final queue = service.queue;
+      final job = queue.jobs.where((job) => job.bookId == book.id).firstOrNull;
+      if (job?.state == DownloadState.queued) {
+        _queued.add(row);
+        _changes ??= queue.changes.listen((_) => _queueChanged(queue));
+        notify(context, context.l10n.downloadQueuedChapters(1));
+      } else {
+        if (job?.failure case final failure?) {
+          notify(context, context.l10n.failure(failure));
+        }
+        widget.onChanged();
+      }
+    } catch (error) {
+      if (mounted && current()) notify(context, context.l10n.problem(error));
+    } finally {
+      if (mounted) setState(() => _adding.remove(row));
     }
   }
 
   Future<void> _load({bool reset = false}) async {
     if (!reset && (loading || !more)) return;
-    final ticket = ++generation;
+    final ticket = reset ? ++generation : generation;
     setState(() {
+      _replacing = reset;
       loading = true;
       failed = false;
     });
@@ -68,9 +168,20 @@ class _ActivityPageState extends State<ActivityPage> {
         more = events.length == pageSize;
       });
     } catch (_) {
-      if (mounted && ticket == generation) setState(() => failed = true);
+      if (mounted && ticket == generation) {
+        setState(() {
+          // A failed refresh must retry offset zero. A failed append keeps its page.
+          if (reset) items.clear();
+          failed = true;
+        });
+      }
     } finally {
-      if (mounted && ticket == generation) setState(() => loading = false);
+      if (mounted && ticket == generation) {
+        setState(() {
+          _replacing = false;
+          loading = false;
+        });
+      }
     }
   }
 
@@ -112,6 +223,7 @@ class _ActivityPageState extends State<ActivityPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final history = widget.history;
+    final canDownload = !history && _downloads?.library == widget.library;
     final books = {for (final b in widget.books) b.id: b};
     final type = Theme.of(context).textTheme;
     return Column(
@@ -166,6 +278,12 @@ class _ActivityPageState extends State<ActivityPage> {
                       final event = items[i];
                       final book = books[event.bookId];
                       if (book == null) return const SizedBox.shrink();
+                      final row = (book.id, event.index);
+                      final adding =
+                          canDownload &&
+                          !event.available &&
+                          (_replacing || _adding.contains(row));
+                      final queued = canDownload && _queued.contains(row);
                       final date = _date(event);
                       final first =
                           i == 0 ||
@@ -175,10 +293,12 @@ class _ActivityPageState extends State<ActivityPage> {
                         children: [
                           if (first) SectionHeader(_day(context, date)),
                           InkWell(
-                            onTap: () => widget.open(
-                              book,
-                              event.available ? event.index : null,
-                            ),
+                            onTap: adding
+                                ? null
+                                : () => widget.open(
+                                    book,
+                                    event.available ? event.index : null,
+                                  ),
                             onLongPress: () => widget.open(book, null),
                             child: Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
@@ -261,6 +381,33 @@ class _ActivityPageState extends State<ActivityPage> {
                                           }
                                         }
                                       },
+                                    ),
+                                  if (!history && event.available)
+                                    SizedBox.square(
+                                      dimension: Space.target,
+                                      child: Icon(
+                                        Icons.check_circle_outline_rounded,
+                                        semanticLabel: s.offline,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
+                                    )
+                                  else if (canDownload)
+                                    IconButton(
+                                      tooltip: queued
+                                          ? s.downloads
+                                          : s.download,
+                                      onPressed: adding
+                                          ? null
+                                          : queued
+                                          ? () => showDownloads(context)
+                                          : () => _download(book, event),
+                                      icon: Icon(
+                                        adding || queued
+                                            ? Icons.schedule_rounded
+                                            : Icons.download_outlined,
+                                      ),
                                     ),
                                 ],
                               ),

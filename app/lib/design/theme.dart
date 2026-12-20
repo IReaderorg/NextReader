@@ -40,7 +40,43 @@ abstract final class Space {
 /// The platform text scaler remains in control of accessibility sizing.
 abstract final class ReaderDesign {
   static const _family = 'Roboto';
-  static const fontFallback = ['NotoNaskhArabic'];
+  static const _arabic = 'NotoNaskhArabic';
+  static const _bengali = 'NextReader UI Bengali';
+  static const _devanagari = 'NextReader UI Devanagari';
+  static const _malayalam = 'NextReader UI Malayalam';
+  static const _tamil = 'NextReader UI Tamil';
+  static const _sinhala = 'NextReader UI Sinhala';
+  static const _thai = 'NextReader UI Thai';
+  static const proseFallback = [
+    _arabic,
+    _bengali,
+    _devanagari,
+    _malayalam,
+    _tamil,
+    _sinhala,
+    _thai,
+  ];
+  static const _jp = 'NextReader UI JP';
+  static const _kr = 'NextReader UI KR';
+  static const _sc = 'NextReader UI SC';
+  static const _tc = 'NextReader UI TC';
+
+  /// Resolve only the active label's scripts. JP also carries the arrows
+  /// and rating star in English fallback messages. The regional faces
+  /// cover catalog text and native language labels only, not book prose.
+  static List<String> uiFallback(Locale? locale) =>
+      switch ((locale?.languageCode, locale?.countryCode)) {
+        ('zh', 'TW') => const [_arabic, _tc, _jp],
+        ('zh', _) => const [_arabic, _sc, _jp],
+        ('ko', _) => const [_arabic, _kr, _jp],
+        ('bn', _) => const [_arabic, _bengali, _jp],
+        ('hi', _) => const [_arabic, _devanagari, _jp],
+        ('ml', _) => const [_arabic, _malayalam, _tamil, _jp],
+        ('si', _) => const [_arabic, _sinhala, _jp],
+        ('th', _) => const [_arabic, _thai, _jp],
+        _ => const [_arabic, _jp],
+      };
+
   static const TextTheme _type = TextTheme(
     headlineLarge: TextStyle(
       fontSize: 32,
@@ -115,7 +151,12 @@ abstract final class ReaderDesign {
       fontWeight: FontWeight.w400,
     ),
   );
-  static ThemeData theme(Palette choice, Brightness platform) {
+  static ThemeData theme(
+    Palette choice,
+    Brightness platform, {
+    Locale? locale,
+  }) {
+    final fontFallback = uiFallback(locale);
     final spec = _paletteSpec(choice, platform);
     final ink = choice == Palette.ink;
     final scheme = ColorScheme.fromSeed(

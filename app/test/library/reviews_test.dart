@@ -215,6 +215,51 @@ void main() {
     expect(find.byTooltip('4 estrellas'), findsOneWidget);
   });
 
+  testWidgets(
+    'Arabic review failures keep Retry visible and accessible at large scale',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = _TestStore()..failRead = true;
+      await tester.pumpWidget(
+        _app(
+          store,
+          const MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: BookReviewStrip(bookId: 7, bookTitle: 'البحر'),
+            ),
+          ),
+          locale: const Locale('ar'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final strings = tester.element(find.byType(BookReviewStrip)).l10n;
+      final retry = find.text('إعادة المحاولة');
+      expect(
+        tester.getSemantics(find.text(strings.reviewLoadFailed)),
+        isSemantics(isLiveRegion: true),
+      );
+      expect(
+        tester.getSemantics(retry),
+        isSemantics(
+          isButton: true,
+          isEnabled: true,
+          hasTapAction: true,
+          label: strings.retry,
+        ),
+      );
+      store.failRead = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text(strings.reviewEmpty), findsOneWidget);
+      expect(retry, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Arabic chapter counts use dual forms on narrow screens', (
     tester,
   ) async {

@@ -724,6 +724,7 @@
   "book.listen": "گوش دادن",
   "book.preferences": "تنظیمات مطالعه",
   "book.jump": "رفتن به فصل فعلی",
+  "book.currentChapterHidden": "جستجو یا فیلترها فصل فعلی را پنهان کرده‌اند.",
   "book.finish": "پایان کتاب",
   "book.ordinal": "فصل {0}",
   "book.offlineCount": {

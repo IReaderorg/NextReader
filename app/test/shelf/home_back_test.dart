@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
 import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/features/more/presentation/more_page.dart';
 import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -47,6 +48,70 @@ void main() {
 
     final root = Navigator.of(tester.element(find.byType(ReaderNavigation)));
     expect(await root.maybePop(), isFalse);
+  });
+
+  testWidgets('More keeps its scroll position across tab changes and Back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpAndSettle();
+    await _select(tester, ReaderTab.more);
+
+    final list = find.descendant(
+      of: find.byType(MorePage),
+      matching: find.byType(Scrollable),
+    );
+    double offset() => tester.state<ScrollableState>(list).position.pixels;
+
+    await tester.drag(list, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    final first = offset();
+    expect(first, greaterThan(0));
+    await _select(tester, ReaderTab.library);
+    await _select(tester, ReaderTab.more);
+    expect(offset(), first);
+
+    await tester.drag(list, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final second = offset();
+    expect(second, greaterThan(first));
+    await _back(tester);
+    expect(_selected(tester), ReaderTab.library);
+    await _select(tester, ReaderTab.more);
+    expect(offset(), second);
+  });
+
+  testWidgets('system brightness builds one palette and keeps the open tab', (
+    tester,
+  ) async {
+    final display = tester.platformDispatcher;
+    display.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(display.clearPlatformBrightnessTestValue);
+    display.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      highContrast: true,
+    );
+    addTearDown(display.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpAndSettle();
+    await _select(tester, ReaderTab.more);
+    final navigation = find.byType(ReaderNavigation);
+    final stack = Navigator.of(tester.element(navigation));
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      display.platformBrightnessTestValue = brightness;
+      await tester.pumpAndSettle();
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.theme?.brightness, brightness);
+      expect(app.darkTheme, isNull);
+      final context = tester.element(navigation);
+      expect(Theme.of(context).brightness, brightness);
+      expect(MediaQuery.highContrastOf(context), isTrue);
+      expect(app.themeAnimationDuration, kThemeAnimationDuration);
+      expect(Navigator.of(context), same(stack));
+      expect(_selected(tester), ReaderTab.more);
+    }
   });
 
   testWidgets('RTL rail returns to Library by identity', (tester) async {

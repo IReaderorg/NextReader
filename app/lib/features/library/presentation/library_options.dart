@@ -122,7 +122,8 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           toggle(ShelfDisplay.resume, s.showResumeCard),
         ],
         onReset: () => setState(() {
-          view = ShelfView();
+          // User categories stay visible after Reset. Automatic tabs close.
+          view = ShelfView(category: view.category > 0 ? view.category : 0);
           layout = ShelfLayout.compact;
           columns = 0;
         }),

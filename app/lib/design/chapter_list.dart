@@ -11,6 +11,7 @@ class ChapterList extends StatelessWidget {
     required this.count,
     this.anchor,
     this.anchorPosition = .3,
+    this.endPadding = 0,
     this.padding = const EdgeInsets.symmetric(horizontal: Space.lg),
     required this.row,
   }) : assert(anchorPosition >= 0 && anchorPosition <= 1),
@@ -19,6 +20,7 @@ class ChapterList extends StatelessWidget {
   final ScrollController controller;
   final Widget? header;
   final double anchorPosition;
+  final double endPadding;
   final EdgeInsetsGeometry padding;
   final int count;
   final int? anchor;
@@ -54,6 +56,8 @@ class ChapterList extends StatelessWidget {
             addSemanticIndexes: false,
             itemBuilder: (context, i) => item(context, start + i),
           ),
+          if (endPadding > 0)
+            SliverPadding(padding: EdgeInsets.only(bottom: endPadding)),
         ],
       ),
     );

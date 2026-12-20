@@ -41,29 +41,62 @@ class _Files implements ReaderFontRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test(
-    'offline Arabic and Persian fallback preserves the chosen face',
-    () async {
-      final settings = ReadingPreferences(
-        null,
-        fontRepository: _Files()..gate.complete(),
-      );
-      final theme = ReaderDesign.theme(settings.palette, Brightness.light);
-      const fallback = ['NotoNaskhArabic'];
-      expect(theme.textTheme.bodyMedium!.fontFamily, 'Roboto');
-      expect(theme.textTheme.bodyMedium!.fontFamilyFallback, fallback);
-      expect(theme.primaryTextTheme.titleLarge!.fontFamilyFallback, fallback);
-      expect(theme.appBarTheme.titleTextStyle!.fontFamilyFallback, fallback);
-      expect(settings.prose.fontFamily, 'Lora');
-      expect(settings.prose.fontFamilyFallback, fallback);
-      await settings.fonts!.choose();
-      expect(settings.prose.fontFamily, settings.fonts!.active!.family);
-      expect(settings.prose.fontFamilyFallback, fallback);
-      final font = FontLoader(fallback.single)
-        ..addFont(rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
-      await font.load();
-    },
-  );
+  test('offline UI fonts preserve the chosen prose face and exclude partial CJK from books', () async {
+    final settings = ReadingPreferences(
+      null,
+      fontRepository: _Files()..gate.complete(),
+    );
+    final theme = ReaderDesign.theme(settings.palette, Brightness.light);
+    const prose = [
+      'NotoNaskhArabic',
+      'NextReader UI Bengali',
+      'NextReader UI Devanagari',
+      'NextReader UI Malayalam',
+      'NextReader UI Tamil',
+      'NextReader UI Sinhala',
+      'NextReader UI Thai',
+    ];
+    const regional = [
+      'NextReader UI JP',
+      'NextReader UI KR',
+      'NextReader UI SC',
+      'NextReader UI TC',
+    ];
+    expect(theme.textTheme.bodyMedium!.fontFamily, 'Roboto');
+    for (final style in [
+      theme.textTheme.bodyMedium!,
+      theme.primaryTextTheme.titleLarge!,
+      theme.appBarTheme.titleTextStyle!,
+    ]) {
+      expect(style.fontFamilyFallback, [prose.first, regional.first]);
+    }
+    // The English fallback and keyboard hints use arrows and a star from JP.
+    for (final locale in AppStrings.supportedLocales) {
+      final ui = ReaderDesign.uiFallback(locale);
+      expect(ui.first, prose.first);
+      expect(ui, contains(regional.first));
+      expect(ui.length, lessThanOrEqualTo(4));
+    }
+    expect(
+      ReaderDesign.uiFallback(const Locale('ml')),
+      containsAll(prose.sublist(3, 5)),
+    );
+    expect(settings.prose.fontFamily, 'Lora');
+    expect(settings.prose.fontFamilyFallback, prose);
+    await settings.fonts!.choose();
+    final merged = theme.textTheme.bodyMedium!.merge(settings.prose);
+    expect(merged.fontFamily, settings.fonts!.active!.family);
+    expect(merged.fontFamilyFallback, prose);
+    final font = FontLoader(prose.first)
+      ..addFont(rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
+    await font.load();
+    for (final family in [...prose.skip(1), ...regional]) {
+      final asset = family.replaceAll(' ', '');
+      await (FontLoader(
+        family,
+      )..addFont(rootBundle.load('assets/fonts/$asset.ttf'))).load();
+    }
+  });
 
   testWidgets(
     'a bundled font needs confirmation before the current import is removed',

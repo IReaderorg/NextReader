@@ -123,9 +123,11 @@ Arabic face restored the glyphs. The license page showed the font's
 copyright and OFL text offline. The seven reviewed RTL comparisons now
 load the exact production face. The bundled fonts cover all 54 Arabic
 and 52 Persian code points in the Arabic block used in those catalogs.
-The Bengali and Hindi names in the language picker still showed boxes
-in this offline environment. Other scripts, scanned PDF text and actual
-device file pickers require separate checks.
+The same offline check now renders all nine previously missing native
+language labels, including Bengali and Hindi. Ten subsets add 1,254,632
+font bytes. Chrome showed Traditional Chinese and RTL Arabic at 320 pixels.
+This covers interface strings, with separate checks needed for book glyphs,
+emoji, scanned PDF text and actual device file pickers.
 
 The reader takes its base direction from the first letter or explicit
 direction mark within the first 512 UTF-16 units. A neutral prefix

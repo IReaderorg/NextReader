@@ -19,10 +19,9 @@ import '../../migration/presentation/migration_dialog.dart';
 import '../domain/library.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
-import '../../downloads/presentation/downloads_page.dart';
+import '../../downloads/download_actions.dart';
 import '../../sources/book_actions.dart';
 import '../../sources/domain/source.dart';
-import '../../sources/presentation/source_comparison_page.dart';
 import 'book_header.dart';
 import 'book_lookup.dart';
 import 'book_cover.dart';
@@ -172,6 +171,7 @@ class _BookPageState extends State<BookPage> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     _scroll.dispose();
     trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
@@ -183,6 +183,7 @@ class _BookPageState extends State<BookPage> {
   );
   final _selection = ChapterSelection();
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final _scroll = ScrollController();
   int? _anchor;
   bool _searching = false;
@@ -397,8 +398,12 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  void _locate() {
+  void _locate(List<int> visible) {
     FocusScope.of(context).unfocus();
+    if (!visible.contains(book.chapter)) {
+      notify(context, context.l10n.bookCurrentChapterHidden);
+      return;
+    }
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _anchor = book.chapter);
   }
@@ -501,6 +506,14 @@ class _BookPageState extends State<BookPage> {
           } else {
             _refresh();
           }
+        case 'titleSearch':
+          await showSourceSearch(
+            context,
+            registry: service.registry,
+            onSave: service.save,
+            initialQuery: book.title,
+          );
+          _refresh();
         case 'compare':
           final current = await data;
           if (!mounted) return;
@@ -837,7 +850,7 @@ class _BookPageState extends State<BookPage> {
                           )
                         : current == null
                         ? const Center(child: CircularProgressIndicator())
-                        : _chapters(current, visible),
+                        : _chapters(current, visible, startChapter),
                   ),
                 ),
               ),
@@ -848,12 +861,14 @@ class _BookPageState extends State<BookPage> {
     },
   );
 
-  Widget _chapters(_BookData current, List<int> visible) {
+  Widget _chapters(_BookData current, List<int> visible, int start) {
     final parts = current.rows;
     final selecting = _selection.indices.isNotEmpty;
     return ChapterList(
       controller: _scroll,
-      header: _header(current, visible),
+      header: _header(current, visible, start),
+      // Let the final row scroll above the floating Read or Resume action.
+      endPadding: !selecting && start >= 0 ? Space.target + 2 * Space.lg : 0,
       count: visible.length,
       anchor: _anchor == null ? null : visible.indexOf(_anchor!),
       row: (context, i) {
@@ -892,15 +907,13 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
-  Widget _header(_BookData current, List<int> visible) {
+  Widget _header(_BookData current, List<int> visible, int start) {
     final type = Theme.of(context).textTheme;
     final link = current.link;
     final parts = current.rows;
     final canDownload = current.mapped.any((i) => !parts[i].available);
     final selecting = _selection.indices.isNotEmpty;
     final available = parts.where((p) => p.available).length;
-    final start = _startChapter(book, current);
-
     return Column(
       children: [
         IgnorePointer(
@@ -922,6 +935,7 @@ class _BookPageState extends State<BookPage> {
                       : (context.l10n.bookLocal, Icons.menu_book_rounded);
                   return BookHeader(
                     title: book.title,
+                    onSearch: busy ? null : () => _action('titleSearch'),
                     status: statusLabel,
                     statusIcon: statusIcon,
                     tracked: status.data ?? false,
@@ -1033,6 +1047,7 @@ class _BookPageState extends State<BookPage> {
         ChapterTools(
           view: _view,
           search: _searching ? _search : null,
+          searchFocus: _searchFocus,
           active: !busy && !selecting,
           onSearch: _toggleSearch,
           onQuery: (value) => setState(() {
@@ -1041,8 +1056,9 @@ class _BookPageState extends State<BookPage> {
           }),
           onView: _setView,
           onDownload: canDownload ? () => _chooseDownloads(current) : null,
-          onLocate: book.started && visible.contains(book.chapter)
-              ? _locate
+          onLocate:
+              book.started && book.chapter >= 0 && book.chapter < parts.length
+              ? () => _locate(visible)
               : null,
         ),
         if (visible.isEmpty)

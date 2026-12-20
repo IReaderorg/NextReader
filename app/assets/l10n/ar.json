@@ -743,6 +743,7 @@
   "book.listen": "الاستماع",
   "book.preferences": "تفضيلات القراءة",
   "book.jump": "الانتقال إلى الفصل الحالي",
+  "book.currentChapterHidden": "الفصل الحالي مخفي بسبب البحث أو عوامل التصفية.",
   "book.finish": "إنهاء الكتاب",
   "book.ordinal": "الفصل {0}",
   "book.offlineCount": {

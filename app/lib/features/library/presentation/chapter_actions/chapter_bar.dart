@@ -105,7 +105,7 @@ class ChapterActionBar extends StatelessWidget {
                 action(
                   ChapterAction.unbookmark,
                   Icons.bookmark_remove_outlined,
-                  '${strings.remove} ${strings.bookmark}',
+                  strings.readerRemoveBookmark,
                 ),
               if (selected.any((i) => !rows[i].wasRead))
                 action(

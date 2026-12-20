@@ -12,6 +12,8 @@ import 'package:nextreader/features/library/presentation/book_header.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/sources/data/chapter_preview.dart';
+import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/presentation/browse_page.dart';
@@ -23,10 +25,19 @@ import 'package:nextreader/settings.dart';
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../l10n/feature_locale.dart';
+import '../security/session_case.dart' show TestVault, TestVerifier;
 import 'fixtures.dart';
 
 class _Catalog extends TestCatalog implements OrderedCatalog {
   int visits = 0;
+  final queries = <(String, String)>[];
+
+  @override
+  Future<List<RemoteBook>> browse(Source source, String query, int page) async {
+    queries.add((source.id, query));
+    return const [];
+  }
+
   bool offline = false;
   _Catalog() {
     release.complete();
@@ -200,6 +211,167 @@ Future<SourceLibrary> _show(
 }
 
 void main() {
+  testWidgets(
+    'a title search waits for confirmation and respects enabled sources',
+    (tester) async {
+      final catalog = _Catalog();
+      final library = _Local();
+      final service = await _show(tester, library, catalog);
+      Source other(String id, {bool adult = false, bool searchable = true}) =>
+          Source(
+            id: id,
+            name: id,
+            base: testSource.base,
+            language: 'en',
+            version: 1,
+            adult: adult,
+            canSearch: searchable,
+          );
+      final registry = service.registry;
+      await registry.setShowAdult(true);
+      await registry.install([
+        other('disabled'),
+        other('hidden', adult: true),
+        other('list', searchable: false),
+      ], null);
+      await registry.enable('disabled', false);
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(BookHeader)).l10n;
+      final title = find.text(catalog.book.title);
+      expect(
+        tester.getSemantics(title),
+        isSemantics(
+          isButton: true,
+          isHeader: true,
+          hasTapAction: true,
+          hasLongPressAction: true,
+        ),
+      );
+      final search = find.text(labels.sourceHubSearchAll);
+      await tapVisible(tester, title);
+      expect(find.text(labels.bookCopyTitle), findsOneWidget);
+      expect(search, findsOneWidget);
+      expect(catalog.queries, isEmpty);
+      await tapVisible(tester, find.text(labels.close));
+      expect(find.byType(BrowsePage), findsNothing);
+      expect(catalog.queries, isEmpty);
+      await tapVisible(tester, title);
+      await tapVisible(tester, search);
+      final field = find.byType(TextField);
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        catalog.book.title,
+      );
+      expect(tester.widget<BrowsePage>(find.byType(BrowsePage)).sources, [
+        testSource,
+      ]);
+      expect(find.text(testSource.name), findsOneWidget);
+      expect(catalog.queries, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(catalog.queries, isEmpty);
+      expect(catalog.visits, 1);
+      await tapVisible(tester, title);
+      await tapVisible(tester, search);
+      await tester.enterText(field, 'Edited');
+      expect(catalog.queries, isEmpty);
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(
+        tester.getSemantics(search),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      await tapVisible(tester, search);
+      expect(catalog.queries, [(testSource.id, 'Edited')]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(catalog.visits, 1);
+      expect(find.byType(DetailsPage), findsOneWidget);
+      await tapVisible(tester, title);
+      await tapVisible(tester, search);
+      await service.registry.enable(testSource.id, false);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(catalog.queries, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'a local title stays private on cancel, session change and a disabled source',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final prefix = 'e\u0301' * 199 + '\u{1F469}\u{1F3FF}\u200D\u{1F680}';
+      final book = await library.saveBook('${prefix}End', 'Author', [
+        (title: 'Opening', text: 'Start'),
+      ]);
+      final catalog = _Catalog();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final service = SourceLibrary(library, registry, catalog, QueueProbe());
+      final settings = ReadingPreferences(null);
+      final owner = SecurityController(
+        AppLock(TestVault(), TestVerifier()),
+        protect: (_) async => true,
+        authenticate: (_) async => true,
+        supportsDevice: () async => false,
+      );
+      await owner.load();
+      addTearDown(owner.dispose);
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        SecurityScope(
+          controller: owner,
+          child: DownloadScope(
+            downloads: service,
+            child: localizedFeature(
+              BookPage(book: book, library: library, settings: settings),
+              language: 'ar',
+              scale: 1.6,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byType(BookHeader);
+      final labels = tester.element(header).l10n;
+      final title = find.descendant(
+        of: header,
+        matching: find.text(book.title),
+      );
+      final search = find.text(labels.sourceHubSearchAll);
+      await tapVisible(tester, title);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        book.title,
+      );
+      expect(search, findsOneWidget);
+      await tapVisible(tester, search);
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).controller!.text, prefix);
+      expect(catalog.queries, isEmpty);
+      final submit = tester.widget<TextField>(field).onSubmitted!;
+      owner.background();
+      owner.resume();
+      submit(prefix);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(catalog.queries, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await registry.enable(testSource.id, false);
+      await tapVisible(tester, title);
+      await tapVisible(tester, search);
+      expect(find.text(labels.sourceHubNoSearch), findsOneWidget);
+      expect(find.byType(BrowsePage), findsNothing);
+      expect(catalog.queries, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('text previews preserve prose and never drop an image part', () {
     final html = wire.WasmChapterPageContent(kind: 'html', html: ' body ');
     expect(sourcePreviewText([_text, html]), 'partial prose\n\nbody');

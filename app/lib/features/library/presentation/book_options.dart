@@ -23,8 +23,10 @@ class BookOptions extends StatelessWidget {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return DefaultTabController(
       length: 3,
+      animationDuration: reduced ? Duration.zero : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -41,10 +43,13 @@ class BookOptions extends StatelessWidget {
                 borderRadius: Space.pill,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.symmetric(horizontal: Space.xs),
                 child: TabBar(
                   dividerColor: Colors.transparent,
                   indicatorSize: TabBarIndicatorSize.tab,
+                  indicatorPadding: const EdgeInsets.symmetric(
+                    vertical: Space.xs,
+                  ),
                   splashBorderRadius: Space.pill,
                   labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                   labelColor: colors.primary,
@@ -67,30 +72,19 @@ class BookOptions extends StatelessWidget {
                     ],
                   ),
                   tabs: [
-                    Tab(
-                      height: 38,
-                      child: Text(
-                        strings.filter,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    for (final label in [
+                      strings.filter,
+                      strings.sort,
+                      strings.display,
+                    ])
+                      Tab(
+                        height: Space.target,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    Tab(
-                      height: 38,
-                      child: Text(
-                        strings.sort,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Tab(
-                      height: 38,
-                      child: Text(
-                        strings.display,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -100,6 +94,7 @@ class BookOptions extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 380),
               child: TabBarView(
+                physics: reduced ? const NeverScrollableScrollPhysics() : null,
                 children: [
                   for (final (index, items) in [
                     filters,

@@ -118,6 +118,94 @@ Future<_Details> _details(WidgetTester tester) async {
 }
 
 void main() {
+  for (final search in [true, false]) {
+    testWidgets(
+      'Find Current Chapter explains a hidden row and preserves the ${search ? "query" : "filter"}',
+      (tester) async {
+        final state = await _details(tester);
+        final strings = _labels(tester);
+        if (search) {
+          await tester.enterText(find.byType(TextField), 'Other');
+          await tester.pumpAndSettle();
+        } else {
+          await state.library.markRead(state.id, 2, true);
+          await _completeQueue(tester, state);
+        }
+        expect(_row(2), findsNothing);
+        expect(find.byTooltip(strings.findCurrentChapter), findsOneWidget);
+        await press(tester, find.byTooltip(strings.findCurrentChapter));
+        expect(
+          find.text('La búsqueda o los filtros ocultan el capítulo actual.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          search ? 'Other' : ' Echo ',
+        );
+        expect(
+          tester
+              .widgetList<ChapterRow>(find.byType(ChapterRow))
+              .map((row) => row.index),
+          search ? [3, 1] : [4, 0],
+        );
+        expect((await state.library.books()).single.chapter, 2);
+      },
+    );
+  }
+
+  testWidgets(
+    'submitting chapter search keeps matches and clearing returns focus before closing',
+    (tester) async {
+      final state = await _details(tester);
+      final field = find.byType(TextField);
+      final input = find.byType(EditableText);
+      FocusNode focus() => tester.widget<EditableText>(input).focusNode;
+      final strings = _labels(tester);
+      expect(strings.clearSearch, 'Borrar búsqueda');
+      expect(
+        tester.widget<TextField>(field).textInputAction,
+        TextInputAction.search,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(focus().hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(_row(1), findsNothing);
+      expect(_row(2), findsOneWidget);
+      await press(tester, find.byTooltip(strings.clearSearch));
+      expect(focus().hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(
+        tester
+            .widgetList<ChapterRow>(find.byType(ChapterRow))
+            .map((row) => row.index),
+        [4, 3, 2, 1, 0],
+      );
+      await press(
+        tester,
+        find.descendant(of: field, matching: find.byTooltip(strings.close)),
+      );
+      expect(field, findsNothing);
+      expect(state.library.edits, isEmpty);
+    },
+  );
+
+  testWidgets('selection cannot expand a search by clearing the query', (
+    tester,
+  ) async {
+    final state = await _details(tester);
+    final strings = _labels(tester);
+    await press(tester, _row(2), hold: true);
+    final clear = find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == strings.clearSearch,
+    );
+    expect(tester.widget<IconButton>(clear).onPressed, isNull);
+    await press(tester, find.byTooltip(strings.selectAll));
+    await press(tester, find.byTooltip(strings.bookmark));
+    expect(state.library.edits.single.indices, [0, 2, 4]);
+  });
+
   testWidgets(
     'a reverse search range edits only the displayed duplicate ordinals',
     (tester) async {

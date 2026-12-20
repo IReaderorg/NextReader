@@ -47,6 +47,35 @@ void main() {
       expect(find.text('Library'), findsOneWidget);
       await tester.tap(open);
       await tester.pumpAndSettle();
+      const labels = {
+        'bn': ('বাংলা', 'NextReader UI Bengali'),
+        'hi': ('हिन्दी', 'NextReader UI Devanagari'),
+        'ml': ('മലയാളം', 'NextReader UI Malayalam'),
+        'si': ('සිංහල', 'NextReader UI Sinhala'),
+        'th': ('ไทย', 'NextReader UI Thai'),
+        'ja': ('日本語', 'NextReader UI JP'),
+        'ko': ('한국어', 'NextReader UI KR'),
+        'zh-CN': ('简体中文', 'NextReader UI SC'),
+        'zh-TW': ('繁體中文', 'NextReader UI TC'),
+      };
+      final regional = {
+        for (final tag in ['ja', 'ko', 'zh-CN', 'zh-TW']) labels[tag]!.$2,
+      };
+      for (final entry in labels.entries) {
+        await tester.enterText(find.byType(TextField), entry.key);
+        await tester.pumpAndSettle();
+        final title = find.text(entry.value.$1);
+        await tester.ensureVisible(title);
+        final label = tester.widget<RichText>(
+          find.descendant(of: title, matching: find.byType(RichText)),
+        );
+        expect(label.locale, AppStrings.localeFor(entry.key));
+        final fonts = label.text.style?.fontFamilyFallback ?? const [];
+        expect(fonts, contains(entry.value.$2));
+        if (regional.contains(entry.value.$2)) {
+          expect(fonts.where(regional.contains).firstOrNull, entry.value.$2);
+        }
+      }
       await tester.enterText(find.byType(TextField), 'fa');
       await tester.pumpAndSettle();
       final persian = find.text('فارسی');
