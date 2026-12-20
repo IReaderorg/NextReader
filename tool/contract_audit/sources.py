@@ -29,6 +29,11 @@ def _owned(name):
             and not name.endswith((".g.dart", ".freezed.dart")))
 
 
+def owned_path(name):
+    """Check all segments of a project-relative source path."""
+    return all(_owned(part) for part in name.split("/"))
+
+
 def _paths(folder, suffix, recursive, depth=0):
     if depth > 16:
         raise ValueError("Too many subdirectories")
@@ -69,7 +74,7 @@ def read_files(root: Path, paths):
     remaining = _MAX_TOTAL
     parents = set()
     for name in paths:
-        if name in result or not all(_owned(part) for part in name.split("/")):
+        if name in result or not owned_path(name):
             continue
         parent = name.rpartition("/")[0]
         if parent not in parents:
@@ -117,7 +122,7 @@ def _git_program(root):
     raise FileNotFoundError("Git unavailable")
 
 
-def _git(root, *args, data=b""):
+def git(root, *args, data=b""):
     root = root.resolve()
     program = _git_program(root)
     env = dict(PATH=str(program.parent), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
@@ -135,16 +140,30 @@ def _git(root, *args, data=b""):
     return result
 
 
-def historical(root: Path, base: str):
-    """Resolve the base first. Request only allowlisted blob IDs, without filters."""
+def comparison_tree(root: Path, base: str, *, unborn=False):
+    """Pin one local tree for all comparisons, without inheriting Git overrides."""
     if not valid_base(base):
         raise ValueError("Invalid comparison base")
     if base in {"0"*40, "0"*64}:
-        return {}
-    tree = _git(root, "rev-parse", "--verify", "--end-of-options", base+"^{tree}").strip()
+        return None
+    try:
+        tree = git(root, "rev-parse", "--quiet", "--verify", "--end-of-options",
+                   base+"^{tree}").strip()
+    except subprocess.CalledProcessError as error:
+        if unborn and base == "HEAD" and error.returncode == 1:
+            return None
+        raise
     if not re.fullmatch(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?", tree):
         raise ValueError("Invalid comparison tree")
-    entries = _git(root, "ls-tree", "-r", "-l", "-z", tree.decode(), "--", API, DART, RPC, *_RUST)
+    return tree.decode("ascii")
+
+
+def historical(root: Path, base: str):
+    """Resolve the base first. Request only allowlisted blob IDs, without filters."""
+    tree = comparison_tree(root, base)
+    if tree is None:
+        return {}
+    entries = git(root, "ls-tree", "-r", "-l", "-z", tree, "--", API, DART, RPC, *_RUST)
     def included(entry):
         path = entry.partition(b"\t")[2]
         return (path == DART.encode() or path.endswith(b".rs")
@@ -161,7 +180,7 @@ def historical_blobs(root: Path, entries: bytes):
             continue
         meta, name = entry.split(b"\t", 1)
         path = name.decode("utf-8", "surrogateescape")
-        if not all(_owned(part) for part in path.split("/")):
+        if not owned_path(path):
             continue
         mode, kind, oid, size = meta.split()
         if (mode not in (b"100644", b"100755") or kind != b"blob" or not size.isdigit()
@@ -174,7 +193,7 @@ def historical_blobs(root: Path, entries: bytes):
 
     if not selected:
         return {}
-    blobs = _git(root, "cat-file", "--batch", data=b"".join(oid+b"\n" for _, oid, _ in selected))
+    blobs = git(root, "cat-file", "--batch", data=b"".join(oid+b"\n" for _, oid, _ in selected))
     start = 0
     result = {}
     for path, oid, length in selected:

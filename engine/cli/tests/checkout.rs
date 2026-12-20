@@ -6,6 +6,8 @@ use std::{
     process::Command,
 };
 
+#[path = "checkout/architecture.rs"]
+mod architecture;
 #[path = "checkout/contracts.rs"]
 mod contracts;
 

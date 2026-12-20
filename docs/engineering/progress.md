@@ -8,7 +8,7 @@ The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede ser
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
-| Coordinator | Phase 14 and the first Phase 15 milestone passed their full integrated runs. The schema 24 release comparison has its own [baseline](benchmarking.md). | Verify the integrated engine changes, then review the Phase 16 architecture commands and findings against the actual parent revision. |
+| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 24 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Measure chapter layout, check identity and launch behavior, then verify reviewed recovery of missing IReader text separately. |
 | Rust source and queue | The existing compiled guest exercised Select choices and paging on the server and native probe. The signed Samsung probe completed a scheduled download after process interruption. | Check network transitions, notification refusal and live provider behavior separately. Never add a source to fill a test gap. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) cover defaults and risks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Check chapter identity on filter and order changes. Review visual states and measure the reader on the same fixtures before and after the next layout change. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
@@ -17,6 +17,10 @@ The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede ser
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+The Phase 16 Python and Rust commands agreed on all three architecture reports against both `f581e24` and `c4bca11`. The latter comparison isolated one reviewed dependency on the existing download message translator and no blocking changes. All 35 architecture tests, 17 contract tests and 44 focused verification tests passed, followed by 11 CLI checkout cases and two unit checks. The independent contract check, coverage and diff remained current.
+
+The earlier server assertion and storage lint failures both returned Cargo exit 101. Their captured summaries now select the relevant package or checked-in test without forwarding the build output. Running the new checkout tests before adding their CLI command reproduced the failure through the actual runner. It selected `cargo test --locked -p nextreader_cli --test checkout`. The same target passed after implementation.
 
 The first combined schema 24 run passed 17 of 19 checks, including Windows and Android native tests. The two failures were 18 disallowed test unwraps and a server test expecting the older prepared chapter response. Clippy, nine storage tests and the exact server regression passed after adding diagnostic expectations and comparing the embedded position with `reader_position`. Six opt-in Rust tests passed separately.
 
@@ -86,6 +90,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `f581e24` | Phase 15 checked positions, source filters and pagination, repair and reviewed storage cleanup. Phase 18 coverage for the affected controls. | All 19 checks passed in 475.621 s on unchanged inputs. Six opt-in Rust tests, 168 focused Flutter tests and a separate 96 control and playground checks passed. Chrome, WebView2, the CLI and the isolated Samsung probe exercised schema 24. |
 | `c4bca11` | Phase 15 benchmark compatibility reporting, home shortcuts, accessible controls, typography presets and browser screen wake. | All 19 checks passed in 405.375 s on unchanged inputs. Six benchmark process tests and 197 focused Flutter checks passed. Chrome and WebView2 used an isolated Windows server profile. |
 | `01ed699` | Phase 14 application contracts, Android scheduled recovery, guarded reading positions and sync conflicts. | All 19 checks passed in 401.620 s on unchanged inputs. A separate physical restart probe recovered 96 offline chapters. Windows server and WebView2 agreed on saved progress. |
 | `a9a7119` | Phase 13 operator commands, saved-book identity and speech privacy. | 18 integrated checks in 414.033 s. Controlled CLI, Chrome and WebView2 checks above. |

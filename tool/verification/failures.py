@@ -1,4 +1,4 @@
-"""Reduce Flutter's expanded reporter to allowlisted reproduction hints."""
+"""Reduce test and compiler summaries to allowlisted reproduction hints."""
 from pathlib import Path
 import re
 import subprocess
@@ -11,17 +11,23 @@ _SUITE = re.compile(r"test/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+_test\.dart")
 _LIMIT = 8192
 
 
-def _failed_suites(stream, app):
+def _lines(stream):
     # Drain even after the sample fills. Never retain a description, stack
     # trace, build error, absolute path, or arbitrarily long output line.
-    names = set()
-    prefix = app.resolve().as_posix() + "/"
-    summary = False
     partial = False
     for part in iter(lambda: stream.readline(_LIMIT), b""):
         skip = partial
         partial = not part.endswith(b"\n")
-        if skip or partial or len(names) >= 8:
+        if not skip and not partial:
+            yield part.rstrip(b"\r\n")
+
+
+def _failed_suites(stream, app):
+    names = set()
+    prefix = app.resolve().as_posix() + "/"
+    summary = False
+    for part in _lines(stream):
+        if len(names) >= 8:
             continue
         if part.rstrip() == b"Failing tests:":
             summary = True
@@ -47,3 +53,39 @@ def flutter_result(argv, *, cwd: Path, **options) -> tuple[int, tuple[str, ...]]
         return code, tuple(sorted(names.intersection(tracked)))
     except VerificationError:
         return code, ()
+
+
+_PACKAGES = {"nextreader_engine": "", "nextreader_server": "server/",
+             "nextreader_cli": "cli/", "nextreader_source_cli": "source_cli/",
+             "nextreader_source_sdk": "source_sdk/", "nextreader_source_host": "source_host/"}
+_TEST = re.compile(rb"error: test failed, to rerun pass `-p (\w+) (--lib|--test [a-z][a-z0-9_]{0,62})`")
+_BUILD = re.compile(rb'error: could not compile `(\w+)` \((lib(?: test)?|test "[a-z][a-z0-9_]{0,62}")\)'
+                    rb' due to \d+ previous errors?')
+
+
+def cargo_result(argv, *, cwd: Path, **options) -> tuple[int, tuple[str, ...]]:
+    # Do not copy a command from a failure. Only select a known package
+    # and optionally a matching checked-in integration test.
+    target = None
+    with subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, **options) as child:
+        for line in _lines(child.stdout):
+            match = _TEST.fullmatch(line) or _BUILD.fullmatch(line)
+            if match and match[1].decode("ascii") in _PACKAGES:
+                target = match.groups()
+        code = child.wait()
+    if not code or not target:
+        return code, ()
+    package, kind = (value.decode("ascii") for value in target)
+    if kind == "lib test" and argv[1] == "clippy":
+        return code, ("-p", package, "--tests")
+    if kind in {"--lib", "lib", "lib test"}:
+        return code, ("-p", package, "--lib")
+    name = kind.partition(" ")[2].strip('"')
+    source = f"engine/{_PACKAGES[package]}tests/{name}.rs"
+    try:
+        if _fields(_git(cwd.parent, "ls-files", "-z", "--", source)) == [source]:
+            return code, ("-p", package, "--test", name)
+    except VerificationError:
+        pass
+    return code, ("-p", package)

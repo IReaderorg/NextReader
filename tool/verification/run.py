@@ -10,7 +10,7 @@ import sys
 import time
 
 from . import VerificationError
-from .failures import flutter_result
+from .failures import cargo_result, flutter_result
 from .ledger import FOCUSED
 from .resources import groups, reserve
 
@@ -37,6 +37,8 @@ def invoke(step, root: Path) -> int | tuple[int, tuple[str, ...]]:
                    shell=False, stdin=subprocess.DEVNULL)
     if step.key == "flutter.test":
         return flutter_result(argv, **options)
+    if (step.key.endswith(".test") or step.key == "rust.clippy") and "cargo" in groups(step.key):
+        return cargo_result(argv, **options)
     return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           check=False, **options).returncode
 
@@ -59,8 +61,13 @@ def _check(step, root):
         outcome = invoke(step, root)
         code, suites = outcome if isinstance(outcome, tuple) else (outcome, ())
         row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
-        if code and suites:
+        if code and suites and step.key == "flutter.test":
             row["hint"] = "From app, run flutter test --no-pub " + " ".join(suites)
+        elif code and suites:
+            lint = step.key == "rust.clippy"
+            command = "clippy" if lint else "test"
+            suffix = " -- -D warnings" if lint else ""
+            row["hint"] = f"From engine, run cargo {command} --locked " + " ".join(suites) + suffix
         elif code:
             row["hint"] = "Run this check separately to inspect the local SDK output."
     except OSError:
@@ -94,9 +101,9 @@ def execute(steps, root, *, progress=None, events=None, jobs=1, reuse=()):
         if events:
             row = rows[key]
             status = "reused" if row.get("reused") else row["status"]
-            # Only _check's redacted Flutter failure can carry a replay.
+            # Only _check's redacted failure can carry a replay.
             # Never forward a plan's unavailable reason, argv or raw logs.
-            if key == "flutter.test" and status == "failed" and row.get("exitCode"):
+            if status == "failed" and row.get("exitCode") and row["hint"].startswith("From "):
                 events(key, status, row["elapsedMs"], replay=row["hint"])
             else:
                 events(key, status, row["elapsedMs"])

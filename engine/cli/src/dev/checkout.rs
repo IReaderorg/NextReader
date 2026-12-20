@@ -1,6 +1,7 @@
 //! Explicit trust boundary for checkout-only developer tools.
 //! The caller selects an absolute project. No script, module or interpreter
 //! name can come from the working directory or command-line passthrough.
+pub(super) mod architecture;
 pub(super) mod contracts;
 pub(super) mod metrics;
 
@@ -25,6 +26,28 @@ pub(crate) struct Checkout {
     /// Trust this absolute local NextReader checkout to run its tool/dev.py.
     #[arg(long, value_name = "TRUSTED_ABSOLUTE_DIRECTORY")]
     project: PathBuf,
+}
+
+fn valid_base(base: &str) -> bool {
+    if base.is_empty()
+        || base.len() > 255
+        || base.contains("..")
+        || (matches!(base.len(), 40 | 64) && base.bytes().all(|b| b == b'0'))
+    {
+        return false;
+    }
+    let (name, suffix) = base.split_at(base.find(['~', '^']).unwrap_or(base.len()));
+    name.split('/').all(|part| {
+        !part.is_empty()
+            && !part.starts_with(['.', '-'])
+            && !part.ends_with('.')
+            && !part.ends_with(".lock")
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    }) && suffix
+        .split(['~', '^'])
+        .all(|n| n.len() <= 6 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn local_absolute(path: &Path) -> bool {
@@ -71,6 +94,20 @@ impl Checkout {
         Ok(self.project.join("tool/dev.py"))
     }
 
+    fn audit(
+        &self,
+        ctx: &Context,
+        tool: &'static str,
+        action: &'static str,
+        base: Option<&str>,
+    ) -> CliResult<Option<(i32, Value)>> {
+        if base.is_some_and(|value| !valid_base(value)) {
+            return Err(CliError::new("invalid_input"));
+        }
+        let option = base.map(|value| ("--base", value));
+        self.request(ctx, tool, action, option.as_slice())
+    }
+
     /// The small operation-specific adapters below this module own all flags,
     /// arguments, accepted result fields and application-level exit mappings.
     fn request(
@@ -104,7 +141,7 @@ impl Checkout {
         if let Some(system) = env::var_os("SystemRoot") {
             command.env("SystemRoot", system);
         }
-        if (tool, action) == ("contracts", "diff") {
+        if tool == "architecture" || (tool, action) == ("contracts", "diff") {
             // Historical comparisons need only one trusted binary directory.
             // Never inherit the caller's full PATH or any Git overrides.
             let name = if cfg!(windows) { "git.exe" } else { "git" };

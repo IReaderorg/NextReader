@@ -8,7 +8,7 @@ impl Checkout {
         self.tool("contracts", &args, code)
     }
 
-    fn contract_fixture(&self) {
+    pub(super) fn contract_fixture(&self) {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tool");
         fs::create_dir_all(self.project.join("tool/contract_audit")).expect("tool folder");
         for name in [
@@ -57,7 +57,7 @@ impl Checkout {
         }
     }
 
-    fn baseline_tree(&self) -> String {
+    pub(super) fn baseline_tree(&self) -> String {
         let git = |args: &[&str]| {
             let mut command = Command::new("git");
             command

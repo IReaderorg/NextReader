@@ -91,6 +91,14 @@ Optional `--reuse` or `-Reuse` applies only to focused runs in a clean checkout.
 
 Exit code 0 covers successful checks, a dry run (`planned`) or an explicit empty selection (`no_changes`). A failed, blocked or unavailable check exits 1. Input and discovery errors exit 2. Interruption exits 130. In CI, require a completed milestone with status `passed` before declaring the full suite green.
 
+## Reproducing failed Cargo checks
+
+The Phase 14 and 15 Windows runs both returned Cargo exit 101 without a target. The Phase 15 failure arrived after 172.709 seconds of workspace tests. A separate Clippy run was also necessary to identify 18 assertions in one storage suite. The existing verification runner can narrow local reproduction by extracting Cargo's final target hint. This costs a bounded scan of test output and a tracked-file check on failure. Changes in Cargo's summary wording may require updating its fixtures. An unrecognized result keeps the original exit code and generic advice.
+
+The runner recognizes workspace test and library failures and Clippy compile summaries. A hint names only a known workspace package and a matching integration target tracked by Git. It uses fixed Cargo options, retains warnings as errors for Clippy and never executes log contents. For an untracked or unrecognized test it can suggest just the package. Run the command from `engine`. Use the original plan for full verification.
+
+Replaying the captured server failure selected `cargo test --locked -p nextreader_server --test server`. The failing case passed in 0.12 seconds after correction using its exact test name on that target. The original workspace covered additional packages. The storage suite was untracked during development, so the Clippy hint stopped at the engine package. The unit tests also cover tracked targets, unrelated paths, long lines, malformed messages and success with misleading diagnostics.
+
 ## Reproducing a failed Flutter suite
 
 On a failed expanded Flutter report, the runner looks for the final failing test files and prints a command to run from `app`. The hint accepts up to eight tracked `test/..._test.dart` paths. It discards raw lines, local paths and test descriptions. The receipt stores the status and exit code only. Unrecognized or missing reports retain the generic hint. A hint never changes the exit code or counts as a successful rerun.

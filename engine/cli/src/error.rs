@@ -137,7 +137,7 @@ impl CliError {
             "damaged" | "storage" => 6,
             "unavailable" => 7,
             "incompatible" | "regression" => 8,
-            "contract" => 9,
+            "contract" | "architecture_regression" => 9,
             "timeout" => 124,
             "interrupted" => 130,
             _ => 1,

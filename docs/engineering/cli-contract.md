@@ -23,7 +23,7 @@ The integer `version` identifies the envelope. `command` contains canonical subc
 | 6 | `damaged`, `storage` | Keep the original data. Check space, integrity and recovery options. |
 | 7 | `unavailable` | Check platform support, provider and selected mode. |
 | 8 | `incompatible`, `regression` | Review the format, schema or benchmark comparison details. |
-| 9 | `contract` | Investigate client and server agreement. |
+| 9 | `contract`, `architecture_regression` | Check client and server agreement or inspect the failing [architecture rules](architecture-checks.md). |
 | 124 | `timeout` | Check for completed changes before adjusting the deadline. |
 | 130 | `interrupted` | Preserve any checkpoint and inspect current state before resuming. |
 

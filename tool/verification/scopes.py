@@ -145,7 +145,8 @@ class Selection:
               or path in {"tool/integration_candidate.py", "tool/integration_queue.py",
                           "tool/test_integration_queue.py", "tool/dev_metrics.py",
                           "tool/test_dev_metrics.py", "tool/test_ledger.py", "tool/test_parallel.py",
-                          "tool/test_evidence.py", "tool/owned_files.py", "tool/workspaces.py",
+                          "tool/test_evidence.py", "tool/test_cargo_failures.py",
+                          "tool/test_flutter_failures.py", "tool/owned_files.py", "tool/workspaces.py",
                           "tool/test_workspaces.py"}):
             self.add("tooling")
         elif path.startswith(("app/android/", "tool/android-", "tool/check-android", "tool/install-android")):

@@ -270,8 +270,9 @@ class Selection(unittest.TestCase):
             if "installed_source_tile" in path:
                 self.assertIn("test/sources", steps["flutter.test"])
 
-    def test_queue_and_metrics_changes_require_the_tooling_suite(self):
-        for path in ("tool/integration_candidate.py", "tool/integration_queue.py",
+    def test_runner_and_metrics_changes_require_the_tooling_suite(self):
+        for path in ("tool/test_cargo_failures.py", "tool/test_flutter_failures.py",
+                     "tool/integration_candidate.py", "tool/integration_queue.py",
                      "tool/test_integration_queue.py", "tool/dev_metrics.py",
                      "tool/test_dev_metrics.py", "tool/test_ledger.py", "tool/test_evidence.py"):
             with self.subTest(path=path):

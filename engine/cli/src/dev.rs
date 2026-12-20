@@ -34,6 +34,9 @@ pub(crate) enum DevCommand {
     /// Read local verification metrics from an explicitly trusted checkout.
     #[command(subcommand)]
     Metrics(checkout::metrics::MetricsCommand),
+    /// Inspect source boundaries and dependencies in an explicitly trusted checkout.
+    #[command(subcommand)]
+    Architecture(checkout::architecture::ArchitectureCommand),
     /// Compare native and server behavior or audit an explicitly trusted checkout.
     #[command(subcommand)]
     Contracts(checkout::contracts::ContractCommand),
@@ -165,6 +168,7 @@ pub(crate) fn run(ctx: &Context, command: DevCommand) -> CliResult<Value> {
         DevCommand::Reproduce { id } => scenarios::reproduce(ctx, &id),
         DevCommand::Services(command) => services::run(ctx, command),
         DevCommand::Metrics(command) => checkout::metrics::run(ctx, command),
+        DevCommand::Architecture(command) => checkout::architecture::run(ctx, command),
         DevCommand::Contracts(command) => checkout::contracts::run(ctx, command),
         DevCommand::Migration(MigrationCommand::Test) => {
             if !ctx.dry_run {

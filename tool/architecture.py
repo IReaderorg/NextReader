@@ -1,230 +1,208 @@
-"""Check new Flutter dependencies and direct UI literals against a Git base.
-
-Run python tool/architecture.py before committing, or pass --base <ref> to
-review a branch. The full-tree architecture tests remain in app/test.
-"""
+"""Inspect NextReader dependency boundaries and new architectural regressions."""
 import argparse
-from collections import Counter
+from collections import defaultdict, deque, Counter
+import json
 from pathlib import Path
-import posixpath
 import re
 import subprocess
-from typing import NamedTuple
+import sys
+
+from architecture_dart import findings  # Existing callers inspect a single Dart source.
+from architecture_graph import analyze, changes
+from architecture_history import MissingBase, allowed, relative, snapshots
+from architecture_rules import Issue
+from build_metrics import MeasurementError, artifact_size
+from contract_audit import API
 
 
-# Keep generated sources out of both Git comparisons and working-tree reads.
-PATHS = (
-    ":(top,glob)app/lib/**/*.dart",
-    ":(top,exclude,glob)app/lib/bridge/**",
-    ":(top,exclude,glob)app/lib/**/generated/**",
-    ":(top,exclude,glob)app/lib/**/frb_generated*.dart",
-    ":(top,exclude,glob)app/lib/**/*.g.dart",
-    ":(top,exclude,glob)app/lib/l10n/**",
-)
-UI_PACKAGES = {"flutter", "material_ui", "characters", "collection", "meta"}
-IO = {"dart:io", "dart:ffi", "dart:html", "dart:js", "dart:js_util",
-      "dart:js_interop", "dart:js_interop_unsafe"}
-LABELS = {"tooltip", "labelText", "hintText", "helperText", "errorText",
-          "semanticLabel", "semanticsLabel", "barrierLabel", "confirmText", "cancelText"}
-# Generic names such as 'title' can also be book data. Restrict them to known
-# controls instead of searching all strings, test data, or log messages.
-CONTROLS = {
-    "Text": {""}, "SelectableText": {""}, "MetadataLabel": {""},
-    "TextSpan": {"text"}, "Tab": {"text"}, "Tooltip": {"message"},
-    "Semantics": {"label", "hint", "value", "increasedValue", "decreasedValue"},
-    "NavigationDestination": {"label"}, "BottomNavigationBarItem": {"label"},
-    "EmptyPanel": {"title", "message"}, "ActionTile": {"title", "subtitle"},
-    "HomeToolbar": {"", "hint"}, "SectionHeader": {""},
-}
+COMMANDS = ("check", "report", "dependencies")
+MAX_FINDINGS = 200
 
 
-class Token(NamedTuple):
-    name: str
-    start: int
-    literal: str | None = None
-
-
-LEXEME = re.compile(r"""//[^\n]*|/\*|(?P<quote>r?(?:'''|\"\"\"|'|"))|[\w$]+|\S""")
-COMMENT = re.compile(r"/\*|\*/")
-VARIABLE = re.compile(r"\\(?:u\{\w+\}|u\w{4}|x\w{2}|.)|\$\w+")
-
-
-def tokens(text):
-    """Read Dart tokens relevant to directives and direct widget arguments."""
-    cursor = 0
-
-    def read_string(quote):
-        nonlocal cursor
-        raw = quote.startswith("r")
-        delimiter = quote.removeprefix("r")
-        pieces = []
-        while cursor < len(text):
-            if text.startswith(delimiter, cursor):
-                cursor += len(delimiter)
-                break
-            if not raw and text.startswith("${", cursor):
-                cursor += 2
-                depth = 1
-                while depth and (item := read()):
-                    depth += (item.name == "{") - (item.name == "}")
-            elif not raw and (skip := VARIABLE.match(text, cursor)):
-                cursor = skip.end()
-            else:
-                pieces.append(text[cursor])
-                cursor += 1
-        return "".join(pieces)
-
-    def read():
-        nonlocal cursor
-        while match := LEXEME.search(text, cursor):
-            cursor = match.end()
-            name = match.group()
-            if name.startswith("//"):
-                continue
-            if name == "/*":
-                depth = 1
-                while depth and (part := COMMENT.search(text, cursor)):
-                    depth += 1 if part.group() == "/*" else -1
-                    cursor = part.end()
-                continue
-            if match.group("quote"):
-                return Token("", match.start(), read_string(name))
-            return Token(name, match.start())
-
-    while token := read():
-        yield token
-
-
-def forbidden(path, target, domain):
-    if target.startswith("dart:"):
-        return target in IO or (domain and target == "dart:ui")
-    if target.startswith("package:nextreader/"):
-        local = "app/lib/" + target.removeprefix("package:nextreader/")
-    elif target.startswith("package:"):
-        package = target.removeprefix("package:").split("/", 1)[0]
-        return domain or package not in UI_PACKAGES
+def contract_issues(root, base, contracts):
+    if contracts is None:
+        from contracts import report as verify
+        result = verify(root, "verify", base=base, require_stamp=True)
     else:
-        local = posixpath.join(posixpath.dirname(path), target)
-    local = posixpath.normpath(local)
-    return "/bridge/" in local or "/data/" in local or (domain and "/domain/" not in local)
+        result = contracts(root, "verify", base=base)
+    if result["version"] != 1 or result.get("status") in {"invalid", "notApplicable"}:
+        raise ValueError("contracts.version")
+    remaining = {"error": result["counts"]["errors"], "review": result["counts"]["warnings"]}
+    for item in result["issues"]:
+        path = item["path"]
+        rule = item["code"]
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", rule):
+            rule = "contract.invalid"
+        severity = "review" if item["severity"] == "warning" else "error"
+        remaining[severity] -= 1
+        yield Issue(path if relative(path) else API, max(1, int(item["line"])), rule,
+                    "contract", severity)
+    for severity, omitted in remaining.items():
+        if omitted > 0:
+            yield Issue(API, 1, "contract.omitted", "contract", severity, omitted)
+    if not result["ok"] and not result["counts"]["errors"]:
+        yield Issue(API, 1, "contract.invalid", "contract")
 
 
-class Finding(NamedTuple):
-    line: int
-    rule: str
-    key: str
+def classify(root, base, contracts):
+    before, after, renamed, tree = snapshots(root, base)
+    previous = defaultdict(deque)
+    for problem in sorted(analyze(before)[0]):
+        path = renamed.get(problem.path, problem.path)
+        previous[path, problem.rule, problem.key].append(problem)
+
+    # Count occurrences, not line numbers. Reformatting and Git renames
+    # preserve inherited findings. A second identical copy is still new.
+    current, dependencies = analyze(after)
+    rows = []
+    for problem in sorted(current):
+        inherited = previous[problem.path, problem.rule, problem.key]
+        rows.append(("existing" if inherited else "new", problem))
+        if inherited:
+            inherited.popleft()
+    for queue in previous.values():
+        rows.extend(("resolved", item) for item in queue)
+    rows.extend(("new", item) for item in changes(before, after))
+    if API in after or contracts is not None:
+        rows.extend(("new", item) for item in contract_issues(root, tree, contracts))
+    elif API in before:
+        rows.append(("new", Issue(API, 1, "contracts.apiMissing", "contract")))
+    return rows, dependencies
 
 
-def findings(path, text):
-    if "/data/" in path or path.startswith("app/lib/platform/"):
-        return []
-    domain = "/domain/" in path
-    source = tokens(text)
-    if not domain and not (
-        "/presentation/" in path or "/design/" in path or path == "app/lib/app.dart"
-        or path.endswith(("_screen.dart", "_page.dart", "_sheet.dart", "_widget.dart"))
-    ):
-        # Some screens live directly under a feature, alongside its services.
-        source = list(source)
-        if not any(item.name in {"StatelessWidget", "StatefulWidget"} for item in source):
-            return []
-    result = []
-    calls = []
-    directive = False
-    before = previous = ""
-    for token in source:
-        name = token.name
-        if name in ("import", "export"):
-            directive = True
-        elif name == ";":
-            directive = False
-        elif name in ("(", "[", "{"):
-            control = previous if name == "(" else ""
-            calls.append((control, "" in CONTROLS.get(control, ())))
-        elif name in (")", "]", "}") and calls:
-            calls.pop()
-        elif name == "," and calls:
-            control = calls[-1][0]
-            calls[-1] = control, control == "notify"
-        elif name == ":" and before in ("(", ",") and calls:
-            control = calls[-1][0]
-            calls[-1] = control, previous in LABELS or previous in CONTROLS.get(control, ())
-        elif token.literal is not None:
-            value = token.literal
-            rule = None
-            if directive and forbidden(path, value, domain):
-                rule = "Use a domain port or project adapter"
-            elif (not domain and calls and calls[-1][1]
-                  and previous in ("(", ":", "?", ",", "+", "")
-                  and any(map(str.isalpha, value))):
-                rule = "Use context.l10n for visible text"
-            if rule:
-                result.append(Finding(text.count("\n", 0, token.start) + 1, rule, value))
-        before, previous = previous, name
+def report(root, operation="check", base="HEAD", *, artifact=None, max_bytes=None, contracts=None):
+    if operation not in COMMANDS:
+        raise ValueError("architecture.command")
+    binary = None
+    if artifact is not None or max_bytes is not None:
+        if artifact is None or max_bytes is None or max_bytes < 1:
+            raise ValueError("binary.input")
+        binary = {**artifact_size(Path(artifact), False), "maxBytes": max_bytes}
+    rows, dependencies = classify(root, base, contracts)
+    if binary and binary["bytes"] > max_bytes:
+        rows.append(("new", Issue("artifact", 1, "binary.limit", "size")))
+    counts = Counter(new=0, existing=0, resolved=0, blocking=0)
+    rules = defaultdict(lambda: Counter(new=0, existing=0, resolved=0, blocking=0))
+    for status, issue in rows:
+        for target in (counts, rules[issue.rule]):
+            target[status] += issue.count
+            if status == "new" and issue.severity == "error":
+                target["blocking"] += issue.count
+    if operation == "check":
+        rows = [row for row in rows if row[0] == "new"]
+    rows.sort(key=lambda row: (row[0] != "new", row[1].severity != "error",
+                               row[0], row[1].path, row[1].line, row[1].rule))
+    result = {
+        "version": 1, "operation": operation, "ok": counts["blocking"] == 0,
+        "summary": dict(counts),
+        "rules": [{"rule": name, **rules[name]} for name in sorted(rules)[:64]],
+        "findings": [{"path": item.path, "line": item.line, "severity": item.severity,
+                      "rule": item.rule, "status": status, "count": item.count}
+                     for status, item in rows[:MAX_FINDINGS]],
+        "truncated": len(rows) > MAX_FINDINGS or len(rules) > 64
+                     or any(item.rule == "contract.omitted" for _, item in rows),
+    }
+    if operation != "check":
+        result["dependencies"] = dependencies
+        result["truncated"] |= dependencies["truncated"]
+    if binary:
+        result["binary"] = binary
     return result
 
 
-def git(root, *args):
-    return subprocess.check_output(["git", *args], cwd=root).decode("utf-8")
-
-
-def changed_files(root, tree):
-    if tree:
-        changes = git(root, "diff", "--no-ext-diff", "--no-textconv", "--name-status",
-                      "--find-renames=40%", "--diff-filter=ACMRT", "-z", tree, "--", *PATHS)
-        fields = iter(changes.split("\0")[:-1])
-        for status in fields:
-            first = next(fields)
-            if status.startswith(("R", "C")):
-                yield first, next(fields)
-            else:
-                yield None if status == "A" else first, first
-    tracked = [] if tree else ["--cached"]
-    files = git(root, "ls-files", "-z", "--others", "--exclude-standard", *tracked, "--", *PATHS)
-    for path in files.split("\0")[:-1]:
-        yield None, path
-
-
 def check(root, base):
-    tree = None
-    # GitHub supplies the all-zero SHA on branch creation. An unborn local
-    # repository likewise has no previous tree, so check all files there.
-    if base != "0" * 40:
-        try:
-            tree = git(root, "rev-parse", "--quiet", "--verify", "--end-of-options",
-                       base + "^{tree}").strip()
-        except subprocess.CalledProcessError as error:
-            if base != "HEAD" or error.returncode != 1:
-                raise ValueError("Missing comparison base. Fetch the requested Git history.") from error
-    errors = []
-    for old, path in changed_files(root, tree):
-        file = root / path
-        if not file.is_file() or file.is_symlink():
-            continue
-        # Compare occurrences, not line numbers. Reformatting and renaming a
-        # file preserve existing findings but a second identical copy fails.
-        prior = Counter()
-        if old:
-            original = git(root, "cat-file", "blob", f"{tree}:{old}")
-            prior.update((item.rule, item.key) for item in findings(old, original))
-        for item in findings(path, file.read_text(encoding="utf-8")):
-            key = item.rule, item.key
-            if prior[key]:
-                prior[key] -= 1
-            else:
-                errors.append(f"{path}:{item.line}: {item.rule}")
-    return errors
+    """Existing Python callers receive all new errors, even beyond the report cap."""
+    rows, _ = classify(root, base, None)
+    return [f"{issue.path}:{issue.line}: {issue.rule}" for status, issue in rows
+            if status == "new" and issue.severity == "error"]
+
+
+def human(data):
+    if "error" in data:
+        print(data["error"])
+        return
+    for row in data["findings"]:
+        print("{path}:{line}: {status} {severity} {rule}".format(**row))
+    if data["operation"] == "report":
+        for row in data["rules"]:
+            print("{rule}: {new} new, {existing} existing, {resolved} resolved".format(**row))
+    if data["operation"] == "dependencies":
+        for edge in data["dependencies"]["edges"]:
+            print("{kind} {source} -> {target} ({count})".format(**edge))
+    if data["truncated"]:
+        print("Showing the first entries. Totals include all findings.")
+    if data["operation"] == "check" and not data["summary"]["new"]:
+        print("No new UI text or dependency violations.")
+    else:
+        print("{blocking} blocking, {new} new, {existing} existing, {resolved} resolved"
+              .format(**data["summary"]))
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError("architecture.input")
+
+
+def checkout_result(data):
+    """Expose counts and known workspace names. Detailed findings stay local."""
+    result = {"schemaVersion": 1, "command": "architecture", "operation": data["operation"]}
+    if "error" in data:
+        return {**result, "status": "invalid"}
+    summary = data["summary"]
+    rules = defaultdict(Counter)
+    remainder = Counter(summary)
+    for row in data["rules"]:
+        key = row["rule"]
+        if key.startswith(("contract.", "contracts.")):
+            key = "contracts"
+        counts = {field: row[field] for field in summary}
+        rules[key].update(counts)
+        remainder.subtract(counts)
+    if any(remainder.values()):
+        rules["other"] = remainder
+    result.update(status="ok" if data["ok"] else "failed", summary=summary, rules=rules)
+    if "dependencies" in data:
+        result["dependencies"] = {key: data["dependencies"][key] for key in (
+            "cargoEdges", "pubEdges", "featureEdges", "featureImports", "edgeCount",
+            "cargoCycles", "dartCycles", "cycleCount", "workspace",
+        )}
+    return result
+
+
+def main(argv=None, *, root=None, checkout=False):
+    argv = sys.argv[1:] if argv is None else argv
+    parser = Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("operation", nargs="?", choices=COMMANDS, default="check")
+    parser.add_argument("--base", default="HEAD")
+    parser.add_argument("--json", action="store_true")
+    if checkout:
+        parser.set_defaults(artifact=None, max_bytes=None)
+    else:
+        parser.add_argument("--artifact", type=Path)
+        parser.add_argument("--max-bytes", type=int)
+    operation, code = "check", 2
+    try:
+        args = parser.parse_args(argv)
+        operation = args.operation
+        if checkout and args.base in {"0" * 40, "0" * 64}:
+            raise MissingBase
+        root = root or Path(__file__).resolve().parents[1]
+        data = report(root, operation, args.base, artifact=args.artifact, max_bytes=args.max_bytes)
+        code = int(operation == "check" and not data["ok"])
+    except MissingBase:
+        data = {"error": "architecture.base"}
+    except (ValueError, MeasurementError, OSError, subprocess.SubprocessError,
+            ImportError, KeyError, TypeError, RecursionError):
+        data = {"error": "architecture.input"}
+    if code == 2:
+        data.update(version=1, operation=operation, ok=False)
+    if checkout or "--json" in argv:
+        body = checkout_result(data) if checkout else data
+        print(json.dumps(body, sort_keys=True, separators=(",", ":")))
+    else:
+        human(data)
+    return code
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default="HEAD")
-    try:
-        problems = check(Path(__file__).resolve().parents[1], parser.parse_args().base)
-    except (ValueError, subprocess.CalledProcessError) as exc:
-        parser.error(str(exc))
-    for problem in problems:
-        print(problem)
-    if not problems:
-        print("No new UI text or dependency violations.")
-    raise SystemExit(int(bool(problems)))
+    raise SystemExit(main())

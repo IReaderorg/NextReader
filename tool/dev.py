@@ -23,6 +23,9 @@ def configure_sdk():
 
 
 def main(args):
+    if args and args[0] == "architecture":
+        from architecture import main as architecture
+        return architecture(args[1:], root=ROOT, checkout=True)
     if args and args[0] == "contracts":
         from contracts import main as contracts
         return contracts(args[1:], root=ROOT, checkout=True)

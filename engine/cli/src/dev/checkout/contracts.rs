@@ -46,40 +46,13 @@ pub(crate) fn run(ctx: &Context, command: ContractCommand) -> CliResult<Value> {
     }
 }
 
-fn valid_base(base: &str) -> bool {
-    if base.is_empty()
-        || base.len() > 255
-        || base.contains("..")
-        || (matches!(base.len(), 40 | 64) && base.bytes().all(|b| b == b'0'))
-    {
-        return false;
-    }
-    let (name, suffix) = base.split_at(base.find(['~', '^']).unwrap_or(base.len()));
-    name.split('/').all(|part| {
-        !part.is_empty()
-            && !part.starts_with(['.', '-'])
-            && !part.ends_with('.')
-            && !part.ends_with(".lock")
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
-    }) && suffix
-        .split(['~', '^'])
-        .all(|n| n.len() <= 6 && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
 fn review(
     ctx: &Context,
     checkout: Checkout,
     action: &'static str,
     base: Option<&str>,
 ) -> CliResult<Value> {
-    if base.is_some_and(|value| !valid_base(value)) {
-        return Err(CliError::new("invalid_input"));
-    }
-    let option = base.map(|value| ("--base", value));
-    let Some((code, report)) = checkout.request(ctx, "contracts", action, option.as_slice())?
-    else {
+    let Some((code, report)) = checkout.audit(ctx, "contracts", action, base)? else {
         return Ok(json!({"dryRun":true,"operation":action}));
     };
     project(action, code, report)
