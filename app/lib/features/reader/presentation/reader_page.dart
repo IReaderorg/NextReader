@@ -556,13 +556,7 @@ class _ReaderPageState extends State<ReaderPage> {
     unawaited(_open(index, focus: widget.focus));
   }
 
-  ({
-    int index,
-    PreparedReading reading,
-    String? translation,
-    bool translationUnavailable,
-  })?
-  _prefetched;
+  ReaderSection? _prefetched;
   int? _prefetchingIndex;
 
   void _schedulePreload(int currentIndex, int requestGeneration) {
@@ -570,6 +564,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (!mounted ||
         closing ||
         !widget.settings.preloadNextChapter ||
+        widget.library is ReaderChapterOpener ||
         _infinite ||
         next >= widget.chapters.length ||
         !widget.chapters[next].available ||
@@ -580,42 +575,12 @@ class _ReaderPageState extends State<ReaderPage> {
     _prefetchingIndex = next;
     unawaited(() async {
       try {
-        final PreparedReading section;
-        String? cached;
-        var translationUnavailable = false;
-        if (widget.library case final ReaderChapterOpener reader) {
-          final snapshot = await reader.openReading(widget.book.id, next);
-          section = snapshot.reading;
-          cached = snapshot.translation;
-          translationUnavailable = snapshot.translationUnavailable;
-        } else {
-          final part = await _readSection(next);
-          section = (
-            original: part.original,
-            prepared: part.prepared,
-            images: part.images,
-          );
-          try {
-            final saved = await savedTranslations.load(
-              widget.book.id,
-              next,
-              matching: true,
-            );
-            cached = saved?.text;
-          } catch (_) {
-            translationUnavailable = true;
-          }
-        }
+        final part = await _readSection(next);
         if (mounted &&
             !closing &&
             requestGeneration == generation &&
             widget.settings.preloadNextChapter) {
-          _prefetched = (
-            index: next,
-            reading: section,
-            translation: cached,
-            translationUnavailable: translationUnavailable,
-          );
+          _prefetched = part;
         }
       } catch (_) {
         // Preloading is best-effort and must never disrupt active reading.
@@ -677,24 +642,26 @@ class _ReaderPageState extends State<ReaderPage> {
           hit.index == target &&
           focus == null &&
           target != widget.start &&
-          widget.settings.preloadNextChapter;
-      if (usePrefetched) {
-        _prefetched = null;
-        section = hit.reading;
-        cached = hit.translation;
-        translationUnavailable = hit.translationUnavailable;
-      } else if (widget.library case final ReaderChapterOpener reader) {
+          widget.settings.preloadNextChapter &&
+          widget.library is! ReaderChapterOpener;
+      if (widget.library case final ReaderChapterOpener reader) {
         final snapshot = await reader.openReading(widget.book.id, target);
         section = snapshot.reading;
         opened = snapshot.position;
         cached = snapshot.translation;
         translationUnavailable = snapshot.translationUnavailable;
       } else {
-        final part = await _readSection(
-          target,
-          onPosition: (position) => opened = position,
-        );
-        if (!mounted || revision != generation) return;
+        final ReaderSection part;
+        if (usePrefetched) {
+          _prefetched = null;
+          part = hit;
+        } else {
+          part = await _readSection(
+            target,
+            onPosition: (position) => opened = position,
+          );
+          if (!mounted || revision != generation) return;
+        }
         section = (
           original: part.original,
           prepared: part.prepared,

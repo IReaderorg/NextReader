@@ -289,7 +289,7 @@ class ReadingPreferences extends ChangeNotifier {
   late int? customSecondaryColor = _store?.getInt('customSecondaryColor.v1');
   late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
   late bool preloadNextChapter =
-      _store?.getBool('preloadNextChapter.v1') ?? true;
+      _store?.getBool('preloadNextChapter.v1') ?? false;
   late bool showLibraryFab = _store?.getBool('showLibraryFab.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
@@ -578,7 +578,7 @@ class ReadingPreferences extends ChangeNotifier {
       bilingualMode: false,
       bilingualLayout: BilingualLayout.interleaved,
       autoTranslateNext: false,
-      preloadNextChapter: true,
+      preloadNextChapter: false,
     );
     await saveReaderOptions(const ReaderOptions());
   }

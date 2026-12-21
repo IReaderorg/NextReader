@@ -23,22 +23,22 @@ class _CountingLibrary extends PreviewLibrary {
 
 void main() {
   testWidgets(
-    'ReaderPage preloads next offline chapter once when enabled and skips when disabled',
+    'ReaderPage preloading defaults off and caches next offline chapter once when enabled',
     (tester) async {
-      final library = _CountingLibrary();
-      final book = await library.saveBook('Harbor', 'Ada', [
-        (title: 'One', text: 'First chapter body.'),
-        (title: 'Two', text: 'Second chapter body.'),
-        (title: 'Three', text: 'Third chapter body.'),
-      ]);
       SharedPreferences.setMockInitialValues({});
       final store = await SharedPreferences.getInstance();
       final settings = ReadingPreferences(store);
       await settings.saveReaderOptions(
         const ReaderOptions(mode: ReadingMode.continuous, transitions: false),
       );
-      expect(settings.preloadNextChapter, isTrue);
+      expect(settings.preloadNextChapter, isFalse);
 
+      // Default off: opening chapter 0 does NOT preload chapter 1.
+      final defaultLibrary = _CountingLibrary();
+      final defaultBook = await defaultLibrary.saveBook('Ember', 'Ada', [
+        (title: 'One', text: 'Alpha.'),
+        (title: 'Two', text: 'Beta.'),
+      ]);
       await tester.pumpWidget(
         ReadingScope(
           preferences: settings,
@@ -46,6 +46,38 @@ void main() {
             localizationsDelegates: AppStrings.delegates,
             supportedLocales: AppStrings.supportedLocales,
             home: ReaderPage(
+              key: const ValueKey('default'),
+              book: defaultBook,
+              library: defaultLibrary,
+              chapters: await defaultLibrary.contents(defaultBook.id),
+              start: 0,
+              settings: settings,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(defaultLibrary.readCounts[0], 1);
+      expect(defaultLibrary.readCounts[1], isNull);
+
+      // Opt in: enabling preloadNextChapter persists and caches chapter 1.
+      await settings.update(preloadNextChapter: true);
+      expect(ReadingPreferences(store).preloadNextChapter, isTrue);
+
+      final library = _CountingLibrary();
+      final book = await library.saveBook('Harbor', 'Ada', [
+        (title: 'One', text: 'First chapter body.'),
+        (title: 'Two', text: 'Second chapter body.'),
+        (title: 'Three', text: 'Third chapter body.'),
+      ]);
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            home: ReaderPage(
+              key: const ValueKey('enabled'),
               book: book,
               library: library,
               chapters: await library.contents(book.id),
@@ -66,36 +98,6 @@ void main() {
       // Chapter 1 served from cache without a second read!
       expect(library.readCounts[1], 1);
       expect(library.readCounts[2], 1); // next chapter preloaded
-
-      // Disable preload and verify fresh open does not preload chapter 1.
-      final library2 = _CountingLibrary();
-      final book2 = await library2.saveBook('Ember', 'Ada', [
-        (title: 'One', text: 'Alpha.'),
-        (title: 'Two', text: 'Beta.'),
-      ]);
-      await settings.update(preloadNextChapter: false);
-      expect(ReadingPreferences(store).preloadNextChapter, isFalse);
-
-      await tester.pumpWidget(
-        ReadingScope(
-          preferences: settings,
-          child: MaterialApp(
-            localizationsDelegates: AppStrings.delegates,
-            supportedLocales: AppStrings.supportedLocales,
-            home: ReaderPage(
-              key: const ValueKey('second'),
-              book: book2,
-              library: library2,
-              chapters: await library2.contents(book2.id),
-              start: 0,
-              settings: settings,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(library2.readCounts[0], 1);
-      expect(library2.readCounts[1], isNull);
     },
   );
 
