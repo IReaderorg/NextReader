@@ -305,6 +305,12 @@ class _HomeState extends State<_Home> {
           settings: widget.settings,
           library: widget.library,
           onChanged: _refresh,
+          onDiagnostics: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DiagnosticsPage(library: widget.library),
+            ),
+          ),
         );
       case DeepLinkKind.community:
         await showCommunityHubPage(context);
@@ -415,6 +421,12 @@ class _HomeState extends State<_Home> {
             settings: widget.settings,
             library: widget.library,
             onChanged: _refresh,
+            onDiagnostics: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DiagnosticsPage(library: widget.library),
+              ),
+            ),
           );
       }
     } finally {

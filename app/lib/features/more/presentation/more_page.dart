@@ -72,6 +72,13 @@ class MorePage extends StatelessWidget {
                             settings: settings,
                             library: library,
                             onChanged: onChanged,
+                            onDiagnostics: () => Navigator.push<void>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    DiagnosticsPage(library: library),
+                              ),
+                            ),
                           ),
                         ),
                         ActionTile(

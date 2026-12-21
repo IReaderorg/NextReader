@@ -18,6 +18,28 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Verified Batch 3 (`74e6f49`, `c3c0f47`, `25549d9`, `126f12b`, `724f254`,
+`79eae00`, `1595f43`) end-to-end: `tool/architecture.py` (0 new violations),
+`import_catalog.py --local-only --check` (31 locales, 2644 keys), `flutter
+analyze --no-pub` (0 issues across `app/`), and full `flutter test --no-pub`
+(**1274 passed, 1 skipped, 0 failed**, including all 23/23 goldens). Chunk 4
+preloading was updated to opt-in (default `false`) and scoped to plain
+`LibraryRepository` readers so `ReaderChapterOpener.openReading` retains
+exclusive explicit-entry and position-conflict semantics. Against an isolated
+Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web build, 2
+seeded Markdown books), Chrome verified `Auto-scroll speed` (`1` → `3`),
+`Auto-scroll interval` (`16 ms` → `24 ms`), opt-in `Preload next chapter`
+toggle, 20-palette `All`/`Light`/`Dark` filter (`Nord` applied, `Lavender` and
+`Yotsuba` filtered cleanly), `Secondary color` (`#006A6A`), Library `Floating
+resume button` (`Continue Reading` extended FAB), Book Detail `Jump to first
+unread`, Reader `Save quote` prefilled editor, `Bilingual layout` (`Interleaved`
+/ `Side-by-side`), Reading Hub `Per active day` / `Preferred reading speed`
+(`225 WPM`), and Storage `Reset library layout` confirmation (`Library layout
+reset to defaults.`) — with zero console or uncaught page errors (3 harmless
+aborted `/rpc` requests during navigation). Browser verification also caught
+3 `showSettings` call sites (`more_page.dart`, `app.dart`) missing the
+`onDiagnostics` callback, wired immediately afterward.
+
 Verified Batch 2 (`1dfc578`, `9f46fdf`, `03abbe7`, `c046925`, `d12f3c0`)
 end-to-end: `tool/contracts.py verify --require-stamp` and `diff --base HEAD`
 (`optionalFieldAdded ChapterInfo.added_at`, 0 errors, 0 warnings),
