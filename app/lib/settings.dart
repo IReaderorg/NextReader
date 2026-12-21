@@ -33,6 +33,7 @@ final class SavedTheme {
     required this.palette,
     this.trueBlackMode = false,
     this.customPrimaryColor,
+    this.customSecondaryColor,
     this.readerPaper,
     this.readerInk,
   });
@@ -41,6 +42,7 @@ final class SavedTheme {
   final Palette palette;
   final bool trueBlackMode;
   final int? customPrimaryColor;
+  final int? customSecondaryColor;
   final int? readerPaper;
   final int? readerInk;
 
@@ -49,6 +51,7 @@ final class SavedTheme {
     'palette': palette.name,
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
+    'customSecondaryColor': customSecondaryColor,
     'readerPaper': readerPaper,
     'readerInk': readerInk,
   };
@@ -76,12 +79,15 @@ final class SavedTheme {
     final rawTrueBlack = value['trueBlackMode'];
     if (rawTrueBlack != null && rawTrueBlack is! bool) return null;
     final primaryRaw = value['customPrimaryColor'];
+    final secondaryRaw = value['customSecondaryColor'];
     final paperRaw = value['readerPaper'];
     final inkRaw = value['readerInk'];
     final primary = _parseColor(primaryRaw);
+    final secondary = _parseColor(secondaryRaw);
     final paper = _parseColor(paperRaw);
     final ink = _parseColor(inkRaw);
     if ((primaryRaw != null && primary == null) ||
+        (secondaryRaw != null && secondary == null) ||
         (paperRaw != null && paper == null) ||
         (inkRaw != null && ink == null)) {
       return null;
@@ -91,6 +97,7 @@ final class SavedTheme {
       palette: palette,
       trueBlackMode: rawTrueBlack == true,
       customPrimaryColor: primary,
+      customSecondaryColor: secondary,
       readerPaper: paper,
       readerInk: ink,
     );
@@ -135,6 +142,7 @@ class ReadingPreferences extends ChangeNotifier {
     relativeTime = parent.relativeTime;
     trueBlackMode = parent.trueBlackMode;
     customPrimaryColor = parent.customPrimaryColor;
+    customSecondaryColor = parent.customSecondaryColor;
     confirmExit = parent.confirmExit;
   }
 
@@ -276,6 +284,7 @@ class ReadingPreferences extends ChangeNotifier {
   );
   late bool trueBlackMode = _store?.getBool('trueBlackMode.v1') ?? false;
   late int? customPrimaryColor = _store?.getInt('customPrimaryColor.v1');
+  late int? customSecondaryColor = _store?.getInt('customSecondaryColor.v1');
   late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
@@ -321,6 +330,8 @@ class ReadingPreferences extends ChangeNotifier {
     bool? trueBlackMode,
     int? customPrimaryColor,
     bool clearCustomPrimary = false,
+    int? customSecondaryColor,
+    bool clearCustomSecondary = false,
     bool? confirmExit,
     bool? grid,
     ShelfLayout? layout,
@@ -467,6 +478,16 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setInt('customPrimaryColor.v1', normalized));
       }
     }
+    if (clearCustomSecondary) {
+      this.customSecondaryColor = null;
+      if (store != null) writes.add(store.remove('customSecondaryColor.v1'));
+    } else if (customSecondaryColor != null) {
+      final normalized = 0xFF000000 | (customSecondaryColor & 0xFFFFFF);
+      this.customSecondaryColor = normalized;
+      if (store != null) {
+        writes.add(store.setInt('customSecondaryColor.v1', normalized));
+      }
+    }
     if (confirmExit != null) {
       this.confirmExit = confirmExit;
       if (store != null) {
@@ -548,6 +569,7 @@ class ReadingPreferences extends ChangeNotifier {
     'palette': palette.name,
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
+    'customSecondaryColor': customSecondaryColor,
     'readerPaper': readerOptions.paper,
     'readerInk': readerOptions.ink,
   });
@@ -596,6 +618,7 @@ class ReadingPreferences extends ChangeNotifier {
       palette: palette,
       trueBlackMode: trueBlackMode,
       customPrimaryColor: customPrimaryColor,
+      customSecondaryColor: customSecondaryColor,
       readerPaper: readerOptions.paper,
       readerInk: readerOptions.ink,
     );
@@ -619,6 +642,8 @@ class ReadingPreferences extends ChangeNotifier {
       trueBlackMode: theme.trueBlackMode,
       customPrimaryColor: theme.customPrimaryColor,
       clearCustomPrimary: theme.customPrimaryColor == null,
+      customSecondaryColor: theme.customSecondaryColor,
+      clearCustomSecondary: theme.customSecondaryColor == null,
     );
     await saveReaderOptions(
       readerOptions.copyWith(
@@ -664,6 +689,7 @@ class ReadingPreferences extends ChangeNotifier {
     final Palette parsedPalette;
     final bool parsedTrueBlack;
     final int? parsedPrimary;
+    final int? parsedSecondary;
     final int? parsedPaper;
     final int? parsedInk;
     try {
@@ -702,6 +728,7 @@ class ReadingPreferences extends ChangeNotifier {
       if (rawTrueBlack != null && rawTrueBlack is! bool) return false;
       parsedTrueBlack = rawTrueBlack == true;
       parsedPrimary = parseColor(decoded['customPrimaryColor']);
+      parsedSecondary = parseColor(decoded['customSecondaryColor']);
       parsedPaper = parseColor(decoded['readerPaper']);
       parsedInk = parseColor(decoded['readerInk']);
     } catch (_) {
@@ -713,6 +740,8 @@ class ReadingPreferences extends ChangeNotifier {
       trueBlackMode: parsedTrueBlack,
       customPrimaryColor: parsedPrimary,
       clearCustomPrimary: parsedPrimary == null,
+      customSecondaryColor: parsedSecondary,
+      clearCustomSecondary: parsedSecondary == null,
     );
     await saveReaderOptions(
       readerOptions.copyWith(

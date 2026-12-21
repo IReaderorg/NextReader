@@ -143,6 +143,9 @@ class _NextReaderState extends State<NextReader> {
                     customPrimary: settings.customPrimaryColor == null
                         ? null
                         : Color(settings.customPrimaryColor!),
+                    customSecondary: settings.customSecondaryColor == null
+                        ? null
+                        : Color(settings.customSecondaryColor!),
                   ),
                   themeAnimationDuration: reduced
                       ? Duration.zero

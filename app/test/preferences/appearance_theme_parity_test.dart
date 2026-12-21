@@ -144,8 +144,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.trueBlackMode, isTrue);
 
-      await tester.scrollUntilVisible(find.text('Custom hex'), 200);
-      await tester.tap(find.text('Custom hex'));
+      await tester.scrollUntilVisible(
+        find.text('Custom hex'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Custom hex').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom hex').first);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'xyz');
       await tester.tap(find.text('Apply'));
@@ -178,10 +184,14 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Default'), -200);
-      await tester.ensureVisible(find.text('Default'));
+      final primaryDefault = find.descendant(
+        of: find.byKey(const Key('appearance-primary-color')),
+        matching: find.text('Default'),
+      );
+      await tester.scrollUntilVisible(primaryDefault, -200);
+      await tester.ensureVisible(primaryDefault);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Default'));
+      await tester.tap(primaryDefault);
       await tester.pumpAndSettle();
       expect(settings.customPrimaryColor, isNull);
     },

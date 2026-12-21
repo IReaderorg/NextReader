@@ -13,6 +13,14 @@ enum Palette {
   greenApple,
   strawberry,
   tako,
+  lavender,
+  tealTurquoise,
+  yotsuba,
+  yinYang,
+  yinYangDark,
+  tidalWave,
+  nord,
+  catppuccin,
 }
 
 abstract final class Space {
@@ -157,15 +165,20 @@ abstract final class ReaderDesign {
     Locale? locale,
     bool trueBlack = false,
     Color? customPrimary,
+    Color? customSecondary,
   }) {
     final fontFallback = uiFallback(locale);
     final baseSpec = _paletteSpec(choice, platform);
     final ink = choice == Palette.ink;
     final amoled = trueBlack && baseSpec.dark && !ink;
+    final brightness = baseSpec.dark ? Brightness.dark : Brightness.light;
     final seeded = customPrimary != null && !ink
+        ? ColorScheme.fromSeed(seedColor: customPrimary, brightness: brightness)
+        : null;
+    final secondarySeed = customSecondary != null && !ink
         ? ColorScheme.fromSeed(
-            seedColor: customPrimary,
-            brightness: baseSpec.dark ? Brightness.dark : Brightness.light,
+            seedColor: customSecondary,
+            brightness: brightness,
           )
         : null;
     final spec = _PaletteSpec(
@@ -196,10 +209,17 @@ abstract final class ReaderDesign {
       onPrimary: spec.onPrimary,
       primaryContainer: spec.fill,
       onPrimaryContainer: spec.onFill,
-      secondary: seeded?.secondary ?? spec.primary,
-      onSecondary: seeded?.onSecondary ?? spec.onPrimary,
-      secondaryContainer: seeded?.secondaryContainer ?? spec.fill,
-      onSecondaryContainer: seeded?.onSecondaryContainer ?? spec.onFill,
+      secondary: secondarySeed?.primary ?? seeded?.secondary ?? spec.primary,
+      onSecondary:
+          secondarySeed?.onPrimary ?? seeded?.onSecondary ?? spec.onPrimary,
+      secondaryContainer:
+          secondarySeed?.primaryContainer ??
+          seeded?.secondaryContainer ??
+          spec.fill,
+      onSecondaryContainer:
+          secondarySeed?.onPrimaryContainer ??
+          seeded?.onSecondaryContainer ??
+          spec.onFill,
       tertiary: ink ? Colors.black : Color(spec.dark ? 0xff7adc77 : 0xff006e17),
       onTertiary: ink
           ? Colors.white
@@ -293,6 +313,10 @@ abstract final class ReaderDesign {
     );
   }
 
+  /// Whether [choice] resolves to a dark theme under [platform] brightness.
+  static bool isDark(Palette choice, Brightness platform) =>
+      _paletteSpec(choice, platform).dark;
+
   /// Surface and accent preview colors used by the Appearance theme chips.
   static ({Color surface, Color primary}) swatch(
     Palette choice,
@@ -308,7 +332,11 @@ abstract final class ReaderDesign {
       Palette.oled ||
       Palette.goldDark ||
       Palette.midnight ||
-      Palette.tako => true,
+      Palette.tako ||
+      Palette.yinYangDark ||
+      Palette.tidalWave ||
+      Palette.nord ||
+      Palette.catppuccin => true,
       Palette.system => platform == Brightness.dark,
       _ => false,
     };
@@ -424,6 +452,118 @@ abstract final class ReaderDesign {
         surfaceContainer: Color(0xff303042),
         surfaceHigh: Color(0xff3a3a4f),
         surfaceHighest: Color(0xff494962),
+      ),
+      Palette.lavender => const _PaletteSpec(
+        dark: false,
+        background: Color(0xfff6f4fa),
+        foreground: Color(0xff1c1824),
+        foregroundMuted: Color(0xff4e475c),
+        primary: Color(0xff5e3f99),
+        onPrimary: Color(0xffffffff),
+        fill: Color(0xffe6dcfa),
+        onFill: Color(0xff24104a),
+        surfaceLow: Color(0xffefecf6),
+        surfaceContainer: Color(0xffe9e4f2),
+        surfaceHigh: Color(0xffe2dcee),
+        surfaceHighest: Color(0xffd9d2e8),
+      ),
+      Palette.tealTurquoise => const _PaletteSpec(
+        dark: false,
+        background: Color(0xfff3faf9),
+        foreground: Color(0xff10201e),
+        foregroundMuted: Color(0xff3a5450),
+        primary: Color(0xff006b61),
+        onPrimary: Color(0xffffffff),
+        fill: Color(0xffbfeae4),
+        onFill: Color(0xff002723),
+        surfaceLow: Color(0xffe9f4f2),
+        surfaceContainer: Color(0xffe1eeec),
+        surfaceHigh: Color(0xffd8e8e5),
+        surfaceHighest: Color(0xffcee1dd),
+      ),
+      Palette.yotsuba => const _PaletteSpec(
+        dark: false,
+        background: Color(0xfffdf7f4),
+        foreground: Color(0xff241914),
+        foregroundMuted: Color(0xff5c473e),
+        primary: Color(0xffa63b13),
+        onPrimary: Color(0xffffffff),
+        fill: Color(0xfffcdfd3),
+        onFill: Color(0xff3a1000),
+        surfaceLow: Color(0xfff6ede9),
+        surfaceContainer: Color(0xfff0e6e0),
+        surfaceHigh: Color(0xffe9ddd6),
+        surfaceHighest: Color(0xffe1d4cc),
+      ),
+      Palette.yinYang => const _PaletteSpec(
+        dark: false,
+        background: Color(0xffffffff),
+        foreground: Color(0xff111111),
+        foregroundMuted: Color(0xff4a4a4a),
+        primary: Color(0xff1f1f1f),
+        onPrimary: Color(0xffffffff),
+        fill: Color(0xffe6e6e6),
+        onFill: Color(0xff111111),
+        surfaceLow: Color(0xfff5f5f5),
+        surfaceContainer: Color(0xffeeeeee),
+        surfaceHigh: Color(0xffe6e6e6),
+        surfaceHighest: Color(0xffdcdcdc),
+      ),
+      Palette.yinYangDark => const _PaletteSpec(
+        dark: true,
+        background: Color(0xff121212),
+        foreground: Color(0xffefefef),
+        foregroundMuted: Color(0xffbdbdbd),
+        primary: Color(0xffe0e0e0),
+        onPrimary: Color(0xff121212),
+        fill: Color(0xff3a3a3a),
+        onFill: Color(0xffffffff),
+        surfaceLow: Color(0xff1c1c1c),
+        surfaceContainer: Color(0xff242424),
+        surfaceHigh: Color(0xff2e2e2e),
+        surfaceHighest: Color(0xff383838),
+      ),
+      Palette.tidalWave => const _PaletteSpec(
+        dark: true,
+        background: Color(0xff081826),
+        foreground: Color(0xffe3f0fa),
+        foregroundMuted: Color(0xffa9c7de),
+        primary: Color(0xff66b8f5),
+        onPrimary: Color(0xff002642),
+        fill: Color(0xff0f4266),
+        onFill: Color(0xffd6ecff),
+        surfaceLow: Color(0xff0e2233),
+        surfaceContainer: Color(0xff142b3f),
+        surfaceHigh: Color(0xff1b364e),
+        surfaceHighest: Color(0xff24425c),
+      ),
+      Palette.nord => const _PaletteSpec(
+        dark: true,
+        background: Color(0xff2e3440),
+        foreground: Color(0xffeceff4),
+        foregroundMuted: Color(0xffc2cad8),
+        primary: Color(0xff88c0d0),
+        onPrimary: Color(0xff12232a),
+        fill: Color(0xff3b4e61),
+        onFill: Color(0xffe5f3f7),
+        surfaceLow: Color(0xff353c4a),
+        surfaceContainer: Color(0xff3b4252),
+        surfaceHigh: Color(0xff434c5e),
+        surfaceHighest: Color(0xff4c566a),
+      ),
+      Palette.catppuccin => const _PaletteSpec(
+        dark: true,
+        background: Color(0xff1e1e2e),
+        foreground: Color(0xffcdd6f4),
+        foregroundMuted: Color(0xffa6adc8),
+        primary: Color(0xffcba6f7),
+        onPrimary: Color(0xff26143d),
+        fill: Color(0xff3e3356),
+        onFill: Color(0xfff0e6ff),
+        surfaceLow: Color(0xff242438),
+        surfaceContainer: Color(0xff2a2a40),
+        surfaceHigh: Color(0xff313244),
+        surfaceHighest: Color(0xff45475a),
       ),
       Palette.oled => const _PaletteSpec(
         dark: true,

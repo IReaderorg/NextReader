@@ -69,7 +69,7 @@ Future<void> showAppearancePreferences(
       SectionHeader(strings.theme),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: AppearanceChoices(
+        child: _FilterableAppearanceChoices(
           value: settings.palette,
           onChanged: (value) => settings.update(palette: value),
         ),
@@ -92,7 +92,31 @@ Future<void> showAppearancePreferences(
       SectionHeader(strings.optionsAccentColor),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _AccentColorChoices(settings: settings),
+        child: _ColorPalettePicker(
+          key: const Key('appearance-primary-color'),
+          selected: settings.customPrimaryColor,
+          onSelect: (color) => savePreference(
+            context,
+            () => color == null
+                ? settings.update(clearCustomPrimary: true)
+                : settings.update(customPrimaryColor: color),
+          ),
+        ),
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsSecondaryColor),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: _ColorPalettePicker(
+          key: const Key('appearance-secondary-color'),
+          selected: settings.customSecondaryColor,
+          onSelect: (color) => savePreference(
+            context,
+            () => color == null
+                ? settings.update(clearCustomSecondary: true)
+                : settings.update(customSecondaryColor: color),
+          ),
+        ),
       ),
       const SizedBox(height: Space.lg),
       SectionHeader(strings.optionsThemeManagement),
@@ -391,28 +415,81 @@ int? _parseHexColor(String input) {
 String _formatHexColor(int color) =>
     '#${(color & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
-class _AccentColorChoices extends StatelessWidget {
-  const _AccentColorChoices({required this.settings});
-  final ReadingPreferences settings;
+class _FilterableAppearanceChoices extends StatefulWidget {
+  const _FilterableAppearanceChoices({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Palette value;
+  final Future<void> Function(Palette) onChanged;
+
+  @override
+  State<_FilterableAppearanceChoices> createState() =>
+      _FilterableAppearanceChoicesState();
+}
+
+class _FilterableAppearanceChoicesState
+    extends State<_FilterableAppearanceChoices> {
+  Brightness? _filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<Brightness?>(
+          key: const Key('appearance-theme-filter'),
+          segments: [
+            ButtonSegment(value: null, label: Text(s.optionsThemeFilterAll)),
+            ButtonSegment(
+              value: Brightness.light,
+              label: Text(s.optionsThemeFilterLight),
+            ),
+            ButtonSegment(
+              value: Brightness.dark,
+              label: Text(s.optionsThemeFilterDark),
+            ),
+          ],
+          selected: {_filter},
+          onSelectionChanged: (selection) =>
+              setState(() => _filter = selection.first),
+        ),
+        const SizedBox(height: Space.sm),
+        AppearanceChoices(
+          value: widget.value,
+          onChanged: widget.onChanged,
+          brightnessFilter: _filter,
+        ),
+      ],
+    );
+  }
+}
+
+class _ColorPalettePicker extends StatelessWidget {
+  const _ColorPalettePicker({
+    super.key,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final int? selected;
+  final ValueChanged<int?> onSelect;
 
   Future<void> _showHexDialog(BuildContext context) async {
     final chosen = await showDialog<int>(
       context: context,
-      builder: (_) =>
-          _HexColorDialog(initialColor: settings.customPrimaryColor),
+      builder: (_) => _HexColorDialog(initialColor: selected),
     );
     if (chosen != null && context.mounted) {
-      await savePreference(
-        context,
-        () => settings.update(customPrimaryColor: chosen),
-      );
+      onSelect(chosen);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final selected = settings.customPrimaryColor;
     final outline = Theme.of(context).colorScheme.outlineVariant;
     Widget dot(int color) => Container(
       width: 18,
@@ -431,12 +508,7 @@ class _AccentColorChoices extends StatelessWidget {
           label: Text(s.optionsAccentDefault),
           selected: selected == null,
           onSelected: (on) {
-            if (on) {
-              savePreference(
-                context,
-                () => settings.update(clearCustomPrimary: true),
-              );
-            }
+            if (on) onSelect(null);
           },
         ),
         for (final color in _accentPresets)
@@ -445,21 +517,16 @@ class _AccentColorChoices extends StatelessWidget {
             label: Text(_formatHexColor(color)),
             selected: selected == color,
             onSelected: (on) {
-              if (on) {
-                savePreference(
-                  context,
-                  () => settings.update(customPrimaryColor: color),
-                );
-              }
+              if (on) onSelect(color);
             },
           ),
         ActionChip(
           avatar: selected != null && !_accentPresets.contains(selected)
-              ? dot(selected)
+              ? dot(selected!)
               : const Icon(Icons.colorize_rounded, size: 16),
           label: Text(
             selected != null && !_accentPresets.contains(selected)
-                ? _formatHexColor(selected)
+                ? _formatHexColor(selected!)
                 : s.optionsAccentCustomHex,
           ),
           onPressed: () => _showHexDialog(context),

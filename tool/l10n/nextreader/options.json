@@ -979,5 +979,77 @@
     "es": "Guardar cita",
     "fa": "ذخیرهٔ نقل‌قول",
     "ar": "حفظ اقتباس"
+  },
+  "options.readerLavender": {
+    "en": "Lavender",
+    "es": "Lavanda",
+    "fa": "اسطوخودوس",
+    "ar": "لافندر"
+  },
+  "options.readerTealTurquoise": {
+    "en": "Teal & Turquoise",
+    "es": "Verde azulado y turquesa",
+    "fa": "سبز آبی و فیروزه‌ای",
+    "ar": "أزرق مخضر وفيروزي"
+  },
+  "options.readerYotsuba": {
+    "en": "Yotsuba",
+    "es": "Yotsuba",
+    "fa": "یوتسوبا",
+    "ar": "يوتسوبا"
+  },
+  "options.readerTidalWave": {
+    "en": "Tidal Wave",
+    "es": "Ola oceánica",
+    "fa": "موج اقیانوس",
+    "ar": "موجة المحيط"
+  },
+  "options.readerYinYang": {
+    "en": "Yin & Yang",
+    "es": "Yin y Yang",
+    "fa": "یین و یانگ",
+    "ar": "يين ويانغ"
+  },
+  "options.readerYinYangDark": {
+    "en": "Yin & Yang Dark",
+    "es": "Yin y Yang oscuro",
+    "fa": "یین و یانگ تیره",
+    "ar": "يين ويانغ داكن"
+  },
+  "options.readerNord": {
+    "en": "Nord",
+    "es": "Nord",
+    "fa": "نورد",
+    "ar": "نورد"
+  },
+  "options.readerCatppuccin": {
+    "en": "Catppuccin",
+    "es": "Catppuccin",
+    "fa": "کتپوچین",
+    "ar": "كاتبوتشين"
+  },
+  "options.themeFilterAll": {
+    "en": "All",
+    "es": "Todos",
+    "fa": "همه",
+    "ar": "الكل"
+  },
+  "options.themeFilterLight": {
+    "en": "Light",
+    "es": "Claros",
+    "fa": "روشن",
+    "ar": "فاتح"
+  },
+  "options.themeFilterDark": {
+    "en": "Dark",
+    "es": "Oscuros",
+    "fa": "تیره",
+    "ar": "داكن"
+  },
+  "options.secondaryColor": {
+    "en": "Secondary color",
+    "es": "Color secundario",
+    "fa": "رنگ ثانویه",
+    "ar": "اللون الثانوي"
   }
 }

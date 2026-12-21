@@ -436,4 +436,21 @@ extension OptionsStrings on AppStrings {
   String get optionsBilingualSideBySide =>
       _text('options.bilingualSideBySide', 'Side-by-side');
   String get readerSaveQuote => _text('options.saveQuote', 'Save quote');
+  String get readerLavender => _text('options.readerLavender', 'Lavender');
+  String get readerTealTurquoise =>
+      _text('options.readerTealTurquoise', 'Teal & Turquoise');
+  String get readerYotsuba => _text('options.readerYotsuba', 'Yotsuba');
+  String get readerTidalWave => _text('options.readerTidalWave', 'Tidal Wave');
+  String get readerYinYang => _text('options.readerYinYang', 'Yin & Yang');
+  String get readerYinYangDark =>
+      _text('options.readerYinYangDark', 'Yin & Yang Dark');
+  String get readerNord => _text('options.readerNord', 'Nord');
+  String get readerCatppuccin =>
+      _text('options.readerCatppuccin', 'Catppuccin');
+  String get optionsThemeFilterAll => _text('options.themeFilterAll', 'All');
+  String get optionsThemeFilterLight =>
+      _text('options.themeFilterLight', 'Light');
+  String get optionsThemeFilterDark => _text('options.themeFilterDark', 'Dark');
+  String get optionsSecondaryColor =>
+      _text('options.secondaryColor', 'Secondary color');
 }

@@ -24,6 +24,14 @@ String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.greenApple => context.l10n.readerGreenApple,
   Palette.strawberry => context.l10n.readerStrawberry,
   Palette.tako => context.l10n.readerTako,
+  Palette.lavender => context.l10n.readerLavender,
+  Palette.tealTurquoise => context.l10n.readerTealTurquoise,
+  Palette.yotsuba => context.l10n.readerYotsuba,
+  Palette.yinYang => context.l10n.readerYinYang,
+  Palette.yinYangDark => context.l10n.readerYinYangDark,
+  Palette.tidalWave => context.l10n.readerTidalWave,
+  Palette.nord => context.l10n.readerNord,
+  Palette.catppuccin => context.l10n.readerCatppuccin,
 };
 
 Future<void> savePreference(
@@ -44,19 +52,28 @@ class AppearanceChoices extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.brightnessFilter,
   });
   final Palette value;
   final Future<void> Function(Palette) onChanged;
+  final Brightness? brightnessFilter;
 
   @override
   Widget build(BuildContext context) {
     final platform = MediaQuery.platformBrightnessOf(context);
     final outline = Theme.of(context).colorScheme.outlineVariant;
+    final items = brightnessFilter == null
+        ? Palette.values
+        : Palette.values.where(
+            (choice) =>
+                ReaderDesign.isDark(choice, platform) ==
+                (brightnessFilter == Brightness.dark),
+          );
     return Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
       children: [
-        for (final choice in Palette.values)
+        for (final choice in items)
           Builder(
             builder: (context) {
               final swatch = ReaderDesign.swatch(choice, platform);
