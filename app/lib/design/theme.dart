@@ -155,10 +155,37 @@ abstract final class ReaderDesign {
     Palette choice,
     Brightness platform, {
     Locale? locale,
+    bool trueBlack = false,
+    Color? customPrimary,
   }) {
     final fontFallback = uiFallback(locale);
-    final spec = _paletteSpec(choice, platform);
+    final baseSpec = _paletteSpec(choice, platform);
     final ink = choice == Palette.ink;
+    final amoled = trueBlack && baseSpec.dark && !ink;
+    final seeded = customPrimary != null && !ink
+        ? ColorScheme.fromSeed(
+            seedColor: customPrimary,
+            brightness: baseSpec.dark ? Brightness.dark : Brightness.light,
+          )
+        : null;
+    final spec = _PaletteSpec(
+      dark: baseSpec.dark,
+      background: amoled ? Colors.black : baseSpec.background,
+      foreground: baseSpec.foreground,
+      foregroundMuted: baseSpec.foregroundMuted,
+      primary: seeded?.primary ?? baseSpec.primary,
+      onPrimary: seeded?.onPrimary ?? baseSpec.onPrimary,
+      fill: seeded?.primaryContainer ?? baseSpec.fill,
+      onFill: seeded?.onPrimaryContainer ?? baseSpec.onFill,
+      surfaceLow: amoled ? const Color(0xff0e0e10) : baseSpec.surfaceLow,
+      surfaceContainer: amoled
+          ? const Color(0xff161619)
+          : baseSpec.surfaceContainer,
+      surfaceHigh: amoled ? const Color(0xff1f1f24) : baseSpec.surfaceHigh,
+      surfaceHighest: amoled
+          ? const Color(0xff2c2c32)
+          : baseSpec.surfaceHighest,
+    );
     final scheme = ColorScheme.fromSeed(
       seedColor: spec.primary,
       brightness: spec.dark ? Brightness.dark : Brightness.light,
@@ -169,10 +196,10 @@ abstract final class ReaderDesign {
       onPrimary: spec.onPrimary,
       primaryContainer: spec.fill,
       onPrimaryContainer: spec.onFill,
-      secondary: spec.primary,
-      onSecondary: spec.onPrimary,
-      secondaryContainer: spec.fill,
-      onSecondaryContainer: spec.onFill,
+      secondary: seeded?.secondary ?? spec.primary,
+      onSecondary: seeded?.onSecondary ?? spec.onPrimary,
+      secondaryContainer: seeded?.secondaryContainer ?? spec.fill,
+      onSecondaryContainer: seeded?.onSecondaryContainer ?? spec.onFill,
       tertiary: ink ? Colors.black : Color(spec.dark ? 0xff7adc77 : 0xff006e17),
       onTertiary: ink
           ? Colors.white

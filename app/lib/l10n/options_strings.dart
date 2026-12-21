@@ -352,4 +352,34 @@ extension OptionsStrings on AppStrings {
     'one': '{0} day ago',
     'other': '{0} days ago',
   });
+  String get optionsTrueBlack =>
+      _text('options.trueBlack', 'Use True Black (AMOLED)');
+  String get optionsTrueBlackHint => _text(
+    'options.trueBlackHint',
+    'Pure black backgrounds in dark themes to save power on OLED screens.',
+  );
+  String get optionsAccentColor => _text('options.accentColor', 'Accent color');
+  String get optionsAccentDefault => _text('options.accentDefault', 'Default');
+  String get optionsAccentCustomHex =>
+      _text('options.accentCustomHex', 'Custom hex');
+  String get optionsAccentHexHint =>
+      _text('options.accentHexHint', 'Enter a color such as #C8941E');
+  String get optionsAccentHexInvalid => _text(
+    'options.accentHexInvalid',
+    'Enter a valid 6-digit hex color (e.g. #0057CE).',
+  );
+  String get optionsThemeManagement =>
+      _text('options.themeManagement', 'Theme management');
+  String get optionsExportTheme => _text('options.exportTheme', 'Export theme');
+  String get optionsImportTheme => _text('options.importTheme', 'Import theme');
+  String get optionsImportThemeHint =>
+      _text('options.importThemeHint', 'Paste an exported theme JSON payload');
+  String get optionsThemeExported =>
+      _text('options.themeExported', 'Theme JSON copied to clipboard.');
+  String get optionsThemeImported =>
+      _text('options.themeImported', 'Theme imported.');
+  String get optionsThemeInvalid => _text(
+    'options.themeInvalid',
+    'Invalid theme JSON. Your current theme was not changed.',
+  );
 }

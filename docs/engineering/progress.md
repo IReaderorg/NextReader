@@ -18,6 +18,20 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added Appearance theme parity controls using standard Material 3 components:
+persisted `Use True Black (AMOLED)` (`trueBlackMode.v1`, darkening dark non-ink
+surfaces to pure `#000000`), custom accent color `ChoiceChip` presets plus
+validated `#RRGGBB` hex dialog (`customPrimaryColor.v1`), and portable theme
+JSON export/import (`ReadingPreferences.exportThemeJson` / `importThemeJson`,
+validating schema version, palette and color ranges atomically before mutating
+state). Both dialogs own and dispose their `TextEditingController` in
+`State.dispose()`. Affected checks passed: `tool/architecture.py` (0 new
+violations), `import_catalog.py --local-only --check` (31 locales, 2583 keys),
+`dart format` and `flutter analyze` clean on all 6 Dart files, all tests in
+`test/preferences/` and `test/library/book_detail_parity_test.dart` (including
+new `appearance_theme_parity_test.dart` 4/4 with 320 dp Arabic RTL 2×), and
+unchanged goldens for `settings-rtl`, `library-tablet-dark` and `book-details`.
+
 Added Material 3 Cache & maintenance controls to `StorageCleanupPage`
 (in-memory cover/image cache clear with live count/KB readout and confirmed
 `Reset reader settings` via `ReadingPreferences.resetReaderDefaults()`,

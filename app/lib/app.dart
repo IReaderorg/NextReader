@@ -139,6 +139,10 @@ class _NextReaderState extends State<NextReader> {
                     palette,
                     MediaQuery.platformBrightnessOf(context),
                     locale: locale,
+                    trueBlack: settings.trueBlackMode,
+                    customPrimary: settings.customPrimaryColor == null
+                        ? null
+                        : Color(settings.customPrimaryColor!),
                   ),
                   themeAnimationDuration: reduced
                       ? Duration.zero

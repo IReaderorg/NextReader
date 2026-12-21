@@ -721,5 +721,89 @@
       "many": "قبل {0} يومًا",
       "other": "قبل {0} يوم"
     }
+  },
+  "options.trueBlack": {
+    "en": "Use True Black (AMOLED)",
+    "es": "Usar negro puro (AMOLED)",
+    "fa": "استفاده از مشکی مطلق (AMOLED)",
+    "ar": "استخدام الأسود الحقيقي (AMOLED)"
+  },
+  "options.trueBlackHint": {
+    "en": "Pure black backgrounds in dark themes to save power on OLED screens.",
+    "es": "Fondos negros puros en temas oscuros para ahorrar batería en pantallas OLED.",
+    "fa": "پس‌زمینهٔ کاملاً مشکی در پوسته‌های تیره برای صرفه‌جویی در مصرف نمایشگرهای OLED.",
+    "ar": "خلفيات سوداء نقية في المظاهر الداكنة لتوفير الطاقة على شاشات OLED."
+  },
+  "options.accentColor": {
+    "en": "Accent color",
+    "es": "Color de acento",
+    "fa": "رنگ تأکیدی",
+    "ar": "لون التمييز"
+  },
+  "options.accentDefault": {
+    "en": "Default",
+    "es": "Predeterminado",
+    "fa": "پیش‌فرض",
+    "ar": "افتراضي"
+  },
+  "options.accentCustomHex": {
+    "en": "Custom hex",
+    "es": "Hex personalizado",
+    "fa": "کد رنگ سفارشی",
+    "ar": "لون سداسي مخصّص"
+  },
+  "options.accentHexHint": {
+    "en": "Enter a color such as #C8941E",
+    "es": "Introduce un color como #C8941E",
+    "fa": "کد رنگی مانند #C8941E وارد کنید",
+    "ar": "أدخل لونًا مثل #C8941E"
+  },
+  "options.accentHexInvalid": {
+    "en": "Enter a valid 6-digit hex color (e.g. #0057CE).",
+    "es": "Introduce un color hexadecimal de 6 dígitos válido (p. ej., #0057CE).",
+    "fa": "یک کد رنگ هگز ۶ رقمی معتبر وارد کنید (مثلاً #0057CE).",
+    "ar": "أدخل رمز لون سداسي صالحًا من 6 خانات (مثل #0057CE)."
+  },
+  "options.themeManagement": {
+    "en": "Theme management",
+    "es": "Gestión de temas",
+    "fa": "مدیریت پوسته",
+    "ar": "إدارة المظهر"
+  },
+  "options.exportTheme": {
+    "en": "Export theme",
+    "es": "Exportar tema",
+    "fa": "خروجی پوسته",
+    "ar": "تصدير المظهر"
+  },
+  "options.importTheme": {
+    "en": "Import theme",
+    "es": "Importar tema",
+    "fa": "ورود پوسته",
+    "ar": "استيراد المظهر"
+  },
+  "options.importThemeHint": {
+    "en": "Paste an exported theme JSON payload",
+    "es": "Pega un JSON de tema exportado",
+    "fa": "کد JSON خروجی‌شدهٔ پوسته را جای‌گذاری کنید",
+    "ar": "الصق نص JSON للمظهر المُصدّر"
+  },
+  "options.themeExported": {
+    "en": "Theme JSON copied to clipboard.",
+    "es": "JSON del tema copiado al portapapeles.",
+    "fa": "کد JSON پوسته در حافظه کپی شد.",
+    "ar": "تم نسخ JSON للمظهر إلى الحافظة."
+  },
+  "options.themeImported": {
+    "en": "Theme imported.",
+    "es": "Tema importado.",
+    "fa": "پوسته وارد شد.",
+    "ar": "تم استيراد المظهر."
+  },
+  "options.themeInvalid": {
+    "en": "Invalid theme JSON. Your current theme was not changed.",
+    "es": "JSON de tema no válido. Tu tema actual no se ha cambiado.",
+    "fa": "کد JSON پوسته نامعتبر است. پوستهٔ فعلی تغییر نکرد.",
+    "ar": "نص JSON للمظهر غير صالح. لم يتم تغيير مظهرك الحالي."
   }
 }

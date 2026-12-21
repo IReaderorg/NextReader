@@ -74,6 +74,32 @@ Future<void> showAppearancePreferences(
           onChanged: (value) => settings.update(palette: value),
         ),
       ),
+      const SizedBox(height: Space.sm),
+      SettingsGroup(
+        children: [
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsTrueBlack),
+            subtitle: Text(strings.optionsTrueBlackHint),
+            value: settings.trueBlackMode,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(trueBlackMode: v),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsAccentColor),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: _AccentColorChoices(settings: settings),
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsThemeManagement),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: _ThemeManagementActions(settings: settings),
+      ),
       const SizedBox(height: Space.lg),
       SettingsGroup(
         children: [
@@ -336,3 +362,266 @@ Future<void> showPrivacyPreferences(
     ];
   },
 );
+
+const _accentPresets = <int>[
+  0xFFC8941E,
+  0xFF0057CE,
+  0xFF146E36,
+  0xFFA81C3E,
+  0xFF6750A4,
+  0xFF006A6A,
+];
+
+int? _parseHexColor(String input) {
+  final trimmed = input.trim().replaceFirst('#', '');
+  if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(trimmed)) return null;
+  final rgb = int.tryParse(trimmed, radix: 16);
+  if (rgb == null) return null;
+  return 0xFF000000 | rgb;
+}
+
+String _formatHexColor(int color) =>
+    '#${(color & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+class _AccentColorChoices extends StatelessWidget {
+  const _AccentColorChoices({required this.settings});
+  final ReadingPreferences settings;
+
+  Future<void> _showHexDialog(BuildContext context) async {
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (_) =>
+          _HexColorDialog(initialColor: settings.customPrimaryColor),
+    );
+    if (chosen != null && context.mounted) {
+      await savePreference(
+        context,
+        () => settings.update(customPrimaryColor: chosen),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final selected = settings.customPrimaryColor;
+    final outline = Theme.of(context).colorScheme.outlineVariant;
+    Widget dot(int color) => Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        color: Color(color),
+        shape: BoxShape.circle,
+        border: Border.all(color: outline),
+      ),
+    );
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      children: [
+        ChoiceChip(
+          label: Text(s.optionsAccentDefault),
+          selected: selected == null,
+          onSelected: (on) {
+            if (on) {
+              savePreference(
+                context,
+                () => settings.update(clearCustomPrimary: true),
+              );
+            }
+          },
+        ),
+        for (final color in _accentPresets)
+          ChoiceChip(
+            avatar: dot(color),
+            label: Text(_formatHexColor(color)),
+            selected: selected == color,
+            onSelected: (on) {
+              if (on) {
+                savePreference(
+                  context,
+                  () => settings.update(customPrimaryColor: color),
+                );
+              }
+            },
+          ),
+        ActionChip(
+          avatar: selected != null && !_accentPresets.contains(selected)
+              ? dot(selected)
+              : const Icon(Icons.colorize_rounded, size: 16),
+          label: Text(
+            selected != null && !_accentPresets.contains(selected)
+                ? _formatHexColor(selected)
+                : s.optionsAccentCustomHex,
+          ),
+          onPressed: () => _showHexDialog(context),
+        ),
+      ],
+    );
+  }
+}
+
+class _HexColorDialog extends StatefulWidget {
+  const _HexColorDialog({required this.initialColor});
+  final int? initialColor;
+
+  @override
+  State<_HexColorDialog> createState() => _HexColorDialogState();
+}
+
+class _HexColorDialogState extends State<_HexColorDialog> {
+  late final _controller = TextEditingController(
+    text: widget.initialColor == null
+        ? ''
+        : _formatHexColor(widget.initialColor!),
+  );
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = _parseHexColor(_controller.text);
+    if (parsed == null) {
+      setState(() => _errorText = context.l10n.optionsAccentHexInvalid);
+      return;
+    }
+    Navigator.pop(context, parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return AlertDialog(
+      title: Text(s.optionsAccentCustomHex),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textDirection: TextDirection.ltr,
+        decoration: InputDecoration(
+          hintText: s.optionsAccentHexHint,
+          errorText: _errorText,
+          errorMaxLines: 2,
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
+        FilledButton(onPressed: _submit, child: Text(s.apply)),
+      ],
+    );
+  }
+}
+
+class _ThemeManagementActions extends StatelessWidget {
+  const _ThemeManagementActions({required this.settings});
+  final ReadingPreferences settings;
+
+  Future<void> _showImportDialog(BuildContext context) async {
+    final imported = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ImportThemeDialog(settings: settings),
+    );
+    if (imported == true && context.mounted) {
+      notify(context, context.l10n.optionsThemeImported);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      children: [
+        FilledButton.tonalIcon(
+          onPressed: () => copyText(
+            context,
+            settings.exportThemeJson(),
+            success: s.optionsThemeExported,
+          ),
+          icon: const Icon(Icons.upload_rounded),
+          label: Text(s.optionsExportTheme),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _showImportDialog(context),
+          icon: const Icon(Icons.download_rounded),
+          label: Text(s.optionsImportTheme),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImportThemeDialog extends StatefulWidget {
+  const _ImportThemeDialog({required this.settings});
+  final ReadingPreferences settings;
+
+  @override
+  State<_ImportThemeDialog> createState() => _ImportThemeDialogState();
+}
+
+class _ImportThemeDialogState extends State<_ImportThemeDialog> {
+  final _controller = TextEditingController();
+  String? _errorText;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    final ok = await widget.settings.importThemeJson(_controller.text);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _saving = false;
+        _errorText = context.l10n.optionsThemeInvalid;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return AlertDialog(
+      title: Text(s.optionsImportTheme),
+      content: TextField(
+        controller: _controller,
+        minLines: 3,
+        maxLines: 6,
+        textDirection: TextDirection.ltr,
+        decoration: InputDecoration(
+          hintText: s.optionsImportThemeHint,
+          errorText: _errorText,
+          errorMaxLines: 2,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: Text(s.cancel),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(s.optionsImportTheme),
+        ),
+      ],
+    );
+  }
+}

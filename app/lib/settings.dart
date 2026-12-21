@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -60,6 +61,8 @@ class ReadingPreferences extends ChangeNotifier {
     hideNovelBackdrop = parent.hideNovelBackdrop;
     novelInfoFab = parent.novelInfoFab;
     relativeTime = parent.relativeTime;
+    trueBlackMode = parent.trueBlackMode;
+    customPrimaryColor = parent.customPrimaryColor;
   }
 
   static const _fontKey = 'readerFont.v1';
@@ -194,6 +197,8 @@ class ReadingPreferences extends ChangeNotifier {
     (v) => v.name == _store?.getString('relativeTime.v1'),
     orElse: () => RelativeTimeMode.short,
   );
+  late bool trueBlackMode = _store?.getBool('trueBlackMode.v1') ?? false;
+  late int? customPrimaryColor = _store?.getInt('customPrimaryColor.v1');
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
   bool get staticLoading => reduceMotion || disableLoadingAnimations;
@@ -234,6 +239,9 @@ class ReadingPreferences extends ChangeNotifier {
     bool? hideNovelBackdrop,
     bool? novelInfoFab,
     RelativeTimeMode? relativeTime,
+    bool? trueBlackMode,
+    int? customPrimaryColor,
+    bool clearCustomPrimary = false,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -357,6 +365,22 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setString('relativeTime.v1', relativeTime.name));
       }
     }
+    if (trueBlackMode != null) {
+      this.trueBlackMode = trueBlackMode;
+      if (store != null) {
+        writes.add(store.setBool('trueBlackMode.v1', trueBlackMode));
+      }
+    }
+    if (clearCustomPrimary) {
+      this.customPrimaryColor = null;
+      if (store != null) writes.add(store.remove('customPrimaryColor.v1'));
+    } else if (customPrimaryColor != null) {
+      final normalized = 0xFF000000 | (customPrimaryColor & 0xFFFFFF);
+      this.customPrimaryColor = normalized;
+      if (store != null) {
+        writes.add(store.setInt('customPrimaryColor.v1', normalized));
+      }
+    }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;
     if (layout != null) {
       this.layout = layout;
@@ -423,6 +447,66 @@ class ReadingPreferences extends ChangeNotifier {
       autoTranslateNext: false,
     );
     await saveReaderOptions(const ReaderOptions());
+  }
+
+  /// Exports app theme settings and custom reader colors as portable JSON.
+  String exportThemeJson() => const JsonEncoder.withIndent('  ').convert({
+    'v': 1,
+    'palette': palette.name,
+    'trueBlackMode': trueBlackMode,
+    'customPrimaryColor': customPrimaryColor,
+    'readerPaper': readerOptions.paper,
+    'readerInk': readerOptions.ink,
+  });
+
+  /// Validates and applies a theme JSON payload. Returns false without
+  /// mutating any preference when the input is malformed or unsupported.
+  Future<bool> importThemeJson(String raw) async {
+    int? parseColor(Object? value) {
+      if (value == null) return null;
+      if (value is! int || value < 0 || value > 0xFFFFFFFF) {
+        throw const FormatException('Invalid color value');
+      }
+      return 0xFF000000 | (value & 0xFFFFFF);
+    }
+
+    final Palette parsedPalette;
+    final bool parsedTrueBlack;
+    final int? parsedPrimary;
+    final int? parsedPaper;
+    final int? parsedInk;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, Object?>) return false;
+      if (decoded['v'] != 1) return false;
+      final paletteName = decoded['palette'];
+      if (paletteName is! String) return false;
+      parsedPalette = Palette.values.byName(paletteName);
+      final rawTrueBlack = decoded['trueBlackMode'];
+      if (rawTrueBlack != null && rawTrueBlack is! bool) return false;
+      parsedTrueBlack = rawTrueBlack == true;
+      parsedPrimary = parseColor(decoded['customPrimaryColor']);
+      parsedPaper = parseColor(decoded['readerPaper']);
+      parsedInk = parseColor(decoded['readerInk']);
+    } catch (_) {
+      return false;
+    }
+
+    await update(
+      palette: parsedPalette,
+      trueBlackMode: parsedTrueBlack,
+      customPrimaryColor: parsedPrimary,
+      clearCustomPrimary: parsedPrimary == null,
+    );
+    await saveReaderOptions(
+      readerOptions.copyWith(
+        paper: parsedPaper,
+        ink: parsedInk,
+        resetPaper: parsedPaper == null,
+        resetInk: parsedInk == null,
+      ),
+    );
+    return true;
   }
 }
 
