@@ -18,6 +18,16 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added saved custom themes (`SavedTheme`, persisted in `savedThemes.v1`, max 24
+entries), `Save theme` and `Backup all` multi-theme JSON bundle export/import
+in Appearance (`InputChip` apply/delete, atomic bundle validation), and
+conditional `Reset custom themes` confirmation under Storage & cleanup → Cache
+& maintenance. Affected checks passed: `tool/architecture.py` (0 new
+violations), `import_catalog.py --local-only --check`, `dart format` and
+`flutter analyze` clean, `test/preferences/` and `test/downloads/` (including
+new `saved_themes_parity_test.dart` 3/3 with 320 dp Arabic RTL 2×), and
+unchanged `cleanup` goldens.
+
 Added reader letter spacing (`-0.5..+2.0 px`, applied to
 `ReaderTypography.prose.letterSpacing` and reset by `resetType`) and reading
 speed (`100..600 WPM`, default `225 WPM`) sliders to `ReaderTypeControls` with

@@ -27,6 +27,76 @@ enum ThumbnailQuality {
   final int maxPixels;
 }
 
+final class SavedTheme {
+  const SavedTheme({
+    required this.name,
+    required this.palette,
+    this.trueBlackMode = false,
+    this.customPrimaryColor,
+    this.readerPaper,
+    this.readerInk,
+  });
+
+  final String name;
+  final Palette palette;
+  final bool trueBlackMode;
+  final int? customPrimaryColor;
+  final int? readerPaper;
+  final int? readerInk;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'palette': palette.name,
+    'trueBlackMode': trueBlackMode,
+    'customPrimaryColor': customPrimaryColor,
+    'readerPaper': readerPaper,
+    'readerInk': readerInk,
+  };
+
+  static int? _parseColor(Object? value) {
+    if (value == null) return null;
+    if (value is! int || value < 0 || value > 0xFFFFFFFF) return null;
+    return 0xFF000000 | (value & 0xFFFFFF);
+  }
+
+  static SavedTheme? tryParse(Object? value) {
+    if (value is! Map<String, Object?>) return null;
+    final rawName = value['name'];
+    if (rawName is! String) return null;
+    final name = rawName.trim();
+    if (name.isEmpty || name.length > 48) return null;
+    final paletteName = value['palette'];
+    if (paletteName is! String) return null;
+    Palette palette;
+    try {
+      palette = Palette.values.byName(paletteName);
+    } catch (_) {
+      return null;
+    }
+    final rawTrueBlack = value['trueBlackMode'];
+    if (rawTrueBlack != null && rawTrueBlack is! bool) return null;
+    final primaryRaw = value['customPrimaryColor'];
+    final paperRaw = value['readerPaper'];
+    final inkRaw = value['readerInk'];
+    final primary = _parseColor(primaryRaw);
+    final paper = _parseColor(paperRaw);
+    final ink = _parseColor(inkRaw);
+    if ((primaryRaw != null && primary == null) ||
+        (paperRaw != null && paper == null) ||
+        (inkRaw != null && ink == null)) {
+      return null;
+    }
+    return SavedTheme(
+      name: name,
+      palette: palette,
+      trueBlackMode: rawTrueBlack == true,
+      customPrimaryColor: primary,
+      readerPaper: paper,
+      readerInk: ink,
+    );
+  }
+}
+
 class ReadingPreferences extends ChangeNotifier {
   ReadingPreferences(
     this._store, {
@@ -468,8 +538,106 @@ class ReadingPreferences extends ChangeNotifier {
     'readerInk': readerOptions.ink,
   });
 
-  /// Validates and applies a theme JSON payload. Returns false without
-  /// mutating any preference when the input is malformed or unsupported.
+  static const _savedThemesKey = 'savedThemes.v1';
+  static const _maxSavedThemes = 24;
+  late List<SavedTheme> _savedThemes = _restoreSavedThemes(
+    _store?.getString(_savedThemesKey),
+  );
+  List<SavedTheme> get savedThemes => List.unmodifiable(_savedThemes);
+
+  static List<SavedTheme> _restoreSavedThemes(String? encoded) {
+    if (encoded == null || encoded.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(encoded);
+      if (decoded is! List) return [];
+      final out = <SavedTheme>[];
+      for (final item in decoded) {
+        final parsed = SavedTheme.tryParse(item);
+        if (parsed != null && out.length < _maxSavedThemes) out.add(parsed);
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _persistSavedThemes() async {
+    final store = _store;
+    if (store == null) return;
+    if (_savedThemes.isEmpty) {
+      await store.remove(_savedThemesKey);
+    } else {
+      await store.setString(
+        _savedThemesKey,
+        jsonEncode([for (final t in _savedThemes) t.toJson()]),
+      );
+    }
+  }
+
+  Future<bool> saveCurrentTheme(String rawName) async {
+    final name = rawName.trim();
+    if (name.isEmpty || name.length > 48) return false;
+    final entry = SavedTheme(
+      name: name,
+      palette: palette,
+      trueBlackMode: trueBlackMode,
+      customPrimaryColor: customPrimaryColor,
+      readerPaper: readerOptions.paper,
+      readerInk: readerOptions.ink,
+    );
+    final idx = _savedThemes.indexWhere(
+      (t) => t.name.toLowerCase() == name.toLowerCase(),
+    );
+    if (idx >= 0) {
+      _savedThemes[idx] = entry;
+    } else {
+      if (_savedThemes.length >= _maxSavedThemes) return false;
+      _savedThemes.add(entry);
+    }
+    notifyListeners();
+    await _persistSavedThemes();
+    return true;
+  }
+
+  Future<void> applySavedTheme(SavedTheme theme) async {
+    await update(
+      palette: theme.palette,
+      trueBlackMode: theme.trueBlackMode,
+      customPrimaryColor: theme.customPrimaryColor,
+      clearCustomPrimary: theme.customPrimaryColor == null,
+    );
+    await saveReaderOptions(
+      readerOptions.copyWith(
+        paper: theme.readerPaper,
+        ink: theme.readerInk,
+        resetPaper: theme.readerPaper == null,
+        resetInk: theme.readerInk == null,
+      ),
+    );
+  }
+
+  Future<void> deleteSavedTheme(String name) async {
+    _savedThemes.removeWhere((t) => t.name.toLowerCase() == name.toLowerCase());
+    notifyListeners();
+    await _persistSavedThemes();
+  }
+
+  Future<void> clearSavedThemes() async {
+    if (_savedThemes.isEmpty) return;
+    _savedThemes = [];
+    notifyListeners();
+    await _persistSavedThemes();
+  }
+
+  /// Exports every saved custom theme as a portable JSON bundle.
+  String exportAllThemesJson() => const JsonEncoder.withIndent('  ').convert({
+    'v': 1,
+    'themes': [for (final theme in _savedThemes) theme.toJson()],
+  });
+
+  /// Validates and applies a theme JSON payload or merges a multi-theme bundle.
+  /// Returns false without mutating any preference when the input is malformed
+  /// or unsupported.
   Future<bool> importThemeJson(String raw) async {
     int? parseColor(Object? value) {
       if (value == null) return null;
@@ -488,6 +656,31 @@ class ReadingPreferences extends ChangeNotifier {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, Object?>) return false;
       if (decoded['v'] != 1) return false;
+      final bundle = decoded['themes'];
+      if (bundle != null) {
+        if (bundle is! List || bundle.isEmpty) return false;
+        final imported = <SavedTheme>[];
+        for (final item in bundle) {
+          final parsed = SavedTheme.tryParse(item);
+          if (parsed == null) return false;
+          imported.add(parsed);
+        }
+        final merged = List<SavedTheme>.from(_savedThemes);
+        for (final entry in imported) {
+          final idx = merged.indexWhere(
+            (t) => t.name.toLowerCase() == entry.name.toLowerCase(),
+          );
+          if (idx >= 0) {
+            merged[idx] = entry;
+          } else if (merged.length < _maxSavedThemes) {
+            merged.add(entry);
+          }
+        }
+        _savedThemes = merged;
+        notifyListeners();
+        await _persistSavedThemes();
+        return true;
+      }
       final paletteName = decoded['palette'];
       if (paletteName is! String) return false;
       parsedPalette = Palette.values.byName(paletteName);

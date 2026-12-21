@@ -179,6 +179,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(find.text('Default'), -200);
+      await tester.ensureVisible(find.text('Default'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Default'));
       await tester.pumpAndSettle();
       expect(settings.customPrimaryColor, isNull);

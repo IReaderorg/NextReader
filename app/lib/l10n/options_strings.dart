@@ -397,4 +397,18 @@ extension OptionsStrings on AppStrings {
       _text('options.wpmValue', '{0} WPM', [formatNumber(wpm)]);
   String optionsReadingMinutes(int minutes) =>
       _text('options.readingMinutes', '~{0} min', [formatNumber(minutes)]);
+  String get optionsSavedThemes => _text('options.savedThemes', 'Saved themes');
+  String get optionsSaveTheme => _text('options.saveTheme', 'Save theme');
+  String get optionsSaveThemeHint =>
+      _text('options.saveThemeHint', 'Theme name (e.g. Warm Dusk)');
+  String optionsThemeSaved(String name) =>
+      _text('options.themeSaved', 'Saved theme “{0}”.', [name]);
+  String optionsThemeApplied(String name) =>
+      _text('options.themeApplied', 'Applied theme “{0}”.', [name]);
+  String get optionsBackupAllThemes =>
+      _text('options.backupAllThemes', 'Backup all');
+  String get optionsThemesBackedUp => _text(
+    'options.themesBackedUp',
+    'Saved themes bundle copied to clipboard.',
+  );
 }

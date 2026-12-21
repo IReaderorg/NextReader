@@ -177,6 +177,39 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
+  Future<void> _resetCustomThemes(ReadingPreferences settings) async {
+    final strings = context.l10n;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.storageHubResetThemesTitle),
+            content: Text(strings.storageHubResetThemesDetail),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.reset),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    try {
+      await settings.clearSavedThemes();
+      if (mounted) {
+        setState(() {});
+        notify(context, context.l10n.storageHubResetThemesDone);
+      }
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.readerOptionFailed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -277,6 +310,13 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 title: strings.storageHubResetReader,
                 subtitle: strings.storageHubResetReaderHint,
                 onTap: _locked ? null : () => _resetReaderDefaults(settings),
+              ),
+            if (settings != null && settings.savedThemes.isNotEmpty)
+              ActionTile(
+                icon: Icons.palette_outlined,
+                title: strings.storageHubResetThemes,
+                subtitle: strings.storageHubResetThemesHint,
+                onTap: _locked ? null : () => _resetCustomThemes(settings),
               ),
           ],
         ),

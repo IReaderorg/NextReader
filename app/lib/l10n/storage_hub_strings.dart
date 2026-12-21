@@ -124,4 +124,18 @@ extension StorageHubStrings on AppStrings {
     'storageHub.resetReaderDone',
     'Reader settings restored to defaults.',
   );
+  String get storageHubResetThemes =>
+      _text('storageHub.resetThemes', 'Reset custom themes');
+  String get storageHubResetThemesHint => _text(
+    'storageHub.resetThemesHint',
+    'Remove all saved custom themes from this device',
+  );
+  String get storageHubResetThemesTitle =>
+      _text('storageHub.resetThemesTitle', 'Reset custom themes?');
+  String get storageHubResetThemesDetail => _text(
+    'storageHub.resetThemesDetail',
+    'All saved custom themes will be removed. Your active theme and library will stay unchanged.',
+  );
+  String get storageHubResetThemesDone =>
+      _text('storageHub.resetThemesDone', 'Custom themes cleared.');
 }

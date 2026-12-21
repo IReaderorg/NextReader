@@ -294,5 +294,35 @@
     "es": "Ajustes del lector restablecidos.",
     "fa": "تنظیمات مطالعه به پیش‌فرض بازنشانی شد.",
     "ar": "تمت استعادة إعدادات القارئ الافتراضية."
+  },
+  "storageHub.resetThemes": {
+    "en": "Reset custom themes",
+    "es": "Restablecer temas personalizados",
+    "fa": "حذف پوسته‌های سفارشی",
+    "ar": "إعادة تعيين المظاهر المخصّصة"
+  },
+  "storageHub.resetThemesHint": {
+    "en": "Remove all saved custom themes from this device",
+    "es": "Elimina todos los temas personalizados guardados en este dispositivo",
+    "fa": "همهٔ پوسته‌های سفارشی ذخیره‌شده را حذف کنید",
+    "ar": "إزالة جميع المظاهر المخصّصة المحفوظة على هذا الجهاز"
+  },
+  "storageHub.resetThemesTitle": {
+    "en": "Reset custom themes?",
+    "es": "¿Restablecer temas personalizados?",
+    "fa": "پوسته‌های سفارشی حذف شوند؟",
+    "ar": "هل تريد حذف المظاهر المخصّصة؟"
+  },
+  "storageHub.resetThemesDetail": {
+    "en": "All saved custom themes will be removed. Your active theme and library will stay unchanged.",
+    "es": "Se eliminarán los temas personalizados guardados. Tu tema activo y tu biblioteca no cambiarán.",
+    "fa": "همهٔ پوسته‌های سفارشی ذخیره‌شده حذف می‌شوند. پوستهٔ فعلی و کتابخانه تغییر نمی‌کنند.",
+    "ar": "سيتم حذف جميع المظاهر المخصّصة المحفوظة. سيبقى مظهرك الحالي ومكتبتك دون تغيير."
+  },
+  "storageHub.resetThemesDone": {
+    "en": "Custom themes cleared.",
+    "es": "Temas personalizados eliminados.",
+    "fa": "پوسته‌های سفارشی پاک شدند.",
+    "ar": "تم مسح المظاهر المخصّصة."
   }
 }

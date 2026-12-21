@@ -531,6 +531,16 @@ class _ThemeManagementActions extends StatelessWidget {
   const _ThemeManagementActions({required this.settings});
   final ReadingPreferences settings;
 
+  Future<void> _showSaveDialog(BuildContext context) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _SaveThemeDialog(settings: settings),
+    );
+    if (name != null && context.mounted) {
+      notify(context, context.l10n.optionsThemeSaved(name));
+    }
+  }
+
   Future<void> _showImportDialog(BuildContext context) async {
     final imported = await showDialog<bool>(
       context: context,
@@ -544,24 +554,142 @@ class _ThemeManagementActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    return Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
+    final saved = settings.savedThemes;
+    final outline = Theme.of(context).colorScheme.outlineVariant;
+    final platform = MediaQuery.platformBrightnessOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.tonalIcon(
-          onPressed: () => copyText(
-            context,
-            settings.exportThemeJson(),
-            success: s.optionsThemeExported,
+        if (saved.isNotEmpty) ...[
+          Text(
+            s.optionsSavedThemes,
+            style: Theme.of(context).textTheme.labelLarge,
           ),
-          icon: const Icon(Icons.upload_rounded),
-          label: Text(s.optionsExportTheme),
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              for (final theme in saved)
+                InputChip(
+                  avatar: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: Color(
+                        theme.customPrimaryColor ??
+                            ReaderDesign.swatch(
+                              theme.palette,
+                              platform,
+                            ).primary.toARGB32(),
+                      ),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: outline),
+                    ),
+                  ),
+                  label: Text(theme.name),
+                  onPressed: () async {
+                    await settings.applySavedTheme(theme);
+                    if (context.mounted) {
+                      notify(context, s.optionsThemeApplied(theme.name));
+                    }
+                  },
+                  onDeleted: () => settings.deleteSavedTheme(theme.name),
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+        ],
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: () => copyText(
+                context,
+                settings.exportThemeJson(),
+                success: s.optionsThemeExported,
+              ),
+              icon: const Icon(Icons.upload_rounded),
+              label: Text(s.optionsExportTheme),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _showSaveDialog(context),
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text(s.optionsSaveTheme),
+            ),
+            OutlinedButton.icon(
+              onPressed: saved.isEmpty
+                  ? null
+                  : () => copyText(
+                      context,
+                      settings.exportAllThemesJson(),
+                      success: s.optionsThemesBackedUp,
+                    ),
+              icon: const Icon(Icons.collections_bookmark_outlined),
+              label: Text(s.optionsBackupAllThemes),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _showImportDialog(context),
+              icon: const Icon(Icons.download_rounded),
+              label: Text(s.optionsImportTheme),
+            ),
+          ],
         ),
-        OutlinedButton.icon(
-          onPressed: () => _showImportDialog(context),
-          icon: const Icon(Icons.download_rounded),
-          label: Text(s.optionsImportTheme),
+      ],
+    );
+  }
+}
+
+class _SaveThemeDialog extends StatefulWidget {
+  const _SaveThemeDialog({required this.settings});
+  final ReadingPreferences settings;
+
+  @override
+  State<_SaveThemeDialog> createState() => _SaveThemeDialogState();
+}
+
+class _SaveThemeDialogState extends State<_SaveThemeDialog> {
+  final _controller = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _controller.text.trim();
+    if (name.isEmpty || _saving) return;
+    setState(() => _saving = true);
+    final ok = await widget.settings.saveCurrentTheme(name);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, name);
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return AlertDialog(
+      title: Text(s.optionsSaveTheme),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 48,
+        decoration: InputDecoration(hintText: s.optionsSaveThemeHint),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: Text(s.cancel),
         ),
+        FilledButton(onPressed: _saving ? null : _submit, child: Text(s.save)),
       ],
     );
   }

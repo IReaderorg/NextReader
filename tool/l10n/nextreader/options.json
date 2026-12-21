@@ -847,5 +847,47 @@
     "es": "~{0} min",
     "fa": "حدود {0} دقیقه",
     "ar": "~{0} د"
+  },
+  "options.savedThemes": {
+    "en": "Saved themes",
+    "es": "Temas guardados",
+    "fa": "پوسته‌های ذخیره‌شده",
+    "ar": "المظاهر المحفوظة"
+  },
+  "options.saveTheme": {
+    "en": "Save theme",
+    "es": "Guardar tema",
+    "fa": "ذخیرهٔ پوسته",
+    "ar": "حفظ المظهر"
+  },
+  "options.saveThemeHint": {
+    "en": "Theme name (e.g. Warm Dusk)",
+    "es": "Nombre del tema (p. ej., Atardecer)",
+    "fa": "نام پوسته (مثلاً غروب گرم)",
+    "ar": "اسم المظهر (مثل غروب دافئ)"
+  },
+  "options.themeSaved": {
+    "en": "Saved theme “{0}”.",
+    "es": "Tema «{0}» guardado.",
+    "fa": "پوستهٔ «{0}» ذخیره شد.",
+    "ar": "تم حفظ المظهر «{0}»."
+  },
+  "options.themeApplied": {
+    "en": "Applied theme “{0}”.",
+    "es": "Tema «{0}» aplicado.",
+    "fa": "پوستهٔ «{0}» اعمال شد.",
+    "ar": "تم تطبيق المظهر «{0}»."
+  },
+  "options.backupAllThemes": {
+    "en": "Backup all",
+    "es": "Respaldar todo",
+    "fa": "پشتیبان‌گیری از همه",
+    "ar": "نسخ الكل احتياطيًا"
+  },
+  "options.themesBackedUp": {
+    "en": "Saved themes bundle copied to clipboard.",
+    "es": "Paquete de temas copiado al portapapeles.",
+    "fa": "بستهٔ پوسته‌های ذخیره‌شده کپی شد.",
+    "ar": "تم نسخ حزمة المظاهر المحفوظة."
   }
 }
