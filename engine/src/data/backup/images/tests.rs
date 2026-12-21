@@ -237,7 +237,8 @@ fn scheduled_snapshots_keep_required_pages_and_leave_the_last_good_copy_recovera
     archive.read_to_end(&mut bytes).expect("delivery");
     assert_eq!(&bytes[..12], b"NextReader\x1a\x0e");
     let name = "NextReader-20261220T000000.nrb";
-    let folder = dir.path().to_str().expect("test path");
+    let physical = dir.path().canonicalize().expect("physical folder grant");
+    let folder = physical.to_str().expect("test path");
     let saved = dir.path().join(name);
     write_to_folder(folder, name, &bytes).expect("retain archive");
     let review = PreparedRestore::path(&saved)

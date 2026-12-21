@@ -42,6 +42,20 @@ impl Case {
         fs::create_dir(case.root()).expect("library root");
         case
     }
+    fn reader_server(&self) -> nextreader_server::RunningServer {
+        // Device keys are process-local. Run credential operations in the
+        // unlocked reader, never pass the key to a CLI subprocess.
+        #[cfg(not(windows))]
+        {
+            api::device_vault_slot(self.db()).expect("fixture slot");
+            let key = api::device_vault_create(self.db()).expect("fixture key");
+            api::device_vault_unlock(self.db(), key).expect("unlock fixture");
+        }
+        self.release_owner();
+        let mut config = nextreader_server::ServerConfig::new(self.root());
+        config.bind = "127.0.0.1:0".into();
+        nextreader_server::start(config).expect("reader server")
+    }
     fn root(&self) -> PathBuf {
         self.dir.path().join("data")
     }
@@ -270,6 +284,8 @@ const TRANSLATE: &[&str] = &[
 fn disconnected_status_is_redacted_and_inspection_does_not_register_a_device() {
     let case = Case::new();
     case.seed();
+    #[cfg(not(windows))]
+    let _reader = case.reader_server();
     let before = fs::read(case.db()).expect("bytes");
     let status = case.ok(&["sync", "status"]);
     assert_eq!(status["configured"], false);
