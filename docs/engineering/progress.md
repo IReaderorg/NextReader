@@ -18,6 +18,26 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Verified Batch 2 (`1dfc578`, `9f46fdf`, `03abbe7`, `c046925`, `d12f3c0`)
+end-to-end: `tool/contracts.py verify --require-stamp` and `diff --base HEAD`
+(`optionalFieldAdded ChapterInfo.added_at`, 0 errors, 0 warnings),
+`tool/architecture.py` (0 new violations), `import_catalog.py --local-only
+--check` (31 locales, 2610 keys), Rust `cargo fmt --check`, strict `clippy -D
+warnings`, `cargo test --workspace --locked`, `flutter analyze --no-pub` (0
+issues across `app/`), and full `flutter test --no-pub` (**1255 passed, 1
+skipped, 0 failed**, including all 23/23 goldens). Against an isolated
+Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web build, 2
+seeded Markdown books), Chrome verified Book Detail `Date Fetched` chapter
+sorting (`starlight` remained ordered with both offline chapters), Reader
+`Letter spacing` (`0.00 px`), `Reading speed` (`225 WPM` adjusted to `250
+WPM`), `Scrollbar width` (`2`) and `Scrollbar padding` (`4`) sliders, Appearance
+`Save theme` (`Warm Dusk`), `Backup all` bundle copy SnackBar, chip deletion
+disabling `Backup all`, Storage & cleanup `Reset custom themes` confirmation
+(`Custom themes cleared.` and tile removed), and Material 3 `About NextReader`
+version card (`Build type: Release`, `v0.1.0`) with `Copy version info`
+SnackBar — with zero console or uncaught page errors (one harmless aborted
+`/rpc` during navigation).
+
 Added Book Detail `Date Fetched` chapter sorting (`ChapterOrder.fetched`)
 across Rust SQLite (`ChapterInfo.added_at: Option<f64>`, strictly additive),
 FRB codegen, HTTP `wire_models.dart`, and Flutter chapter sort options (reusing
