@@ -206,15 +206,37 @@ pub(crate) fn prepare_tracking_service(state: &ServerState) -> Result<(), String
 }
 
 fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {
-    if !cfg!(target_os = "windows") {
-        return Err("Encrypted cloud credential storage is unavailable on this server.".into());
+    #[cfg(not(windows))]
+    {
+        let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let db = state.db_path();
+        cloud::check_device_vault(&db)?;
+        // A device key cannot migrate a Windows vault. Never fall back to
+        // guest sync if any legacy credential store is still pending.
+        for path in [state.vault_path(), state.prefs_path()] {
+            if !matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            {
+                return Err("cloud.storage".into());
+            }
+        }
+        if stored_preferences(&db)?
+            .keys()
+            .any(|k| is_cloud_credential(k))
+        {
+            return Err("cloud.storage".into());
+        }
+        Ok(())
     }
-    if state.cloud_credentials_migrated.load(Ordering::Relaxed) && !state.prefs_path().exists() {
-        return Ok(());
+    #[cfg(windows)]
+    {
+        if state.cloud_credentials_migrated.load(Ordering::Relaxed) && !state.prefs_path().exists()
+        {
+            return Ok(());
+        }
+        let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
+        migrate_preferences(state, PreferenceAccess::Vault)?;
+        Ok(())
     }
-    let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
-    migrate_preferences(state, PreferenceAccess::Vault)?;
-    Ok(())
 }
 
 pub fn backup_directory(state: &ServerState) -> Result<String, String> {

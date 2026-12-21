@@ -101,6 +101,13 @@ pub(super) fn open_tracker(
     .map(Zeroizing::new)
 }
 
+/// Check the host's process-local key without opening or returning any secret.
+#[cfg(not(windows))]
+pub fn check_device_vault(db: &str) -> Result<(), String> {
+    let mut library = SqliteLibrary::open(db)?;
+    require_unlocked(library.connection())
+}
+
 pub(super) fn require_unlocked(_conn: &Connection) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     device::require_unlocked(_conn)?;

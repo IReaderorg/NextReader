@@ -27,6 +27,18 @@ fn a_concurrent_progress_edit_is_preserved_and_sync_returns_a_redacted_conflict(
     )
     .expect("approve loopback");
     api::cloud_load(case.db(), "cli".into()).expect("device");
+    #[cfg(not(windows))]
+    {
+        case.release_owner();
+        let args = [
+            "sync",
+            "run",
+            "--library",
+            "--include-manifest",
+            "--consent",
+        ];
+        assert_eq!(case.call(&args, None, 6)["code"], "storage");
+    }
     let server = case.reader_server();
     let remote = ["--mode", "server", "--timeout", "12s"];
     let command = [
