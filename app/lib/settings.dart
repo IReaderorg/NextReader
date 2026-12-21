@@ -600,6 +600,6 @@ extension ReaderTypography on ReadingPreferences {
     fontSize: size,
     height: (size * leading).round() / size,
     fontWeight: FontWeight(readerOptions.weight),
-    letterSpacing: 0,
+    letterSpacing: readerOptions.letterSpacingPx,
   );
 }

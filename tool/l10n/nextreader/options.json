@@ -823,5 +823,29 @@
     "es": "Pulsa Atrás de nuevo para salir.",
     "fa": "برای خروج دوباره بازگشت را بزنید.",
     "ar": "اضغط على الرجوع مرة أخرى للخروج."
+  },
+  "options.letterSpacing": {
+    "en": "Letter spacing",
+    "es": "Espaciado entre letras",
+    "fa": "فاصلهٔ حروف",
+    "ar": "تباعد الأحرف"
+  },
+  "options.readingSpeed": {
+    "en": "Reading speed",
+    "es": "Velocidad de lectura",
+    "fa": "سرعت مطالعه",
+    "ar": "سرعة القراءة"
+  },
+  "options.wpmValue": {
+    "en": "{0} WPM",
+    "es": "{0} PPM",
+    "fa": "{0} کلمه/دقیقه",
+    "ar": "{0} كلمة/دقيقة"
+  },
+  "options.readingMinutes": {
+    "en": "~{0} min",
+    "es": "~{0} min",
+    "fa": "حدود {0} دقیقه",
+    "ar": "~{0} د"
   }
 }

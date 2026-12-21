@@ -30,6 +30,8 @@ final class ReaderOptions {
     this.dragMode = DragMode.full,
     this.scrollSpeed = 1,
     this.weight = 400,
+    this.letterSpacing = 0,
+    this.readingSpeedWpm = 225,
     this.paragraphGap,
     this.ink,
     this.paper,
@@ -39,7 +41,8 @@ final class ReaderOptions {
   final bool textShadow;
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
-  final int scrollSpeed, weight;
+  final int scrollSpeed, weight, letterSpacing, readingSpeedWpm;
+  double get letterSpacingPx => letterSpacing * 0.25;
   final int? paragraphGap, ink, paper;
   double spacing(double size) =>
       paragraphGap?.toDouble() ?? (size / 2).floorToDouble().clamp(4, 24);
@@ -82,6 +85,8 @@ final class ReaderOptions {
     DragMode? dragMode,
     int? scrollSpeed,
     int? weight,
+    int? letterSpacing,
+    int? readingSpeedWpm,
     int? paragraphGap,
     int? ink,
     int? paper,
@@ -90,6 +95,10 @@ final class ReaderOptions {
     bool resetPaper = false,
   }) => ReaderOptions(
     weight: resetType ? 400 : (weight ?? this.weight).clamp(1, 900),
+    letterSpacing: resetType
+        ? 0
+        : (letterSpacing ?? this.letterSpacing).clamp(-2, 8),
+    readingSpeedWpm: (readingSpeedWpm ?? this.readingSpeedWpm).clamp(100, 600),
     paragraphGap: resetType
         ? null
         : paragraphGap?.clamp(0, 24) ?? this.paragraphGap,
@@ -143,6 +152,8 @@ final class ReaderOptions {
 
   String encode() => jsonEncode({
     'weight': weight,
+    'letterSpacing': letterSpacing,
+    'readingSpeedWpm': readingSpeedWpm,
     'paragraphGap': paragraphGap,
     'paper': paper,
     'ink': ink,
@@ -192,6 +203,8 @@ final class ReaderOptions {
         brightness: brightness ?? maxBrightness,
         textShadow: data['textShadow'] == true,
         weight: bounded('weight', 1, 900) ?? 400,
+        letterSpacing: bounded('letterSpacing', -2, 8) ?? 0,
+        readingSpeedWpm: bounded('readingSpeedWpm', 100, 600) ?? 225,
         paragraphGap: bounded('paragraphGap', 0, 24),
         ink: bounded('ink', 0xff000000, 0xffffffff),
         paper: bounded('paper', 0xff000000, 0xffffffff),
@@ -219,4 +232,25 @@ final class ReaderOptions {
       return const ReaderOptions();
     }
   }
+}
+
+final _cjkChar = RegExp(
+  r'[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]',
+);
+final _wordToken = RegExp(
+  r'[^\s\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+',
+);
+
+/// Estimates reading duration in minutes from whitespace-delimited words and
+/// CJK characters at [wpm]. Returns `0` for blank text and at least `1` otherwise.
+int estimateReadingMinutes(String text, {int wpm = 225}) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return 0;
+  final rate = wpm.clamp(100, 600);
+  final cjk = _cjkChar.allMatches(trimmed).length;
+  final words = _wordToken.allMatches(trimmed).length;
+  final total = words + cjk;
+  if (total == 0) return 0;
+  final minutes = (total / rate).ceil();
+  return minutes < 1 ? 1 : minutes;
 }

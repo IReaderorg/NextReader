@@ -1153,6 +1153,12 @@ class _ReaderPageState extends State<ReaderPage> {
         elapsed: settings.readerOptions.showReadingTime
             ? () => _session.elapsed
             : null,
+        estimatedMinutes: settings.readerOptions.showReadingTime
+            ? estimateReadingMinutes(
+                shown.text,
+                wpm: settings.readerOptions.readingSpeedWpm,
+              )
+            : null,
         child: pictures == null && images?.items.isNotEmpty == true
             ? originalIllustrationsNotice(
                 context,

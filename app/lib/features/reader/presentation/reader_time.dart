@@ -7,8 +7,9 @@ import 'package:nextreader/l10n/app_strings.dart';
 /// The regular label only rebuilds at a minute boundary. Elapsed time is a
 /// separate 24 px indicator updated once per second while visible.
 class ReaderTime extends StatefulWidget {
-  const ReaderTime({super.key, this.elapsed});
+  const ReaderTime({super.key, this.elapsed, this.estimatedMinutes});
   final Duration Function()? elapsed;
+  final int? estimatedMinutes;
   @override
   State<ReaderTime> createState() => _ReaderTimeState();
 }
@@ -68,12 +69,16 @@ class _ReaderTimeState extends State<ReaderTime> {
       digits(elapsed.inMinutes % 60, pad: hours > 0),
       digits(elapsed.inSeconds % 60, pad: true),
     ].join(':');
+    final estimate = widget.estimatedMinutes;
+    final detail = estimate == null || estimate <= 0
+        ? time
+        : '$time · ${strings.optionsReadingMinutes(estimate)}';
     return Tooltip(
-      message: time,
+      message: detail,
       excludeFromSemantics: true,
       child: Semantics(
         label: strings.showReadingTime,
-        value: time,
+        value: detail,
         child: CustomPaint(
           key: const Key('reader-session-clock'),
           size: const Size.square(24),

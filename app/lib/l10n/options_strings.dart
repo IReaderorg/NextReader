@@ -389,4 +389,12 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsConfirmExitPrompt =>
       _text('options.confirmExitPrompt', 'Press Back again to exit.');
+  String get optionsLetterSpacing =>
+      _text('options.letterSpacing', 'Letter spacing');
+  String get optionsReadingSpeed =>
+      _text('options.readingSpeed', 'Reading speed');
+  String optionsWpmValue(int wpm) =>
+      _text('options.wpmValue', '{0} WPM', [formatNumber(wpm)]);
+  String optionsReadingMinutes(int minutes) =>
+      _text('options.readingMinutes', '~{0} min', [formatNumber(minutes)]);
 }

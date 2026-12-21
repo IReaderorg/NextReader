@@ -123,7 +123,7 @@ class ReaderTypeControls extends StatefulWidget {
 
 class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   double? _size;
-  double? _height, _gap, _weight;
+  double? _height, _gap, _weight, _letterSpacing, _wpm;
 
   Widget _adjustment(ReaderOptions options, bool weight, double size) {
     final labels = context.l10n;
@@ -238,7 +238,63 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             when widget.saveOptions != null) ...[
           _adjustment(options, true, size),
           _adjustment(options, false, size),
-          if (options.weight != 400 || options.paragraphGap != null)
+          Text(
+            label.readerOptionValue(
+              label.optionsLetterSpacing,
+              '${((_letterSpacing ?? options.letterSpacing) * 0.25).toStringAsFixed(2)} px',
+            ),
+          ),
+          Slider(
+            key: const Key('reader-letter-spacing'),
+            min: -2,
+            max: 8,
+            divisions: 10,
+            value: (_letterSpacing ?? options.letterSpacing).toDouble(),
+            semanticFormatterCallback: (n) => label.readerOptionSemantics(
+              label.optionsLetterSpacing,
+              '${(n * 0.25).toStringAsFixed(2)} px',
+            ),
+            onChanged: (n) => setState(() => _letterSpacing = n),
+            onChangeEnd: (n) {
+              setState(() => _letterSpacing = null);
+              savePreference(
+                context,
+                () => widget.saveOptions!(
+                  options.copyWith(letterSpacing: n.round()),
+                ),
+              );
+            },
+          ),
+          Text(
+            label.readerOptionValue(
+              label.optionsReadingSpeed,
+              label.optionsWpmValue((_wpm ?? options.readingSpeedWpm).round()),
+            ),
+          ),
+          Slider(
+            key: const Key('reader-reading-speed'),
+            min: 100,
+            max: 600,
+            divisions: 20,
+            value: (_wpm ?? options.readingSpeedWpm).toDouble(),
+            semanticFormatterCallback: (n) => label.readerOptionSemantics(
+              label.optionsReadingSpeed,
+              label.optionsWpmValue(n.round()),
+            ),
+            onChanged: (n) => setState(() => _wpm = n),
+            onChangeEnd: (n) {
+              setState(() => _wpm = null);
+              savePreference(
+                context,
+                () => widget.saveOptions!(
+                  options.copyWith(readingSpeedWpm: n.round()),
+                ),
+              );
+            },
+          ),
+          if (options.weight != 400 ||
+              options.paragraphGap != null ||
+              options.letterSpacing != 0)
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
@@ -254,7 +310,11 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         const Divider(),
         Text(
           label.readerPageExample,
-          style: _size == null && _height == null && _weight == null
+          style:
+              _size == null &&
+                  _height == null &&
+                  _weight == null &&
+                  _letterSpacing == null
               ? widget.prose
               : widget.prose.copyWith(
                   fontSize: size,
@@ -262,6 +322,9 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                   fontWeight: _weight == null
                       ? null
                       : FontWeight(_weight!.round()),
+                  letterSpacing: _letterSpacing == null
+                      ? null
+                      : _letterSpacing! * 0.25,
                 ),
         ),
       ],

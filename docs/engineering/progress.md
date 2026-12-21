@@ -18,6 +18,16 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added reader letter spacing (`-0.5..+2.0 px`, applied to
+`ReaderTypography.prose.letterSpacing` and reset by `resetType`) and reading
+speed (`100..600 WPM`, default `225 WPM`) sliders to `ReaderTypeControls` with
+`estimateReadingMinutes()` surfaced in `ReaderTime`'s tooltip/semantics.
+Affected checks passed: `tool/architecture.py` (0 new violations),
+`import_catalog.py --local-only --check` (31 locales, 2590 keys), `dart format`
+and `flutter analyze` clean on all 8 Dart files, 249/249 tests in `test/reader/`
+and `test/preferences/` (including new `typography_speed_parity_test.dart` 4/4
+with 320 dp Arabic RTL 2×), and unchanged `reader-fa-ink` golden.
+
 Verified the 5-feature batch (`6eb44de`, `ca7becd`, `d24d284`, `46d2d58`,
 `7b97252`, plus `a031847` and `723b1ea`) end-to-end: `cargo test --workspace
 --locked` passed, `flutter analyze --no-pub` passed with 0 issues across

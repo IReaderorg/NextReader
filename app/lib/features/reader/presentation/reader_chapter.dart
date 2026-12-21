@@ -23,11 +23,13 @@ class ReaderChapter extends StatelessWidget {
     required this.child,
     this.pages,
     this.elapsed,
+    this.estimatedMinutes,
     this.headerInViewport = false,
     this.pagedBarVisible = false,
   });
 
   final Duration Function()? elapsed;
+  final int? estimatedMinutes;
   final String title;
   final int index, count;
   final bool active;
@@ -67,7 +69,10 @@ class ReaderChapter extends StatelessWidget {
                   ),
                 if (elapsed != null)
                   active
-                      ? ReaderTime(elapsed: elapsed)
+                      ? ReaderTime(
+                          elapsed: elapsed,
+                          estimatedMinutes: estimatedMinutes,
+                        )
                       : const SizedBox.square(dimension: 24),
                 if (settings.showCurrentTime) const ReaderTime(),
               ],
