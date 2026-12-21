@@ -1,7 +1,6 @@
 //! Two real CLI clients sharing a disposable running reader. The loopback
 //! provider only acknowledges the upload after the second client commits.
 use super::{Case, api};
-use nextreader_server::{ServerConfig, start};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
@@ -28,10 +27,19 @@ fn a_concurrent_progress_edit_is_preserved_and_sync_returns_a_redacted_conflict(
     )
     .expect("approve loopback");
     api::cloud_load(case.db(), "cli".into()).expect("device");
-    api::release_idle_library(case.db());
-    let mut config = ServerConfig::new(case.root());
-    config.bind = "127.0.0.1:0".into();
-    let server = start(config).expect("reader server");
+    #[cfg(not(windows))]
+    {
+        case.release_owner();
+        let args = [
+            "sync",
+            "run",
+            "--library",
+            "--include-manifest",
+            "--consent",
+        ];
+        assert_eq!(case.call(&args, None, 6)["code"], "storage");
+    }
+    let server = case.reader_server();
     let remote = ["--mode", "server", "--timeout", "12s"];
     let command = [
         &remote[..],

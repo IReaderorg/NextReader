@@ -42,7 +42,7 @@ class BuildMetricsTest(unittest.TestCase):
             self.assertIn("--lib", args)
             self.assertEqual(env["CARGO_PROFILE_DEV_DEBUG"], "0")
             target = Path(env["CARGO_TARGET_DIR"])
-            self.assertEqual(target.parent, sibling.parent)
+            self.assertTrue(target.parent.samefile(sibling.parent))
             self.assertTrue(target.is_dir())
             targets.append(target)
             artifact = target / "sensitive.dll"

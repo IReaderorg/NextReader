@@ -35,6 +35,10 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: "nextreader-cli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/**/Cargo.lock', 'engine/rust-toolchain.toml') }}"
+      # macOS temp paths can start with /var, a symlink rejected by the transfer guard.
+      - name: Use a physical temporary directory on macOS
+        if: runner.os == 'macOS'
+        run: echo "TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)" >> "$GITHUB_ENV"
       - name: Install host tools and WebAssembly target
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy --target wasm32-unknown-unknown --no-self-update
       - name: Compile the existing source fixture
