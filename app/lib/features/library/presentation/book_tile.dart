@@ -87,7 +87,8 @@ class BookTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AspectRatio(
-                    aspectRatio: 1 / Space.coverRatio,
+                    aspectRatio: 1 / (layout == ShelfLayout.compact
+                        ? Space.compactCoverRatio : Space.coverRatio),
                     child: ClipRRect(
                       borderRadius: Space.book,
                       child: Stack(
@@ -101,9 +102,9 @@ class BookTile extends StatelessWidget {
                             ),
                           if (badges != null)
                             PositionedDirectional(
-                              start: 6,
-                              top: 6,
-                              end: trailing != null ? 44 : 6,
+                              start: 0,
+                              top: 0,
+                              end: trailing != null ? 40 : 0,
                               child: badges!,
                             ),
                           if (trailing != null)
@@ -166,8 +167,8 @@ class BookCaption extends StatelessWidget {
         MetadataLabel(
           title,
           maxLines: overlay ? 1 : 2,
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+          style: (overlay ? theme.textTheme.labelSmall : theme.textTheme.labelLarge)?.copyWith(
+            fontWeight: overlay ? FontWeight.bold : FontWeight.w600,
             color: color,
           ),
         ),
@@ -198,7 +199,7 @@ class BookCaption extends StatelessWidget {
                 ],
               ),
             ),
-      padding: EdgeInsets.fromLTRB(6, simple ? 6 : 32, 6, 6),
+      padding: EdgeInsets.fromLTRB(4, simple ? 6 : 26, 4, 8),
       child: content,
     );
   }

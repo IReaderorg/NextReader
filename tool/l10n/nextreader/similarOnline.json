@@ -1,0 +1,32 @@
+{
+  "similarOnline.online": {
+    "en": "Search sources for similar titles",
+    "es": "Buscar títulos similares en fuentes",
+    "fa": "جستجوی عنوان‌های مشابه در منابع",
+    "ar": "البحث عن عناوين مشابهة في المصادر"
+  },
+  "similarOnline.onlineHint": {
+    "en": "Choose a title or keyword. Search sends only the selected text as a query to each source below, once. The addresses shown are the sites each source can contact.",
+    "es": "Elige un título o una palabra. Buscar envía solo el texto seleccionado como consulta una vez a cada fuente. Las direcciones indican los sitios que cada fuente puede contactar.",
+    "fa": "عنوان یا کلیدواژه‌ای انتخاب کنید. جستجو فقط متن انتخابی را یک بار به هر منبع زیر می‌فرستد. نشانی‌ها سایت‌هایی را نشان می‌دهند که هر منبع می‌تواند به آن‌ها متصل شود.",
+    "ar": "اختر عنوانًا أو كلمة. يرسل البحث النص المحدد فقط كاستعلام مرة واحدة إلى كل مصدر أدناه. العناوين المعروضة هي المواقع التي يمكن لكل مصدر الاتصال بها."
+  },
+  "similarOnline.onlineFailed": {
+    "en": "Could not load suggestions. Your library suggestions are still available.",
+    "es": "No se pudieron cargar las sugerencias. Las de tu biblioteca siguen disponibles.",
+    "fa": "پیشنهادها بارگیری نشدند. پیشنهادهای کتابخانه همچنان در دسترس هستند.",
+    "ar": "تعذّر تحميل الاقتراحات. ما زالت اقتراحات مكتبتك متاحة."
+  },
+  "similarOnline.onlineEmpty": {
+    "en": "No eligible search sources or keywords for this title.",
+    "es": "No hay fuentes ni términos de búsqueda disponibles para este título.",
+    "fa": "منبع یا کلیدواژه‌ای برای جستجوی این عنوان در دسترس نیست.",
+    "ar": "لا توجد مصادر أو كلمات بحث متاحة لهذا العنوان."
+  },
+  "similarOnline.onlineStatus": {
+    "en": "Similar titles: {0} · Failed sources: {1}",
+    "es": "Títulos similares: {0} · Fuentes con errores: {1}",
+    "fa": "عنوان‌های مشابه: {0} · منابع ناموفق: {1}",
+    "ar": "العناوين المشابهة: {0} · المصادر التي فشلت: {1}"
+  }
+}

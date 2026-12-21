@@ -101,10 +101,35 @@ final class TranslationServer {
   };
 }
 
+final class SavedTranslationModel {
+  const SavedTranslationModel(this.endpoint, this.model);
+
+  final String endpoint;
+  final String model;
+  String get origin => Uri.parse(endpoint).origin;
+}
+
 final class TranslationSettings {
-  const TranslationSettings(this.rules, this.server);
+  const TranslationSettings(this.rules, this.server, {this.savedModels = const {}});
+
+  final Map<TranslationProviderKind, SavedTranslationModel> savedModels;
   final ReadingRules rules;
   final TranslationServer? server;
+}
+
+final class TranslationModel {
+  const TranslationModel(this.id, this.name);
+
+  final String id;
+  final String name;
+}
+
+abstract interface class TranslationModelCatalog {
+  Future<List<TranslationModel>> models({
+    required TranslationProviderKind provider,
+    required String endpoint,
+    required String apiKey,
+  });
 }
 
 abstract interface class TranslationRepository {

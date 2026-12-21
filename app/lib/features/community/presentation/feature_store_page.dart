@@ -5,6 +5,7 @@ import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 import 'community_controls.dart';
@@ -411,6 +412,19 @@ class SpiritStonesWalletPage extends StatefulWidget {
 
 class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   CloudProfile? _profile;
+  TitleShelf? _titles;
+  CommunityIssue? _titleIssue;
+  int _request = 0;
+
+  @override
+  void didUpdateWidget(SpiritStonesWalletPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _profile = null;
+      _titles = null;
+      _load();
+    }
+  }
   List<SpiritStoneTransaction> _transactions = const [];
   List<BadgeCatalogItem> _purchasableBadges = const [];
   bool _loading = true;
@@ -426,6 +440,8 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
+    final repository = widget.repository;
     setState(() {
       _loading = true;
       _error = null;
@@ -434,18 +450,28 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
       final profile = await widget.repository.getCurrentProfile(
         forceRefresh: true,
       );
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       List<SpiritStoneTransaction> txns = const [];
       List<BadgeCatalogItem> badges = const [];
       CommunityIssue? transactionsIssue;
       CommunityIssue? proofIssue;
+      TitleShelf? titles;
+      CommunityIssue? titleIssue;
       if (profile != null) {
+        if (repository is TitleRepository) {
+          try {
+            titles = await repository.fetchTitles();
+          } catch (error) {
+            titleIssue = communityIssue(error);
+          }
+          if (!mounted || request != _request) return;
+        }
         try {
           txns = await widget.repository.fetchSpiritStoneTransactions();
         } catch (error) {
           transactionsIssue = communityIssue(error);
         }
-        if (!mounted) return;
+        if (!mounted || request != _request) return;
         try {
           final allBadges = await widget.repository.fetchAvailableBadges();
           badges = allBadges.where((b) => b.isPurchasable).toList();
@@ -453,9 +479,11 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
           proofIssue = communityIssue(error);
         }
       }
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _profile = profile;
+        _titles = titles;
+        _titleIssue = titleIssue;
         _transactions = txns;
         _purchasableBadges = badges;
         _transactionsIssue = transactionsIssue;
@@ -463,16 +491,89 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
         _loading = false;
       });
     } catch (err) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = communityIssue(err);
         _profile = null;
+        _titles = null;
+        _titleIssue = null;
         _transactions = const [];
         _purchasableBadges = const [];
         _proofIssue = null;
         _transactionsIssue = null;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _changeTitle(_ShopTitle item) async {
+    final repository = widget.repository;
+    final profile = _profile;
+    final shelf = _titles;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    if (_busy || _loading || repository is! TitleRepository ||
+        profile == null || shelf == null || shelf.scope.isEmpty) return;
+    final request = _request;
+    bool current() => mounted && request == _request &&
+        identical(repository, widget.repository) &&
+        ModalRoute.isCurrentOf(context) == true &&
+        security?.sealed != true && security?.coverSession == session;
+    if (!current()) return;
+    final owned = shelf.owned.where((row) => row.id == item.id).firstOrNull;
+    final price = item.cost ?? 0;
+    if (owned == null && (!shelf.purchaseEnabled ||
+        price <= 0 || price > profile.spiritStones)) return;
+    setState(() => _busy = true);
+    try {
+      final s = context.l10n;
+      if (owned == null) {
+        final approved = await confirmReaderAction(
+          context,
+          s.communityRedeemAction,
+          s.communityRedeem(item.name, s.communityStones(price)),
+          action: s.communityRedeemAction,
+        );
+        if (!approved || !mounted || !current()) return;
+      }
+      try {
+        if (owned != null) {
+          await repository.equipTitle(
+            scope: shelf.scope,
+            titleId: owned.active ? null : owned.id,
+          );
+        } else {
+          final balance = await repository.purchaseTitle(
+            scope: shelf.scope,
+            titleId: item.id,
+            cost: price,
+          );
+          if (mounted && current()) {
+            notify(context, s.communityUnlockedBadge(item.name, s.communityStones(balance)));
+          }
+        }
+      } catch (error) {
+        if (mounted && current()) {
+          notify(context, owned == null ? s.titleCheckBalance : s.communityFailure(communityIssue(error)));
+        }
+      }
+      // A transport failure can follow a committed change. Never replay a
+      // write or offer another purchase against the previous snapshot.
+      if (mounted && request == _request) {
+        _titles = null;
+        if (current()) {
+          await _load();
+        } else {
+          setState(() {
+            _profile = null;
+            _transactions = const [];
+            _purchasableBadges = const [];
+            _error = CommunityIssue.stale;
+          });
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -616,7 +717,13 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                       else
                         _StoneBalance(profile.spiritStones),
                       const SizedBox(height: Space.lg),
-                      const _TitleCatalog(),
+                      _TitleCatalog(
+                        shelf: _titles,
+                        balance: profile?.spiritStones ?? 0,
+                        issue: _titleIssue,
+                        retry: _busy ? null : _load,
+                        onChoose: _busy ? null : _changeTitle,
+                      ),
                       if (profile != null) ...[
                         const SizedBox(height: Space.md),
                         SettingsGroup(

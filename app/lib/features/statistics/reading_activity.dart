@@ -64,6 +64,11 @@ final class ReadingActivity {
     );
   }
 
+  void forgetLibrary() {
+    _chapters.clear();
+    clock.forgetPlaces();
+  }
+
   void dispose() {
     _disposed = true;
     preferences.removeListener(_sync);

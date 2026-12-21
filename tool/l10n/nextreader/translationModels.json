@@ -1,0 +1,50 @@
+{
+  "translationModels.refresh": {
+    "en": "Refresh models",
+    "es": "Actualizar modelos",
+    "fa": "تازه‌سازی مدل‌ها",
+    "ar": "تحديث النماذج"
+  },
+  "translationModels.search": {
+    "en": "Search models",
+    "es": "Buscar modelos",
+    "fa": "جستجوی مدل‌ها",
+    "ar": "البحث عن نماذج"
+  },
+  "translationModels.address": {
+    "en": "Enter the server URL without credentials, query parameters or a fragment.",
+    "es": "Escribe la URL del servidor sin credenciales, parámetros de consulta ni fragmentos.",
+    "fa": "نشانی سرور را بدون اطلاعات ورود، پارامترهای پرس‌وجو یا قطعه وارد کنید.",
+    "ar": "أدخل عنوان الخادم دون بيانات اعتماد أو معاملات استعلام أو جزء مرجعي."
+  },
+  "translationModels.native": {
+    "en": "Refresh these models in the native app. You can still enter a model ID manually.",
+    "es": "Actualiza estos modelos en la aplicación nativa. También puedes escribir un ID manualmente.",
+    "fa": "مدل‌ها را در برنامه بومی تازه کنید. ورود دستی شناسه مدل نیز ممکن است.",
+    "ar": "حدّث هذه النماذج في التطبيق الأصلي. يمكنك إدخال معرّف النموذج يدويًا."
+  },
+  "translationModels.key": {
+    "en": "API key (required)",
+    "es": "Clave API (obligatoria)",
+    "fa": "کلید API (ضروری)",
+    "ar": "مفتاح API (مطلوب)"
+  },
+  "translationModels.private": {
+    "en": "Request the model list from this server? Any key you enter is sent to this server for this request only. The app does not save it or send your book or prompt.",
+    "es": "¿Solicitar la lista de modelos a este servidor? La clave que escribas solo se enviará a este servidor para esta solicitud. La aplicación no la guarda ni envía tu libro o instrucciones.",
+    "fa": "فهرست مدل‌ها از این سرور دریافت شود؟ کلید واردشده فقط برای این درخواست به این سرور ارسال می‌شود. برنامه آن را ذخیره نمی‌کند و کتاب یا دستور شما ارسال نمی‌شود.",
+    "ar": "هل تريد طلب قائمة النماذج من هذا الخادم؟ يُرسل أي مفتاح تدخله إلى هذا الخادم لهذا الطلب فقط. لا يحفظه التطبيق ولا يرسل كتابك أو تعليماتك."
+  },
+  "translationModels.public": {
+    "en": "Request the model list from this server? Your book, prompt and API key stay on this device.",
+    "es": "¿Solicitar la lista de modelos a este servidor? Tu libro, instrucciones y clave API permanecen en el dispositivo.",
+    "fa": "فهرست مدل‌ها از این سرور دریافت شود؟ کتاب، دستور و کلید API در دستگاه می‌مانند.",
+    "ar": "هل تريد طلب قائمة النماذج من هذا الخادم؟ يبقى كتابك وتعليماتك ومفتاح API على هذا الجهاز."
+  },
+  "translationModels.failed": {
+    "en": "Could not refresh models. You can still enter a model ID manually.",
+    "es": "No se pudieron actualizar los modelos. Puedes escribir un ID manualmente.",
+    "fa": "تازه‌سازی مدل‌ها انجام نشد. شناسه مدل را می‌توانید دستی وارد کنید.",
+    "ar": "تعذر تحديث النماذج. يمكنك إدخال معرّف النموذج يدويًا."
+  }
+}

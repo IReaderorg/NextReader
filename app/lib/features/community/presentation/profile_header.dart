@@ -47,6 +47,17 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
       final colors = theme.colorScheme;
       final level = local?.level ?? profile.level;
       final name = s.accountName(profile);
+      final equipped = switch (profile.activeTitleId) {
+        'title_bookworm' => s.communityBookworm,
+        'title_night_owl' => s.communityNightOwl,
+        'title_speed_reader' => s.communitySpeedReader,
+        'title_literary_legend' => s.communityLegend,
+        'title_reading_deity' => s.communityDeity,
+        'title_streak_master' => s.communityStreakMaster,
+        'title_chapter_hunter' => s.communityChapterHunter,
+        'title_genre_explorer' => s.communityGenreExplorer,
+        _ => profile.activeTitleName,
+      };
       final date = DateTime.tryParse(profile.createdAt);
       final ink = colors.onPrimary;
       Widget pill(IconData icon, String label, {VoidCallback? action}) => Material(
@@ -84,6 +95,13 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
                     color: ink, fontWeight: FontWeight.bold,
                   )),
                   Text(local == null ? s.accountLevel(profile) : _levelTitle(s, level)),
+                  if (equipped.isNotEmpty) ...[
+                    const SizedBox(height: Space.sm),
+                    Semantics(
+                      label: s.titleEquipped,
+                      child: pill(Icons.workspace_premium_outlined, equipped, action: widget.wallet),
+                    ),
+                  ],
                   if (profile.email.isNotEmpty && profile.email != name)
                     Text(profile.email, style: theme.textTheme.bodySmall?.copyWith(color: ink)),
                   if (profile.bio.isNotEmpty) ...[
@@ -118,6 +136,30 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
               ),
             ),
           ),
+          if (widget.repository case final DiscordSharing sharing)
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                if (level > 0)
+                  TextButton.icon(
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(s.discordActivityLevel),
+                    onPressed: () => shareDiscordActivity(
+                      context, sharing: sharing, kind: 'level', username: profile.username,
+                      title: _levelTitle(s, level), number: level,
+                    ),
+                  ),
+                if (local != null && local.streak > 0)
+                  TextButton.icon(
+                    icon: const Icon(Icons.local_fire_department_outlined),
+                    label: Text(s.discordActivityStreak),
+                    onPressed: () => shareDiscordActivity(
+                      context, sharing: sharing, kind: 'streak', username: profile.username,
+                      number: local.streak,
+                    ),
+                  ),
+              ],
+            ),
           if (local != null) ...[
             const SizedBox(height: Space.md),
             Card.filled(
@@ -198,8 +240,10 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
 }
 
 class _AchievementsStrip extends StatelessWidget {
-  const _AchievementsStrip({required this.items});
+  const _AchievementsStrip({required this.items, required this.username, required this.repository});
   final List<RemoteAchievementItem> items;
+  final String username;
+  final CommunityRepository repository;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +263,8 @@ class _AchievementsStrip extends StatelessWidget {
           return SizedBox(
             width: 88,
             child: InkWell(
-              onTap: () => showDialog<void>(
+              onTap: () async {
+                final share = await showDialog<bool>(
                 context: context,
                 builder: (dialog) => AlertDialog(
                   scrollable: true,
@@ -229,9 +274,24 @@ class _AchievementsStrip extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [Text(item.description), Text(detail), Text(s.communityStones(item.rewardStones))],
                   ),
-                  actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(s.close))],
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(dialog), child: Text(s.close)),
+                    if (item.isCompleted && repository is DiscordSharing)
+                      TextButton.icon(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        icon: const Icon(Icons.share_outlined),
+                        label: Text(s.discordActivityAchievement),
+                      ),
+                  ],
                 ),
-              ),
+                );
+                if (share == true && context.mounted && repository is DiscordSharing) {
+                  await shareDiscordActivity(
+                    context, sharing: repository as DiscordSharing, kind: 'achievement',
+                    username: username, title: item.name, detail: item.tier,
+                  );
+                }
+              },
               child: Column(children: [
                 CircleAvatar(
                   radius: 28,

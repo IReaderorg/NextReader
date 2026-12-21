@@ -440,6 +440,8 @@ class _DetailsPageState extends State<DetailsPage> {
                         bookId: link?.book.id,
                         title: book.title,
                         sourceId: widget.match.source.id,
+                        originalUrl: book.url.toString(),
+                        onSave: widget.onSave,
                         genres: detail.genres,
                         explore: true,
                         enabled: !_busy && !_selecting,

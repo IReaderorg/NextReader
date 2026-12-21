@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -7,9 +8,30 @@ import 'package:nextreader/features/preferences/presentation/library_display.dar
 import 'package:nextreader/settings.dart';
 
 void main() {
+  test('old column setting applies to both orientations until changed', () async {
+    SharedPreferences.setMockInitialValues({'columns': 0});
+    final store = await SharedPreferences.getInstance();
+    final settings = ReadingPreferences(store);
+    addTearDown(settings.dispose);
+    expect(settings.columnsFor(Orientation.portrait), 0);
+    expect(settings.columnsFor(Orientation.landscape), 0);
+    await settings.update(columns: 3);
+    final next = ReadingPreferences(store);
+    addTearDown(next.dispose);
+    expect(next.columnsFor(Orientation.portrait), 3);
+    expect(next.columnsFor(Orientation.landscape), 0);
+    await next.update(landscapeColumns: 6);
+    final again = ReadingPreferences(store);
+    addTearDown(again.dispose);
+    expect(again.columnsFor(Orientation.portrait), 3);
+    expect(again.columnsFor(Orientation.landscape), 6);
+  });
   testWidgets(
     'Display stages layout and columns until Apply and keeps filter and sort',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
       final original = ShelfView(
@@ -41,7 +63,7 @@ void main() {
       await tester.tap(find.text('Display'));
       await tester.pumpAndSettle();
       expect(find.byType(LibraryDisplayControls), findsOneWidget);
-      expect(find.text('Columns · Auto'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
       await tester.tap(find.text('List Layout'));
       await tester.pumpAndSettle();
       expect(find.byType(Slider), findsNothing);
@@ -51,15 +73,16 @@ void main() {
       slider.onChanged!(4);
       slider.onChangeEnd!(4);
       await tester.pumpAndSettle();
-      expect(find.text('Columns · 4'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
       expect(settings.layout, ShelfLayout.compact);
-      expect(settings.columns, 0);
+      expect(settings.columns, 3);
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
       expect(result?.filters, original.filters);
       expect(result?.order, original.order);
       expect(settings.layout, ShelfLayout.comfortable);
       expect(settings.columns, 4);
+      expect(settings.landscapeColumns, 5);
     },
   );
 

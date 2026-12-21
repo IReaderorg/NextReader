@@ -105,6 +105,7 @@ fn measured_query<T>(
 /// Active operations keep their connections and the library can be reopened.
 pub fn release_idle_library(db: String) {
     crate::data::cloud_sync::peer::close(&db);
+    crate::data::cloud_sync::personal::cancel(&db);
     crate::data::downloads::release(&db);
     crate::data::sqlite::evict_path(&db);
 }
@@ -288,6 +289,29 @@ pub fn backup_library(db: String) -> Result<Vec<u8>, String> {
     crate::data::backup::export(&db)
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn backup_library_custom(
+    db: String,
+    covers: bool,
+    annotations: bool,
+    translations: bool,
+    reviews: bool,
+    quotes: bool,
+    reading_rules: bool,
+    statistics: bool,
+    categories: bool,
+    downloads: bool,
+    cloud: bool,
+) -> Result<Vec<u8>, String> {
+    crate::data::backup::export_custom(
+        &db,
+        crate::data::backup::BackupSelection {
+            covers, annotations, translations, reviews, quotes, reading_rules,
+            statistics, categories, downloads, cloud,
+        },
+    )
+}
+
 /// Save directly into a selected desktop directory or prepare one private
 /// cache file for Android's document provider. Only a staging basename can
 /// cross the native bridge. The HTTP adapter owns its entire destination.
@@ -439,9 +463,15 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
 }
 
 use crate::domain::migration::{
-    self, CatalogLink, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan, RefreshResult,
+    self, CatalogLink, LinkedState, MigrationCandidates, MigrationDraft, MigrationOrigin, MigrationPlan, RefreshResult,
     RefreshTarget,
 };
+
+pub fn migration_candidates(
+    db: String, source_id: Option<String>, after: u32, query: String,
+) -> Result<MigrationCandidates, String> {
+    crate::data::migration::candidates(&db, source_id.as_deref(), after, &query)
+}
 
 pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrigin>, String> {
     migration::migration_origin(&mut crate::data::migration::open(&db)?, book_id)
@@ -911,6 +941,12 @@ pub fn wasm_source_set_setting(
     wasm_sources::source_set_setting(&dir, &source_id, key, value)
 }
 
+pub fn wasm_source_clear_session(
+    dir: String, source_id: String, expected_sha256: String,
+) -> Result<(), String> {
+    wasm_sources::clear_session(&dir, &source_id, &expected_sha256)
+}
+
 pub fn wasm_source_merge_cookies(
     dir: String,
     source_id: String,
@@ -1096,6 +1132,42 @@ pub fn quote_exports(
 use crate::data::category_rules;
 use crate::domain::category_rules::{CategoryOverview, CategoryRuleRecord, RuleApplication};
 
+use crate::domain::category_rules::{CategoryOrder, CategoryResetReview, DefaultCategory};
+
+pub fn category_order(db: String) -> Result<CategoryOrder, String> {
+    category_rules::order::load(&db)
+}
+
+pub fn category_reorder(
+    db: String,
+    expected: CategoryOrder,
+    ids: Vec<u32>,
+    show_empty: bool,
+) -> Result<CategoryOrder, String> {
+    category_rules::order::save(&db, expected, ids, show_empty)
+}
+
+pub fn category_reset_review(db: String) -> Result<CategoryResetReview, String> {
+    category_rules::reset::preview(&db)
+}
+
+pub fn category_reset_apply(db: String, preview_id: String, undo: bool) -> Result<(), String> {
+    category_rules::reset::apply(&db, &preview_id, undo)
+}
+
+pub fn category_default(db: String) -> Result<DefaultCategory, String> {
+    category_rules::default_category(&db)
+}
+pub fn category_choose_default(db: String, expected: i64, choice: i64) -> Result<DefaultCategory, String> {
+    category_rules::choose_default(&db, expected, choice)
+}
+pub fn category_pending(db: String, book_id: u32) -> Result<bool, String> {
+    category_rules::pending_choice(&db, book_id)
+}
+pub fn category_finish(db: String, book_id: u32, category_id: Option<u32>) -> Result<(), String> {
+    category_rules::finish_choice(&db, book_id, category_id)
+}
+
 pub fn category_overview(db: String, book_id: Option<u32>) -> Result<CategoryOverview, String> {
     category_rules::overview(&db, book_id)
 }
@@ -1184,6 +1256,17 @@ use crate::data::shelf_query;
 use crate::domain::category_rules::CategoryEntry;
 use crate::domain::shelf_query::{ShelfQuery, ShelfSnapshot};
 
+use crate::domain::shelf_query::BookOrganization;
+
+pub fn book_organization(db: String, book_id: u32) -> Result<BookOrganization, String> {
+    shelf_query::organization(&db, book_id)
+}
+pub fn organize_books(
+    db: String, book_ids: Vec<u32>, archived: Option<bool>, pinned: Option<bool>,
+) -> Result<(), String> {
+    shelf_query::organize(&db, book_ids, archived, pinned)
+}
+
 pub fn shelf_query(db: String, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
     measured_query(&db, "shelf_query", || shelf_query::query(&db, query))
 }
@@ -1203,7 +1286,19 @@ pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<Categ
 use crate::data::reading_rules;
 use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
 use crate::domain::reading_rules::{OpenedChapter, PreparedChapter, RuleBook, RuleKind, TextRule};
-use crate::domain::similar_titles::SimilarQuery;
+use crate::domain::similar_titles::{self, SimilarCandidate, SimilarPlan, SimilarQuery};
+
+pub fn similar_plan(query: SimilarQuery) -> Result<SimilarPlan, String> {
+    similar_titles::plan(&query)
+}
+
+pub fn similar_rank(
+    query: SimilarQuery,
+    original_url: Option<String>,
+    matches: Vec<SimilarCandidate>,
+) -> Result<Vec<u32>, String> {
+    similar_titles::rank(&query, original_url, matches)
+}
 
 pub fn similar_titles(db: String, query: SimilarQuery) -> Result<Vec<u32>, String> {
     crate::data::similar_titles::find(&db, query)
@@ -1302,7 +1397,19 @@ use crate::domain::downloads::{
     DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection,
 };
 
-use crate::domain::storage::{StoragePage, StoragePreview};
+use crate::domain::storage::{LibraryClearReview, StoragePage, StoragePreview};
+
+/// An omitted approval only reviews the backup. The second call must carry
+/// the exact token and the same current, full portable backup.
+pub fn storage_clear_books(
+    db: String, path: String, preview_id: Option<String>,
+) -> Result<LibraryClearReview, String> {
+    let path = std::path::Path::new(&path);
+    if restore::legacy_path(path) { return Err("libraryClear.backup".into()); }
+    let file = crate::data::ownership::open_guarded(path, std::fs::OpenOptions::new().read(true))
+        .map_err(|_| "libraryClear.backup")?;
+    crate::data::backup::clear_books(&db, file, preview_id.as_deref())
+}
 
 pub fn cover_cache_size(db: String, clear: bool) -> Result<u32, String> {
     wasm_sources::cover_cache_size(&db, clear)
@@ -1315,6 +1422,16 @@ pub fn storage_reindex(db: String, categories: bool, approved: bool) -> Result<(
 pub fn storage_list(db: String, cursor: Option<String>, limit: u32) -> Result<StoragePage, String> {
     measured_query(&db, "storage_list", || {
         downloads::storage::list(&db, cursor.as_deref(), limit)
+    })
+}
+
+pub fn storage_all_preview(db: String) -> Result<StoragePreview, String> {
+    measured_query(&db, "storage_all_preview", || downloads::storage::all_preview(&db))
+}
+
+pub fn storage_clear_all(db: String, preview_id: String) -> Result<u32, String> {
+    measured_query(&db, "storage_clear_all", || {
+        downloads::storage::clear_all(&db, &preview_id)
     })
 }
 
@@ -1706,7 +1823,18 @@ pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
 }
 
 use crate::data::translation_service;
-use crate::domain::translation_service::{TranslationAction, TranslationRequest, TranslationState};
+use crate::domain::translation_service::{
+    TranslationAction, TranslationModel, TranslationRequest, TranslationState,
+};
+
+pub fn translation_models(
+    db: String,
+    provider: String,
+    endpoint: String,
+    api_key: String,
+) -> Result<Vec<TranslationModel>, String> {
+    translation_service::models::available(&db, provider, endpoint, api_key)
+}
 
 pub fn translation_catalog_approve(
     db: String, revision: i64, titles: bool, descriptions: bool, api_key: String,
@@ -1926,6 +2054,14 @@ pub fn sync_config_load(
 ) -> Result<SyncConfigView, String> {
     sync_config::load(&db, defaults)
 }
+pub fn sync_config_restore_defaults(
+    db: String,
+    revision: i64,
+    defaults: SyncDefaults,
+) -> Result<SyncConfigView, String> {
+    sync_config::restore_defaults(&db, revision, defaults)
+}
+
 pub fn sync_config_update(
     db: String,
     revision: i64,
@@ -1933,6 +2069,12 @@ pub fn sync_config_update(
 ) -> Result<SyncConfigView, String> {
     sync_config::update(&db, revision, patch)
 }
+pub fn sync_config_probe(
+    db: String, revision: i64, url: String, anon_key: Option<String>,
+) -> Result<(), String> {
+    sync_config::probe(&db, revision, &url, anon_key.as_deref())
+}
+
 pub fn sync_config_project(
     db: String,
     revision: i64,
@@ -1954,6 +2096,71 @@ pub fn sync_config_clear(db: String, revision: i64) -> Result<SyncConfigView, St
 pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
     sync_config::export(&db, revision)
 }
+use crate::data::cloud_sync::personal as personal_sync;
+use crate::domain::personal_sync::{PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus, PersonalTrigger};
+
+pub fn personal_sync_status(db: String) -> Result<PersonalStatus, String> {
+    personal_sync::status(&db)
+}
+
+pub fn personal_sync_configure(db: String, revision: i64, url: String, key: String, config_text: Option<String>) -> Result<PersonalStatus, String> {
+    personal_sync::configure(&db, revision, url, key, config_text)
+}
+
+pub fn personal_sync_probe(db: String, revision: i64, url: String, key: Option<String>) -> Result<(), String> {
+    personal_sync::probe(&db, revision, url, key)
+}
+
+pub fn personal_sync_export(db: String, revision: i64) -> Result<String, String> {
+    personal_sync::export(&db, revision)
+}
+
+pub fn personal_sync_link(db: String, revision: i64, approved_url: String) -> Result<PersonalStatus, String> {
+    personal_sync::link(&db, revision, approved_url)
+}
+
+pub fn personal_sync_sign_in(db: String, revision: i64, approved_url: String, login: CommunityLogin) -> Result<PersonalStatus, String> {
+    personal_sync::sign_in(&db, revision, approved_url, login)
+}
+
+pub fn personal_sync_disconnect(db: String, revision: i64, clear: bool) -> Result<PersonalStatus, String> {
+    personal_sync::disconnect(&db, revision, clear)
+}
+
+pub fn personal_sync_activate(db: String, revision: i64, provider: PersonalProvider) -> Result<PersonalStatus, String> {
+    personal_sync::activate(&db, revision, provider)
+}
+
+pub fn personal_sync_select(db: String, revision: i64, selection: PersonalSelection, approved_url: String) -> Result<PersonalStatus, String> {
+    personal_sync::select(&db, revision, selection, approved_url)
+}
+
+pub fn personal_sync_recover(
+    db: String, revision: i64, approved_url: String, preview_id: Option<String>,
+) -> Result<PersonalRecovery, String> {
+    personal_sync::recover(&db, revision, &approved_url, preview_id.as_deref())
+}
+
+pub fn personal_sync_run(db: String, revision: i64, approved_url: String, trigger: PersonalTrigger, wifi: bool, reader: Option<PersonalReader>) -> Result<PersonalStatus, String> {
+    personal_sync::run(&db, revision, approved_url, trigger, wifi, reader)
+}
+
+pub fn personal_sync_cancel(db: String) {
+    personal_sync::cancel(&db)
+}
+
+pub fn personal_sync_schema() -> String {
+    include_str!("data/cloud_sync/personal/setup.sql").to_owned()
+}
+
+pub fn personal_sync_web_dav_url(folder: String) -> Result<String, String> {
+    personal_sync::web_dav_url(&folder)
+}
+
+pub fn personal_sync_web_dav(db: String, revision: i64, url: String, username: String, password: String) -> Result<PersonalStatus, String> {
+    personal_sync::web_dav(&db, revision, url, username, password)
+}
+
 pub fn cloud_sync_configured_queue(
     db: String,
     revision: i64,
@@ -2068,21 +2275,21 @@ pub fn community_translation_health(db: String, approved_endpoint: String) -> Re
 }
 
 pub fn community_translation_prepare(
-    db: String, book_id: u32, chapter_index: u32,
+    db: String, dir: String, book_id: u32, chapter_index: u32,
 ) -> Result<CommunityChapter, String> {
-    community_translations::prepare(&db, book_id, chapter_index)
+    community_translations::prepare(&db, &dir, book_id, chapter_index)
 }
 
 pub fn community_translation_run(
-    db: String, request: CommunityTranslationRequest,
+    db: String, dir: String, request: CommunityTranslationRequest,
 ) -> Result<Vec<CommunityTranslation>, String> {
-    community_translations::run(&db, request)
+    community_translations::run(&db, &dir, request)
 }
 
 use crate::data::community;
 use crate::domain::community::{
     AdminUserItem, BadgeCatalogItem, CharacterArtItem, CloudProfile, CommunityAnnouncementDraft,
-    DiscordDestination, DiscordPost, ProfileSocial, ProfileSummary,
+    DiscordDestination, DiscordPost, ProfileSocial, ProfileSummary, TitleShelf,
     CommunityArtDraft, CommunityBookDraft, CommunityBookItem, CommunityChapterItem,
     CommunityGlossaryDraft, CommunityHubSnapshot, CommunityLogin, CommunityModeration,
     CommunityPluginDraft, CommunityProfilePatch, CommunityProofDraft, CommunityReviewDraft,
@@ -2134,6 +2341,15 @@ pub fn community_sign_up(
 
 pub fn community_sign_out(db: String) -> Result<(), String> {
     community::sign_out(&db)
+}
+
+pub fn community_change_password(
+    db: String,
+    profile_id: String,
+    current_password: String,
+    new_password: String,
+) -> Result<(), String> {
+    crate::data::community::change_password(&db, &profile_id, current_password, new_password)
 }
 
 pub fn community_reset_password(db: String, email: String) -> Result<(), String> {
@@ -2248,6 +2464,17 @@ pub fn community_discord_destination(db: String) -> Result<DiscordDestination, S
     community::discord_destination(&db)
 }
 
+pub fn community_discord_message(
+    kind: String,
+    username: String,
+    title: String,
+    detail: String,
+    number: i32,
+    titles: Vec<String>,
+) -> Result<String, String> {
+    community::discord::message(&kind, &username, &title, &detail, number, &titles)
+}
+
 pub fn community_discord_image(image: Vec<u8>) -> Result<Vec<u8>, String> {
     community::discord_image(&image)
 }
@@ -2288,6 +2515,18 @@ pub fn community_transactions(
 
 pub fn community_check_in(db: String) -> Result<DailyCheckinResult, String> {
     community::check_in(&db)
+}
+
+pub fn community_titles(db: String) -> Result<TitleShelf, String> {
+    community::titles(&db)
+}
+
+pub fn community_equip_title(db: String, scope: String, title_id: Option<String>) -> Result<(), String> {
+    community::equip_title(&db, &scope, title_id)
+}
+
+pub fn community_purchase_title(db: String, scope: String, title_id: String, cost: i64) -> Result<i64, String> {
+    community::purchase_title(&db, &scope, &title_id, cost)
 }
 
 pub fn community_spend(db: String, input: CommunitySpend) -> Result<i64, String> {

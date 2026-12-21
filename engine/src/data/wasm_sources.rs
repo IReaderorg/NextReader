@@ -16,7 +16,7 @@ pub mod approved;
 mod browser;
 #[cfg(test)]
 mod browser_tests;
-mod catalog;
+pub(super) mod catalog;
 mod cover_preview;
 pub use cover_preview::cover_cache_size;
 mod filters;
@@ -766,6 +766,15 @@ pub fn source_set_setting(
     installer.save_settings(source_id, &map)?;
     cover_preview::invalidate(dir, source_id);
     Ok(())
+}
+
+pub fn clear_session(dir: &str, source_id: &str, expected_sha256: &str) -> Result<(), String> {
+    let _guard = source_write_guard();
+    let result = SourceInstaller::new(dir).clear_session(source_id, expected_sha256);
+    if result.is_ok() || result.as_ref().err().map(String::as_str) == Some("catalog.storage") {
+        source_changed(dir, source_id);
+    }
+    result
 }
 
 pub fn source_merge_cookies(

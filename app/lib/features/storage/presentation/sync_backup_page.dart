@@ -17,12 +17,15 @@ import '../../security/security_controller.dart';
 import '../../tracking/tracking.dart';
 import '../data/webdav_store.dart';
 import '../storage_scope.dart';
+import 'community_server.dart';
+import 'personal_panel.dart';
 import 'webdav_controls.dart';
 
 part 'cloud_controls.dart';
 part 'drive_controls.dart';
 part 'scheduled_backups.dart';
 part 'peer_controls.dart';
+part 'provider_cards.dart';
 
 Future<void> showSyncAndBackupConfig(
   BuildContext context, {
@@ -63,14 +66,47 @@ class SyncAndBackupPage extends StatefulWidget {
 class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   late SyncConfigStore _store;
   late CloudSyncStore _cloud;
-  final _url = TextEditingController();
-  final _key = TextEditingController();
+  int _editorRevision = 0;
   final _port = TextEditingController();
   bool _initialized = false;
   bool _failed = false;
   bool _saving = false;
-  bool _obscureKey = true;
   int _localRestores = 0;
+  final _drive = GlobalKey();
+  final _personal = GlobalKey();
+  final _webDav = GlobalKey();
+  final _wifi = GlobalKey();
+  bool _disabling = false;
+
+  Future<void> _disableSync(SyncConfig config) async {
+    if (_saving || _disabling) return;
+    final s = context.l10n;
+    var stopPeer = false;
+    setState(() => _disabling = true);
+    try {
+      final approved = await _confirm(
+        context,
+        s.providersStop,
+        s.providersStopHint,
+        s.disable,
+        option: config.wifiSyncEnabled ? s.providersStopWifi : null,
+        onOption: (value) => stopPeer = value,
+      );
+      if (!mounted || !approved || _config != config || _saving ||
+          ModalRoute.isCurrentOf(context) != true ||
+          SecurityScope.maybeOf(context)?.sealed == true) return;
+      final stopped = await disableAutomaticPersonalSync(context);
+      if (mounted && stopped && stopPeer && config.wifiSyncEnabled &&
+          _config == config && !_saving &&
+          ModalRoute.isCurrentOf(context) == true &&
+          SecurityScope.maybeOf(context)?.sealed != true) {
+        await _save(() => _store.update(config.revision, wifiSyncEnabled: false));
+      }
+    } finally {
+      if (mounted) setState(() => _disabling = false);
+    }
+  }
+
   SyncConfig? _config;
 
   @override
@@ -86,16 +122,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   @override
   void dispose() {
-    _url.dispose();
-    _key.dispose();
     _port.dispose();
     super.dispose();
-  }
-
-  void _editProject(SyncConfig config) {
-    _url.text = config.singleUrl;
-    _key.clear();
-    _obscureKey = true;
   }
 
   Future<void> _load() async {
@@ -103,7 +131,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     try {
       final config = await _store.load();
       if (!mounted) return;
-      _editProject(config);
+      _editorRevision++;
       _port.text = config.wifiSyncPort.toString();
       setState(() => _config = config);
     } catch (_) {
@@ -143,7 +171,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       final next = await operation();
       if (!mounted) return;
       if (updateProject) {
-        _editProject(next);
+        _editorRevision++;
         AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
       }
       if (port) _port.text = next.wifiSyncPort.toString();
@@ -156,28 +184,6 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  Future<void> _saveProject(SyncConfig config) async {
-    final s = context.l10n;
-    if (config.hasOverrides &&
-        !await _confirm(
-          context,
-          s.cloudSaveProject,
-          s.syncConfigReplace,
-          s.cloudSaveProject,
-        )) {
-      return;
-    }
-    if (!mounted) return;
-    await _save(
-      () => _store.project(
-        config.revision,
-        _url.text,
-        anonKey: _key.text.isEmpty ? null : _key.text,
-      ),
-      updateProject: true,
-    );
   }
 
   Future<void> _import(SyncConfig config) async {
@@ -349,65 +355,23 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   Widget _project(SyncConfig config) {
     final s = context.l10n;
-    return _Section(s.supabaseConfiguration, [
+    return _Section(s.personalCommunity, [
+      Text(s.personalCommunityDescription),
       _setup(config),
-      Text(
-        config.requiresReview
-            ? s.syncConfigReview
-            : config.hasOverrides && config.authUrl != null
-            ? s.syncConfigRouting(config.authUrl!)
-            : config.configured
-            ? s.cloudConfigured
-            : s.cloudProjectHint,
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      const SizedBox(height: Space.md),
-      TextField(
-        key: const ValueKey('sync-project-url'),
-        enabled: !_saving,
-        controller: _url,
-        textDirection: TextDirection.ltr,
-        keyboardType: TextInputType.url,
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: InputDecoration(
-          labelText: config.hasOverrides
-              ? s.syncConfigSingleUrl
-              : s.cloudProjectUrl,
-        ),
-      ),
-      const SizedBox(height: Space.sm),
-      TextField(
-        key: const ValueKey('sync-project-key'),
-        enabled: !_saving,
-        controller: _key,
-        textDirection: TextDirection.ltr,
-        obscureText: _obscureKey,
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: InputDecoration(
-          labelText: s.cloudAnonKey,
-          helperText: config.hasSingleKey && !config.requiresReview
-              ? s.syncConfigKeepKey
-              : null,
-          helperMaxLines: 5,
-          suffixIcon: IconButton(
-            tooltip: _obscureKey ? s.cloudShowKey : s.cloudHideKey,
-            icon: Icon(
-              _obscureKey
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-            ),
-            onPressed: () => setState(() => _obscureKey = !_obscureKey),
-          ),
-        ),
+      CommunityServerEditor(
+        key: ValueKey(_editorRevision),
+        store: _store,
+        config: config,
+        enabled: !_saving && !_disabling,
+        onBusy: (busy) {
+          if (mounted) setState(() => _saving = busy);
+        },
+        onSaved: (next) => setState(() => _config = next),
+        reload: _load,
+        confirm: _confirm,
       ),
       const SizedBox(height: Space.md),
       _Actions([
-        FilledButton(
-          onPressed: _saving ? null : () => _saveProject(config),
-          child: Text(s.cloudSaveProject),
-        ),
         OutlinedButton.icon(
           onPressed: _saving ? null : () => _import(config),
           icon: const Icon(Icons.file_download_outlined),
@@ -502,7 +466,23 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                         if (_failed)
                           _Retry(s.cloudStorage, _load)
                         else if (config != null) ...[
-                          _network(config),
+                          if (!widget.focusWifi) ...[
+                            _ProviderCards(
+                              drive: _drive,
+                              personal: _personal,
+                              webDav: widget.library == null ? _personal : _webDav,
+                              wifi: _wifi,
+                              wifiEnabled: config.wifiSyncEnabled,
+                              disable: _saving || _disabling
+                                  ? null
+                                  : () => _disableSync(config),
+                            ),
+                            KeyedSubtree(
+                              key: _personal,
+                              child: PersonalSyncPanel(config: config, onChanged: widget.onChanged),
+                            ),
+                          ],
+                          KeyedSubtree(key: _wifi, child: _network(config)),
                           if (config.wifiSyncEnabled)
                             if (peerStore case final store?)
                               _PeerControls(
@@ -513,21 +493,31 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                               )
                             else
                               _Section(s.peerTitle, [Text(s.peerNative)]),
-                          _project(config),
-                          _CloudPanel(
-                            localRestores: _localRestores,
-                            store: _cloud,
-                            config: config,
-                            hasLibrary: widget.library != null,
-                            onChanged: widget.onChanged,
-                          ),
+                          if (!widget.focusWifi) ...[
+                            _project(config),
+                            KeyedSubtree(
+                              key: _drive,
+                              child: _CloudPanel(
+                                localRestores: _localRestores,
+                                store: _cloud,
+                                config: config,
+                                hasLibrary: widget.library != null,
+                                onChanged: widget.onChanged,
+                              ),
+                            ),
+                          ],
                         ],
-                        _backup(),
-                        if (widget.library != null)
-                          WebDavControls(
-                            store: const EngineWebDavStore(),
-                            onChanged: widget.onChanged,
-                          ),
+                        if (!widget.focusWifi) ...[
+                          _backup(),
+                          if (widget.library != null)
+                            KeyedSubtree(
+                              key: _webDav,
+                              child: WebDavControls(
+                                store: const EngineWebDavStore(),
+                                onChanged: widget.onChanged,
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),

@@ -24,11 +24,13 @@ class PreferencesSheet extends StatefulWidget {
     this.bookTitle,
     this.copyQuote,
     this.translateNext,
+    this.openBookWebsite,
   });
   final int? bookId;
   final String? bookTitle;
   final VoidCallback? copyQuote;
   final VoidCallback? translateNext;
+  final VoidCallback? openBookWebsite;
   final ReadingPreferences settings;
   final List<Widget> Function(BuildContext, ReadingPreferences)? navigation;
 
@@ -292,6 +294,14 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.xs),
+      if (widget.openBookWebsite != null)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.public_rounded),
+          title: Text(strings.bookWebsite),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: widget.openBookWebsite,
+        ),
       ...settings.displayControls(context, padding: EdgeInsets.zero),
       if (widget.bookId != null && widget.bookTitle != null)
         for (final glossary in [true, false])

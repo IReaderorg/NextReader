@@ -169,7 +169,8 @@ void main() {
       expect(find.text('Library layout reset to defaults.'), findsOneWidget);
       expect(settings.shelfView, '');
       expect(settings.layout, ShelfLayout.compact);
-      expect(settings.columns, 0);
+      expect(settings.columns, 3);
+      expect(settings.landscapeColumns, 5);
       expect(settings.showLibraryFab, isFalse);
       expect(settings.palette, Palette.nord);
       expect(settings.size, 24);

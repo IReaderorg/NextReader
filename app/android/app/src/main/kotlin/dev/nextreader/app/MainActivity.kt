@@ -8,6 +8,9 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import dev.nextreader.app.speech.SpeechPlugin
 import dev.nextreader.app.translation.DeviceTranslation
 import dev.nextreader.app.storage.BackupFolders
@@ -33,6 +36,25 @@ open class MainActivity : FlutterFragmentActivity() {
     private var initialDeepLinkUri: String? = null
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
     private var readerResumed = false
+    private var previousBarsBehavior: Int? = null
+
+    private fun readerImmersive(enabled: Boolean) {
+        if (enabled && (!readerResumed || !hasWindowFocus())) return
+        if (!enabled && previousBarsBehavior == null) return
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val bars = WindowInsetsCompat.Type.systemBars()
+        if (enabled) {
+            if (previousBarsBehavior == null) previousBarsBehavior = controller.systemBarsBehavior
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(bars)
+        } else {
+            controller.show(bars)
+            previousBarsBehavior?.let { controller.systemBarsBehavior = it }
+            previousBarsBehavior = null
+        }
+    }
+
     private val readerBrightness = ReaderBrightness({ window.attributes.screenBrightness }) { level ->
         val attributes = window.attributes
         attributes.screenBrightness = level
@@ -78,6 +100,10 @@ open class MainActivity : FlutterFragmentActivity() {
                 val on = call.arguments as? Boolean
                 when {
                     call.method == "systemAccents" -> result.success(systemAccents())
+                    call.method == "readerImmersive" && on != null -> {
+                        readerImmersive(on)
+                        result.success(null)
+                    }
                     call.method == "readerBrightness" -> {
                         val level = call.arguments
                         if (level != null && level !is Int) {
@@ -188,6 +214,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun onPause() {
         readerResumed = false
+        readerImmersive(false)
         readerBrightness.update(null)
         photos?.pause()
         readerKeys.enabled = false
@@ -212,6 +239,7 @@ open class MainActivity : FlutterFragmentActivity() {
         tracking?.setMethodCallHandler(null)
         tracking = null
         readerResumed = false
+        readerImmersive(false)
         readerBrightness.update(null)
         photos?.close()
         photos = null

@@ -10,6 +10,8 @@ import '../../../settings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/chapter_drawer.dart';
 import '../../reader/domain/reader_options.dart';
+import '../../reader/display.dart';
+import '../../security/security_controller.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
@@ -144,7 +146,36 @@ class SpeechSheet extends StatefulWidget {
   State<SpeechSheet> createState() => _SpeechSheetState();
 }
 
-class _SpeechSheetState extends State<SpeechSheet> {
+class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
+  bool _visible = false;
+  SecurityController? _security;
+  late final _display = DisplayRequest(
+    onUnavailable: () {
+      if (mounted && _visible && _security?.sealed != true && !_leaving) {
+        notify(context, context.l10n.readerWakeDenied);
+      }
+    },
+  );
+
+  void _syncWake() {
+    _display.update(
+      _visible && !_leaving && _settings.keepScreenOn &&
+      _security?.sealed != true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _security = SecurityScope.maybeOf(context);
+    _visible = ModalRoute.isCurrentOf(context) ?? true;
+    _syncWake();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncWake();
+
   final _scaffold = GlobalKey<ScaffoldState>();
   late final _settings = widget.settings ?? ReadingPreferences(null);
   late final _paper = ReadingPreferences.preview(_settings);
@@ -177,6 +208,8 @@ class _SpeechSheetState extends State<SpeechSheet> {
   void initState() {
     super.initState();
     _fullscreen = widget.preferences?.value.immersive ?? false;
+    WidgetsBinding.instance.addObserver(this);
+    _settings.addListener(_syncWake);
     _settings.addListener(_syncPaper);
     _preferenceChanges = widget.preferences?.changes.listen(
       (_) => _syncPaper(),
@@ -189,6 +222,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _settings.removeListener(_syncWake);
+    _display.update(false);
     _controls.detach();
     unawaited(_updates.cancel());
     unawaited(_preferenceChanges?.cancel());

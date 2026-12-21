@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, kProfileMode, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../settings.dart' show ReadingPreferences;
+import '../../security/security_controller.dart' show SecurityScope;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/project_links.dart';
 import '../app_updates.dart';
 
 part 'app_update_tile.dart';
+part 'app_update_notice.dart';
 
 /// Full IReader-style About screen with version details, Changelog, Help/FAQ,
 /// and Open-Source Licenses.

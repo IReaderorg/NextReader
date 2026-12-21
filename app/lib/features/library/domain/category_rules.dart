@@ -55,9 +55,30 @@ final class CategoryRuleFailure implements Exception {
   final Object cause;
 }
 
+abstract interface class DefaultCategoryStore {
+  Future<Collection> current();
+  Future<Collection> choose(int expected, int choice);
+  Future<List<Collection>> page(int offset, int limit);
+  Future<bool> pending(int book);
+  Future<void> finish(int book, int? category);
+}
+
 abstract interface class CategoryRulesStore {
   Future<CategoryOverview> overview({int? bookId});
   Future<CategoryAutoRule> saveRule(CategoryAutoRule rule);
   Future<void> deleteRule(CategoryAutoRule rule);
   Future<RuleApplication> applyRules();
+}
+
+/// The complete ordered set of user category IDs and their shelf visibility.
+/// The built-in All tab and smart categories never enter this list.
+typedef CategoryOrder = ({List<int> ids, bool showEmpty});
+
+abstract interface class CategoryOrderStore {
+  Future<CategoryOrder> categoryOrder();
+  Future<CategoryOrder> reorderCategories(
+    CategoryOrder expected,
+    List<int> ids, {
+    required bool showEmpty,
+  });
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import 'theme.dart';
+import 'chapter_body.dart' show ReadingScope;
 
 enum ReaderTab {
   library(Icons.book_rounded),
@@ -96,8 +97,12 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
 
   @override
   Widget build(BuildContext context) {
+    final showHistory = ReadingScope.maybeOf(context)?.showHistoryTab ?? true;
+    final destinations = showHistory
+        ? ReaderTab.values
+        : ReaderTab.values.where((item) => item != ReaderTab.history);
     if (widget.rail) {
-      // Only the five rail buttons participate. Grow for translated labels
+      // Only the visible rail buttons participate. Grow for translated labels
       // in fixed steps so a change of selection does not shift the shelf.
       return ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 96, maxWidth: 144),
@@ -108,7 +113,7 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final item in ReaderTab.values)
+                for (final item in destinations)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: _destination(context, item),
@@ -127,7 +132,7 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
           minimum: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Row(
             children: [
-              for (final item in ReaderTab.values)
+              for (final item in destinations)
                 Expanded(child: _destination(context, item)),
             ],
           ),

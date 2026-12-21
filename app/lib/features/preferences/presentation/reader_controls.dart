@@ -32,6 +32,46 @@ String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.tidalWave => context.l10n.readerTidalWave,
   Palette.nord => context.l10n.readerNord,
   Palette.catppuccin => context.l10n.readerCatppuccin,
+  Palette.tachiyomiLight => context.l10n.referenceTachiyomiLight,
+  Palette.tachiyomiDark => context.l10n.referenceTachiyomiDark,
+  Palette.blueLight => context.l10n.referenceBlueLight,
+  Palette.blueDark => context.l10n.referenceBlueDark,
+  Palette.midnightLight => context.l10n.referenceMidnightLight,
+  Palette.midnightDark => context.l10n.referenceMidnightDark,
+  Palette.greenAppleLight => context.l10n.referenceGreenAppleLight,
+  Palette.greenAppleDark => context.l10n.referenceGreenAppleDark,
+  Palette.strawberriesLight => context.l10n.referenceStrawberriesLight,
+  Palette.strawberriesDark => context.l10n.referenceStrawberriesDark,
+  Palette.takoLight => context.l10n.referenceTakoLight,
+  Palette.takoDark => context.l10n.referenceTakoDark,
+  Palette.oceanBlueLight => context.l10n.referenceOceanBlueLight,
+  Palette.oceanBlueDark => context.l10n.referenceOceanBlueDark,
+  Palette.sunsetOrangeLight => context.l10n.referenceSunsetOrangeLight,
+  Palette.sunsetOrangeDark => context.l10n.referenceSunsetOrangeDark,
+  Palette.lavenderPurpleLight => context.l10n.referenceLavenderPurpleLight,
+  Palette.lavenderPurpleDark => context.l10n.referenceLavenderPurpleDark,
+  Palette.forestGreenLight => context.l10n.referenceForestGreenLight,
+  Palette.forestGreenDark => context.l10n.referenceForestGreenDark,
+  Palette.monochromeMinimalLight => context.l10n.referenceMonochromeLight,
+  Palette.monochromeMinimalDark => context.l10n.referenceMonochromeDark,
+  Palette.cherryBlossomLight => context.l10n.referenceCherryBlossomLight,
+  Palette.cherryBlossomDark => context.l10n.referenceCherryBlossomDark,
+  Palette.midnightSkyLight => context.l10n.referenceMidnightSkyLight,
+  Palette.midnightSkyDark => context.l10n.referenceMidnightSkyDark,
+  Palette.autumnHarvestLight => context.l10n.referenceAutumnHarvestLight,
+  Palette.autumnHarvestDark => context.l10n.referenceAutumnHarvestDark,
+  Palette.emeraldForestLight => context.l10n.referenceEmeraldForestLight,
+  Palette.emeraldForestDark => context.l10n.referenceEmeraldForestDark,
+  Palette.roseGoldLight => context.l10n.referenceRoseGoldLight,
+  Palette.roseGoldDark => context.l10n.referenceRoseGoldDark,
+  Palette.webnovelRoyalLight => context.l10n.referenceWebnovelRoyalLight,
+  Palette.webnovelRoyalDark => context.l10n.referenceWebnovelRoyalDark,
+  Palette.crimsonPhoenixLight => context.l10n.referenceCrimsonPhoenixLight,
+  Palette.crimsonPhoenixDark => context.l10n.referenceCrimsonPhoenixDark,
+  Palette.azureCultivatorLight => context.l10n.referenceAzureCultivatorLight,
+  Palette.azureCultivatorDark => context.l10n.referenceAzureCultivatorDark,
+  Palette.goldenEmpireLight => context.l10n.referenceGoldenEmpireLight,
+  Palette.goldenEmpireDark => context.l10n.referenceGoldenEmpireDark,
 };
 
 Future<void> savePreference(
@@ -60,52 +100,85 @@ class AppearanceChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final platform = MediaQuery.platformBrightnessOf(context);
-    final outline = Theme.of(context).colorScheme.outlineVariant;
-    final items = brightnessFilter == null
-        ? Palette.values
-        : Palette.values.where(
-            (choice) =>
-                ReaderDesign.isDark(choice, platform) ==
-                (brightnessFilter == Brightness.dark),
-          );
-    return Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final choice in items)
-          Builder(
-            builder: (context) {
+        for (final reference in [false, true])
+          PaletteChips(
+            reference: reference,
+            value: value,
+            brightnessFilter: brightnessFilter,
+            onChanged: onChanged,
+          ),
+      ],
+    );
+  }
+}
+
+class PaletteChips extends StatelessWidget {
+  const PaletteChips({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.reference,
+    this.brightnessFilter,
+  });
+
+  final Palette value;
+  final Future<void> Function(Palette) onChanged;
+  final bool reference;
+  final Brightness? brightnessFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = MediaQuery.platformBrightnessOf(context);
+    final theme = Theme.of(context);
+    final choices = reference ? Palette.reference : Palette.classics;
+    final items = brightnessFilter == null
+        ? choices
+        : choices.where((choice) =>
+            ReaderDesign.isDark(choice, platform) ==
+                (brightnessFilter == Brightness.dark)).toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.sm),
+        Text(
+          reference ? context.l10n.referenceReaderThemes : context.l10n.referenceClassicThemes,
+          style: theme.textTheme.titleMedium,
+        ),
+        SizedBox(
+          height: 48 + MediaQuery.textScalerOf(context).scale(14),
+          child: ListView.separated(
+            key: PageStorageKey(('theme-chips', reference, brightnessFilter)),
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+            itemBuilder: (context, index) {
+              final choice = items[index];
               final swatch = ReaderDesign.swatch(choice, platform);
-              return ChoiceChip(
-                avatar: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: swatch.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: outline),
-                  ),
-                  alignment: Alignment.center,
-                  child: Container(
-                    width: 8,
-                    height: 8,
+              return Center(
+                child: ChoiceChip(
+                  key: ValueKey(choice),
+                  avatar: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: swatch.primary,
+                      color: swatch.surface,
                       shape: BoxShape.circle,
+                      border: Border.all(color: theme.colorScheme.outlineVariant),
                     ),
+                    child: Icon(Icons.circle, size: 12, color: swatch.primary),
                   ),
+                  label: Text(paletteLabel(context, choice)),
+                  selected: choice == value,
+                  onSelected: (selected) {
+                    if (selected) savePreference(context, () => onChanged(choice));
+                  },
                 ),
-                label: Text(paletteLabel(context, choice)),
-                selected: choice == value,
-                onSelected: (selected) {
-                  if (selected) {
-                    savePreference(context, () => onChanged(choice));
-                  }
-                },
               );
             },
           ),
+        ),
       ],
     );
   }
@@ -139,7 +212,7 @@ class ReaderTypeControls extends StatefulWidget {
 }
 
 class _ReaderTypeControlsState extends State<ReaderTypeControls> {
-  double? _size;
+  double? _size, _indent;
   double? _height, _gap, _weight, _letterSpacing, _wpm;
 
   Widget _adjustment(ReaderOptions options, bool weight, double size) {
@@ -287,6 +360,28 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             when widget.saveOptions != null) ...[
           _adjustment(options, true, size),
           _adjustment(options, false, size),
+          Text(context.l10n.readerOptionValue(
+            context.l10n.paragraphIndent,
+            context.l10n.formatNumber(_indent?.round() ?? options.paragraphIndent),
+          )),
+          Slider(
+            key: const Key('reader-paragraph-indent'),
+            max: 100,
+            divisions: 50,
+            value: _indent ?? options.paragraphIndent.toDouble(),
+            semanticFormatterCallback: (n) => context.l10n.readerOptionSemantics(
+              context.l10n.paragraphIndent,
+              context.l10n.formatNumber(n.round()),
+            ),
+            onChanged: (n) => setState(() => _indent = n),
+            onChangeEnd: (n) {
+              setState(() => _indent = null);
+              savePreference(
+                context,
+                () => widget.saveOptions!(options.copyWith(paragraphIndent: n.round())),
+              );
+            },
+          ),
           Text(
             label.readerOptionValue(
               label.optionsLetterSpacing,
@@ -343,6 +438,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
           ),
           if (options.weight != 400 ||
               options.paragraphGap != null ||
+              options.paragraphIndent != 8 ||
               options.letterSpacing != 0)
             Align(
               alignment: AlignmentDirectional.centerEnd,

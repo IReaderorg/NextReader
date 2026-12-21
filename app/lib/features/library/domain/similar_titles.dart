@@ -42,3 +42,27 @@ abstract interface class SimilarTitleRepository {
     required SimilarOptions options,
   });
 }
+
+final class SimilarPlan {
+  const SimilarPlan({required this.terms, required this.sourceIds});
+  final List<String> terms;
+  final List<String> sourceIds;
+}
+
+abstract interface class SimilarCatalog {
+  Future<SimilarPlan> planSimilar({
+    required String title,
+    required String? sourceId,
+    required List<String> visibleSources,
+    required SimilarOptions options,
+  });
+
+  Future<List<int>> rankSimilar({
+    required String title,
+    required String? sourceId,
+    required String? originalUrl,
+    required List<String> sourceIds,
+    required SimilarOptions options,
+    required List<({String sourceId, String url, String title})> matches,
+  });
+}

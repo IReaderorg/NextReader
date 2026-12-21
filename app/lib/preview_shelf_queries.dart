@@ -15,6 +15,7 @@ mixin _PreviewShelfQueries on _PreviewShelf implements ShelfQueries {
     ShelfRule.inProgress => _unread(book) > 0 && _unread(book) < book.count,
     ShelfRule.favorites => book.favorite,
     ShelfRule.started => book.started,
+    ShelfRule.archived || ShelfRule.pinned => false,
   };
 
   @override

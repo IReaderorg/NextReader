@@ -148,6 +148,7 @@ fn write_link(
                  VALUES(?,?,?,?,?,unixepoch('subsec')) RETURNING id",
                 params![&digest[..],details.title,details.author,details.chapters.len() as u32,details.publication_status.unwrap_or_default()],
                 |r|r.get(0)).map_err(db_error)?;
+        super::category_rules::file_on_add(tx, i64::from(id))?;
         tx.execute(
             INSERT_LINK,
             params![id, details.source_id, details.book_url, details.synopsis],

@@ -432,7 +432,7 @@ pub(super) fn publication_on_promotion(
     ))
 }
 
-fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
+fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
     let digest = legacy_digest(book.source_id, &book.key);
     let current = book
         .chapters
@@ -514,8 +514,8 @@ fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
     Ok(book_id)
 }
 
-fn merge_legacy(
-    txn: &Transaction<'_>,
+pub(super) fn merge_legacy(
+    txn: &Connection,
     backup: LegacyBackup,
     apply: bool,
 ) -> Result<RestoreReport, String> {

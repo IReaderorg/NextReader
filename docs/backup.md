@@ -83,6 +83,17 @@ book, including pending IReader books. If both values are unknown throughout
 the library, export keeps the earlier format. A pending book keeps each known
 value when a later import supplies its chapters without that information.
 Earlier readers need an upgrade to open version 15 archives.
+Version 16 also preserves pinned and archived books. Manual category order
+and hidden empty categories are included when categories are selected.
+Existing category layouts take precedence during a merge. A custom export
+may omit selected sections. Keep a separate full copy before removing books.
+
+**Clear all books** requires saving a full backup including covers, selecting
+that same file and confirming the current counts. The engine rejects changed
+or incomplete snapshots and protected work. It also checks that the archive
+can reconstruct the removed data before committing the change. Categories,
+settings, account credentials and unrelated statistics remain. This action
+does not permanently erase a database or delete cloud data.
 
 ## Reviewing and merging
 

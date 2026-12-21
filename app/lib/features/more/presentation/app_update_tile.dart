@@ -41,7 +41,35 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
       }
     }
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    final open = await showDialog<bool>(
+    await _releaseDialog(context, release, issue);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return ActionTile(
+      icon: Icons.update_rounded,
+      title: s.checkForUpdates,
+      subtitle: _busy
+          ? s.loading
+          : _latest == null
+          ? s.appUpdateHint
+          : s.appUpdateVersions(AboutPage.appVersion, _latest!),
+      onTap: _busy ? null : _check,
+    );
+  }
+}
+
+
+enum _ReleaseDecision { open, skip, later }
+
+Future<void> _releaseDialog(
+  BuildContext context,
+  StableRelease? release,
+  ReleaseIssue? issue, {
+  ReadingPreferences? preferences,
+}) async {
+    final open = await showDialog<_ReleaseDecision>(
       context: context,
       builder: (dialog) {
         final labels = dialog.l10n;
@@ -80,34 +108,39 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
+              onPressed: () => Navigator.pop(dialog),
               child: Text(labels.close),
             ),
+            if (preferences != null && current != null) ...[
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, _ReleaseDecision.skip),
+                child: Text(labels.updaterSkip),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, _ReleaseDecision.later),
+                child: Text(labels.updaterLater),
+              ),
+            ],
             FilledButton.tonal(
-              onPressed: () => Navigator.pop(dialog, true),
+              onPressed: () => Navigator.pop(dialog, _ReleaseDecision.open),
               child: Text(labels.aboutReleases),
             ),
           ],
         );
       },
     );
-    if (mounted && open == true) {
+    if (context.mounted && open == _ReleaseDecision.open) {
       await showProjectLink(context, ProjectLink.releases);
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    return ActionTile(
-      icon: Icons.update_rounded,
-      title: s.checkForUpdates,
-      subtitle: _busy
-          ? s.loading
-          : _latest == null
-          ? s.appUpdateHint
-          : s.appUpdateVersions(AboutPage.appVersion, _latest!),
-      onTap: _busy ? null : _check,
-    );
-  }
+    if (!context.mounted || preferences == null || release == null || open == null ||
+        open == _ReleaseDecision.open) return;
+    try {
+      final saved = open == _ReleaseDecision.skip
+          ? await preferences.skipRelease(release.version)
+          : await preferences.reserveReleaseCheck(remindLater: true);
+      if (saved) return;
+    } catch (_) {
+      // The preference remains active in this session.
+    }
+    if (context.mounted) notify(context, context.l10n.updaterSaveFailed);
 }

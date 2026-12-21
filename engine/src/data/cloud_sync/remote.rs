@@ -11,7 +11,7 @@ use rusqlite::{Connection, TransactionBehavior, params};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant},
 };
 use url::Url;
@@ -21,20 +21,37 @@ const NETWORK: &str = "cloud.network";
 const REJECTED: &str = "cloud.rejected";
 const BATCH: usize = 100;
 
-fn active() -> &'static Mutex<HashSet<PathBuf>> {
-    static ACTIVE: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+type Requests = Mutex<HashMap<PathBuf, Arc<AtomicBool>>>;
+fn active() -> &'static Requests {
+    static ACTIVE: OnceLock<Requests> = OnceLock::new();
     ACTIVE.get_or_init(Mutex::default)
 }
 
-struct Lease(PathBuf);
+pub(super) struct Lease(PathBuf, Arc<AtomicBool>);
 impl Lease {
-    fn enter(db: &str) -> Result<Self, String> {
+    pub(super) fn enter(db: &str) -> Result<Self, String> {
         let key = std::fs::canonicalize(db).map_err(|_| STORAGE)?;
         let mut running = active().lock().map_err(|_| STORAGE)?;
-        if running.len() >= 4 || !running.insert(key.clone()) {
+        if running.len() >= 4 || running.contains_key(&key) {
             return Err("cloud.busy".into());
         }
-        Ok(Self(key))
+        let cancel = Arc::new(AtomicBool::new(false));
+        running.insert(key.clone(), Arc::clone(&cancel));
+        Ok(Self(key, cancel))
+    }
+
+    pub(super) fn check(&self) -> Result<(), String> {
+        if self.1.load(Ordering::Acquire) { return Err("personal.cancelled".into()); }
+        Ok(())
+    }
+
+    pub(super) fn cancel(db: &str) {
+        if let Ok(key) = std::fs::canonicalize(db)
+            && let Ok(running) = active().lock()
+            && let Some(stop) = running.get(&key)
+        {
+            stop.store(true, Ordering::Release);
+        }
     }
 }
 impl Drop for Lease {

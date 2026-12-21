@@ -1,0 +1,26 @@
+{
+  "migrationPicker.search": {
+    "en": "Search books in this source",
+    "es": "Buscar libros de esta fuente",
+    "fa": "جست‌وجوی کتاب‌ها در این منبع",
+    "ar": "البحث عن كتب في هذا المصدر"
+  },
+  "migrationPicker.previous": {
+    "en": "Previous page",
+    "es": "Página anterior",
+    "fa": "صفحهٔ قبل",
+    "ar": "الصفحة السابقة"
+  },
+  "migrationPicker.limit": {
+    "en": "Shorten the search to 512 UTF-8 bytes or less.",
+    "es": "Reduce la búsqueda a 512 bytes UTF-8 o menos.",
+    "fa": "جست‌وجو را به حداکثر ۵۱۲ بایت UTF-8 کوتاه کنید.",
+    "ar": "اختصر البحث إلى 512 بايت بترميز UTF-8 أو أقل."
+  },
+  "migrationPicker.count": {
+    "en": "Linked books: {0}",
+    "es": "Libros vinculados: {0}",
+    "fa": "کتاب‌های پیوندخورده: {0}",
+    "ar": "الكتب المرتبطة: {0}"
+  }
+}

@@ -3,7 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import 'data/community_translations.dart';
+import 'data/cloud_sync/manifest/incoming.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
@@ -11,6 +11,8 @@ import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
+import 'domain/app_updates.dart';
+import 'domain/art_generation.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/collection_page.dart';
@@ -22,6 +24,8 @@ import 'domain/drive.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/peer_sync.dart';
+import 'domain/personal_sync.dart';
 import 'domain/quotes.dart';
 import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
@@ -58,6 +62,101 @@ Future<bool> verifyLockSecret({
 
 Future<BookSummary> importFile({required String db, required String path}) =>
     RustLib.instance.api.crateApiImportFile(db: db, path: path);
+
+Future<ReleaseCheck> checkAppUpdate({
+  required String currentVersion,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCheckAppUpdate(
+  currentVersion: currentVersion,
+  approved: approved,
+);
+
+Future<List<String>> peerAddresses({
+  required String db,
+  String? address,
+  required bool save,
+}) => RustLib.instance.api.crateApiPeerAddresses(
+  db: db,
+  address: address,
+  save: save,
+);
+
+Future<List<String>> peerDiscover({
+  required String db,
+  required bool approved,
+}) => RustLib.instance.api.crateApiPeerDiscover(db: db, approved: approved);
+
+Future<PeerOffer> peerStart({required String db, required bool approved}) =>
+    RustLib.instance.api.crateApiPeerStart(db: db, approved: approved);
+
+Future<bool> peerStatus({
+  required String db,
+  required String id,
+  required bool stop,
+}) => RustLib.instance.api.crateApiPeerStatus(db: db, id: id, stop: stop);
+
+Future<PeerPreview> peerReceive({
+  required String db,
+  required String address,
+  required String code,
+  required bool approved,
+}) => RustLib.instance.api.crateApiPeerReceive(
+  db: db,
+  address: address,
+  code: code,
+  approved: approved,
+);
+
+Future<void> peerFinish({
+  required String db,
+  required String id,
+  required List<String> selected,
+}) =>
+    RustLib.instance.api.crateApiPeerFinish(db: db, id: id, selected: selected);
+
+Future<String> webdavTarget({required String folder}) =>
+    RustLib.instance.api.crateApiWebdavTarget(folder: folder);
+
+Future<String> webdavSource({required String url}) =>
+    RustLib.instance.api.crateApiWebdavSource(url: url);
+
+Future<void> webdavUpload({
+  required String db,
+  required String url,
+  required String username,
+  required String password,
+  required bool approved,
+}) => RustLib.instance.api.crateApiWebdavUpload(
+  db: db,
+  url: url,
+  username: username,
+  password: password,
+  approved: approved,
+);
+
+Future<RestorePreview> webdavPreview({
+  required String db,
+  required String url,
+  required String username,
+  required String password,
+  required bool approved,
+}) => RustLib.instance.api.crateApiWebdavPreview(
+  db: db,
+  url: url,
+  username: username,
+  password: password,
+  approved: approved,
+);
+
+Future<void> webdavFinish({
+  required String db,
+  required String previewId,
+  required bool apply,
+}) => RustLib.instance.api.crateApiWebdavFinish(
+  db: db,
+  previewId: previewId,
+  apply: apply,
+);
 
 Future<OpdsPage> browseOpds({required String url}) =>
     RustLib.instance.api.crateApiBrowseOpds(url: url);
@@ -261,6 +360,32 @@ Future<LegacyRecoveryReview> recoverLegacyChecked({
 Future<Uint8List> backupLibrary({required String db}) =>
     RustLib.instance.api.crateApiBackupLibrary(db: db);
 
+Future<Uint8List> backupLibraryCustom({
+  required String db,
+  required bool covers,
+  required bool annotations,
+  required bool translations,
+  required bool reviews,
+  required bool quotes,
+  required bool readingRules,
+  required bool statistics,
+  required bool categories,
+  required bool downloads,
+  required bool cloud,
+}) => RustLib.instance.api.crateApiBackupLibraryCustom(
+  db: db,
+  covers: covers,
+  annotations: annotations,
+  translations: translations,
+  reviews: reviews,
+  quotes: quotes,
+  readingRules: readingRules,
+  statistics: statistics,
+  categories: categories,
+  downloads: downloads,
+  cloud: cloud,
+);
+
 /// Save directly into a selected desktop directory or prepare one private
 /// cache file for Android's document provider. Only a staging basename can
 /// cross the native bridge. The HTTP adapter owns its entire destination.
@@ -448,6 +573,18 @@ Future<int> evictChapters({
   db: db,
   bookId: bookId,
   urls: urls,
+);
+
+Future<MigrationCandidates> migrationCandidates({
+  required String db,
+  String? sourceId,
+  required int after,
+  required String query,
+}) => RustLib.instance.api.crateApiMigrationCandidates(
+  db: db,
+  sourceId: sourceId,
+  after: after,
+  query: query,
 );
 
 Future<MigrationOrigin?> migrationOrigin({
@@ -970,6 +1107,16 @@ Future<void> wasmSourceSetSetting({
   value: value,
 );
 
+Future<void> wasmSourceClearSession({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+}) => RustLib.instance.api.crateApiWasmSourceClearSession(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+);
+
 Future<void> wasmSourceMergeCookies({
   required String dir,
   required String sourceId,
@@ -1187,6 +1334,60 @@ Future<QuoteExports> quoteExports({
   accent: accent,
 );
 
+Future<CategoryOrder> categoryOrder({required String db}) =>
+    RustLib.instance.api.crateApiCategoryOrder(db: db);
+
+Future<CategoryOrder> categoryReorder({
+  required String db,
+  required CategoryOrder expected,
+  required List<int> ids,
+  required bool showEmpty,
+}) => RustLib.instance.api.crateApiCategoryReorder(
+  db: db,
+  expected: expected,
+  ids: ids,
+  showEmpty: showEmpty,
+);
+
+Future<CategoryResetReview> categoryResetReview({required String db}) =>
+    RustLib.instance.api.crateApiCategoryResetReview(db: db);
+
+Future<void> categoryResetApply({
+  required String db,
+  required String previewId,
+  required bool undo,
+}) => RustLib.instance.api.crateApiCategoryResetApply(
+  db: db,
+  previewId: previewId,
+  undo: undo,
+);
+
+Future<DefaultCategory> categoryDefault({required String db}) =>
+    RustLib.instance.api.crateApiCategoryDefault(db: db);
+
+Future<DefaultCategory> categoryChooseDefault({
+  required String db,
+  required PlatformInt64 expected,
+  required PlatformInt64 choice,
+}) => RustLib.instance.api.crateApiCategoryChooseDefault(
+  db: db,
+  expected: expected,
+  choice: choice,
+);
+
+Future<bool> categoryPending({required String db, required int bookId}) =>
+    RustLib.instance.api.crateApiCategoryPending(db: db, bookId: bookId);
+
+Future<void> categoryFinish({
+  required String db,
+  required int bookId,
+  int? categoryId,
+}) => RustLib.instance.api.crateApiCategoryFinish(
+  db: db,
+  bookId: bookId,
+  categoryId: categoryId,
+);
+
 Future<CategoryOverview> categoryOverview({required String db, int? bookId}) =>
     RustLib.instance.api.crateApiCategoryOverview(db: db, bookId: bookId);
 
@@ -1292,6 +1493,23 @@ Future<List<AnnotationEntry>> annotationPage({
   limit: limit,
 );
 
+Future<BookOrganization> bookOrganization({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiBookOrganization(db: db, bookId: bookId);
+
+Future<void> organizeBooks({
+  required String db,
+  required List<int> bookIds,
+  bool? archived,
+  bool? pinned,
+}) => RustLib.instance.api.crateApiOrganizeBooks(
+  db: db,
+  bookIds: bookIds,
+  archived: archived,
+  pinned: pinned,
+);
+
 Future<ShelfSnapshot> shelfQuery({
   required String db,
   required ShelfQuery query,
@@ -1309,6 +1527,19 @@ Future<List<CategoryEntry>> shelfSelectionCategories({
   required String db,
   required List<int> ids,
 }) => RustLib.instance.api.crateApiShelfSelectionCategories(db: db, ids: ids);
+
+Future<SimilarPlan> similarPlan({required SimilarQuery query}) =>
+    RustLib.instance.api.crateApiSimilarPlan(query: query);
+
+Future<Uint32List> similarRank({
+  required SimilarQuery query,
+  String? originalUrl,
+  required List<SimilarCandidate> matches,
+}) => RustLib.instance.api.crateApiSimilarRank(
+  query: query,
+  originalUrl: originalUrl,
+  matches: matches,
+);
 
 Future<Uint32List> similarTitles({
   required String db,
@@ -1438,6 +1669,31 @@ Future<ReadingPreferences> readingReset({
   required PlatformInt64 revision,
 }) => RustLib.instance.api.crateApiReadingReset(db: db, revision: revision);
 
+/// An omitted approval only reviews the backup. The second call must carry
+/// the exact token and the same current, full portable backup.
+Future<LibraryClearReview> storageClearBooks({
+  required String db,
+  required String path,
+  String? previewId,
+}) => RustLib.instance.api.crateApiStorageClearBooks(
+  db: db,
+  path: path,
+  previewId: previewId,
+);
+
+Future<int> coverCacheSize({required String db, required bool clear}) =>
+    RustLib.instance.api.crateApiCoverCacheSize(db: db, clear: clear);
+
+Future<void> storageReindex({
+  required String db,
+  required bool categories,
+  required bool approved,
+}) => RustLib.instance.api.crateApiStorageReindex(
+  db: db,
+  categories: categories,
+  approved: approved,
+);
+
 Future<StoragePage> storageList({
   required String db,
   String? cursor,
@@ -1447,6 +1703,12 @@ Future<StoragePage> storageList({
   cursor: cursor,
   limit: limit,
 );
+
+Future<StoragePreview> storageAllPreview({required String db}) =>
+    RustLib.instance.api.crateApiStorageAllPreview(db: db);
+
+Future<int> storageClearAll({required String db, required String previewId}) =>
+    RustLib.instance.api.crateApiStorageClearAll(db: db, previewId: previewId);
 
 Future<StoragePreview> storagePreview({
   required String db,
@@ -1905,6 +2167,18 @@ Future<SourceComparison> wasmComparePoll({
 Future<void> wasmCompareCancel({required String dir, required String token}) =>
     RustLib.instance.api.crateApiWasmCompareCancel(dir: dir, token: token);
 
+Future<List<TranslationModel>> translationModels({
+  required String db,
+  required String provider,
+  required String endpoint,
+  required String apiKey,
+}) => RustLib.instance.api.crateApiTranslationModels(
+  db: db,
+  provider: provider,
+  endpoint: endpoint,
+  apiKey: apiKey,
+);
+
 Future<String> translationCatalogApprove({
   required String db,
   required PlatformInt64 revision,
@@ -2080,6 +2354,32 @@ Future<Uint8List> speechAuthenticated({
   secret: secret,
 );
 
+Future<List<String>> speechDiscover({
+  required SpeechServer server,
+  required String kind,
+  required bool approved,
+  required String requestId,
+}) => RustLib.instance.api.crateApiSpeechDiscover(
+  server: server,
+  kind: kind,
+  approved: approved,
+  requestId: requestId,
+);
+
+Future<List<String>> speechDiscoverAuthenticated({
+  required SpeechServer server,
+  required String kind,
+  required bool approved,
+  required String requestId,
+  required String secret,
+}) => RustLib.instance.api.crateApiSpeechDiscoverAuthenticated(
+  server: server,
+  kind: kind,
+  approved: approved,
+  requestId: requestId,
+  secret: secret,
+);
+
 Future<SpeechMetadata> speechProbeAuthenticated({
   required SpeechServer server,
   required String passage,
@@ -2153,6 +2453,16 @@ Future<SyncConfigView> syncConfigLoad({
   SyncDefaults? defaults,
 }) => RustLib.instance.api.crateApiSyncConfigLoad(db: db, defaults: defaults);
 
+Future<SyncConfigView> syncConfigRestoreDefaults({
+  required String db,
+  required PlatformInt64 revision,
+  required SyncDefaults defaults,
+}) => RustLib.instance.api.crateApiSyncConfigRestoreDefaults(
+  db: db,
+  revision: revision,
+  defaults: defaults,
+);
+
 Future<SyncConfigView> syncConfigUpdate({
   required String db,
   required PlatformInt64 revision,
@@ -2161,6 +2471,18 @@ Future<SyncConfigView> syncConfigUpdate({
   db: db,
   revision: revision,
   patch: patch,
+);
+
+Future<void> syncConfigProbe({
+  required String db,
+  required PlatformInt64 revision,
+  required String url,
+  String? anonKey,
+}) => RustLib.instance.api.crateApiSyncConfigProbe(
+  db: db,
+  revision: revision,
+  url: url,
+  anonKey: anonKey,
 );
 
 Future<SyncConfigView> syncConfigProject({
@@ -2194,6 +2516,146 @@ Future<String> syncConfigExport({
   required String db,
   required PlatformInt64 revision,
 }) => RustLib.instance.api.crateApiSyncConfigExport(db: db, revision: revision);
+
+Future<PersonalStatus> personalSyncStatus({required String db}) =>
+    RustLib.instance.api.crateApiPersonalSyncStatus(db: db);
+
+Future<PersonalStatus> personalSyncConfigure({
+  required String db,
+  required PlatformInt64 revision,
+  required String url,
+  required String key,
+  String? configText,
+}) => RustLib.instance.api.crateApiPersonalSyncConfigure(
+  db: db,
+  revision: revision,
+  url: url,
+  key: key,
+  configText: configText,
+);
+
+Future<void> personalSyncProbe({
+  required String db,
+  required PlatformInt64 revision,
+  required String url,
+  String? key,
+}) => RustLib.instance.api.crateApiPersonalSyncProbe(
+  db: db,
+  revision: revision,
+  url: url,
+  key: key,
+);
+
+Future<String> personalSyncExport({
+  required String db,
+  required PlatformInt64 revision,
+}) =>
+    RustLib.instance.api.crateApiPersonalSyncExport(db: db, revision: revision);
+
+Future<PersonalStatus> personalSyncLink({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiPersonalSyncLink(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+);
+
+Future<PersonalStatus> personalSyncSignIn({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  required CommunityLogin login,
+}) => RustLib.instance.api.crateApiPersonalSyncSignIn(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  login: login,
+);
+
+Future<PersonalStatus> personalSyncDisconnect({
+  required String db,
+  required PlatformInt64 revision,
+  required bool clear,
+}) => RustLib.instance.api.crateApiPersonalSyncDisconnect(
+  db: db,
+  revision: revision,
+  clear: clear,
+);
+
+Future<PersonalStatus> personalSyncActivate({
+  required String db,
+  required PlatformInt64 revision,
+  required PersonalProvider provider,
+}) => RustLib.instance.api.crateApiPersonalSyncActivate(
+  db: db,
+  revision: revision,
+  provider: provider,
+);
+
+Future<PersonalStatus> personalSyncSelect({
+  required String db,
+  required PlatformInt64 revision,
+  required PersonalSelection selection,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiPersonalSyncSelect(
+  db: db,
+  revision: revision,
+  selection: selection,
+  approvedUrl: approvedUrl,
+);
+
+Future<PersonalRecovery> personalSyncRecover({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  String? previewId,
+}) => RustLib.instance.api.crateApiPersonalSyncRecover(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  previewId: previewId,
+);
+
+Future<PersonalStatus> personalSyncRun({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  required PersonalTrigger trigger,
+  required bool wifi,
+  PersonalReader? reader,
+}) => RustLib.instance.api.crateApiPersonalSyncRun(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  trigger: trigger,
+  wifi: wifi,
+  reader: reader,
+);
+
+Future<void> personalSyncCancel({required String db}) =>
+    RustLib.instance.api.crateApiPersonalSyncCancel(db: db);
+
+Future<String> personalSyncSchema() =>
+    RustLib.instance.api.crateApiPersonalSyncSchema();
+
+Future<String> personalSyncWebDavUrl({required String folder}) =>
+    RustLib.instance.api.crateApiPersonalSyncWebDavUrl(folder: folder);
+
+Future<PersonalStatus> personalSyncWebDav({
+  required String db,
+  required PlatformInt64 revision,
+  required String url,
+  required String username,
+  required String password,
+}) => RustLib.instance.api.crateApiPersonalSyncWebDav(
+  db: db,
+  revision: revision,
+  url: url,
+  username: username,
+  password: password,
+);
 
 Future<CloudSyncState> cloudSyncConfiguredQueue({
   required String db,
@@ -2346,24 +2808,72 @@ Future<void> communityTranslationHealth({
 
 Future<CommunityChapter> communityTranslationPrepare({
   required String db,
+  required String dir,
   required int bookId,
   required int chapterIndex,
 }) => RustLib.instance.api.crateApiCommunityTranslationPrepare(
   db: db,
+  dir: dir,
   bookId: bookId,
   chapterIndex: chapterIndex,
 );
 
 Future<List<CommunityTranslation>> communityTranslationRun({
   required String db,
+  required String dir,
   required CommunityTranslationRequest request,
 }) => RustLib.instance.api.crateApiCommunityTranslationRun(
   db: db,
+  dir: dir,
   request: request,
 );
 
 Future<CommunityHubSnapshot> communityHub({required String db}) =>
     RustLib.instance.api.crateApiCommunityHub(db: db);
+
+Future<ProfileSummary> communityProfileSummary({
+  required String db,
+  required int today,
+  required PlatformInt64 accountLevel,
+  required PlatformInt64 accountXp,
+}) => RustLib.instance.api.crateApiCommunityProfileSummary(
+  db: db,
+  today: today,
+  accountLevel: accountLevel,
+  accountXp: accountXp,
+);
+
+Future<ProfileSocial> communityProfileSocial({
+  required String db,
+  required String profileId,
+}) => RustLib.instance.api.crateApiCommunityProfileSocial(
+  db: db,
+  profileId: profileId,
+);
+
+Future<void> communityPostProfileComment({
+  required String db,
+  required String profileId,
+  required String text,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityPostProfileComment(
+  db: db,
+  profileId: profileId,
+  text: text,
+  approved: approved,
+);
+
+Future<Uint8List> communityProfileAvatar({
+  required String db,
+  required String profileId,
+  required String url,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityProfileAvatar(
+  db: db,
+  profileId: profileId,
+  url: url,
+  approved: approved,
+);
 
 Future<CloudProfile?> communityProfile({
   required String db,
@@ -2385,6 +2895,18 @@ Future<CloudProfile?> communitySignUp({
 
 Future<void> communitySignOut({required String db}) =>
     RustLib.instance.api.crateApiCommunitySignOut(db: db);
+
+Future<void> communityChangePassword({
+  required String db,
+  required String profileId,
+  required String currentPassword,
+  required String newPassword,
+}) => RustLib.instance.api.crateApiCommunityChangePassword(
+  db: db,
+  profileId: profileId,
+  currentPassword: currentPassword,
+  newPassword: newPassword,
+);
 
 Future<void> communityResetPassword({
   required String db,
@@ -2481,6 +3003,22 @@ Future<List<CharacterArtItem>> communityArt({
   required int limit,
 }) => RustLib.instance.api.crateApiCommunityArt(db: db, limit: limit);
 
+Future<List<ArtModel>> artModels() => RustLib.instance.api.crateApiArtModels();
+
+Future<String> artPrompt({
+  required String address,
+  required String character,
+  required String book,
+  required String style,
+  required String input,
+}) => RustLib.instance.api.crateApiArtPrompt(
+  address: address,
+  character: character,
+  book: book,
+  style: style,
+  input: input,
+);
+
 Future<Uint8List> artGenerate({
   required String address,
   required String model,
@@ -2516,6 +3054,22 @@ Future<void> artCancel({required String requestId}) =>
 
 Future<DiscordDestination> communityDiscordDestination({required String db}) =>
     RustLib.instance.api.crateApiCommunityDiscordDestination(db: db);
+
+Future<String> communityDiscordMessage({
+  required String kind,
+  required String username,
+  required String title,
+  required String detail,
+  required int number,
+  required List<String> titles,
+}) => RustLib.instance.api.crateApiCommunityDiscordMessage(
+  kind: kind,
+  username: username,
+  title: title,
+  detail: detail,
+  number: number,
+  titles: titles,
+);
 
 Future<Uint8List> communityDiscordImage({required List<int> image}) =>
     RustLib.instance.api.crateApiCommunityDiscordImage(image: image);
@@ -2556,6 +3110,31 @@ Future<List<SpiritStoneTransaction>> communityTransactions({
 
 Future<DailyCheckinResult> communityCheckIn({required String db}) =>
     RustLib.instance.api.crateApiCommunityCheckIn(db: db);
+
+Future<TitleShelf> communityTitles({required String db}) =>
+    RustLib.instance.api.crateApiCommunityTitles(db: db);
+
+Future<void> communityEquipTitle({
+  required String db,
+  required String scope,
+  String? titleId,
+}) => RustLib.instance.api.crateApiCommunityEquipTitle(
+  db: db,
+  scope: scope,
+  titleId: titleId,
+);
+
+Future<PlatformInt64> communityPurchaseTitle({
+  required String db,
+  required String scope,
+  required String titleId,
+  required PlatformInt64 cost,
+}) => RustLib.instance.api.crateApiCommunityPurchaseTitle(
+  db: db,
+  scope: scope,
+  titleId: titleId,
+  cost: cost,
+);
 
 Future<PlatformInt64> communitySpend({
   required String db,

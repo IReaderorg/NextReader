@@ -95,8 +95,10 @@ class _TranslationSheetState extends State<TranslationSheet> {
     _settings = widget.repository.load();
   }
 
-  Future<void> _configure(TranslationServer? server) async {
-    final changed = await configureServer(context, widget.repository, server);
+  Future<void> _configure(TranslationSettings data) async {
+    final changed = await configureServer(
+      context, widget.repository, data.server, savedModels: data.savedModels,
+    );
     if (!mounted || _closed || changed != true) return;
     setState(() {
       _issue = null;
@@ -376,7 +378,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
                 if (server.model.isNotEmpty) server.model,
                 s.readingRuleLanguagePair(server.source, server.target),
               ].join(' · '),
-        onTap: () => _configure(server),
+        onTap: () => _configure(data),
       ),
       if (server != null) ...[
         const SizedBox(height: Space.md),

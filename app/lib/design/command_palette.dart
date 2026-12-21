@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 final class CommandAction {
@@ -25,17 +28,28 @@ final class CommandAction {
       category.isEmpty ? labels.commandActions : category;
 }
 
+class CommandPage {
+  const CommandPage(this.actions, {this.next});
+  final List<CommandAction> actions;
+  final Future<CommandPage> Function()? next;
+}
+
 Future<void> showCommandPalette(
   BuildContext context, {
   required List<CommandAction> actions,
+  Future<CommandPage> Function(String)? search,
+  bool Function()? active,
+  Listenable? policy,
 }) async {
   final chosen = await showDialog<CommandAction>(
     context: context,
-    builder: (_) => CommandPaletteDialog(actions: actions),
+    builder: (_) => CommandPaletteDialog(
+      actions: actions, search: search, active: active, policy: policy,
+    ),
   );
   if (chosen == null) return;
   await Future<void>.delayed(Duration.zero);
-  chosen.onSelected();
+  if (context.mounted && active?.call() != false) chosen.onSelected();
 }
 
 Future<void> showKeyboardShortcutsDialog(BuildContext context) =>
@@ -122,29 +136,165 @@ class _ShortcutRow extends StatelessWidget {
 }
 
 class CommandPaletteDialog extends StatefulWidget {
-  const CommandPaletteDialog({super.key, required this.actions});
+  const CommandPaletteDialog({
+    super.key, required this.actions, this.search, this.active, this.policy,
+  });
   final List<CommandAction> actions;
+  final Future<CommandPage> Function(String)? search;
+  final bool Function()? active;
+  final Listenable? policy;
 
   @override
   State<CommandPaletteDialog> createState() => _CommandPaletteDialogState();
 }
 
-class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
+class _CommandPaletteDialogState extends State<CommandPaletteDialog>
+    with WidgetsBindingObserver {
   final _query = TextEditingController();
+  final _scroll = ScrollController();
+  final _highlight = GlobalKey();
+  final _results = <CommandAction>[];
+  Timer? _timer;
+  int _revision = 0;
+  int _selected = -1;
+  bool _pending = false, _failed = false, _closed = false;
+  Future<CommandPage> Function()? _next;
+  ModalRoute<dynamic>? _route;
+
+  bool get _active => mounted && !_closed &&
+      widget.active?.call() != false && _route?.isCurrent == true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.policy?.addListener(_checkPolicy);
+    _schedule();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.search != null && state != AppLifecycleState.resumed) _dismiss();
+  }
+
+  void _checkPolicy() {
+    if (widget.active?.call() == false) _dismiss();
+  }
+
+  void _dismiss() {
+    if (_closed || !mounted) return;
+    _timer?.cancel();
+    _revision++;
+    setState(() {
+      _closed = true;
+      _results.clear();
+      _next = null;
+      _query.clear();
+    });
+    final route = _route;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && route?.isActive == true) route!.navigator?.removeRoute(route);
+    });
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _revision++;
+    _results.clear();
+    _selected = -1;
+    _failed = false;
+    final search = widget.search;
+    final query = _query.text.trim();
+    _next = search == null ? null : () => search(query);
+    _pending = search != null;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (search == null) return;
+    _timer = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      _pending = false;
+      unawaited(_load());
+    });
+  }
+
+  Future<void> _load() async {
+    final next = _next;
+    if (next == null || _pending || !_active) return;
+    final revision = _revision;
+    setState(() {
+      _pending = true;
+      _failed = false;
+    });
+    try {
+      final page = await next();
+      if (revision != _revision || !_active) return;
+      _results.addAll(page.actions);
+      _next = page.next;
+    } catch (_) {
+      if (revision == _revision && _active) _failed = true;
+    } finally {
+      if (mounted && revision == _revision) setState(() => _pending = false);
+    }
+  }
+
+  Widget _tail(AppStrings labels) {
+    if (_failed) {
+      return ListTile(
+        title: Text(labels.shelfLoadFailed),
+        trailing: IconButton(
+          icon: const Icon(Icons.refresh), tooltip: labels.retry, onPressed: _load,
+        ),
+      );
+    }
+    if (!_pending) {
+      final revision = _revision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (revision == _revision && !_failed) unawaited(_load());
+      });
+    }
+    return const Padding(
+      padding: EdgeInsets.all(Space.md),
+      child: LoadingBar(),
+    );
+  }
+
+  void _move(int step, int count) {
+    if (count == 0) return;
+    final target = (_selected + step).clamp(0, count - 1);
+    if (_selected < 0 && _scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _selected = target);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _highlight.currentContext;
+      if (row != null && _active) Scrollable.ensureVisible(row, alignment: .5);
+    });
+  }
 
   @override
   void dispose() {
+    widget.policy?.removeListener(_checkPolicy);
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _scroll.dispose();
     _query.dispose();
     super.dispose();
   }
 
   void _pick(CommandAction item) {
+    if (!_active) return;
+    _closed = true;
+    _timer?.cancel();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop(item);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_closed || widget.active?.call() == false) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final labels = context.l10n;
@@ -161,11 +311,17 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
             action._group(labels).toLowerCase().contains(term))
           action,
     ];
+    final count = filtered.length + _results.length;
+    CommandAction itemAt(int index) => index < filtered.length
+        ? filtered[index] : _results[index - filtered.length];
+    void submit() {
+      if (count > 0) _pick(itemAt(_selected >= 0 && _selected < count ? _selected : 0));
+    }
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (filtered.isNotEmpty) _pick(filtered.first);
-        },
+        const SingleActivator(LogicalKeyboardKey.enter): submit,
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1, count),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1, count),
       },
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
@@ -192,18 +348,16 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                             icon: const Icon(Icons.close_rounded),
                             onPressed: () {
                               _query.clear();
-                              setState(() {});
+                              setState(_schedule);
                             },
                           ),
                   ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) {
-                    if (filtered.isNotEmpty) _pick(filtered.first);
-                  },
+                  onChanged: (_) => setState(_schedule),
+                  onSubmitted: (_) => submit(),
                 ),
                 const SizedBox(height: Space.sm),
                 Flexible(
-                  child: filtered.isEmpty
+                  child: count == 0 && _next == null
                       ? Center(
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.all(24),
@@ -216,10 +370,12 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           ),
                         )
                       : ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: filtered.length,
+                          controller: _scroll,
+                          shrinkWrap: widget.search == null,
+                          itemCount: count + (_next == null ? 0 : 1),
                           itemBuilder: (context, index) {
-                            final item = filtered[index];
+                            if (index == count) return _tail(labels);
+                            final item = itemAt(index);
                             final trailing = item.shortcut != null
                                 ? DecoratedBox(
                                     decoration: BoxDecoration(
@@ -247,6 +403,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                                     ),
                                   );
                             return ListTile(
+                              key: index == _selected ? _highlight : null,
+                              selected: index == _selected,
                               dense: true,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),

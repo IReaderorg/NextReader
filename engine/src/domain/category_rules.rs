@@ -6,6 +6,13 @@ pub const MAX_ID_UNITS: usize = 128;
 pub const MAX_VALUE_UNITS: usize = 1024;
 pub const MAX_TIMESTAMP: i64 = 9_007_199_254_740_991;
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryOrder {
+    pub ids: Vec<u32>,
+    pub show_empty: bool,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum CategoryRuleKind {
@@ -245,4 +252,23 @@ impl RuleSet {
                     .then_some(group[0].0)
             })
     }
+}
+
+/// 0 leaves a book unfiled, -1 asks, positive values identify a real category.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultCategory {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryResetReview {
+    pub categories: u32,
+    pub assignments: u32,
+    pub rules: u32,
+    pub has_default: bool,
+    pub undo: bool,
+    pub preview_id: String,
 }

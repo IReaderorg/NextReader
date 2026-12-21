@@ -267,6 +267,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     String label, {
     TextInputType? type,
     String? hint,
+    List<String>? choices,
   }) => Padding(
     padding: const EdgeInsets.only(top: Space.md),
     child: TextField(
@@ -281,6 +282,20 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
         labelText: label,
         helperText: hint,
         helperMaxLines: 5,
+        suffixIcon: choices == null ? null : PopupMenuButton<String>(
+          enabled: !_saving,
+          tooltip: label,
+          icon: const Icon(Icons.arrow_drop_down_rounded),
+          onSelected: (value) => controller.text = value,
+          itemBuilder: (_) => [
+            for (final value in choices)
+              CheckedPopupMenuItem(
+                checked: controller.text == value,
+                value: value,
+                child: Text(value, textDirection: TextDirection.ltr),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -385,7 +400,8 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                   child: TextButton.icon(
                     onPressed: _saving ? null : () => setState(() {
                       _api.text = 'text_to_speech';
-                      _parameters.text = '["{text}",1.0]';
+                      _parameters.text = coquiStudioPreset.server.parameters;
+                      _speed.text = '1.0';
                       _index.text = '0';
                       _legacy = false;
                     }),
@@ -399,6 +415,26 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                   _parameters,
                   labels.speechInputs,
                   hint: labels.speechInputHint,
+                ),
+                ListenableBuilder(
+                  listenable: Listenable.merge([_parameters, _address]),
+                  builder: (context, _) {
+                    final inputs = _parameters.text;
+                    final address = _address.text.trim();
+                    return Column(
+                      children: [
+                        if (inputs.contains('{studio.voice}'))
+                          _field(_speaker, labels.voice, choices: studioVoiceChoices[address]),
+                        if (inputs.contains('{studio.language}'))
+                          _field(_language, labels.language, choices: studioLanguageChoices[address]),
+                        if (inputs.contains('{studio.speed}'))
+                          _field(
+                            _speed, labels.studioSpaceSpeed,
+                            type: const TextInputType.numberWithOptions(decimal: true),
+                          ),
+                      ],
+                    );
+                  },
                 ),
                 _field(
                   _index,

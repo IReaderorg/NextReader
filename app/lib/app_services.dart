@@ -11,6 +11,8 @@ import 'features/platform/data/platform_services_impl.dart';
 import 'features/platform/platform_services.dart';
 import 'features/sources/presentation/book_web_view.dart';
 import 'features/storage/data/cloud_sync_store.dart';
+import 'features/storage/data/personal_sync_store.dart';
+import 'features/storage/domain/personal_sync.dart';
 import 'features/storage/data/sync_config_store.dart';
 import 'features/storage/storage_scope.dart';
 
@@ -21,6 +23,7 @@ final class AppServices {
   AppServices({
     required this.syncConfig,
     required this.cloudSync,
+    this.personalSync,
     required this.platformSettings,
     MultiWindowOpener? bookWindows,
     this.openBookWebView,
@@ -33,6 +36,7 @@ final class AppServices {
     SharedPreferences? preferences,
     SyncConfigStore? syncConfig,
     CloudSyncStore? cloudSync,
+    PersonalSyncStore? personalSync,
     PlatformSettingsStore? platformSettings,
     MultiWindowOpener? bookWindows,
     OpenBookWebView? openBookWebView,
@@ -44,6 +48,7 @@ final class AppServices {
     return AppServices(
       syncConfig: resolvedSync,
       cloudSync: cloudSync ?? EngineCloudSyncStore(),
+      personalSync: personalSync ?? (preferences != null && cloudSync == null && syncConfig == null ? EnginePersonalSync() : null),
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
       bookWindows: bookWindows,
@@ -56,6 +61,7 @@ final class AppServices {
 
   final SyncConfigStore syncConfig;
   final CloudSyncStore cloudSync;
+  final PersonalSyncStore? personalSync;
   final PlatformSettingsStore platformSettings;
   final MultiWindowOpener bookWindows;
   final OpenBookWebView? openBookWebView;
@@ -70,6 +76,7 @@ final class AppServices {
   }
 
   void dispose() {
+    personalSync?.dispose();
     community.invalidateCache();
   }
 }

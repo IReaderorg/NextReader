@@ -78,6 +78,9 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
     final reading = ReadingScope.maybeOf(context);
     final session = security?.coverSession;
     bool current() => mounted && security?.sealed != true && security?.coverSession == session &&
+        (!(chapter.mature || chapter.unclassified) ||
+            (security?.session.adultLocked != true && widget.options.showMature &&
+             reading?.sharedTranslation.showMature == true)) &&
         reading?.incognito != true && ModalRoute.of(context)?.isCurrent == true;
     if (!current()) return;
     final share = action == SharingAction.share;
@@ -96,6 +99,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       SharingAction.share => [
         s.sharingPublic(chapter.endpoint), chapter.title, chapter.author,
         chapter.chapter, target, widget.options.contributor,
+        if (chapter.mature || chapter.unclassified) s.sharingNoModeration,
       ].where((part) => part.isNotEmpty).join('\n'),
       SharingAction.lookup => s.sharingLookupHint(chapter.endpoint, target),
       SharingAction.download => s.sharingDownloadHint(chapter.endpoint),
@@ -202,7 +206,41 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
     final s = context.l10n;
     final theme = Theme.of(context);
     final preview = _preview;
+    final locked = SecurityScope.maybeOf(context)?.session.adultLocked == true;
+    final options = ReadingScope.maybeOf(context)?.sharedTranslation ?? widget.options;
+    final restricted = chapter.mature || chapter.unclassified;
+    if (restricted && (locked || !options.showMature || !widget.options.showMature)) {
+      return [
+        ListTile(
+          leading: const Icon(Icons.visibility_off_outlined),
+          title: Text(chapter.unclassified ? s.sharingUnclassified : s.sharingMature),
+          subtitle: Text(locked ? s.sharingLocked : s.sharingHidden),
+        ),
+      ];
+    }
+    Widget author(SharedEdition edition) => Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(edition.engine),
+        if (edition.contributor.trim().isNotEmpty)
+          if (options.showContributorBadge)
+            Chip(
+              avatar: Icon(Icons.edit_note_rounded, semanticLabel: s.sharingName),
+              label: Text(edition.contributor, maxLines: 1, overflow: TextOverflow.ellipsis),
+            )
+          else Text(edition.contributor),
+      ],
+    );
     return [
+      if (restricted)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.warning_amber_rounded),
+          title: Text(chapter.unclassified ? s.sharingUnclassified : s.sharingMature),
+          subtitle: Text(s.sharingNoModeration),
+        ),
       MetadataLabel(chapter.title, maxLines: 2),
       Text(chapter.chapter, style: theme.textTheme.titleLarge),
       const SizedBox(height: Space.sm),
@@ -234,6 +272,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       if (preview != null) ...[
         const SizedBox(height: Space.lg),
         Text(s.sharingPreview, style: theme.textTheme.titleMedium),
+        author(preview),
         SelectableText(preview.text.characters.take(1600).toString()),
         if (chapter.savedText == null)
           FilledButton(
@@ -248,7 +287,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         for (final result in results)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text([result.engine, result.contributor].where((v) => v.isNotEmpty).join(' · ')),
+            title: author(result),
             subtitle: Text([
               s.readingRuleLanguagePair(result.from, result.to),
               s.sharingStats(result.rating.toStringAsFixed(1), result.downloads.toString()),

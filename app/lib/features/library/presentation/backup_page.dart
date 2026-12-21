@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../domain/library.dart';
@@ -12,6 +13,7 @@ import '../../security/security_controller.dart';
 import '../../storage/domain/destination.dart';
 import '../../storage/storage_scope.dart';
 import 'backup_preview.dart';
+import 'custom_backup.dart';
 
 class BackupPage extends StatelessWidget {
   const BackupPage({super.key, required this.library, required this.onChanged});
@@ -257,6 +259,42 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
+  Future<void> _customBackup(CustomBackupRepository archive) async {
+    final owner = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final route = ModalRoute.of(context);
+    if (busy || route == null || !route.isCurrent || owner?.sealed == true) return;
+    if (reading?.incognito == true) {
+      notify(context, context.l10n.backupPrivate);
+      return;
+    }
+    var revoked = false;
+    void watch() {
+      if (owner?.sealed == true || reading?.incognito == true) revoked = true;
+    }
+    bool active() => mounted && !revoked && route.isCurrent &&
+        identical(widget.library, archive) && identical(SecurityScope.maybeOf(context), owner) &&
+        identical(ReadingScope.maybeOf(context), reading);
+    owner?.addListener(watch);
+    reading?.addListener(watch);
+    setState(() => busy = true);
+    try {
+      final selection = await chooseBackupSections(context);
+      if (selection == null || !active()) return;
+      final saved = await archive.backupCustom(selection, active);
+      if (saved && active()) notify(context, context.l10n.backupSaved);
+    } catch (error) {
+      if (active()) {
+        notify(context, error is BackupWriteUnconfirmed
+            ? context.l10n.backupWriteUnconfirmed : context.l10n.backupSaveFailed);
+      }
+    } finally {
+      owner?.removeListener(watch);
+      reading?.removeListener(watch);
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _save({bool saveAs = false}) async {
     if (busy) return;
     final storage = StorageScope.of(context);
@@ -324,6 +362,13 @@ class _BackupPageState extends State<_BackupView> {
                     subtitle: strings.backupContents,
                     onTap: busy ? null : _save,
                   ),
+                  if (widget.library case final CustomBackupRepository custom)
+                    ActionTile(
+                      icon: Icons.tune_rounded,
+                      title: strings.backupCustomize,
+                      subtitle: strings.backupCustomizeHint,
+                      onTap: busy ? null : () => _customBackup(custom),
+                    ),
                   if (folders && storage.label != null)
                     ActionTile(
                       icon: Icons.save_as_outlined,

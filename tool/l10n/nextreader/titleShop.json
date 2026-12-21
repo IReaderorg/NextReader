@@ -1,0 +1,38 @@
+{
+  "titleShop.equip": {
+    "en": "Equip",
+    "es": "Equipar",
+    "fa": "انتخاب",
+    "ar": "استخدام"
+  },
+  "titleShop.unequip": {
+    "en": "Unequip",
+    "es": "Quitar",
+    "fa": "برداشتن",
+    "ar": "إزالة"
+  },
+  "titleShop.equipped": {
+    "en": "Equipped",
+    "es": "Equipado",
+    "fa": "فعال",
+    "ar": "مفعّل"
+  },
+  "titleShop.hint": {
+    "en": "Equip a title to display it on your profile.",
+    "es": "Equipa un título para mostrarlo en tu perfil.",
+    "fa": "عنوانی را برای نمایش در نمایه انتخاب کنید.",
+    "ar": "اختر لقبًا لعرضه في ملفك الشخصي."
+  },
+  "titleShop.readOnly": {
+    "en": "Purchases are unavailable. You can still browse title prices.",
+    "es": "Las compras no están disponibles. Puedes consultar los precios de los títulos.",
+    "fa": "خرید در دسترس نیست. همچنان می‌توانید قیمت عنوان‌ها را ببینید.",
+    "ar": "الشراء غير متاح. لا يزال بإمكانك تصفح أسعار الألقاب."
+  },
+  "titleShop.checkBalance": {
+    "en": "Purchase not confirmed. Check your titles and balance before trying again.",
+    "es": "Compra sin confirmar. Comprueba tus títulos y tu saldo antes de volver a intentarlo.",
+    "fa": "خرید تأیید نشد. پیش از تلاش دوباره، عنوان‌ها و موجودی خود را بررسی کنید.",
+    "ar": "لم يتم تأكيد الشراء. راجع ألقابك ورصيدك قبل المحاولة مجددًا."
+  }
+}

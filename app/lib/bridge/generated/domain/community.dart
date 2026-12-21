@@ -212,6 +212,8 @@ class CloudProfile {
   final PlatformInt64 level;
   final PlatformInt64 xp;
   final String levelTitle;
+  final String activeTitleId;
+  final String activeTitleName;
   final PlatformInt64 spiritStones;
   final PlatformInt64 checkinStreak;
   final String lastCheckinDate;
@@ -234,6 +236,8 @@ class CloudProfile {
     required this.level,
     required this.xp,
     required this.levelTitle,
+    required this.activeTitleId,
+    required this.activeTitleName,
     required this.spiritStones,
     required this.checkinStreak,
     required this.lastCheckinDate,
@@ -258,6 +262,8 @@ class CloudProfile {
       level.hashCode ^
       xp.hashCode ^
       levelTitle.hashCode ^
+      activeTitleId.hashCode ^
+      activeTitleName.hashCode ^
       spiritStones.hashCode ^
       checkinStreak.hashCode ^
       lastCheckinDate.hashCode ^
@@ -284,6 +290,8 @@ class CloudProfile {
           level == other.level &&
           xp == other.xp &&
           levelTitle == other.levelTitle &&
+          activeTitleId == other.activeTitleId &&
+          activeTitleName == other.activeTitleName &&
           spiritStones == other.spiritStones &&
           checkinStreak == other.checkinStreak &&
           lastCheckinDate == other.lastCheckinDate &&
@@ -1198,6 +1206,11 @@ class FeaturePluginItem {
 class LeaderboardEntry {
   final String userId;
   final String username;
+  final int level;
+  final String levelTitle;
+  final PlatformInt64 xp;
+  final PlatformInt64 xpToNextLevel;
+  final String tier;
   final PlatformInt64 totalReadingTimeMinutes;
   final PlatformInt64 totalChaptersRead;
   final PlatformInt64 booksCompleted;
@@ -1210,6 +1223,11 @@ class LeaderboardEntry {
   const LeaderboardEntry({
     required this.userId,
     required this.username,
+    required this.level,
+    required this.levelTitle,
+    required this.xp,
+    required this.xpToNextLevel,
+    required this.tier,
     required this.totalReadingTimeMinutes,
     required this.totalChaptersRead,
     required this.booksCompleted,
@@ -1224,6 +1242,11 @@ class LeaderboardEntry {
   int get hashCode =>
       userId.hashCode ^
       username.hashCode ^
+      level.hashCode ^
+      levelTitle.hashCode ^
+      xp.hashCode ^
+      xpToNextLevel.hashCode ^
+      tier.hashCode ^
       totalReadingTimeMinutes.hashCode ^
       totalChaptersRead.hashCode ^
       booksCompleted.hashCode ^
@@ -1240,6 +1263,11 @@ class LeaderboardEntry {
           runtimeType == other.runtimeType &&
           userId == other.userId &&
           username == other.username &&
+          level == other.level &&
+          levelTitle == other.levelTitle &&
+          xp == other.xp &&
+          xpToNextLevel == other.xpToNextLevel &&
+          tier == other.tier &&
           totalReadingTimeMinutes == other.totalReadingTimeMinutes &&
           totalChaptersRead == other.totalChaptersRead &&
           booksCompleted == other.booksCompleted &&
@@ -1251,6 +1279,34 @@ class LeaderboardEntry {
 }
 
 enum ModerationStatus { pending, approved, rejected }
+
+class OwnedTitle {
+  final String id;
+  final String name;
+  final String rarity;
+  final bool active;
+
+  const OwnedTitle({
+    required this.id,
+    required this.name,
+    required this.rarity,
+    required this.active,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ rarity.hashCode ^ active.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OwnedTitle &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          rarity == other.rarity &&
+          active == other.active;
+}
 
 class PaymentProofItem {
   final String id;
@@ -1305,6 +1361,105 @@ class PaymentProofItem {
           submittedAt == other.submittedAt &&
           reviewedAt == other.reviewedAt &&
           reviewedBy == other.reviewedBy;
+}
+
+class ProfileComment {
+  final String author;
+  final bool own;
+  final String text;
+  final int likes;
+  final String createdAt;
+
+  const ProfileComment({
+    required this.author,
+    required this.own,
+    required this.text,
+    required this.likes,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      author.hashCode ^
+      own.hashCode ^
+      text.hashCode ^
+      likes.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileComment &&
+          runtimeType == other.runtimeType &&
+          author == other.author &&
+          own == other.own &&
+          text == other.text &&
+          likes == other.likes &&
+          createdAt == other.createdAt;
+}
+
+class ProfileSocial {
+  final int? followers;
+  final int? following;
+  final List<ProfileComment>? comments;
+
+  const ProfileSocial({this.followers, this.following, this.comments});
+
+  @override
+  int get hashCode =>
+      followers.hashCode ^ following.hashCode ^ comments.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileSocial &&
+          runtimeType == other.runtimeType &&
+          followers == other.followers &&
+          following == other.following &&
+          comments == other.comments;
+}
+
+class ProfileSummary {
+  final int hours;
+  final int books;
+  final int chapters;
+  final int streak;
+  final int level;
+  final PlatformInt64 xp;
+  final double progress;
+
+  const ProfileSummary({
+    required this.hours,
+    required this.books,
+    required this.chapters,
+    required this.streak,
+    required this.level,
+    required this.xp,
+    required this.progress,
+  });
+
+  @override
+  int get hashCode =>
+      hours.hashCode ^
+      books.hashCode ^
+      chapters.hashCode ^
+      streak.hashCode ^
+      level.hashCode ^
+      xp.hashCode ^
+      progress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileSummary &&
+          runtimeType == other.runtimeType &&
+          hours == other.hours &&
+          books == other.books &&
+          chapters == other.chapters &&
+          streak == other.streak &&
+          level == other.level &&
+          xp == other.xp &&
+          progress == other.progress;
 }
 
 class RemoteAchievementItem {
@@ -1568,6 +1723,31 @@ class SpiritStoneTransaction {
           description == other.description &&
           referenceId == other.referenceId &&
           createdAt == other.createdAt;
+}
+
+class TitleShelf {
+  final List<OwnedTitle> owned;
+  final bool purchaseEnabled;
+  final String scope;
+
+  const TitleShelf({
+    required this.owned,
+    required this.purchaseEnabled,
+    required this.scope,
+  });
+
+  @override
+  int get hashCode =>
+      owned.hashCode ^ purchaseEnabled.hashCode ^ scope.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitleShelf &&
+          runtimeType == other.runtimeType &&
+          owned == other.owned &&
+          purchaseEnabled == other.purchaseEnabled &&
+          scope == other.scope;
 }
 
 class UserBadgeItem {

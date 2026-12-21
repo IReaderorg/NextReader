@@ -3,6 +3,7 @@ pub mod annotations;
 pub mod category_rules;
 pub mod cloud_sync;
 pub mod peer_sync;
+pub mod personal_sync;
 pub mod collection_page;
 pub mod community;
 pub mod diagnostics;
@@ -112,6 +113,10 @@ pub struct BookSummary {
     pub progress: f64,
     pub has_cover: bool,
     pub favorite: bool,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub archived: bool,
     pub last_read: f64,
     /// Only batched shelf reads carry source and chapter discovery metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]

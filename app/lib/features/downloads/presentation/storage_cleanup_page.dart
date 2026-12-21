@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -10,10 +11,18 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/presentation/book_cover.dart';
+import '../../library/presentation/default_category.dart';
+import '../../security/security_controller.dart';
+import '../../sources/domain/wasm_backend.dart';
+import '../../sources/presentation/advanced_network_page.dart';
+import '../../storage/domain/destination.dart';
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
 import '../domain/storage_cleanup.dart';
 import '../download_services.dart';
+import 'download_delay.dart';
+
+part 'library_clear.dart';
 
 Future<void> showStorageCleanup(
   BuildContext context, {
@@ -91,39 +100,48 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
-  Future<void> _clean({int? bookId, required bool onlyReadChapters}) async {
+  Future<void> _clean({
+    int? bookId,
+    required bool onlyReadChapters,
+    StorageMaintenance? allDownloads,
+  }) async {
     if (_locked) return;
     final route = ModalRoute.of(context);
     setState(() => _step = _CleanupStep.previewing);
     try {
-      final preview = await _storage.storagePreview(
+      final preview = await (allDownloads?.allDownloadsPreview() ?? _storage.storagePreview(
         bookId: bookId,
         onlyReadChapters: onlyReadChapters,
-      );
+      ));
       // Back starts a transition before Flutter disposes this page.
       if (!mounted || route?.isCurrent != true) return;
       final strings = context.l10n;
       if (preview.chapters == 0) {
-        notify(context, strings.storageHubChanged);
+        notify(context, allDownloads == null ? strings.storageHubChanged : strings.maintenanceNoDownloads);
         await _scan();
         return;
       }
       setState(() => _step = _CleanupStep.confirming);
       final accepted = await confirmReaderAction(
         context,
-        bookId == null
+        allDownloads != null
+            ? strings.maintenanceClearDownloads
+            : bookId == null
             ? strings.storageHubCleanTitle
             : onlyReadChapters
             ? strings.storageHubReadTitle
             : strings.storageHubRemoveTitle(preview.bookTitle!),
-        bookId == null
+        allDownloads != null
+            ? strings.maintenanceClearDownloadsDetail(preview.chapters, preview.books)
+            : bookId == null
             ? strings.storageHubCleanDetail(preview.chapters, preview.books)
             : strings.storageHubRemoveDetail(preview.chapters),
         action: bookId == null ? strings.storageHubClean : null,
       );
       if (!accepted || !mounted || route?.isCurrent != true) return;
       setState(() => _step = _CleanupStep.applying);
-      final removed = await _storage.storageCleanup(preview);
+      final removed = await (allDownloads?.clearAllDownloads(preview.previewId) ??
+          _storage.storageCleanup(preview));
       if (!mounted || route?.isActive != true) return;
       notify(context, context.l10n.storageHubRemoved(removed));
       await _scan();
@@ -196,13 +214,234 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
+  Future<void> _import(StorageMaintenance store, String extension) async {
+    if (_locked) return;
+    setState(() => _step = _CleanupStep.applying);
+    try {
+      final book = await store.importBook(extension: extension);
+      if (!mounted || book == null) return;
+      await askBookCategory(context, book);
+      if (!mounted) return;
+      notify(context, context.l10n.appHomeImported(book.title, book.count));
+      await _scan();
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.appHomeImportFailed);
+    } finally {
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
   Future<void> _clearImageCache() async {
+    if (_locked) return;
     final cache = PaintingBinding.instance.imageCache;
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      s.storageHubClearImageCache,
+      s.storageHubImageCacheDetail(cache.currentSize, (cache.currentSizeBytes / 1024).round()),
+      action: s.storageHubClean,
+    );
+    if (!approved || !mounted || _locked || ModalRoute.of(context)?.isCurrent != true) return;
     cache.clear();
     cache.clearLiveImages();
     if (!mounted) return;
     setState(() {});
     notify(context, context.l10n.storageHubImageCacheCleared);
+  }
+
+  Future<void> _clearBooks(LibraryClearStore store) async {
+    if (_locked) return;
+    final owner = SecurityScope.maybeOf(context);
+    final settings = ReadingScope.maybeOf(context);
+    final route = ModalRoute.of(context);
+    final invalidate = DownloadScope.libraryClearedOf(context);
+    final s = context.l10n;
+    if (owner == null || settings == null || owner.sealed ||
+        owner.session.adultLocked || settings.incognito) {
+      notify(context, s.libraryClearPrivate);
+      return;
+    }
+    if (route == null || !route.isCurrent) return;
+    bool revoked = false;
+    bool finalReview = false;
+    ModalRoute<dynamic>? dialog;
+    void revoke() {
+      revoked = true;
+      final current = dialog;
+      if (current != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current.isActive) current.navigator?.removeRoute(current);
+        });
+      }
+    }
+    void watch() {
+      if (owner.sealed || owner.session.adultLocked || settings.incognito) revoke();
+    }
+    bool active() => mounted && !revoked && route.isCurrent &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        identical(settings, ReadingScope.maybeOf(context)) &&
+        identical(store, _maintenanceStore) &&
+        !owner.sealed && !owner.session.adultLocked && !settings.incognito;
+    if (!active()) return;
+    // Platform file pickers can briefly suspend the host. A privacy change
+    // at any point, or leaving the final review, invalidates the approval.
+    final lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if ((dialog != null || finalReview) && state != AppLifecycleState.resumed) revoke();
+    });
+    owner.addListener(watch);
+    settings.addListener(watch);
+    setState(() => _step = _CleanupStep.confirming);
+    try {
+      final start = await confirmReaderAction(
+        context,
+        s.libraryClearTitle,
+        s.libraryClearExport,
+        action: s.libraryClearSave,
+        onRoute: (route) => dialog = route,
+      );
+      dialog = null;
+      if (!mounted || !start || !active()) return;
+      setState(() => _step = _CleanupStep.previewing);
+      final result = await store.clearAfterBackup(
+        active: active,
+        selectBackup: () async {
+          if (!mounted || !active()) return false;
+          final select = await confirmReaderAction(
+            context,
+            s.libraryClearChoose,
+            kIsWeb ? s.libraryClearWeb : s.libraryClearPick,
+            action: s.libraryClearChoose,
+            onRoute: (route) => dialog = route,
+          );
+          dialog = null;
+          return select && active();
+        },
+        approve: (counts) async {
+          if (!mounted || !active()) return false;
+          finalReview = true;
+          setState(() => _step = _CleanupStep.confirming);
+          final accepted = await _confirmLibraryClear(
+            context, counts, (route) => dialog = route,
+          );
+          dialog = null;
+          if (!mounted || !accepted || !active()) return false;
+          setState(() => _step = _CleanupStep.applying);
+          return true;
+        },
+      );
+      if (result == null) return;
+      if (result.books > 0) invalidate?.call();
+      if (!mounted) return;
+      if (!active()) {
+        // Never redisplay the old rows after an unlock or a late completion.
+        setState(() {
+          _items.clear();
+          _page = null;
+          _failed = true;
+        });
+        return;
+      }
+      notify(context, result.books == 0 ? s.shelfEmpty : s.libraryClearDone(result.books));
+      await _scan();
+    } catch (error) {
+      if (_step == _CleanupStep.applying &&
+          error is LibraryClearFailure && error.issue == LibraryClearIssue.storage) {
+        // An interrupted response may follow a committed transaction.
+        // Invalidate cached rows without sending another clear request.
+        invalidate?.call();
+        if (mounted) {
+          setState(() {
+            _items.clear();
+            _page = null;
+            _failed = true;
+          });
+        }
+      }
+      if (!mounted || !active()) return;
+      final message = switch (error) {
+        BackupWriteUnconfirmed() => s.backupWriteUnconfirmed,
+        BackupScheduleUnconfirmed() => s.cloudScheduleError,
+        LibraryClearFailure(:final issue) => switch (issue) {
+          LibraryClearIssue.changed => s.libraryClearChanged,
+          LibraryClearIssue.backup => s.libraryClearMismatch,
+          LibraryClearIssue.busy => s.libraryClearBusy,
+          LibraryClearIssue.protected => s.libraryClearBlocked,
+          LibraryClearIssue.limit => s.libraryClearLimit,
+          LibraryClearIssue.storage => s.libraryClearFailed,
+        },
+        _ => s.backupSaveFailed,
+      };
+      if (error is LibraryClearFailure && error.issue == LibraryClearIssue.protected) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(s.libraryClearTitle),
+            scrollable: true,
+            content: Text(message),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(s.done)),
+            ],
+          ),
+        );
+      } else {
+        notify(context, message);
+      }
+      if (mounted && active() && _step == _CleanupStep.applying) {
+        await _scan();
+      }
+    } finally {
+      lifecycle.dispose();
+      owner.removeListener(watch);
+      settings.removeListener(watch);
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
+  Future<void> _resetCategories(CategoryResetStore store) async {
+    if (_locked) return;
+    final route = ModalRoute.of(context);
+    setState(() => _step = _CleanupStep.previewing);
+    try {
+      final review = await store.reviewCategories();
+      if (!mounted || route?.isCurrent != true) return;
+      final strings = context.l10n;
+      if (review.categories == 0 && !review.hasDefault) {
+        notify(context, strings.filingEmpty);
+        return;
+      }
+      final title = review.undo ? strings.filingUndo : strings.filingReset;
+      final detail = review.undo ? strings.filingUndoDetail : strings.filingResetDetail;
+      setState(() => _step = _CleanupStep.confirming);
+      final accepted = await confirmReaderAction(
+        context,
+        title,
+        detail(
+          review.categories.toString(),
+          review.assignments.toString(),
+          review.rules.toString(),
+        ),
+        action: title,
+      );
+      if (!accepted || !mounted || route?.isCurrent != true) return;
+      setState(() => _step = _CleanupStep.applying);
+      await store.applyCategories(review);
+      if (mounted && route?.isActive == true) {
+        final s = context.l10n;
+        notify(context, review.undo ? s.filingRestored : s.filingResetDone);
+      }
+    } catch (error) {
+      if (!mounted || route?.isActive != true) return;
+      final s = context.l10n;
+      notify(context, switch (error) {
+        DownloadException(issue: DownloadIssue.stale) => s.filingConflict,
+        DownloadException(issue: DownloadIssue.limit) => s.storageHubLimit,
+        DownloadException(issue: DownloadIssue.busy) => s.downloadBusy,
+        _ => s.storageHubFailed,
+      });
+    } finally {
+      if (mounted) setState(() => _step = null);
+    }
   }
 
   Future<void> _resetReaderDefaults(ReadingPreferences settings) async {
@@ -382,7 +621,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     final settings = ReadingScope.maybeOf(context);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      itemCount: 1 + _items.length + (next == null ? 0 : 1) + 1,
+      itemCount: 1 + _items.length + (next == null ? 0 : 1),
       itemBuilder: (_, index) {
         if (index == 0) {
           return Column(
@@ -391,6 +630,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               if (_locked && _step != _CleanupStep.confirming)
                 const LoadingBar(),
               _summary(strings, page),
+              _maintenance(strings, settings),
               const SizedBox(height: Space.lg),
               SectionHeader(strings.storageHubBooksHere),
               if (_items.isEmpty)
@@ -402,27 +642,25 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           );
         }
         if (index <= _items.length) return _row(strings, _items[index - 1]);
-        if (next != null && index == _items.length + 1) {
-          return _loading
+        return _loading
               ? const Center(child: LoadingSpinner())
               : TextButton(
                   onPressed: _locked ? null : () => _scan(next),
                   child: Text(_failed ? strings.retry : strings.nextPage),
                 );
-        }
-        return _maintenance(strings, settings);
       },
     );
   }
 
   Widget _maintenance(AppStrings strings, ReadingPreferences? settings) {
     final cache = PaintingBinding.instance.imageCache;
+    final network = _service.registry.repository;
     final kb = (cache.currentSizeBytes / 1024).round();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: Space.lg),
-        SectionHeader(strings.storageHubMaintenance),
+        SectionHeader(strings.maintenanceCaches),
         if (_step == _CleanupStep.applying) const LoadingBar(),
         SettingsGroup(
           children: [
@@ -435,13 +673,45 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               ),
               onTap: _locked ? null : _clearImageCache,
             ),
-            if (_maintenanceStore case final store?) ...[
+            if (_maintenanceStore case final store?)
               ActionTile(
                 icon: Icons.collections_outlined,
                 title: strings.maintenanceCovers,
                 subtitle: strings.maintenanceCoverHint,
                 onTap: _locked ? null : () => _coverCache(store),
               ),
+          ],
+        ),
+        if (_maintenanceStore case final store?) ...[
+          SectionHeader(strings.maintenanceImports),
+          SettingsGroup(
+            children: [
+              ActionTile(
+                icon: Icons.menu_book_outlined,
+                title: strings.maintenanceEpub,
+                onTap: _locked ? null : () => _import(store, 'epub'),
+              ),
+              ActionTile(
+                icon: Icons.picture_as_pdf_outlined,
+                title: strings.maintenancePdf,
+                subtitle: strings.maintenancePdfHint,
+                onTap: _locked ? null : () => _import(store, 'pdf'),
+              ),
+            ],
+          ),
+        ],
+        if (_maintenanceStore != null || widget.onDiagnostics != null) ...[
+          SectionHeader(strings.storageHubMaintenance),
+          SettingsGroup(
+            children: [
+              if (widget.onDiagnostics != null)
+                ActionTile(
+                  icon: Icons.health_and_safety_outlined,
+                  title: strings.diagnosticsTitle,
+                  subtitle: strings.storageHubDiagnosticsHint,
+                  onTap: _locked ? null : widget.onDiagnostics,
+                ),
+              if (_maintenanceStore case final store?) ...[
               ActionTile(
                 icon: Icons.storage_rounded,
                 title: strings.maintenanceChapters,
@@ -454,44 +724,91 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 subtitle: strings.maintenanceCategoryHint,
                 onTap: _locked ? null : () => _reindex(store, true),
               ),
+              ],
             ],
-            if (settings != null)
+          ),
+        ],
+        if (network is SourceSessionControls || _service.queue.pacing != null) ...[
+          SectionHeader(strings.maintenanceNetwork),
+          SettingsGroup(
+            children: [
+              if (network is SourceSessionControls)
+                ActionTile(
+                  icon: Icons.network_check_rounded,
+                  title: strings.networkAdvanced,
+                  subtitle: strings.networkAdvancedHint,
+                  onTap: _locked ? null : () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AdvancedNetworkPage(
+                        registry: _service.registry,
+                        backend: network,
+                      ),
+                    ),
+                  ),
+                ),
+              if (_service.queue.pacing case final pacing?)
+                ActionTile(
+                  icon: Icons.timer_outlined,
+                  title: strings.tuningDownloadDelay,
+                  subtitle: strings.tuningDownloadHint,
+                  onTap: _locked ? null : () => showDownloadDelay(context, pacing),
+                ),
+            ],
+          ),
+        ],
+        if (settings != null)
+          _DangerZone(
+            actions: [
+              if (_maintenanceStore case final LibraryClearStore store)
+                ActionTile(
+                  icon: Icons.delete_forever_outlined,
+                  title: strings.libraryClearTitle,
+                  subtitle: strings.libraryClearHint,
+                  onTap: _locked || _page?.books == 0 ? null : () => _clearBooks(store),
+                ),
+              if (_maintenanceStore case final store?)
+                ActionTile(
+                  icon: Icons.delete_sweep_outlined,
+                  title: strings.maintenanceClearDownloads,
+                  subtitle: strings.maintenanceClearDownloadsHint,
+                  onTap: _locked ? null : () => _clean(onlyReadChapters: false, allDownloads: store),
+                ),
+              if (_maintenanceStore case final CategoryResetStore store)
+                ActionTile(
+                  icon: Icons.category_outlined,
+                  title: strings.filingReset,
+                  subtitle: strings.filingResetHint,
+                  onTap: _locked ? null : () => _resetCategories(store),
+                ),
               ActionTile(
                 icon: Icons.restart_alt_rounded,
                 title: strings.storageHubResetReader,
                 subtitle: strings.storageHubResetReaderHint,
                 onTap: _locked ? null : () => _resetReaderDefaults(settings),
               ),
-            if (settings != null && settings.savedThemes.isNotEmpty)
+            if (settings.savedThemes.isNotEmpty)
               ActionTile(
                 icon: Icons.palette_outlined,
                 title: strings.storageHubResetThemes,
                 subtitle: strings.storageHubResetThemesHint,
                 onTap: _locked ? null : () => _resetCustomThemes(settings),
               ),
-            if (settings != null && settings.savedThemes.isEmpty && _removedThemes != null)
+            if (settings.savedThemes.isEmpty && _removedThemes != null)
               ActionTile(
                 icon: Icons.undo_rounded,
                 title: strings.maintenanceUndoThemes,
                 subtitle: strings.maintenanceUndoHint,
                 onTap: _locked ? null : () => _undoThemes(settings),
               ),
-            if (settings != null)
               ActionTile(
                 icon: Icons.view_quilt_outlined,
                 title: strings.storageHubResetLibrary,
                 subtitle: strings.storageHubResetLibraryHint,
                 onTap: _locked ? null : () => _resetLibraryLayout(settings),
               ),
-            if (widget.onDiagnostics != null)
-              ActionTile(
-                icon: Icons.health_and_safety_outlined,
-                title: strings.diagnosticsTitle,
-                subtitle: strings.storageHubDiagnosticsHint,
-                onTap: _locked ? null : widget.onDiagnostics,
-              ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }

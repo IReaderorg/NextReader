@@ -80,6 +80,36 @@ pub(super) fn check(input: SpeechServer) -> Result<Checked, String> {
                 return Err("speech.method".into());
             }
             template = gradio::template(&input.parameters)?;
+            // Studio markers bind scalar JSON values. Keep the template and
+            // selected controls separate in persisted profiles and cache keys.
+            for item in &mut template {
+                match item.as_str() {
+                    Some("{studio.voice}") => {
+                        let voice = input.speaker.trim();
+                        // Bark uses v2/en_speaker_N. This is data, never a URL.
+                        if voice.len() > 96 || !voice.split('/').all(token) {
+                            return Err("speech.identifier".into());
+                        }
+                        server.speaker = voice.to_owned();
+                        *item = Value::String(server.speaker.clone());
+                    }
+                    Some("{studio.language}") => {
+                        if !token(input.language.trim()) || input.language.trim().len() > 96 {
+                            return Err("speech.identifier".into());
+                        }
+                        server.language = input.language.trim().to_owned();
+                        *item = Value::String(server.language.clone());
+                    }
+                    Some("{studio.speed}") => {
+                        if !(0.5..=2.0).contains(&input.speed) {
+                            return Err("speech.parameters".into());
+                        }
+                        server.speed = input.speed;
+                        *item = serde_json::json!(server.speed);
+                    }
+                    _ => {}
+                }
+            }
             server.api_name = name.to_owned();
             server.parameters = input.parameters.trim().to_owned();
             server.legacy = input.legacy;
@@ -108,6 +138,41 @@ mod tests {
             output_index: 0,
             legacy: false,
         }
+    }
+
+    #[test]
+    fn gradio_studio_binds_scalar_inputs_in_provider_order() {
+        let draft = |inputs: &str| SpeechServer {
+            kind: Kind::Gradio,
+            api_name: "predict".into(),
+            parameters: inputs.into(),
+            speaker: "en-US-AriaNeural".into(),
+            speed: 1.25,
+            ..server()
+        };
+        let edge = check(draft(r#"["{text}","{studio.voice}","{studio.speed}"]"#)).expect("Edge");
+        assert_eq!(edge.template, vec![serde_json::json!("{text}"), serde_json::json!("en-US-AriaNeural"), serde_json::json!(1.25)]);
+        assert_eq!(check(edge.server).expect("reopen").template, edge.template);
+        let bark = check(SpeechServer {
+            speaker: "v2/en_speaker_6".into(),
+            ..draft(r#"["{text}","{studio.voice}"]"#)
+        }).expect("Bark");
+        assert_eq!(bark.template[1], "v2/en_speaker_6");
+        assert_eq!(bark.server.speed, 1.0);
+        let omni = check(SpeechServer {
+            language: "Auto".into(),
+            api_name: "_design_fn".into(),
+            ..draft(r#"["{text}","{studio.language}",32,2.0,true,"{studio.speed}","Auto","Auto","Auto","Auto"]"#)
+        }).expect("OmniVoice");
+        assert_eq!(omni.template[1], "Auto");
+        assert_eq!(omni.template[5], 1.25);
+        assert!(omni.server.speaker.is_empty());
+        assert!(check(SpeechServer {
+            speed: 2.1, ..draft(r#"["{text}","{studio.speed}"]"#)
+        }).is_err());
+        assert!(check(SpeechServer {
+            speaker: "../private".into(), ..draft(r#"["{text}","{studio.voice}"]"#)
+        }).is_err());
     }
 
     #[test]

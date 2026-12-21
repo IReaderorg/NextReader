@@ -29,6 +29,14 @@ abstract interface class DiscordSharing {
   });
 }
 
+abstract interface class AccountPassword {
+  Future<void> changePassword({
+    required String profileId,
+    required String currentPassword,
+    required String newPassword,
+  });
+}
+
 abstract interface class ProfileActivity {
   Future<ProfileSummary> localSummary(CloudProfile profile, int today);
   Future<ProfileSocial> social(String profileId);
@@ -226,4 +234,18 @@ abstract interface class CommunityRepository {
 
   /// Discard any view requests started before a project change.
   void invalidateCache();
+}
+
+typedef OwnedTitle = ({String id, String name, String rarity, bool active});
+typedef TitleShelf = ({List<OwnedTitle> owned, bool purchaseEnabled, String scope});
+
+/// A write uses the opaque account and ownership scope from the displayed shelf.
+abstract interface class TitleRepository {
+  Future<TitleShelf> fetchTitles();
+  Future<void> equipTitle({required String scope, String? titleId});
+  Future<int> purchaseTitle({
+    required String scope,
+    required String titleId,
+    required int cost,
+  });
 }

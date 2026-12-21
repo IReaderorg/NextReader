@@ -37,6 +37,7 @@ class SourceLibrary {
 
   // Interactive reads and source management can reuse a single linked table
   // of contents. Background work uses the engine's own transactional snapshot.
+  int _libraryGeneration = 0;
   int? _cachedId;
   LinkedBook? _cached;
   bool _disposed = false;
@@ -61,11 +62,18 @@ class SourceLibrary {
 
   Future<LinkedBook> _linked(int id) async {
     if (_cachedId == id && _cached != null) return _cached!;
+    final generation = _libraryGeneration;
     final record = await library.linkedBook(id);
-    if (record == null) throw _missingSource;
+    if (record == null || generation != _libraryGeneration || _disposed) throw _missingSource;
     _cached = record;
     _cachedId = id;
     return record;
+  }
+
+  void forgetLibrary() {
+    _libraryGeneration++;
+    _cachedId = null;
+    _cached = null;
   }
 
   void forget(int id) {

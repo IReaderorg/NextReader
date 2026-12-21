@@ -34,7 +34,8 @@ class ActivityPage extends StatefulWidget {
     super.key,
     required this.history,
     required this.library,
-    required this.books,
+    this.books = const [],
+    this.revision = 0,
     required this.open,
     required this.onChanged,
     required this.onRefresh,
@@ -44,7 +45,10 @@ class ActivityPage extends StatefulWidget {
   });
   final bool history;
   final LibraryRepository library;
+  /// A parent with an existing page can provide the books it already has.
+  /// The app shell otherwise requests only the IDs in each activity window.
   final List<Book> books;
+  final int revision;
   final OpenChapter open;
   final VoidCallback onChanged;
   final Future<void> Function() onRefresh;
@@ -58,7 +62,7 @@ class ActivityPage extends StatefulWidget {
 class _ActivityPageState extends State<ActivityPage> {
   static const pageSize = 60;
   final items = <ChapterActivity>[];
-  late Map<int, Book> _books = {for (final b in widget.books) b.id: b};
+  final _books = <int, Book>{};
   final _byKey = <(int, int), ChapterActivity>{};
   final _days = <int, List<(int, int)>>{};
   int _offset = 0;
@@ -67,6 +71,7 @@ class _ActivityPageState extends State<ActivityPage> {
   int _dayKey(DateTime date) => date.year * 10000 + date.month * 100 + date.day;
 
   void _clearPage() {
+    _books.clear();
     items.clear();
     _byKey.clear();
     _days.clear();
@@ -202,8 +207,7 @@ class _ActivityPageState extends State<ActivityPage> {
       if (wasSelecting) widget.onSelectionChanged?.call(false);
       if (wasSearching) widget.onSearchingChanged?.call(false);
     }
-    if (replaced || old.books != widget.books) {
-      _books = {for (final b in widget.books) b.id: b};
+    if (replaced || old.books != widget.books || old.revision != widget.revision) {
       if (!widget.history) unawaited(_loadCategories());
       _load(reset: true);
     }
@@ -671,19 +675,33 @@ class _ActivityPageState extends State<ActivityPage> {
         filter: filter,
       );
       if (!mounted || ticket != generation) return;
+      final requiredIds = {
+        for (final event in events)
+          if (reset || !_books.containsKey(event.bookId)) event.bookId,
+      };
+      final added = <int, Book>{
+        for (final book in widget.books)
+          if (requiredIds.remove(book.id)) book.id: book,
+      };
+      if (requiredIds.isNotEmpty) {
+        final page = await widget.library.shelfPage(requiredIds.toList(growable: false));
+        if (!mounted || ticket != generation) return;
+        for (final book in page) {
+          if (requiredIds.contains(book.id)) added[book.id] = book;
+        }
+      }
       final wasSelecting = _selecting;
       setState(() {
+        if (reset) _clearPage();
+        _books.addAll(added);
+        _appendPage(events);
         if (reset) {
-          _clearPage();
-          _appendPage(events);
           if (widget.history) {
             _selected.clear();
             _pickingHistory = false;
           } else {
             _selected.removeWhere((key) => !_byKey.containsKey(key));
           }
-        } else {
-          _appendPage(events);
         }
         more = events.length == pageSize;
       });

@@ -1,6 +1,79 @@
 part of 'app_strings.dart';
 
 extension BackupExtraStrings on AppStrings {
+  String get backupCustomize => _text(
+    'backupExtra.customize',
+    'Customize backup options',
+  );
+  String get backupCustomizeHint => _text(
+    'backupExtra.customizeHint',
+    'Choose what to include in a separate .nrb file.',
+  );
+  String get backupRequiredData => _text(
+    'backupExtra.requiredData',
+    'Always includes books, chapter text and images, source links, bookmarks, favorites, reading history and progress.',
+  );
+  String get backupOptionalData => _text(
+    'backupExtra.optionalData',
+    'Optional data for this file',
+  );
+  String get backupOptionCategories => _text(
+    'backupExtra.optionCategories',
+    'Categories, membership and category rules',
+  );
+  String get backupOptionAnnotations => _text(
+    'backupExtra.optionAnnotations',
+    'Highlights and notes',
+  );
+  String get backupOptionTranslations => _text(
+    'backupExtra.optionTranslations',
+    'Saved translations',
+  );
+  String get backupOptionReviews => _text(
+    'backupExtra.optionReviews',
+    'Book and chapter reviews',
+  );
+  String get backupOptionQuotes => _text(
+    'backupExtra.optionQuotes',
+    'Saved quotes',
+  );
+  String get backupOptionRules => _text(
+    'backupExtra.optionRules',
+    'Glossary, replacements and text filters',
+  );
+  String get backupOptionStatistics => _text(
+    'backupExtra.optionStatistics',
+    'Reading sessions and goals',
+  );
+  String get backupOptionDownloads => _text(
+    'backupExtra.optionDownloads',
+    'Download queue',
+  );
+  String get backupOptionCloud => _text(
+    'backupExtra.optionCloud',
+    'Cloud sync strategy',
+  );
+  String get backupCustomWarning => _text(
+    'backupExtra.customWarning',
+    'This file is unencrypted. Keep it private. These options do not change scheduled backups.',
+  );
+  String get backupPrivate => _text(
+    'backupExtra.private',
+    'Exit incognito mode to back up your library.',
+  );
+  String get backupUnlockedOnly => _text(
+    'backupExtra.unlockedOnly',
+    'Automatic backups wait while the device is locked or incognito mode is on. Enabling app lock revokes the schedule.',
+  );
+  String get backupNoLimit => _text(
+    'backupExtra.noLimit',
+    'Unlimited',
+  );
+  String backupTracked(int bytes) => _text(
+    'backupExtra.tracked',
+    'Copies tracked by this schedule · {0} MiB',
+    [formatNumber((bytes / (1024 * 1024)).ceil())],
+  );
   String get backupRollingHint => _text(
     'backupExtra.hint',
     'Keep saving unencrypted .nrb files to Download/NextReader Backups on this device. Android Trash may still use storage until emptied.',

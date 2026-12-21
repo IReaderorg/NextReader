@@ -24,6 +24,9 @@ static CHANGES: Mutex<()> = Mutex::new(());
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Tokens {
+    // Local to this authorization. It is never supplied by Google or sent to it.
+    #[serde(default)]
+    grant: String,
     #[serde(default, alias = "access_token")]
     access_token: String,
     #[serde(default, alias = "refresh_token")]
@@ -76,6 +79,21 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn manifest_binding(&self, db: &str) -> Result<[u8; 32], String> {
+        use sha2::{Digest, Sha256};
+        let raw = credential(db)?.ok_or(AUTHORIZATION)?;
+        if digest(&raw) != self.fingerprint {
+            return Err(STALE.into());
+        }
+        let tokens = decode(Some(&raw))?;
+        // A pre-upgrade grant receives its existing fingerprint on the next refresh.
+        let grant = if tokens.grant.is_empty() { &self.fingerprint } else { &tokens.grant };
+        Ok(Sha256::new()
+            .chain_update(b"nextreader/drive/manifest/v1\0")
+            .chain_update(grant.as_bytes())
+            .finalize().into())
+    }
+
     pub fn load(db: &str) -> Result<Self, String> {
         let raw = credential(db)?.ok_or(AUTHORIZATION)?;
         let tokens = decode(Some(&raw))?;
@@ -253,7 +271,8 @@ fn token_request(
         }
         .into());
     }
-    let tokens: Tokens = serde_json::from_slice(&bytes).map_err(|_| RESPONSE)?;
+    let mut tokens: Tokens = serde_json::from_slice(&bytes).map_err(|_| RESPONSE)?;
+    tokens.grant = super::random_id()?;
     if !tokens.valid() {
         return Err(RESPONSE.into());
     }
@@ -309,6 +328,7 @@ pub fn save_token(
     revision: i64,
 ) -> Result<CloudSyncState, String> {
     let tokens = Tokens {
+        grant: super::random_id()?,
         access_token: access_token.trim().to_owned(),
         refresh_token: refresh_token.unwrap_or_default().trim().to_owned(),
     };
@@ -340,6 +360,11 @@ pub fn refresh(
         ],
     ) {
         Ok(mut refreshed) => {
+            refreshed.grant = if current.grant.is_empty() {
+                digest(expected.as_ref().ok_or(AUTHORIZATION)?.as_str())
+            } else {
+                current.grant.clone()
+            };
             if refreshed.refresh_token.is_empty() {
                 refreshed.refresh_token.clone_from(&current.refresh_token);
             }

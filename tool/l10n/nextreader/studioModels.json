@@ -1,4 +1,22 @@
 {
+  "studioModels.spaceTemplates": {
+    "en": "Community Gradio templates",
+    "es": "Plantillas de Gradio de la comunidad",
+    "ar": "قوالب Gradio المجتمعية",
+    "fa": "الگوهای Gradio جامعه"
+  },
+  "studioModels.spaceHint": {
+    "en": "Open a template to review its server and inputs. Public Spaces may be offline or require different settings. NextReader uses the Gradio call API and needs WAV audio.",
+    "es": "Abre una plantilla para revisar el servidor y las entradas. Los Spaces públicos pueden no estar disponibles o requerir otros ajustes. NextReader usa la API de llamadas de Gradio y necesita audio WAV.",
+    "ar": "افتح قالبًا لمراجعة الخادم والمدخلات. قد تتوقف المساحات العامة أو تحتاج إلى إعدادات مختلفة. يستخدم NextReader واجهة Gradio call ويتطلب صوت WAV.",
+    "fa": "برای بررسی سرور و ورودی‌ها یک الگو را باز کنید. ممکن است فضاهای عمومی آفلاین باشند یا تنظیمات متفاوتی بخواهند. NextReader به رابط فراخوانی Gradio و صدای WAV نیاز دارد."
+  },
+  "studioModels.spaceSpeed": {
+    "en": "Speed (0.5–2.0)",
+    "es": "Velocidad (0,5–2,0)",
+    "ar": "السرعة (0.5–2.0)",
+    "fa": "سرعت (۰٫۵ تا ۲٫۰)"
+  },
   "studioModels.title": {
     "en": "Audio & Voice Studio",
     "es": "Estudio de audio y voz",

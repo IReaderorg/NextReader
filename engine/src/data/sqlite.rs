@@ -92,14 +92,35 @@ pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
         last_read: row.get(8)?,
         unread: row.get(9)?,
         downloaded: row.get(10)?,
+        archived: row.get::<_, Option<bool>>(11)?.unwrap_or_default(),
+        pinned: row.get::<_, Option<u64>>(12)?.unwrap_or_default() > 0,
         shelf: None,
     })
 }
 
-pub(super) const FIELDS: &str =
-    "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,
-    (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
-    (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1) FROM books";
+macro_rules! book_projection {
+    ($organization:literal) => {
+        concat!(
+            "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,
+            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
+            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1),",
+            $organization
+        )
+    };
+}
+
+pub(super) const FIELDS: &str = book_projection!(
+    "o.archived,o.pinned_order FROM books LEFT JOIN book_organization o ON o.book_id=books.id"
+);
+
+/// Read-only libraries may predate v37. Decide once per batch.
+pub(super) fn shelf_fields(conn: &Connection) -> Result<&'static str, String> {
+    if schema_version(conn, false)? >= 37 {
+        Ok(FIELDS)
+    } else {
+        Ok(book_projection!("NULL AS archived,NULL AS pinned_order FROM books"))
+    }
+}
 
 pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<BookSummary> {
     conn.query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
@@ -163,7 +184,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 33;
+pub const SCHEMA_VERSION: u32 = 40;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -598,6 +619,35 @@ impl SqliteLibrary {
                 }
                 txn.pragma_update(None, "user_version", 33).map_err(db_error)?;
             }
+            if current < 34 {
+                txn.execute_batch(include_str!("cloud_sync/personal.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 34).map_err(db_error)?;
+            }
+            if current < 35 {
+                txn.execute_batch(include_str!("downloads/worker/scheduled/periodic.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 35).map_err(db_error)?;
+            }
+            if current < 36 {
+                txn.execute_batch(include_str!("default_category.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 36).map_err(db_error)?;
+            }
+            if current < 37 {
+                txn.execute_batch(include_str!("book_organization.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 37).map_err(db_error)?;
+            }
+            if current < 38 {
+                txn.execute_batch(include_str!("category_rules/recovery.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 38).map_err(db_error)?;
+            }
+            if current < 39 {
+                txn.execute_batch(include_str!("category_rules/order.sql")).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 39).map_err(db_error)?;
+            }
+            if current < 40 {
+                txn.execute_batch(include_str!("translation_service/saved_models.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 40).map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -758,6 +808,7 @@ impl SqliteLibrary {
             params![digest,book.title,book.author, book.chapters.len() as i64,book.cover]).map_err(db_error)?;
         if created == 1 {
             let id = txn.last_insert_rowid();
+            super::category_rules::file_on_add(&txn, id)?;
             let mut add = txn
                 .prepare("INSERT INTO chapters(book_id,ordinal,title,body) VALUES(?,?,?,?)")
                 .map_err(db_error)?;
@@ -794,7 +845,7 @@ impl LibraryRepository for SqliteLibrary {
     fn list(&self) -> Result<Vec<BookSummary>, String> {
         let mut query = self
             .conn()
-            .prepare(&format!("{FIELDS} ORDER BY last_read DESC,id DESC"))
+            .prepare(&format!("{} ORDER BY last_read DESC,id DESC", shelf_fields(self.conn())?))
             .map_err(db_error)?;
         query
             .query_map([], summary)

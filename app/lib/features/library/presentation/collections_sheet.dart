@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,22 +16,25 @@ class CollectionsSheet extends StatefulWidget {
     super.key,
     required this.library,
     this.bookId,
+    this.selectedCategoryId,
     this.rulesStore,
   });
   final LibraryRepository library;
   final int? bookId;
+  final int? selectedCategoryId;
   final CategoryRulesStore? rulesStore;
 
   @override
   State<CollectionsSheet> createState() => _CollectionsSheetState();
 }
 
+typedef _Overview = ({CategoryOverview data, CategoryOrder? order});
 typedef _Message = String Function(AppStrings);
 
 class _CollectionsSheetState extends State<CollectionsSheet> {
   final _name = TextEditingController();
   late CategoryRulesStore _store;
-  Future<CategoryOverview>? _overview;
+  Future<_Overview>? _overview;
   bool _busy = false;
   _Message? _message;
   bool _failed = false;
@@ -44,7 +48,58 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     _overview = _load();
   }
 
-  Future<CategoryOverview> _load() => _store.overview(bookId: widget.bookId);
+  Future<_Overview> _load() async {
+    final store = _store;
+    final id = widget.bookId;
+    final data = await store.overview(bookId: id);
+    if (id != null || store is! CategoryOrderStore) {
+      return (data: data, order: null);
+    }
+    try {
+      final order = await store.categoryOrder();
+      // A category might have been added while the overview was loading.
+      // Never associate a gesture with the wrong ordered snapshot.
+      final displayed = [for (final row in data.categories) row.category.id];
+      if (listEquals(displayed, order.ids)) return (data: data, order: order);
+    } catch (_) {
+      // Keep category membership and rules usable on older hosts.
+    }
+    return (data: data, order: null);
+  }
+
+  Future<void> _saveOrder(CategoryOrder order, List<int> ids, bool showEmpty) async {
+    final store = _store;
+    final before = _overview;
+    if (_busy || store is! CategoryOrderStore) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await store.reorderCategories(order, ids, showEmpty: showEmpty);
+    } catch (_) {
+      if (mounted && before == _overview) {
+        _failed = true;
+        _message = (s) => s.categoryOrderFailed;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (before == _overview) _overview = _load();
+        });
+      }
+    }
+  }
+
+  void _move(CategoryOrder order, int from, int to) {
+    if (_busy || from == to || to < 0 || to >= order.ids.length) return;
+    final next = List<int>.of(order.ids);
+    final moved = next.removeAt(from);
+    next.insert(to, moved);
+    _saveOrder(order, next, order.showEmpty);
+  }
+
 
   void _refresh() {
     final next = _load();
@@ -138,7 +193,10 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     if (confirm != true || !mounted) return;
     await _update(() async {
       await widget.library.deleteCollection(category.id);
-      if (mounted) Navigator.pop(context, Collection.all);
+      if (mounted) {
+        final selected = widget.selectedCategoryId;
+        Navigator.pop(context, selected == null || selected == category.id ? Collection.all : null);
+      }
     });
   }
 
@@ -178,10 +236,12 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     final id = widget.bookId;
     final strings = context.l10n;
     final theme = Theme.of(context);
-    return FutureBuilder<CategoryOverview>(
+    return FutureBuilder<_Overview>(
       future: _overview,
       builder: (context, snapshot) {
-        final data = snapshot.data;
+        final data = snapshot.data?.data;
+        final order = snapshot.data?.order;
+        final source = _overview;
         final busy = _busy || snapshot.connectionState != ConnectionState.done;
         final categories = data?.categories ?? const <CategoryEntry>[];
         final rules = <int, List<CategoryAutoRule>>{};
@@ -213,6 +273,19 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               ),
             ),
             const SizedBox(height: Space.md),
+            if (order != null)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.categoryOrderEmpty),
+                subtitle: Text(strings.categoryOrderHint),
+                value: order.showEmpty,
+                onChanged: busy ? null : (show) => _saveOrder(order, order.ids, show),
+              )
+            else if (!busy && id == null && data != null && _store is CategoryOrderStore)
+              ListTile(
+                title: Text(strings.categoryOrderFailed),
+                trailing: TextButton(onPressed: _refresh, child: Text(strings.retry)),
+              ),
             if (id == null)
               ListTile(
                 leading: const Icon(Icons.library_books_outlined),
@@ -249,14 +322,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               ),
           ],
         );
-        return ListView.builder(
-          shrinkWrap: true,
-          padding: Space.sheet,
-          itemCount: categories.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) return header;
-            if (index == categories.length + 1) {
-              return Column(
+        final footer = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (id == null && data != null) ...[
@@ -291,8 +357,9 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                   ),
                 ],
               );
-            }
-            final entry = categories[index - 1];
+
+        Widget row(BuildContext context, int index) {
+            final entry = categories[index];
             final category = entry.category;
             if (id != null) {
               return CheckboxListTile(
@@ -310,14 +377,76 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               );
             }
             final assigned = rules[category.id] ?? const <CategoryAutoRule>[];
-            return _CategoryTile(
+            final tile = _CategoryTile(
+              handle: order == null || order.ids.length < 2
+                  ? null
+                  : ReorderableDragStartListener(
+                      index: index,
+                      enabled: !busy,
+                      child: PopupMenuButton<int>(
+                        enabled: !busy,
+                        icon: const Icon(Icons.drag_handle_rounded),
+                        tooltip: strings.categoryOrderMove,
+                        onSelected: (to) {
+                          if (mounted && _overview == source && !_busy) {
+                            _move(order, index, to);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (index > 0)
+                            PopupMenuItem(
+                              value: index - 1,
+                              child: Text(strings.readingRuleMoveUp),
+                            ),
+                          if (index < order.ids.length - 1)
+                            PopupMenuItem(
+                              value: index + 1,
+                              child: Text(strings.readingRuleMoveDown),
+                            ),
+                        ],
+                      ),
+                    ),
+              selected: widget.selectedCategoryId == category.id,
               entry: entry,
               rules: assigned,
               busy: busy,
               onEdit: (existing) => _editRule(category, existing),
               onDelete: () => _remove(category),
             );
-          },
+            if (order == null) return tile;
+            return Card.filled(
+              key: ValueKey(category.id),
+              margin: const EdgeInsets.only(bottom: Space.xs),
+              child: tile,
+            );
+        }
+
+        if (order == null) {
+          return ListView.builder(
+            shrinkWrap: true,
+            padding: Space.sheet,
+            itemCount: categories.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return header;
+              if (index == categories.length + 1) return footer;
+              return row(context, index - 1);
+            },
+          );
+        }
+        return PopScope(
+          canPop: !busy,
+          child: ReorderableListView.builder(
+            shrinkWrap: true,
+            padding: Space.sheet,
+            header: header,
+            footer: footer,
+            buildDefaultDragHandles: false,
+            itemCount: categories.length,
+            itemBuilder: row,
+            onReorderItem: (from, to) {
+              if (!busy && _overview == source) _move(order, from, to);
+            },
+          ),
         );
       },
     );
@@ -326,6 +455,8 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
 
 class _CategoryTile extends StatelessWidget {
   const _CategoryTile({
+    this.handle,
+    required this.selected,
     required this.entry,
     required this.rules,
     required this.busy,
@@ -333,6 +464,8 @@ class _CategoryTile extends StatelessWidget {
     required this.onDelete,
   });
 
+  final Widget? handle;
+  final bool selected;
   final CategoryEntry entry;
   final List<CategoryAutoRule> rules;
   final bool busy;
@@ -350,17 +483,17 @@ class _CategoryTile extends StatelessWidget {
     );
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: Space.xs),
-      leading: const Icon(Icons.folder_outlined),
-      title: Row(
+      selected: selected,
+      leading: handle ?? const Icon(Icons.folder_outlined),
+      title: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.xs,
         children: [
-          Flexible(
-            child: Text(
-              entry.category.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Text(
+            entry.category.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(width: Space.xs),
           CountBadge(entry.memberCount),
         ],
       ),

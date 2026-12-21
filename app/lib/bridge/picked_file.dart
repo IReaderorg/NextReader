@@ -18,6 +18,7 @@ bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 /// bytes in the browser. A restore always snapshots the approved content.
 Future<T?> pickLibraryDocument<T>({
   required bool backup,
+  String? extension,
   required Future<T> Function(String path) local,
   required Future<T> Function(String name, Uint8List data) bytes,
 }) async {
@@ -43,7 +44,7 @@ Future<T?> pickLibraryDocument<T>({
     }
   }
   final file = await pickInputFile(
-    backup ? null : const ['txt', 'md', 'epub', 'pdf'],
+    backup ? null : extension == null ? const ['txt', 'md', 'epub', 'pdf'] : [extension],
   );
   if (file == null) return null;
   return withPickedFile(file, snapshot: backup, local: local, bytes: bytes);
@@ -61,7 +62,7 @@ const maxArtworkBytes = 10 * 1024 * 1024;
 
 Future<Stream<List<int>>?> pickReaderBackdropStream({bool artwork = false}) async {
   if (!_android) {
-    final file = await pickInputFile(const ['png', 'jpg', 'jpeg']);
+    final file = await pickInputFile(artwork ? const ['png', 'jpg', 'jpeg', 'webp'] : const ['png', 'jpg', 'jpeg']);
     if (file == null) return null;
     // Reject known oversized files before fetching even the first slice.
     // The store still limits streamed bytes when metadata is absent or wrong.

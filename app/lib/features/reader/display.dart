@@ -23,7 +23,13 @@ class DisplayRequest {
   static ScreenWakeSupport get support => DeviceDisplay.screenSupport;
   static bool get supportsBrightness => DeviceDisplay.supportsBrightness;
 
-  void update(bool enabled, {int? brightness}) {
+  static DisplayRequest? _immersiveOwner;
+
+  void update(bool enabled, {int? brightness, bool immersive = false}) {
+    if (immersive != identical(this, _immersiveOwner)) {
+      _immersiveOwner = immersive ? this : null;
+      unawaited(DeviceDisplay.readerImmersive(immersive));
+    }
     _updateBrightness(brightness);
     if (enabled == _active) return;
     _active = enabled;

@@ -4,6 +4,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
+import '../../reader/presentation/reader_navigation_controls.dart';
 import 'audio_studio_page.dart';
 import 'audio_cache_page.dart';
 import 'listening_appearance.dart';
@@ -405,6 +406,16 @@ class ListeningSettings extends StatelessWidget {
                         value: prefs.value.immersive,
                         onChanged: awaiting ? null : immersive,
                       ),
+                    ListenableBuilder(
+                      listenable: settings,
+                      builder: (context, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          settings.wakeControl(context, padding: EdgeInsets.zero),
+                          if (!paged) ReaderScrollbarControls(settings: settings),
+                        ],
+                      ),
+                    ),
                     if (manageRules != null) ...[
                       const Divider(),
                       sectionHeading(labels.textReplacement),

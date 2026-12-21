@@ -1,0 +1,141 @@
+use super::*;
+
+fn combine(remote: &Value, local: Value) -> Result<Value, String> {
+    merge::combine(remote, local, None, None).map(|(value, _)| value)
+}
+
+#[test]
+fn old_profile_defaults_keep_content_and_automation_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("personal.db").display().to_string();
+    let initial = status(&db).unwrap();
+    assert!(!initial.connected);
+    let prefs = initial.selection;
+    assert!(prefs.books && prefs.chapters && prefs.progress);
+    assert!(!prefs.content && !prefs.launch && !prefs.changes && !prefs.tracking && !prefs.reader);
+    assert!(!PersonalSelection { chapters: false, content: true, ..prefs }.valid());
+    assert!(!PersonalSelection { books: false, chapters: false, progress: false, ..prefs }.valid());
+    let origin = "https://fixture.supabase.co";
+    for key in ["sb_secret_fake", "service_role"] {
+        assert!(matches!(
+            configure(&db, initial.revision, origin.into(), key.into(), None),
+            Err(error) if error == INVALID
+        ));
+    }
+    let public = "sb_publishable_test_fixture";
+    let next = configure(&db, initial.revision, origin.into(), public.into(), None).unwrap();
+    assert!(!serde_json::to_string(&next).unwrap().contains(public));
+    assert!(matches!(export(&db, initial.revision), Err(error) if error == CHANGED));
+    let exported: Value = serde_json::from_str(&export(&db, next.revision).unwrap()).unwrap();
+    assert_eq!(exported, json!({"url":origin, "key":public, "version":1}));
+    assert!(matches!(
+        select(&db, next.revision, prefs, "https://other.supabase.co".into()),
+        Err(error) if error == CHANGED
+    ));
+    assert!(matches!(
+        select(&db, next.revision, PersonalSelection { launch:true, ..prefs }, next.url),
+        Err(error) if error == ACCOUNT
+    ));
+    assert_eq!(status(&db).unwrap().revision, next.revision);
+}
+
+#[test]
+fn preserves_unknown_fields_and_merges_membership_and_chapter_flags_once() {
+    let remote = json!({
+        "version":1, "future":{"flags":[3,4]},
+        "books":[{"globalId":"7|b","sourceId":7,"key":"b","title":"Other device",
+                  "categories":["Shared"],"extra":42}],
+        "categories":[{"categoryId":1,"name":"Shared","order":4}],
+        "chapters":[{"globalId":"7|c","bookGlobalId":"7|b","key":"c","name":"First",
+                     "read":true,"content":"retained","lastPageRead":13,"translator":"Other"}],
+        "readerSettings":{"unsupported":true},
+        "tracking":[{"siteId":5,"mediaId":12,"bookGlobalId":"7|b","score":4}]
+    });
+    let local = json!({
+        "books":[{"globalId":"7|b","sourceId":7,"key":"b","title":"Local",
+                  "categories":["New","Shared"],"favorite":true}],
+        "categories":[{"categoryId":1,"name":"New"}],
+        "chapters":[{"globalId":"7|c","bookGlobalId":"7|b","key":"c","name":"Another",
+                     "read":false,"bookmark":true,"content":"different","lastPageRead":2}]
+    });
+    let once = combine(&remote, local.clone()).unwrap();
+    let mut expected = remote;
+    expected["books"][0]["categories"] = json!(["Shared","New"]);
+    expected["books"][0]["favorite"] = json!(true);
+    expected["categories"].as_array_mut().unwrap().push(json!({"categoryId":2,"name":"New"}));
+    expected["chapters"][0]["bookmark"] = json!(true);
+    assert_eq!(once, expected);
+    assert_eq!(combine(&once, local).unwrap(), once);
+}
+
+#[test]
+fn histories_match_by_book_and_chapter_including_legacy_key_only_rows() {
+    let remote = json!({"progress":[
+        {"bookGlobalId":"7|b","chapterKey":"a","lastRead":100,"timeRead":600,"progress":0.2},
+        {"bookGlobalId":"7|b","chapterGlobalId":"7|z","chapterKey":"z","lastRead":300,
+         "progress":0.7,"custom":true}
+    ]});
+    let local = json!({"progress":[
+        {"bookGlobalId":"7|b","chapterGlobalId":"7|a","chapterKey":"a","lastRead":200,"progress":0.5},
+        {"bookGlobalId":"7|b","chapterGlobalId":"7|z","chapterKey":"z","lastRead":250,"progress":0.9}
+    ]});
+    let merged = combine(&remote,local.clone()).unwrap();
+    assert_eq!(merged["progress"].as_array().unwrap().len(),2);
+    assert_eq!(merged["progress"][0]["timeRead"],600);
+    assert_eq!(merged["progress"][0]["progress"],0.5);
+    assert_eq!(merged["progress"][1], remote["progress"][1]);
+    assert_eq!(combine(&merged,local).unwrap(),merged);
+}
+
+#[test]
+fn conflicting_identities_duplicate_rows_and_invalid_lists_are_rejected() {
+    let book = json!({"globalId":"7|b","sourceId":7,"key":"b","title":"Title"});
+    let local = json!({"books":[book]});
+    for remote in [
+        json!({"books":[book,book]}),
+        json!({"books":[{"globalId":"7|b","sourceId":8,"key":"b"}]}),
+        json!({"books":[{"globalId":"7|b","sourceId":7,"key":"other"}]}),
+    ] {
+        assert_eq!(combine(&remote,local.clone()).unwrap_err(),CONFLICT);
+    }
+    assert_eq!(combine(&json!({"books":{}}),local.clone()).unwrap_err(),INVALID);
+    let oversized = json!({"books":vec![book;2001]});
+    assert_eq!(combine(&oversized,local).unwrap_err(),LIMIT);
+}
+
+#[test]
+fn deleted_books_and_their_children_do_not_reappear() {
+    let remote = json!({"tombstones":[{"itemType":"BOOK","globalId":"7|gone","deletedAt":700}]});
+    let local = json!({
+        "books":[{"globalId":"7|gone","key":"gone","sourceId":7}],
+        "chapters":[{"globalId":"7|ch","bookGlobalId":"7|gone","key":"ch"}],
+        "progress":[{"bookGlobalId":"7|gone","chapterGlobalId":"7|ch","chapterKey":"ch"}],
+        "tracking":[{"bookGlobalId":"7|gone","siteId":1,"mediaId":2}]
+    });
+    let result = combine(&remote,local).unwrap();
+    assert_eq!(result["tombstones"],remote["tombstones"]);
+    for key in ["books","chapters","progress","tracking"] {
+        assert!(result.get(key).is_none_or(|rows| rows == &json!([])));
+    }
+}
+
+#[test]
+fn reader_merge_uses_per_field_baseline_and_stats_do_not_double_count() {
+    let base = PersonalReader { font_size:16,line_height:24,paragraph_distance:4,
+        paragraph_indent:0,immersive_mode:false };
+    let local = PersonalReader { font_size:18,..base };
+    let remote = json!({
+        "readerSettings":{"fontSize":20,"lineHeight":28,"paragraphDistance":4,
+                          "paragraphIndent":0,"immersiveMode":true,"direction":"rtl"},
+        "readingStats":{"minutes":300,"chapters":10,"booksCompleted":2,"streak":7,
+                        "longestStreak":8,"lastReadDate":100,"future":1}
+    });
+    let stats = json!({"readingStats":{"minutes":60,"chapters":11,"booksCompleted":1,
+                                       "streak":2,"longestStreak":3,"lastReadDate":200}});
+    let (merged, view) = merge::combine(&remote,stats.clone(),Some(local),Some(base)).unwrap();
+    assert!(view == Some(PersonalReader { line_height:28, immersive_mode:true, ..local }));
+    assert_eq!(merged["readerSettings"]["direction"],"rtl");
+    assert_eq!(merged["readingStats"],json!({"minutes":300,"chapters":11,"booksCompleted":2,
+        "streak":2,"longestStreak":8,"lastReadDate":200,"future":1}));
+    assert_eq!(combine(&merged,stats).unwrap(),merged);
+}

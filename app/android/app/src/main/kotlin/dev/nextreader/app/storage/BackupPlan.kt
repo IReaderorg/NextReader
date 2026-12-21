@@ -103,7 +103,10 @@ internal data class BackupPlan(
     fun view() = mapOf(
         "state" to status, "hours" to hours, "maximum" to maximum,
         "saved" to saved, "covers" to covers,
-    ) + if (rolling) mapOf("rolling" to true, "days" to days, "mib" to mib) else emptyMap()
+    ) + if (rolling) mapOf(
+        "rolling" to true, "days" to days, "mib" to mib,
+        "trackedBytes" to copies.sumOf { it.size },
+    ) else emptyMap()
 
     fun encode(sign: (ByteArray) -> ByteArray): ByteArray {
         val bytes = ByteArrayOutputStream()

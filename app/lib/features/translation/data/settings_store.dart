@@ -5,6 +5,7 @@ import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/reading_rules.dart';
 import '../domain/translation_settings.dart';
+import 'translation_call.dart';
 
 /// Only the widget test bootstrap enables in-memory fixtures. Integration
 /// tests use the same native adapter as the installed application.
@@ -18,13 +19,28 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
-final class SettingsStore implements TranslationRepository, RuleTools {
+final class SettingsStore implements TranslationRepository, RuleTools, TranslationModelCatalog {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
   final EngineDatabase _location;
   final void Function()? onChanged;
   int? _revision;
+
+  @override
+  Future<List<TranslationModel>> models({
+    required TranslationProviderKind provider,
+    required String endpoint,
+    required String apiKey,
+  }) => translationCall('models', () async {
+    final values = await api.translationModels(
+      db: await _location.path,
+      provider: provider.name,
+      endpoint: endpoint,
+      apiKey: translationKey(apiKey),
+    );
+    return [for (final value in values) TranslationModel(value.id, value.name)];
+  });
 
   Future<T> _run<T>(Future<T> Function(String db) operation) async {
     try {
@@ -76,6 +92,11 @@ final class SettingsStore implements TranslationRepository, RuleTools {
                 hideBatchWarning: tuning.hideBatchWarning,
               ),
             ),
+      savedModels: {
+        for (final choice in data.savedModels)
+          if (TranslationProviderKind.values.asNameMap()[choice.provider] case final provider?)
+            provider: SavedTranslationModel(choice.endpoint, choice.model),
+      },
     );
   });
 

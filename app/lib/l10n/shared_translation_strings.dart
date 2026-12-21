@@ -1,6 +1,74 @@
 part of 'app_strings.dart';
 
 extension SharingStrings on AppStrings {
+  String get sharingWorkerHint => _text(
+    'sharing.workerHint',
+    'Uses the community proxy from Sync & Cloud. Test contacts only its health endpoint.',
+  );
+  String get sharingContributorSettings => _text(
+    'sharing.contributorSettings',
+    'Contributor settings',
+  );
+  String get sharingBadge => _text(
+    'sharing.badge',
+    'Show contributor badge',
+  );
+  String get sharingBadgeHint => _text(
+    'sharing.badgeHint',
+    'Highlight contributor names in results and previews on this device. Names are self-reported.',
+  );
+  String get sharingWorker => _text(
+    'sharing.worker',
+    'Cloudflare D1 + R2',
+  );
+  String get sharingConfigured => _text(
+    'sharing.configured',
+    'Configured · Connection not confirmed',
+  );
+  String get sharingWorkerDetails => _text(
+    'sharing.workerDetails',
+    'The Worker uses D1 for metadata and R2 for compressed translations. A successful health check does not confirm write access. Publishing to servers requiring an app key is unavailable.',
+  );
+  String get sharingContent => _text(
+    'sharing.content',
+    'Content preferences',
+  );
+  String get sharingPreferredLanguage => _text(
+    'sharing.preferredLanguage',
+    'Preferred language',
+  );
+  String get sharingMature => _text(
+    'sharing.mature',
+    'Show mature content',
+  );
+  String get sharingMatureHint => _text(
+    'sharing.matureHint',
+    'Allow community translations for adult sources, mature genres and linked books with unknown source ratings. The server does not classify translations.',
+  );
+  String get sharingLocked => _text(
+    'sharing.locked',
+    'The adult content lock is active.',
+  );
+  String get sharingHidden => _text(
+    'sharing.hidden',
+    'Community translations are hidden for this book. Change content preferences in Community translations to allow them.',
+  );
+  String get sharingUnclassified => _text(
+    'sharing.unclassified',
+    'Unknown source rating',
+  );
+  String get sharingNoModeration => _text(
+    'sharing.noModeration',
+    'The community server does not label translations for mature content.',
+  );
+  String get sharingSchema => _text(
+    'sharing.schema',
+    'Database schema',
+  );
+  String get sharingSchemaHint => _text(
+    'sharing.schemaHint',
+    'The translations table links book and chapter hashes to languages, engine, contributor, rating, download count and a storage key. Translation text is stored separately in R2.',
+  );
   String get sharingTitle =>
       _text('sharing.title', 'Community translations');
   String get sharingSettingsHint =>

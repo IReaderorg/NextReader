@@ -10,6 +10,7 @@ import '../features/library/domain/library.dart' show RestoreIssue;
 import 'generated/api.dart';
 import 'generated/data/restore.dart' as restore_wire;
 import 'generated/domain.dart' as wire;
+import 'generated/domain/storage.dart' as storage_wire;
 import 'picked_file_upload.dart'
     show backupSnapshotName, maxPickedDocumentBytes;
 
@@ -71,6 +72,17 @@ Future<restore_wire.RestorePreview> restoreBackupPreviewUpload({
   name,
   bytes,
   (file) => restoreBackupPreview(db: db, path: file),
+);
+
+Future<storage_wire.LibraryClearReview> storageClearBooksUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  String? previewId,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => storageClearBooks(db: db, path: file, previewId: previewId),
 );
 
 Future<restore_wire.RestoreReport> restoreBackupCheckedUpload({

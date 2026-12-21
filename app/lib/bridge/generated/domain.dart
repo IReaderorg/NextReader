@@ -19,6 +19,8 @@ class BookSummary {
   final double progress;
   final bool hasCover;
   final bool favorite;
+  final bool pinned;
+  final bool archived;
   final double lastRead;
 
   /// Only batched shelf reads carry source and chapter discovery metadata.
@@ -35,6 +37,8 @@ class BookSummary {
     required this.progress,
     required this.hasCover,
     required this.favorite,
+    required this.pinned,
+    required this.archived,
     required this.lastRead,
     this.shelf,
   });
@@ -51,6 +55,8 @@ class BookSummary {
       progress.hashCode ^
       hasCover.hashCode ^
       favorite.hashCode ^
+      pinned.hashCode ^
+      archived.hashCode ^
       lastRead.hashCode ^
       shelf.hashCode;
 
@@ -69,6 +75,8 @@ class BookSummary {
           progress == other.progress &&
           hasCover == other.hasCover &&
           favorite == other.favorite &&
+          pinned == other.pinned &&
+          archived == other.archived &&
           lastRead == other.lastRead &&
           shelf == other.shelf;
 }

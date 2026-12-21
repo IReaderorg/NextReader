@@ -22,7 +22,7 @@ pub(super) struct Row {
     retry_import: bool,
 }
 
-fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
+pub(super) fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
     let value = conn
         .query_row(
             "SELECT revision, CASE WHEN sealed IS NULL THEN NULL
@@ -61,6 +61,48 @@ fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
         snapshot,
         retry_import,
     })
+}
+
+/// The caller owns the transaction covering the entire manifest. A pending
+/// interactive operation keeps its reservation and wins over an import.
+pub(super) fn append_manifest(conn: &Connection, state: &Snapshot, expected: &str) -> Result<()> {
+    if conn.is_autocommit() {
+        return Err(Stale);
+    }
+    let provider = state.provider.key();
+    let next: String = conn
+        .query_row("SELECT hex(randomblob(16))", [], |row| row.get(0))
+        .map_err(|_| Storage)?;
+    let raw = state.encode()?;
+    let sealed = credentials::seal_tracker(conn, provider, &next, &raw).map_err(|_| Storage)?;
+    let changed = conn.execute(
+        "UPDATE tracker_accounts SET revision=?2,sealed=?3
+         WHERE provider=?1 AND revision=?4 AND unreadable=0 AND sealed IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM tracker_operations WHERE provider=?1 AND deadline>unixepoch())",
+        params![provider, next, sealed, expected],
+    ).map_err(|_| Storage)?;
+    if changed != 1 {
+        return Err(Stale);
+    }
+    let saved = read_in(conn, state.provider)?;
+    if saved.revision != next || saved.snapshot?.as_ref() != Some(state) {
+        return Err(Storage);
+    }
+    Ok(())
+}
+
+/// A library archive never exports tracker credentials or their book IDs.
+/// An unreadable account cannot prove that all of its links are detached.
+pub(in crate::data) fn has_links(conn: &Connection) -> std::result::Result<bool, String> {
+    credentials::require_unlocked(conn).map_err(|_| "tracking.storage")?;
+    for tracker in Tracker::ALL {
+        let account = read_in(conn, tracker).and_then(|row| row.snapshot)
+            .map_err(TrackIssue::public)?;
+        if account.is_some_and(|snapshot| snapshot.count() != 0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(super) fn read(db: &str, tracker: Tracker) -> Result<Row> {

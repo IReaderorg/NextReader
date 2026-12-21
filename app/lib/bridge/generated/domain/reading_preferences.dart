@@ -10,24 +10,31 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'reading_rules.dart';
 
 class ReadingPreferences {
+  final List<SavedTranslationModel> savedModels;
   final List<TextRule> rules;
   final ReadingServer? server;
   final PlatformInt64 revision;
 
   const ReadingPreferences({
+    required this.savedModels,
     required this.rules,
     this.server,
     required this.revision,
   });
 
   @override
-  int get hashCode => rules.hashCode ^ server.hashCode ^ revision.hashCode;
+  int get hashCode =>
+      savedModels.hashCode ^
+      rules.hashCode ^
+      server.hashCode ^
+      revision.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ReadingPreferences &&
           runtimeType == other.runtimeType &&
+          savedModels == other.savedModels &&
           rules == other.rules &&
           server == other.server &&
           revision == other.revision;
@@ -75,6 +82,30 @@ class ReadingServer {
           model == other.model &&
           prompt == other.prompt &&
           tuning == other.tuning;
+}
+
+class SavedTranslationModel {
+  final String provider;
+  final String endpoint;
+  final String model;
+
+  const SavedTranslationModel({
+    required this.provider,
+    required this.endpoint,
+    required this.model,
+  });
+
+  @override
+  int get hashCode => provider.hashCode ^ endpoint.hashCode ^ model.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SavedTranslationModel &&
+          runtimeType == other.runtimeType &&
+          provider == other.provider &&
+          endpoint == other.endpoint &&
+          model == other.model;
 }
 
 /// Optional so an existing queue keeps its original batching and approval hash.

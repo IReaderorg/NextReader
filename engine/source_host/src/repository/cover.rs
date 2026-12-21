@@ -100,6 +100,7 @@ impl SourceInstaller {
         let identity = serde_json::to_vec(&(
             registry,
             module,
+            self.session_generation(source_id)?,
             &source,
             approved.as_str(),
             &cookies,

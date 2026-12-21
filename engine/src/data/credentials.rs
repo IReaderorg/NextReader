@@ -69,6 +69,16 @@ fn open(_conn: &Connection, key: &str, sealed: &[u8]) -> Result<String, String> 
     Ok(value.to_owned())
 }
 
+// Separate namespace from both the app account and tracker credentials.
+// No public credential key permits reading this session.
+pub(super) fn seal_personal(conn: &Connection, value: &str) -> Result<Vec<u8>, String> {
+    seal(conn, "private.supabaseSession.v1", value)
+}
+
+pub(super) fn open_personal(conn: &Connection, sealed: &[u8]) -> Result<Zeroizing<String>, String> {
+    open(conn, "private.supabaseSession.v1", sealed).map(Zeroizing::new)
+}
+
 /// Bind a private tracking snapshot to its provider and opaque row revision.
 /// There is no client-facing generic key or decryption operation.
 pub(super) fn seal_tracker(

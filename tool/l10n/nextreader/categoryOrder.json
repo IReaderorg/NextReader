@@ -1,0 +1,26 @@
+{
+  "categoryOrder.empty": {
+    "en": "Show empty categories",
+    "es": "Mostrar categorías vacías",
+    "fa": "نمایش دسته‌های خالی",
+    "ar": "إظهار الفئات الفارغة"
+  },
+  "categoryOrder.hint": {
+    "en": "Show categories with no books on the library shelf.",
+    "es": "Muestra las categorías sin libros en la biblioteca.",
+    "fa": "دسته‌های بدون کتاب را در کتابخانه نمایش بده.",
+    "ar": "عرض الفئات التي لا تحتوي على كتب في المكتبة."
+  },
+  "categoryOrder.move": {
+    "en": "Drag to reorder or tap to move",
+    "es": "Arrastra para reordenar o toca para mover",
+    "fa": "برای مرتب‌سازی بکشید یا برای جابه‌جایی ضربه بزنید",
+    "ar": "اسحب لإعادة الترتيب أو اضغط للنقل"
+  },
+  "categoryOrder.failed": {
+    "en": "Could not confirm the category order. Reload and try again.",
+    "es": "No se pudo confirmar el orden de las categorías. Vuelve a cargar e inténtalo de nuevo.",
+    "fa": "ترتیب دسته‌ها تأیید نشد. دوباره بارگیری و تلاش کنید.",
+    "ar": "تعذر تأكيد ترتيب الفئات. أعد التحميل وحاول مجددًا."
+  }
+}

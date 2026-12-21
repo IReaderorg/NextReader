@@ -70,6 +70,7 @@ class NativeLibrary
         ReaderChapterOpener,
         CheckedReaderPositions,
         BackupArchive,
+        CustomBackupRepository,
         LegacyTextRecovery,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
@@ -162,6 +163,8 @@ class NativeLibrary
     progress: value.progress,
     hasCover: value.hasCover,
     favorite: value.favorite,
+    pinned: value.pinned,
+    archived: value.archived,
     lastRead: value.lastRead,
     isLocal: value.shelf?.isLocal ?? false,
     sourceId: value.shelf?.sourceId,
@@ -274,8 +277,9 @@ class NativeLibrary
   );
 
   @override
-  Future<Book?> importBook() => pickLibraryDocument<Book>(
+  Future<Book?> importBook({String? extension}) => pickLibraryDocument<Book>(
     backup: false,
+    extension: extension,
     local: importPath,
     bytes: (name, data) async =>
         _book(await api.importUpload(db: await _db, name: name, bytes: data)),
@@ -678,4 +682,28 @@ class NativeLibrary
 
   @override
   Future<bool> backup() async => _saver.backup(await backupBytes());
+
+  @override
+  Future<bool> backupCustom(
+    Set<BackupSection> sections,
+    bool Function() stillApproved,
+  ) async {
+    final db = await _db;
+    if (!stillApproved()) return false;
+    final bytes = await api.backupLibraryCustom(
+      db: db,
+      covers: sections.contains(BackupSection.covers),
+      annotations: sections.contains(BackupSection.annotations),
+      translations: sections.contains(BackupSection.translations),
+      reviews: sections.contains(BackupSection.reviews),
+      quotes: sections.contains(BackupSection.quotes),
+      readingRules: sections.contains(BackupSection.readingRules),
+      statistics: sections.contains(BackupSection.statistics),
+      categories: sections.contains(BackupSection.categories),
+      downloads: sections.contains(BackupSection.downloads),
+      cloud: sections.contains(BackupSection.cloud),
+    );
+    if (!stillApproved()) return false;
+    return _saver.backup(bytes);
+  }
 }

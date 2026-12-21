@@ -1,4 +1,106 @@
 {
+  "sharing.workerHint": {
+    "en": "Uses the community proxy from Sync & Cloud. Test contacts only its health endpoint.",
+    "es": "Usa el proxy de Sincronización y nube. La prueba solo consulta su estado.",
+    "fa": "از پراکسی انجمن در تنظیمات همگام‌سازی و فضای ابری استفاده می‌کند. آزمایش فقط وضعیت را بررسی می‌کند.",
+    "ar": "يستخدم وكيل المجتمع في إعدادات المزامنة والسحابة. يقتصر الاختبار على التحقق من حالة الخدمة."
+  },
+  "sharing.contributorSettings": {
+    "en": "Contributor settings",
+    "es": "Ajustes de colaboradores",
+    "fa": "تنظیمات مشارکت",
+    "ar": "إعدادات المساهم"
+  },
+  "sharing.badge": {
+    "en": "Show contributor badge",
+    "es": "Mostrar insignia del colaborador",
+    "fa": "نمایش نشان مشارکت‌کننده",
+    "ar": "عرض شارة المساهم"
+  },
+  "sharing.badgeHint": {
+    "en": "Highlight contributor names in results and previews on this device. Names are self-reported.",
+    "es": "Resalta nombres en resultados y vistas previas en este dispositivo. Los nombres no se verifican.",
+    "fa": "نام مشارکت‌کننده را در نتایج و پیش‌نمایش این دستگاه برجسته می‌کند. نام‌ها تأیید نشده‌اند.",
+    "ar": "تمييز أسماء المساهمين في النتائج والمعاينات على هذا الجهاز. الأسماء غير موثّقة."
+  },
+  "sharing.worker": {
+    "en": "Cloudflare D1 + R2",
+    "es": "Cloudflare D1 + R2",
+    "fa": "Cloudflare D1 + R2",
+    "ar": "Cloudflare D1 + R2"
+  },
+  "sharing.configured": {
+    "en": "Configured · Connection not confirmed",
+    "es": "Configurado · Conexión sin confirmar",
+    "fa": "پیکربندی شده · اتصال تأیید نشده",
+    "ar": "تم الإعداد · لم يتم تأكيد الاتصال"
+  },
+  "sharing.workerDetails": {
+    "en": "The Worker uses D1 for metadata and R2 for compressed translations. A successful health check does not confirm write access. Publishing to servers requiring an app key is unavailable.",
+    "es": "El Worker usa D1 para metadatos y R2 para traducciones comprimidas. La prueba no confirma acceso de escritura. No se puede publicar si el servidor exige una clave de aplicación.",
+    "fa": "ورکر فراداده را در D1 و ترجمه‌های فشرده را در R2 ذخیره می‌کند. بررسی وضعیت مجوز نوشتن را تأیید نمی‌کند. انتشار در سرورهای نیازمند کلید برنامه ممکن نیست.",
+    "ar": "يستخدم العامل D1 للبيانات الوصفية وR2 للترجمات المضغوطة. لا يؤكد فحص الحالة صلاحية الكتابة. لا يمكن النشر على خادم يتطلب مفتاح تطبيق."
+  },
+  "sharing.content": {
+    "en": "Content preferences",
+    "es": "Preferencias de contenido",
+    "fa": "ترجیحات محتوا",
+    "ar": "تفضيلات المحتوى"
+  },
+  "sharing.preferredLanguage": {
+    "en": "Preferred language",
+    "es": "Idioma preferido",
+    "fa": "زبان ترجیحی",
+    "ar": "اللغة المفضلة"
+  },
+  "sharing.mature": {
+    "en": "Show mature content",
+    "es": "Mostrar contenido para adultos",
+    "fa": "نمایش محتوای بزرگسالان",
+    "ar": "عرض محتوى البالغين"
+  },
+  "sharing.matureHint": {
+    "en": "Allow community translations for adult sources, mature genres and linked books with unknown source ratings. The server does not classify translations.",
+    "es": "Permite traducciones de fuentes y géneros para adultos o de clasificación desconocida. El servidor no clasifica las traducciones.",
+    "fa": "ترجمه‌های منابع و ژانرهای بزرگسالان و کتاب‌های پیوندخورده با رده‌بندی نامشخص را مجاز می‌کند. سرور ترجمه‌ها را رده‌بندی نمی‌کند.",
+    "ar": "السماح بترجمات المصادر والأنواع المخصصة للبالغين والكتب المرتبطة بمصادر مجهولة التصنيف. الخادم لا يصنف الترجمات."
+  },
+  "sharing.locked": {
+    "en": "The adult content lock is active.",
+    "es": "El bloqueo para adultos está activo.",
+    "fa": "قفل محتوای بزرگسالان فعال است.",
+    "ar": "قفل محتوى البالغين مفعّل."
+  },
+  "sharing.hidden": {
+    "en": "Community translations are hidden for this book. Change content preferences in Community translations to allow them.",
+    "es": "Las traducciones de este libro están ocultas. Cambia las preferencias de contenido en Traducciones de la comunidad.",
+    "fa": "ترجمه‌های این کتاب مخفی است. برای نمایش، ترجیحات محتوا را در ترجمه‌های انجمن تغییر دهید.",
+    "ar": "ترجمات هذا الكتاب مخفية. لتفعيلها غيّر تفضيلات المحتوى في ترجمات المجتمع."
+  },
+  "sharing.unclassified": {
+    "en": "Unknown source rating",
+    "es": "Clasificación de fuente desconocida",
+    "fa": "رده‌بندی منبع نامشخص است",
+    "ar": "تصنيف المصدر غير معروف"
+  },
+  "sharing.noModeration": {
+    "en": "The community server does not label translations for mature content.",
+    "es": "El servidor no identifica las traducciones para adultos.",
+    "fa": "سرور انجمن ترجمه‌های بزرگسالان را مشخص نمی‌کند.",
+    "ar": "لا يضع خادم المجتمع علامة على ترجمات محتوى البالغين."
+  },
+  "sharing.schema": {
+    "en": "Database schema",
+    "es": "Esquema de la base de datos",
+    "fa": "ساختار پایگاه داده",
+    "ar": "مخطط قاعدة البيانات"
+  },
+  "sharing.schemaHint": {
+    "en": "The translations table links book and chapter hashes to languages, engine, contributor, rating, download count and a storage key. Translation text is stored separately in R2.",
+    "es": "La tabla translations vincula huellas de libros y capítulos con idiomas, motor, colaborador, valoración, descargas y clave de almacenamiento. R2 guarda el texto por separado.",
+    "fa": "جدول translations هش کتاب و فصل را به زبان، موتور، مشارکت‌کننده، امتیاز، تعداد دانلود و کلید ذخیره‌سازی متصل می‌کند. متن جداگانه در R2 ذخیره می‌شود.",
+    "ar": "يربط جدول translations بصمات الكتب والفصول باللغات والمحرك والمساهم والتقييم وعدد التنزيلات ومفتاح التخزين. يُحفظ النص منفصلًا في R2."
+  },
   "sharing.title": {
     "en": "Community translations",
     "es": "Traducciones de la comunidad",

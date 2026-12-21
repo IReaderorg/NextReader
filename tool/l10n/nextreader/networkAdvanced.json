@@ -1,0 +1,50 @@
+{
+  "networkAdvanced.advanced": {
+    "en": "Advanced network",
+    "es": "Red avanzada",
+    "fa": "شبکه پیشرفته",
+    "ar": "الشبكة المتقدمة"
+  },
+  "networkAdvanced.advancedHint": {
+    "en": "Host user agent, source cookies and cached responses",
+    "es": "Agente de usuario, cookies de fuentes y respuestas en caché",
+    "fa": "عامل کاربر میزبان، کوکی‌های منابع و پاسخ‌های ذخیره‌شده",
+    "ar": "وكيل مستخدم المضيف وملفات تعريف الارتباط للمصادر والردود المخزنة"
+  },
+  "networkAdvanced.agent": {
+    "en": "Host user agent",
+    "es": "Agente de usuario del host",
+    "fa": "عامل کاربر میزبان",
+    "ar": "وكيل مستخدم المضيف"
+  },
+  "networkAdvanced.clear": {
+    "en": "Clear source session",
+    "es": "Borrar sesión de la fuente",
+    "fa": "پاک کردن نشست منبع",
+    "ar": "مسح جلسة المصدر"
+  },
+  "networkAdvanced.clearHint": {
+    "en": "Remove stored cookies and cached HTTP and WebView responses for this source? You may need to sign in again. Your books, settings and permissions will stay unchanged.",
+    "es": "¿Borrar las cookies y las respuestas HTTP y WebView en caché de esta fuente? Quizás debas iniciar sesión de nuevo. Se conservarán tus libros, ajustes y permisos.",
+    "fa": "کوکی‌ها و پاسخ‌های ذخیره‌شده HTTP و WebView این منبع پاک شوند؟ شاید نیاز به ورود دوباره باشد. کتاب‌ها، تنظیمات و مجوزها تغییری نمی‌کنند.",
+    "ar": "هل تريد مسح ملفات تعريف الارتباط وردود HTTP وWebView المخزنة لهذا المصدر؟ قد تحتاج إلى تسجيل الدخول مجددًا. لن تتغير كتبك وإعداداتك وأذوناتك."
+  },
+  "networkAdvanced.browser": {
+    "en": "External browsers keep their own cookies. Clearing a source session leaves those cookies in place.",
+    "es": "Los navegadores externos conservan sus propias cookies al borrar una sesión de fuente.",
+    "fa": "پاک کردن نشست منبع کوکی‌های جداگانه مرورگرهای خارجی را پاک نمی‌کند.",
+    "ar": "تحتفظ المتصفحات الخارجية بملفات تعريف الارتباط الخاصة بها عند مسح جلسة المصدر."
+  },
+  "networkAdvanced.failed": {
+    "en": "Network settings unavailable. Try again.",
+    "es": "Ajustes de red no disponibles. Vuelve a intentarlo.",
+    "fa": "تنظیمات شبکه در دسترس نیست. دوباره تلاش کنید.",
+    "ar": "إعدادات الشبكة غير متاحة. حاول مجددًا."
+  },
+  "networkAdvanced.cleared": {
+    "en": "Source session cleared",
+    "es": "Sesión de la fuente borrada",
+    "fa": "نشست منبع پاک شد",
+    "ar": "تم مسح جلسة المصدر"
+  }
+}

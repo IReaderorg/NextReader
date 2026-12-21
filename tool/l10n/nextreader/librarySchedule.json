@@ -1,0 +1,98 @@
+{
+  "librarySchedule.library": {
+    "en": "Automatic library updates",
+    "es": "Actualizaciones automáticas de la biblioteca",
+    "fa": "به‌روزرسانی خودکار کتابخانه",
+    "ar": "تحديث المكتبة تلقائيًا"
+  },
+  "librarySchedule.direction": {
+    "en": "Sort direction",
+    "es": "Dirección de ordenación",
+    "fa": "جهت مرتب‌سازی",
+    "ar": "اتجاه الترتيب"
+  },
+  "librarySchedule.twoDays": {
+    "en": "Every two days",
+    "es": "Cada dos días",
+    "fa": "هر دو روز",
+    "ar": "كل يومين"
+  },
+  "librarySchedule.interval": {
+    "en": "Update interval",
+    "es": "Frecuencia de actualización",
+    "fa": "فاصلهٔ به‌روزرسانی",
+    "ar": "الفاصل بين التحديثات"
+  },
+  "librarySchedule.skip": {
+    "en": "Skip books without chapters",
+    "es": "Omitir libros sin capítulos",
+    "fa": "نادیده گرفتن کتاب‌های بدون فصل",
+    "ar": "تخطّي الكتب بلا فصول"
+  },
+  "librarySchedule.queue": {
+    "en": "Queue new chapters for review",
+    "es": "Poner capítulos nuevos en cola para revisarlos",
+    "fa": "افزودن فصل‌های تازه به صف بررسی",
+    "ar": "إضافة الفصول الجديدة إلى قائمة المراجعة"
+  },
+  "librarySchedule.queueHint": {
+    "en": "New chapters stay paused until you approve their download in the app.",
+    "es": "Los capítulos nuevos quedan en pausa hasta que apruebes la descarga en la aplicación.",
+    "fa": "فصل‌های تازه تا تأیید دانلود در برنامه در حالت توقف می‌مانند.",
+    "ar": "تبقى الفصول الجديدة معلقة حتى توافق على تنزيلها في التطبيق."
+  },
+  "librarySchedule.consent": {
+    "en": "Eligible public sources you approved: {0}. Allow Android to contact them in the background to check for new chapters? Mature sources are excluded.",
+    "es": "Fuentes públicas autorizadas disponibles: {0}. ¿Permites que Android busque nuevos capítulos en estas fuentes en segundo plano? Se excluyen las fuentes para adultos.",
+    "fa": "تعداد منابع عمومی مجاز شما: {0}. آیا اندروید در پس‌زمینه فصل‌های تازه را از این منابع بررسی کند؟ منابع ویژهٔ بزرگسالان مستثنا هستند.",
+    "ar": "المصادر العامة المؤهلة التي وافقت عليها: {0}. هل تسمح لأندرويد بالاتصال بها في الخلفية للبحث عن فصول جديدة؟ تُستثنى مصادر البالغين."
+  },
+  "librarySchedule.mobile": {
+    "en": "Updates may use mobile data.",
+    "es": "Las actualizaciones pueden usar datos móviles.",
+    "fa": "ممکن است از اینترنت همراه استفاده شود.",
+    "ar": "قد تستخدم التحديثات بيانات الهاتف."
+  },
+  "librarySchedule.alerts": {
+    "en": "Notify me when library updates finish",
+    "es": "Avisar al terminar de actualizar la biblioteca",
+    "fa": "اعلان پایان به‌روزرسانی کتابخانه",
+    "ar": "إشعاري عند اكتمال تحديث المكتبة"
+  },
+  "librarySchedule.done": {
+    "en": "Library update finished",
+    "es": "Biblioteca actualizada",
+    "fa": "به‌روزرسانی کتابخانه پایان یافت",
+    "ar": "اكتمل تحديث المكتبة"
+  },
+  "librarySchedule.unavailable": {
+    "en": "No eligible books. Check the permissions for your public sources.",
+    "es": "No hay libros disponibles. Revisa los permisos de las fuentes públicas.",
+    "fa": "کتاب واجد شرایطی نیست. مجوزهای منابع عمومی را بررسی کنید.",
+    "ar": "لا توجد كتب مؤهلة. راجع أذونات المصادر العامة."
+  },
+  "librarySchedule.changed": {
+    "en": "The approval expired or the sources changed. Review the schedule again.",
+    "es": "La autorización caducó o las fuentes cambiaron. Revisa el horario de nuevo.",
+    "fa": "مجوز منقضی شده یا منابع تغییر کرده‌اند. زمان‌بندی را دوباره بررسی کنید.",
+    "ar": "انتهت صلاحية الموافقة أو تغيّرت المصادر. راجع الجدول مجددًا."
+  },
+  "librarySchedule.failure": {
+    "en": "Could not confirm the library update schedule. Try again.",
+    "es": "No se pudo confirmar la programación de la biblioteca. Vuelve a intentarlo.",
+    "fa": "تأیید زمان‌بندی به‌روزرسانی کتابخانه ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذر تأكيد جدول تحديث المكتبة. حاول مجددًا."
+  },
+  "librarySchedule.privacy": {
+    "en": "Automatic updates are unavailable in private mode or with app lock enabled.",
+    "es": "Las actualizaciones automáticas no están disponibles en modo privado o con el bloqueo de la aplicación activo.",
+    "fa": "به‌روزرسانی خودکار در حالت خصوصی یا با فعال بودن قفل برنامه در دسترس نیست.",
+    "ar": "لا تتوفر التحديثات التلقائية في الوضع الخاص أو عند تفعيل قفل التطبيق."
+  },
+  "librarySchedule.hint": {
+    "en": "Check approved sources for new chapters. Android may delay checks to save battery.",
+    "es": "Busca capítulos nuevos en las fuentes aprobadas. Android puede aplazar las búsquedas para ahorrar batería.",
+    "fa": "بررسی فصل‌های تازه در منابع مجاز. اندروید ممکن است برای صرفه‌جویی در باتری بررسی را عقب بیندازد.",
+    "ar": "البحث عن فصول جديدة في المصادر المعتمدة. قد يؤخر أندرويد البحث لتوفير الطاقة."
+  }
+}

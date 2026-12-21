@@ -7,7 +7,7 @@ use crate::domain::{
     },
     translations::{MAX_TEXT_BYTES, TranslationRecord, source_hash},
 };
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -61,10 +61,28 @@ struct Chapter {
     occupied: bool,
 }
 
+fn classification(conn: &Connection, dir: &str, book: u32) -> Result<(bool, bool)> {
+    let linked = conn.query_row(
+        "SELECT source_id, genres_json FROM linked_books WHERE book_id=?1", [book],
+        |r| Ok((r.get::<_,String>(0)?, super::similar_titles::decode(r.get(1)?)?)),
+    ).optional().map_err(|_| FAILED)?;
+    let Some((id, genres)) = linked else { return Ok((false, false)) };
+    if crate::domain::community_translations::mature_genres(&genres.unwrap_or_default()) {
+        return Ok((true, false));
+    }
+    let source = super::wasm_sources::list_sources(dir).ok()
+        .and_then(|sources| sources.into_iter().find(|source| source.id == id));
+    Ok(match source {
+        Some(source) => (source.nsfw, false),
+        None => (false, true),
+    })
+}
+
 fn read_chapter(
-    conn: &Connection, book: u32, index: u32, revision: i64, base: String,
+    conn: &Connection, dir: &str, book: u32, index: u32, revision: i64, base: String,
 ) -> Result<Chapter> {
     sync_config::check_revision_in(conn, revision).map_err(|_| CHANGED)?;
+    let (mature, unclassified) = classification(conn, dir, book)?;
     let (digest, title, author, chapter, original): (Vec<u8>, String, String, String, String) = conn
         .query_row(
             "SELECT b.digest,b.title,b.author,c.title,c.body FROM books b
@@ -82,7 +100,7 @@ fn read_chapter(
     let occupied = saved.is_some();
     let mut sha = Sha256::new();
     sha.update(serde_json::to_vec(&(
-        book, index, digest, &title, &author, &chapter, revision, &base,
+        book, index, digest, &title, &author, &chapter, revision, &base, mature, unclassified,
     )).map_err(|_| FAILED)?);
     sha.update(Sha256::digest(original.as_bytes()));
     if let Some(record) = &saved {
@@ -95,22 +113,23 @@ fn read_chapter(
     let identity = format!("{:x}", sha.finalize());
     let saved = saved.filter(|entry| !entry.source_hash.is_empty() && entry.matches(&original));
     Ok(Chapter {
-        view: CommunityChapter { revision, endpoint: base, identity, title, author, chapter, saved },
+        view: CommunityChapter { revision, endpoint: base, identity, title, author, chapter, saved,
+            mature, unclassified },
         original,
         occupied,
     })
 }
 
-fn snapshot(db: &str, book: u32, index: u32) -> Result<Chapter> {
+fn snapshot(db: &str, dir: &str, book: u32, index: u32) -> Result<Chapter> {
     let (revision, base) = configuration(db)?;
     let mut lib = SqliteLibrary::open_existing(db).map_err(|_| FAILED)?;
     let tx = lib.connection().transaction().map_err(|_| FAILED)?;
-    read_chapter(&tx, book, index, revision, base)
+    read_chapter(&tx, dir, book, index, revision, base)
 }
 
-pub fn prepare(db: &str, book_id: u32, chapter_index: u32) -> Result<CommunityChapter> {
+pub fn prepare(db: &str, dir: &str, book_id: u32, chapter_index: u32) -> Result<CommunityChapter> {
     translations::migrate(db).map_err(|_| FAILED)?;
-    Ok(snapshot(db, book_id, chapter_index)?.view)
+    Ok(snapshot(db, dir, book_id, chapter_index)?.view)
 }
 
 fn token(value: &str, max: usize) -> bool {
@@ -122,8 +141,11 @@ fn valid_name(name: &str) -> bool {
     name.chars().count() <= 48 && !name.chars().any(char::is_control)
 }
 
-fn current(db: &str, req: &CommunityTranslationRequest) -> Result<Chapter> {
-    let chapter = snapshot(db, req.book_id, req.chapter_index)?;
+fn current(db: &str, dir: &str, req: &CommunityTranslationRequest) -> Result<Chapter> {
+    let chapter = snapshot(db, dir, req.book_id, req.chapter_index)?;
+    if (chapter.view.mature || chapter.view.unclassified) && !req.allow_mature {
+        return Err(DENIED.into());
+    }
     if chapter.view.revision != req.revision || chapter.view.endpoint != req.endpoint
         || chapter.view.identity != req.identity {
         return Err(CHANGED.into());
@@ -133,6 +155,7 @@ fn current(db: &str, req: &CommunityTranslationRequest) -> Result<Chapter> {
 
 struct Client<'a> {
     db: &'a str,
+    dir: &'a str,
     req: &'a CommunityTranslationRequest,
     chapter: CommunityChapter,
     book: String,
@@ -140,7 +163,7 @@ struct Client<'a> {
     local_hash: String,
 }
 
-pub fn run(db: &str, request: CommunityTranslationRequest) -> Result<Vec<CommunityTranslation>> {
+pub fn run(db: &str, dir: &str, request: CommunityTranslationRequest) -> Result<Vec<CommunityTranslation>> {
     let req = &request;
     if !req.approved {
         return Err(DENIED.into());
@@ -149,9 +172,9 @@ pub fn run(db: &str, request: CommunityTranslationRequest) -> Result<Vec<Communi
         || !valid_name(&req.contributor_name) {
         return Err(INVALID.into());
     }
-    let chapter = current(db, req)?;
+    let chapter = current(db, dir, req)?;
     let client = Client {
-        db, req, book: book_hash(&chapter.view.title, &chapter.view.author),
+        db, dir, req, book: book_hash(&chapter.view.title, &chapter.view.author),
         hash: content_hash(&chapter.original), local_hash: source_hash(&chapter.original),
         chapter: chapter.view,
     };
@@ -181,11 +204,11 @@ impl Client<'_> {
     ) -> Result<(u16, Vec<u8>)> {
         let mime = if method == "PUT" { "application/octet-stream" } else { "application/json" };
         let url = format!("{}/v1/translations/{path}", self.req.endpoint);
-        current(self.db, self.req)?;
+        current(self.db, self.dir, self.req)?;
         let response = service_http::send_bytes_timeout(
             method, &url, &[("Content-Type", mime)], body, limit, Duration::from_secs(25),
         );
-        current(self.db, self.req)?;
+        current(self.db, self.dir, self.req)?;
         match response {
             Ok((401 | 403, _)) => Err(DENIED.into()),
             Ok(data) => Ok(data),
@@ -301,7 +324,7 @@ impl Client<'_> {
         let mut lib = SqliteLibrary::open_existing(self.db).map_err(|_| FAILED)?;
         let tx = lib.connection().transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| FAILED)?;
-        let chapter = read_chapter(&tx, req.book_id, req.chapter_index, req.revision, req.endpoint.clone())?;
+        let chapter = read_chapter(&tx, self.dir, req.book_id, req.chapter_index, req.revision, req.endpoint.clone())?;
         if chapter.occupied {
             return Err(EXISTS.into());
         }

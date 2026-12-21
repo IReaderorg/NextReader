@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/translation_service.dart';
 import '../device_translation.dart';
+import 'translation_call.dart';
 
 @visibleForTesting
 TranslationService? testTranslationService;
@@ -25,47 +26,18 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
 
   final EngineDatabase _location;
 
-  String _key(String value) {
-    if (kIsWeb && value.isNotEmpty) {
-      throw const TranslationFailure(TranslationIssue.credentials);
-    }
-    return value;
-  }
-
-  Future<T> _run<T>(String operation, Future<T> Function() call) async {
-    try {
-      return await call();
-    } on TranslationFailure {
-      rethrow;
-    } catch (error, stack) {
-      final code = error.toString();
-      const prefix = 'translation.';
-      final issue = code.startsWith(prefix)
-          ? TranslationIssue.values.asNameMap()[code.substring(prefix.length)]
-          : null;
-      Error.throwWithStackTrace(
-        TranslationFailure(
-          issue ?? TranslationIssue.unavailable,
-          error,
-          operation,
-        ),
-        stack,
-      );
-    }
-  }
-
   @override
   Future<String> approveCatalog({
     required int revision,
     required bool titles,
     required bool descriptions,
     required String apiKey,
-  }) => _run('catalogApprove', () async => api.translationCatalogApprove(
+  }) => translationCall('catalogApprove', () async => api.translationCatalogApprove(
     db: await _location.path,
     revision: revision,
     titles: titles,
     descriptions: descriptions,
-    apiKey: _key(apiKey),
+    apiKey: translationKey(apiKey),
   ));
 
   @override
@@ -73,12 +45,12 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
     String token,
     List<String> texts, {
     required bool description,
-  }) => _run('catalogText', () async => api.translationCatalogText(
+  }) => translationCall('catalogText', () async => api.translationCatalogText(
     db: await _location.path, token: token, texts: texts, description: description,
   ));
 
   @override
-  Future<void> revokeCatalog(String token) => _run(
+  Future<void> revokeCatalog(String token) => translationCall(
     'catalogRevoke',
     () async => api.translationCatalogRevoke(db: await _location.path, token: token),
   );
@@ -116,7 +88,7 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
     required bool useGlossary,
     required String apiKey,
     String? text,
-  }) => _run(
+  }) => translationCall(
     'start',
     () async => _map(
       await api.translationStart(
@@ -128,14 +100,14 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
           useGlossary: useGlossary,
           revision: revision,
           approved: true,
-          apiKey: _key(apiKey),
+          apiKey: translationKey(apiKey),
         ),
       ),
     ),
   );
 
   @override
-  Future<TranslationSnapshot> state() => _run(
+  Future<TranslationSnapshot> state() => translationCall(
     'state',
     () async => _map(await api.translationState(db: await _location.path)),
   );
@@ -145,7 +117,7 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
     TranslationAction action, {
     String? id,
     String? apiKey,
-  }) => _run(
+  }) => translationCall(
     action.name,
     () async {
       if (action == TranslationAction.resume || action == TranslationAction.retry) {
@@ -155,20 +127,20 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
         db: await _location.path,
         action: wire.TranslationAction.values.byName(action.name),
         id: id,
-        apiKey: apiKey == null ? null : _key(apiKey),
+        apiKey: apiKey == null ? null : translationKey(apiKey),
       ));
     },
   );
 
   @override
-  Future<String> result(String id) => _run(
+  Future<String> result(String id) => translationCall(
     'result',
     () async => api.translationResult(db: await _location.path, id: id),
   );
 
   @override
   Future<String> bilingual(String original, String translated) =>
-      _run('bilingual', () async {
+      translationCall('bilingual', () async {
         await ensureEngine();
         return api.translationBilingual(
           original: original,

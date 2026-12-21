@@ -79,6 +79,33 @@ pub fn reset_password(db: &str, email: String) -> Result<()> {
     client.auth(AuthAction::Recover, Some(json!({"email":email})), None)?;
     Ok(())
 }
+pub fn change_password(
+    db: &str,
+    profile_id: &str,
+    current_password: String,
+    new_password: String,
+) -> Result<()> {
+    let current = Zeroizing::new(current_password);
+    let next = Zeroizing::new(new_password);
+    validation::password(&current)?;
+    validation::password(&next)?;
+    if current.as_str() == next.as_str() {
+        return Err(REJECTED.into());
+    }
+    let client = profile::own_profile(db, profile_id)?;
+    let session = client.session().ok_or(SIGNED_OUT)?;
+    let (_, user) = client.auth(
+        AuthAction::ChangePassword,
+        Some(json!({"current_password": current.as_str(), "password": next.as_str()})),
+        Some(&session.access_token),
+    )?;
+    if field(&user, "id") != Some(profile_id) {
+        return Err(INVALID.into());
+    }
+    profile::invalidate(&client);
+    Ok(())
+}
+
 pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudProfile> {
     let mut patch = serde_json::Map::new();
     if let Some(name) = input.username {

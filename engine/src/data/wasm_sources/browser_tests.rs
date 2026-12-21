@@ -57,6 +57,35 @@ fn pending(dir: &str, url: &str) {
 }
 
 #[test]
+fn clearing_only_the_reviewed_session_fences_empty_guests_and_receipts() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    install(dir);
+    let digest = sha256_hex(&fixture());
+    let url = format!("{ORIGIN}/chapter/csr-challenge/reset");
+    let installer = SourceInstaller::new(dir);
+    source_set_setting(dir, ID, "reader".into(), "rtl".into()).expect("setting");
+    let (mut guest, _, mut context) = load_source_runtime(dir, ID).expect("empty guest");
+    let receipt = source_begin_webview(dir, ID, &url).expect("handoff");
+    save(dir, &url, "private");
+    assert!(clear_session(dir, "../invalid", &digest).is_err());
+    assert!(clear_session(dir, ID, &"0".repeat(64)).is_err());
+    assert_eq!(read(dir, &url).expect("still signed in"), "private");
+    clear_session(dir, ID, &digest).expect("clear");
+    assert!(installer.load_cookies(ID).is_empty());
+    assert_eq!(installer.load_settings(ID)["reader"], "rtl");
+    pending(dir, &url);
+    assert!(guest.after_verification(&installer, &mut context).is_err());
+    assert!(guest.finish(&installer, &context).is_err());
+    assert!(source_cache_webview_checked(
+        dir, ID, &url, &url, "late".into(), vec![session("late")], &receipt,
+    ).is_err());
+    clear_session(dir, ID, &digest).expect("repeat");
+    save(dir, &url, "fresh");
+    assert_eq!(read(dir, &url).expect("same grants"), "fresh");
+}
+
+#[test]
 fn same_url_never_reuses_another_profile_or_previous_browser_session() {
     let a = tempfile::tempdir().expect("profile A");
     let b = tempfile::tempdir().expect("profile B");

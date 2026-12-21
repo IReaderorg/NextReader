@@ -14,12 +14,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.nextreader.app.MainActivity
 import dev.nextreader.app.R
+import java.util.Calendar
+import org.json.JSONObject
 
 /** Never send titles, source names, paths or private content to System UI. */
 internal class DownloadNotifications(private val context: Context) {
     companion object {
         private const val CHANNEL_ID = "nextreader_downloads"
         private const val ID = 4102
+        private const val LIBRARY_ID = 4103
     }
 
     private val manager = NotificationManagerCompat.from(context)
@@ -32,15 +35,43 @@ internal class DownloadNotifications(private val context: Context) {
 
     fun clear() = manager.cancel(ID)
 
+    // Same persisted editor record read by SharedPreferencesPlatformSettingsStore.
+    // No scheduler grant is required to suppress optional alerts. Read at post
+    // time so a time-zone change or a running transfer cannot reuse stale hours.
+    private fun canPost(): Boolean = allowed() && runCatching {
+        val raw = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getString("flutter.platform.automation.v1", null) ?: return@runCatching true
+        if (raw.length > 16_384) return@runCatching false
+        val policy = JSONObject(raw)
+        if (!policy.optBoolean("quietHoursEnabled", false)) return@runCatching true
+        fun minute(prefix: String, fallback: Int) =
+            policy.optInt(prefix + "Hour", fallback).coerceIn(0, 23) * 60 +
+                policy.optInt(prefix + "Minute", 0).coerceIn(0, 59)
+        val local = Calendar.getInstance()
+        !quietAt(
+            minute("quietStart", 22), minute("quietEnd", 8),
+            local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE),
+        )
+    }.getOrDefault(false)
+
+    fun clearLibrary() = manager.cancel(LIBRARY_ID)
+
+    @SuppressLint("MissingPermission")
+    fun library(channel: String, done: String) {
+        if (canPost()) runCatching {
+            manager.notify(LIBRARY_ID, notification(channel).setContentTitle(done).setAutoCancel(true).build())
+        }
+    }
+
     fun progress(policy: DownloadPolicy, run: Long) {
-        if (!policy.progress || !allowed()) return
+        if (!policy.progress || !canPost()) return
         val pause = PendingIntent.getBroadcast(
             context, run.toInt(),
             Intent(context, DownloadPauseReceiver::class.java).putExtra("run", run),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         show(
-            notification(policy.labels)
+            notification(policy.labels.channel)
                 .setContentTitle(policy.labels.running)
                 .setProgress(0, 0, true)
                 .setOngoing(true)
@@ -49,21 +80,21 @@ internal class DownloadNotifications(private val context: Context) {
     }
 
     fun complete(policy: DownloadPolicy) {
-        if (policy.complete && allowed()) {
-            show(notification(policy.labels).setContentTitle(policy.labels.done).setAutoCancel(true))
+        if (policy.complete && canPost()) {
+            show(notification(policy.labels.channel).setContentTitle(policy.labels.done).setAutoCancel(true))
         } else clear()
     }
 
     @SuppressLint("MissingPermission")
     private fun show(builder: NotificationCompat.Builder) {
         // Permission and channel state can change after the initial check.
-        if (allowed()) runCatching { manager.notify(ID, builder.build()) }
+        if (canPost()) runCatching { manager.notify(ID, builder.build()) } else clear()
     }
 
-    private fun notification(labels: DownloadLabels): NotificationCompat.Builder {
+    private fun notification(channel: String): NotificationCompat.Builder {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, labels.channel, NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, channel, NotificationManager.IMPORTANCE_LOW),
             )
         }
         val open = PendingIntent.getActivity(

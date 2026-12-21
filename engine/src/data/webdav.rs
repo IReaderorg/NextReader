@@ -14,6 +14,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod manifest;
+pub(super) use manifest::{ManifestClient, manifest_url};
+
 const INVALID: &str = "webdav.invalid";
 const FAILED: &str = "webdav.failed";
 const BUSY: &str = "webdav.busy";

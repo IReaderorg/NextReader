@@ -5,6 +5,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../library/domain/library.dart';
+import '../../security/security_controller.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
@@ -18,20 +19,43 @@ Future<bool> showMigration(
   required SourceLibrary service,
   required MigrationOrigin origin,
   required int? revision,
+  bool Function()? active,
 }) async {
   final sources = await service.migrationSources();
-  if (!context.mounted) return false;
+  if (!context.mounted || active?.call() == false ||
+      ModalRoute.of(context)?.isCurrent != true) return false;
   return await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _Migrate(
-          book: book,
-          service: service,
-          sources: sources,
-          undoRevision: origin.canUndo ? revision : null,
+        builder: (_) => _guardMigration(
+          service,
+          active,
+          _Migrate(
+            book: book,
+            service: service,
+            sources: sources,
+            active: active,
+            undoRevision: origin.canUndo ? revision : null,
+          ),
         ),
       ) ??
       false;
+}
+
+Widget _guardMigration(SourceLibrary service, bool Function()? active, Widget child) {
+  if (active == null) return child;
+  return StreamBuilder<void>(
+    stream: service.registry.changes,
+    builder: (context, _) {
+      final security = SecurityScope.maybeOf(context);
+      if (security?.sealed != true && active()) return child;
+      final route = ModalRoute.of(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      });
+      return const SizedBox.shrink();
+    },
+  );
 }
 
 class _Migrate extends StatefulWidget {
@@ -40,7 +64,9 @@ class _Migrate extends StatefulWidget {
     required this.service,
     required this.sources,
     required this.undoRevision,
+    required this.active,
   });
+  final bool Function()? active;
   final Book book;
   final SourceLibrary service;
   final List<Source> sources;
@@ -69,7 +95,7 @@ class _MigrateState extends State<_Migrate> {
     Future<void> Function() request, {
     bool apply = false,
   }) async {
-    if (busy) return;
+    if (busy || widget.active?.call() == false) return;
     setState(() {
       busy = true;
       writing = apply;
@@ -99,7 +125,7 @@ class _MigrateState extends State<_Migrate> {
       chosen!,
       query.text,
       next,
-      cancelled: () => !mounted,
+      cancelled: () => !mounted || widget.active?.call() == false,
     );
     if (data.errors.isNotEmpty) throw SourceFailure(data.errors.first.issue);
     results = data;
@@ -112,7 +138,10 @@ class _MigrateState extends State<_Migrate> {
 
   Future<void> _assign(MigrationRow row) async {
     final current = review!;
-    final choice = await sheet<int>(context, _MatchPicker(current, row));
+    final choice = await sheet<int>(
+      context,
+      _guardMigration(widget.service, widget.active, _MatchPicker(current, row)),
+    );
     if (!mounted || choice == null) return;
     await _perform(() async {
       final choices = {...current.choices};
@@ -135,7 +164,9 @@ class _MigrateState extends State<_Migrate> {
     );
     if (!confirmed || !mounted) return;
     await _perform(() async {
-      await widget.service.undoMigration(widget.book.id, widget.undoRevision!);
+      await widget.service.undoMigration(
+        widget.book.id, widget.undoRevision!, active: widget.active,
+      );
     }, apply: true);
   }
 
@@ -250,7 +281,7 @@ class _MigrateState extends State<_Migrate> {
                         onPressed: busy || plan.plan.matched == 0
                             ? null
                             : () => _perform(() async {
-                                await widget.service.migrate(plan);
+                                await widget.service.migrate(plan, active: widget.active);
                               }, apply: true),
                         child: Text(s.migrate),
                       )

@@ -8,7 +8,11 @@ Future<T> checkedDownload<T>(Future<T> Function() operation) async {
     rethrow;
   } catch (error, stack) {
     final code = error.toString();
-    final issue = code == 'cover.unavailable'
+    final issue = code == 'categoryRule.conflict'
+        ? DownloadIssue.stale
+        : code == 'categoryRule.full'
+        ? DownloadIssue.limit
+        : code == 'cover.unavailable'
         ? DownloadIssue.unavailable
         : code.startsWith('downloads.')
         ? DownloadIssue.values.asNameMap()[code.substring('downloads.'.length)]

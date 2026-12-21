@@ -10,6 +10,7 @@ import 'platform/display.dart';
 import 'app_services.dart';
 import 'features/library/domain/opds.dart';
 import 'features/library/presentation/opds_catalog.dart';
+import 'features/library/presentation/default_category.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
@@ -18,6 +19,8 @@ import 'features/downloads/download_actions.dart';
 import 'features/platform/platform_services.dart';
 import 'features/preferences/settings_page.dart';
 import 'features/reader/domain/reader_backdrop.dart';
+import 'features/speech/domain/speech.dart' show SpeechAction;
+import 'features/speech/speech_services.dart' show speechRepository, speechSupported;
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'design/chapter_body.dart';
@@ -28,7 +31,10 @@ import 'design/theme.dart';
 import 'design/navigation.dart';
 import 'features/library/presentation/activity_page.dart';
 import 'features/more/presentation/more_page.dart';
+import 'features/storage/presentation/personal_schedule.dart';
+import 'features/more/presentation/info_pages.dart' show AppUpdateNotice;
 import 'features/library/domain/library.dart';
+import 'features/library/domain/shelf/shelf_view.dart' show ShelfView;
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
 import 'features/storage/presentation/sync_backup_page.dart';
@@ -78,6 +84,7 @@ class NextReader extends StatefulWidget {
 }
 
 class _NextReaderState extends State<NextReader> {
+  final _home = GlobalKey<_HomeState>();
   late bool _started = widget.storage?.completed ?? true;
   late final downloads = widget.downloads ?? createDownloads(
     widget.library,
@@ -105,6 +112,18 @@ class _NextReaderState extends State<NextReader> {
     unawaited(DeviceDisplay.watchAccents(settings.setSystemAccents));
   }
 
+  void _libraryCleared() {
+    if (!mounted) return;
+    downloads.forgetLibrary();
+    activity?.forgetLibrary();
+    if (speechSupported) {
+      unawaited(speechRepository.command(SpeechAction.stop).catchError((Object _) {}));
+    }
+    unawaited(downloads.queue.load().catchError((Object _) {}));
+    PaintingBinding.instance.imageCache.clear();
+    _home.currentState?._afterClear();
+  }
+
   ReadingActivity? _activity() {
     final repo = widget.statistics ?? widget.library;
     return repo is StatisticsRepository
@@ -130,6 +149,7 @@ class _NextReaderState extends State<NextReader> {
       storage: widget.storage,
       child: DownloadScope(
         downloads: downloads,
+        onLibraryCleared: _libraryCleared,
         child: StatisticsScope(
           activity: activity,
           child: ReadingScope(
@@ -152,6 +172,7 @@ class _NextReaderState extends State<NextReader> {
                   theme: ReaderDesign.theme(
                     palette,
                     MediaQuery.platformBrightnessOf(context),
+                    disableFeedback: settings.hapticsDisabled,
                     locale: locale,
                     trueBlack: settings.trueBlackMode,
                     systemAccents: settings.materialYou ? settings.systemAccents : null,
@@ -184,9 +205,12 @@ class _NextReaderState extends State<NextReader> {
                   },
                   home: _started
                       ? ScaffoldMessenger(
-                          child: _Home(
-                            library: widget.library,
-                            settings: settings,
+                          child: AppUpdateNotice(
+                            child: _Home(
+                              key: _home,
+                              library: widget.library,
+                              settings: settings,
+                            ),
                           ),
                         )
                       : OnboardingScreen(
@@ -205,7 +229,7 @@ class _NextReaderState extends State<NextReader> {
 }
 
 class _Home extends StatefulWidget {
-  const _Home({required this.library, required this.settings});
+  const _Home({super.key, required this.library, required this.settings});
   final LinkedLibrary library;
   final ReadingPreferences settings;
   @override
@@ -217,8 +241,6 @@ class _HomeState extends State<_Home> {
   final _shelf = GlobalKey<LibraryShelfState>();
   ({Object token, int? session})? _opening;
   int _shelfRevision = 0;
-  Future<List<Book>>? _activity;
-  Future<List<Book>> get _allBooks => _activity ??= widget.library.books();
   StreamSubscription<AppDeepLink>? _deepLinkSub;
   int _linkRequest = 0;
   bool selecting = false;
@@ -389,8 +411,6 @@ class _HomeState extends State<_Home> {
   void _select(ReaderTab item) {
     if (item == tab) return;
     setState(() {
-      // A linked book may have changed while reading from Sources.
-      if (tab == ReaderTab.sources) _activity = null;
       _opening = null;
       selecting = false;
       _activitySearching = false;
@@ -476,10 +496,17 @@ class _HomeState extends State<_Home> {
     }
   }
 
+  void _afterClear() {
+    _linkRequest++;
+    _opening = null;
+    selecting = false;
+    _activitySearching = false;
+    _refresh();
+  }
+
   void _refresh() {
     if (!mounted) return;
     setState(() {
-      _activity = null;
       _shelfRevision++;
     });
   }
@@ -492,6 +519,8 @@ class _HomeState extends State<_Home> {
           ? await widget.library.importBook()
           : await showOpdsCatalog(context, catalog);
       if (book != null && mounted) {
+        await askBookCategory(context, book);
+        if (!mounted) return;
         _refresh();
         final s = context.l10n;
         ScaffoldMessenger.of(context)
@@ -533,8 +562,9 @@ class _HomeState extends State<_Home> {
     List<RemoteChapter> chapters, {
     CatalogTarget? existing,
   }) async {
-    await DownloadScope.of(context)
+    final book = await DownloadScope.of(context)
         .save(source, details, chapters, existing: existing);
+    if (mounted && existing == null) await askBookCategory(context, book);
     if (mounted) _refresh();
   }
 
@@ -623,7 +653,7 @@ class _HomeState extends State<_Home> {
       );
     }
     if (tab == ReaderTab.sources) {
-      return _SourcesHub(onSave: _save);
+      return _SourcesHub(onSave: _save, onChanged: _refresh);
     }
     if (tab == ReaderTab.library) {
       return LibraryShelf(
@@ -636,9 +666,6 @@ class _HomeState extends State<_Home> {
         onOpds: widget.library is OpdsCatalog
             ? () => _import(catalog: widget.library as OpdsCatalog)
             : null,
-        // The mounted shelf refreshes its own edits. Invalidate only the
-        // shared activity and command palette cache here.
-        onChanged: () => _activity = null,
         onSelectionChanged: (value) {
           if (mounted && selecting != value) {
             setState(() => selecting = value);
@@ -654,50 +681,44 @@ class _HomeState extends State<_Home> {
         onSources: () => _select(ReaderTab.sources),
       );
     }
-    return FutureBuilder<List<Book>>(
-      future: _allBooks,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return EmptyPanel(
-            title: context.l10n.shelfUnavailable,
-            message: context.l10n.shelfLoadFailed,
-            action: FilledButton(
-              onPressed: _refresh,
-              child: Text(context.l10n.retry),
-            ),
-          );
+    return ActivityPage(
+      key: ValueKey(tab),
+      library: widget.library,
+      revision: _shelfRevision,
+      history: tab == ReaderTab.history,
+      open: _open,
+      onChanged: _refresh,
+      onRefresh: _checkSources,
+      onRefreshBooks: _checkSources,
+      onSelectionChanged: (value) {
+        if (mounted && selecting != value) {
+          setState(() => selecting = value);
         }
-        final books = snapshot.data;
-        if (books == null) {
-          return const Center(child: LoadingSpinner());
+      },
+      onSearchingChanged: (value) {
+        if (mounted && _activitySearching != value) {
+          setState(() => _activitySearching = value);
         }
-        return ActivityPage(
-          key: ValueKey(tab),
-          library: widget.library,
-          books: books,
-          history: tab == ReaderTab.history,
-          open: _open,
-          onChanged: _refresh,
-          onRefresh: _checkSources,
-          onRefreshBooks: _checkSources,
-          onSelectionChanged: (value) {
-            if (mounted && selecting != value) {
-              setState(() => selecting = value);
-            }
-          },
-          onSearchingChanged: (value) {
-            if (mounted && _activitySearching != value) {
-              setState(() => _activitySearching = value);
-            }
-          },
-        );
       },
     );
   }
 
   Future<void> _openCommandPalette() async {
-    final books = await _allBooks.catchError((_) => const <Book>[]);
     if (!mounted) return;
+    final library = widget.library;
+    final settings = widget.settings;
+    final incognito = settings.incognito;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final adultLocked = security?.session.adultLocked;
+    bool current() =>
+        mounted && identical(widget.library, library) &&
+        identical(widget.settings, settings) && settings.incognito == incognito &&
+        identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
+        security?.sealed != true && security?.coverSession == session &&
+        security?.session.adultLocked == adultLocked &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
     final s = context.l10n;
     final actions = <CommandAction>[
       CommandAction(
@@ -817,18 +838,52 @@ class _HomeState extends State<_Home> {
         category: s.theme,
         onSelected: () => widget.settings.update(palette: Palette.night),
       ),
-      for (final book in books)
-        CommandAction(
-          title: book.title,
-          subtitle: book.author.isEmpty
-              ? s.appHomeChapters(book.count)
-              : book.author,
-          icon: Icons.auto_stories_outlined,
-          category: s.appHomeBook,
-          onSelected: () => _open(book),
-        ),
     ];
-    await showCommandPalette(context, actions: actions);
+    const size = 32;
+    Future<CommandPage> searchBooks(String query, {bool archived = false}) async {
+      if (!current()) return const CommandPage([]);
+      final view = ShelfView();
+      final snapshot = await library.queryShelf(
+        archived ? view.archive : view,
+        search: s.appHomeBook.toLowerCase().contains(query.toLowerCase()) ? '' : query,
+        limit: size,
+      );
+      if (!current()) return const CommandPage([]);
+      final ids = snapshot.ids;
+      final includeArchive = !archived && snapshot.libraryCount > ids.length;
+      CommandPage page(List<Book> books, int offset) {
+        Future<CommandPage> next() async {
+          if (!current()) return const CommandPage([]);
+          if (offset >= ids.length) return searchBooks(query, archived: true);
+          final end = (offset + size).clamp(0, ids.length);
+          final batch = await library.shelfPage(ids.sublist(offset, end));
+          if (!current()) return const CommandPage([]);
+          return page(batch, end);
+        }
+        return CommandPage(
+          [
+            for (final book in books)
+              CommandAction(
+                title: book.title,
+                subtitle: book.author.isEmpty ? s.appHomeChapters(book.count) : book.author,
+                icon: Icons.auto_stories_outlined,
+                category: s.appHomeBook,
+                onSelected: () => _open(book, null, current),
+              ),
+          ],
+          next: offset < ids.length || includeArchive ? next : null,
+        );
+      }
+      return page(snapshot.items, snapshot.items.length);
+    }
+
+    await showCommandPalette(
+      context,
+      actions: actions,
+      search: searchBooks,
+      policy: Listenable.merge([settings, security]),
+      active: current,
+    );
   }
 
   @override
@@ -873,7 +928,7 @@ class _HomeState extends State<_Home> {
         if (selecting || _activitySearching) return;
         _select(ReaderTab.library);
       },
-      child: _body(),
+      child: PersonalSyncSchedule(onChanged: _refresh, child: _body()),
     );
     return CallbackShortcuts(
       bindings: {
@@ -953,7 +1008,8 @@ class _HomeState extends State<_Home> {
 /// IReader-style segmented Installed / Available Sources hub with pill toggle,
 /// count badges, and top-right Search, Refresh, and More actions.
 class _SourcesHub extends StatefulWidget {
-  const _SourcesHub({required this.onSave});
+  const _SourcesHub({required this.onSave, required this.onChanged});
+  final VoidCallback onChanged;
   final SaveSelection onSave;
 
   @override
@@ -1165,7 +1221,9 @@ class _SourcesHubState extends State<_SourcesHub> {
                       }
                       if (value == 'settings') unawaited(_browseSettings());
                       if (value == 'migrate') {
-                        unawaited(showLinkedBookMigration(context, DownloadScope.of(context)));
+                        unawaited(showLinkedBookMigration(
+                          context, DownloadScope.of(context), onChanged: widget.onChanged,
+                        ));
                       }
                       if (value == 'repos') unawaited(_openRepositories());
                       if (value == 'add') unawaited(_openAddSource());

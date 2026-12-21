@@ -1,0 +1,94 @@
+enum PersonalProvider { disabled, supabase, drive, webDav }
+enum SyncTrigger { manual, launch, change }
+enum PersonalIssue { invalid, storage, network, schema, limit, changed, account, conflict, busy, cancelled, uncertain }
+
+final class PersonalFailure implements Exception {
+  const PersonalFailure(this.issue, this.operation);
+  final PersonalIssue issue;
+  final String operation;
+}
+
+typedef ReaderSnapshot = ({
+  int size, int lineHeight, int gap, int indent, bool immersive,
+});
+
+final class SyncContent {
+  const SyncContent({
+    required this.books, required this.chapters, required this.content,
+    required this.progress, required this.tracking, required this.reader,
+    required this.launch, required this.changes, required this.wifi,
+  });
+  final bool books, chapters, content, progress, tracking, reader;
+  final bool launch, changes, wifi;
+  bool get automatic => launch || changes;
+
+  SyncContent copyWith({
+    bool? books, bool? chapters, bool? content, bool? progress, bool? tracking,
+    bool? reader, bool? launch, bool? changes, bool? wifi,
+  }) => SyncContent(
+    books: books ?? this.books,
+    chapters: chapters ?? this.chapters,
+    content: chapters == false ? false : content ?? this.content,
+    progress: progress ?? this.progress,
+    tracking: tracking ?? this.tracking,
+    reader: reader ?? this.reader,
+    launch: launch ?? this.launch,
+    changes: changes ?? this.changes,
+    wifi: wifi ?? this.wifi,
+  );
+}
+
+final class PersonalSyncState {
+  const PersonalSyncState({
+    required this.revision, required this.provider, required this.destination,
+    required this.supabaseUrl, required this.webDavUrl, required this.hasDrive,
+    required this.connected, required this.sharedSignIn, required this.content,
+    required this.lastSynced, required this.applied, required this.pending,
+    required this.reader,
+  });
+  final int revision;
+  final PersonalProvider provider;
+  final String destination, supabaseUrl, webDavUrl;
+  final bool hasDrive, connected, sharedSignIn;
+  final SyncContent content;
+  final DateTime? lastSynced;
+  final int applied;
+  final bool pending;
+  final ReaderSnapshot? reader;
+}
+
+typedef PersonalRecovery = ({
+  int added,
+  int pending,
+  int duplicates,
+  int unavailable,
+  List<String> titles,
+  String previewId,
+});
+
+/// Read-only preview unless the exact preview token is supplied.
+abstract interface class RecoveryStore {
+  Future<PersonalRecovery> recoverMissing(
+    PersonalSyncState current, {
+    String? previewId,
+  });
+}
+
+abstract interface class PersonalSyncStore {
+  Stream<PersonalSyncState> get changes;
+  Future<PersonalSyncState> load();
+  Future<String> setupSql();
+  Future<PersonalSyncState> save(int revision, {String url = '', String key = '', String? config});
+  Future<String> export(int revision);
+  Future<void> probe(int revision, String url, String? key);
+  Future<PersonalSyncState> link(int revision, String url);
+  Future<PersonalSyncState> signIn(PersonalSyncState current, String email, String password);
+  Future<PersonalSyncState> activate(int revision, PersonalProvider provider);
+  Future<String> davDestination(String folder);
+  Future<PersonalSyncState> configureDav(int revision, String url, String username, String password);
+  Future<PersonalSyncState> disconnect(int revision, {required bool clear});
+  Future<PersonalSyncState> select(PersonalSyncState current, SyncContent content);
+  Future<PersonalSyncState> sync(PersonalSyncState current, SyncTrigger trigger, ReaderSnapshot? reader);
+  Future<void> cancel();
+  void dispose();
+}

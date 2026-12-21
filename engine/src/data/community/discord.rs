@@ -81,11 +81,96 @@ fn field(text: &str, max: usize) -> Result<String> {
     Ok(safe)
 }
 
+const SHARE_LIMIT: usize = 1900;
+
+fn share_line(raw: &str, limit: usize) -> Result<String> {
+    if raw.len() > 32 * 1024 {
+        return Err(LIMIT.into());
+    }
+    let mut budget = limit;
+    let text: String = raw.trim().chars()
+        .take_while(|c| {
+            if c.len_utf16() > budget { return false; }
+            budget -= c.len_utf16();
+            true
+        })
+        .map(|c| match c {
+            '@' => '＠',
+            '<' => '‹',
+            '>' => '›',
+            '[' => '［',
+            ']' => '］',
+            '*' => '＊',
+            '|' => '｜',
+            '\u{0060}' => 'ʼ',
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' => ' ',
+            c if c.is_control() || c.is_whitespace() => ' ',
+            c => c,
+        }).collect();
+    if text.trim().is_empty() {
+        return Err(REJECTED.into());
+    }
+    Ok(text.trim().to_owned())
+}
+
+/// One local preview for IReader's text-only webhook. Do not query profile
+/// services, derive an alias from an email or transmit hidden profile fields.
+pub fn message(
+    kind: &str, username: &str, title: &str, detail: &str, number: i32, titles: &[String],
+) -> Result<String> {
+    if username.len() > 128 || username.contains('@') || username.contains("://")
+        || username.chars().any(|c| c.is_control() || c.is_whitespace())
+        || titles.len() > 12
+    {
+        return Err(REJECTED.into());
+    }
+    let who = format!("**@\u{200b}{}**", share_line(username, 128)?);
+    let content = match kind {
+        "achievement" => format!("🏅 {who} unlocked the **{}** ({}) achievement on NextReader!",
+            share_line(title, 256)?, share_line(detail, 64)?),
+        "level" if number > 0 => format!("⭐ {who} reached **Level {number} — {}** on NextReader!",
+            share_line(title, 128)?),
+        "streak" if number > 0 => format!("🔥 {who} is on a **{number}-day** reading streak on NextReader!"),
+        "review" if (1..=5).contains(&number) => format!(
+            "📝 {who} reviewed **{}** {}{}\n> {}", share_line(title, 512)?,
+            "★".repeat(number as usize), "☆".repeat((5 - number) as usize), share_line(detail, 280)?,
+        ),
+        "favorites" if !titles.is_empty() => {
+            let mut list = format!("📚 {who}'s bookshelf on NextReader:");
+            for name in titles.iter().take(5) {
+                list.push_str("\n• ");
+                list.push_str(&share_line(name, 320)?);
+            }
+            list
+        }
+        _ => return Err(REJECTED.into()),
+    };
+    if content.encode_utf16().count() > SHARE_LIMIT {
+        return Err(LIMIT.into());
+    }
+    Ok(content)
+}
+
 fn payload(post: &DiscordPost, image: &[u8]) -> Result<Value> {
     let book = field(&post.title, 512)?;
     let author = field(&post.author, 256)?;
     let mut body = json!({"username":"NextReader","type":post.kind,"allowed_mentions":{"parse":[]}});
     let quote = match post.kind.as_str() {
+        "share" => {
+            // Proxies can discard allowed_mentions. Require the exact safe
+            // preview here instead of rewriting approved content after consent.
+            if !image.is_empty() || post.text.trim().is_empty()
+                || post.text.encode_utf16().count() > SHARE_LIMIT
+                || post.text.split('@').skip(1).any(|s| !s.starts_with('\u{200b}'))
+                || post.text.chars().any(|c| c.is_control() && c != '\n')
+                || [&post.title, &post.author, &post.character, &post.model, &post.prompt]
+                    .iter().any(|s| !s.is_empty())
+            {
+                return Err(REJECTED.into());
+            }
+            body["content"] = json!(post.text);
+            return Ok(body);
+        }
         "character_art" => {
             let name = field(&post.character, 256)?;
             if name.is_empty() || book.is_empty() {
@@ -169,4 +254,33 @@ pub fn discord_post(db: &str, post: DiscordPost, image: &[u8]) -> Result<()> {
     }
     remote::success(status)?;
     client.current().map_err(|_| PARTIAL.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_message_is_exact_bounded_and_attachment_free() {
+        let names = (1..=6).map(|i| format!("Story {i}")).collect::<Vec<_>>();
+        let text = message("favorites", "reader", "", "", 0, &names).expect("favorites");
+        assert!(text.contains("Story 5"));
+        assert!(!text.contains("Story 6"));
+        let mut post = DiscordPost {
+            kind: "share".into(), destination: DiscordDestination::default(), approved: true,
+            text, title: String::new(), character: String::new(), author: String::new(),
+            model: String::new(), prompt: String::new(),
+        };
+        let body = payload(&post, &[]).expect("text");
+        assert_eq!(body["content"], post.text);
+        assert!(body.get("fileBase64").is_none());
+        assert!(payload(&post, &[1]).is_err());
+        post.text = "@everyone".into();
+        assert!(payload(&post, &[]).is_err());
+        assert!(message("level", "address@example.test", "Reader", "", 1, &[]).is_err());
+        let review = message("review", "reader", "<@123>", &"😀".repeat(150), 4, &[]).expect("review");
+        assert!(review.contains("★★★★☆"));
+        assert!(!review.contains("<@"));
+        assert_eq!(review.matches('😀').count(), 140);
+    }
 }

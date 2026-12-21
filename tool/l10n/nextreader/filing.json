@@ -1,0 +1,92 @@
+{
+  "filing.defaultChoice": {
+    "en": "Default category",
+    "es": "Categoría predeterminada",
+    "fa": "دسته پیش‌فرض",
+    "ar": "الفئة الافتراضية"
+  },
+  "filing.ask": {
+    "en": "Always ask",
+    "es": "Preguntar siempre",
+    "fa": "همیشه بپرس",
+    "ar": "اسأل دائمًا"
+  },
+  "filing.none": {
+    "en": "No category",
+    "es": "Sin categoría",
+    "fa": "بدون دسته",
+    "ar": "بلا فئة"
+  },
+  "filing.choose": {
+    "en": "Choose a category for {0}",
+    "es": "Elige una categoría para {0}",
+    "fa": "برای {0} یک دسته برگزینید",
+    "ar": "اختر فئة للكتاب {0}"
+  },
+  "filing.changed": {
+    "en": "Categories changed. Open the list again to choose a category.",
+    "es": "Las categorías cambiaron. Abre la lista de nuevo para elegir.",
+    "fa": "دسته‌ها تغییر کرده‌اند. برای انتخاب دوباره فهرست را باز کنید.",
+    "ar": "تغيّرت الفئات. افتح القائمة مجددًا للاختيار."
+  },
+  "filing.saved": {
+    "en": "Book saved. Choose its category from the library.",
+    "es": "Libro guardado. Elige su categoría en la biblioteca.",
+    "fa": "کتاب ذخیره شد. دسته را در کتابخانه انتخاب کنید.",
+    "ar": "حُفظ الكتاب. اختر فئته من المكتبة."
+  },
+  "filing.reset": {
+    "en": "Reset categories",
+    "es": "Restablecer categorías",
+    "fa": "بازنشانی دسته‌ها",
+    "ar": "إعادة ضبط الفئات"
+  },
+  "filing.resetHint": {
+    "en": "Review assignments and rules, or undo the last reset.",
+    "es": "Revisa las asignaciones y reglas o deshaz el último restablecimiento.",
+    "fa": "تخصیص‌ها و قوانین را بررسی کنید یا آخرین بازنشانی را برگردانید.",
+    "ar": "راجع تعيينات الكتب والقواعد أو تراجع عن آخر إعادة ضبط."
+  },
+  "filing.resetDetail": {
+    "en": "Categories: {0} · Book assignments: {1} · Rules: {2}\n\nRemove these and clear the default category. Your books and reading progress stay on this device. You can undo here until you add categories, change the filing preference or replace a linked book. Sync may bring categories back.",
+    "es": "Categorías: {0} · Asignaciones: {1} · Reglas: {2}\n\nSe eliminarán estos datos y la categoría predeterminada. Se conservan los libros y el progreso. Podrás deshacerlo aquí hasta crear categorías, cambiar la preferencia o reemplazar un libro asociado. La sincronización puede restaurar categorías.",
+    "fa": "دسته‌ها: {0} · تخصیص کتاب‌ها: {1} · قوانین: {2}\n\nاین موارد و دستهٔ پیش‌فرض حذف می‌شوند. کتاب‌ها و پیشرفت مطالعه باقی می‌مانند. تا پیش از افزودن دسته، تغییر تنظیمات دسته‌بندی یا جایگزینی کتاب مرتبط می‌توانید این کار را برگردانید. همگام‌سازی ممکن است دسته‌ها را بازگرداند.",
+    "ar": "الفئات: {0} · تعيينات الكتب: {1} · القواعد: {2}\n\nستُحذف هذه العناصر والفئة الافتراضية. ستبقى كتبك وتقدمك على الجهاز. يمكنك التراجع هنا حتى تضيف فئات أو تغيّر التفضيل أو تستبدل كتابًا مرتبطًا. قد تعود الفئات عند المزامنة."
+  },
+  "filing.empty": {
+    "en": "There are no categories or filing preferences to reset.",
+    "es": "No hay categorías ni preferencias que restablecer.",
+    "fa": "دسته یا تنظیمی برای بازنشانی وجود ندارد.",
+    "ar": "لا توجد فئات أو تفضيلات لإعادة ضبطها."
+  },
+  "filing.restored": {
+    "en": "Categories restored.",
+    "es": "Categorías restauradas.",
+    "fa": "دسته‌ها بازگردانده شدند.",
+    "ar": "تمت استعادة الفئات."
+  },
+  "filing.resetDone": {
+    "en": "Categories reset. Open Reset categories again to undo.",
+    "es": "Categorías restablecidas. Abre Restablecer categorías de nuevo para deshacerlo.",
+    "fa": "دسته‌ها بازنشانی شدند. برای بازگرداندن، «بازنشانی دسته‌ها» را دوباره باز کنید.",
+    "ar": "أُعيد ضبط الفئات. افتح إعادة ضبط الفئات مرة أخرى للتراجع."
+  },
+  "filing.undo": {
+    "en": "Undo category reset",
+    "es": "Deshacer restablecimiento de categorías",
+    "fa": "برگرداندن بازنشانی دسته‌ها",
+    "ar": "التراجع عن إعادة ضبط الفئات"
+  },
+  "filing.undoDetail": {
+    "en": "Restore the default and the previous filing for these books?\n\nCategories: {0} · Book assignments: {1} · Rules: {2}",
+    "es": "¿Restaurar la preferencia y la clasificación anterior de estos libros?\n\nCategorías: {0} · Asignaciones: {1} · Reglas: {2}",
+    "fa": "تنظیم پیش‌فرض و دسته‌بندی قبلی این کتاب‌ها بازگردانده شود؟\n\nدسته‌ها: {0} · تخصیص‌ها: {1} · قوانین: {2}",
+    "ar": "هل تريد استعادة الفئة الافتراضية والتصنيف السابق لهذه الكتب؟\n\nالفئات: {0} · التعيينات: {1} · القواعد: {2}"
+  },
+  "filing.conflict": {
+    "en": "The library changed. Review the categories again. A replaced or removed book can prevent recovery.",
+    "es": "La biblioteca cambió. Revisa las categorías de nuevo. Si un libro se sustituyó o eliminó, es posible que no se pueda recuperar la clasificación.",
+    "fa": "کتابخانه تغییر کرده است. دسته‌ها را دوباره بررسی کنید. کتاب حذف‌شده یا جایگزین‌شده ممکن است مانع بازیابی شود.",
+    "ar": "تغيرت المكتبة. راجع الفئات مجددًا. قد يمنع استبدال كتاب أو حذفه الاستعادة."
+  }
+}

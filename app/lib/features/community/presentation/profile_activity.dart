@@ -86,8 +86,12 @@ class _ProfileAvatarState extends State<_ProfileAvatar> {
 }
 
 class _ProfileFavorites extends StatefulWidget {
-  const _ProfileFavorites({super.key, required this.library});
+  const _ProfileFavorites({
+    super.key, required this.library, required this.username, required this.repository,
+  });
   final LibraryRepository library;
+  final String username;
+  final CommunityRepository repository;
 
   @override
   State<_ProfileFavorites> createState() => _ProfileFavoritesState();
@@ -146,6 +150,18 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader(s.profileLocalFavorites, icon: Icons.favorite_border),
+            if (widget.repository case final DiscordSharing sharing)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.share_outlined),
+                  label: Text(s.discordActivityFavorites),
+                  onPressed: () => shareDiscordActivity(
+                    context, sharing: sharing, kind: 'favorites', username: widget.username,
+                    titles: [for (final book in books.take(5)) book.title],
+                  ),
+                ),
+              ),
             SizedBox(
               height: 150 + MediaQuery.textScalerOf(context).scale(44),
               child: ListView.separated(

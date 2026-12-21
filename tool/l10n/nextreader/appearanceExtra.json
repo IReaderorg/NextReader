@@ -1,4 +1,94 @@
 {
+  "appearanceExtra.generalSummary": {
+    "en": "Language, updates and display",
+    "es": "Idioma, actualizaciones y pantalla",
+    "fa": "زبان، به‌روزرسانی‌ها و نمایش",
+    "ar": "اللغة والتحديثات والعرض"
+  },
+  "appearanceExtra.generalLanguages": {
+    "en": "Language & translation",
+    "es": "Idioma y traducción",
+    "fa": "زبان و ترجمه",
+    "ar": "اللغة والترجمة"
+  },
+  "appearanceExtra.generalAutoDownload": {
+    "en": "Auto download",
+    "es": "Descarga automática",
+    "fa": "دانلود خودکار",
+    "ar": "التنزيل التلقائي"
+  },
+  "appearanceExtra.generalTranslationHint": {
+    "en": "Providers, batch translation and catalog translation",
+    "es": "Proveedores, traducción por lotes y del catálogo",
+    "fa": "ارائه‌دهندگان، ترجمه گروهی و ترجمه فهرست",
+    "ar": "مزوّدو الترجمة وترجمة الدفعات والفهرس"
+  },
+  "appearanceExtra.generalUpdates": {
+    "en": "App updates & display",
+    "es": "Actualizaciones y pantalla",
+    "fa": "به‌روزرسانی و نمایش برنامه",
+    "ar": "تحديثات التطبيق والعرض"
+  },
+  "appearanceExtra.generalHistoryTab": {
+    "en": "Show History in navigation",
+    "es": "Mostrar Historial en la navegación",
+    "fa": "نمایش تاریخچه در نوار پیمایش",
+    "ar": "إظهار السجل في شريط التنقل"
+  },
+  "appearanceExtra.generalHistoryHint": {
+    "en": "Hiding this tab keeps your history. Use incognito mode to stop recording visits.",
+    "es": "Ocultar la pestaña conserva el historial. Usa el modo incógnito para dejar de registrar visitas.",
+    "fa": "مخفی کردن زبانه تاریخچه را پاک نمی‌کند. برای توقف ثبت بازدیدها حالت ناشناس را فعال کنید.",
+    "ar": "إخفاء علامة التبويب يحافظ على سجلك. استخدم وضع التصفح المتخفي لإيقاف تسجيل الزيارات."
+  },
+  "appearanceExtra.generalInterface": {
+    "en": "User interface",
+    "es": "Interfaz de usuario",
+    "fa": "رابط کاربری",
+    "ar": "واجهة المستخدم"
+  },
+  "appearanceExtra.generalPerformanceOverride": {
+    "en": "Limits thumbnails to 128 px, reduces motion and turns off haptics and loading animations. Turn off to restore your choices.",
+    "es": "Limita las miniaturas a 128 px, reduce el movimiento y desactiva la vibración y las animaciones de carga. Desactiva para recuperar tus preferencias.",
+    "fa": "تصاویر کوچک به ۱۲۸ پیکسل محدود می‌شوند، حرکت کاهش می‌یابد و لرزش و پویانمایی بارگذاری غیرفعال می‌شوند. برای بازیابی تنظیمات خاموش کنید.",
+    "ar": "يحد حجم الصور المصغرة إلى 128 بكسل ويقلل الحركة ويوقف الاهتزاز ورسوم التحميل. أوقفه لاستعادة تفضيلاتك."
+  },
+  "appearanceExtra.appearanceFontCustomization": {
+    "en": "Font customization",
+    "es": "Personalización de fuente",
+    "fa": "سفارشی‌سازی قلم",
+    "ar": "تخصيص الخط"
+  },
+  "appearanceExtra.appearanceFontHint": {
+    "en": "Font for the app interface",
+    "es": "Fuente de la interfaz",
+    "fa": "قلم رابط برنامه",
+    "ar": "خط واجهة التطبيق"
+  },
+  "appearanceExtra.appearanceCustomize": {
+    "en": "Color customization",
+    "es": "Personalización de colores",
+    "fa": "سفارشی‌سازی رنگ",
+    "ar": "تخصيص الألوان"
+  },
+  "appearanceExtra.appearanceDarkThemes": {
+    "en": "Dark themes",
+    "es": "Temas oscuros",
+    "fa": "پوسته‌های تیره",
+    "ar": "السمات الداكنة"
+  },
+  "appearanceExtra.appearanceLightThemes": {
+    "en": "Light themes",
+    "es": "Temas claros",
+    "fa": "پوسته‌های روشن",
+    "ar": "السمات الفاتحة"
+  },
+  "appearanceExtra.appearanceThemeCount": {
+    "en": "Available themes: {0}",
+    "es": "Temas disponibles: {0}",
+    "fa": "پوسته‌های موجود: {0}",
+    "ar": "السمات المتاحة: {0}"
+  },
   "appearanceExtra.appFont": {
     "en": "App UI font",
     "es": "Fuente de la interfaz",

@@ -324,3 +324,41 @@ fn changed_settings_discard_a_late_login_and_old_identity() {
     assert_eq!(result.expect_err("changed settings"), "community.stale");
     assert!(read(&lib.db).is_none());
 }
+
+#[test]
+fn password_change_is_bound_to_the_reviewed_account_and_keeps_secret_whitespace() {
+    let lib = signed();
+    let (_, requests) = provider(AUTH, vec![json(r#"{"id":"reader-7"}"#)], || {
+        assert_eq!(
+            change_password(&lib.db, USER, " synthetic old ".into(), "short".into()),
+            Err("community.password".into()),
+        );
+        assert_eq!(
+            change_password(&lib.db, "changed", " synthetic old ".into(), " synthetic next ".into()),
+            Err(STALE.into()),
+        );
+        change_password(&lib.db, USER, " synthetic old ".into(), " synthetic next ".into())
+            .expect("update current account");
+    });
+    assert_eq!(requests.len(), 1);
+    let request = &requests[0];
+    assert!(request.line.starts_with("PUT /auth/v1/user "));
+    bearer(request, SESSION);
+    assert_eq!(
+        body(request),
+        value!({"current_password":" synthetic old ","password":" synthetic next "})
+    );
+    let vault = read(&lib.db).expect("still signed in");
+    assert!(!vault.contains("synthetic old") && !vault.contains("synthetic next"));
+}
+
+#[test]
+fn a_mismatched_response_is_not_a_confirmed_password_change() {
+    let lib = signed();
+    provider(AUTH, vec![json(r#"{"id":"some-other-account"}"#)], || {
+        assert_eq!(
+            change_password(&lib.db, USER, "synthetic-old".into(), "synthetic-next".into()),
+            Err(INVALID.into()),
+        );
+    });
+}

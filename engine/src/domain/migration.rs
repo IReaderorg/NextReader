@@ -526,3 +526,20 @@ fn fingerprint(
     }
     super::hex_digest(&hash.finalize())
 }
+
+/// Counts and IDs only. The client joins counts to its visible source registry,
+/// then requests the normal shelf page just for visible candidates.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationCandidates {
+    pub groups: Vec<MigrationGroup>,
+    pub ids: Vec<u32>,
+    pub more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationGroup {
+    pub source_id: String,
+    pub count: u32,
+}

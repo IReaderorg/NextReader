@@ -17,8 +17,17 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  test('all 20 palettes pass WCAG AA contrast in light and dark platforms', () {
-    expect(Palette.values.length, 20);
+  test('the original pairs preserve IDs and all palettes pass WCAG AA', () {
+    expect(Palette.classics, hasLength(20));
+    expect(Palette.reference, hasLength(40));
+    expect(Palette.reference.map((p) => p.iReaderId), List.generate(40, (i) => -i - 1));
+    expect(Palette.classics.every((p) => p.iReaderId == null), isTrue);
+    expect([...Palette.classics, ...Palette.reference], unorderedEquals(Palette.values));
+    for (final choice in Palette.reference) {
+      for (final platform in Brightness.values) {
+        expect(ReaderDesign.isDark(choice, platform), choice.iReaderId!.isEven);
+      }
+    }
     for (final brightness in Brightness.values) {
       for (final palette in Palette.values) {
         final scheme = ReaderDesign.theme(palette, brightness).colorScheme;
@@ -118,27 +127,49 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lavender'), findsOneWidget);
-      expect(find.text('Nord'), findsOneWidget);
-
       final themeFilter = find.byKey(const Key('appearance-theme-filter'));
+      await tester.ensureVisible(themeFilter);
+      await tester.pumpAndSettle();
+      expect(find.text('Tachiyomi Light'), findsOneWidget);
+      expect(find.text('Tachiyomi Dark'), findsOneWidget);
+      expect(find.text('Golden Empire Light'), findsNothing);
+      await tester.ensureVisible(find.text('Blue Light'));
+      await tester.tap(find.text('Blue Light'));
+      await tester.pumpAndSettle();
+      expect(settings.palette, Palette.blueLight);
+      await tester.ensureVisible(themeFilter);
       await tester.tap(
         find.descendant(of: themeFilter, matching: find.text('Dark')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Lavender'), findsNothing);
-      expect(find.text('Nord'), findsOneWidget);
+      expect(find.text('Tachiyomi Light'), findsNothing);
+      expect(find.text('Tachiyomi Dark'), findsOneWidget);
+      Future<void> revealClassic(String name, Brightness brightness) async {
+        final rail = find.byKey(PageStorageKey(('theme-chips', false, brightness)));
+        await tester.ensureVisible(rail);
+        await tester.scrollUntilVisible(
+          find.text(name),
+          160,
+          scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
+        );
+        await tester.pumpAndSettle();
+      }
+      await revealClassic('Catppuccin', Brightness.dark);
       expect(find.text('Catppuccin'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Nord'));
       await tester.tap(find.text('Nord'));
       await tester.pumpAndSettle();
       expect(settings.palette, Palette.nord);
 
+      await tester.ensureVisible(themeFilter);
       await tester.tap(
         find.descendant(of: themeFilter, matching: find.text('Light')),
       );
       await tester.pumpAndSettle();
       expect(find.text('Nord'), findsNothing);
+      expect(find.text('Tachiyomi Dark'), findsNothing);
+      await revealClassic('Yotsuba', Brightness.light);
       expect(find.text('Lavender'), findsOneWidget);
       expect(find.text('Yotsuba'), findsOneWidget);
 

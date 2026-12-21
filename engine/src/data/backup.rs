@@ -1,6 +1,8 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
 mod category_rules;
+mod clear;
+pub use clear::clear_books;
 mod cloud_sync;
 mod consent;
 mod downloads;
@@ -13,6 +15,8 @@ mod reviews;
 mod scheduled;
 mod statistics;
 mod translations;
+#[cfg(test)]
+mod organization_tests;
 use annotations::BackupAnnotation;
 pub use folder::{export_to_folder, write_to_folder};
 pub(in crate::data) use images::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS};
@@ -55,6 +59,9 @@ const CLOUD_MAGIC: &[u8] = b"NextReader\x1a\x0c";
 const PENDING_MAGIC: &[u8] = b"NextReader\x1a\x0d";
 const IMAGES_MAGIC: &[u8] = b"NextReader\x1a\x0e";
 const PUBLICATION_MAGIC: &[u8] = b"NextReader\x1a\x0f";
+// Older clients reject v16 rather than losing organization on restore.
+// Libraries with default organization still use the oldest applicable version.
+const ORGANIZATION_MAGIC: &[u8] = b"NextReader\x1a\x10";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE: usize = 128 * MIB;
@@ -109,6 +116,8 @@ struct BackupHeader {
     downloads: u32,
     #[prost(uint32, tag = "10")]
     cloud: u32,
+    #[prost(bool, tag = "11")]
+    hide_empty_categories: bool,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
@@ -132,6 +141,8 @@ struct BackupCollection {
     id: u32,
     #[prost(string, tag = "2")]
     name: String,
+    #[prost(int64, tag = "3")]
+    position: i64,
 }
 
 #[derive(Message)]
@@ -172,6 +183,10 @@ struct BackupBook {
     publication_status: i64,
     #[prost(double, tag = "18")]
     last_updated: f64,
+    #[prost(bool, tag = "19")]
+    archived: bool,
+    #[prost(int64, tag = "20")]
+    pinned_order: i64,
 }
 
 #[derive(Message)]
@@ -366,6 +381,7 @@ impl BackupBook {
             || !(0.0..=1.0).contains(&self.progress)
             || !self.last_read.is_finite()
             || self.last_read < 0.0
+            || self.pinned_order < 0
             || !valid_publication(self.publication_status, self.last_updated)
             || self
                 .cover
@@ -596,11 +612,57 @@ pub(super) struct Snapshot {
 struct Shelf {
     books: Vec<Entry>,
     collections: HashMap<u32, String>,
+    positions: HashMap<i64, u32>,
+    hide_empty_categories: bool,
     pending: Vec<SourceBook>,
 }
 
 pub fn export(db: &str) -> Result<Vec<u8>, String> {
     export_to(db, Vec::new())
+}
+
+/// One local export only. Restore identities and chapter text are inseparable.
+#[derive(Clone, Copy)]
+pub struct BackupSelection {
+    pub covers: bool,
+    pub annotations: bool,
+    pub translations: bool,
+    pub reviews: bool,
+    pub quotes: bool,
+    pub reading_rules: bool,
+    pub statistics: bool,
+    pub categories: bool,
+    pub downloads: bool,
+    pub cloud: bool,
+}
+
+impl BackupSelection {
+    fn full(covers: bool) -> Self {
+        Self {
+            covers, annotations: true, translations: true, reviews: true, quotes: true,
+            reading_rules: true, statistics: true, categories: true, downloads: true, cloud: true,
+        }
+    }
+
+    fn source(self, row: &rusqlite::Row<'_>) -> rusqlite::Result<SourceBook> {
+        let mut book = SourceBook::read(row)?;
+        if !self.categories {
+            book.categories = "[]".into();
+        }
+        if !self.covers {
+            book.cover_url.clear();
+        }
+        Ok(book)
+    }
+}
+
+pub fn export_custom(db: &str, selection: BackupSelection) -> Result<Vec<u8>, String> {
+    if selection.translations {
+        super::translations::migrate(db)?;
+    }
+    let mut library = SqliteLibrary::open_existing(db)?;
+    let txn = library.connection().transaction().map_err(db_error)?;
+    write_selected(txn, Vec::new(), selection)
 }
 
 /// Keep Drive transfers off the bridge and in the app's private directory.
@@ -668,17 +730,39 @@ fn write_archive<W: Write>(
     inner: W,
     include_covers: bool,
 ) -> Result<W, String> {
-    let text_rules = super::reading_rules::rules_in(&txn, None)?;
+    write_selected(txn, inner, BackupSelection::full(include_covers))
+}
+
+fn write_selected<W: Write>(
+    txn: rusqlite::Transaction<'_>,
+    inner: W,
+    selection: BackupSelection,
+) -> Result<W, String> {
+    let data = write_snapshot_in(&txn, inner, selection)?;
+    txn.commit().map_err(db_error)?;
+    Ok(data)
+}
+
+fn write_snapshot_in<W: Write>(
+    txn: &Connection,
+    inner: W,
+    selection: BackupSelection,
+) -> Result<W, String> {
+    let text_rules = if selection.reading_rules {
+        super::reading_rules::rules_in(txn, None)?
+    } else {
+        Vec::new()
+    };
     let counts = LibraryCounts {
-        quotes: super::quotes::count_in(&txn)?,
-        rules: super::category_rules::count_in(&txn)?,
+        quotes: if selection.quotes { super::quotes::count_in(txn)? } else { 0 },
+        rules: if selection.categories { super::category_rules::count_in(txn)? } else { 0 },
         text_rules: text_rules.len() as u32,
-        downloads: downloads::count(&txn)?,
-        cloud: cloud_sync::count(&txn)?,
+        downloads: if selection.downloads { downloads::count(txn)? } else { 0 },
+        cloud: if selection.cloud { cloud_sync::count(txn)? } else { 0 },
     };
     // Old readers must reject features they cannot preserve.
-    let mut images = images::Writer::inspect(&txn)?;
-    let legacy = table_exists(&txn, "legacy_books").map_err(db_error)?;
+    let mut images = images::Writer::inspect(txn)?;
+    let legacy = table_exists(txn, "legacy_books").map_err(db_error)?;
     let publication = txn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM books WHERE publication_status<>0 OR last_updated<>0)",
@@ -695,7 +779,20 @@ fn write_archive<W: Write>(
                     |row| row.get::<_, bool>(0),
                 )
                 .map_err(db_error)?;
-    let magic = if publication {
+    let organized: bool = txn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM book_organization o JOIN books b ON b.id=o.book_id
+                        WHERE o.archived<>0 OR o.pinned_order<>0)",
+        [],
+        |row| row.get(0),
+    ).map_err(db_error)?;
+    let category_layout = selection.categories && txn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM category_order o JOIN categories c ON c.id=o.category_id)
+             OR EXISTS(SELECT 1 FROM category_display WHERE singleton=1 AND show_empty=0)",
+        [], |r| r.get::<_, bool>(0),
+    ).map_err(db_error)?;
+    let magic = if organized || category_layout {
+        ORGANIZATION_MAGIC
+    } else if publication {
         PUBLICATION_MAGIC
     } else if images.has_sets() {
         IMAGES_MAGIC
@@ -708,10 +805,14 @@ fn write_archive<W: Write>(
              EXISTS(SELECT 1 FROM book_reviews) OR EXISTS(SELECT 1 FROM chapter_reviews),
              EXISTS(SELECT 1 FROM reading_pending_chapters)",
             [],
-            |r| if r.get::<_,bool>(6)? {
+            |r| if selection.statistics && r.get::<_,bool>(6)? {
                 Ok(PENDING_MAGIC)
             } else {
-                Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,counts))
+                Ok(version(
+                    r.get(0)?, selection.annotations && r.get(1)?, r.get(2)?,
+                    selection.statistics && r.get(3)?, selection.translations && r.get(4)?,
+                    selection.reviews && r.get(5)?, counts,
+                ))
             },
         )
         .map_err(db_error)?
@@ -727,17 +828,16 @@ fn write_archive<W: Write>(
         stream: GzEncoder::new(writer, Compression::fast()),
         remaining: MAX_EXPANDED,
     };
-    write_snapshot(&txn, &mut out, counts, legacy, include_covers, &mut images)?;
+    write_snapshot(txn, &mut out, counts, legacy, selection, &mut images)?;
     if images.has_sets() {
         return Err(INVALID.into());
     }
-    statistics::write(&txn, &mut out)?;
-    quotes::write(&txn, &mut out, counts.quotes)?;
-    category_rules::write(&txn, &mut out, counts.rules)?;
-    reading_rules::write(&txn, &mut out, text_rules)?;
-    downloads::write(&txn, &mut out, counts.downloads)?;
-    cloud_sync::write(&txn, &mut out, counts.cloud)?;
-    txn.commit().map_err(db_error)?;
+    if selection.statistics { statistics::write(txn, &mut out)?; }
+    if selection.quotes { quotes::write(txn, &mut out, counts.quotes)?; }
+    if selection.categories { category_rules::write(txn, &mut out, counts.rules)?; }
+    if selection.reading_rules { reading_rules::write(txn, &mut out, text_rules)?; }
+    if selection.downloads { downloads::write(txn, &mut out, counts.downloads)?; }
+    if selection.cloud { cloud_sync::write(txn, &mut out, counts.cloud)?; }
     let data = out.stream.finish().map_err(backup_write_error)?;
     Ok(data.inner)
 }
@@ -750,6 +850,7 @@ fn write_catalog(
     out: &mut Frames<impl Write>,
     legacy: bool,
     counts: LibraryCounts,
+    selection: BackupSelection,
 ) -> Result<(), String> {
     let pending = if legacy {
         conn.query_row(
@@ -764,20 +865,24 @@ fn write_catalog(
     let header = conn
         .query_row(
             "SELECT (SELECT count(*) FROM books),(SELECT count(*) FROM categories),
-             (SELECT count(*) FROM reading_sessions)",
+             (SELECT count(*) FROM reading_sessions),
+             EXISTS(SELECT 1 FROM category_display WHERE singleton=1 AND show_empty=0)",
             [],
             |r| {
                 Ok(BackupHeader {
                     books: r.get(0)?,
-                    collections: r.get(1)?,
+                    collections: if selection.categories { r.get(1)? } else { 0 },
                     pending,
-                    sessions: r.get(2)?,
-                    goals: super::statistics::goals(conn)?.map(Into::into),
+                    sessions: if selection.statistics { r.get(2)? } else { 0 },
+                    goals: if selection.statistics {
+                        super::statistics::goals(conn)?.map(Into::into)
+                    } else { None },
                     quotes: counts.quotes,
                     rules: counts.rules,
                     text_rules: counts.text_rules,
                     downloads: counts.downloads,
                     cloud: counts.cloud,
+                    hide_empty_categories: selection.categories && r.get(3)?,
                 })
             },
         )
@@ -785,13 +890,15 @@ fn write_catalog(
     header.validate()?;
     out.put(&header)?;
     let mut collections = conn
-        .prepare("SELECT id,name FROM categories ORDER BY id")
+        .prepare("SELECT c.id,c.name,coalesce(o.position,0) FROM categories c
+                  LEFT JOIN category_order o ON o.category_id=c.id WHERE ?1 ORDER BY c.id")
         .map_err(db_error)?;
     for row in collections
-        .query_map([], |r| {
+        .query_map([selection.categories], |r| {
             Ok(BackupCollection {
                 id: r.get(0)?,
                 name: r.get(1)?,
+                position: r.get(2)?,
             })
         })
         .map_err(db_error)?
@@ -804,7 +911,7 @@ fn write_catalog(
                 "{SOURCES} WHERE book_id IS NULL ORDER BY source_id,book_key"
             ))
             .map_err(db_error)?;
-        for row in staged.query_map([], SourceBook::read).map_err(db_error)? {
+        for row in staged.query_map([], |r| selection.source(r)).map_err(db_error)? {
             let source = row.map_err(db_error)?;
             source.validate()?;
             out.put(&source)?;
@@ -818,12 +925,12 @@ fn write_snapshot(
     out: &mut Frames<impl Write>,
     counts: LibraryCounts,
     legacy: bool,
-    include_covers: bool,
+    selection: BackupSelection,
     images: &mut images::Writer,
 ) -> Result<(), String> {
-    write_catalog(conn, out, legacy, counts)?;
+    write_catalog(conn, out, legacy, counts, selection)?;
     let mut memberships = conn
-        .prepare("SELECT category_id FROM membership WHERE book_id=? ORDER BY category_id")
+        .prepare("SELECT category_id FROM membership WHERE book_id=?1 AND ?2 ORDER BY category_id")
         .map_err(db_error)?;
     let mut links = MAX_MEMBERSHIPS;
     let mut source = if legacy {
@@ -848,7 +955,9 @@ fn write_snapshot(
                     (SELECT count(*) FROM book_reviews WHERE book_id=books.id)
                     + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id),
                     ?1 AND coalesce(octet_length(cover)>?2,0),
-                    books.publication_status,books.last_updated,linked_books.genres_json FROM books
+                    books.publication_status,books.last_updated,linked_books.genres_json,
+                    coalesce(o.archived,0),coalesce(o.pinned_order,0) FROM books
+             LEFT JOIN book_organization o ON books.id=o.book_id
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -869,7 +978,7 @@ fn write_snapshot(
         .map_err(db_error)?;
     let rows = books
         .query_map(
-            params![include_covers, super::cover::MAX_COVER as i64],
+            params![selection.covers, super::cover::MAX_COVER as i64],
             |r| {
                 if r.get::<_, bool>(17)? {
                     return Ok(None);
@@ -888,12 +997,14 @@ fn write_snapshot(
                         cover: r.get(9)?,
                         collections: Vec::new(),
                         source: None,
-                        annotation_count: r.get(13)?,
+                        annotation_count: if selection.annotations { r.get(13)? } else { 0 },
                         migrated: r.get(14)?,
-                        translation_count: r.get(15)?,
-                        review_count: r.get(16)?,
+                        translation_count: if selection.translations { r.get(15)? } else { 0 },
+                        review_count: if selection.reviews { r.get(16)? } else { 0 },
                         publication_status: r.get(18)?,
                         last_updated: r.get(19)?,
+                        archived: r.get(21)?,
+                        pinned_order: r.get(22)?,
                         link: match r.get(10)? {
                             Some(source_id) => Some(BackupLink {
                                 source_id,
@@ -913,12 +1024,12 @@ fn write_snapshot(
         let (id, mut book) = row.map_err(db_error)?.ok_or(LIMIT)?;
         if let Some(s) = source.as_mut() {
             book.source = s
-                .query_row([id], SourceBook::read)
+                .query_row([id], |r| selection.source(r))
                 .optional()
                 .map_err(db_error)?;
         }
         for category in memberships
-            .query_map([id], |r| r.get(0))
+            .query_map(params![id, selection.categories], |r| r.get(0))
             .map_err(db_error)?
         {
             links = links.checked_sub(1).ok_or(LIMIT)?;
@@ -1035,6 +1146,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         && magic != PENDING_MAGIC
         && magic != IMAGES_MAGIC
         && magic != PUBLICATION_MAGIC
+        && magic != ORGANIZATION_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -1047,11 +1159,15 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let header: BackupHeader = frames.get()?;
     header.validate()?;
     let mut collections = HashMap::new();
+    let mut positions = HashMap::new();
+    let hide_empty_categories = header.hide_empty_categories;
 
     for _ in 0..header.collections {
         let collection: BackupCollection = frames.get()?;
         if collection.name.trim().is_empty()
             || collection.name.len() > 64 * 1024
+            || collection.position < 0
+            || (collection.position > 0 && positions.insert(collection.position, collection.id).is_some())
             || collections.insert(collection.id, collection.name).is_some()
         {
             return Err(INVALID.into());
@@ -1089,7 +1205,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         for index in 0..book.count {
             let chapter: BackupChapter = frames.get()?;
             if chapter.image_count > 0 {
-                if (magic != IMAGES_MAGIC && magic != PUBLICATION_MAGIC)
+                if (magic != IMAGES_MAGIC && magic != PUBLICATION_MAGIC && magic != ORGANIZATION_MAGIC)
                     || !book.migrated && book.source.is_some()
                 {
                     return Err(INVALID.into());
@@ -1149,7 +1265,11 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     };
     let reading = header.sessions > 0 || header.goals.is_some();
     let log = statistics::read(&mut frames, header, &books)?;
-    let expected = if pending.iter().any(SourceBook::has_publication)
+    let expected = if hide_empty_categories || !positions.is_empty()
+        || books.iter().any(|e| e.book.archived || e.book.pinned_order > 0)
+    {
+        ORGANIZATION_MAGIC
+    } else if pending.iter().any(SourceBook::has_publication)
         || books
             .iter()
             .any(|e| e.book.publication_status != 0 || e.book.last_updated != 0.0)
@@ -1194,6 +1314,8 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         shelf: Shelf {
             books,
             collections,
+            positions,
+            hide_empty_categories,
             pending,
         },
         log,
@@ -1372,6 +1494,52 @@ fn existing_book(
         .optional()
 }
 
+/// Only new books participate. If an order is taken, append the incoming
+/// pins together in their original order, leaving every local pin unchanged.
+fn merge_organization(
+    conn: &Connection,
+    mut rows: Vec<(i64, bool, Option<u32>)>,
+) -> Result<(), String> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    rows.sort_by_key(|row| row.0);
+    let pins = &rows[rows.partition_point(|row| row.0 == 0)..];
+    let mut append = pins.windows(2).any(|pair| pair[0].0 == pair[1].0)
+        || pins.last().is_some_and(|row| row.0 >= i64::MAX - MAX_BOOKS as i64);
+    let mut last = 0i64;
+    if !pins.is_empty() && table_exists(conn, "book_organization").map_err(db_error)? {
+        last = conn.query_row(
+            "SELECT coalesce(max(pinned_order),0) FROM book_organization WHERE pinned_order>0",
+            [], |r| r.get(0),
+        ).map_err(db_error)?;
+        let mut occupied = conn.prepare(
+            "SELECT EXISTS(SELECT 1 FROM book_organization WHERE pinned_order>0 AND pinned_order=?)",
+        ).map_err(db_error)?;
+        for &(order, _, _) in pins {
+            if append || order > last {
+                break;
+            }
+            append = occupied.query_row([order], |r| r.get(0)).map_err(db_error)?;
+        }
+    }
+    if append && last >= i64::MAX - pins.len() as i64 {
+        return Err(LIMIT.into());
+    }
+    for (mut order, archived, book) in rows {
+        if append && order > 0 {
+            last += 1;
+            order = last;
+        }
+        if let Some(id) = book {
+            conn.prepare_cached(
+                "INSERT INTO book_organization(book_id,archived,pinned_order) VALUES(?,?,?)",
+            ).map_err(db_error)?.execute(params![id, archived, order]).map_err(db_error)?;
+        }
+    }
+    Ok(())
+}
+
 fn merge(
     conn: &Connection,
     backup: Shelf,
@@ -1389,6 +1557,7 @@ fn merge(
         warnings: Vec::new(),
     };
     let has_books = table_exists(conn, "books").map_err(db_error)?;
+    let mut organization = Vec::new();
     let mut has_sources = table_exists(conn, "legacy_books").map_err(db_error)?;
     if apply
         && !has_sources
@@ -1397,6 +1566,13 @@ fn merge(
         conn.execute_batch(LEGACY_SCHEMA).map_err(db_error)?;
         has_sources = true;
     }
+    // Ordering and visibility describe the whole category list. Never mix
+    // them into a destination with its own categories or explicit preferences.
+    let restore_layout = apply && (backup.hide_empty_categories || !backup.positions.is_empty())
+        && conn.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM categories) AND NOT EXISTS(SELECT 1 FROM category_display)",
+            [], |r| r.get::<_, bool>(0),
+        ).map_err(db_error)?;
     if !backup.collections.is_empty() {
         report.warnings.push(RestoreNotice::new(
             RestoreNoticeKind::Collections,
@@ -1408,6 +1584,20 @@ fn merge(
                 category.execute([name]).map_err(db_error)?;
             }
             category_rules::remap(conn, rules, &backup.collections).map_err(db_error)?;
+        }
+    }
+    if restore_layout {
+        let mut rank = conn.prepare(
+            "INSERT INTO category_order(category_id,position) SELECT id,?2 FROM categories WHERE name=?1",
+        ).map_err(db_error)?;
+        for (position, id) in &backup.positions {
+            if rank.execute(params![backup.collections[id], position]).map_err(db_error)? != 1 {
+                return Err(INVALID.into());
+            }
+        }
+        if backup.hide_empty_categories {
+            conn.execute("INSERT INTO category_display(singleton,show_empty) VALUES(1,0)", [])
+                .map_err(db_error)?;
         }
     }
     let mut seen = HashSet::new();
@@ -1494,7 +1684,11 @@ fn merge(
         } else {
             resolved_books.push(None);
         }
+        if book.archived || book.pinned_order > 0 {
+            organization.push((book.pinned_order, book.archived, resolved_books.last().copied().flatten()));
+        }
     }
+    merge_organization(conn, organization)?;
     if annotations > 0 {
         report.warnings.push(RestoreNotice::new(
             RestoreNoticeKind::Annotations,

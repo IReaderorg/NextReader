@@ -135,7 +135,9 @@ pub fn check_in(db: &str) -> Result<DailyCheckinResult> {
 pub fn spend(db: &str, input: CommunitySpend) -> Result<i64> {
     let item_type = id(&input.item_type)?;
     let item_id = id(&input.item_id)?;
-    if !(1..=i32::MAX as i64).contains(&input.cost) {
+    // A title uses the account-bound, duplicate-safe purchase operation.
+    // The old generic wallet entry point must not bypass that approval.
+    if item_type.eq_ignore_ascii_case("title") || !(1..=i32::MAX as i64).contains(&input.cost) {
         return Err(REJECTED.into());
     }
     let client = Client::signed(db, Role::Auth)?;

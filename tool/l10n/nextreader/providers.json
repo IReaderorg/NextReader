@@ -1,0 +1,86 @@
+{
+  "providers.drive": {
+    "en": "Google Drive",
+    "es": "Google Drive",
+    "fa": "Google Drive",
+    "ar": "Google Drive"
+  },
+  "providers.driveHint": {
+    "en": "Manage backups in your private Drive app folder.",
+    "es": "Gestiona copias en la carpeta privada de Drive.",
+    "fa": "نسخه‌های پشتیبان پوشهٔ خصوصی برنامه در Drive را مدیریت کنید.",
+    "ar": "أدر النسخ الاحتياطية في مجلد التطبيق الخاص على Drive."
+  },
+  "providers.openDrive": {
+    "en": "Open Drive settings",
+    "es": "Abrir ajustes de Drive",
+    "fa": "تنظیمات Drive",
+    "ar": "فتح إعدادات Drive"
+  },
+  "providers.personal": {
+    "en": "Personal Supabase Cloud",
+    "es": "Nube personal de Supabase",
+    "fa": "فضای ابری شخصی Supabase",
+    "ar": "سحابة Supabase الشخصية"
+  },
+  "providers.personalHint": {
+    "en": "Use your own database for library and reading data.",
+    "es": "Usa tu propia base de datos para la biblioteca y la lectura.",
+    "fa": "برای کتابخانه و اطلاعات مطالعه از پایگاه دادهٔ خود استفاده کنید.",
+    "ar": "استخدم قاعدة بياناتك الخاصة للمكتبة وبيانات القراءة."
+  },
+  "providers.openPersonal": {
+    "en": "Personal sync settings",
+    "es": "Ajustes de sincronización personal",
+    "fa": "تنظیمات همگام‌سازی شخصی",
+    "ar": "إعدادات المزامنة الشخصية"
+  },
+  "providers.dav": {
+    "en": "Custom cloud (WebDAV)",
+    "es": "Nube personalizada (WebDAV)",
+    "fa": "فضای ابری سفارشی (WebDAV)",
+    "ar": "سحابة مخصصة (WebDAV)"
+  },
+  "providers.davHint": {
+    "en": "Use a WebDAV server such as Nextcloud or TrueNAS.",
+    "es": "Usa un servidor WebDAV como Nextcloud o TrueNAS.",
+    "fa": "از سرور WebDAV مانند Nextcloud یا TrueNAS استفاده کنید.",
+    "ar": "استخدم خادم WebDAV مثل Nextcloud أو TrueNAS."
+  },
+  "providers.openDav": {
+    "en": "Open WebDAV",
+    "es": "Abrir WebDAV",
+    "fa": "باز کردن WebDAV",
+    "ar": "فتح WebDAV"
+  },
+  "providers.wifi": {
+    "en": "Local Wi-Fi P2P",
+    "es": "Conexión P2P por wifi local",
+    "fa": "ارتباط مستقیم از طریق وای‌فای محلی",
+    "ar": "اتصال مباشر عبر شبكة Wi-Fi محلية"
+  },
+  "providers.openWifi": {
+    "en": "Open P2P console",
+    "es": "Abrir consola P2P",
+    "fa": "باز کردن پنل ارتباط مستقیم",
+    "ar": "فتح لوحة الاتصال المباشر"
+  },
+  "providers.stop": {
+    "en": "Disable automatic sync",
+    "es": "Desactivar sincronización automática",
+    "fa": "غیرفعال کردن همگام‌سازی خودکار",
+    "ar": "إيقاف المزامنة التلقائية"
+  },
+  "providers.stopHint": {
+    "en": "Stop automatic personal sync. Scheduled backups and other services keep their own settings.",
+    "es": "Detén la sincronización personal automática. Las copias programadas y otros servicios mantienen sus ajustes.",
+    "fa": "همگام‌سازی خودکار شخصی را متوقف کنید. تنظیمات پشتیبان‌گیری زمان‌بندی‌شده و سرویس‌های دیگر تغییری نمی‌کند.",
+    "ar": "أوقف المزامنة الشخصية التلقائية. تحتفظ النسخ الاحتياطية المجدولة والخدمات الأخرى بإعداداتها."
+  },
+  "providers.stopWifi": {
+    "en": "Also turn off local Wi-Fi transfers",
+    "es": "Desactivar también transferencias por wifi local",
+    "fa": "انتقال از طریق وای‌فای محلی هم غیرفعال شود",
+    "ar": "إيقاف النقل عبر Wi-Fi المحلية أيضًا"
+  }
+}

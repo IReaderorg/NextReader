@@ -1,0 +1,74 @@
+{
+  "hallProfile.legend": {
+    "en": "👑 Legend",
+    "es": "👑 Leyenda",
+    "ar": "👑 أسطورة",
+    "fa": "👑 افسانه"
+  },
+  "hallProfile.diamond": {
+    "en": "💎 Diamond",
+    "es": "💎 Diamante",
+    "ar": "💎 ماسي",
+    "fa": "💎 الماس"
+  },
+  "hallProfile.platinum": {
+    "en": "💠 Platinum",
+    "es": "💠 Platino",
+    "ar": "💠 بلاتيني",
+    "fa": "💠 پلاتین"
+  },
+  "hallProfile.gold": {
+    "en": "🥇 Gold",
+    "es": "🥇 Oro",
+    "ar": "🥇 ذهبي",
+    "fa": "🥇 طلا"
+  },
+  "hallProfile.silver": {
+    "en": "🥈 Silver",
+    "es": "🥈 Plata",
+    "ar": "🥈 فضي",
+    "fa": "🥈 نقره"
+  },
+  "hallProfile.bronze": {
+    "en": "🥉 Bronze",
+    "es": "🥉 Bronce",
+    "ar": "🥉 برونزي",
+    "fa": "🥉 برنز"
+  },
+  "hallProfile.rank": {
+    "en": "Rank",
+    "es": "Puesto",
+    "ar": "الترتيب",
+    "fa": "رتبه"
+  },
+  "hallProfile.time": {
+    "en": "Reading time",
+    "es": "Tiempo de lectura",
+    "ar": "وقت القراءة",
+    "fa": "زمان مطالعه"
+  },
+  "hallProfile.finished": {
+    "en": "Books completed",
+    "es": "Libros terminados",
+    "ar": "الكتب المكتملة",
+    "fa": "کتاب‌های تمام‌شده"
+  },
+  "hallProfile.minutes": {
+    "en": "Total minutes",
+    "es": "Minutos totales",
+    "ar": "إجمالي الدقائق",
+    "fa": "مجموع دقیقه‌ها"
+  },
+  "hallProfile.duration": {
+    "en": "{0}h {1}m",
+    "es": "{0} h {1} min",
+    "ar": "{0} س {1} د",
+    "fa": "{0} ساعت و {1} دقیقه"
+  },
+  "hallProfile.xp": {
+    "en": "{0} / {1} XP",
+    "es": "{0} / {1} EXP",
+    "ar": "{0} / {1} نقطة خبرة",
+    "fa": "{0} / {1} امتیاز تجربه"
+  }
+}

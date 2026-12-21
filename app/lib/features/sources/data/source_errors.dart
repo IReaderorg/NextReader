@@ -38,6 +38,8 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
         when error.toString() == 'diagnostics.invalidSource' =>
       SourceIssue.invalidSource,
     SourceOperation.verify => SourceIssue.verification,
+    SourceOperation.cookies when error.toString() == 'source.conflict' =>
+      SourceIssue.changed,
     SourceOperation.repository => SourceIssue.repoFetch,
     SourceOperation.readSettings => SourceIssue.settingsRead,
     SourceOperation.writeSettings => SourceIssue.settingsSave,

@@ -34,6 +34,7 @@ SOURCES = [
     GENERATED / "domain" / "downloads.dart",
     GENERATED / "domain" / "storage.dart",
     GENERATED / "domain" / "cloud_sync.dart",
+    GENERATED / "domain" / "personal_sync.dart",
     GENERATED / "domain" / "drive.dart",
     GENERATED / "data" / "drive.dart",
     GENERATED / "domain" / "reader_font.dart",
@@ -211,6 +212,18 @@ def needs_required(type_name: str) -> bool:
     return not type_name.endswith("?")
 
 
+# Mirror the engine's additive response defaults for older local servers.
+# Unexpected nulls and malformed values still fail the typed decoder.
+RESPONSE_DEFAULTS = {
+    "BookSummary": {"pinned": "false", "archived": "false"},
+    "CloudProfile": {"activeTitleId": "''", "activeTitleName": "''"},
+    "LeaderboardEntry": {
+        "level": "1", "levelTitle": "''", "xp": "0", "xpToNextLevel": "0", "tier": "''",
+    },
+    "ReadingPreferences": {"savedModels": "const <SavedTranslationModel>[]"},
+}
+
+
 def emit_class(name: str, fields, enums) -> str:
     out = [f"class {name} {{"]
     for type_name, field in fields:
@@ -235,6 +248,9 @@ def emit_class(name: str, fields, enums) -> str:
     out.append(f"  factory {name}.fromJson(Map<String, dynamic> json) => {name}(")
     for type_name, field in fields:
         expr = from_json_expr(type_name, f"json['{field}']", "    ", enums)
+        fallback = RESPONSE_DEFAULTS.get(name, {}).get(field)
+        if fallback is not None:
+            expr = f"json.containsKey('{field}') ? {expr} : {fallback}"
         out.append(f"    {field}: {expr},")
     out.append("  );")
     out.append("")

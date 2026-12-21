@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
@@ -5,9 +7,58 @@ import '../domain/category_rules.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
 
-final class EngineCategoryRulesStore implements CategoryRulesStore {
+final class EngineCategoryRulesStore implements CategoryRulesStore, DefaultCategoryStore, CategoryOrderStore {
   EngineCategoryRulesStore({String? database}) : _db = EngineDatabase(database);
   final EngineDatabase _db;
+
+  CategoryOrder _order(wire.CategoryOrder value) => (
+    ids: List<int>.unmodifiable(value.ids),
+    showEmpty: value.showEmpty,
+  );
+
+  @override
+  Future<CategoryOrder> categoryOrder() async =>
+      _order(await api.categoryOrder(db: await _db.path));
+
+  @override
+  Future<CategoryOrder> reorderCategories(
+    CategoryOrder expected,
+    List<int> ids, {
+    required bool showEmpty,
+  }) async => _order(await api.categoryReorder(
+    db: await _db.path,
+    expected: wire.CategoryOrder(
+      ids: Uint32List.fromList(expected.ids),
+      showEmpty: expected.showEmpty,
+    ),
+    ids: Uint32List.fromList(ids),
+    showEmpty: showEmpty,
+  ));
+
+  @override
+  Future<Collection> current() async {
+    final row = await api.categoryDefault(db: await _db.path);
+    return Collection(row.id, row.name);
+  }
+
+  @override
+  Future<Collection> choose(int expected, int choice) => _edit(() async {
+    final row = await api.categoryChooseDefault(db: await _db.path, expected: expected, choice: choice);
+    return Collection(row.id, row.name);
+  });
+
+  @override
+  Future<List<Collection>> page(int offset, int limit) async => [
+    for (final row in await api.categoryPage(db: await _db.path, offset: offset, limit: limit))
+      Collection(row.id, row.name),
+  ];
+
+  @override
+  Future<bool> pending(int book) async => api.categoryPending(db: await _db.path, bookId: book);
+
+  @override
+  Future<void> finish(int book, int? category) => _edit(() async =>
+      api.categoryFinish(db: await _db.path, bookId: book, categoryId: category));
 
   CategoryAutoRule _fromWire(wire.CategoryRuleRecord row) => CategoryAutoRule(
     id: row.id,

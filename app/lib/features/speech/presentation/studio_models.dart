@@ -75,8 +75,6 @@ class _CloudModels extends StatelessWidget {
       ('VoxCPM TTS (Gradio)', s.studioVox),
       ('Inflect Nano v1 (Gradio)', s.studioInflect),
       ('Fish Speech (Gradio)', s.studioFish),
-      ('Edge TTS (Gradio)', s.studioEdge),
-      ('Bark TTS (Gradio)', s.studioBark),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,7 +97,10 @@ class _CloudModels extends StatelessWidget {
                       tooltip: s.speechAddEngine,
                       onPressed: editable ? () => edit(const AudioEngineProfile(
                         id: '', name: '',
-                        server: SpeechServer(kind: ServerKind.gradio, address: ''),
+                        server: SpeechServer(
+                          kind: ServerKind.gradio, address: '', apiName: 'predict',
+                          parameters: '["{text}","{studio.speed}"]',
+                        ),
                       )) : null,
                       icon: const Icon(Icons.add),
                     ),
@@ -126,6 +127,20 @@ class _CloudModels extends StatelessWidget {
               ],
             ),
           ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionHeader(s.studioSpaceTemplates, icon: Icons.cloud_outlined),
+        Text(s.studioSpaceHint, style: theme.textTheme.bodySmall),
+        SettingsGroup(
+          children: [
+            for (final preset in communityStudioPresets)
+              ListTile(
+                title: Text(preset.name),
+                subtitle: Text(preset.server.address, textDirection: TextDirection.ltr),
+                trailing: const Icon(Icons.tune_rounded),
+                onTap: editable ? () => edit(preset) : null,
+              ),
+          ],
         ),
         const SizedBox(height: Space.md),
         SwitchListTile(

@@ -154,6 +154,7 @@ class ReadingPreferences extends ChangeNotifier {
       fonts = parent.fonts {
     bilingualMode = parent.bilingualMode;
     bilingualLayout = parent.bilingualLayout;
+    showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
     thumbnailQuality = parent.thumbnailQuality;
     disableHapticFeedback = parent.disableHapticFeedback;
@@ -213,6 +214,62 @@ class ReadingPreferences extends ChangeNotifier {
     } else if (!await store.setString('chapterView.v1.$bookId', value)) {
       throw StateError('Could not save the chapter view.');
     }
+  }
+
+  static const _updaterKey = 'appUpdater.v1';
+  static const _noticesKey = 'appUpdateNotices.v1';
+  static const _nextCheckKey = 'appUpdateNextCheck.v1';
+  static const _skipKey = 'appUpdateSkip.v1';
+  late bool appUpdater = _store?.get(_updaterKey) == true;
+  late bool appUpdateNotices = _store?.get(_noticesKey) != false;
+  late Object? _nextCheck = _store?.get(_nextCheckKey);
+  late Object? _skippedRelease = _store?.get(_skipKey);
+  bool savingAppUpdater = false;
+
+  bool acceptsRelease(String version) => _skippedRelease != version;
+
+  Future<void> saveAppUpdater(bool enabled, {required bool notices}) async {
+    if (savingAppUpdater) return;
+    void apply() {
+      if (notices) {
+        appUpdateNotices = enabled;
+      } else {
+        appUpdater = enabled;
+      }
+    }
+
+    savingAppUpdater = true;
+    if (!enabled) apply();
+    notifyListeners();
+    try {
+      final store = _store;
+      if (store != null &&
+          !await store.setBool(notices ? _noticesKey : _updaterKey, enabled)) {
+        throw StateError('Could not save update preferences.');
+      }
+      if (enabled) apply();
+    } finally {
+      savingAppUpdater = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> reserveReleaseCheck({bool remindLater = false}) async {
+    final now = DateTime.now();
+    final next = _nextCheck;
+    if (!remindLater && next is int && next > now.millisecondsSinceEpoch) {
+      return false;
+    }
+    final due = now.add(Duration(days: remindLater ? 7 : 1)).millisecondsSinceEpoch;
+    _nextCheck = due;
+    final store = _store;
+    return store == null || await store.setInt(_nextCheckKey, due);
+  }
+
+  Future<bool> skipRelease(String version) async {
+    final store = _store;
+    _skippedRelease = version;
+    return store == null || await store.setString(_skipKey, version);
   }
 
   static const _readingRefreshKey = 'leaderboardRealtimeEnabled.v1';
@@ -279,7 +336,7 @@ class ReadingPreferences extends ChangeNotifier {
 
   SharingOptions _loadSharing() {
     final values = _store?.get(_shareKey);
-    if (values is! List<String> || values.length != 6 ||
+    if (values is! List<String> || (values.length != 6 && values.length != 8) ||
         values[0].length > 12 || values[1].length > 48) {
       return const SharingOptions();
     }
@@ -292,6 +349,8 @@ class ReadingPreferences extends ChangeNotifier {
       askCommunityFirst: values[3] == '1',
       offerContribution: values[4] == '1',
       aiOnly: values[5] != '0',
+      showContributorBadge: values.length == 6 || values[6] != '0',
+      showMature: values.length == 8 && values[7] == '1',
     );
   }
 
@@ -302,6 +361,8 @@ class ReadingPreferences extends ChangeNotifier {
       value.askCommunityFirst ? '1' : '0',
       value.offerContribution ? '1' : '0',
       value.aiOnly ? '1' : '0',
+      value.showContributorBadge ? '1' : '0',
+      value.showMature ? '1' : '0',
     ])) {
       throw StateError('Could not save translation preferences.');
     }
@@ -409,6 +470,7 @@ class ReadingPreferences extends ChangeNotifier {
     orElse: () => BilingualLayout.interleaved,
   );
   late bool autoTranslateNext = _store?.getBool('autoTranslateNext') ?? false;
+  late bool showHistoryTab = _store?.getBool('showHistoryTab.v1') ?? true;
   late bool maxPerformanceMode =
       _store?.getBool('maxPerformanceMode.v1') ?? false;
   late ThumbnailQuality thumbnailQuality = ThumbnailQuality.values.firstWhere(
@@ -477,10 +539,13 @@ class ReadingPreferences extends ChangeNotifier {
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
   bool get staticLoading => reduceMotion || disableLoadingAnimations;
   bool get hapticsDisabled => maxPerformanceMode || disableHapticFeedback;
+  ThumbnailQuality get effectiveThumbnailQuality =>
+      maxPerformanceMode ? ThumbnailQuality.low : thumbnailQuality;
+
   int coverDecodeBudget(double logicalWidth, double devicePixelRatio) =>
       (logicalWidth * devicePixelRatio).ceil().clamp(
         1,
-        thumbnailQuality.maxPixels,
+        effectiveThumbnailQuality.maxPixels,
       );
 
   late ShelfLayout layout = ShelfLayout.values.firstWhere(
@@ -490,7 +555,17 @@ class ReadingPreferences extends ChangeNotifier {
         : ShelfLayout.compact,
   );
   bool get grid => layout != ShelfLayout.list;
-  late int columns = (_store?.getInt('columns') ?? 0).clamp(0, 8);
+  static const defaultPortraitColumns = 3;
+  static const defaultLandscapeColumns = 5;
+
+  // Before per-orientation settings a saved column count applied in both
+  // orientations. Keep even an explicit Auto (0) until the reader changes it.
+  late int columns = (_store?.getInt('columns') ?? defaultPortraitColumns).clamp(0, 8);
+  late int landscapeColumns = (_store?.getInt('columnsLandscape.v1') ??
+      _store?.getInt('columns') ?? defaultLandscapeColumns).clamp(0, 8);
+
+  int columnsFor(Orientation orientation) =>
+      orientation == Orientation.landscape ? landscapeColumns : columns;
 
   Future<void> update({
     Palette? palette,
@@ -507,6 +582,7 @@ class ReadingPreferences extends ChangeNotifier {
     bool? bilingualMode,
     BilingualLayout? bilingualLayout,
     bool? autoTranslateNext,
+    bool? showHistoryTab,
     bool? maxPerformanceMode,
     ThumbnailQuality? thumbnailQuality,
     bool? disableHapticFeedback,
@@ -535,6 +611,7 @@ class ReadingPreferences extends ChangeNotifier {
     bool? grid,
     ShelfLayout? layout,
     int? columns,
+    int? landscapeColumns,
   }) async {
     final store = _store;
     final writes = <Future<bool>>[];
@@ -609,6 +686,10 @@ class ReadingPreferences extends ChangeNotifier {
       if (store != null) {
         writes.add(store.setBool('autoTranslateNext', autoTranslateNext));
       }
+    }
+    if (showHistoryTab != null) {
+      this.showHistoryTab = showHistoryTab;
+      if (store != null) writes.add(store.setBool('showHistoryTab.v1', showHistoryTab));
     }
     if (maxPerformanceMode != null) {
       this.maxPerformanceMode = maxPerformanceMode;
@@ -764,9 +845,16 @@ class ReadingPreferences extends ChangeNotifier {
       this.layout = layout;
       if (store != null) writes.add(store.setString('layout', layout.name));
     }
-    if (columns != null) {
-      this.columns = columns.clamp(0, 8);
-      if (store != null) writes.add(store.setInt('columns', this.columns));
+    if (columns != null || landscapeColumns != null) {
+      // Capture the legacy fallback before writing the new portrait value.
+      this.landscapeColumns = (landscapeColumns ?? this.landscapeColumns).clamp(0, 8);
+      if (store != null) {
+        writes.add(store.setInt('columnsLandscape.v1', this.landscapeColumns));
+      }
+      if (columns != null) {
+        this.columns = columns.clamp(0, 8);
+        if (store != null) writes.add(store.setInt('columns', this.columns));
+      }
     }
     notifyListeners();
     await Future.wait(writes);
@@ -835,7 +923,8 @@ class ReadingPreferences extends ChangeNotifier {
     await update(
       shelfView: '',
       layout: ShelfLayout.compact,
-      columns: 0,
+      columns: defaultPortraitColumns,
+      landscapeColumns: defaultLandscapeColumns,
       showLastUpdateTime: true,
       showLibraryFab: false,
     );
@@ -1050,29 +1139,38 @@ class ReadingPreferences extends ChangeNotifier {
 }
 
 extension ReaderDisplayControls on ReadingPreferences {
-  List<Widget> displayControls(
-    BuildContext context, {
-    EdgeInsetsGeometry? padding,
-  }) {
+  Widget wakeControl(BuildContext context, {EdgeInsetsGeometry? padding}) {
     final labels = context.l10n;
     final hint = switch (DisplayRequest.support) {
       ScreenWakeSupport.available => null,
       ScreenWakeSupport.insecure => labels.readerWakeSecure,
       ScreenWakeSupport.unsupported => labels.readerWakeUnsupported,
     };
+    return SwitchListTile.adaptive(
+      contentPadding: padding,
+      title: Text(labels.keepScreenOn),
+      subtitle: hint == null ? null : Text(hint),
+      value: hint == null && keepScreenOn,
+      onChanged: hint == null
+          ? (value) => savePreference(context, () => update(keepScreenOn: value))
+          : null,
+    );
+  }
+
+  List<Widget> displayControls(
+    BuildContext context, {
+    EdgeInsetsGeometry? padding,
+  }) {
+    final labels = context.l10n;
     Widget toggle(
       String label,
       bool value,
-      Future<void> Function(bool) change, {
-      String? unavailable,
-    }) => SwitchListTile.adaptive(
+      Future<void> Function(bool) change,
+    ) => SwitchListTile.adaptive(
       contentPadding: padding,
       title: Text(label),
-      subtitle: unavailable == null ? null : Text(unavailable),
-      value: unavailable == null && value,
-      onChanged: unavailable == null
-          ? (value) => savePreference(context, () => change(value))
-          : null,
+      value: value,
+      onChanged: (value) => savePreference(context, () => change(value)),
     );
     return [
       toggle(labels.showPageNumber, showPageNumber, (value) {
@@ -1081,12 +1179,7 @@ extension ReaderDisplayControls on ReadingPreferences {
       toggle(labels.showCurrentTime, showCurrentTime, (value) {
         return update(showCurrentTime: value);
       }),
-      toggle(
-        labels.keepScreenOn,
-        keepScreenOn,
-        (value) => update(keepScreenOn: value),
-        unavailable: hint,
-      ),
+      wakeControl(context, padding: padding),
       SwitchListTile.adaptive(
         contentPadding: padding,
         title: Text(labels.optionsPreloadNextChapter),

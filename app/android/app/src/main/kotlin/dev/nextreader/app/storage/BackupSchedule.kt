@@ -1,5 +1,6 @@
 package dev.nextreader.app.storage
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import android.os.UserManager
@@ -19,6 +20,16 @@ internal object BackupSchedule {
     private const val NAME = "nextreader_local_backup"
     private const val TIMEOUT = 8L
     private var active: BackupWorker? = null
+
+    // UserManager alone stays unlocked after the first unlock following boot.
+    // App lock enrollment separately revokes the durable journal key.
+    fun allowed(context: Context): Boolean = runCatching {
+        val guard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
+        context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
+            !guard.isDeviceLocked && !guard.isKeyguardLocked &&
+            !context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getBoolean("flutter.incognito", false)
+    }.getOrDefault(false)
 
     private fun library(context: Context): BackupLibrary {
         check(context.getSystemService(UserManager::class.java)?.isUserUnlocked == true)
@@ -45,7 +56,7 @@ internal object BackupSchedule {
 
     @Synchronized
     fun approve(context: Context, request: Map<*, *>, approval: BackupApproval) {
-        check(NativeBackup.available)
+        check(allowed(context) && NativeBackup.available)
         val journal = BackupJournal(context)
         check(journal.read()?.status != "active")
         val hours = requireNotNull(request["hours"] as? Int)
@@ -55,6 +66,7 @@ internal object BackupSchedule {
         val plan = BackupPlan.create(job.id, library(context), request)
         require(!plan.rolling || Build.VERSION.SDK_INT >= 30)
         approval.requireCurrent()
+        check(allowed(context))
         revoke(context)
         try {
             journal.enroll(plan)

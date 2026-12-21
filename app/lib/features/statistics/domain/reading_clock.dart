@@ -34,6 +34,18 @@ class ReadingClock implements StatisticsRepository {
   late String _id;
   double _value = 0;
 
+  /// Invalidate outstanding checkpoints without creating a last checkpoint
+  /// for a chapter the user has just removed from the device.
+  void forgetPlaces() {
+    _generation++;
+    _timer?.cancel();
+    _timer = null;
+    _active = null;
+    _visible = null;
+    _narrated = null;
+    _read = _heard = _value = 0;
+  }
+
   void show(ReadingPlace? place, double fraction) {
     _visible = place;
     _read = fraction;

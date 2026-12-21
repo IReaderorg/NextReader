@@ -1,5 +1,7 @@
 //! Shared local storage report and explicit cleanup of linked offline copies.
 mod selection;
+#[cfg(test)]
+mod all_downloads_tests;
 
 use super::{INVALID, LIMIT, STORAGE, coordinated_edit, public_error, replaceable_links, write};
 use crate::{
@@ -191,6 +193,20 @@ pub fn cleanup(
     preview_id: &str,
 ) -> Result<u32, String> {
     let scope = selection::Scope::new(book_id, only_read_chapters)?;
+    apply_scope(db, scope, preview_id)
+}
+
+/// This wider operation has a distinct review entry point. An omitted book
+/// in the original per-book operation must never select unread chapters.
+pub fn all_preview(db: &str) -> Result<StoragePreview, String> {
+    read(db, |tx| selection::Scope::ALL_DOWNLOADS.inspect(tx))
+}
+
+pub fn clear_all(db: &str, preview_id: &str) -> Result<u32, String> {
+    apply_scope(db, selection::Scope::ALL_DOWNLOADS, preview_id)
+}
+
+fn apply_scope(db: &str, scope: selection::Scope, preview_id: &str) -> Result<u32, String> {
     if !super::valid_review_id(preview_id) {
         return Err(INVALID.into());
     }

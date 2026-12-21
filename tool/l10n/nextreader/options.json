@@ -66,10 +66,28 @@
     "ar": "وقت الهدوء (من {0} إلى {1})"
   },
   "options.quietHint": {
-    "en": "Silence new chapter alerts during these hours.",
-    "es": "Silenciar los avisos de capítulos nuevos durante este horario.",
-    "fa": "در این بازه، هشدار فصل‌های جدید بی‌صدا باشد.",
-    "ar": "كتم تنبيهات الفصول الجديدة خلال هذه الساعات."
+    "en": "Skip download and library update alerts during these local hours. Work and playback continue.",
+    "es": "Omitir los avisos de descargas y actualizaciones de la biblioteca durante estas horas locales. Las tareas y la reproducción continúan.",
+    "fa": "در این ساعات به وقت محلی، اعلان‌های دانلود و به‌روزرسانی کتابخانه نمایش داده نمی‌شوند. کارها و پخش ادامه دارند.",
+    "ar": "تخطي تنبيهات التنزيل وتحديث المكتبة خلال هذه الساعات بالتوقيت المحلي. تستمر المهام والتشغيل."
+  },
+  "options.quietStart": {
+    "en": "Start time",
+    "es": "Hora de inicio",
+    "fa": "زمان شروع",
+    "ar": "وقت البدء"
+  },
+  "options.quietEnd": {
+    "en": "End time",
+    "es": "Hora de fin",
+    "fa": "زمان پایان",
+    "ar": "وقت الانتهاء"
+  },
+  "options.quietAllDay": {
+    "en": "Matching times silence download and library update alerts all day.",
+    "es": "Si las horas coinciden, se silencian los avisos de descargas y actualizaciones de la biblioteca todo el día.",
+    "fa": "اگر زمان شروع و پایان یکسان باشد، اعلان‌های دانلود و به‌روزرسانی کتابخانه در تمام روز بی‌صدا می‌شوند.",
+    "ar": "عند تطابق الوقتين، تُكتم تنبيهات التنزيل وتحديث المكتبة طوال اليوم."
   },
   "options.android": {
     "en": "Open Android notification settings",
@@ -120,10 +138,10 @@
     "ar": "تسري هذه القيود على التنزيلات المجدولة فقط. اختر Wi-Fi فقط لتجنّب استخدام بيانات الجوّال. قد تستهلك القراءة عبر الإنترنت بيانات الجوّال."
   },
   "options.scheduledAlerts": {
-    "en": "Alerts are for scheduled downloads only. New chapter alerts and quiet hours are unavailable.",
-    "es": "Los avisos solo se aplican a las descargas programadas. Los avisos de capítulos nuevos y el horario de silencio no están disponibles.",
-    "fa": "اعلان‌ها فقط برای دانلودهای زمان‌بندی‌شده‌اند. هشدار فصل‌های تازه و ساعات سکوت در دسترس نیستند.",
-    "ar": "تقتصر التنبيهات على التنزيلات المجدولة. تنبيهات الفصول الجديدة وساعات الهدوء غير متاحة."
+    "en": "Scheduled download alerts",
+    "es": "Avisos de descargas programadas",
+    "fa": "اعلان‌های دانلود زمان‌بندی‌شده",
+    "ar": "تنبيهات التنزيلات المجدولة"
   },
   "options.blockedAlerts": {
     "en": "Android notifications are off. Allow them here or in Android settings.",

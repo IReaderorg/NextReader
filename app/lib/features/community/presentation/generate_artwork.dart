@@ -110,13 +110,17 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   @override
   void initState() {
     super.initState();
+    _missingFields = _incomplete;
     widget.character?.addListener(_refresh);
     widget.book?.addListener(_refresh);
     _load();
   }
 
+  late bool _missingFields;
+
   void _refresh() {
-    if (mounted) setState(() {});
+    final missing = _incomplete;
+    if (mounted && _missingFields != missing) setState(() => _missingFields = missing);
   }
 
   Future<void> _load() async {
@@ -157,8 +161,10 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final settings = ReadingScope.maybeOf(context);
+    final session = security?.coverSession;
     bool allowed() => mounted && route?.isCurrent == true &&
-        security?.sealed != true && settings?.incognito != true;
+        security?.coverSession == session && security?.sealed != true &&
+        settings?.incognito != true;
     if (!allowed()) return;
     final choice = _selected;
     final address = choice?.address ?? _address.text.trim();

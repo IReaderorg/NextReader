@@ -1,0 +1,32 @@
+{
+  "communityServer.communityServerTitle": {
+    "en": "Community backend server",
+    "es": "Servidor de la comunidad",
+    "fa": "سرور انجمن",
+    "ar": "خادم المجتمع"
+  },
+  "communityServer.communityServerScope": {
+    "en": "Sets the Supabase project for sign-in and community features. Shared translations use the separate Worker below.",
+    "es": "Configura el proyecto de Supabase para el inicio de sesión y la comunidad. Las traducciones compartidas usan el Worker independiente de abajo.",
+    "fa": "پروژه Supabase را برای ورود و امکانات انجمن تنظیم کنید. ترجمه‌های اشتراکی از Worker جداگانه زیر استفاده می‌کنند.",
+    "ar": "يحدد مشروع Supabase لتسجيل الدخول وميزات المجتمع. تستخدم الترجمات المشتركة خدمة Worker المنفصلة أدناه."
+  },
+  "communityServer.communityServerProbe": {
+    "en": "Send the public key to {0} to check sign-in availability? This does not sign you in or save settings.",
+    "es": "¿Enviar la clave pública a {0} para comprobar la disponibilidad del inicio de sesión? No se iniciará sesión ni se guardarán los ajustes.",
+    "fa": "کلید عمومی برای بررسی دسترسی به سرویس ورود به {0} فرستاده شود؟ وارد حساب نمی‌شوید و تنظیمات ذخیره نمی‌شوند.",
+    "ar": "هل تريد إرسال المفتاح العام إلى {0} للتحقق من توفر تسجيل الدخول؟ لن يتم تسجيل دخولك أو حفظ الإعدادات."
+  },
+  "communityServer.communityServerReached": {
+    "en": "The sign-in service is available.",
+    "es": "El servicio de inicio de sesión está disponible.",
+    "fa": "سرویس ورود در دسترس است.",
+    "ar": "خدمة تسجيل الدخول متاحة."
+  },
+  "communityServer.communityServerUnavailable": {
+    "en": "Cannot reach the sign-in service. Check the URL, public key and connection.",
+    "es": "No se puede acceder al servicio de inicio de sesión. Comprueba la URL, la clave pública y la conexión.",
+    "fa": "سرویس ورود در دسترس نیست. نشانی، کلید عمومی و اتصال را بررسی کنید.",
+    "ar": "تعذر الوصول إلى خدمة تسجيل الدخول. تحقق من العنوان والمفتاح العام والاتصال."
+  }
+}

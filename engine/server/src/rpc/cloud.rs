@@ -13,8 +13,8 @@ pub(super) fn dispatch(
 ) -> Result<Value, String> {
     let db = state.db_path();
     // Progress and cancellation never wait behind a migration or network call.
-    if !matches!(method, "drive_progress" | "drive_cancel" | "drive_discard") {
-        if method.starts_with("drive_")
+    if !matches!(method, "drive_progress" | "drive_cancel" | "drive_discard" | "personal_sync_cancel" | "personal_sync_schema") {
+        if method.starts_with("drive_") || matches!(method, "personal_sync_recover" | "personal_sync_run" | "personal_sync_activate" | "personal_sync_link")
             || matches!(
                 method,
                 "cloud_sync_queue"
@@ -30,6 +30,22 @@ pub(super) fn dispatch(
         }
     }
     match method {
+        "personal_sync_status" => encode(api::personal_sync_status(db)?),
+        "personal_sync_configure" => encode(api::personal_sync_configure(db, typed(params, "revision")?, string(params, "url")?, string(params, "key")?, opt_string(params, "configText")?)?),
+        "personal_sync_probe" => { api::personal_sync_probe(db, typed(params, "revision")?, string(params, "url")?, opt_string(params, "key")?)?; encode(()) },
+        "personal_sync_export" => encode(api::personal_sync_export(db, typed(params, "revision")?)?),
+        "personal_sync_link" => encode(api::personal_sync_link(db, typed(params, "revision")?, string(params, "approvedUrl")?)?),
+        "personal_sync_sign_in" => encode(api::personal_sync_sign_in(db, typed(params, "revision")?, string(params, "approvedUrl")?, typed(params, "login")?)?),
+        "personal_sync_disconnect" => encode(api::personal_sync_disconnect(db, typed(params, "revision")?, typed(params, "clear")?)?),
+        "personal_sync_activate" => encode(api::personal_sync_activate(db, typed(params, "revision")?, typed(params, "provider")?)?),
+        "personal_sync_select" => encode(api::personal_sync_select(db, typed(params, "revision")?, typed(params, "selection")?, string(params, "approvedUrl")?)?),
+        "personal_sync_recover" => encode(api::personal_sync_recover(
+            db, typed(params, "revision")?, string(params, "approvedUrl")?,
+            opt_string(params, "previewId")?,
+        )?),
+        "personal_sync_run" => encode(api::personal_sync_run(db, typed(params, "revision")?, string(params, "approvedUrl")?, typed(params, "trigger")?, typed(params, "wifi")?, typed(params, "reader")?)?),
+        "personal_sync_cancel" => { api::personal_sync_cancel(db); encode(()) },
+        "personal_sync_schema" => encode(api::personal_sync_schema()),
         "cloud_load" => encode(api::cloud_load(db, string(params, "platform")?)?),
         "cloud_revision" => encode(api::cloud_revision(db)?),
         "cloud_enqueue_snapshot" => {

@@ -1,4 +1,6 @@
 //! Reassign source links and publication metadata. Keep chapter rows and user data in place.
+mod candidates;
+pub use candidates::candidates;
 pub(crate) mod page;
 pub mod update;
 

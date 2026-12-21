@@ -1,4 +1,43 @@
 {
+  "storageMaintenance.clearDownloads": {
+    "en": "Clear downloaded chapters"
+  },
+  "storageMaintenance.clearDownloadsHint": {
+    "en": "Review offline copies across all books, including unread chapters. A source may no longer offer them for download."
+  },
+  "storageMaintenance.clearDownloadsDetail": {
+    "en": "Remove {0} downloaded chapters across {1} books, including unread copies? This cannot be undone. Sources may no longer offer the chapters. Local imports, mixed editions, saved reading positions, bookmarks, annotations, translations and pending repairs stay on this device."
+  },
+  "storageMaintenance.noDownloads": {
+    "en": "No downloaded chapters are eligible for removal."
+  },
+  "storageMaintenance.caches": {
+    "en": "Cache management"
+  },
+  "storageMaintenance.imports": {
+    "en": "Import books"
+  },
+  "storageMaintenance.epub": {
+    "en": "Import EPUB"
+  },
+  "storageMaintenance.pdf": {
+    "en": "Import PDF"
+  },
+  "storageMaintenance.pdfHint": {
+    "en": "Choose a text-based PDF up to 32 MiB."
+  },
+  "storageMaintenance.network": {
+    "en": "Advanced network"
+  },
+  "storageMaintenance.danger": {
+    "en": "Danger zone"
+  },
+  "storageMaintenance.scope": {
+    "en": "Review each action before confirming. Resets keep your books and reading progress.",
+    "es": "Revisa cada acción antes de confirmarla. Los restablecimientos conservan los libros y el progreso de lectura.",
+    "fa": "هر اقدام را پیش از تأیید بررسی کنید. بازنشانی کتاب‌ها و پیشرفت مطالعه را حفظ می‌کند.",
+    "ar": "راجع كل إجراء قبل التأكيد. تحتفظ عمليات إعادة الضبط بالكتب وتقدم القراءة."
+  },
   "storageMaintenance.covers": {
     "en": "Clear source cover previews",
     "es": "Borrar vistas previas de portadas",

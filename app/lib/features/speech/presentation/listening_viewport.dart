@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/chapter_list.dart';
+import '../../reader/presentation/reader_scrollbar.dart';
 import 'text_windows.dart';
 
 /// Show only blocks close to the current passage. A remote seek establishes
@@ -65,15 +66,23 @@ class _ListeningViewportState extends State<ListeningViewport> {
 
   @override
   Widget build(BuildContext context) {
+    final content = _visible ??= _buildContent(context);
+    final options = ReadingScope.maybeOf(context)?.readerOptions;
+    if (options == null) return content;
+    return ReaderScrollbar(controller: _scroll, options: options, child: content);
+  }
+
+  Widget _buildContent(BuildContext context) {
     if (_windows.count <= 1) {
       return SingleChildScrollView(
+        controller: _scroll,
         padding: widget.padding,
         child: widget.content,
       );
     }
     // Reuse the actual rendered subtree for every word within this block.
     final space = ChapterBody.spacingOf(context);
-    return _visible ??= ChapterList(
+    return ChapterList(
       key: ValueKey(_revision),
       controller: _scroll,
       anchor: _target == 0 ? null : _target,

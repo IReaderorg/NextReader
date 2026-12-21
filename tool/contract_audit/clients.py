@@ -26,6 +26,7 @@ def _private(name):
     return name.startswith(("kv_", "device_vault_")) or name in {
         "peer_addresses", "peer_discover", "peer_start", "peer_status", "peer_receive", "peer_finish",
         "speech_discover_authenticated",
+        "personal_sync_web_dav_url", "personal_sync_web_dav",
         "webdav_source", "webdav_target", "webdav_upload", "webdav_preview", "webdav_finish",
         "import_cloud_credential", "tracking_import", "art_generate_authenticated",
         "speech_authenticated", "speech_probe_authenticated",

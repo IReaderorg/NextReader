@@ -9,7 +9,9 @@ final class PlatformAutomationSettings {
     this.chapterUpdateAlerts = false,
     this.quietHoursEnabled = false,
     this.quietStartHour = 22,
-    this.quietEndHour = 7,
+    this.quietEndHour = 8,
+    this.quietStartMinute = 0,
+    this.quietEndMinute = 0,
     this.backgroundDownloadScheduling = true,
     this.backgroundSchedulingApproved = false,
     this.backgroundUpdateIntervalHours = 12,
@@ -27,6 +29,8 @@ final class PlatformAutomationSettings {
   final bool quietHoursEnabled;
   final int quietStartHour;
   final int quietEndHour;
+  final int quietStartMinute;
+  final int quietEndMinute;
   final bool backgroundDownloadScheduling;
   // Earlier versions stored an inert scheduling preference.
   final bool backgroundSchedulingApproved;
@@ -37,13 +41,12 @@ final class PlatformAutomationSettings {
   final bool openBooksInNewWindow;
   final bool resumeTasksOnForeground;
 
-  bool isQuietAt(int hour24) {
+  bool isQuietAt(int hour24, [int minute = 0]) {
     if (!quietHoursEnabled) return false;
-    final h = hour24 % 24;
-    if (quietStartHour < quietEndHour) {
-      return h >= quietStartHour && h < quietEndHour;
-    }
-    return h >= quietStartHour || h < quietEndHour;
+    final now = (hour24 * 60 + minute) % 1440;
+    final start = quietStartHour * 60 + quietStartMinute;
+    final end = quietEndHour * 60 + quietEndMinute;
+    return start < end ? now >= start && now < end : now >= start || now < end;
   }
 
   PlatformAutomationSettings copyWith({
@@ -54,6 +57,8 @@ final class PlatformAutomationSettings {
     bool? quietHoursEnabled,
     int? quietStartHour,
     int? quietEndHour,
+    int? quietStartMinute,
+    int? quietEndMinute,
     bool? backgroundDownloadScheduling,
     bool? backgroundSchedulingApproved,
     int? backgroundUpdateIntervalHours,
@@ -72,6 +77,8 @@ final class PlatformAutomationSettings {
     quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
     quietStartHour: quietStartHour ?? this.quietStartHour,
     quietEndHour: quietEndHour ?? this.quietEndHour,
+    quietStartMinute: quietStartMinute ?? this.quietStartMinute,
+    quietEndMinute: quietEndMinute ?? this.quietEndMinute,
     backgroundDownloadScheduling:
         backgroundDownloadScheduling ?? this.backgroundDownloadScheduling,
     backgroundSchedulingApproved:
@@ -95,6 +102,8 @@ final class PlatformAutomationSettings {
     'quietHoursEnabled': quietHoursEnabled,
     'quietStartHour': quietStartHour,
     'quietEndHour': quietEndHour,
+    'quietStartMinute': quietStartMinute,
+    'quietEndMinute': quietEndMinute,
     'backgroundDownloadScheduling': backgroundDownloadScheduling,
     'backgroundSchedulingApproved': backgroundSchedulingApproved,
     'backgroundUpdateIntervalHours': backgroundUpdateIntervalHours,
@@ -109,6 +118,8 @@ final class PlatformAutomationSettings {
     if (raw is! Map) return const PlatformAutomationSettings();
     final start = raw['quietStartHour'];
     final end = raw['quietEndHour'];
+    final startMinute = raw['quietStartMinute'];
+    final endMinute = raw['quietEndMinute'];
     final interval = raw['backgroundUpdateIntervalHours'];
     return PlatformAutomationSettings(
       downloadProgressNotifications:
@@ -119,7 +130,9 @@ final class PlatformAutomationSettings {
       chapterUpdateAlerts: raw['chapterUpdateAlerts'] == true,
       quietHoursEnabled: raw['quietHoursEnabled'] == true,
       quietStartHour: start is int ? start.clamp(0, 23) : 22,
-      quietEndHour: end is int ? end.clamp(0, 23) : 7,
+      quietEndHour: end is int ? end.clamp(0, 23) : 8,
+      quietStartMinute: startMinute is int ? startMinute.clamp(0, 59) : 0,
+      quietEndMinute: endMinute is int ? endMinute.clamp(0, 59) : 0,
       backgroundDownloadScheduling:
           raw['backgroundDownloadScheduling'] != false,
       backgroundSchedulingApproved: raw['backgroundSchedulingApproved'] == true,

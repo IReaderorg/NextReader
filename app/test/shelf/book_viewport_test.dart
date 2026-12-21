@@ -18,6 +18,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final settings = ReadingPreferences(null);
+    await settings.update(columns: 2);
     addTearDown(settings.dispose);
     final library = PreviewLibrary.fromBooks([
       for (var id = 1; id <= 40; id++)
@@ -166,7 +167,9 @@ void main() {
       final first = tester.getRect(find.byKey(const ValueKey(0)));
       final second = tester.getRect(find.byKey(const ValueKey(1)));
       expect(first.top, second.top);
-      expect(first.width, 160);
+      expect(first.width, 168);
+      expect(first.height, first.width * 1.5);
+      expect(second.left - first.right, 4);
       await tester.tap(find.text('Title 0'));
       expect(opened, 0);
       await mount(count: 2, layout: ShelfLayout.comfortable);

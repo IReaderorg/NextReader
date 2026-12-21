@@ -114,7 +114,7 @@ extension SourceMigration on SourceLibrary {
     return MigrationReview._(id, entry, details, choices, plan);
   }
 
-  Future<Book> migrate(MigrationReview review) async {
+  Future<Book> migrate(MigrationReview review, {bool Function()? active}) async {
     if (review.plan.matched == 0) {
       throw const SourceFailure(SourceIssue.migrationMatch);
     }
@@ -122,6 +122,7 @@ extension SourceMigration on SourceLibrary {
     final url = review.details.book.url;
     _recheck(review._entry, url);
     await queue.cancel(id);
+    if (active != null && !active()) throw const SourceFailure(SourceIssue.changed);
     _recheck(review._entry, url);
     final book = await _moves.applyMove(
       id,
@@ -134,8 +135,9 @@ extension SourceMigration on SourceLibrary {
     return _cover(book, review._entry, url);
   }
 
-  Future<Book> undoMigration(int id, int revision) async {
+  Future<Book> undoMigration(int id, int revision, {bool Function()? active}) async {
     await queue.cancel(id);
+    if (active != null && !active()) throw const SourceFailure(SourceIssue.changed);
     final book = await _moves.undoMove(id, revision);
     forget(id);
     return book;

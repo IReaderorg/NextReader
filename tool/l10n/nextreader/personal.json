@@ -1,0 +1,302 @@
+{
+  "personal.community": {
+    "en": "Community & leaderboard backend",
+    "es": "Servidor de comunidad y clasificación",
+    "fa": "سرور انجمن و رتبه‌بندی",
+    "ar": "خادم المجتمع ولوحة الصدارة"
+  },
+  "personal.communityDescription": {
+    "en": "Accounts, reviews, public profiles and Discord sharing. Personal sync has its own destination.",
+    "es": "Cuentas, reseñas, perfiles públicos y publicaciones en Discord. La sincronización personal tiene su propio destino.",
+    "fa": "حساب‌ها، نقدها، نمایه‌های عمومی و اشتراک در دیسکورد. مقصد همگام‌سازی شخصی جداست.",
+    "ar": "الحسابات والمراجعات والملفات العامة والمشاركة على ديسكورد. للمزامنة الشخصية وجهة مستقلة."
+  },
+  "personal.restore": {
+    "en": "Use IReader defaults",
+    "es": "Usar valores de IReader",
+    "fa": "پیش‌فرض‌های آی‌ریدر",
+    "ar": "استخدام إعدادات IReader الافتراضية"
+  },
+  "personal.restoreConfirm": {
+    "en": "Replace the community projects and proxy with the defaults in this build? You may need to sign in again. Your library stays on this device.",
+    "es": "¿Reemplazar los proyectos y el proxy por los de esta versión? Puede que debas iniciar sesión otra vez. Tu biblioteca se conserva.",
+    "fa": "پروژه‌ها و پراکسی انجمن به پیش‌فرض این نسخه برگردند؟ شاید نیاز به ورود دوباره باشد. کتابخانه روی دستگاه می‌ماند.",
+    "ar": "هل تريد استعادة مشاريع المجتمع والوكيل الافتراضيين لهذا الإصدار؟ قد تحتاج إلى تسجيل الدخول مجددًا. ستبقى مكتبتك على الجهاز."
+  },
+  "personal.status": {
+    "en": "Sync status · {0}",
+    "es": "Estado de sincronización · {0}",
+    "fa": "وضعیت همگام‌سازی · {0}",
+    "ar": "حالة المزامنة · {0}"
+  },
+  "personal.pending": {
+    "en": "Local changes pending",
+    "es": "Hay cambios locales pendientes",
+    "fa": "تغییرات محلی در انتظار است",
+    "ar": "تغييرات محلية معلّقة"
+  },
+  "personal.connect": {
+    "en": "Connect your account to start syncing.",
+    "es": "Conecta tu cuenta para sincronizar.",
+    "fa": "برای همگام‌سازی حساب را وصل کنید.",
+    "ar": "اربط حسابك لبدء المزامنة."
+  },
+  "personal.scope": {
+    "en": "Use the same account on both devices. Only matching books receive updates. Keep a backup to restore missing books or local files.",
+    "es": "Usa la misma cuenta en ambos dispositivos. Solo se actualizan los libros coincidentes. Guarda una copia para recuperar libros o archivos locales.",
+    "fa": "در هر دو دستگاه از یک حساب استفاده کنید. فقط کتاب‌های یکسان به‌روز می‌شوند. برای بازیابی کتاب‌های غایب یا فایل‌های محلی پشتیبان بگیرید.",
+    "ar": "استخدم الحساب نفسه على الجهازين. يتم تحديث الكتب المتطابقة فقط. احتفظ بنسخة لاستعادة الكتب الناقصة أو الملفات المحلية."
+  },
+  "personal.summary": {
+    "en": "Sync complete. Local changes applied · {0}",
+    "es": "Sincronización terminada. Cambios aplicados · {0}",
+    "fa": "همگام‌سازی انجام شد. تغییرات اعمال‌شده · {0}",
+    "ar": "اكتملت المزامنة. التغييرات المطبّقة · {0}"
+  },
+  "personal.conflict": {
+    "en": "This document changed or cannot be replaced safely. Check for duplicate files and sync again after reviewing the destination.",
+    "es": "El documento cambió o no se puede sustituir con seguridad. Comprueba los archivos duplicados y revisa el destino antes de sincronizar.",
+    "fa": "سند تغییر کرده یا جایگزینی امن نیست. فایل‌های تکراری و مقصد را بررسی و دوباره همگام کنید.",
+    "ar": "تغيّر المستند أو تعذر استبداله بأمان. افحص الملفات المكررة والوجهة قبل المزامنة مجددًا."
+  },
+  "personal.uncertain": {
+    "en": "The server may have received this change. Check the destination before trying again.",
+    "es": "El servidor podría haber recibido el cambio. Comprueba el destino antes de reintentar.",
+    "fa": "ممکن است سرور تغییر را دریافت کرده باشد. پیش از تلاش دوباره مقصد را بررسی کنید.",
+    "ar": "ربما استلم الخادم التغيير. افحص الوجهة قبل إعادة المحاولة."
+  },
+  "personal.account": {
+    "en": "Reconnect this destination and check account permissions.",
+    "es": "Vuelve a conectar este destino y revisa los permisos.",
+    "fa": "دوباره به مقصد وصل شوید و مجوزها را بررسی کنید.",
+    "ar": "أعد ربط الوجهة وتحقق من أذونات الحساب."
+  },
+  "personal.schema": {
+    "en": "Create the sync_manifest table in your personal database first.",
+    "es": "Crea primero la tabla sync_manifest en tu base de datos personal.",
+    "fa": "ابتدا جدول sync_manifest را در پایگاه داده شخصی بسازید.",
+    "ar": "أنشئ جدول sync_manifest في قاعدة بياناتك الشخصية أولًا."
+  },
+  "personal.invalid": {
+    "en": "Check the destination, selected content and document format.",
+    "es": "Comprueba el destino, el contenido y el formato del documento.",
+    "fa": "مقصد، محتوا و قالب سند را بررسی کنید.",
+    "ar": "تحقق من الوجهة والمحتوى وصيغة المستند."
+  },
+  "personal.paused": {
+    "en": "Sync is paused while privacy protection is active.",
+    "es": "La sincronización está pausada por la protección de privacidad.",
+    "fa": "همگام‌سازی هنگام محافظت از حریم خصوصی متوقف است.",
+    "ar": "تتوقف المزامنة عند تفعيل حماية الخصوصية."
+  },
+  "personal.database": {
+    "en": "Personal Supabase database",
+    "es": "Base de datos personal de Supabase",
+    "fa": "پایگاه داده شخصی سوپابیس",
+    "ar": "قاعدة بيانات Supabase الشخصية"
+  },
+  "personal.copySql": {
+    "en": "Copy SQL",
+    "es": "Copiar SQL",
+    "fa": "کپی SQL",
+    "ar": "نسخ SQL"
+  },
+  "personal.guide": {
+    "en": "Create a new Supabase project. Run the copied SQL in SQL Editor once. Create a user under Authentication. Enter the project URL and publishable or anon key, save, then sign in.",
+    "es": "Crea un proyecto en Supabase. Ejecuta el SQL copiado una sola vez en SQL Editor. Crea un usuario en Authentication. Introduce la URL y la clave pública o anon, guarda e inicia sesión.",
+    "fa": "پروژه جدیدی در سوپابیس بسازید. SQL کپی‌شده را یک بار در SQL Editor اجرا کنید. در Authentication کاربر بسازید. نشانی و کلید عمومی یا anon را وارد و ذخیره کنید و وارد شوید.",
+    "ar": "أنشئ مشروعًا جديدًا في Supabase. شغّل SQL المنسوخ مرة واحدة في SQL Editor. أنشئ مستخدمًا في Authentication. أدخل رابط المشروع والمفتاح العام أو anon ثم احفظ وسجّل الدخول."
+  },
+  "personal.rls": {
+    "en": "Existing IReader projects may allow public reads. Check access policies before uploading. Never enter a secret or service role key.",
+    "es": "Los proyectos de IReader existentes pueden permitir lecturas públicas. Revisa las políticas antes de subir datos. Nunca uses una clave secreta ni de servicio.",
+    "fa": "برخی پروژه‌های قبلی دسترسی عمومی دارند. پیش از ارسال مجوزها را بررسی کنید. کلید محرمانه یا سرویس وارد نکنید.",
+    "ar": "قد تسمح مشاريع IReader القديمة بالقراءة العامة. راجع السياسات قبل الرفع. لا تستخدم مفتاحًا سريًا أو مفتاح الخدمة."
+  },
+  "personal.share": {
+    "en": "Share the project URL and public client key only? Sign-in details stay on this device.",
+    "es": "¿Compartir solo la URL del proyecto y la clave pública? Los datos de acceso permanecen en el dispositivo.",
+    "fa": "فقط نشانی پروژه و کلید عمومی به اشتراک گذاشته شود؟ اطلاعات ورود روی دستگاه باقی می‌ماند.",
+    "ar": "هل تشارك رابط المشروع والمفتاح العام فقط؟ تبقى بيانات الدخول على الجهاز."
+  },
+  "personal.link": {
+    "en": "Use community sign-in",
+    "es": "Usar la cuenta de la comunidad",
+    "fa": "استفاده از حساب انجمن",
+    "ar": "استخدام حساب المجتمع"
+  },
+  "personal.linkHint": {
+    "en": "Use the signed-in account on {0} for personal sync? This requires access to your own sync_manifest row. No reading data is sent until you sync.",
+    "es": "¿Usar la cuenta de {0} para sincronización personal? Necesitas acceso a tu fila de sync_manifest. La lectura no se envía hasta sincronizar.",
+    "fa": "از حساب واردشده در {0} برای همگام‌سازی شخصی استفاده شود؟ دسترسی به ردیف خود در sync_manifest لازم است. پیش از همگام‌سازی داده مطالعه ارسال نمی‌شود.",
+    "ar": "هل تستخدم حسابك على {0} للمزامنة الشخصية؟ يلزم الوصول إلى صفك في sync_manifest. لن تُرسل بيانات القراءة قبل المزامنة."
+  },
+  "personal.testHint": {
+    "en": "Send the public key to {0} to check access? This does not read or upload books.",
+    "es": "¿Enviar la clave pública a {0} para comprobar el acceso? No se leen ni se suben libros.",
+    "fa": "کلید عمومی برای بررسی دسترسی به {0} فرستاده شود؟ کتابی خوانده یا ارسال نمی‌شود.",
+    "ar": "هل ترسل المفتاح العام إلى {0} لفحص الوصول؟ لن تُقرأ الكتب أو تُرفع."
+  },
+  "personal.reachable": {
+    "en": "Project reachable. Access to reading data requires sign-in.",
+    "es": "Proyecto disponible. Los datos de lectura requieren iniciar sesión.",
+    "fa": "پروژه در دسترس است. برای دسترسی به اطلاعات مطالعه وارد شوید.",
+    "ar": "المشروع متاح. يتطلب الوصول لبيانات القراءة تسجيل الدخول."
+  },
+  "personal.change": {
+    "en": "Changing destination turns off automatic sync and resets content selection. Saved books stay on this device.",
+    "es": "Cambiar de destino desactiva la sincronización automática y restablece la selección. Los libros se conservan.",
+    "fa": "تغییر مقصد همگام‌سازی خودکار را خاموش و انتخاب محتوا را بازنشانی می‌کند. کتاب‌ها باقی می‌مانند.",
+    "ar": "يوقف تغيير الوجهة المزامنة التلقائية ويعيد ضبط اختيار المحتوى. تبقى الكتب المحفوظة."
+  },
+  "personal.forget": {
+    "en": "Forget this connection on this device? Books and remote files are kept.",
+    "es": "¿Olvidar la conexión en este dispositivo? Se conservarán los libros y archivos remotos.",
+    "fa": "این اتصال روی دستگاه فراموش شود؟ کتاب‌ها و فایل‌های راه دور حفظ می‌شوند.",
+    "ar": "هل تريد نسيان الاتصال على هذا الجهاز؟ ستبقى الكتب والملفات البعيدة."
+  },
+  "personal.dav": {
+    "en": "Enter the HTTPS folder for sync_manifest.json. The app password will be saved in the device vault.",
+    "es": "Introduce la carpeta HTTPS de sync_manifest.json. La contraseña de aplicación se guardará en el almacén seguro.",
+    "fa": "پوشه HTTPS فایل sync_manifest.json را وارد کنید. گذرواژه برنامه در خزانه دستگاه ذخیره می‌شود.",
+    "ar": "أدخل مجلد HTTPS للملف sync_manifest.json. ستُحفظ كلمة مرور التطبيق في خزنة الجهاز."
+  },
+  "personal.drive": {
+    "en": "Use the linked Google Drive account and its private app folder for sync_manifest.json? Other apps may have a separate folder.",
+    "es": "¿Usar la carpeta privada de la aplicación de Google Drive para sync_manifest.json? Otras aplicaciones pueden tener carpetas distintas.",
+    "fa": "از پوشه خصوصی برنامه در گوگل درایو برای sync_manifest.json استفاده شود؟ پوشه سایر برنامه‌ها ممکن است جدا باشد.",
+    "ar": "هل تستخدم مجلد التطبيق الخاص في Google Drive للملف sync_manifest.json؟ قد تكون للتطبيقات الأخرى مجلدات منفصلة."
+  },
+  "personal.content": {
+    "en": "Sync content",
+    "es": "Contenido sincronizado",
+    "fa": "محتوای همگام‌سازی",
+    "ar": "محتوى المزامنة"
+  },
+  "personal.books": {
+    "en": "Sync books library",
+    "es": "Sincronizar biblioteca",
+    "fa": "همگام‌سازی کتابخانه",
+    "ar": "مزامنة مكتبة الكتب"
+  },
+  "personal.booksHint": {
+    "en": "Book details, favorites and categories",
+    "es": "Detalles, favoritos y categorías",
+    "fa": "جزئیات کتاب، دلخواه‌ها و دسته‌ها",
+    "ar": "تفاصيل الكتب والمفضلة والفئات"
+  },
+  "personal.chapters": {
+    "en": "Sync chapter status",
+    "es": "Sincronizar estado de capítulos",
+    "fa": "همگام‌سازی وضعیت فصل‌ها",
+    "ar": "مزامنة حالة الفصول"
+  },
+  "personal.chaptersHint": {
+    "en": "Titles, read status, bookmarks and last page",
+    "es": "Títulos, estado de lectura, marcadores y última página",
+    "fa": "عنوان‌ها، وضعیت مطالعه، نشانک‌ها و آخرین صفحه",
+    "ar": "العناوين والقراءة والإشارات والصفحة الأخيرة"
+  },
+  "personal.text": {
+    "en": "Sync chapter content (full text)",
+    "es": "Sincronizar capítulos completos",
+    "fa": "همگام‌سازی متن کامل فصل‌ها",
+    "ar": "مزامنة النص الكامل للفصول"
+  },
+  "personal.textHint": {
+    "en": "Downloaded text chapters from linked books. The entire document is limited to 8 MiB.",
+    "es": "Capítulos de texto descargados de libros vinculados. Límite del documento completo de 8 MiB.",
+    "fa": "متن فصل‌های دانلودشده از کتاب‌های متصل. کل سند حداکثر ۸ مگابایت است.",
+    "ar": "الفصول النصية المنزّلة للكتب المرتبطة. الحد الأقصى للمستند بأكمله 8 ميبيبايت."
+  },
+  "personal.progress": {
+    "en": "Reading progress and history",
+    "es": "Progreso e historial de lectura",
+    "fa": "پیشرفت و سابقه مطالعه",
+    "ar": "تقدم القراءة وسجلها"
+  },
+  "personal.progressHint": {
+    "en": "Positions, last read dates, time, streaks and reading totals",
+    "es": "Posiciones, fechas, tiempo, rachas y totales de lectura",
+    "fa": "موقعیت، تاریخ آخرین مطالعه، زمان، تداوم و مجموع خوانده‌ها",
+    "ar": "المواضع وتواريخ القراءة والوقت والتتابع والإجماليات"
+  },
+  "personal.tracking": {
+    "en": "Novel tracking",
+    "es": "Seguimiento de novelas",
+    "fa": "پیگیری رمان",
+    "ar": "تتبّع الروايات"
+  },
+  "personal.trackingHint": {
+    "en": "Linked titles, scores and reading status. Sign in to each tracker separately. Imported links start in manual mode.",
+    "es": "Títulos vinculados, puntuaciones y estado de lectura. Inicia sesión en cada servicio. Los enlaces importados empiezan en modo manual.",
+    "fa": "عنوان‌های متصل، امتیاز و وضعیت مطالعه. جداگانه وارد هر سرویس شوید. پیوندهای ورودی ابتدا دستی‌اند.",
+    "ar": "العناوين المرتبطة والتقييمات وحالة القراءة. سجّل الدخول لكل خدمة على حدة. تبدأ الروابط المستوردة بالوضع اليدوي."
+  },
+  "personal.readerHint": {
+    "en": "Font size, line height, spacing, indentation and immersive mode. Cloud settings take priority on the first sync.",
+    "es": "Tamaño, interlineado, espaciado, sangría y modo inmersivo. En la primera sincronización se usan los ajustes de la nube.",
+    "fa": "اندازه قلم، ارتفاع خط، فاصله، تورفتگی و حالت تمام‌صفحه. نخستین همگام‌سازی از تنظیمات ابری استفاده می‌کند.",
+    "ar": "حجم الخط وارتفاع السطر والتباعد والمسافة البادئة والوضع الغامر. لإعدادات السحابة الأولوية في أول مزامنة."
+  },
+  "personal.settings": {
+    "en": "Sync settings",
+    "es": "Ajustes de sincronización",
+    "fa": "تنظیمات همگام‌سازی",
+    "ar": "إعدادات المزامنة"
+  },
+  "personal.launch": {
+    "en": "Auto-sync on app launch",
+    "es": "Sincronizar al abrir la aplicación",
+    "fa": "همگام‌سازی خودکار هنگام شروع",
+    "ar": "المزامنة عند فتح التطبيق"
+  },
+  "personal.changes": {
+    "en": "Sync after changes",
+    "es": "Sincronizar tras los cambios",
+    "fa": "همگام‌سازی پس از تغییرات",
+    "ar": "المزامنة بعد التغييرات"
+  },
+  "personal.changesHint": {
+    "en": "Sync selected changes while the app is open.",
+    "es": "Sincroniza los cambios seleccionados mientras la aplicación esté abierta.",
+    "fa": "هنگام باز بودن برنامه تغییرات انتخابی همگام می‌شوند.",
+    "ar": "مزامنة التغييرات المحددة أثناء فتح التطبيق."
+  },
+  "personal.wifi": {
+    "en": "Sync on Wi-Fi only",
+    "es": "Sincronizar solo por Wi-Fi",
+    "fa": "فقط با وای‌فای همگام شود",
+    "ar": "المزامنة عبر Wi-Fi فقط"
+  },
+  "personal.wifiHint": {
+    "en": "Require Wi-Fi before starting an automatic transfer.",
+    "es": "Requiere Wi-Fi para iniciar transferencias automáticas.",
+    "fa": "انتقال خودکار فقط با وای‌فای آغاز می‌شود.",
+    "ar": "يلزم اتصال Wi-Fi لبدء النقل التلقائي."
+  },
+  "personal.automatic": {
+    "en": "Allow automatic transfers?",
+    "es": "¿Permitir transferencias automáticas?",
+    "fa": "انتقال خودکار مجاز باشد؟",
+    "ar": "هل تسمح بالنقل التلقائي؟"
+  },
+  "personal.consent": {
+    "en": "Exchange the selected data with {0}? Newer positions can update matching books. Turning off a switch leaves previously uploaded data on the server.",
+    "es": "¿Intercambiar los datos seleccionados con {0}? Las posiciones recientes pueden actualizar tus libros. Al desactivar una opción se conservan los datos ya subidos.",
+    "fa": "داده‌های انتخابی با {0} مبادله شوند؟ موقعیت جدیدتر کتاب‌های یکسان را به‌روز می‌کند. خاموش کردن گزینه داده قبلی سرور را حذف نمی‌کند.",
+    "ar": "هل تريد تبادل البيانات المحددة مع {0}؟ قد تُحدّث المواضع الأحدث الكتب المطابقة. تعطيل الخيارات لا يحذف البيانات المرفوعة سابقًا."
+  },
+  "personal.automaticError": {
+    "en": "Automatic sync paused. Open Sync & Cloud Backup to review your settings.",
+    "es": "Sincronización automática en pausa. Revisa los ajustes de sincronización y copia en la nube.",
+    "fa": "همگام‌سازی خودکار متوقف شده است. تنظیمات همگام‌سازی و پشتیبان ابری را بررسی کنید.",
+    "ar": "توقفت المزامنة التلقائية. راجع إعدادات المزامنة والنسخ السحابي."
+  },
+  "personal.stopped": {
+    "en": "Automatic personal sync is off.",
+    "es": "La sincronización personal automática está desactivada.",
+    "fa": "همگام‌سازی خودکار شخصی خاموش است.",
+    "ar": "المزامنة الشخصية التلقائية متوقفة."
+  }
+}

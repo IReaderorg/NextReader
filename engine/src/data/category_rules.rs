@@ -11,6 +11,9 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Deserializer};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod order;
+pub mod reset;
+
 pub(super) const FEATURE_KEY: &str = "categoryRules.v1";
 const CONFLICT: &str = "categoryRule.conflict";
 const FULL: &str = "categoryRule.full";
@@ -68,11 +71,12 @@ pub(super) fn categories_in(
     offset: u32,
     limit: u32,
 ) -> Result<Vec<CategoryEntry>, String> {
-    conn.prepare(
+    let sort = order::sort(conn)?;
+    conn.prepare(&format!(
         "SELECT c.id,c.name,count(m.book_id),count(*) FILTER (WHERE m.book_id=?1)
          FROM categories c LEFT JOIN membership m ON m.category_id=c.id
-         GROUP BY c.id ORDER BY c.name COLLATE NOCASE,c.id LIMIT ?2 OFFSET ?3",
-    )
+         GROUP BY c.id ORDER BY {sort} LIMIT ?2 OFFSET ?3"
+    ))
     .map_err(db_error)?
     .query_map(params![book_id, limit, offset], |row| {
         Ok(CategoryEntry {
@@ -441,4 +445,83 @@ pub(super) fn import_legacy(conn: &Connection, raw: &str) -> Result<bool, String
         count += 1;
     }
     Ok(complete)
+}
+
+use crate::domain::category_rules::DefaultCategory;
+
+fn default_in(conn: &Connection) -> Result<DefaultCategory, String> {
+    Ok(conn.query_row(
+        "SELECT coalesce(d.category_id,-1), coalesce(c.name,'') FROM default_category d
+         LEFT JOIN categories c ON c.id=d.category_id WHERE d.singleton=1", [],
+        |row| Ok(DefaultCategory { id: row.get(0)?, name: row.get(1)? }),
+    ).optional().map_err(db_error)?.unwrap_or(DefaultCategory { id: 0, name: String::new() }))
+}
+
+pub fn default_category(db: &str) -> Result<DefaultCategory, String> {
+    default_in(SqliteLibrary::open(db)?.connection())
+}
+
+pub fn choose_default(db: &str, expected: i64, choice: i64) -> Result<DefaultCategory, String> {
+    if !(-1..=i64::from(u32::MAX)).contains(&choice) {
+        return Err(CONFLICT.into());
+    }
+    let mut store = SqliteLibrary::open(db)?;
+    let tx = store.connection().transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    let current = default_in(&tx)?;
+    if current.id != expected { return Err(CONFLICT.into()); }
+    if current.id == choice { return Ok(current); }
+    tx.execute("DELETE FROM default_category WHERE singleton=1", []).map_err(db_error)?;
+    if choice != 0 {
+        tx.execute(
+            "INSERT INTO default_category(singleton, category_id) VALUES(1,?1)",
+            [(choice > 0).then_some(choice)],
+        ).map_err(|_| CONFLICT)?;
+    }
+    let next = default_in(&tx)?;
+    tx.commit().map_err(db_error)?;
+    Ok(next)
+}
+
+fn file_new(conn: &Connection, book: i64, category: i64) -> Result<(), String> {
+    let count: i64 = conn.query_row("SELECT count(*) FROM membership", [], |row| row.get(0)).map_err(db_error)?;
+    if count >= super::backup::MAX_MEMBERSHIPS as i64 {
+        return Err("categoryRule.membershipLimit".into());
+    }
+    conn.execute(
+        "INSERT INTO membership(book_id,category_id) VALUES(?1,?2) ON CONFLICT DO NOTHING",
+        params![book, category],
+    ).map_err(|_| CONFLICT)?;
+    Ok(())
+}
+
+/// Only fresh imports and explicit additions enter here, in the caller's
+/// transaction. A restore or duplicate keeps its existing memberships.
+pub(super) fn file_on_add(conn: &Connection, book: i64) -> Result<(), String> {
+    match default_in(conn)?.id {
+        0 => Ok(()),
+        -1 => {
+            conn.execute(
+                "INSERT INTO category_prompts(book_id) SELECT ?1 WHERE EXISTS(SELECT 1 FROM categories)",
+                [book],
+            ).map_err(db_error)?;
+            Ok(())
+        }
+        id => file_new(conn, book, id),
+    }
+}
+
+pub fn pending_choice(db: &str, book: u32) -> Result<bool, String> {
+    SqliteLibrary::open(db)?.connection().query_row(
+        "SELECT EXISTS(SELECT 1 FROM category_prompts WHERE book_id=?1)", [book],
+        |row| row.get(0),
+    ).map_err(db_error)
+}
+
+pub fn finish_choice(db: &str, book: u32, category: Option<u32>) -> Result<(), String> {
+    let mut store = SqliteLibrary::open(db)?;
+    let tx = store.connection().transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    let changed = tx.execute("DELETE FROM category_prompts WHERE book_id=?1", [book]).map_err(db_error)?;
+    if changed != 1 { return Err(CONFLICT.into()); }
+    if let Some(id) = category { file_new(&tx, i64::from(book), i64::from(id))?; }
+    tx.commit().map_err(db_error)
 }

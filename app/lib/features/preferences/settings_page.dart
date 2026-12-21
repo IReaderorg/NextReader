@@ -139,6 +139,15 @@ class _SettingsPageState extends State<SettingsPage> {
         icon: Icons.palette_rounded,
         entries: [
           _SettingEntry(
+            icon: Icons.tune_rounded,
+            title: strings.general,
+            subtitle: strings.generalSummary,
+            keywords: 'language translation updater history library downloads performance',
+            onTap: () => showGeneralPreferences(
+              context, widget.settings, widget.library, widget.onChanged,
+            ),
+          ),
+          _SettingEntry(
             icon: Icons.palette_outlined,
             title: strings.appearance,
             subtitle: strings.communityPair(strings.theme, strings.appLanguage),

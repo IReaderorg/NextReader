@@ -11,6 +11,7 @@ use crate::domain::community::{
 };
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const WIDGET: &str = "https://discord.com/api/guilds/924642990314627143/widget.json";
 const FRESH: Duration = Duration::from_secs(60);
@@ -21,11 +22,13 @@ struct Cached {
     profile: CloudProfile,
 }
 static PROFILES: Mutex<VecDeque<Cached>> = Mutex::new(VecDeque::new());
+static INVALIDATIONS: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) fn invalidate(client: &Client<'_>) {
     if let Some(stamp) = client.vault.as_ref().and_then(|v| v.stamp)
         && let Ok(mut cache) = PROFILES.lock()
     {
+        INVALIDATIONS.fetch_add(1, Ordering::Relaxed);
         cache.retain(|entry| entry.stamp != stamp);
     }
 }
@@ -76,6 +79,7 @@ fn user_badges(client: &Client<'_>, user: &str) -> Result<Vec<UserBadgeItem>> {
 }
 
 pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
+    let revision = INVALIDATIONS.load(Ordering::Relaxed);
     let session = client.session().ok_or(SIGNED_OUT)?;
     let user = &session.user_id;
     let rows = Select::new(remote::USERS)
@@ -109,6 +113,8 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
     .find(|s| !s.is_empty())
     .unwrap_or_default()
     .to_owned();
+    let (active_title_id, active_title_name) =
+        titles::equipped(client, field(row, "active_title_id"))?;
     let profile = CloudProfile {
         id: user.clone(),
         email,
@@ -122,6 +128,8 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
         level: values::integer(&row["level"]).unwrap_or(1),
         xp: int(row, "xp"),
         level_title: text(row, "level_title"),
+        active_title_id,
+        active_title_name,
         spirit_stones: int(row, "spirit_stones"),
         checkin_streak: int(row, "checkin_streak"),
         last_checkin_date: text(row, "last_checkin_date"),
@@ -135,6 +143,11 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
     if let Some(stamp) = client.vault.as_ref().and_then(|v| v.stamp)
         && let Ok(mut cache) = PROFILES.lock()
     {
+        // A refresh begun before an equip must not repopulate the cache
+        // with the previous title after the shop has returned.
+        if revision != INVALIDATIONS.load(Ordering::Relaxed) {
+            return Ok(profile);
+        }
         cache.retain(|entry| entry.stamp != stamp && entry.saved.elapsed() < FRESH);
         if cache.len() >= 8 {
             cache.pop_front();
@@ -177,7 +190,7 @@ pub fn profile(db: &str, force_refresh: bool) -> Result<Option<CloudProfile>> {
     hydrate(&client).map(Some)
 }
 
-fn own_profile<'a>(db: &'a str, expected: &str) -> Result<Client<'a>> {
+pub(super) fn own_profile<'a>(db: &'a str, expected: &str) -> Result<Client<'a>> {
     let client = Client::signed(db, Role::Auth)?;
     if client.user()? != expected {
         return Err(STALE.into());

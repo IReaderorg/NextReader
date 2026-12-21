@@ -412,7 +412,7 @@ class _BrowsePageState extends State<BrowsePage> {
               Expanded(
                 child: _expired
                     ? Center(child: SourceMessage(strings.catalogChanged))
-                    : _content(layout, settings?.columns ?? 0),
+                    : _content(layout, settings?.columnsFor(MediaQuery.orientationOf(context)) ?? 0),
               ),
             ],
           ),

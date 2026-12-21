@@ -4,18 +4,21 @@ mod account;
 mod admin;
 mod catalog;
 mod content;
-mod discord;
+pub(crate) mod discord;
 pub use discord::{discord_destination, discord_image, discord_post};
 mod profile;
 mod reading;
 mod remote;
 mod reviews;
 mod session;
+mod titles;
+pub use titles::{titles, equip_title, purchase_title};
+pub(super) use session::Session as ProjectSession;
 #[cfg(test)]
 mod tests;
 mod values;
 
-pub use account::{reset_password, sign_in, sign_out, sign_up, update_profile};
+pub use account::{change_password, reset_password, sign_in, sign_out, sign_up, update_profile};
 pub use admin::{
     admin_users, announce, assign_badge, pending_art, pending_proofs, review_art, review_proof,
 };
@@ -37,6 +40,31 @@ pub use reviews::{
 
 use crate::domain::sync_config::SyncProject as Role;
 use remote::Client;
+
+pub(super) fn ensure_signed_in(db: &str, approved_url: &str) -> Result<()> {
+    let mut client = Client::new(db)?;
+    if client.endpoint(Role::Auth, false)?.url != approved_url {
+        return Err(ORIGIN.into());
+    }
+    client.prepare(true)?;
+    client.user()?;
+    Ok(())
+}
+
+pub(super) fn personal_grant(
+    target: &crate::domain::sync_config::SyncProjectInput,
+    login: Option<(&str, &str)>,
+    refresh: &str,
+) -> Result<ProjectSession> {
+    let (action, data) = match login {
+        Some((email, password)) => (remote::AuthAction::Login, json!({"email":email,"password":password})),
+        None if !refresh.is_empty() => (remote::AuthAction::Refresh, json!({"refresh_token":refresh})),
+        None => return Err(CREDENTIALS.into()),
+    };
+    let (status, reply) = remote::project_request(target, action, Some(data), None, Duration::from_secs(15))?;
+    remote::success(status)?;
+    ProjectSession::from_grant(&reply, &target.url, refresh)
+}
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use values::{field, int, text};

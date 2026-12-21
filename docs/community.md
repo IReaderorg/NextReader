@@ -24,11 +24,41 @@ a configured `PLUGIN_REPO_URL` or migrated setting. With no catalog the
 store reports that it needs configuration. Browsing the catalog never
 executes plugin code.
 
-The engine contacts configured services directly. A legacy proxy setting
-can survive a settings transfer. It does not forward account credentials
-to that proxy. Public service URLs require HTTPS. Local development with a
-Supabase fixture also permits an explicit HTTP loopback project. In server
-mode loopback is the machine running NextReader.
+Local development builds can read public settings from the ignored
+`.local/ireader-community.json`. Supply the public project variables above
+and `COMMUNITY_PROXY_URL` for the IReader Worker. Never include a service
+key, private webhook, password or account token. Deployments without these
+inputs require setup. Restoring community defaults is an explicit action.
+
+Supabase account calls go directly to the configured project. Use **Test**
+to contact its Auth settings endpoint. Translation sharing uses the Worker
+and has a separate health check. Discord posts go to the configured Worker
+at `/v1/webhooks/discord` or to the Auth project's `discord-webhook` function
+when no Worker is set. Neither receives a signed-in user token from the
+sharing action. Review the destination and public content before posting.
+An interrupted post may already have arrived. Check Discord before retrying.
+
+Public service URLs require HTTPS. Local development with a Supabase
+fixture also permits an explicit HTTP loopback project. In server mode
+loopback is the machine running NextReader.
+
+**Spirit Stones.** Owned titles use the existing IReader `user_titles`
+records. The original debit function can charge for duplicate ownership.
+The optional [guarded title purchase migration](../supabase/nextreader_title_purchase.sql)
+adds a signed-in purchase check and enforces one active title per account.
+It requires operator review and deployment on the Auth project. It does
+not change purchases made by other clients using the old function. The
+NextReader shop displays prices without enabling purchases if the guarded
+function is absent. No live purchase or deployment is recorded here.
+
+**Personal sync.** Sign in to the selected personal project or explicitly
+link an existing account. Only selected fields participate. A book match
+uses the source and key or a local digest. Legacy anonymous, URL-derived
+accounts are excluded. Explicit recovery can read an authenticated
+`synced_books` fallback when the selected account has no manifest.
+Supported favorites with no chapter metadata stay pending. Drive and
+WebDAV use `sync_manifest.json`. Drive visibility depends on the OAuth
+app folder. WebDAV credentials are confined to native clients.
 
 ## What leaves this library
 

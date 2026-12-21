@@ -5,12 +5,69 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app_services.dart';
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../community_services.dart';
 import 'community_controls.dart';
 import 'generate_artwork.dart';
+
+/// Only one reviewed post can be in flight, even when the profile exposes
+/// several entry points. Never queue a second tap behind a network request.
+bool _sharingActivity = false;
+
+Future<void> shareDiscordActivity(
+  BuildContext context, {
+  required DiscordSharing sharing,
+  required String kind,
+  String username = '',
+  String title = '',
+  String detail = '',
+  int number = 0,
+  List<String> titles = const [],
+}) async {
+  if (_sharingActivity) return;
+  final security = SecurityScope.maybeOf(context);
+  final settings = ReadingScope.maybeOf(context);
+  final route = ModalRoute.of(context);
+  final session = security?.coverSession;
+  bool allowed() => context.mounted && route?.isCurrent == true &&
+      security?.coverSession == session &&
+      security?.sealed == false && settings?.incognito == false;
+  if (!allowed()) {
+    notify(context, context.l10n.discordRestricted);
+    return;
+  }
+  _sharingActivity = true;
+  try {
+    if (username.isEmpty) {
+      final s = context.l10n;
+      final alias = await showInputPrompt(
+        context,
+        title: s.discordReview,
+        action: s.discordActivityPreview,
+        fields: [PromptField('discord-alias', s.communityUsername)],
+        hint: s.discordActivityAlias,
+      );
+      if (alias == null || !allowed()) return;
+      username = alias.single;
+    }
+    final message = await prepareDiscordMessage(
+      kind: kind, username: username, title: title,
+      detail: detail, number: number, titles: titles,
+    );
+    if (!allowed()) return;
+    await shareToDiscord(
+      context, sharing: sharing, kind: 'share', image: Uint8List(0),
+      title: '', text: message,
+    );
+  } catch (_) {
+    if (allowed()) notify(context, context.l10n.discordActivityInvalid);
+  } finally {
+    _sharingActivity = false;
+  }
+}
 
 Future<bool> shareToDiscord(
   BuildContext context, {
@@ -28,7 +85,9 @@ Future<bool> shareToDiscord(
   final security = SecurityScope.maybeOf(context);
   final settings = ReadingScope.maybeOf(context);
   final route = ModalRoute.of(context);
+  final session = security?.coverSession;
   bool allowed() => context.mounted && route?.isCurrent == true &&
+      security?.coverSession == session &&
       security?.sealed != true && settings?.incognito != true;
   if (repository is! DiscordSharing || !allowed()) {
     notify(context, context.l10n.discordRestricted);
@@ -48,14 +107,17 @@ Future<bool> shareToDiscord(
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(s.discordAudience),
+              Text(kind == 'share' ? s.discordActivityAudience : s.discordAudience),
               const SizedBox(height: Space.sm),
               SelectableText(destination.url, textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: Space.md),
-              Image.memory(image, height: 190, cacheHeight: 420, fit: BoxFit.contain),
+              if (kind == 'share')
+                SelectableText(text)
+              else
+                Image.memory(image, height: 190, cacheHeight: 420, fit: BoxFit.contain),
               for (final value in [character, title, author, text, model, prompt])
-                if (value.isNotEmpty) Padding(
+                if (kind != 'share' && value.isNotEmpty) Padding(
                   padding: const EdgeInsets.only(top: Space.sm),
                   child: Text(value),
                 ),
@@ -195,6 +257,9 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
+    final route = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
     final posted = await shareToDiscord(
       context, sharing: widget.sharing, kind: 'character_art',
       image: image, title: receipt.title, author: receipt.author,
@@ -203,7 +268,8 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    if (posted) {
+    if (posted && route?.isCurrent == true && security?.coverSession == session &&
+        security?.sealed != true) {
       widget.onPosted?.call(receipt);
       Navigator.pop(context);
     }
@@ -294,10 +360,14 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(
+            // The preview and editor share a short form. Keep both mounted
+            // when the user scrolls to the top to inspect a generated image.
+            child: SingleChildScrollView(
               padding: Space.sheet,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 SegmentedButton<bool>(
                   segments: [
                     ButtonSegment(value: false, icon: const Icon(Icons.folder_outlined), label: Text(s.discordPick)),
@@ -366,7 +436,8 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                   icon: const Icon(Icons.cloud_upload_outlined),
                   label: Text(s.discordReview),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

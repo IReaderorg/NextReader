@@ -78,4 +78,23 @@ class QuoteRecord {
           updatedAtMs == other.updatedAtMs;
 }
 
-enum QuoteStyle { paper, midnight, sepia, ocean, forest }
+enum QuoteStyle {
+  paper,
+  midnight,
+  sepia,
+  ocean,
+  forest,
+  gradientSunset,
+  gradientOcean,
+  gradientForest,
+  gradientLavender,
+  gradientMidnight,
+  minimalLight,
+  minimalDark,
+  paperTexture,
+  bookCover,
+  auroraBorealis,
+  cyberpunk,
+  roseGold,
+  cosmicPurple,
+}

@@ -7,6 +7,7 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
+import '../../community/presentation/discord_share.dart' show shareDiscordActivity;
 import '../../community/presentation/community_controls.dart'
     show CommunityFeedback;
 import '../reviews_service.dart';
@@ -396,6 +397,35 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
     }
   }
 
+  Future<void> _shareSavedReview(DiscordSharing sharing) async {
+    if (_publishingRemote || _writing || !_hasSaved) return;
+    final id = widget.bookId;
+    final title = widget.bookTitle;
+    final store = widget.store;
+    setState(() => _publishingRemote = true);
+    try {
+      final saved = await store.getBookReview(id);
+      if (!mounted || widget.bookId != id || widget.bookTitle != title ||
+          widget.store != store || widget.community != sharing) return;
+      if (saved == null || saved.spoiler || _spoiler) {
+        notify(context, context.l10n.discordActivitySavedOnly);
+        return;
+      }
+      if (saved.body.trim().isEmpty && saved.headline.trim().isEmpty) {
+        notify(context, context.l10n.reviewPublishEmpty);
+        return;
+      }
+      await shareDiscordActivity(
+        context, sharing: sharing, kind: 'review', title: title, number: saved.rating,
+        detail: saved.body.trim().isEmpty ? saved.headline : saved.body,
+      );
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.reviewLoadFailed);
+    } finally {
+      if (mounted) setState(() => _publishingRemote = false);
+    }
+  }
+
   Future<void> _publishReview() async {
     if (_publishingRemote) return;
     final review = _currentReview();
@@ -637,6 +667,13 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
           ],
         ),
         const SizedBox(height: Space.sm),
+        if (widget.community case final DiscordSharing sharing when _hasSaved && !_spoiler)
+          ActionTile(
+            icon: Icons.share_outlined,
+            title: context.l10n.discordActivityReview,
+            subtitle: context.l10n.discordActivitySavedOnly,
+            onTap: _publishingRemote || _writing ? null : () => _shareSavedReview(sharing),
+          ),
         ActionTile(
           icon: Icons.public_rounded,
           title: _findingReviews

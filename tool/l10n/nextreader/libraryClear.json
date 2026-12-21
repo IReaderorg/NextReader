@@ -1,0 +1,128 @@
+{
+  "libraryClear.title": {
+    "en": "Clear all books",
+    "es": "Borrar todos los libros",
+    "fa": "پاک کردن همهٔ کتاب‌ها",
+    "ar": "مسح كل الكتب"
+  },
+  "libraryClear.danger": {
+    "en": "These actions can permanently remove data. Review each one before confirming.",
+    "es": "Estas acciones pueden eliminar datos permanentemente. Revisa cada una antes de confirmar.",
+    "fa": "این کارها ممکن است داده‌ها را برای همیشه حذف کنند. پیش از تأیید هر مورد را مرور کنید.",
+    "ar": "قد تؤدي هذه الإجراءات إلى حذف البيانات نهائيًا. راجع كل إجراء قبل التأكيد."
+  },
+  "libraryClear.hint": {
+    "en": "Requires a matching full backup, including covers and archived books.",
+    "es": "Requiere una copia completa que coincida, incluidas las portadas y los libros archivados.",
+    "fa": "به نسخهٔ پشتیبان کامل و منطبق، شامل جلدها و کتاب‌های بایگانی‌شده نیاز است.",
+    "ar": "يتطلب نسخة احتياطية كاملة مطابقة تشمل الأغلفة والكتب المؤرشفة."
+  },
+  "libraryClear.export": {
+    "en": "First save a full .nrb backup to a private location. It contains unencrypted books and personal reading data. You must select that file again for comparison before clearing anything.",
+    "es": "Primero guarda una copia .nrb completa en un lugar privado. Contiene libros y datos personales de lectura sin cifrar. Debes volver a elegir el archivo para compararlo antes de borrar nada.",
+    "fa": "ابتدا یک نسخهٔ پشتیبان کامل با پسوند ‎.nrb در محل خصوصی ذخیره کنید. کتاب‌ها و داده‌های شخصی مطالعه رمزگذاری نشده‌اند. پیش از پاک کردن باید همان پرونده را برای مقایسه دوباره انتخاب کنید.",
+    "ar": "احفظ أولًا نسخة ‎.nrb كاملة في موقع خاص. تتضمن كتبًا وبيانات قراءة شخصية غير مشفرة. يجب اختيار الملف نفسه مجددًا للمقارنة قبل مسح أي شيء."
+  },
+  "libraryClear.save": {
+    "en": "Save full backup",
+    "es": "Guardar copia completa",
+    "fa": "ذخیرهٔ نسخهٔ پشتیبان کامل",
+    "ar": "حفظ نسخة كاملة"
+  },
+  "libraryClear.choose": {
+    "en": "Select saved backup",
+    "es": "Seleccionar copia guardada",
+    "fa": "انتخاب نسخهٔ ذخیره‌شده",
+    "ar": "اختيار النسخة المحفوظة"
+  },
+  "libraryClear.pick": {
+    "en": "Choose the .nrb file you just saved. The app will compare it with your current library and show what would be removed.",
+    "es": "Elige el archivo .nrb que acabas de guardar. La aplicación lo comparará con la biblioteca actual y mostrará lo que se borraría.",
+    "fa": "پروندهٔ ‎.nrb را که همین حالا ذخیره کردید انتخاب کنید. برنامه آن را با کتابخانهٔ فعلی مقایسه می‌کند و موارد حذف‌شدنی را نشان می‌دهد.",
+    "ar": "اختر ملف ‎.nrb الذي حفظته للتو. سيقارنه التطبيق بمكتبتك الحالية ويعرض ما سيُمسح."
+  },
+  "libraryClear.web": {
+    "en": "Choose the .nrb file you just saved. Your browser will send this unencrypted file to the connected NextReader server for comparison and again if you confirm clearing. Continue only if you trust this server.",
+    "es": "Elige el archivo .nrb que acabas de guardar. El navegador enviará el archivo sin cifrar al servidor NextReader conectado para compararlo y otra vez si confirmas el borrado. Continúa solo si confías en el servidor.",
+    "fa": "پروندهٔ ‎.nrb ذخیره‌شده را انتخاب کنید. مرورگر پروندهٔ رمزگذاری‌نشده را برای مقایسه به سرور متصل NextReader می‌فرستد و پس از تأیید حذف دوباره ارسال می‌کند. فقط در صورت اعتماد به سرور ادامه دهید.",
+    "ar": "اختر ملف ‎.nrb الذي حفظته للتو. سيرسل المتصفح الملف غير المشفر إلى خادم NextReader المتصل للمقارنة ومرة أخرى إذا أكدت المسح. تابع فقط إذا كنت تثق بالخادم."
+  },
+  "libraryClear.counts": {
+    "en": "Books: {0}\nArchived books included: {1}\nChapters: {2}",
+    "es": "Libros: {0}\nLibros archivados incluidos: {1}\nCapítulos: {2}",
+    "fa": "کتاب‌ها: {0}\nاز جمله کتاب‌های بایگانی‌شده: {1}\nفصل‌ها: {2}",
+    "ar": "الكتب: {0}\nمنها كتب مؤرشفة: {1}\nالفصول: {2}"
+  },
+  "libraryClear.remove": {
+    "en": "Permanently remove all books, including archived books, chapters and saved copies, plus linked history, progress, notes, annotations, bookmarks, reviews, translations, pins and category assignments.",
+    "es": "Borra permanentemente todos los libros, incluidos los archivados, los capítulos y copias guardadas, junto con el historial, progreso, notas, anotaciones, marcadores, reseñas, traducciones, fijaciones y asignaciones de categorías vinculados.",
+    "fa": "همهٔ کتاب‌ها از جمله موارد بایگانی‌شده، فصل‌ها و نسخه‌های ذخیره‌شده به همراه تاریخچه، پیشرفت، یادداشت‌ها، حاشیه‌نویسی‌ها، نشانک‌ها، نقدها، ترجمه‌ها، سنجاق‌ها و انتساب‌های دسته‌ها برای همیشه حذف می‌شوند.",
+    "ar": "سيُحذف نهائيًا كل الكتب بما فيها المؤرشفة والفصول والنسخ المحفوظة وما يرتبط بها من سجل وتقدم وملاحظات وتعليقات وإشارات مرجعية ومراجعات وترجمات وتثبيتات وتعيينات للفئات."
+  },
+  "libraryClear.keep": {
+    "en": "Categories, settings, credentials, accounts, independent quotes and separate statistics stay in place. Approval stops scheduled backups on Android. There is no undo.",
+    "es": "Se conservan las categorías, ajustes, credenciales, cuentas, citas independientes y estadísticas separadas. La confirmación detiene las copias programadas en Android. No se puede deshacer.",
+    "fa": "دسته‌ها، تنظیمات، اطلاعات ورود، حساب‌ها، نقل‌قول‌های مستقل و آمار جداگانه باقی می‌مانند. تأیید، پشتیبان‌گیری زمان‌بندی‌شدهٔ اندروید را متوقف می‌کند. این کار برگشت‌پذیر نیست.",
+    "ar": "تبقى الفئات والإعدادات وبيانات الدخول والحسابات والاقتباسات المستقلة والإحصاءات المنفصلة. يوقف التأكيد النسخ المجدولة على أندرويد. لا يمكن التراجع."
+  },
+  "libraryClear.phrase": {
+    "en": "CLEAR BOOKS",
+    "es": "BORRAR LIBROS",
+    "fa": "حذف کتاب‌ها",
+    "ar": "مسح الكتب"
+  },
+  "libraryClear.type": {
+    "en": "Type “{0}” to confirm.",
+    "es": "Escribe «{0}» para confirmar.",
+    "fa": "برای تأیید «{0}» را تایپ کنید.",
+    "ar": "اكتب «{0}» للتأكيد."
+  },
+  "libraryClear.done": {
+    "en": "Books cleared: {0}. Keep your backup private.",
+    "es": "Libros borrados: {0}. Protege tu copia de seguridad.",
+    "fa": "کتاب‌های حذف‌شده: {0}. نسخهٔ پشتیبان را خصوصی نگه دارید.",
+    "ar": "الكتب المحذوفة: {0}. احتفظ بالنسخة في مكان خاص."
+  },
+  "libraryClear.private": {
+    "en": "Unlock protected content and leave private mode first.",
+    "es": "Desbloquea el contenido protegido y sal del modo privado.",
+    "fa": "ابتدا محتوای محافظت‌شده را باز کنید و از حالت خصوصی خارج شوید.",
+    "ar": "افتح المحتوى المحمي واخرج من الوضع الخاص أولًا."
+  },
+  "libraryClear.changed": {
+    "en": "The library or backup changed. Start over with a new full backup.",
+    "es": "La biblioteca o la copia cambió. Empieza de nuevo con una copia completa.",
+    "fa": "کتابخانه یا نسخهٔ پشتیبان تغییر کرد. با نسخهٔ پشتیبان کامل جدید شروع کنید.",
+    "ar": "تغيّرت المكتبة أو النسخة الاحتياطية. ابدأ مجددًا بنسخة كاملة جديدة."
+  },
+  "libraryClear.mismatch": {
+    "en": "Choose a valid full .nrb backup matching this library, including covers.",
+    "es": "Elige una copia .nrb completa que coincida con esta biblioteca, incluidas las portadas.",
+    "fa": "نسخهٔ معتبر و کامل ‎.nrb منطبق با این کتابخانه، شامل جلدها را انتخاب کنید.",
+    "ar": "اختر نسخة ‎.nrb كاملة صالحة تطابق المكتبة بما في ذلك الأغلفة."
+  },
+  "libraryClear.busy": {
+    "en": "A tracker, library task or the database is busy. Wait until it finishes.",
+    "es": "Hay una tarea de seguimiento, biblioteca o base de datos en curso. Espera a que termine.",
+    "fa": "ردیاب، کار کتابخانه یا پایگاه داده مشغول است. تا پایان کار صبر کنید.",
+    "ar": "هناك عملية نشطة للتتبع أو المكتبة أو قاعدة البيانات. انتظر حتى تنتهي."
+  },
+  "libraryClear.blocked": {
+    "en": "Clearing is blocked to protect your data. Check tracker links and account access, download or translation jobs, cloud queues, personal sync, automatic library updates, pending category choices and undo records for the shelf, categories or migration. Unresolved history or book data can also block clearing.",
+    "es": "El borrado está bloqueado para proteger tus datos. Revisa los enlaces de seguimiento y el acceso a la cuenta, tareas de descarga o traducción, colas en la nube, sincronización personal, actualizaciones automáticas, categorías pendientes y registros para deshacer cambios de biblioteca, categorías o migración. También puede haber datos sin resolver del historial o de libros.",
+    "fa": "برای محافظت از داده‌ها حذف متوقف شد. پیوندهای ردیابی و دسترسی حساب، دانلود یا ترجمه، صف ابری، همگام‌سازی شخصی، به‌روزرسانی خودکار کتابخانه، انتخاب دسته‌های معلق و سوابق واگرد کتابخانه، دسته‌ها یا انتقال را بررسی کنید. داده‌های نامشخص تاریخچه یا کتاب‌ها هم می‌توانند مانع حذف شوند.",
+    "ar": "المسح محظور لحماية بياناتك. راجع روابط التتبع والوصول للحساب ومهام التنزيل أو الترجمة وطوابير السحابة والمزامنة الشخصية وتحديثات المكتبة التلقائية وخيارات الفئات المعلقة وسجلات التراجع للمكتبة والفئات والترحيل. قد تمنع أيضًا بيانات السجل أو الكتب غير المحسومة المسح."
+  },
+  "libraryClear.limit": {
+    "en": "The backup or library exceeds the supported size for clearing.",
+    "es": "La copia o la biblioteca supera el tamaño admitido para el borrado.",
+    "fa": "نسخهٔ پشتیبان یا کتابخانه از حد مجاز برای حذف بزرگ‌تر است.",
+    "ar": "حجم النسخة أو المكتبة يتجاوز الحد المسموح للمسح."
+  },
+  "libraryClear.failed": {
+    "en": "Could not confirm the result. Unlock the app, check storage and review your library before trying again.",
+    "es": "No se pudo confirmar el resultado. Desbloquea la aplicación y revisa el almacenamiento y la biblioteca antes de reintentar.",
+    "fa": "نتیجه تأیید نشد. قفل برنامه را باز کنید و پیش از تلاش دوباره فضای ذخیره‌سازی و کتابخانه را بررسی کنید.",
+    "ar": "تعذر تأكيد النتيجة. افتح التطبيق وتحقق من التخزين والمكتبة قبل المحاولة مجددًا."
+  }
+}

@@ -67,7 +67,13 @@ extension OptionsStrings on AppStrings {
       _text('options.quiet', 'Quiet hours ({0} – {1})', [start, end]);
   String get optionsQuietHint => _text(
     'options.quietHint',
-    'Silence new chapter alerts during these hours.',
+    'Skip download and library update alerts during these local hours. Work and playback continue.',
+  );
+  String get optionsQuietStart => _text('options.quietStart', 'Start time');
+  String get optionsQuietEnd => _text('options.quietEnd', 'End time');
+  String get optionsQuietAllDay => _text(
+    'options.quietAllDay',
+    'Matching times silence download and library update alerts all day.',
   );
   String get optionsAndroid =>
       _text('options.android', 'Open Android notification settings');
@@ -97,7 +103,7 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsScheduledAlerts => _text(
     'options.scheduledAlerts',
-    'Alerts are for scheduled downloads only. New chapter alerts and quiet hours are unavailable.',
+    'Scheduled download alerts',
   );
   String get optionsBlockedAlerts => _text(
     'options.blockedAlerts',

@@ -1,0 +1,207 @@
+part of 'info_pages.dart';
+
+class AppUpdateSettings extends StatelessWidget {
+  const AppUpdateSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final preferences = ReadingScope.maybeOf(context);
+    if (preferences == null) return const SizedBox.shrink();
+    final labels = context.l10n;
+    Future<void> change(bool enabled, {required bool notices}) async {
+      if (enabled && !notices) {
+        final approved = await confirmReaderAction(
+          context,
+          labels.updaterTitle,
+          labels.updaterConsent,
+          action: labels.updaterEnable,
+        );
+        if (!context.mounted || !approved) return;
+      }
+      try {
+        await preferences.saveAppUpdater(enabled, notices: notices);
+      } catch (_) {
+        if (context.mounted) notify(context, context.l10n.updaterSaveFailed);
+      }
+    }
+
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.update_rounded),
+          title: Text(labels.updaterTitle),
+          value: preferences.appUpdater,
+          onChanged: preferences.savingAppUpdater
+              ? null
+              : (value) => change(value, notices: false),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.update_rounded),
+          title: Text(labels.updaterNotifications),
+          subtitle: preferences.appUpdater && !preferences.appUpdateNotices
+              ? Text(labels.updaterHint)
+              : null,
+          value: preferences.appUpdater && preferences.appUpdateNotices,
+          onChanged: preferences.savingAppUpdater || !preferences.appUpdater
+              ? null
+              : (value) => change(value, notices: true),
+        ),
+      ],
+    );
+  }
+}
+
+class AppUpdateNotice extends StatefulWidget {
+  const AppUpdateNotice({super.key, required this.child, this.updates = appUpdates});
+  final Widget child;
+  final AppUpdates updates;
+
+  @override
+  State<AppUpdateNotice> createState() => _AppUpdateNoticeState();
+}
+
+class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingObserver {
+  ReadingPreferences? _owner;
+  bool _visible = false;
+  bool _eligible = false;
+  int _revision = 0;
+  StableRelease? _notice;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _visible = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final prefs = ReadingScope.maybeOf(context);
+    final secure = SecurityScope.maybeOf(context);
+    final current = ModalRoute.isCurrentOf(context) == true;
+    final eligible = current && prefs != null && prefs.appUpdater &&
+        prefs.appUpdateNotices && !prefs.incognito && secure?.sealed != true;
+    if (identical(_owner, prefs) && _eligible == eligible) return;
+    _owner = prefs;
+    _eligible = eligible;
+    _schedule();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (_visible == visible) return;
+    _visible = visible;
+    setState(_schedule);
+  }
+
+  void _schedule() {
+    final revision = ++_revision;
+    _timer?.cancel();
+    _notice = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final prefs = _owner;
+      if (prefs != null && _allowed(revision)) unawaited(_check(prefs, revision));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  bool _allowed(int revision) {
+    if (!mounted || revision != _revision || !_visible || !_eligible) return false;
+    final prefs = _owner;
+    return prefs != null && prefs.appUpdater && prefs.appUpdateNotices &&
+        !prefs.incognito &&
+        context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true;
+  }
+
+  Future<void> _check(ReadingPreferences prefs, int revision) async {
+    final StableRelease release;
+    try {
+      if (!await prefs.reserveReleaseCheck() || !_allowed(revision)) return;
+      release = await widget.updates.check(AboutPage.appVersion, approved: true);
+    } catch (_) {
+      // Automatic checks stay quiet offline. About offers a manual retry.
+      return;
+    }
+    if (!_allowed(revision) || !release.updateAvailable ||
+        !prefs.acceptsRelease(release.version)) return;
+    setState(() => _notice = release);
+    if (!MediaQuery.accessibleNavigationOf(context)) {
+      _timer = Timer(const Duration(seconds: 12), _dismiss);
+    }
+  }
+
+  void _dismiss() {
+    _timer?.cancel();
+    setState(() => _notice = null);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final release = _notice;
+    final labels = context.l10n;
+    final revision = _revision;
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (release != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              minimum: const EdgeInsets.all(Space.sm),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: Space.rail),
+                  child: Material(
+                    color: colors.inverseSurface,
+                    borderRadius: Space.control,
+                    elevation: 3,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: ListTile(
+                        title: Text(labels.appUpdateAvailable(release.version),
+                          style: TextStyle(color: colors.onInverseSurface)),
+                        subtitle: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            style: TextButton.styleFrom(foregroundColor: colors.inversePrimary),
+                            onPressed: () {
+                              if (!_allowed(revision)) return;
+                              _dismiss();
+                              unawaited(_releaseDialog(context, release, null, preferences: _owner));
+                            },
+                            child: Text(labels.updaterNotes),
+                          ),
+                        ),
+                        trailing: IconButton(
+                          tooltip: labels.close,
+                          onPressed: _dismiss,
+                          icon: Icon(Icons.close, color: colors.onInverseSurface),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

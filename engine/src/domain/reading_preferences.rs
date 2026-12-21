@@ -47,7 +47,17 @@ impl ReadingServer {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct SavedTranslationModel {
+    pub provider: String,
+    pub endpoint: String,
+    pub model: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadingPreferences {
+    #[serde(default)]
+    pub saved_models: Vec<SavedTranslationModel>,
     pub rules: Vec<TextRule>,
     pub server: Option<ReadingServer>,
     pub revision: i64,

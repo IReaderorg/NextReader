@@ -1,0 +1,56 @@
+{
+  "updater.updaterTitle": {
+    "en": "Updater",
+    "es": "Actualizador",
+    "fa": "به‌روزرسان",
+    "ar": "المُحدّث"
+  },
+  "updater.updaterConsent": {
+    "en": "Check GitHub for new releases at most once a day while the app is visible. Nothing is installed automatically.",
+    "es": "Consulta GitHub como máximo una vez al día mientras la app está visible. No se instala nada automáticamente.",
+    "fa": "هنگام نمایش برنامه، حداکثر روزی یک بار نسخه‌های جدید GitHub بررسی شوند. نصب خودکار انجام نمی‌شود.",
+    "ar": "التحقق من الإصدارات الجديدة على GitHub مرة واحدة يوميًا على الأكثر أثناء ظهور التطبيق. لن يتم تثبيت أي شيء تلقائيًا."
+  },
+  "updater.updaterEnable": {
+    "en": "Enable checks",
+    "es": "Activar consultas",
+    "fa": "فعال کردن بررسی",
+    "ar": "تفعيل التحقق"
+  },
+  "updater.updaterNotifications": {
+    "en": "Show app update notifications",
+    "es": "Mostrar avisos de actualización",
+    "fa": "نمایش اعلان به‌روزرسانی برنامه",
+    "ar": "عرض إشعارات تحديث التطبيق"
+  },
+  "updater.updaterHint": {
+    "en": "Show a notice on the home screen. Turning this off pauses automatic checks.",
+    "es": "Muestra un aviso en la pantalla de inicio. Al desactivarlo se suspenden las consultas automáticas.",
+    "fa": "اعلان در صفحه اصلی نمایش داده می‌شود. با غیرفعال کردن، بررسی خودکار متوقف می‌شود.",
+    "ar": "عرض إشعار على الشاشة الرئيسية. يؤدي إيقاف الخيار إلى تعليق التحقق التلقائي."
+  },
+  "updater.updaterNotes": {
+    "en": "Release notes",
+    "es": "Novedades",
+    "fa": "تغییرات نسخه",
+    "ar": "ملاحظات الإصدار"
+  },
+  "updater.updaterSkip": {
+    "en": "Skip this version",
+    "es": "Omitir esta versión",
+    "fa": "رد کردن این نسخه",
+    "ar": "تخطي هذا الإصدار"
+  },
+  "updater.updaterLater": {
+    "en": "Remind me in 7 days",
+    "es": "Recordar en 7 días",
+    "fa": "یادآوری پس از ۷ روز",
+    "ar": "تذكير بعد ٧ أيام"
+  },
+  "updater.updaterSaveFailed": {
+    "en": "Could not save your update preference.",
+    "es": "No se pudo guardar tu preferencia de actualización.",
+    "fa": "تنظیم به‌روزرسانی ذخیره نشد.",
+    "ar": "تعذر حفظ تفضيل التحديث."
+  }
+}

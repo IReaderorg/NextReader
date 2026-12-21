@@ -29,6 +29,12 @@ pub(super) fn dispatch(
     drop(collection_lock(state)?);
     let db = state.db_path();
     match method {
+        "translation_models" => encode(api::translation_models(
+            db,
+            string(params, "provider").map_err(|_| REJECTED)?,
+            string(params, "endpoint").map_err(|_| REJECTED)?,
+            String::new(),
+        )?),
         "translation_catalog_approve" => encode(api::translation_catalog_approve(
             db, typed(params, "revision").map_err(|_| REJECTED)?,
             typed(params, "titles").map_err(|_| REJECTED)?,

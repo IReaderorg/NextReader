@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -128,6 +130,120 @@ void main() {
   );
 
   testWidgets(
+    'commands work while book search is pending and stale pages never replace new results',
+    (tester) async {
+      final requests = <String>[];
+      final first = Completer<CommandPage>();
+      var selected = '';
+      CommandAction command(String title) => CommandAction(
+        title: title,
+        icon: Icons.menu_book,
+        onSelected: () => selected = title,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showCommandPalette(
+                  context,
+                  actions: [command('Settings')],
+                  search: (term) async {
+                    requests.add(term);
+                    return term.isEmpty
+                        ? await first.future
+                        : CommandPage([command('Atlas'), command('Atlas II')]);
+                  },
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      expect(find.text('Settings'), findsOneWidget);
+      expect(requests, isEmpty);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(requests, ['']);
+      final input = find.byType(TextField);
+      await tester.enterText(input, 'Atl');
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.enterText(input, 'Atlas');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      first.complete(CommandPage([command('Stale')]));
+      await tester.pumpAndSettle();
+      expect(requests, ['', 'Atlas']);
+      expect(find.text('Stale'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(selected, 'Atlas II');
+    },
+  );
+
+  testWidgets(
+    'book commands load another page at the tail and dismiss on session change',
+    (tester) async {
+      final allowed = ValueNotifier(true);
+      addTearDown(allowed.dispose);
+      final page = Completer<CommandPage>();
+      var loads = 0;
+      CommandAction command(int index) => CommandAction(
+        title: 'Book $index',
+        icon: Icons.menu_book,
+        onSelected: () => fail('Expired selection'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showCommandPalette(
+                  context,
+                  actions: const [],
+                  policy: allowed,
+                  active: () => allowed.value,
+                  search: (_) async => CommandPage(
+                    List.generate(32, command),
+                    next: () {
+                      loads++;
+                      return page.future;
+                    },
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Book 0'), findsOneWidget);
+      expect(loads, 0);
+      final list = tester.widget<ListView>(find.byType(ListView));
+      list.controller!.jumpTo(list.controller!.position.maxScrollExtent);
+      await tester.pump();
+      await tester.pump();
+      expect(loads, 1);
+      allowed.value = false;
+      await tester.pumpAndSettle();
+      page.complete(CommandPage([command(32)]));
+      await tester.pumpAndSettle();
+      expect(find.byType(CommandPaletteDialog), findsNothing);
+      expect(find.text('Book 32'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Ctrl+K inside NextReader opens palette and jumps directly to a book',
     (tester) async {
       await tester.pumpWidget(NextReader(library: PreviewLibrary()));
@@ -140,6 +256,7 @@ void main() {
 
       expect(find.byType(CommandPaletteDialog), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Atlas');
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       await tester.tap(

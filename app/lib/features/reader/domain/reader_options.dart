@@ -29,6 +29,8 @@ final class ReaderOptions {
     this.showScrollbar = true,
     this.selectable = false,
     this.paragraphTranslation = false,
+    this.immersiveMode = false,
+    this.paragraphIndent = 8,
     this.bionic = false,
     this.showReadingTime = false,
     this.reducedMotion = false,
@@ -48,6 +50,8 @@ final class ReaderOptions {
   final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
   final bool textShadow;
   final bool paragraphTranslation;
+  final bool immersiveMode;
+  final int paragraphIndent;
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
   final int scrollSpeed,
@@ -103,6 +107,8 @@ final class ReaderOptions {
     bool? showScrollbar,
     bool? selectable,
     bool? paragraphTranslation,
+    bool? immersiveMode,
+    int? paragraphIndent,
     bool? bionic,
     bool? showReadingTime,
     bool? reducedMotion,
@@ -161,6 +167,8 @@ final class ReaderOptions {
     showScrollbar: showScrollbar ?? this.showScrollbar,
     selectable: selectable ?? this.selectable,
     paragraphTranslation: paragraphTranslation ?? this.paragraphTranslation,
+    immersiveMode: immersiveMode ?? this.immersiveMode,
+    paragraphIndent: resetType ? 8 : paragraphIndent?.clamp(0, 100) ?? this.paragraphIndent,
     bionic: bionic ?? this.bionic,
     showReadingTime: showReadingTime ?? this.showReadingTime,
     reducedMotion: reducedMotion ?? this.reducedMotion,
@@ -223,6 +231,8 @@ final class ReaderOptions {
     'showScrollbar': showScrollbar,
     'selectable': selectable,
     if (paragraphTranslation) 'paragraphTranslation': true,
+    if (immersiveMode) 'immersiveMode': true,
+    if (paragraphIndent != 8) 'paragraphIndent': paragraphIndent,
     'bionic': bionic,
     'showReadingTime': showReadingTime,
     'reducedMotion': reducedMotion,
@@ -281,6 +291,8 @@ final class ReaderOptions {
         showScrollbar: data['showScrollbar'] != false,
         selectable: data['selectable'] == true,
         paragraphTranslation: data['paragraphTranslation'] == true,
+        immersiveMode: data['immersiveMode'] == true,
+        paragraphIndent: bounded('paragraphIndent', 0, 100) ?? 8,
         bionic: data['bionic'] == true,
         showReadingTime: data['showReadingTime'] == true,
         reducedMotion: data['reducedMotion'] == true,

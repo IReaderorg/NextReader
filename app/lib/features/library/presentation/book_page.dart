@@ -11,6 +11,8 @@ import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../platform/text_share.dart';
 import '../../../settings.dart';
+import '../domain/shelf/shelf_mutations.dart';
+import 'book_organization_menu.dart';
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../reader/presentation/reader_page.dart';
 import '../../reader/presentation/notebook/notebook.dart';
@@ -595,6 +597,30 @@ class _BookPageState extends State<BookPage> {
         case 'queue':
           await showDownloads(context);
           _refresh();
+        case 'archive':
+        case 'unarchive':
+        case 'pin':
+        case 'unpin':
+          final organizer = widget.library;
+          if (organizer is! BookOrganizer ||
+              SecurityScope.maybeOf(context)?.sealed == true ||
+              ModalRoute.isCurrentOf(context) != true) return;
+          final archiving = action == 'archive' || action == 'unarchive';
+          await organizer.organizeBooks(
+            [book.id],
+            archived: archiving ? action == 'archive' : null,
+            pinned: archiving ? null : action == 'pin',
+          );
+          if (mounted && ModalRoute.isCurrentOf(context) == true &&
+              SecurityScope.maybeOf(context)?.sealed != true) {
+            final labels = context.l10n;
+            notify(context, switch (action) {
+              'archive' => labels.organizeArchivedDone,
+              'unarchive' => labels.organizeRestored,
+              'pin' => labels.organizePinnedDone,
+              _ => labels.organizeUnpinned,
+            });
+          }
         case 'favorite':
           await widget.library.favorite(book.id, !book.favorite);
           _refresh();
@@ -928,6 +954,11 @@ class _BookPageState extends State<BookPage> {
                               PopupMenuItem(
                                 value: 'new_window',
                                 child: Text(context.l10n.bookNewWindow),
+                              ),
+                            if (widget.library case final BookOrganizer organizer)
+                              BookOrganizationMenu(
+                                organizer: organizer,
+                                bookId: book.id,
                               ),
                             PopupMenuItem(
                               value: 'remove',
@@ -1288,6 +1319,8 @@ class _BookPageState extends State<BookPage> {
                 bookId: book.id,
                 title: book.title,
                 sourceId: link?.sourceId ?? book.sourceId,
+                originalUrl: link?.details.book.url.toString(),
+                onSave: service.save,
                 genres: link?.details.genres,
                 explore: false,
                 enabled: !busy && !selecting,

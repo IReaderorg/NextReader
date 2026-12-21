@@ -135,6 +135,23 @@ abstract interface class BackupRepository {
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);
 }
 
+enum BackupSection {
+  covers,
+  categories,
+  annotations,
+  translations,
+  reviews,
+  quotes,
+  readingRules,
+  statistics,
+  downloads,
+  cloud,
+}
+
+abstract interface class CustomBackupRepository {
+  Future<bool> backupCustom(Set<BackupSection> sections, bool Function() stillApproved);
+}
+
 typedef LegacyRecovery = ({int books, int chapters});
 
 abstract interface class LegacyTextRecovery {
@@ -297,6 +314,8 @@ class Book {
     this.lastUpdated = 0,
     this.hasCover = false,
     this.favorite = false,
+    this.pinned = false,
+    this.archived = false,
   });
   final int id;
   final String title;
@@ -315,6 +334,8 @@ class Book {
   final double lastUpdated;
   final bool hasCover;
   final bool favorite;
+  final bool pinned;
+  final bool archived;
 
   double get fraction => count == 0 ? 0 : (chapter + progress) / count;
   bool get started => lastRead > 0;

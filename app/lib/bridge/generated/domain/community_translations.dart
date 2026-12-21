@@ -10,6 +10,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'translations.dart';
 
 class CommunityChapter {
+  final bool mature;
+  final bool unclassified;
   final PlatformInt64 revision;
   final String endpoint;
   final String identity;
@@ -19,6 +21,8 @@ class CommunityChapter {
   final TranslationRecord? saved;
 
   const CommunityChapter({
+    required this.mature,
+    required this.unclassified,
     required this.revision,
     required this.endpoint,
     required this.identity,
@@ -30,6 +34,8 @@ class CommunityChapter {
 
   @override
   int get hashCode =>
+      mature.hashCode ^
+      unclassified.hashCode ^
       revision.hashCode ^
       endpoint.hashCode ^
       identity.hashCode ^
@@ -43,6 +49,8 @@ class CommunityChapter {
       identical(this, other) ||
       other is CommunityChapter &&
           runtimeType == other.runtimeType &&
+          mature == other.mature &&
+          unclassified == other.unclassified &&
           revision == other.revision &&
           endpoint == other.endpoint &&
           identity == other.identity &&
@@ -104,6 +112,7 @@ class CommunityTranslation {
 }
 
 class CommunityTranslationRequest {
+  final bool allowMature;
   final int bookId;
   final int chapterIndex;
   final PlatformInt64 revision;
@@ -118,6 +127,7 @@ class CommunityTranslationRequest {
   final String previewHash;
 
   const CommunityTranslationRequest({
+    required this.allowMature,
     required this.bookId,
     required this.chapterIndex,
     required this.revision,
@@ -134,6 +144,7 @@ class CommunityTranslationRequest {
 
   @override
   int get hashCode =>
+      allowMature.hashCode ^
       bookId.hashCode ^
       chapterIndex.hashCode ^
       revision.hashCode ^
@@ -152,6 +163,7 @@ class CommunityTranslationRequest {
       identical(this, other) ||
       other is CommunityTranslationRequest &&
           runtimeType == other.runtimeType &&
+          allowMature == other.allowMature &&
           bookId == other.bookId &&
           chapterIndex == other.chapterIndex &&
           revision == other.revision &&

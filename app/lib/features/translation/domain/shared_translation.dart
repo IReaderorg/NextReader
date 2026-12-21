@@ -16,6 +16,8 @@ final class SharingOptions {
     this.askCommunityFirst = false,
     this.offerContribution = false,
     this.aiOnly = true,
+    this.showContributorBadge = true,
+    this.showMature = false,
   });
 
   final String language;
@@ -24,9 +26,13 @@ final class SharingOptions {
   final bool askCommunityFirst;
   final bool offerContribution;
   final bool aiOnly;
+  final bool showContributorBadge;
+  final bool showMature;
 }
 
 typedef SharedChapter = ({
+  bool mature,
+  bool unclassified,
   int bookId,
   int chapterIndex,
   int revision,

@@ -61,6 +61,7 @@ Future<ChapterPages> paginateChapter({
   required TextAlign alignment,
   Locale? locale,
   double paragraphSpace = 0,
+  int paragraphIndent = 0,
   bool bionic = false,
   bool Function()? cancelled,
   List<int> imageOffsets = const [],
@@ -90,14 +91,15 @@ Future<ChapterPages> paginateChapter({
       end--;
     }
     final chunk = text.substring(start, end);
-    final spans = ChapterBody.layoutSpans(
+    final indent = ParagraphIndent(chunk, paragraphIndent, (text: text, offset: start));
+    final spans = indent.apply(ChapterBody.layoutSpans(
       chunk,
       style,
       scaler,
       paragraphSpace,
       bionic: bionic,
       source: (text: text, offset: start),
-    );
+    ));
     final painter = TextPainter(
       text: TextSpan(
         text: spans == null ? chunk : null,
@@ -120,7 +122,7 @@ Future<ChapterPages> paginateChapter({
         final position = painter.getPositionForOffset(
           Offset(line.left + line.width / 2, line.baseline - line.ascent / 2),
         );
-        final next = start + painter.getLineBoundary(position).start;
+        final next = start + indent.original(painter.getLineBoundary(position).start);
         if (next <= edges.last || next >= end) continue;
         edges.add(next);
         top = line.baseline - line.ascent;

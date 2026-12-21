@@ -113,7 +113,7 @@ fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
     }
 }
 
-fn fetch(
+pub(in crate::data) fn fetch(
     book_key: &str,
     mut execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
 ) -> Result<WasmSourceCatalog, String> {

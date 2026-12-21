@@ -488,7 +488,6 @@ class _CloudPanelState extends State<_CloudPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_busy) Semantics(liveRegion: true, child: Text(s.loading)),
-        _queue(state),
         _DriveControls(
           state: state,
           store: widget.store,
@@ -497,6 +496,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           hasLibrary: widget.hasLibrary,
           onChanged: widget.onChanged,
         ),
+        _queue(state),
         _Section(
           s.cloudDevices,
           [

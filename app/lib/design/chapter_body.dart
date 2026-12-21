@@ -6,6 +6,7 @@ import '../features/reader/domain/reader_options.dart';
 import '../features/reader/presentation/word_emphasis.dart';
 import '../l10n/app_strings.dart';
 import '../settings.dart';
+import 'controls.dart' show copyText;
 
 class ReaderPaper extends StatelessWidget {
   const ReaderPaper({
@@ -400,18 +401,20 @@ class ChapterBody extends StatefulWidget {
 // Keep independent shaping runs bounded without estimating any scroll extent.
 // A block ends at a real paragraph break. The next span already contains the
 // complete raised first grapheme, as in the single-editable layout.
-List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text) {
+List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text, ParagraphIndent indent) {
   final units = text.length;
   const minimum = 4096;
   const maxBlocks = 16;
   if (units < minimum * 2 || spans.length < 64) return null;
   final target = ((units + maxBlocks - 1) ~/ maxBlocks).clamp(minimum, units);
   final blocks = <TextSpan>[];
-  int start = 0, used = 0, blockUnits = 0;
+  int start = 0, used = 0, paddedUnits = 0, blockUnits = 0;
   for (int i = 0; i + 1 < spans.length; i++) {
     final piece = spans[i].text!;
-    blockUnits += piece.length;
-    used += piece.length;
+    final previous = used;
+    paddedUnits += piece.length;
+    used = indent.original(paddedUnits);
+    blockUnits += used - previous;
     if (units - used < minimum ~/ 2) break;
     if (blockUnits < target ||
         piece.length < 2 ||
@@ -446,7 +449,100 @@ List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text) {
   return blocks;
 }
 
+/// Indent only real paragraph starts, including when a page begins mid-line.
+/// All persisted and externally visible ranges stay in original UTF-16 units.
+class ParagraphIndent {
+  ParagraphIndent(this.text, int amount, ({String text, int offset})? source)
+      : padding = ' ' * (amount.clamp(0, 100) ~/ 2) {
+    if (padding.isEmpty) return;
+    var start = 0;
+    final first = source == null || source.offset == 0 ||
+        source.text.codeUnitAt(source.offset - 1) == 10;
+    while (start < text.length) {
+      final unit = text.codeUnitAt(start);
+      if ((start > 0 || first) && unit != 10 && unit != 13) {
+        _starts.add(start);
+        // Keep the continuous reader bounded on adversarial one-letter lines.
+        if (_starts.length > 16384) {
+          _starts.clear();
+          return;
+        }
+      }
+      final newline = text.indexOf('\n', start);
+      if (newline < 0) break;
+      start = newline + 1;
+    }
+  }
+
+  final String text;
+  final String padding;
+  final _starts = <int>[];
+  bool get active => _starts.isNotEmpty;
+
+  int _count(int position, {required bool padded}) {
+    var lo = 0, hi = _starts.length;
+    while (lo < hi) {
+      final i = (lo + hi) ~/ 2;
+      if (_starts[i] + (padded ? i * padding.length : 0) <= position) {
+        lo = i + 1;
+      } else {
+        hi = i;
+      }
+    }
+    return lo;
+  }
+
+  int display(int offset) =>
+      offset + padding.length * _count(offset, padded: false);
+
+  int original(int position) {
+    final n = _count(position, padded: true);
+    return (position - n * padding.length).clamp(
+      n == 0 ? 0 : _starts[n - 1],
+      text.length,
+    );
+  }
+
+  List<TextSpan>? apply(List<TextSpan>? spans) {
+    if (!active) return spans;
+    final result = <TextSpan>[];
+    var offset = 0, next = 0;
+    final prefix = TextSpan(text: padding);
+    for (final span in spans ?? [TextSpan(text: text)]) {
+      final value = span.text ?? '';
+      final end = offset + value.length;
+      var from = 0;
+      while (next < _starts.length && _starts[next] < end) {
+        final split = _starts[next++] - offset;
+        if (split > from) {
+          result.add(TextSpan(text: value.substring(from, split), style: span.style));
+        }
+        result.add(prefix);
+        from = split;
+      }
+      result.add(from == 0 ? span : TextSpan(text: value.substring(from), style: span.style));
+      offset = end;
+    }
+    return result;
+  }
+}
+
 class _ChapterBodyState extends State<ChapterBody> {
+  late ParagraphIndent _indent;
+  String? _indentText;
+  int? _indentAmount, _indentOffset;
+  bool? _firstIndented;
+  TextSelection? _selection;
+
+  TextRange _range(TextSelection selection) => TextRange(
+    start: _indent.original(selection.start),
+    end: _indent.original(selection.end),
+  );
+
+  void _copy(TextRange range) {
+    if (!range.isCollapsed) copyText(context, range.textInside(widget.text));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -497,7 +593,7 @@ class _ChapterBodyState extends State<ChapterBody> {
     final field = _editable(root);
     if (field == null || !field.hasSize) return;
     final offset = field.getPositionForPoint(point).offset;
-    widget.onTapOffset?.call(offset.clamp(0, widget.text.length));
+    widget.onTapOffset?.call(_indent.original(offset));
   }
 
   void _reveal() {
@@ -526,7 +622,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       final render = _editable(root);
       if (render == null || !render.hasSize) return;
       final rect = render.getLocalRectForCaret(
-        TextPosition(offset: focus.start),
+        TextPosition(offset: _indent.display(focus.start)),
       );
       final offset = viewport
           .getOffsetToReveal(render, .25, rect: rect, axis: Axis.vertical)
@@ -541,8 +637,9 @@ class _ChapterBodyState extends State<ChapterBody> {
 
   Widget _menu(BuildContext context, EditableTextState state) {
     final annotate = widget.onAnnotate;
-    final selection = state.textEditingValue.selection;
-    if (annotate == null || !selection.isValid || selection.isCollapsed) {
+    final raw = state.textEditingValue.selection;
+    final selection = _range(raw);
+    if ((!_indent.active && annotate == null) || !raw.isValid || raw.isCollapsed) {
       return AdaptiveTextSelectionToolbar.editableText(
         editableTextState: state,
       );
@@ -550,8 +647,18 @@ class _ChapterBodyState extends State<ChapterBody> {
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: state.contextMenuAnchors,
       buttonItems: [
-        ...state.contextMenuButtonItems,
-        if (widget.onTranslate != null &&
+        for (final item in state.contextMenuButtonItems)
+          if (_indent.active && item.type == ContextMenuButtonType.copy)
+            ContextMenuButtonItem(
+              type: ContextMenuButtonType.copy,
+              onPressed: () {
+                state.hideToolbar();
+                _copy(selection);
+              },
+            )
+          else
+            item,
+        if (!selection.isCollapsed && widget.onTranslate != null &&
             ReadingScope.maybeOf(this.context)?.readerOptions.paragraphTranslation == true &&
             selection.end <= widget.text.length)
           ContextMenuButtonItem(
@@ -574,7 +681,8 @@ class _ChapterBodyState extends State<ChapterBody> {
               widget.onTranslate?.call(passage.trim());
             },
           ),
-        ContextMenuButtonItem(
+        if (annotate != null && !selection.isCollapsed)
+          ContextMenuButtonItem(
           label: context.l10n.noteAdd,
           onPressed: () {
             state.hideToolbar();
@@ -598,7 +706,20 @@ class _ChapterBodyState extends State<ChapterBody> {
     final selectable =
         widget.onTapOffset != null || (options?.selectable ?? true);
     final bionic = options?.bionic ?? false;
-    final spans = ChapterBody.layoutSpans(
+    final source = widget._source;
+    final amount = options?.paragraphIndent ?? 0;
+    final first = source == null || source.offset == 0 ||
+        source.text.codeUnitAt(source.offset - 1) == 10;
+    if (_indentText != widget.text || _indentAmount != amount ||
+        _indentOffset != source?.offset || _firstIndented != first) {
+      _selection = null;
+      _indentText = widget.text;
+      _indentAmount = amount;
+      _indentOffset = source?.offset;
+      _firstIndented = first;
+      _indent = ParagraphIndent(widget.text, amount, source);
+    }
+    final spans = _indent.apply(ChapterBody.layoutSpans(
       widget.text,
       base,
       MediaQuery.textScalerOf(context),
@@ -606,7 +727,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       marks: widget._visibleMarks,
       bionic: bionic,
       source: widget._source,
-    );
+    ));
     final defaults = DefaultTextStyle.of(context);
     final heights =
         defaults.textHeightBehavior ??
@@ -627,7 +748,7 @@ class _ChapterBodyState extends State<ChapterBody> {
             Directionality.of(context) == TextDirection.ltr &&
             !WidgetsBinding.instance.semanticsEnabled &&
             !MediaQuery.accessibleNavigationOf(context)
-        ? _paragraphBlocks(spans, widget.text)
+        ? _paragraphBlocks(spans, widget.text, _indent)
         : null;
 
     Widget prose(List<TextSpan> parts) {
@@ -682,6 +803,7 @@ class _ChapterBodyState extends State<ChapterBody> {
             ? prose(blocks)
             : SelectableText.rich(
                 TextSpan(children: spans),
+                onSelectionChanged: (range, _) => _selection = range,
                 style: style,
                 textDirection: direction,
                 textAlign: alignment,
@@ -691,11 +813,25 @@ class _ChapterBodyState extends State<ChapterBody> {
               ),
       ),
     );
+    final content = _indent.active && selectable
+        ? Actions(
+            actions: {
+              CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+                onInvoke: (_) {
+                  final selection = _selection;
+                  if (selection != null && selection.isValid) _copy(_range(selection));
+                  return null;
+                },
+              ),
+            },
+            child: child,
+          )
+        : child;
     return widget.onTapOffset == null
-        ? child
+        ? content
         : Listener(
             onPointerDown: (event) => _down = event.position,
-            child: child,
+            child: content,
           );
   }
 }

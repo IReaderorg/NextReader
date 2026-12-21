@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityChapter {
+    pub mature: bool,
+    pub unclassified: bool,
     pub revision: i64,
     pub endpoint: String,
     pub identity: String,
@@ -17,6 +19,8 @@ pub struct CommunityChapter {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityTranslationRequest {
+    #[serde(default)]
+    pub allow_mature: bool,
     pub book_id: u32,
     pub chapter_index: u32,
     pub revision: i64,
@@ -43,6 +47,14 @@ pub struct CommunityTranslation {
     pub contributor_name: String,
     pub download_count: u32,
     pub preview_hash: String,
+}
+
+// Worker v1 has no moderation column. Use only explicit labels from the local source.
+pub(crate) fn mature_genres(genres: &[String]) -> bool {
+    genres.iter().any(|label| matches!(
+        label.trim().to_ascii_lowercase().as_str(),
+        "adult" | "mature" | "nsfw" | "18+" | "r18" | "r-18" | "smut" | "erotica" | "hentai"
+    ))
 }
 
 // Kotlin Long.toString(16) has a leading minus sign for negative values.

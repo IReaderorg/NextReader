@@ -8,6 +8,30 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class BookOrganization {
+  final int bookId;
+  final bool archived;
+  final bool pinned;
+
+  const BookOrganization({
+    required this.bookId,
+    required this.archived,
+    required this.pinned,
+  });
+
+  @override
+  int get hashCode => bookId.hashCode ^ archived.hashCode ^ pinned.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookOrganization &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          archived == other.archived &&
+          pinned == other.pinned;
+}
+
 class ShelfConstraint {
   final ShelfFilter filter;
   final bool include;
@@ -34,6 +58,8 @@ enum ShelfFilter {
   favorites,
   started,
   completed,
+  archived,
+  pinned,
 }
 
 /// Catalog metadata never decides whether a book can be read offline.

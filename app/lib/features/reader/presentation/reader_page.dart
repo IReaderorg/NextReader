@@ -195,6 +195,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _display.update(
       active && widget.settings.keepScreenOn,
       brightness: chrome && dim ? null : level,
+      immersive: active && !chrome && widget.settings.readerOptions.immersiveMode,
     );
     unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
   }
@@ -1262,19 +1263,31 @@ class _ReaderPageState extends State<ReaderPage> {
                         speechSupported && part != null && part.text.isNotEmpty
                         ? () => _listen(part)
                         : null,
-                    onSettings: () => sheet<void>(
-                      context,
-                      PreferencesSheet(
+                    onSettings: () async {
+                      final revision = generation;
+                      final session = _security?.coverSession;
+                      final openWebsite = await sheet<bool>(
+                        context,
+                        PreferencesSheet(
                         settings: settings,
                         navigation: ReaderNavigationControls.sections,
                         bookId: widget.book.id,
                         bookTitle: widget.book.title,
+                        openBookWebsite: widget.book.sourceId != null && part != null
+                            ? () => Navigator.of(context).pop(true)
+                            : null,
                         translateNext: !last && part != null ? _translateNext : null,
                         copyQuote: part != null && part.text.isNotEmpty
                             ? () => _readerAction('copy_quote')
                             : null,
-                      ),
-                    ),
+                        ),
+                      );
+                      if (openWebsite == true && mounted && !closing &&
+                          revision == generation && session == _security?.coverSession &&
+                          _security?.sealed != true && ModalRoute.isCurrentOf(context) == true) {
+                        await _readerAction('book_website');
+                      }
+                    },
                   )
                 : null,
             body: MediaQuery(

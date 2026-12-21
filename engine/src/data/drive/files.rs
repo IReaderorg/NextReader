@@ -14,8 +14,8 @@ use std::path::Path;
 use url::Url;
 use zeroize::Zeroizing;
 
-const FILES: &str = "https://www.googleapis.com/drive/v3/files";
-const CREATE: &str = "https://www.googleapis.com/upload/drive/v3/files";
+pub(super) const FILES: &str = "https://www.googleapis.com/drive/v3/files";
+pub(super) const CREATE: &str = "https://www.googleapis.com/upload/drive/v3/files";
 const JSON_LIMIT: usize = 256 * 1024;
 const MULTIPART_LIMIT: u64 = 5_000_000;
 const MEDIA: &str = "application/octet-stream";
@@ -224,7 +224,7 @@ pub fn upload(db: &str, transfer: &str) -> Result<DriveFile, String> {
     Ok(file)
 }
 
-fn session_url(location: Option<String>) -> Result<Zeroizing<String>, String> {
+pub(super) fn session_url(location: Option<String>) -> Result<Zeroizing<String>, String> {
     let location = Zeroizing::new(location.ok_or(RESPONSE)?);
     if !visible_ascii(&location, 8192)
         || !location.starts_with(&format!("{CREATE}?"))

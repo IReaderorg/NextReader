@@ -25,9 +25,13 @@ import '../community_services.dart';
 import '../project_links.dart';
 import 'feature_store_page.dart' show showSpiritStonesPage;
 import 'community_controls.dart';
+import 'discord_share.dart' show shareDiscordActivity;
 
 part 'profile_activity.dart';
 part 'profile_header.dart';
+part 'hall_reader_detail.dart';
+
+enum _PasswordError { different, confirmation }
 
 Future<void> showCloudProfilePage(
   BuildContext context, {
@@ -265,6 +269,53 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changePassword(CloudProfile profile, AccountPassword account) async {
+    if (_busy) return;
+    final s = context.l10n;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool active() => mounted && identical(_profile, profile) &&
+        identical(account, widget.repository) &&
+        security?.sealed != true && security?.coverSession == session;
+    if (!active()) return;
+    final changed = await showInputPrompt(
+      context,
+      title: s.accountPasswordChange,
+      hint: s.accountPasswordPrompt(
+        profile.email.isEmpty ? s.accountName(profile) : profile.email,
+      ),
+      action: s.accountPasswordChange,
+      fields: [
+        PromptField('profile-password-current', s.accountPasswordCurrent, secret: true),
+        PromptField('profile-password-next', s.accountPasswordNext, secret: true),
+        PromptField('profile-password-repeat', s.confirmPassword, secret: true),
+      ],
+      submit: (values) async {
+        if (!active()) {
+          throw const CommunityBackendException(
+            CommunityIssue.stale,
+            operation: 'change_password',
+          );
+        }
+        if (values[1] != values[2]) throw _PasswordError.confirmation;
+        if (values[1] == values[0]) throw _PasswordError.different;
+        await account.changePassword(
+          profileId: profile.id,
+          currentPassword: values[0],
+          newPassword: values[1],
+        );
+      },
+      errorText: (strings, error) => switch (error) {
+        _PasswordError.confirmation => strings.passwordsDoNotMatch,
+        _PasswordError.different => strings.accountPasswordDifferent,
+        _ => communityErrorText(strings, error),
+      },
+    );
+    if (changed != null && mounted && active()) {
+      notify(context, context.l10n.accountPasswordChanged);
     }
   }
 
@@ -594,7 +645,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                       ),
                                     )
                                   else
-                                    _AchievementsStrip(items: _achievements),
+                                    _AchievementsStrip(
+                                      items: _achievements,
+                                      username: profile.username,
+                                      repository: widget.repository,
+                                    ),
                                   ListTile(
                                     leading: const Icon(Icons.sync_rounded),
                                     title: Text(
@@ -614,6 +669,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                 _ProfileFavorites(
                                   key: ObjectKey(library),
                                   library: library,
+                                  username: profile.username,
+                                  repository: widget.repository,
                                 ),
                               if (widget.repository case final ProfileActivity activity)
                                 _ProfileSocial(
@@ -634,6 +691,14 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                 ),
                               ),
                               const SizedBox(height: Space.md),
+                              if (widget.repository case final AccountPassword account) ...[
+                                OutlinedButton.icon(
+                                  onPressed: _busy ? null : () => _changePassword(profile, account),
+                                  icon: const Icon(Icons.password_outlined),
+                                  label: Text(l10n.accountPasswordChange),
+                                ),
+                                const SizedBox(height: Space.sm),
+                              ],
                               OutlinedButton.icon(
                                 onPressed: _busy ? null : _signOut,
                                 icon: const Icon(Icons.logout_rounded),
@@ -730,7 +795,10 @@ class _Podium extends StatelessWidget {
     Widget position(LeaderboardEntry entry) {
       final medal = _medal(colors, entry.rank);
       return Expanded(
-        child: Padding(
+        child: _HallTarget(
+          entry: entry,
+          placement: 'podium',
+          child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.sm),
           child: Column(children: [
             if (entry.rank == 1) Icon(Icons.emoji_events, color: medal),
@@ -761,6 +829,7 @@ class _Podium extends StatelessWidget {
               )),
             ),
           ]),
+        ),
         ),
       );
     }
@@ -793,7 +862,10 @@ class _ReadingRankRow extends StatelessWidget {
     return Material(
       color: background,
       borderRadius: pinned ? null : Space.card,
-      child: Padding(
+      child: _HallTarget(
+        entry: entry,
+        placement: pinned ? 'pinned' : 'rank',
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
         child: DefaultTextStyle(
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: foreground),
@@ -811,7 +883,9 @@ class _ReadingRankRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
-                Text(s.communityPair(level, _levelTitle(s, entry.level))),
+                Text(s.communityPair(level, _hallTitle(s, entry))),
+                if (_hallTier(s, entry.tier) case final tier? when pinned)
+                  Text(tier),
                 Text(_readingSummary(s, entry), style: const TextStyle(fontSize: 12)),
               ],
             )),
@@ -826,6 +900,7 @@ class _ReadingRankRow extends StatelessWidget {
             ),
           ]),
         ),
+      ),
       ),
     );
   }

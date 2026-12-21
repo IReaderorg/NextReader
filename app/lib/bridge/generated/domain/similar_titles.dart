@@ -7,6 +7,50 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class SimilarCandidate {
+  final String sourceId;
+  final String url;
+  final String title;
+
+  const SimilarCandidate({
+    required this.sourceId,
+    required this.url,
+    required this.title,
+  });
+
+  @override
+  int get hashCode => sourceId.hashCode ^ url.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SimilarCandidate &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          url == other.url &&
+          title == other.title;
+}
+
+/// The caller still has to resolve these IDs against its current visible
+/// registry and obtain permission for the chosen term. This is a local plan.
+class SimilarPlan {
+  final List<String> terms;
+  final List<String> sourceIds;
+
+  const SimilarPlan({required this.terms, required this.sourceIds});
+
+  @override
+  int get hashCode => terms.hashCode ^ sourceIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SimilarPlan &&
+          runtimeType == other.runtimeType &&
+          terms == other.terms &&
+          sourceIds == other.sourceIds;
+}
+
 class SimilarQuery {
   final int? bookId;
   final String title;

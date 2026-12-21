@@ -10,6 +10,38 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'shelf_query.dart';
 
+/// Full backup and the same authorized collection are required again on apply.
+class LibraryClearReview {
+  final int books;
+  final int chapters;
+  final int archived;
+  final String previewId;
+
+  const LibraryClearReview({
+    required this.books,
+    required this.chapters,
+    required this.archived,
+    required this.previewId,
+  });
+
+  @override
+  int get hashCode =>
+      books.hashCode ^
+      chapters.hashCode ^
+      archived.hashCode ^
+      previewId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryClearReview &&
+          runtimeType == other.runtimeType &&
+          books == other.books &&
+          chapters == other.chapters &&
+          archived == other.archived &&
+          previewId == other.previewId;
+}
+
 class StorageItem {
   /// Includes all offline and total chapters, even after a sparse migration.
   final BookSummary book;

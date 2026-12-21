@@ -32,6 +32,8 @@ impl Route {
 }
 
 pub(super) const USERS: Route = Route::new(Auth, "users", false);
+pub(super) const USER_TITLES: Route = Route::new(Auth, "user_titles", false);
+pub(super) const TITLE_PURCHASE: Route = Route::new(Auth, "rpc/nextreader_title_purchase", false);
 pub(super) const FOLLOWS: Route = Route::new(Auth, "user_follows", false);
 pub(super) const COMMENTS: Route = Route::new(Auth, "profile_comments", false);
 pub(super) const USER_BADGES: Route = Route::new(Badges, "user_badges", false);
@@ -198,34 +200,11 @@ impl<'db> Client<'db> {
         token: Option<&str>,
     ) -> Result<(u16, Value)> {
         let auth = self.endpoint(Auth, false)?;
-        let url = format!("{}/auth/v1/{}", auth.url, action.path());
-        let access = token.map(|token| Zeroizing::new(format!("Bearer {token}")));
-        let mut headers = vec![
-            ("apikey", auth.anon_key.as_str()),
-            ("Content-Type", "application/json"),
-        ];
-        if let Some(value) = &access {
-            headers.push(("Authorization", value.as_str()))
-        }
         self.current()?;
-        let (status, bytes) = service_http::send_project_bytes(
-            "POST",
-            &url,
-            &headers,
-            encode(body)?,
-            128 * 1024,
-            self.remaining(action.timeout())?,
-        )
-        .map_err(network)?;
-        let bytes = Zeroizing::new(bytes);
+        let timeout = self.remaining(action.timeout())?;
+        let reply = project_request(auth, action, body, token, timeout);
         self.current()?;
-        if !matches!(action, AuthAction::Refresh) {
-            success(status)?
-        }
-        if matches!(action, AuthAction::Logout | AuthAction::Recover) {
-            return Ok((status, Value::Null));
-        }
-        Ok((status, decode(&bytes)?))
+        reply
     }
 
     fn rest(
@@ -322,6 +301,21 @@ impl<'db> Client<'db> {
         self.rest(route, "POST", &query, Some(data), Some(prefer))
     }
 
+    pub fn patch_title(&self, title: &str, active: bool) -> Result<Value> {
+        self.rest(
+            USER_TITLES,
+            "PATCH",
+            &[
+                ("user_id", format!("eq.{}", self.user()?)),
+                ("title_id", format!("eq.{title}")),
+                ("is_active", if active { "not.is.true" } else { "is.true" }.into()),
+                ("select", "user_id,title_id,is_active".into()),
+            ],
+            Some(json!({"is_active":active})),
+            Some("return=representation"),
+        )
+    }
+
     pub fn patch_profile(&self, data: Value) -> Result<()> {
         self.rest(
             USERS,
@@ -360,12 +354,52 @@ impl<'db> Client<'db> {
     }
 }
 
+pub(super) fn project_request(
+    auth: &SyncProjectInput,
+    action: AuthAction,
+    body: Option<Value>,
+    token: Option<&str>,
+    timeout: Duration,
+) -> Result<(u16, Value)> {
+    let url = format!("{}/auth/v1/{}", auth.url, action.path());
+    let access = token.map(|token| Zeroizing::new(format!("Bearer {token}")));
+    let mut headers = vec![
+        ("apikey", auth.anon_key.as_str()),
+        ("Content-Type", "application/json"),
+    ];
+    if let Some(value) = &access {
+        headers.push(("Authorization", value.as_str()))
+    }
+    let method = match action {
+        AuthAction::ChangePassword => "PUT",
+        _ => "POST",
+    };
+    let (status, bytes) = service_http::send_project_bytes(
+        method,
+        &url,
+        &headers,
+        encode(body)?,
+        128 * 1024,
+        timeout,
+    )
+    .map_err(network)?;
+    let bytes = Zeroizing::new(bytes);
+    if !matches!(action, AuthAction::Refresh) {
+        success(status)?
+    }
+    if matches!(action, AuthAction::Logout | AuthAction::Recover) {
+        return Ok((status, Value::Null));
+    }
+    Ok((status, decode(&bytes)?))
+}
+
 pub(super) enum AuthAction {
     Login,
     Signup,
     Refresh,
     Logout,
     Recover,
+    ChangePassword,
 }
 impl AuthAction {
     fn path(&self) -> &'static str {
@@ -375,6 +409,7 @@ impl AuthAction {
             Self::Refresh => "token?grant_type=refresh_token",
             Self::Logout => "logout",
             Self::Recover => "recover",
+            Self::ChangePassword => "user",
         }
     }
     fn timeout(&self) -> Duration {

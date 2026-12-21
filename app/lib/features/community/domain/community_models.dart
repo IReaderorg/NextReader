@@ -119,6 +119,8 @@ final class CloudProfile {
     this.level = 1,
     this.xp = 0,
     this.levelTitle = '',
+    this.activeTitleId = '',
+    this.activeTitleName = '',
     this.spiritStones = 0,
     this.checkinStreak = 0,
     this.lastCheckinDate = '',
@@ -141,6 +143,8 @@ final class CloudProfile {
   final int level;
   final int xp;
   final String levelTitle;
+  final String activeTitleId;
+  final String activeTitleName;
   final int spiritStones;
   final int checkinStreak;
   final String lastCheckinDate;
@@ -182,6 +186,10 @@ final class LeaderboardEntry {
     required this.username,
     required this.totalReadingTimeMinutes,
     this.level = 1,
+    this.levelTitle = '',
+    this.xp = 0,
+    this.xpToNextLevel = 0,
+    this.tier = '',
     required this.totalChaptersRead,
     required this.booksCompleted,
     required this.readingStreak,
@@ -195,6 +203,10 @@ final class LeaderboardEntry {
   final String username;
   final int totalReadingTimeMinutes;
   final int level;
+  final String levelTitle;
+  final int xp;
+  final int xpToNextLevel;
+  final String tier;
   final int totalChaptersRead;
   final int booksCompleted;
   final int readingStreak;

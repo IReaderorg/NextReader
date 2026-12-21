@@ -31,6 +31,7 @@ import 'library_options.dart';
 import 'shelf_tile.dart';
 
 enum _Action {
+  archive,
   updateLibrary,
   updateVisible,
   updateCategory,
@@ -74,6 +75,18 @@ class LibraryShelf extends StatefulWidget {
 
 class LibraryShelfState extends State<LibraryShelf> {
   String? _query;
+  bool _archiveOpen = false;
+  bool get _archived => _archiveOpen || view.filters[ShelfRule.archived] == true;
+
+  void _archive(bool open) {
+    if (busy || selection.active) return;
+    setState(() {
+      _query = null;
+      _archiveOpen = open;
+      _reload();
+    });
+  }
+
   bool get searching => _query != null;
   late String _savedView = widget.settings.shelfView;
   late ShelfView view = ShelfView.decode(_savedView);
@@ -163,8 +176,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     late final ShelfSnapshot result;
     try {
       result = await library.queryShelf(
-        view,
-        search: _query,
+        _archiveOpen ? view.archive : view,
+        search: _query ?? (_archiveOpen ? '' : null),
         limit: ShelfPages.size,
       );
     } catch (error) {
@@ -174,7 +187,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (!mounted || request != _request) return;
     final wasSelecting = selection.active;
     setState(() {
-      if (!searching) {
+      if (!searching && !_archiveOpen) {
         _tabs = result.tabs;
         if (result.category != view.category) {
           view = view.inCategory(result.category);
@@ -209,7 +222,11 @@ class LibraryShelfState extends State<LibraryShelf> {
   Future<void> _categories({int? bookId}) async {
     final selected = await sheet<Collection>(
       context,
-      CollectionsSheet(library: widget.library, bookId: bookId),
+      CollectionsSheet(
+        library: widget.library,
+        bookId: bookId,
+        selectedCategoryId: view.category,
+      ),
     );
     if (!mounted) return;
     if (selected != null && selected.id != view.category && !selection.active) {
@@ -220,7 +237,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Future<void> showFilters() async {
-    if (selection.active || busy) return;
+    if (selection.active || busy || _archiveOpen) return;
     final result = await sheet<ShelfView>(
       context,
       LibraryOptionsSheet(view: view, settings: widget.settings),
@@ -322,6 +339,29 @@ class LibraryShelfState extends State<LibraryShelf> {
     try {
       String? undo;
       switch (action) {
+        case ShelfAction.archive:
+        case ShelfAction.unarchive:
+        case ShelfAction.pin:
+        case ShelfAction.unpin:
+          if (repo is! BookOrganizer || !current(submitting: true)) return;
+          if (ids.length > 10000) {
+            notify(context, strings.organizeLimit);
+            return;
+          }
+          final archiving = action == ShelfAction.archive || action == ShelfAction.unarchive;
+          await repo.organizeBooks(
+            ids.toList(),
+            archived: archiving ? action == ShelfAction.archive : null,
+            pinned: archiving ? null : action == ShelfAction.pin,
+          );
+          if (mounted && visible()) {
+            notify(context, switch (action) {
+              ShelfAction.archive => strings.organizeArchivedDone,
+              ShelfAction.unarchive => strings.organizeRestored,
+              ShelfAction.pin => strings.organizePinnedDone,
+              _ => strings.organizeUnpinned,
+            });
+          }
         case ShelfAction.categories:
           var review = await widget.library.reviewShelfFiling(ids.toList());
           if (review.memberships.isEmpty) {
@@ -457,6 +497,8 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   void _action(_Action action) {
     switch (action) {
+      case _Action.archive:
+        _archive(!_archiveOpen);
       case _Action.updateVisible:
         if (!busy && scope.isNotEmpty) {
           widget.onRefreshBooks?.call(List.of(scope));
@@ -496,13 +538,15 @@ class LibraryShelfState extends State<LibraryShelf> {
     final theme = Theme.of(context);
     final strings = context.l10n;
     return PopScope(
-      canPop: !searching && !selection.active && !busy,
+      canPop: !_archiveOpen && !searching && !selection.active && !busy,
       onPopInvokedWithResult: (popped, _) {
         if (popped || busy) return;
         if (selection.active) {
           _changeSelection(selection.clear);
-        } else {
+        } else if (searching) {
           _closeSearch();
+        } else {
+          _archive(false);
         }
       },
       child: Column(
@@ -525,7 +569,8 @@ class LibraryShelfState extends State<LibraryShelf> {
             child: IgnorePointer(
               ignoring: busy,
               child: HomeToolbar(
-                context.l10n.library,
+                _archiveOpen ? strings.organizeArchive : strings.library,
+                leading: _archiveOpen ? BackButton(onPressed: () => _archive(false)) : null,
                 hint: strings.shelfSearch,
                 onSearch: _search,
                 onClose: searching ? _closeSearch : null,
@@ -535,13 +580,14 @@ class LibraryShelfState extends State<LibraryShelf> {
                       message: strings.incognitoMode,
                       child: Icon(Icons.visibility_off_outlined, size: 18),
                     ),
-                  if (!view.show(ShelfDisplay.tabs))
+                  if (!_archiveOpen && !view.show(ShelfDisplay.tabs))
                     IconButton(
                       tooltip: strings.categories,
                       onPressed: () => _categories(),
                       icon: const Icon(Icons.category_outlined),
                     ),
-                  IconButton(
+                  if (!_archiveOpen)
+                    IconButton(
                     tooltip: strings.filter,
                     onPressed: showFilters,
                     icon: Icon(
@@ -576,6 +622,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                         ),
                       );
                       return [
+                        if (widget.library is BookOrganizer)
+                          item(
+                            _Action.archive,
+                            _archiveOpen ? Icons.library_books_outlined : Icons.archive_outlined,
+                            _archiveOpen ? strings.library : strings.organizeArchive,
+                          ),
                         if (downloads != null) ...[
                           item(
                             _Action.updateLibrary,
@@ -649,7 +701,7 @@ class LibraryShelfState extends State<LibraryShelf> {
               builder: (context, _) {
                 final resumeBook = _pages?.snapshot.resume;
                 final showFab =
-                    widget.settings.showLibraryFab &&
+                    !_archived && widget.settings.showLibraryFab &&
                     !searching &&
                     !selection.active &&
                     !widget.settings.incognito &&
@@ -692,6 +744,8 @@ class LibraryShelfState extends State<LibraryShelf> {
           if (selection.active)
             ShelfActionBar(
               canDownload: downloads != null,
+              canOrganize: widget.library is BookOrganizer,
+              archived: _archived,
               onAction: busy || _pages == null ? null : _edit,
             ),
         ],
@@ -714,7 +768,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         : pages == null
         ? const Center(child: LoadingSpinner())
         : _books(pages);
-    if (searching || !_tabs.any((tab) => tab.id == view.category)) return page;
+    if (_archiveOpen || searching || !_tabs.any((tab) => tab.id == view.category)) return page;
     return ShelfTabs(
       tabs: _tabs,
       view: view,
@@ -729,7 +783,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     final list = _bookList(pages);
     final book = pages.snapshot.resume;
     if (book == null ||
-        searching ||
+        _archived || searching ||
         !view.show(ShelfDisplay.resume) ||
         widget.settings.incognito ||
         selection.active) {
@@ -766,6 +820,17 @@ class LibraryShelfState extends State<LibraryShelf> {
     final page = pages.snapshot.category;
     final strings = context.l10n;
     if (pages.snapshot.ids.isEmpty) {
+      if (_archiveOpen && !searching) {
+        return EmptyPanel(
+          icon: Icons.archive_outlined,
+          title: strings.organizeEmpty,
+          message: strings.organizeHint,
+          action: TextButton(
+            onPressed: () => _archive(false),
+            child: Text(strings.library),
+          ),
+        );
+      }
       final filtered = view.filters.isNotEmpty || searching;
       return EmptyPanel(
         icon: filtered ? Icons.search_off_rounded : null,
@@ -791,6 +856,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                     icon: const Icon(Icons.explore_rounded, size: 20),
                     label: Text(strings.shelfBrowseSources),
                   ),
+                  if (widget.library is BookOrganizer && pages.snapshot.libraryCount > 0)
+                    TextButton.icon(
+                      onPressed: () => _archive(true),
+                      icon: const Icon(Icons.archive_outlined),
+                      label: Text(strings.organizeArchive),
+                    ),
                   const SizedBox(height: 4),
                   TextButton.icon(
                     onPressed: widget.onImport,
@@ -808,9 +879,9 @@ class LibraryShelfState extends State<LibraryShelf> {
         controller: searching ? _searchScroll : null,
         key: searching
             ? ValueKey(_query)
-            : PageStorageKey(('library', page, widget.settings.layout)),
+            : PageStorageKey((_archiveOpen ? 'archive' : 'library', page, widget.settings.layout)),
         layout: widget.settings.layout,
-        columns: widget.settings.columns,
+        columns: widget.settings.columnsFor(MediaQuery.orientationOf(context)),
         itemCount: pages.snapshot.ids.length,
         canDeferBuild: (i) => pages.at(i)?.hasCover == false,
         itemBuilder: (context, i, layout) {

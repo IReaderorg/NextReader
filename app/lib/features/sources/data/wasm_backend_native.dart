@@ -28,6 +28,7 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 final class NativeWasmBackend
     implements
         WasmSourceBackend,
+        SourceSessionControls,
         SourceDiagnosticsReader,
         FilteredCatalog,
         QuietChapterCatalog,
@@ -48,6 +49,34 @@ final class NativeWasmBackend
   Future<String>? _root;
 
   Future<String> get sourceDirectory => _dir();
+
+  @override
+  Future<String> hostUserAgent() async {
+    try {
+      await ensureEngine();
+      return await api.wasmSourceUserAgent();
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<void> clearSession(Source source, {required bool Function() approved}) async {
+    try {
+      final directory = await _dir();
+      if (source.sha256.isEmpty || !approved()) {
+        throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.cookies);
+      }
+      await api.wasmSourceClearSession(
+        dir: directory,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+      );
+      onSessionChanged?.call(source.id);
+    } catch (error, stack) {
+      _fail(SourceOperation.cookies, error, stack);
+    }
+  }
 
   @override
   Future<SourceDiagnostics> sourceDiagnostics(String sourceId) async {

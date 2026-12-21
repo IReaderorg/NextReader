@@ -2,11 +2,14 @@
 //! use fresh snapshots. All public failures are stable tracking issue codes.
 mod authorization;
 mod http;
+mod manifest;
 mod provider;
 mod snapshot;
 mod storage;
+pub(super) use storage::has_links;
 mod sync;
 pub use sync::{linked, sync_policy};
+pub(super) use manifest::{import_manifest, sync_manifest};
 
 #[cfg(test)]
 mod tests;

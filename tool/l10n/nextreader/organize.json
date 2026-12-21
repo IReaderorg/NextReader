@@ -1,0 +1,80 @@
+{
+  "organize.archive": {
+    "en": "Archive",
+    "es": "Archivar",
+    "fa": "بایگانی",
+    "ar": "أرشفة"
+  },
+  "organize.unarchive": {
+    "en": "Unarchive",
+    "es": "Desarchivar",
+    "fa": "خروج از بایگانی",
+    "ar": "إلغاء الأرشفة"
+  },
+  "organize.pin": {
+    "en": "Pin to top",
+    "es": "Fijar arriba",
+    "fa": "سنجاق به بالا",
+    "ar": "تثبيت في الأعلى"
+  },
+  "organize.unpin": {
+    "en": "Unpin",
+    "es": "Desfijar",
+    "fa": "برداشتن سنجاق",
+    "ar": "إلغاء التثبيت"
+  },
+  "organize.archived": {
+    "en": "Archived",
+    "es": "Archivados",
+    "fa": "بایگانی‌شده",
+    "ar": "مؤرشف"
+  },
+  "organize.pinned": {
+    "en": "Pinned",
+    "es": "Fijados",
+    "fa": "سنجاق‌شده",
+    "ar": "مثبّت"
+  },
+  "organize.empty": {
+    "en": "Archive is empty",
+    "es": "El archivo está vacío",
+    "fa": "بایگانی خالی است",
+    "ar": "الأرشيف فارغ"
+  },
+  "organize.hint": {
+    "en": "Archive books from the library or book menu. Your progress and notes stay saved.",
+    "es": "Archiva libros desde la biblioteca o el menú del libro. Se guardarán el progreso y las notas.",
+    "fa": "از کتابخانه یا منوی کتاب برای بایگانی استفاده کنید. پیشرفت مطالعه و یادداشت‌ها حفظ می‌شوند.",
+    "ar": "أرشف الكتب من المكتبة أو قائمة الكتاب. سيظل تقدمك وملاحظاتك محفوظين."
+  },
+  "organize.archivedDone": {
+    "en": "Moved to the archive",
+    "es": "Se movió al archivo",
+    "fa": "به بایگانی منتقل شد",
+    "ar": "نُقل إلى الأرشيف"
+  },
+  "organize.restored": {
+    "en": "Returned to the library",
+    "es": "Se devolvió a la biblioteca",
+    "fa": "به کتابخانه بازگردانده شد",
+    "ar": "أُعيد إلى المكتبة"
+  },
+  "organize.pinnedDone": {
+    "en": "Pinned to the top",
+    "es": "Se fijó arriba",
+    "fa": "به بالا سنجاق شد",
+    "ar": "ثُبّت في الأعلى"
+  },
+  "organize.unpinned": {
+    "en": "Pin removed",
+    "es": "Se quitó la fijación",
+    "fa": "سنجاق برداشته شد",
+    "ar": "أُلغي التثبيت"
+  },
+  "organize.limit": {
+    "en": "Select up to 10,000 books at a time.",
+    "es": "Selecciona hasta 10 000 libros a la vez.",
+    "fa": "هر بار حداکثر ۱۰٬۰۰۰ کتاب انتخاب کنید.",
+    "ar": "اختر ما يصل إلى ١٠٬٠٠٠ كتاب في المرة الواحدة."
+  }
+}

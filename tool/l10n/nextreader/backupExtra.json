@@ -52,5 +52,113 @@
     "es": "Tamaño máximo total · {0} MiB",
     "fa": "حداکثر حجم کل · {0} میبی‌بایت",
     "ar": "أقصى حجم إجمالي · {0} ميبيبايت"
+  },
+  "backupExtra.customize": {
+    "en": "Customize backup options",
+    "es": "Personalizar copia de seguridad",
+    "ar": "تخصيص خيارات النسخ الاحتياطي",
+    "fa": "سفارشی‌سازی پشتیبان"
+  },
+  "backupExtra.customizeHint": {
+    "en": "Choose what to include in a separate .nrb file.",
+    "es": "Elige qué incluir en un archivo .nrb independiente.",
+    "ar": "اختر ما تريد تضمينه في ملف ‎.nrb منفصل.",
+    "fa": "محتوای پروندهٔ جداگانهٔ ‎.nrb را انتخاب کنید."
+  },
+  "backupExtra.requiredData": {
+    "en": "Always includes books, chapter text and images, source links, bookmarks, favorites, reading history and progress.",
+    "es": "Siempre incluye libros, texto e imágenes de capítulos, enlaces, marcadores, favoritos, historial y progreso.",
+    "ar": "يشمل دائمًا الكتب ونصوص الفصول وصورها وروابط المصادر والإشارات والمفضلة وسجل القراءة والتقدم.",
+    "fa": "همیشه شامل کتاب‌ها، متن و تصاویر فصل‌ها، پیوند منابع، نشانک‌ها، علاقه‌مندی‌ها، سابقه و پیشرفت مطالعه است."
+  },
+  "backupExtra.optionalData": {
+    "en": "Optional data for this file",
+    "es": "Datos opcionales para este archivo",
+    "ar": "بيانات اختيارية لهذا الملف",
+    "fa": "داده‌های اختیاری این پرونده"
+  },
+  "backupExtra.optionCategories": {
+    "en": "Categories, membership and category rules",
+    "es": "Categorías, asignaciones y reglas",
+    "ar": "الفئات وعضويتها وقواعدها",
+    "fa": "دسته‌ها، عضویت و قوانین دسته‌بندی"
+  },
+  "backupExtra.optionAnnotations": {
+    "en": "Highlights and notes",
+    "es": "Resaltados y notas",
+    "ar": "التظليل والملاحظات",
+    "fa": "برجسته‌سازی و یادداشت‌ها"
+  },
+  "backupExtra.optionTranslations": {
+    "en": "Saved translations",
+    "es": "Traducciones guardadas",
+    "ar": "الترجمات المحفوظة",
+    "fa": "ترجمه‌های ذخیره‌شده"
+  },
+  "backupExtra.optionReviews": {
+    "en": "Book and chapter reviews",
+    "es": "Reseñas de libros y capítulos",
+    "ar": "مراجعات الكتب والفصول",
+    "fa": "نقد کتاب و فصل‌ها"
+  },
+  "backupExtra.optionQuotes": {
+    "en": "Saved quotes",
+    "es": "Citas guardadas",
+    "ar": "الاقتباسات المحفوظة",
+    "fa": "نقل‌قول‌های ذخیره‌شده"
+  },
+  "backupExtra.optionRules": {
+    "en": "Glossary, replacements and text filters",
+    "es": "Glosario, sustituciones y filtros de texto",
+    "ar": "المسرد والاستبدالات ومرشحات النص",
+    "fa": "واژه‌نامه، جایگزینی و فیلترهای متن"
+  },
+  "backupExtra.optionStatistics": {
+    "en": "Reading sessions and goals",
+    "es": "Sesiones y objetivos de lectura",
+    "ar": "جلسات القراءة والأهداف",
+    "fa": "جلسه‌ها و اهداف مطالعه"
+  },
+  "backupExtra.optionDownloads": {
+    "en": "Download queue",
+    "es": "Cola de descargas",
+    "ar": "قائمة التنزيل",
+    "fa": "صف بارگیری"
+  },
+  "backupExtra.optionCloud": {
+    "en": "Cloud sync strategy",
+    "es": "Estrategia de sincronización en la nube",
+    "ar": "سياسة المزامنة السحابية",
+    "fa": "روش همگام‌سازی ابری"
+  },
+  "backupExtra.customWarning": {
+    "en": "This file is unencrypted. Keep it private. These options do not change scheduled backups.",
+    "es": "Este archivo no está cifrado. Protégelo. Las opciones no cambian las copias programadas.",
+    "ar": "هذا الملف غير مشفر. احتفظ به بسرية. لا تغيّر هذه الخيارات النسخ المجدولة.",
+    "fa": "این پرونده رمزگذاری نشده است. آن را خصوصی نگه دارید. این تنظیمات روی پشتیبان‌های زمان‌بندی‌شده اثری ندارد."
+  },
+  "backupExtra.private": {
+    "en": "Exit incognito mode to back up your library.",
+    "es": "Sal del modo incógnito para hacer una copia de la biblioteca.",
+    "ar": "اخرج من وضع التصفح الخفي لنسخ مكتبتك احتياطيًا.",
+    "fa": "برای پشتیبان‌گیری از کتابخانه از حالت ناشناس خارج شوید."
+  },
+  "backupExtra.unlockedOnly": {
+    "en": "Automatic backups wait while the device is locked or incognito mode is on. Enabling app lock revokes the schedule.",
+    "es": "Las copias automáticas esperan si el dispositivo está bloqueado o en modo incógnito. El bloqueo de la aplicación cancela la programación.",
+    "ar": "تنتظر النسخ التلقائية أثناء قفل الجهاز أو التصفح الخفي. يؤدي تفعيل قفل التطبيق إلى إلغاء الجدولة.",
+    "fa": "پشتیبان‌گیری خودکار هنگام قفل دستگاه یا در حالت ناشناس منتظر می‌ماند. فعال کردن قفل برنامه زمان‌بندی را لغو می‌کند."
+  },
+  "backupExtra.noLimit": {
+    "en": "Unlimited",
+    "es": "Sin límite",
+    "ar": "بلا حد",
+    "fa": "نامحدود"
+  },
+  "backupExtra.tracked": {
+    "en": "Copies tracked by this schedule · {0} MiB",
+    "es": "Copias de esta programación · {0} MiB",
+    "ar": "النسخ التي يتتبعها هذا الجدول · {0} MiB",
+    "fa": "نسخه‌های ثبت‌شده در این زمان‌بندی · {0} مگابایت دودویی"
   }
 }

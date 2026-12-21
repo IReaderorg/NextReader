@@ -21,6 +21,17 @@ abstract final class DeviceDisplay {
   static ValueChanged<List<int>?>? _accentHandler;
   static int _accentGeneration = 0;
 
+  static Future<void> readerImmersive(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await channel.invokeMethod<void>('readerImmersive', enabled);
+    } on MissingPluginException {
+      // The host may not support hiding system bars.
+    } on PlatformException {
+      // A detached window cannot change its bars.
+    }
+  }
+
   static void _listen() {
     channel.setMethodCallHandler(
       _keyHandler == null && _accentHandler == null ? null : _receive,

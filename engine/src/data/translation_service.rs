@@ -2,6 +2,7 @@
 //! one sequential background worker. Keep process-only data separate from
 //! resumable work. A database transaction never spans a provider request.
 pub mod catalog;
+pub mod models;
 mod invocation;
 mod provider;
 mod queue;

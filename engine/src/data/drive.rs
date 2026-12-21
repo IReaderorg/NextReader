@@ -3,6 +3,7 @@
 mod account;
 mod authorization;
 mod files;
+mod manifest;
 mod transfer;
 
 #[cfg(all(test, target_os = "windows"))]
@@ -13,6 +14,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 
 pub(crate) use account::credential_flags;
+pub(in crate::data) use manifest::ManifestClient;
 pub use account::{
     begin, cancel_authorization, configure, disconnect, exchange, refresh, save_token,
 };

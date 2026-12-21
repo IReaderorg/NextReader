@@ -67,6 +67,32 @@ class LinkedState {
           revision == other.revision;
 }
 
+/// Counts and IDs only. The client joins counts to its visible source registry,
+/// then requests the normal shelf page just for visible candidates.
+class MigrationCandidates {
+  final List<MigrationGroup> groups;
+  final Uint32List ids;
+  final bool more;
+
+  const MigrationCandidates({
+    required this.groups,
+    required this.ids,
+    required this.more,
+  });
+
+  @override
+  int get hashCode => groups.hashCode ^ ids.hashCode ^ more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MigrationCandidates &&
+          runtimeType == other.runtimeType &&
+          groups == other.groups &&
+          ids == other.ids &&
+          more == other.more;
+}
+
 class MigrationChoice {
   final int index;
 
@@ -109,6 +135,24 @@ class MigrationDraft {
           bookId == other.bookId &&
           target == other.target &&
           choices == other.choices;
+}
+
+class MigrationGroup {
+  final String sourceId;
+  final int count;
+
+  const MigrationGroup({required this.sourceId, required this.count});
+
+  @override
+  int get hashCode => sourceId.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MigrationGroup &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          count == other.count;
 }
 
 class MigrationOrigin {

@@ -6,6 +6,12 @@ import 'webview_handoff.dart';
 
 typedef SourceSetting = ({String key, String value});
 
+/// Session controls expose neither raw cookie values nor cached content.
+abstract interface class SourceSessionControls {
+  Future<String> hostUserAgent();
+  Future<void> clearSession(Source source, {required bool Function() approved});
+}
+
 /// Optional, bounded artwork from the Rust host. Installed icons are local.
 /// Missing, stale or unavailable artwork keeps the source monogram.
 abstract interface class SourceArtwork {

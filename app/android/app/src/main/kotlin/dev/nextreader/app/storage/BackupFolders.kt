@@ -45,6 +45,7 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                     }
                 }
                 "revokeBackups" -> background(result) {
+                    LibrarySchedule.disable(activity.applicationContext)
                     if (Build.VERSION.SDK_INT >= 29) BackupSchedule.revoke(activity.applicationContext)
                     true
                 }

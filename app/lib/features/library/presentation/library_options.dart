@@ -25,6 +25,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
   late ShelfView view = widget.view;
   late ShelfLayout layout = widget.settings.layout;
   late int columns = widget.settings.columns;
+  late int landscapeColumns = widget.settings.landscapeColumns;
   bool saving = false;
 
   Future<void> _apply() async {
@@ -36,6 +37,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
         shelfView: chosen.encode(),
         layout: layout,
         columns: columns,
+        landscapeColumns: landscapeColumns,
       );
     } catch (_) {
       if (mounted) {
@@ -58,19 +60,10 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       ShelfRule.finished: s.shelfFinished,
       ShelfRule.started: s.shelfStarted,
       ShelfRule.favorites: s.favorite,
+      ShelfRule.archived: s.organizeArchived,
+      ShelfRule.pinned: s.organizePinned,
     };
-    final orders = {
-      ShelfOrder.title: s.title,
-      ShelfOrder.lastRead: s.lastRead,
-      ShelfOrder.lastUpdated: s.lastUpdated,
-      ShelfOrder.unread: s.unread,
-      ShelfOrder.dateAdded: s.dateAdded,
-      ShelfOrder.dateFetched: s.shelfDateFetched,
-      ShelfOrder.total: s.totalChapters,
-      ShelfOrder.source: s.source,
-      ShelfOrder.author: s.author,
-      ShelfOrder.progress: s.progress,
-    };
+    final orders = libraryOrders(s);
     Widget toggle(ShelfDisplay flag, String label) => SwitchListTile.adaptive(
       title: Text(label),
       value: view.show(flag),
@@ -109,20 +102,17 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
             ),
         ],
         display: [
+          SectionHeader(s.displayMode),
           LibraryDisplayControls(
             layout: layout,
             columns: columns,
+            landscapeColumns: landscapeColumns,
             onLayoutChanged: (v) => setState(() => layout = v),
             onColumnsChanged: (n) => setState(() => columns = n),
+            onLandscapeColumnsChanged: (n) => setState(() => landscapeColumns = n),
           ),
           SectionHeader(s.badge),
-          toggle(ShelfDisplay.total, s.totalChapters),
-          toggle(ShelfDisplay.read, s.readChapters),
-          toggle(ShelfDisplay.unread, s.unreadChapters),
-          toggle(ShelfDisplay.downloaded, s.downloadedChapters),
-          toggle(ShelfDisplay.shortcut, s.goToLastChapter),
-          toggle(ShelfDisplay.local, s.bookLocal),
-          toggle(ShelfDisplay.language, s.language),
+          ...libraryBadgeControls(s, toggle),
           SectionHeader(s.tabs),
           toggle(ShelfDisplay.tabs, s.showCategoryTabs),
           toggle(ShelfDisplay.all, s.showAllCategoryTab),
@@ -135,7 +125,8 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           // User categories stay visible after Reset. Automatic tabs close.
           view = ShelfView(category: view.category > 0 ? view.category : 0);
           layout = ShelfLayout.compact;
-          columns = 0;
+          columns = ReadingPreferences.defaultPortraitColumns;
+          landscapeColumns = ReadingPreferences.defaultLandscapeColumns;
         }),
         onApply: saving ? null : _apply,
         applyLabel: s.apply,

@@ -13,7 +13,7 @@ pub(super) type Stamp = [u8; 32];
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Session {
+pub(in crate::data) struct Session {
     project_url: String,
     pub access_token: String,
     #[serde(default)]
@@ -68,7 +68,7 @@ impl Session {
         Ok(session)
     }
 
-    fn valid(&self, origin: &str) -> bool {
+    pub(in crate::data) fn valid(&self, origin: &str) -> bool {
         self.project_url == origin
             && !origin.is_empty()
             && token(&self.access_token)

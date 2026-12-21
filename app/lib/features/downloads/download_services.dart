@@ -13,7 +13,9 @@ import 'domain/source_library.dart';
 import 'domain/storage_cleanup.dart';
 
 StorageMaintenance? maintenanceFor(LinkedLibrary library) =>
-    library is NativeLibrary ? EngineStorageMaintenance(library.database) : null;
+    library is NativeLibrary
+        ? EngineStorageMaintenance(library.database, library.importBook, library)
+        : null;
 
 SourceLibrary createDownloads(
   LinkedLibrary library, {
@@ -49,8 +51,12 @@ class DownloadScope extends InheritedWidget {
   const DownloadScope({
     super.key,
     required this.downloads,
+    this.onLibraryCleared,
     required super.child,
   });
+  final VoidCallback? onLibraryCleared;
+  static VoidCallback? libraryClearedOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<DownloadScope>()?.onLibraryCleared;
   final SourceLibrary downloads;
   static SourceLibrary of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<DownloadScope>()!.downloads;

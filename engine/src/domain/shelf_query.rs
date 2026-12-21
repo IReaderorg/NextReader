@@ -50,6 +50,16 @@ pub enum ShelfFilter {
     Favorites,
     Started,
     Completed,
+    Archived,
+    Pinned,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BookOrganization {
+    pub book_id: u32,
+    pub archived: bool,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -99,8 +109,10 @@ const ALL: i64 = 0;
 const SMART: [i64; 6] = [-1, -2, -3, -4, -5, -6];
 
 impl ShelfFilter {
-    fn matches(self, book: &BookSummary) -> bool {
+    fn matches(self, book: &BookSummary, archived: bool, pinned: bool) -> bool {
         match self {
+            Self::Archived => archived,
+            Self::Pinned => pinned,
             Self::Unread => book.unread > 0,
             Self::Finished => book.chapter_count > 0 && book.unread == 0,
             Self::Downloaded => book.downloaded > 0,
@@ -119,7 +131,7 @@ impl ShelfQuery {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if !(1..=MAX_PAGE).contains(&(self.limit as usize))
             || !(-6..=i64::from(u32::MAX)).contains(&self.category)
-            || self.filters.len() > 7
+            || self.filters.len() > 9
             || self.search.as_ref().is_some_and(|q| q.len() > 16 * 1024)
         {
             return Err("Invalid shelf query.".into());
@@ -159,6 +171,7 @@ impl SortLabel {
 
 struct Candidate {
     id: u32,
+    pin_order: u64,
     text: SortLabel,
     number: f64,
     resume_time: f64,
@@ -166,6 +179,7 @@ struct Candidate {
 
 pub(crate) struct ShelfScope {
     query: ShelfQuery,
+    archived: bool,
     tabs: Vec<ShelfTab>,
     builtins: usize,
     indices: HashMap<u32, usize>,
@@ -177,6 +191,13 @@ impl ShelfScope {
     pub fn new(mut query: ShelfQuery, categories: Vec<Category>) -> Self {
         let mut tabs = Vec::new();
         let mut indices = HashMap::new();
+        let archived = query.filters.iter().any(|item| item.filter == ShelfFilter::Archived && item.include);
+        if archived {
+            // Recovery must include categorized books even when the ordinary
+            // shelf hides its All tab or restricts it to uncategorized books.
+            query.show_all = true;
+            query.hide_categorized = false;
+        }
         if let Some(search) = &mut query.search {
             *search = search
                 .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
@@ -211,6 +232,7 @@ impl ShelfScope {
         }
         Self {
             query,
+            archived,
             builtins: tabs.len() - indices.len(),
             tabs,
             indices,
@@ -221,12 +243,20 @@ impl ShelfScope {
 
     /// A book can count towards several tabs, but appears once in the active scope.
     pub fn observe(&mut self, book: BookSummary, memberships: &[u32]) {
+        self.observe_organized(book, memberships, false, 0);
+    }
+
+    pub fn observe_organized(&mut self, book: BookSummary, memberships: &[u32], archived: bool, pinned_order: u64) {
         self.library_count += 1;
+        if archived != self.archived {
+            return;
+        }
+        let matches = |filter: ShelfFilter| filter.matches(&book, archived, pinned_order > 0);
         let query = &self.query;
         if !query
             .filters
             .iter()
-            .all(|item| item.filter.matches(&book) == item.include)
+            .all(|item| matches(item.filter) == item.include)
         {
             return;
         }
@@ -248,11 +278,11 @@ impl ShelfScope {
         for tab in &mut self.tabs[..self.builtins] {
             let matches = match tab.id {
                 ALL => !query.hide_categorized || memberships.is_empty(),
-                -1 => ShelfFilter::InProgress.matches(&book),
-                -2 => ShelfFilter::Unread.matches(&book),
-                -3 => ShelfFilter::Downloaded.matches(&book),
-                -4 => ShelfFilter::Finished.matches(&book),
-                -5 => ShelfFilter::Favorites.matches(&book),
+                -1 => matches(ShelfFilter::InProgress),
+                -2 => matches(ShelfFilter::Unread),
+                -3 => matches(ShelfFilter::Downloaded),
+                -4 => matches(ShelfFilter::Finished),
+                -5 => matches(ShelfFilter::Favorites),
                 -6 => memberships.is_empty(),
                 _ => false,
             };
@@ -302,6 +332,7 @@ impl ShelfScope {
         };
         self.candidates.push(Candidate {
             id: book.id,
+            pin_order: if pinned_order == 0 { u64::MAX } else { pinned_order },
             text,
             number,
             resume_time,
@@ -319,7 +350,7 @@ impl ShelfScope {
             } else {
                 primary.reverse()
             };
-            ordered.then_with(|| a.id.cmp(&b.id))
+            a.pin_order.cmp(&b.pin_order).then(ordered).then_with(|| a.id.cmp(&b.id))
         });
         // max_by returns the last equal element. Reverse to prefer the first
         // visible book when two saved positions have identical timestamps.
@@ -377,6 +408,8 @@ mod tests {
                     progress: 0.0,
                     has_cover: false,
                     favorite: false,
+                    pinned: false,
+                    archived: false,
                     last_read: 0.0,
                     shelf: None,
                 },

@@ -25,6 +25,7 @@ class LoadingBar extends StatelessWidget {
         (ReadingScope.maybeOf(context)?.staticLoading ?? false);
     return Semantics(
       label: context.l10n.loading,
+      excludeSemantics: isStatic && value == null,
       child: LinearProgressIndicator(value: value ?? (isStatic ? 0.35 : null)),
     );
   }
@@ -42,6 +43,7 @@ class LoadingSpinner extends StatelessWidget {
         (ReadingScope.maybeOf(context)?.staticLoading ?? false);
     return Semantics(
       label: context.l10n.loading,
+      excludeSemantics: isStatic,
       child: CircularProgressIndicator(
         value: isStatic ? 0.72 : null,
         strokeWidth: strokeWidth,

@@ -11,10 +11,15 @@ import '../../library/domain/similar_titles.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../library/domain/shelf/shelf_view.dart';
 import '../../downloads/download_services.dart';
+import '../../downloads/presentation/download_delay.dart';
+import '../../more/presentation/info_pages.dart' show AppUpdateSettings;
+import '../../translation/translation.dart' show showTranslationSettings;
 import '../../sources/presentation/source_visibility_tile.dart';
 import '../../security/presentation/security_controls.dart';
 import '../../library/presentation/collections_sheet.dart';
+import '../../library/presentation/default_category.dart';
 import 'library_display.dart';
+import 'library_schedule_controls.dart';
 import 'leaderboard_refresh_tile.dart';
 import 'reader_controls.dart';
 
@@ -70,15 +75,6 @@ Future<void> showAppearancePreferences(
   content: (context) {
     final strings = context.l10n;
     return [
-      SectionHeader(strings.theme),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _FilterableAppearanceChoices(
-          value: settings.palette,
-          onChanged: (value) => settings.update(palette: value),
-        ),
-      ),
-      const SizedBox(height: Space.sm),
       SettingsGroup(
         children: [
           if (settings.systemAccents != null)
@@ -94,6 +90,15 @@ Future<void> showAppearancePreferences(
                     ),
             ),
           SwitchListTile.adaptive(
+            title: Text(strings.optionsTrueBlack),
+            subtitle: Text(strings.optionsTrueBlackHint),
+            value: settings.trueBlackMode,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(trueBlackMode: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
             title: Text(strings.appearanceCoverTheme),
             subtitle: Text(strings.appearanceCoverHint),
             value: settings.coverTheme,
@@ -104,94 +109,95 @@ Future<void> showAppearancePreferences(
                     () => settings.update(coverTheme: v),
                   ),
           ),
-          SwitchListTile.adaptive(
-            title: Text(strings.optionsTrueBlack),
-            subtitle: Text(strings.optionsTrueBlackHint),
-            value: settings.trueBlackMode,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(trueBlackMode: v),
-            ),
-          ),
         ],
       ),
-      const SizedBox(height: Space.lg),
-      SectionHeader(strings.appearanceAppFont),
-      SettingsGroup(
-        children: [
-          for (final face in AppTypeface.values)
-            ListTile(
-              key: ValueKey('app-font-${face.name}'),
-              selected: settings.appTypeface == face,
-              title: Text(
-                face == AppTypeface.reader
-                    ? strings.appearanceFollowReader
-                    : settings.appFontFamily(face),
-                style: TextStyle(fontFamily: settings.appFontFamily(face)),
+      const Divider(),
+      _heading(context, strings.appearanceFontCustomization),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.appearanceAppFont),
+        subtitle: Text(strings.appearanceFontHint),
+        trailing: PopupMenuButton<AppTypeface>(
+          tooltip: strings.appearanceAppFont,
+          initialValue: settings.appTypeface,
+          itemBuilder: (_) => [
+            for (final face in AppTypeface.values)
+              PopupMenuItem(
+                key: ValueKey('app-font-${face.name}'),
+                value: face,
+                child: Text(
+                  face == AppTypeface.reader
+                      ? strings.appearanceFollowReader
+                      : settings.appFontFamily(face),
+                  style: TextStyle(fontFamily: settings.appFontFamily(face)),
+                ),
               ),
-              subtitle: face == AppTypeface.reader
-                  ? Text(
-                      settings.fonts?.active?.name ?? settings.appFontFamily(face),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : null,
-              trailing: settings.appTypeface == face
-                  ? const Icon(Icons.check_rounded)
-                  : null,
-              onTap: () => savePreference(
-                context,
-                () => settings.update(appTypeface: face),
-              ),
+          ],
+          onSelected: (face) => savePreference(context, () => settings.update(appTypeface: face)),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: Space.target, maxWidth: MediaQuery.sizeOf(context).width * .38,
             ),
-        ],
-      ),
-      const SizedBox(height: Space.lg),
-      SectionHeader(strings.optionsAccentColor),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _ColorPalettePicker(
-          key: const Key('appearance-primary-color'),
-          selected: settings.customPrimaryColor,
-          onSelect: (color) => savePreference(
-            context,
-            () => color == null
-                ? settings.update(clearCustomPrimary: true)
-                : settings.update(customPrimaryColor: color),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: Text(
+                  settings.appTypeface == AppTypeface.reader
+                      ? settings.fonts?.active?.name ?? strings.appearanceFollowReader
+                      : settings.appFontFamily(settings.appTypeface),
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                )),
+                const Icon(Icons.arrow_drop_down_rounded),
+              ],
+            ),
           ),
         ),
       ),
-      const SizedBox(height: Space.lg),
-      SectionHeader(strings.optionsSecondaryColor),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _ColorPalettePicker(
-          key: const Key('appearance-secondary-color'),
-          selected: settings.customSecondaryColor,
-          onSelect: (color) => savePreference(
-            context,
-            () => color == null
-                ? settings.update(clearCustomSecondary: true)
-                : settings.update(customSecondaryColor: color),
-          ),
+      const Divider(),
+      _FilterableAppearanceChoices(
+        value: settings.palette,
+        onChanged: (value) => settings.update(palette: value),
+      ),
+      const Divider(),
+      _heading(context, strings.appearanceCustomize),
+      _AccentRow(
+        key: const Key('appearance-primary-color'),
+        title: strings.optionsAccentColor,
+        inherited: Theme.of(context).colorScheme.primary,
+        selected: settings.customPrimaryColor,
+        onSelect: (color) => savePreference(
+          context,
+          () => color == null
+              ? settings.update(clearCustomPrimary: true)
+              : settings.update(customPrimaryColor: color),
         ),
       ),
-      const SizedBox(height: Space.lg),
-      SectionHeader(strings.appearanceToolbar),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _ColorPalettePicker(
-          key: const Key('appearance-toolbar-color'),
-          selected: settings.customToolbarColor,
-          onSelect: (color) => savePreference(
-            context,
-            () => color == null
-                ? settings.update(clearCustomToolbar: true)
-                : settings.update(customToolbarColor: color),
-          ),
+      _AccentRow(
+        key: const Key('appearance-secondary-color'),
+        title: strings.optionsSecondaryColor,
+        inherited: Theme.of(context).colorScheme.secondary,
+        selected: settings.customSecondaryColor,
+        onSelect: (color) => savePreference(
+          context,
+          () => color == null
+              ? settings.update(clearCustomSecondary: true)
+              : settings.update(customSecondaryColor: color),
         ),
       ),
-      const SizedBox(height: Space.lg),
+      _AccentRow(
+        key: const Key('appearance-toolbar-color'),
+        title: strings.appearanceToolbar,
+        inherited: Theme.of(context).appBarTheme.backgroundColor ??
+            Theme.of(context).colorScheme.surface,
+        selected: settings.customToolbarColor,
+        onSelect: (color) => savePreference(
+          context,
+          () => color == null
+              ? settings.update(clearCustomToolbar: true)
+              : settings.update(customToolbarColor: color),
+        ),
+      ),
+      const Divider(),
       SectionHeader(strings.optionsThemeManagement),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -267,6 +273,180 @@ Future<void> showAppearancePreferences(
   },
 );
 
+Widget _confirmExit(BuildContext context, ReadingPreferences settings) {
+  final strings = context.l10n;
+  return SwitchListTile.adaptive(
+            secondary: const Icon(Icons.exit_to_app_rounded),
+            title: Text(strings.optionsConfirmExit),
+            subtitle: Text(strings.optionsConfirmExitHint),
+            value: settings.confirmExit,
+            onChanged: (v) =>
+                savePreference(context, () => settings.update(confirmExit: v)),
+          );
+}
+
+List<Widget> _libraryDefaults(
+  BuildContext context,
+  ReadingPreferences settings,
+  LibraryRepository library,
+  VoidCallback onChanged, {
+  required bool sections,
+}) {
+  final shelf = ShelfView.decode(settings.shelfView);
+  final strings = context.l10n;
+  return [
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.auto_awesome_outlined),
+            title: Text(strings.shelfAutomatic),
+            value: shelf.show(ShelfDisplay.smartCategories),
+            onChanged: (enabled) => savePreference(context, () async {
+              var next = shelf.toggleDisplay(ShelfDisplay.smartCategories);
+              if (!enabled && next.category < 0) next = next.inCategory(0);
+              await settings.update(shelfView: next.encode());
+              if (context.mounted) onChanged();
+            }),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.play_circle_outline_rounded),
+            title: Text(strings.optionsLibraryFab),
+            subtitle: Text(strings.optionsLibraryFabHint),
+            value: settings.showLibraryFab,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showLibraryFab: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.palette_outlined),
+            title: Text(strings.readerShowCharacterArt),
+            subtitle: Text(strings.readerShowCharacterArtHint),
+            value: settings.showCharacterArtInDetails,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showCharacterArtInDetails: v),
+            ),
+          ),
+          if (sections) _heading(context, strings.sourceHubSearchAll, Icons.search_rounded),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.search_rounded),
+            title: Text(strings.readerOnlyUpdateOnFinding),
+            subtitle: Text(strings.readerOnlyUpdateHint),
+            value: settings.onlyUpdateOnFinding,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(onlyUpdateOnFinding: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.update_rounded),
+            title: Text(strings.optionsLastUpdateTime),
+            value: settings.showLastUpdateTime,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showLastUpdateTime: v),
+            ),
+          ),
+          if (sections && library is RefreshDownloads)
+            _heading(context, strings.generalAutoDownload, Icons.download_rounded),
+          if (library is RefreshDownloads)
+            SwitchListTile.adaptive(
+              secondary: const Icon(Icons.download_for_offline_outlined),
+              title: Text(strings.optionsDownloadNew),
+              subtitle: Text(strings.optionsDownloadNewHint),
+              value: settings.downloadNewChapters,
+              onChanged: (v) => savePreference(
+                context,
+                () => settings.update(downloadNewChapters: v),
+              ),
+            ),
+  ];
+}
+
+Widget _heading(BuildContext context, String label, [IconData? icon]) {
+  final theme = Theme.of(context);
+  final accent = theme.colorScheme.primary;
+  return Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: Space.xl, bottom: Space.md),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 18, color: accent),
+            const SizedBox(width: Space.sm),
+          ],
+          Expanded(child: Text(label, style: theme.textTheme.labelLarge?.copyWith(
+            color: accent, fontWeight: FontWeight.w600,
+          ))),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> showGeneralPreferences(
+  BuildContext context,
+  ReadingPreferences settings,
+  LibraryRepository library,
+  VoidCallback onChanged,
+) => openPreferencePage(
+  context,
+  settings,
+  title: (s) => s.general,
+  content: (context) {
+    final s = context.l10n;
+    final pacing = context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads.queue.pacing;
+    return [
+      _heading(context, s.generalLanguages, Icons.language_rounded),
+      ListTile(
+        leading: const Icon(Icons.language_rounded),
+        title: Text(s.appLanguage),
+        subtitle: Text(s.languageName(settings.languageTag)),
+        trailing: const Icon(Icons.arrow_drop_down_rounded),
+        onTap: () => showLanguagePicker(
+          context,
+          selected: settings.languageTag,
+          onSelected: (tag) => savePreference(
+            context, () => settings.update(languageTag: tag),
+          ),
+        ),
+      ),
+      ListTile(
+        leading: const Icon(Icons.translate_rounded),
+        title: Text(s.translation),
+        subtitle: Text(s.generalTranslationHint),
+        onTap: () => showTranslationSettings(context),
+      ),
+      _heading(context, s.generalUpdates, Icons.system_update_alt_rounded),
+      const AppUpdateSettings(),
+      SwitchListTile.adaptive(
+        secondary: const Icon(Icons.history_rounded),
+        title: Text(s.generalHistoryTab),
+        subtitle: Text(s.generalHistoryHint),
+        value: settings.showHistoryTab,
+        onChanged: (v) => savePreference(context, () => settings.update(showHistoryTab: v)),
+      ),
+      _confirmExit(context, settings),
+      _heading(context, s.library, Icons.library_books_outlined),
+      ..._libraryDefaults(context, settings, library, onChanged, sections: true),
+      _heading(context, s.generalInterface, Icons.tune_rounded),
+      ..._performanceRows(context, settings),
+      _heading(context, s.communityPair(s.community, s.leaderboard), Icons.groups_outlined),
+      LeaderboardRefreshTile(settings: settings, donations: false),
+      LeaderboardRefreshTile(settings: settings, donations: true),
+      if (pacing != null) ...[
+        _heading(context, s.downloads, Icons.download_rounded),
+        ActionTile(
+          icon: Icons.timer_outlined,
+          title: s.tuningDownloadDelay,
+          subtitle: s.tuningDownloadHint,
+          onTap: () => showDownloadDelay(context, pacing),
+        ),
+      ],
+    ];
+  },
+);
+
 Future<void> showPerformancePreferences(
   BuildContext context,
   ReadingPreferences settings,
@@ -274,81 +454,77 @@ Future<void> showPerformancePreferences(
   context,
   settings,
   title: (s) => s.optionsPerformance,
-  content: (context) {
-    final strings = context.l10n;
-    String qualityLabel(ThumbnailQuality q) => switch (q) {
-      ThumbnailQuality.low => strings.optionsThumbnailLow,
-      ThumbnailQuality.medium => strings.optionsThumbnailMedium,
-      ThumbnailQuality.high => strings.optionsThumbnailHigh,
-      ThumbnailQuality.ultra => strings.optionsThumbnailUltra,
-    };
-    return [
-      SettingsGroup(
-        children: [
-          SwitchListTile.adaptive(
-            title: Text(strings.optionsMaxPerformance),
-            subtitle: Text(strings.optionsMaxPerformanceHint),
-            value: settings.maxPerformanceMode,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(maxPerformanceMode: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            title: Text(strings.optionsDisableHaptics),
-            subtitle: Text(strings.optionsDisableHapticsHint),
-            value: settings.disableHapticFeedback,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(disableHapticFeedback: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            title: Text(strings.optionsDisableLoadingAnimations),
-            subtitle: Text(strings.optionsDisableLoadingAnimationsHint),
-            value: settings.disableLoadingAnimations,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(disableLoadingAnimations: v),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: Space.lg),
-      SectionHeader(strings.optionsThumbnailQuality),
-      Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.lg,
-          vertical: Space.xs,
-        ),
-        child: Text(
-          strings.optionsThumbnailQualityHint,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      ),
-      SettingsGroup(
-        children: [
-          for (final quality in ThumbnailQuality.values)
-            ListTile(
-              title: Text(qualityLabel(quality)),
-              trailing: settings.thumbnailQuality == quality
-                  ? Icon(
-                      Icons.check_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    )
-                  : null,
-              selected: settings.thumbnailQuality == quality,
-              onTap: () => savePreference(
-                context,
-                () => settings.update(thumbnailQuality: quality),
-              ),
-            ),
-        ],
-      ),
-    ];
-  },
+  content: (context) => _performanceRows(context, settings),
 );
+
+List<Widget> _performanceRows(BuildContext context, ReadingPreferences settings) {
+  final s = context.l10n;
+  String qualityLabel(ThumbnailQuality q) => switch (q) {
+    ThumbnailQuality.low => s.optionsThumbnailLow,
+    ThumbnailQuality.medium => s.optionsThumbnailMedium,
+    ThumbnailQuality.high => s.optionsThumbnailHigh,
+    ThumbnailQuality.ultra => s.optionsThumbnailUltra,
+  };
+  final forced = settings.maxPerformanceMode;
+  return [
+    SwitchListTile.adaptive(
+      secondary: const Icon(Icons.speed_rounded),
+      title: Text(s.optionsMaxPerformance),
+      subtitle: Text(forced ? s.generalPerformanceOverride : s.optionsMaxPerformanceHint),
+      value: forced,
+      onChanged: (v) => savePreference(context, () => settings.update(maxPerformanceMode: v)),
+    ),
+    ListTile(
+      title: Text(s.optionsThumbnailQuality),
+      subtitle: Text(s.optionsThumbnailQualityHint),
+      enabled: !forced,
+      trailing: PopupMenuButton<ThumbnailQuality>(
+        initialValue: settings.effectiveThumbnailQuality,
+        enabled: !forced,
+        tooltip: s.optionsThumbnailQuality,
+        itemBuilder: (_) => [
+          for (final quality in ThumbnailQuality.values)
+            PopupMenuItem(value: quality, child: Text(qualityLabel(quality))),
+        ],
+        onSelected: (v) => savePreference(context, () => settings.update(thumbnailQuality: v)),
+        child: Container(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .34),
+          padding: const EdgeInsets.all(Space.sm),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: Space.control,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: Text(qualityLabel(settings.effectiveThumbnailQuality),
+                  maxLines: 2, overflow: TextOverflow.ellipsis)),
+              const Icon(Icons.arrow_drop_down_rounded),
+            ],
+          ),
+        ),
+      ),
+    ),
+    SwitchListTile.adaptive(
+      secondary: const Icon(Icons.touch_app_rounded),
+      title: Text(s.optionsDisableHaptics),
+      subtitle: Text(s.optionsDisableHapticsHint),
+      value: settings.hapticsDisabled,
+      onChanged: forced ? null : (v) => savePreference(
+        context, () => settings.update(disableHapticFeedback: v),
+      ),
+    ),
+    SwitchListTile.adaptive(
+      secondary: const Icon(Icons.autorenew_rounded),
+      title: Text(s.optionsDisableLoadingAnimations),
+      subtitle: Text(s.optionsDisableLoadingAnimationsHint),
+      value: settings.staticLoading,
+      onChanged: settings.reduceMotion ? null : (v) => savePreference(
+        context, () => settings.update(disableLoadingAnimations: v),
+      ),
+    ),
+  ];
+}
 
 Future<void> showReaderPreferences(
   BuildContext context,
@@ -403,15 +579,57 @@ Future<void> showLibraryPreferences(
   settings,
   title: (s) => s.library,
   content: (context) {
-    final shelf = ShelfView.decode(settings.shelfView);
     final strings = context.l10n;
+    final shelf = ShelfView.decode(settings.shelfView);
+    final orders = libraryOrders(strings);
+    void save(ShelfView next) => savePreference(context, () async {
+      await settings.update(shelfView: next.encode());
+      if (context.mounted) onChanged();
+    });
     return [
       SectionHeader(strings.layout),
       SettingsGroup(
         children: [
+          ActionTile(
+            icon: Icons.sort_rounded,
+            title: strings.sortBy,
+            subtitle: orders[shelf.order],
+            onTap: () async {
+              final chosen = await sheet<ShelfOrder>(
+                context,
+                RadioGroup<ShelfOrder>(
+                  groupValue: shelf.order,
+                  onChanged: (value) => Navigator.pop(context, value),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      SectionHeader(strings.sortBy),
+                      for (final entry in orders.entries)
+                        RadioListTile<ShelfOrder>(
+                          value: entry.key,
+                          title: Text(entry.value),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+              if (!context.mounted || chosen == null) return;
+              final current = ShelfView.decode(settings.shelfView);
+              if (chosen != current.order) save(current.sortBy(chosen));
+            },
+          ),
+          ListTile(
+            leading: Icon(shelf.ascending ? Icons.arrow_upward : Icons.arrow_downward),
+            title: Text(strings.scheduleDirection),
+            subtitle: Text(shelf.ascending ? strings.ascending : strings.descending),
+            onTap: () => save(shelf.sortBy(shelf.order)),
+          ),
           LibraryDisplayControls(
             layout: settings.layout,
             columns: settings.columns,
+            landscapeColumns: settings.landscapeColumns,
+            onLandscapeColumnsChanged: (v) =>
+                savePreference(context, () => settings.update(landscapeColumns: v)),
             onLayoutChanged: (v) =>
                 savePreference(context, () => settings.update(layout: v)),
             onColumnsChanged: (v) =>
@@ -420,8 +638,26 @@ Future<void> showLibraryPreferences(
         ],
       ),
       const SizedBox(height: Space.lg),
+      SectionHeader(strings.badges),
+      SettingsGroup(
+        children: libraryBadgeControls(
+          strings,
+          (flag, title) => SwitchListTile.adaptive(
+            title: Text(title),
+            value: shelf.show(flag),
+            onChanged: (_) => save(shelf.toggleDisplay(flag)),
+          ),
+        ),
+      ),
+      if (LibraryScheduleControls.supported) ...[
+        const SizedBox(height: Space.lg),
+        SectionHeader(strings.scheduleLibrary),
+        const LibraryScheduleControls(),
+      ],
+      const SizedBox(height: Space.lg),
       SettingsGroup(
         children: [
+          const DefaultCategoryTile(),
           ActionTile(
             icon: Icons.category_outlined,
             title: strings.categories,
@@ -433,81 +669,14 @@ Future<void> showLibraryPreferences(
               if (context.mounted) onChanged();
             },
           ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.auto_awesome_outlined),
-            title: Text(strings.shelfAutomatic),
-            value: shelf.show(ShelfDisplay.smartCategories),
-            onChanged: (enabled) => savePreference(context, () async {
-              var next = shelf.toggleDisplay(ShelfDisplay.smartCategories);
-              if (!enabled && next.category < 0) next = next.inCategory(0);
-              await settings.update(shelfView: next.encode());
-              if (context.mounted) onChanged();
-            }),
-          ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.palette_outlined),
-            title: Text(strings.readerShowCharacterArt),
-            subtitle: Text(strings.readerShowCharacterArtHint),
-            value: settings.showCharacterArtInDetails,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(showCharacterArtInDetails: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.search_rounded),
-            title: Text(strings.readerOnlyUpdateOnFinding),
-            subtitle: Text(strings.readerOnlyUpdateHint),
-            value: settings.onlyUpdateOnFinding,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(onlyUpdateOnFinding: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.update_rounded),
-            title: Text(strings.optionsLastUpdateTime),
-            value: settings.showLastUpdateTime,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(showLastUpdateTime: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.play_circle_outline_rounded),
-            title: Text(strings.optionsLibraryFab),
-            subtitle: Text(strings.optionsLibraryFabHint),
-            value: settings.showLibraryFab,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(showLibraryFab: v),
-            ),
-          ),
-          if (library is RefreshDownloads)
-            SwitchListTile.adaptive(
-              secondary: const Icon(Icons.download_for_offline_outlined),
-              title: Text(strings.optionsDownloadNew),
-              subtitle: Text(strings.optionsDownloadNewHint),
-              value: settings.downloadNewChapters,
-              onChanged: (v) => savePreference(
-                context,
-                () => settings.update(downloadNewChapters: v),
-              ),
-            ),
+          ..._libraryDefaults(context, settings, library, onChanged, sections: false),
           ActionTile(
             icon: Icons.manage_search_rounded,
             title: strings.similarSettings,
             subtitle: strings.similarLocalHint,
             onTap: () => showSimilarPreferences(context, settings),
           ),
-          SwitchListTile.adaptive(
-            secondary: const Icon(Icons.exit_to_app_rounded),
-            title: Text(strings.optionsConfirmExit),
-            subtitle: Text(strings.optionsConfirmExitHint),
-            value: settings.confirmExit,
-            onChanged: (v) =>
-                savePreference(context, () => settings.update(confirmExit: v)),
-          ),
+          _confirmExit(context, settings),
         ],
       ),
     ];
@@ -732,12 +901,245 @@ class _FilterableAppearanceChoicesState
               setState(() => _filter = selection.first),
         ),
         const SizedBox(height: Space.sm),
-        AppearanceChoices(
+        for (final brightness in Brightness.values.reversed)
+          if (_filter == null || _filter == brightness)
+            _PaletteCarousel(
+              key: ValueKey(brightness),
+              brightness: brightness,
+              value: widget.value,
+              onChanged: widget.onChanged,
+            ),
+        PaletteChips(
+          reference: false,
+          brightnessFilter: _filter,
           value: widget.value,
           onChanged: widget.onChanged,
-          brightnessFilter: _filter,
         ),
       ],
+    );
+  }
+}
+
+class _PaletteCarousel extends StatelessWidget {
+  const _PaletteCarousel({
+    super.key, required this.brightness, required this.value, required this.onChanged,
+  });
+  final Brightness brightness;
+  final Palette value;
+  final Future<void> Function(Palette) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final dark = brightness == Brightness.dark;
+    final platform = MediaQuery.platformBrightnessOf(context);
+    final palettes = Palette.reference
+        .where((choice) => ReaderDesign.isDark(choice, platform) == dark)
+        .toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.lg),
+        Text(dark ? s.appearanceDarkThemes : s.appearanceLightThemes,
+            style: theme.textTheme.headlineSmall),
+        const SizedBox(height: Space.sm),
+        Text(s.appearanceThemeCount(palettes.length)),
+        const SizedBox(height: Space.md),
+        SizedBox(
+          height: 224 + MediaQuery.textScalerOf(context).scale(14) * 3,
+          child: ListView.separated(
+            key: PageStorageKey(brightness),
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            itemCount: palettes.length,
+            separatorBuilder: (_, _) => const SizedBox(width: Space.md),
+            itemBuilder: (context, index) {
+              final choice = palettes[index];
+              final name = paletteLabel(context, choice);
+              final selected = value == choice;
+              final swatch = ReaderDesign.swatch(choice, platform);
+              return Semantics(
+                key: ValueKey(choice),
+                selected: selected,
+                button: true,
+                label: name,
+                child: InkWell(
+                  borderRadius: Space.control,
+                  onTap: () => savePreference(context, () => onChanged(choice)),
+                  child: ExcludeSemantics(
+                    child: SizedBox(
+                      width: 122,
+                      child: Column(
+                        children: [
+                          _ThemePhone(
+                            dark: dark,
+                            selected: selected,
+                            surface: swatch.surface,
+                            primary: swatch.primary,
+                          ),
+                          const SizedBox(height: Space.xs),
+                          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium, textAlign: TextAlign.center),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A decorative miniature. The parent provides its accessible name and action.
+class _ThemePhone extends StatelessWidget {
+  const _ThemePhone({
+    required this.dark,
+    required this.selected,
+    required this.surface,
+    required this.primary,
+  });
+
+  final bool dark;
+  final bool selected;
+  final Color surface;
+  final Color primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = dark ? Colors.white : Colors.black;
+    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+        ? Colors.white : Colors.black;
+    final corners = BorderRadius.circular(4);
+    Widget block(double width, double height, double opacity) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: opacity),
+        borderRadius: BorderRadius.circular(1.5),
+      ),
+    );
+    return MediaQuery.withNoTextScaling(
+      child: Container(
+        height: 220,
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border.all(
+            color: selected ? Theme.of(context).colorScheme.primary : Colors.black,
+            width: 3,
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          children: [
+            Container(
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(12)),
+              child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  Text(MaterialLocalizations.of(context).formatTimeOfDay(
+                    const TimeOfDay(hour: 9, minute: 41), alwaysUse24HourFormat: true,
+                  ), style: TextStyle(color: ink, fontSize: 10)),
+                  const Spacer(),
+                  Icon(Icons.signal_cellular_alt, color: ink, size: 11),
+                  Icon(Icons.wifi, color: ink, size: 11),
+                  Icon(Icons.battery_full, color: ink, size: 11),
+                ],
+              ),
+            ),
+            Container(
+              height: 32,
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(color: primary, borderRadius: corners),
+              child: Row(
+                children: [
+                  Icon(Icons.menu, color: onPrimary, size: 14),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(context.l10n.library, style: TextStyle(fontSize: 11, color: onPrimary)),
+                    ),
+                  ),
+                  Icon(Icons.search, color: onPrimary, size: 14),
+                ],
+              ),
+            ),
+            for (final height in const [48.0, 22.0])
+              Container(
+                height: height,
+                margin: const EdgeInsetsDirectional.only(top: 8, start: 12, end: 12),
+                clipBehavior: Clip.hardEdge,
+                decoration: BoxDecoration(color: ink.withValues(alpha: .12), borderRadius: corners),
+                child: Row(
+                  children: [
+                    Container(width: 32, color: primary.withValues(alpha: .30)),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        block(36, 8, .70),
+                        const SizedBox(height: 4),
+                        block(25, 6, .45),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            const Spacer(),
+            if (dark) block(double.infinity, 4, .25),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccentRow extends StatelessWidget {
+  const _AccentRow({
+    super.key, required this.title, required this.inherited,
+    required this.selected, required this.onSelect,
+  });
+  final String title;
+  final Color inherited;
+  final int? selected;
+  final ValueChanged<int?> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ?? inherited.toARGB32();
+    return Card.filled(
+      child: ListTile(
+        title: Text(title),
+        subtitle: Text(_formatHexColor(color)),
+        trailing: CircleAvatar(
+          backgroundColor: Theme.of(context).colorScheme.outline,
+          child: CircleAvatar(radius: 18, backgroundColor: Color(color)),
+        ),
+        onTap: () => sheet<void>(context, Padding(
+          padding: Space.sheet,
+          child: SingleChildScrollView(
+            child: _ColorPalettePicker(
+              selected: selected,
+              onSelect: (value) {
+                Navigator.pop(context);
+                onSelect(value);
+              },
+            ),
+          ),
+        )),
+      ),
     );
   }
 }

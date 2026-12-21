@@ -13,6 +13,7 @@ typedef DeviceBackupStatus = ({
   int saved,
   DeviceBackupPlan? plan,
   bool retentionSupported,
+  int? trackedBytes,
   DeviceBackupRetention? retention,
 });
 
@@ -43,6 +44,7 @@ final class PlatformBackupSchedule extends ChangeNotifier {
       state: state,
       saved: values['saved'] as int? ?? 0,
       retentionSupported: values['retentionSupported'] == true,
+      trackedBytes: values['trackedBytes'] as int?,
       retention: values['rolling'] == true
           ? (days: values['days']! as int, mib: values['mib']! as int)
           : null,

@@ -87,4 +87,16 @@ extension StudioModelsStrings on AppStrings {
     'studioModels.scope',
     'Saving or selecting a model sends no text. Availability and usage limits depend on the server. Audio must be compatible WAV.',
   );
+  String get studioSpaceTemplates => _text(
+    'studioModels.spaceTemplates',
+    'Community Gradio templates',
+  );
+  String get studioSpaceHint => _text(
+    'studioModels.spaceHint',
+    'Open a template to review its server and inputs. Public Spaces may be offline or require different settings. NextReader uses the Gradio call API and needs WAV audio.',
+  );
+  String get studioSpaceSpeed => _text(
+    'studioModels.spaceSpeed',
+    'Speed (0.5–2.0)',
+  );
 }

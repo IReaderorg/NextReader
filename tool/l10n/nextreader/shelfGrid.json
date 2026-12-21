@@ -1,0 +1,26 @@
+{
+  "shelfGrid.auto": {
+    "en": "Auto ({0})",
+    "es": "Auto ({0})",
+    "fa": "خودکار ({0})",
+    "ar": "تلقائي ({0})"
+  },
+  "shelfGrid.portrait": {
+    "en": "Portrait",
+    "es": "Vertical",
+    "fa": "عمودی",
+    "ar": "عمودي"
+  },
+  "shelfGrid.landscape": {
+    "en": "Landscape",
+    "es": "Horizontal",
+    "fa": "افقی",
+    "ar": "أفقي"
+  },
+  "shelfGrid.columns": {
+    "en": "{0} columns in {1}",
+    "es": "{0} columnas en {1}",
+    "fa": "{0} ستون در حالت {1}",
+    "ar": "{0} من الأعمدة في الوضع {1}"
+  }
+}

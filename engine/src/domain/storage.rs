@@ -37,3 +37,13 @@ pub struct StoragePreview {
     /// Opaque proof of the selection reviewed by this user. Never log it.
     pub preview_id: String,
 }
+
+/// Full backup and the same authorized collection are required again on apply.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryClearReview {
+    pub books: u32,
+    pub chapters: u32,
+    pub archived: u32,
+    pub preview_id: String,
+}

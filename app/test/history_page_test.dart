@@ -17,6 +17,14 @@ class _SeededHistory extends PreviewLibrary {
   _SeededHistory(this.entries) : super(empty: true);
   final List<ChapterActivity> entries;
   final calls = <ActivityFilter>[];
+  final bookRequests = <List<int>>[];
+
+  @override
+  Future<List<Book>> shelfPage(List<int> ids) {
+    bookRequests.add(List.of(ids));
+    return super.shelfPage(ids);
+  }
+
   final removedChapters = <(int, int)>[];
   final clearedBooks = <int?>[];
   bool failRemove = false;
@@ -132,7 +140,6 @@ void main() {
             body: ActivityPage(
               history: true,
               library: library,
-              books: [a, b],
               open: (book, chapter) async => opened.add((book.id, chapter)),
               onChanged: () {},
               onRefresh: () async {},
@@ -142,6 +149,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(library.bookRequests, [[a.id, b.id]]);
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Yesterday'), findsOneWidget);
       expect(find.text('Weekly'), findsOneWidget);

@@ -130,6 +130,39 @@ pub(crate) fn send(
     send_with_timeout(method, destination(url)?, headers, body, max_bytes, timeout)
 }
 
+/// A conditional writer needs exactly one strong, quoted entity tag. Never
+/// reflect a weak validator, wildcard, or list into an If-Match header.
+pub(super) fn get_with_validator(
+    url: &str,
+    headers: &[(&str, &str)],
+    limit: usize,
+) -> Result<(u16, Option<String>, Vec<u8>), String> {
+    let response = request(
+        "GET", destination(url)?, headers, None, limit, transfer_timeout(limit, 0),
+    )?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        return Ok((status, None, Vec::new()));
+    }
+    let tag = {
+        let all = response.headers().get_all("etag");
+        let mut tags = all.iter();
+        let first = tags.next().and_then(|v| v.to_str().ok());
+        first.filter(|s| {
+            tags.next().is_none() && (2..=1024).contains(&s.len())
+                && s.starts_with('"') && s.ends_with('"')
+                && s.as_bytes()[1..s.len()-1].iter().all(|&b| b == 33 || (35..=126).contains(&b))
+        }).map(str::to_owned)
+    };
+    let expected = response.content_length();
+    let mut bytes = Vec::new();
+    Bounded::new(response, limit).read_to_end(&mut bytes).map_err(stream_error)?;
+    if expected.is_some_and(|size| size != bytes.len() as u64) {
+        return Err(NETWORK.into());
+    }
+    Ok((status, tag, bytes))
+}
+
 fn send_with_timeout(
     method: &str,
     url: Url,

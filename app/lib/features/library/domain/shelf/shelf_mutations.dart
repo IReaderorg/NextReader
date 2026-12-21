@@ -72,3 +72,14 @@ final class ShelfCategoryEdits {
     );
   }
 }
+
+/// Organization is independent of favorite flags, category membership and progress.
+abstract interface class BookOrganizer {
+  Future<({bool archived, bool pinned})> bookOrganization(int bookId);
+
+  Future<void> organizeBooks(
+    List<int> bookIds, {
+    bool? archived,
+    bool? pinned,
+  });
+}

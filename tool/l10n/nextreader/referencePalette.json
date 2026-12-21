@@ -1,0 +1,134 @@
+{
+  "referencePalette.tachiyomiLight": {
+    "en": "Tachiyomi Light"
+  },
+  "referencePalette.tachiyomiDark": {
+    "en": "Tachiyomi Dark"
+  },
+  "referencePalette.blueLight": {
+    "en": "Blue Light"
+  },
+  "referencePalette.blueDark": {
+    "en": "Blue Dark"
+  },
+  "referencePalette.midnightLight": {
+    "en": "Midnight Light"
+  },
+  "referencePalette.midnightDark": {
+    "en": "Midnight Dark"
+  },
+  "referencePalette.greenAppleLight": {
+    "en": "Green Apple Light"
+  },
+  "referencePalette.greenAppleDark": {
+    "en": "Green Apple Dark"
+  },
+  "referencePalette.strawberriesLight": {
+    "en": "Strawberries Light"
+  },
+  "referencePalette.strawberriesDark": {
+    "en": "Strawberries Dark"
+  },
+  "referencePalette.takoLight": {
+    "en": "Tako Light"
+  },
+  "referencePalette.takoDark": {
+    "en": "Tako Dark"
+  },
+  "referencePalette.oceanBlueLight": {
+    "en": "Ocean Blue Light"
+  },
+  "referencePalette.oceanBlueDark": {
+    "en": "Ocean Blue Dark"
+  },
+  "referencePalette.sunsetOrangeLight": {
+    "en": "Sunset Orange Light"
+  },
+  "referencePalette.sunsetOrangeDark": {
+    "en": "Sunset Orange Dark"
+  },
+  "referencePalette.lavenderPurpleLight": {
+    "en": "Lavender Purple Light"
+  },
+  "referencePalette.lavenderPurpleDark": {
+    "en": "Lavender Purple Dark"
+  },
+  "referencePalette.forestGreenLight": {
+    "en": "Forest Green Light"
+  },
+  "referencePalette.forestGreenDark": {
+    "en": "Forest Green Dark"
+  },
+  "referencePalette.monochromeLight": {
+    "en": "Monochrome Light"
+  },
+  "referencePalette.monochromeDark": {
+    "en": "Monochrome Dark"
+  },
+  "referencePalette.cherryBlossomLight": {
+    "en": "Cherry Blossom Light"
+  },
+  "referencePalette.cherryBlossomDark": {
+    "en": "Cherry Blossom Dark"
+  },
+  "referencePalette.midnightSkyLight": {
+    "en": "Midnight Sky Light"
+  },
+  "referencePalette.midnightSkyDark": {
+    "en": "Midnight Sky Dark"
+  },
+  "referencePalette.autumnHarvestLight": {
+    "en": "Autumn Harvest Light"
+  },
+  "referencePalette.autumnHarvestDark": {
+    "en": "Autumn Harvest Dark"
+  },
+  "referencePalette.emeraldForestLight": {
+    "en": "Emerald Forest Light"
+  },
+  "referencePalette.emeraldForestDark": {
+    "en": "Emerald Forest Dark"
+  },
+  "referencePalette.roseGoldLight": {
+    "en": "Rose Gold Light"
+  },
+  "referencePalette.roseGoldDark": {
+    "en": "Rose Gold Dark"
+  },
+  "referencePalette.webnovelRoyalLight": {
+    "en": "Webnovel Royal Light"
+  },
+  "referencePalette.webnovelRoyalDark": {
+    "en": "Webnovel Royal Dark"
+  },
+  "referencePalette.crimsonPhoenixLight": {
+    "en": "Crimson Phoenix Light"
+  },
+  "referencePalette.crimsonPhoenixDark": {
+    "en": "Crimson Phoenix Dark"
+  },
+  "referencePalette.azureCultivatorLight": {
+    "en": "Azure Cultivator Light"
+  },
+  "referencePalette.azureCultivatorDark": {
+    "en": "Azure Cultivator Dark"
+  },
+  "referencePalette.goldenEmpireLight": {
+    "en": "Golden Empire Light"
+  },
+  "referencePalette.goldenEmpireDark": {
+    "en": "Golden Empire Dark"
+  },
+  "referencePalette.classicthemes": {
+    "en": "Classic themes",
+    "es": "Temas clásicos",
+    "ar": "السمات الكلاسيكية",
+    "fa": "پوسته‌های کلاسیک"
+  },
+  "referencePalette.readerthemes": {
+    "en": "Reader themes",
+    "es": "Temas de lectura",
+    "ar": "سمات القراءة",
+    "fa": "پوسته‌های خواندن"
+  }
+}

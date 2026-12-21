@@ -17,7 +17,7 @@ enum _Access { public, optional, account }
 /// Only typed requests and display values cross the native/web boundary.
 /// Rust owns sessions, project routing, validation and remote operations.
 final class EngineCommunityRepository
-    implements CommunityRepository, DiscordSharing, ReadingSpeedSharing, ProfileActivity {
+    implements CommunityRepository, AccountPassword, TitleRepository, DiscordSharing, ReadingSpeedSharing, ProfileActivity {
   EngineCommunityRepository({String? database, required this._settings})
     : _database = EngineDatabase(database);
 
@@ -277,6 +277,22 @@ final class EngineCommunityRepository
   );
 
   @override
+  Future<void> changePassword({
+    required String profileId,
+    required String currentPassword,
+    required String newPassword,
+  }) => _run(
+    'change_password',
+    (db) => api.communityChangePassword(
+      db: db,
+      profileId: profileId,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    ),
+    changesAccount: true,
+  );
+
+  @override
   Future<void> sendPasswordReset(String email) => _run(
     'reset_password',
     (db) => api.communityResetPassword(db: db, email: email),
@@ -515,6 +531,42 @@ final class EngineCommunityRepository
         db: db,
         limit: limit,
       )).map(_spiritStoneTransaction),
+    ),
+  );
+
+  @override
+  Future<TitleShelf> fetchTitles() => _run('titles', (db) async {
+    final result = await api.communityTitles(db: db);
+    return (
+      scope: result.scope,
+      purchaseEnabled: result.purchaseEnabled,
+      owned: List<OwnedTitle>.unmodifiable(result.owned.map((item) => (
+        id: item.id,
+        name: item.name,
+        rarity: item.rarity,
+        active: item.active,
+      ))),
+    );
+  });
+
+  @override
+  Future<void> equipTitle({required String scope, String? titleId}) => _run(
+    'equip_title',
+    (db) => api.communityEquipTitle(db: db, scope: scope, titleId: titleId),
+  );
+
+  @override
+  Future<int> purchaseTitle({
+    required String scope,
+    required String titleId,
+    required int cost,
+  }) => _run(
+    'purchase_title',
+    (db) => api.communityPurchaseTitle(
+      db: db,
+      scope: scope,
+      titleId: titleId,
+      cost: cost,
     ),
   );
 

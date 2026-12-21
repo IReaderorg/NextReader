@@ -4,6 +4,8 @@ mod account;
 mod changes;
 mod drive;
 mod legacy;
+mod manifest;
+pub mod personal;
 pub mod peer;
 mod peer_transport;
 mod remote;
@@ -39,7 +41,7 @@ const MAX_TIME: i64 = 253_402_300_799_999;
 const MAX_DATA: usize = 8 * 1024 * 1024;
 
 fn public(error: String) -> String {
-    if error.starts_with("cloud.") {
+    if error.starts_with("cloud.") || error.starts_with("personal.") {
         error
     } else {
         STORAGE.into()
@@ -183,6 +185,15 @@ pub(crate) fn state_in(conn: &Connection) -> Result<CloudSyncState, String> {
         }),
         drive: drive_in(conn)?,
     })
+}
+
+/// Keep provider transfers away from the reviewed library during a clear.
+pub(super) fn with_library_clear<T>(
+    db: &str,
+    run: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let _lease = remote::Lease::enter(db).map_err(|_| "libraryClear.busy")?;
+    run()
 }
 
 pub(crate) fn transaction<T>(

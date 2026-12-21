@@ -1,5 +1,6 @@
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
+import '../../../bridge/platform_paths.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../../storage/domain/sync_config.dart';
 import '../domain/shared_translation.dart';
@@ -39,11 +40,12 @@ final class EngineSharedTranslations implements SharedTranslations {
   @override
   Future<SharedChapter> prepare(int bookId, int chapterIndex) => _run((db) async {
     final chapter = await api.communityTranslationPrepare(
-      db: db, bookId: bookId, chapterIndex: chapterIndex,
+      db: db, dir: await wasmSourcesDirectory(), bookId: bookId, chapterIndex: chapterIndex,
     );
     return (
       bookId: bookId, chapterIndex: chapterIndex,
       revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
+      mature: chapter.mature, unclassified: chapter.unclassified,
       title: chapter.title, author: chapter.author, chapter: chapter.chapter,
       savedText: chapter.saved?.text, savedLanguage: chapter.saved?.targetLang,
     );
@@ -58,8 +60,9 @@ final class EngineSharedTranslations implements SharedTranslations {
     SharedEdition? edition,
   }) => _run((db) async {
     final rows = await api.communityTranslationRun(
-      db: db,
+      db: db, dir: await wasmSourcesDirectory(),
       request: wire.CommunityTranslationRequest(
+        allowMature: options.showMature && (chapter.mature || chapter.unclassified),
         bookId: chapter.bookId, chapterIndex: chapter.chapterIndex,
         revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
         targetLanguage: target, action: action.name, id: edition?.id ?? '',

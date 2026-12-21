@@ -35,6 +35,24 @@ class CategoryEntry {
           checked == other.checked;
 }
 
+class CategoryOrder {
+  final Uint32List ids;
+  final bool showEmpty;
+
+  const CategoryOrder({required this.ids, required this.showEmpty});
+
+  @override
+  int get hashCode => ids.hashCode ^ showEmpty.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryOrder &&
+          runtimeType == other.runtimeType &&
+          ids == other.ids &&
+          showEmpty == other.showEmpty;
+}
+
 class CategoryOverview {
   final List<CategoryEntry> categories;
   final List<CategoryRuleRecord> rules;
@@ -57,6 +75,45 @@ class CategoryOverview {
           categories == other.categories &&
           rules == other.rules &&
           smart == other.smart;
+}
+
+class CategoryResetReview {
+  final int categories;
+  final int assignments;
+  final int rules;
+  final bool hasDefault;
+  final bool undo;
+  final String previewId;
+
+  const CategoryResetReview({
+    required this.categories,
+    required this.assignments,
+    required this.rules,
+    required this.hasDefault,
+    required this.undo,
+    required this.previewId,
+  });
+
+  @override
+  int get hashCode =>
+      categories.hashCode ^
+      assignments.hashCode ^
+      rules.hashCode ^
+      hasDefault.hashCode ^
+      undo.hashCode ^
+      previewId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryResetReview &&
+          runtimeType == other.runtimeType &&
+          categories == other.categories &&
+          assignments == other.assignments &&
+          rules == other.rules &&
+          hasDefault == other.hasDefault &&
+          undo == other.undo &&
+          previewId == other.previewId;
 }
 
 enum CategoryRuleKind {
@@ -105,6 +162,25 @@ class CategoryRuleRecord {
           value == other.value &&
           enabled == other.enabled &&
           updatedAtMs == other.updatedAtMs;
+}
+
+/// 0 leaves a book unfiled, -1 asks, positive values identify a real category.
+class DefaultCategory {
+  final PlatformInt64 id;
+  final String name;
+
+  const DefaultCategory({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DefaultCategory &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
 }
 
 class RuleApplication {

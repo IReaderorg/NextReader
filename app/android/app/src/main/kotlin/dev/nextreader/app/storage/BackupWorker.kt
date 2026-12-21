@@ -30,13 +30,26 @@ internal object NativeBackup {
 @RequiresApi(29)
 internal class BackupWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private var deadline = 0L
+    private var nextPrivacyCheck = 0L
     @Volatile private var withdrawn = false
     private lateinit var plan: BackupPlan
 
     fun withdraw() { withdrawn = true }
 
     @Keep
-    fun proceed() = !isStopped && !withdrawn && SystemClock.elapsedRealtime() < deadline
+    fun proceed() = !isStopped && !withdrawn && SystemClock.elapsedRealtime() < deadline &&
+        BackupSchedule.allowed(applicationContext)
+
+    // Keep cancellation cheap on every buffer. Publication and retirement
+    // always use proceed() directly, regardless of the streaming cadence.
+    private fun streaming(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (isStopped || withdrawn || now >= deadline) return false
+        if (now < nextPrivacyCheck) return true
+        if (!BackupSchedule.allowed(applicationContext)) return false
+        nextPrivacyCheck = now + 250L
+        return true
+    }
 
     @Keep
     fun deliver(fd: Int, bytes: Long): Boolean = runCatching {
@@ -46,7 +59,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         val hash = if (plan.rolling) MessageDigest.getInstance("SHA-256") else null
         ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.fromFd(fd)).use { stream ->
             val source = if (hash == null) stream else DigestInputStream(stream, hash)
-            media.copy(row, source, bytes, ::proceed)
+            media.copy(row, source, bytes, ::streaming)
         }
         if (hash != null && Build.VERSION.SDK_INT >= 30) {
             rotate(media, row, bytes, hash.backupDigest())
@@ -60,7 +73,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     private fun rotate(media: BackupPublication, row: PendingBackup, bytes: Long, digest: String) {
         val expected = plan.copy(pending = row)
         BackupSchedule.publishRolling(this, expected, row, media)
-        val generation = media.inspect(row, bytes, digest, ::proceed)
+        val generation = media.inspect(row, bytes, digest, ::streaming)
         val newest = SavedBackup(row, System.currentTimeMillis(), bytes, generation, digest)
         val all = plan.copies + newest
         check(all.distinctBy { it.row.id }.size == all.size)
@@ -74,7 +87,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         // A missing or replaced retained item must not count as a good copy.
         for (old in retained.dropLast(1)) check(proceed() && media.unchanged(old))
         for (old in plan.copies.take(expired)) {
-            check(media.inspect(old.row, old.size, old.digest, ::proceed) == old.generation)
+            check(media.inspect(old.row, old.size, old.digest, ::streaming) == old.generation)
         }
         for (old in plan.copies.take(expired)) {
             BackupSchedule.trash(this, expected, old, newest, media)
@@ -83,6 +96,9 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     }
 
     override fun doWork(): Result {
+        // A locked screen or temporary private session is not an interrupted
+        // publication. Retry later without opening the library or journal.
+        if (!BackupSchedule.allowed(applicationContext)) return Result.retry()
         deadline = SystemClock.elapsedRealtime() + 180_000L
         val completed = runCatching {
             plan = requireNotNull(BackupSchedule.begin(this))

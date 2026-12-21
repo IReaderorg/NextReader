@@ -66,7 +66,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           retentionSupported: _status?.retentionSupported == true,
         );
         if (!mounted || plan == null) return;
-        if (revision != _revision || owner != widget.security || owner.sealed) {
+        if (revision != _revision || owner != widget.security || owner.sealed ||
+            ReadingScope.maybeOf(context)?.incognito == true) {
           notify(context, context.l10n.cloudScheduleError);
           return;
         }
@@ -107,7 +108,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
     final active = status.state == DeviceBackupState.active;
     final interrupted = status.state == DeviceBackupState.interrupted;
     final owner = widget.security;
-    final locked = owner.sealed || owner.profile.protected;
+    final private = ReadingScope.maybeOf(context)?.incognito == true;
+    final locked = owner.sealed || owner.profile.protected || private;
     final canEnable = !locked && widget.config != null && !interrupted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,13 +119,14 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           contentPadding: EdgeInsets.zero,
           title: Text(s.cloudSchedule),
           subtitle: Text(
-            locked ? s.cloudScheduleLocked
+            private ? s.backupPrivate : locked ? s.cloudScheduleLocked
                 : status.retention != null ? s.backupRollingHint : s.cloudScheduleHint,
           ),
           value: active,
           onChanged: _busy || (!active && !canEnable) ? null : _change,
         ),
         if (status.plan case final current?) ...[
+          Text(s.backupUnlockedOnly),
           Text(
             s.cloudScheduleProgress(
               status.saved,
@@ -135,9 +138,27 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
             current.covers ? s.cloudScheduleCovers : s.cloudScheduleNoCovers,
           ),
           if (status.retention case final policy?) ...[
+            const SizedBox(height: Space.md),
+            Text(s.backupRetention, style: Theme.of(context).textTheme.titleMedium),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.backupRollingCount),
+              trailing: Text(s.formatNumber(current.maximum)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.backupRollingAgeLabel),
+              subtitle: Text(policy.days == 0 ? s.backupNoLimit : s.backupRollingDays(policy.days)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.backupRollingSizeLabel),
+              subtitle: Text([
+                if (status.trackedBytes case final bytes?) s.backupTracked(bytes),
+                policy.mib == 0 ? s.backupNoLimit : s.backupRollingSize(policy.mib),
+              ].join('\n')),
+            ),
             Text(s.backupRollingScope),
-            if (policy.days > 0) Text(s.backupRollingDays(policy.days)),
-            if (policy.mib > 0) Text(s.backupRollingSize(policy.mib)),
           ],
         ],
         if (status.state == DeviceBackupState.full) Text(s.cloudScheduleFull),
@@ -192,11 +213,15 @@ Future<_ScheduleApproval?> _approval(
               Text(rolling ? s.backupRollingHint : s.cloudScheduleHint),
               const SizedBox(height: Space.sm),
               Text(s.cloudScheduleConsent),
+              Text(s.backupUnlockedOnly),
               const SizedBox(height: Space.md),
               Text(s.cloudScheduleHours),
               _Actions([
                 for (final interval in {
+                  6,
+                  12,
                   24,
+                  48,
                   72,
                   168,
                   config.backupIntervalHours,
@@ -204,7 +229,10 @@ Future<_ScheduleApproval?> _approval(
                   ChoiceChip(
                     label: Text(s.formatNumber(interval)),
                     selected: hours == interval,
-                    onSelected: (_) => update(() => hours = interval),
+                    onSelected: (_) => update(() {
+                      hours = interval;
+                      consent = false;
+                    }),
                   ),
               ]),
               const SizedBox(height: Space.sm),
@@ -221,7 +249,7 @@ Future<_ScheduleApproval?> _approval(
                 ),
               Text(rolling ? s.backupRollingCount : s.cloudScheduleMaximum),
               _Actions([
-                for (final count in {1, 3, 5, 10, config.maxLocalBackups})
+                for (final count in {1, 3, 5, 10, 15, 20, 30, config.maxLocalBackups})
                   ChoiceChip(
                     label: Text(s.formatNumber(count)),
                     selected: maximum == count,
@@ -236,7 +264,7 @@ Future<_ScheduleApproval?> _approval(
                 _Actions([
                   for (final age in const [0, 7, 30, 90, 180, 365])
                     ChoiceChip(
-                      label: Text(age == 0 ? s.off : s.formatNumber(age)),
+                      label: Text(age == 0 ? s.backupNoLimit : s.formatNumber(age)),
                       selected: days == age,
                       onSelected: (_) => update(() {
                         days = age;
@@ -248,7 +276,7 @@ Future<_ScheduleApproval?> _approval(
                 _Actions([
                   for (final budget in const [0, 128, 256, 512, 1024, 2048])
                     ChoiceChip(
-                      label: Text(budget == 0 ? s.off : s.formatNumber(budget)),
+                      label: Text(budget == 0 ? s.backupNoLimit : s.formatNumber(budget)),
                       selected: mib == budget,
                       onSelected: (_) => update(() {
                         mib = budget;
@@ -268,7 +296,10 @@ Future<_ScheduleApproval?> _approval(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.cloudCovers),
                 value: covers,
-                onChanged: (value) => update(() => covers = value ?? false),
+                onChanged: (value) => update(() {
+                  covers = value ?? false;
+                  consent = false;
+                }),
               ),
             ],
           ),

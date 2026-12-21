@@ -1,5 +1,12 @@
 # Feature migration checklist
 
+## Batch 5 in progress · unverified
+
+- Reader and listening work includes independent padding, indentation and scroll controls, chapter comments and artwork, shared display controls, speech voice discovery, server previews and bounded audio caching. Some voice and image models require compatible servers. Gemini Nano needs an enabled Android build and a supported device.
+- Library work includes category prompts and ordering, empty-tab visibility, pinning and archiving, source-first migration, selected history actions, periodic Android updates and quiet hours. Periodic updates skip challenges and unapproved source changes. Smoothness on older hardware remains unmeasured.
+- Community uses the IReader Auth and role configuration, translation Worker and Discord relay. Profile, shop, leaderboards, activity, translation controls and art are in development. See [community setup and limits](docs/community.md). Personal sync is opt-in. Recovering missing IReader favorites has a separate preview and never enables a source.
+- Advanced settings support reviewed category reset, removal of eligible offline copies, and clearing books with a matching full backup. Unfiled books are local library entries. They are never treated as disposable source previews. Whole-database deletion remains outside the reader. See [portable backup limits](docs/backup.md).
+
 ## Batch 4 in progress · unverified
 
 - Library → OPDS catalog browses Atom and JSON feeds with next-page navigation. Anonymous public HTTPS only, with same-origin redirects. Confirm a host and format to import an EPUB or PDF. Sign-in, private-network catalogs and DRM are outside this implementation.

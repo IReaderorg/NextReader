@@ -1,6 +1,55 @@
 part of 'app_strings.dart';
 
 extension StorageMaintenanceStrings on AppStrings {
+  String get maintenanceClearDownloads => _text(
+    'storageMaintenance.clearDownloads',
+    'Clear downloaded chapters',
+  );
+  String get maintenanceClearDownloadsHint => _text(
+    'storageMaintenance.clearDownloadsHint',
+    'Review offline copies across all books, including unread chapters. A source may no longer offer them for download.',
+  );
+  String maintenanceClearDownloadsDetail(int chapters, int books) => _text(
+    'storageMaintenance.clearDownloadsDetail',
+    'Remove {0} downloaded chapters across {1} books, including unread copies? This cannot be undone. Sources may no longer offer the chapters. Local imports, mixed editions, saved reading positions, bookmarks, annotations, translations and pending repairs stay on this device.',
+    [formatNumber(chapters), formatNumber(books)],
+  );
+  String get maintenanceNoDownloads => _text(
+    'storageMaintenance.noDownloads',
+    'No downloaded chapters are eligible for removal.',
+  );
+  String get maintenanceCaches => _text(
+    'storageMaintenance.caches',
+    'Cache management',
+  );
+  String get maintenanceImports => _text(
+    'storageMaintenance.imports',
+    'Import books',
+  );
+  String get maintenanceEpub => _text(
+    'storageMaintenance.epub',
+    'Import EPUB',
+  );
+  String get maintenancePdf => _text(
+    'storageMaintenance.pdf',
+    'Import PDF',
+  );
+  String get maintenancePdfHint => _text(
+    'storageMaintenance.pdfHint',
+    'Choose a text-based PDF up to 32 MiB.',
+  );
+  String get maintenanceNetwork => _text(
+    'storageMaintenance.network',
+    'Advanced network',
+  );
+  String get maintenanceDanger => _text(
+    'storageMaintenance.danger',
+    'Danger zone',
+  );
+  String get maintenanceScope => _text(
+    'storageMaintenance.scope',
+    'Review each action before confirming. Resets keep your books and reading progress.',
+  );
   String get maintenanceCovers => _text(
     'storageMaintenance.covers',
     'Clear source cover previews',

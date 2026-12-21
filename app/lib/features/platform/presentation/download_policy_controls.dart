@@ -58,6 +58,43 @@ class _DownloadControlsState extends State<_DownloadControls> {
     });
   }
 
+  // Quiet hours never grant background execution or request permission.
+  Future<void> _saveQuiet(PlatformAutomationSettings next) async {
+    final store = widget.store;
+    if (store == null || !mounted || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await store.save(next);
+      if (mounted) setState(() => _read = _probe());
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _quietTime(PlatformAutomationSettings choices, bool start, bool busy) {
+    final s = context.l10n;
+    final initial = TimeOfDay(
+      hour: start ? choices.quietStartHour : choices.quietEndHour,
+      minute: start ? choices.quietStartMinute : choices.quietEndMinute,
+    );
+    final title = start ? s.optionsQuietStart : s.optionsQuietEnd;
+    return ListTile(
+      enabled: !busy,
+      leading: Icon(start ? Icons.bedtime_outlined : Icons.wb_sunny_outlined),
+      title: Text(title),
+      trailing: Text(initial.format(context)),
+      onTap: busy ? null : () async {
+        final value = await showTimePicker(context: context, initialTime: initial, helpText: title);
+        if (value == null || !mounted) return;
+        await _saveQuiet(start
+            ? choices.copyWith(quietStartHour: value.hour, quietStartMinute: value.minute)
+            : choices.copyWith(quietEndHour: value.hour, quietEndMinute: value.minute));
+      },
+    );
+  }
+
   Future<void> _apply(
     PlatformAutomationSettings previous,
     PlatformAutomationSettings next, {
@@ -246,6 +283,22 @@ class _DownloadControlsState extends State<_DownloadControls> {
                       choices.copyWith(downloadCompleteNotifications: value),
                   notification: true,
                 ),
+                SwitchListTile.adaptive(
+                  title: Text(s.optionsQuiet(
+                    TimeOfDay(hour: choices.quietStartHour, minute: choices.quietStartMinute).format(context),
+                    TimeOfDay(hour: choices.quietEndHour, minute: choices.quietEndMinute).format(context),
+                  )),
+                  subtitle: Text(choices.quietHoursEnabled &&
+                      choices.quietStartHour == choices.quietEndHour &&
+                      choices.quietStartMinute == choices.quietEndMinute
+                      ? s.optionsQuietAllDay : s.optionsQuietHint),
+                  value: choices.quietHoursEnabled,
+                  onChanged: busy ? null : (value) => _saveQuiet(choices.copyWith(quietHoursEnabled: value)),
+                ),
+                if (choices.quietHoursEnabled) ...[
+                  _quietTime(choices, true, busy),
+                  _quietTime(choices, false, busy),
+                ],
               ] else if (!busy && !failed)
                 ListTile(
                   leading: const Icon(Icons.notifications_off_outlined),

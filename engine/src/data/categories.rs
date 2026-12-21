@@ -3,7 +3,28 @@ use crate::domain::{Category, CollectionRepository};
 use rusqlite::Connection;
 
 pub(super) fn list_in(conn: &Connection) -> Result<Vec<Category>, String> {
-    conn.prepare("SELECT id,name FROM categories ORDER BY name COLLATE NOCASE,id")
+    ordered(conn, None)
+}
+
+pub(super) fn shelf_in(conn: &Connection, archived: bool) -> Result<Vec<Category>, String> {
+    let hide = !super::category_rules::order::show_empty(conn)?;
+    ordered(conn, hide.then_some(archived))
+}
+
+fn ordered(conn: &Connection, populated: Option<bool>) -> Result<Vec<Category>, String> {
+    let sort = super::category_rules::order::sort(conn)?;
+    // Category editing and filing always see every row. Only hide tabs with
+    // no actual members, independently of temporary searches and read filters.
+    let scope = match populated {
+        None => "",
+        Some(false) => "WHERE EXISTS(SELECT 1 FROM membership m
+            LEFT JOIN book_organization o USING(book_id)
+            WHERE m.category_id=c.id AND coalesce(o.archived,0)=0)",
+        Some(true) => "WHERE EXISTS(SELECT 1 FROM membership m
+            JOIN book_organization o USING(book_id)
+            WHERE m.category_id=c.id AND o.archived=1)",
+    };
+    conn.prepare(&format!("SELECT c.id,c.name FROM categories c {scope} ORDER BY {sort}"))
         .map_err(db_error)?
         .query_map([], |row| {
             Ok(Category {

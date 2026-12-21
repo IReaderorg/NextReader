@@ -81,6 +81,21 @@ pub(super) fn import(state: &ServerState, params: &Map<String, Value>) -> Result
     encode(local::save_import(&state.db_path(), book).map_err(archive_error)?)
 }
 
+/// A browser upload never supplies a path on the server.
+pub(super) fn clear_books(
+    state: &ServerState, params: &Map<String, Value>,
+) -> Result<Value, String> {
+    if restore::legacy_path(name(params, "backup.nrb")?) {
+        return Err("libraryClear.backup".into());
+    }
+    let preview = super::opt_string(params, "previewId")?;
+    let file = payload(params, backup::MAX_FILE as u64).map_err(|error| {
+        if error == LIMIT { "libraryClear.limit" } else { "libraryClear.backup" }
+    })?;
+    let _guard = collection_lock(state)?;
+    encode(backup::clear_books(&state.db_path(), file, preview.as_deref())?)
+}
+
 pub(super) enum RestoreMode<'a> {
     Legacy(bool),
     Preview,

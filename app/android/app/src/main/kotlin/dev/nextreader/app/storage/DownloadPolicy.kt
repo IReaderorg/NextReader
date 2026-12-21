@@ -1,5 +1,9 @@
 package dev.nextreader.app.storage
 
+/** Minute of local day. Equal boundaries intentionally silence the full day. */
+internal fun quietAt(start: Int, end: Int, now: Int): Boolean =
+    if (start < end) now in start until end else now >= start || now < end
+
 internal data class DownloadLabels(
     val channel: String,
     val running: String,

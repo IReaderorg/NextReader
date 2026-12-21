@@ -44,6 +44,19 @@ final class SyncConfigFailure implements Exception {
   final String operation;
 }
 
+abstract interface class SyncDefaultsRestorer {
+  bool get canRestoreDefaults;
+  Future<SyncConfig> restoreDefaults(int revision);
+}
+
+abstract interface class SyncConfigTester {
+  Future<void> probe(int revision, String url, {String? anonKey});
+}
+
+final class SyncProbeUnavailable implements Exception {
+  const SyncProbeUnavailable();
+}
+
 abstract interface class SyncConfigStore {
   Future<SyncConfig> load();
   Future<SyncConfig> update(

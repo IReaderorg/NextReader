@@ -65,3 +65,15 @@ Future<void> webdavFinish({
   required String previewId,
   required bool apply,
 }) async => throw UnsupportedError('webdav.unavailable');
+
+Future<String> personalSyncWebDavUrl({
+  required String folder,
+}) async => throw UnsupportedError('webdav.unavailable');
+
+Future<PersonalStatus> personalSyncWebDav({
+  required String db,
+  required int revision,
+  required String url,
+  required String username,
+  required String password,
+}) async => throw UnsupportedError('webdav.unavailable');

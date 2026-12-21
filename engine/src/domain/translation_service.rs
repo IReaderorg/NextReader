@@ -3,6 +3,14 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+/// An option returned by a provider. The ID is what the translation endpoint accepts.
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationModel {
+    pub id: String,
+    pub name: String,
+}
+
 mod plan;
 pub(crate) use plan::{MAX_INPUT_BYTES, Plan, validate_input};
 

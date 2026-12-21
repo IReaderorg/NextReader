@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+part 'reference_palettes.dart';
+
 enum Palette {
   system,
   paper,
@@ -21,6 +23,117 @@ enum Palette {
   tidalWave,
   nord,
   catppuccin,
+  tachiyomiLight(-1),
+  tachiyomiDark(-2),
+  blueLight(-3),
+  blueDark(-4),
+  midnightLight(-5),
+  midnightDark(-6),
+  greenAppleLight(-7),
+  greenAppleDark(-8),
+  strawberriesLight(-9),
+  strawberriesDark(-10),
+  takoLight(-11),
+  takoDark(-12),
+  oceanBlueLight(-13),
+  oceanBlueDark(-14),
+  sunsetOrangeLight(-15),
+  sunsetOrangeDark(-16),
+  lavenderPurpleLight(-17),
+  lavenderPurpleDark(-18),
+  forestGreenLight(-19),
+  forestGreenDark(-20),
+  monochromeMinimalLight(-21),
+  monochromeMinimalDark(-22),
+  cherryBlossomLight(-23),
+  cherryBlossomDark(-24),
+  midnightSkyLight(-25),
+  midnightSkyDark(-26),
+  autumnHarvestLight(-27),
+  autumnHarvestDark(-28),
+  emeraldForestLight(-29),
+  emeraldForestDark(-30),
+  roseGoldLight(-31),
+  roseGoldDark(-32),
+  webnovelRoyalLight(-33),
+  webnovelRoyalDark(-34),
+  crimsonPhoenixLight(-35),
+  crimsonPhoenixDark(-36),
+  azureCultivatorLight(-37),
+  azureCultivatorDark(-38),
+  goldenEmpireLight(-39),
+  goldenEmpireDark(-40);
+
+  const Palette([this.iReaderId]);
+
+  /// Built-in theme identity in IReader. Existing NextReader presets use names.
+  final int? iReaderId;
+
+  static const classics = <Palette>[
+    Palette.system,
+    Palette.paper,
+    Palette.night,
+    Palette.oled,
+    Palette.ink,
+    Palette.gold,
+    Palette.goldDark,
+    Palette.sepia,
+    Palette.midnight,
+    Palette.greenApple,
+    Palette.strawberry,
+    Palette.tako,
+    Palette.lavender,
+    Palette.tealTurquoise,
+    Palette.yotsuba,
+    Palette.yinYang,
+    Palette.yinYangDark,
+    Palette.tidalWave,
+    Palette.nord,
+    Palette.catppuccin,
+  ];
+
+  static const reference = <Palette>[
+    Palette.tachiyomiLight,
+    Palette.tachiyomiDark,
+    Palette.blueLight,
+    Palette.blueDark,
+    Palette.midnightLight,
+    Palette.midnightDark,
+    Palette.greenAppleLight,
+    Palette.greenAppleDark,
+    Palette.strawberriesLight,
+    Palette.strawberriesDark,
+    Palette.takoLight,
+    Palette.takoDark,
+    Palette.oceanBlueLight,
+    Palette.oceanBlueDark,
+    Palette.sunsetOrangeLight,
+    Palette.sunsetOrangeDark,
+    Palette.lavenderPurpleLight,
+    Palette.lavenderPurpleDark,
+    Palette.forestGreenLight,
+    Palette.forestGreenDark,
+    Palette.monochromeMinimalLight,
+    Palette.monochromeMinimalDark,
+    Palette.cherryBlossomLight,
+    Palette.cherryBlossomDark,
+    Palette.midnightSkyLight,
+    Palette.midnightSkyDark,
+    Palette.autumnHarvestLight,
+    Palette.autumnHarvestDark,
+    Palette.emeraldForestLight,
+    Palette.emeraldForestDark,
+    Palette.roseGoldLight,
+    Palette.roseGoldDark,
+    Palette.webnovelRoyalLight,
+    Palette.webnovelRoyalDark,
+    Palette.crimsonPhoenixLight,
+    Palette.crimsonPhoenixDark,
+    Palette.azureCultivatorLight,
+    Palette.azureCultivatorDark,
+    Palette.goldenEmpireLight,
+    Palette.goldenEmpireDark,
+  ];
 }
 
 abstract final class Space {
@@ -32,10 +145,19 @@ abstract final class Space {
       xl = 24,
       section = 32;
   static const double target = 48, rail = 760, maxWidth = 1180;
-  static const double shelfMargin = 14,
-      shelfGap = 12,
-      shelfRow = 14,
+  // IReader uses 8 dp of outer grid padding and 2 dp around each card.
+  static const double shelfMargin = 10,
+      shelfGap = 4,
+      shelfRow = 4,
+      compactCoverRatio = 1.5,
       coverRatio = 1 / .70;
+
+  static int gridColumns(double available, int requested) {
+    final inner = available - 2 * shelfMargin + shelfGap;
+    final maximum = (inner / (96 + shelfGap)).floor().clamp(1, 8);
+    final automatic = (inner / 160).floor();
+    return (requested == 0 ? automatic : requested).clamp(1, maximum);
+  }
   static const BorderRadius book = BorderRadius.all(Radius.circular(4));
   static const EdgeInsets gutter = EdgeInsets.symmetric(horizontal: page);
   static const EdgeInsets sheet = EdgeInsets.fromLTRB(page, sm, page, xl);
@@ -164,6 +286,7 @@ abstract final class ReaderDesign {
     Brightness platform, {
     Locale? locale,
     bool trueBlack = false,
+    bool disableFeedback = false,
     Color? customPrimary,
     Color? customSecondary,
     Color? customToolbar,
@@ -174,6 +297,7 @@ abstract final class ReaderDesign {
         ? uiFallback(locale)
         : [_family, ...uiFallback(locale)];
     final baseSpec = _paletteSpec(choice, platform);
+    final reference = _referencePalettes[choice];
     final ink = choice == Palette.ink;
     final amoled = trueBlack && baseSpec.dark && !ink;
     final brightness = baseSpec.dark ? Brightness.dark : Brightness.light;
@@ -211,53 +335,63 @@ abstract final class ReaderDesign {
     final scheme = ColorScheme.fromSeed(
       seedColor: spec.primary,
       brightness: spec.dark ? Brightness.dark : Brightness.light,
-      surface: spec.background,
+      surface: amoled ? Colors.black : reference?.surface.base ?? spec.background,
       onSurface: spec.foreground,
       onSurfaceVariant: spec.foregroundMuted,
       primary: spec.primary,
       onPrimary: spec.onPrimary,
       primaryContainer: spec.fill,
       onPrimaryContainer: spec.onFill,
-      secondary: secondarySeed?.primary ?? seeded?.secondary ?? spec.primary,
+      secondary: secondarySeed?.primary ?? seeded?.secondary ?? reference?.secondary.base ?? spec.primary,
       onSecondary:
-          secondarySeed?.onPrimary ?? seeded?.onSecondary ?? spec.onPrimary,
+          secondarySeed?.onPrimary ?? seeded?.onSecondary ?? reference?.secondary.onBase ?? spec.onPrimary,
       secondaryContainer:
           secondarySeed?.primaryContainer ??
           seeded?.secondaryContainer ??
+          reference?.secondary.container ??
           spec.fill,
       onSecondaryContainer:
           secondarySeed?.onPrimaryContainer ??
           seeded?.onSecondaryContainer ??
+          reference?.secondary.onContainer ??
           spec.onFill,
       tertiary: ink
           ? Colors.black
           : accents != null
           ? Color(accents[offset + 2])
-          : Color(spec.dark ? 0xff7adc77 : 0xff006e17),
+          : reference?.tertiary.base ?? Color(spec.dark ? 0xff7adc77 : 0xff006e17),
       onTertiary: ink
           ? Colors.white
           : accents != null
           ? (spec.dark ? Colors.black : Colors.white)
-          : Color(spec.dark ? 0xff003907 : 0xffffffff),
+          : reference?.tertiary.onBase ?? Color(spec.dark ? 0xff003907 : 0xffffffff),
       tertiaryContainer: ink
           ? Colors.black
-          : Color(spec.dark ? 0xff00530d : 0xff95f990),
+          : reference?.tertiary.container ?? Color(spec.dark ? 0xff00530d : 0xff95f990),
       onTertiaryContainer: ink
           ? Colors.white
-          : Color(spec.dark ? 0xff95f990 : 0xff002202),
+          : reference?.tertiary.onContainer ?? Color(spec.dark ? 0xff95f990 : 0xff002202),
       surfaceContainerLow: spec.surfaceLow,
       surfaceContainer: spec.surfaceContainer,
       surfaceContainerHigh: spec.surfaceHigh,
       surfaceContainerHighest: spec.surfaceHighest,
-      outline: ink ? Colors.black : Color(spec.dark ? 0xff938f99 : 0xff79747e),
+      outline: ink ? Colors.black : reference?.outline ?? Color(spec.dark ? 0xff938f99 : 0xff79747e),
+      inverseSurface: reference?.inverseSurface,
+      onInverseSurface: reference?.onInverseSurface,
+      inversePrimary: reference?.inversePrimary,
+      errorContainer: reference?.error.container,
+      onErrorContainer: reference?.error.onContainer,
       outlineVariant: ink
           ? Colors.black
           : Color(spec.dark ? 0xff49454f : 0xffcac4d0),
-      error: ink ? Colors.black : Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
-      onError: ink ? Colors.white : Color(spec.dark ? 0xff601410 : 0xffffffff),
+      error: ink ? Colors.black : reference?.error.base ?? Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
+      onError: ink ? Colors.white : reference?.error.onBase ?? Color(spec.dark ? 0xff601410 : 0xffffffff),
     );
-    final toolbar = ink ? null : customToolbar;
-    final onToolbar = toolbar == null
+    final toolbar = ink
+        ? null
+        : customToolbar ?? (amoled ? null : reference?.bars);
+    final originalBar = customToolbar == null && reference != null;
+    final onToolbar = toolbar == null || originalBar
         ? spec.foreground
         : toolbar.computeLuminance() > 0.179
         ? Colors.black
@@ -301,8 +435,19 @@ abstract final class ReaderDesign {
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
+      listTileTheme: base.listTileTheme.copyWith(enableFeedback: !disableFeedback),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(enableFeedback: !disableFeedback),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(enableFeedback: !disableFeedback),
+      ),
+      floatingActionButtonTheme: base.floatingActionButtonTheme.copyWith(
+        enableFeedback: !disableFeedback,
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          enableFeedback: !disableFeedback,
           minimumSize: const Size(0, Space.target),
           padding: const EdgeInsets.symmetric(
             horizontal: Space.xl,
@@ -312,11 +457,13 @@ abstract final class ReaderDesign {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          enableFeedback: !disableFeedback,
           minimumSize: const Size(0, Space.target),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
+          enableFeedback: !disableFeedback,
           minimumSize: const Size.square(Space.target),
         ),
       ),
@@ -616,6 +763,7 @@ abstract final class ReaderDesign {
         surfaceHigh: Color(dark ? 0xff35353a : 0xffe9e8ed),
         surfaceHighest: Color(dark ? 0xff49454f : 0xffe7e0ec),
       ),
+      _ => _referenceSpec(choice),
     };
   }
 }

@@ -4,7 +4,7 @@ use super::{
     sqlite::{SqliteLibrary, db_error},
 };
 use crate::domain::{
-    reading_preferences::{ReadingPreferences, ReadingServer},
+    reading_preferences::{ReadingPreferences, ReadingServer, SavedTranslationModel},
     reading_rules::{self, MAX_RULES, RuleKind, TermType, TextRule},
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -106,6 +106,26 @@ fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String
     Ok(())
 }
 
+fn saved_models(conn: &Connection) -> Result<Vec<SavedTranslationModel>, String> {
+    let mut statement = conn
+        .prepare("SELECT provider,endpoint,model FROM translation_model_choices ORDER BY provider")
+        .map_err(db_error)?;
+    let choices = statement.query_map([], |row| {
+        Ok(SavedTranslationModel {
+            provider: row.get(0)?,
+            endpoint: row.get(1)?,
+            model: row.get(2)?,
+        })
+    }).map_err(db_error)?;
+    choices.collect::<rusqlite::Result<_>>().map_err(db_error)
+}
+
+fn forget_servers(conn: &Connection) -> Result<(), String> {
+    conn.execute("DELETE FROM reading_server", []).map_err(db_error)?;
+    conn.execute("DELETE FROM translation_model_choices", []).map_err(db_error)?;
+    Ok(())
+}
+
 fn next_id(conn: &Connection) -> Result<String, String> {
     conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
         .map_err(db_error)
@@ -188,6 +208,7 @@ fn preferences(
         feature_preferences::mark_active(&tx, FEATURE_KEY).map_err(public_error)?;
     }
     let state = ReadingPreferences {
+        saved_models: saved_models(&tx).map_err(public_error)?,
         revision: revision_in(&tx)?,
         rules: rules_in(&tx, None).map_err(public_error)?,
         server: server_in(&tx).map_err(public_error)?,
@@ -305,10 +326,18 @@ pub fn set_server(
 ) -> Result<ReadingPreferences, String> {
     preferences(db, Some(revision), |conn| {
         if let Some(value) = server {
-            update_server(conn, &validate_server(value)?)?;
+            let server = validate_server(value)?;
+            update_server(conn, &server)?;
+            if server.uses_model() {
+                conn.execute(
+                    "INSERT INTO translation_model_choices(provider,endpoint,model)
+                     VALUES(?1,?2,?3)
+                     ON CONFLICT(provider) DO UPDATE SET endpoint=excluded.endpoint,model=excluded.model",
+                    params![server.provider, server.endpoint, server.model],
+                ).map_err(db_error)?;
+            }
         } else {
-            conn.execute("DELETE FROM reading_server", [])
-                .map_err(db_error)?;
+            forget_servers(conn)?;
         }
         Ok(())
     })
@@ -318,9 +347,7 @@ pub fn reset(db: &str, revision: i64) -> Result<ReadingPreferences, String> {
     preferences(db, Some(revision), |conn| {
         conn.execute("DELETE FROM reading_rules", [])
             .map_err(db_error)?;
-        conn.execute("DELETE FROM reading_server", [])
-            .map_err(db_error)?;
-        Ok(())
+        forget_servers(conn)
     })
 }
 

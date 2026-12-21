@@ -38,6 +38,14 @@ internal object NativeDownloads {
 
     external fun interrupt(id: Long)
 
+    external fun periodicControl(
+        root: String, epoch: Long, action: Int, filter: Int, skipEmpty: Boolean, queueNew: Boolean,
+    ): Int
+
+    external fun periodicSlice(
+        root: String, epoch: Long, id: Long, wifiOnly: Boolean, device: String, observer: LibraryWorker,
+    ): Int
+
     external fun runSlice(
         root: String,
         epoch: Long,

@@ -29,6 +29,36 @@ class _Covers extends PreviewLibrary {
 }
 
 void main() {
+  testWidgets('a pinned archived book exposes both shelf indicators', (tester) async {
+    final library = _Covers();
+    for (final layout in [ShelfLayout.list, ShelfLayout.compact]) {
+      await tester.pumpWidget(MaterialApp(
+        home: Material(
+          child: Center(
+            child: SizedBox(
+              width: layout == ShelfLayout.list ? 340 : 140,
+              height: 300,
+              child: ShelfTile(
+                book: const Book(
+                  id: 1, title: 'Book', author: 'A', count: 25,
+                  archived: true, pinned: true,
+                ),
+                library: library,
+                layout: layout,
+                open: () {},
+                resume: () {},
+                onLongPress: () {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      final labels = tester.element(find.byType(ShelfTile)).l10n;
+      expect(tester.widget<Icon>(find.byIcon(Icons.push_pin)).semanticLabel, labels.organizePinned);
+      expect(find.text(labels.organizeArchived), findsOneWidget);
+    }
+  });
+
   testWidgets('resizing a compact frame leaves its caption mounted unchanged', (
     tester,
   ) async {

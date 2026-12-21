@@ -1,8 +1,27 @@
 part of 'native_library.dart';
 
-mixin _NativeShelf implements ShelfMutations, ShelfQueries {
+mixin _NativeShelf implements ShelfMutations, ShelfQueries, BookOrganizer {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
+
+  @override
+  Future<({bool archived, bool pinned})> bookOrganization(int bookId) async {
+    final state = await api.bookOrganization(db: await _db, bookId: bookId);
+    if (state.bookId != bookId) throw StateError('Unexpected book identity');
+    return (archived: state.archived, pinned: state.pinned);
+  }
+
+  @override
+  Future<void> organizeBooks(
+    List<int> bookIds, {
+    bool? archived,
+    bool? pinned,
+  }) async => api.organizeBooks(
+    db: await _db,
+    bookIds: bookIds,
+    archived: archived,
+    pinned: pinned,
+  );
 
   @override
   Future<ShelfSnapshot> queryShelf(

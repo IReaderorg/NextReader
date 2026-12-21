@@ -12,7 +12,7 @@ pub(super) fn dispatch(
 ) -> Result<Value, String> {
     match method {
         "community_profile_summary" | "community_plugins" | "community_artwork" | "community_reset_password"
-        | "community_discord_image" | "community_discord_destination" | "community_discord_post" => {
+        | "community_discord_message" | "community_discord_image" | "community_discord_destination" | "community_discord_post" => {
             drop(collection_lock(state).map_err(|_| "community.storage")?);
         }
         "community_hub"
@@ -68,6 +68,12 @@ pub(super) fn dispatch(
             typed(params, "input").map_err(|_| REJECTED)?,
         )?),
         "community_sign_out" => encode(api::community_sign_out(db)?),
+        "community_change_password" => encode(api::community_change_password(
+            db,
+            typed(params, "profileId").map_err(|_| REJECTED)?,
+            typed(params, "currentPassword").map_err(|_| REJECTED)?,
+            typed(params, "newPassword").map_err(|_| REJECTED)?,
+        )?),
         "community_reset_password" => encode(api::community_reset_password(
             db,
             typed(params, "email").map_err(|_| REJECTED)?,
@@ -123,6 +129,14 @@ pub(super) fn dispatch(
             typed(params, "limit").map_err(|_| REJECTED)?,
         )?),
         "community_discord_destination" => encode(api::community_discord_destination(db)?),
+        "community_discord_message" => encode(api::community_discord_message(
+            typed(params, "kind").map_err(|_| REJECTED)?,
+            typed(params, "username").map_err(|_| REJECTED)?,
+            typed(params, "title").map_err(|_| REJECTED)?,
+            typed(params, "detail").map_err(|_| REJECTED)?,
+            typed(params, "number").map_err(|_| REJECTED)?,
+            typed(params, "titles").map_err(|_| REJECTED)?,
+        )?),
         "community_discord_image" => encode(b64(api::community_discord_image(
             super::bytes(params, "image").map_err(|_| REJECTED)?,
         )?)),
@@ -149,6 +163,18 @@ pub(super) fn dispatch(
             typed(params, "limit").map_err(|_| REJECTED)?,
         )?),
         "community_check_in" => encode(api::community_check_in(db)?),
+        "community_titles" => encode(api::community_titles(db)?),
+        "community_equip_title" => encode(api::community_equip_title(
+            db,
+            typed(params, "scope").map_err(|_| REJECTED)?,
+            typed(params, "titleId").map_err(|_| REJECTED)?,
+        )?),
+        "community_purchase_title" => encode(api::community_purchase_title(
+            db,
+            typed(params, "scope").map_err(|_| REJECTED)?,
+            typed(params, "titleId").map_err(|_| REJECTED)?,
+            typed(params, "cost").map_err(|_| REJECTED)?,
+        )?),
         "community_spend" => encode(api::community_spend(
             db,
             typed(params, "input").map_err(|_| REJECTED)?,

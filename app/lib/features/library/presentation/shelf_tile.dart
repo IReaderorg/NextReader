@@ -168,7 +168,7 @@ class _BookBadges extends StatelessWidget {
     final unread = book.unread ?? book.count;
     final available = book.downloaded ?? book.count;
     final language = book.sourceLanguage;
-    return Wrap(
+    final badges = Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
@@ -192,6 +192,8 @@ class _BookBadges extends StatelessWidget {
           ),
         if (book.isLocal && options.show(ShelfDisplay.local))
           badge(strings.bookLocal, colors.secondary, colors.onSecondary),
+        if (book.archived)
+          badge(strings.organizeArchived, colors.error, colors.onError),
         if (language != null &&
             language.isNotEmpty &&
             options.show(ShelfDisplay.language))
@@ -208,6 +210,29 @@ class _BookBadges extends StatelessWidget {
             size: 18,
             semanticLabel: strings.favorite,
           ),
+      ],
+    );
+    if (!book.pinned) return badges;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: .94),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Icon(
+              Icons.push_pin,
+              size: 18,
+              color: colors.primary,
+              semanticLabel: strings.organizePinned,
+            ),
+          ),
+        ),
+        badges,
       ],
     );
   }

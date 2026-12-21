@@ -1,0 +1,74 @@
+{
+  "personalRecovery.title": {
+    "en": "Recover missing books",
+    "es": "Recuperar libros faltantes",
+    "fa": "بازیابی کتاب‌های مفقود",
+    "ar": "استعادة الكتب المفقودة"
+  },
+  "personalRecovery.hint": {
+    "en": "Preview missing IReader books before adding them to this library.",
+    "es": "Revisa los libros de IReader que faltan antes de añadirlos a esta biblioteca.",
+    "fa": "کتاب‌های مفقود IReader را پیش از افزودن به این کتابخانه مرور کنید.",
+    "ar": "عاين كتب IReader المفقودة قبل إضافتها إلى هذه المكتبة."
+  },
+  "personalRecovery.enable": {
+    "en": "Select library books in Sync Content to use recovery.",
+    "es": "Selecciona los libros de la biblioteca en el contenido para sincronizar.",
+    "fa": "برای بازیابی، کتاب‌های کتابخانه را در محتوای همگام‌سازی انتخاب کنید.",
+    "ar": "حدّد كتب المكتبة في محتوى المزامنة لاستخدام الاستعادة."
+  },
+  "personalRecovery.fetch": {
+    "en": "Fetch a preview from {0} using the selected fields below?",
+    "es": "¿Obtener una vista previa de {0} con los campos seleccionados abajo?",
+    "fa": "پیش‌نمایش از {0} با موارد انتخابی زیر دریافت شود؟",
+    "ar": "هل تريد جلب معاينة من {0} باستخدام الحقول المحددة أدناه؟"
+  },
+  "personalRecovery.scope": {
+    "en": "Recovery only adds missing IReader favorites with supported public links. It leaves existing books unchanged, uploads nothing and never installs or activates sources.",
+    "es": "La recuperación solo añade favoritos de IReader faltantes con enlaces públicos compatibles. No modifica libros existentes, sube datos ni instala o activa fuentes.",
+    "fa": "بازیابی فقط کتاب‌های مفقود از علاقه‌مندی‌های IReader با پیوند عمومی پشتیبانی‌شده را اضافه می‌کند. کتاب‌های فعلی تغییر نمی‌کنند، داده‌ای بارگذاری نمی‌شود و منبعی نصب یا فعال نمی‌شود.",
+    "ar": "تضيف الاستعادة الكتب المفقودة من مفضلة IReader ذات الروابط العامة المدعومة فقط. لا تغيّر الكتب الحالية ولا ترفع أي بيانات ولا تثبّت المصادر أو تفعّلها."
+  },
+  "personalRecovery.pendingHint": {
+    "en": "Books without chapters go to pending migration.",
+    "es": "Los libros sin capítulos quedan pendientes de migración.",
+    "fa": "کتاب‌های بدون فصل در انتظار انتقال می‌مانند.",
+    "ar": "تُدرج الكتب بلا فصول ضمن الكتب بانتظار الترحيل."
+  },
+  "personalRecovery.preview": {
+    "en": "Preview recovery",
+    "es": "Vista previa de recuperación",
+    "fa": "پیش‌نمایش بازیابی",
+    "ar": "معاينة الاستعادة"
+  },
+  "personalRecovery.counts": {
+    "en": "New books: {0}\nPending migration: {1}\nAlready in library: {2}\nChapters missing text: {3}",
+    "es": "Libros nuevos: {0}\nPendientes de migración: {1}\nYa en la biblioteca: {2}\nCapítulos sin texto: {3}",
+    "fa": "کتاب‌های جدید: {0}\nدر انتظار انتقال: {1}\nموجود در کتابخانه: {2}\nفصل‌های بدون متن: {3}",
+    "ar": "كتب جديدة: {0}\nبانتظار الترحيل: {1}\nموجودة في المكتبة: {2}\nفصول بلا نص: {3}"
+  },
+  "personalRecovery.sample": {
+    "en": "Sample titles",
+    "es": "Muestra de títulos",
+    "fa": "نمونهٔ عنوان‌ها",
+    "ar": "عينة من العناوين"
+  },
+  "personalRecovery.empty": {
+    "en": "No missing books to recover.",
+    "es": "No hay libros faltantes que recuperar.",
+    "fa": "کتاب مفقودی برای بازیابی نیست.",
+    "ar": "لا توجد كتب مفقودة لاستعادتها."
+  },
+  "personalRecovery.apply": {
+    "en": "Add missing books",
+    "es": "Añadir libros faltantes",
+    "fa": "افزودن کتاب‌های مفقود",
+    "ar": "إضافة الكتب المفقودة"
+  },
+  "personalRecovery.done": {
+    "en": "Books added: {0}. Pending migration: {1}.",
+    "es": "Libros añadidos: {0}. Pendientes de migración: {1}.",
+    "fa": "کتاب‌های افزوده‌شده: {0}. در انتظار انتقال: {1}.",
+    "ar": "الكتب المضافة: {0}. بانتظار الترحيل: {1}."
+  }
+}

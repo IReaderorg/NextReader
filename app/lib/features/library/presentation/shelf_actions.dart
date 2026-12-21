@@ -6,16 +6,18 @@ import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_mutations.dart';
 
-enum ShelfAction { categories, download, downloadUnread, read, unread, remove }
+enum ShelfAction { categories, download, downloadUnread, read, unread, archive, unarchive, pin, unpin, remove }
 
 class ShelfActionBar extends StatelessWidget {
   const ShelfActionBar({
     super.key,
     required this.onAction,
     required this.canDownload,
+    this.canOrganize = false,
+    this.archived = false,
   });
   final ValueChanged<ShelfAction>? onAction;
-  final bool canDownload;
+  final bool canDownload, canOrganize, archived;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +53,14 @@ class ShelfActionBar extends StatelessWidget {
               Icons.remove_done_rounded,
               s.markAsUnread,
             ),
+            if (canOrganize) ...[
+              if (archived)
+                action(ShelfAction.unarchive, Icons.unarchive_outlined, s.organizeUnarchive)
+              else
+                action(ShelfAction.archive, Icons.archive_outlined, s.organizeArchive),
+              action(ShelfAction.pin, Icons.push_pin_rounded, s.organizePin),
+              action(ShelfAction.unpin, Icons.push_pin_outlined, s.organizeUnpin),
+            ],
             action(
               ShelfAction.remove,
               Icons.remove_circle_outline_rounded,

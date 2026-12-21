@@ -52,6 +52,28 @@ pub(super) struct Scope {
 }
 
 impl Scope {
+    pub(super) const ALL_DOWNLOADS: Self = Self { book_id: None, only_read_chapters: false };
+
+    fn filter(&self, tx: &Connection) -> Result<String, String> {
+        let mut filter = eligible(tx)?;
+        if self.book_id.is_none() && !self.only_read_chapters {
+            // Exclude mixed editions and chapters anchoring a reading position
+            // or user-created content. Never rely on a remote copy for those.
+            filter.push_str(
+                " AND b.link_revision=0 AND c.bookmarked=0
+                  AND (b.chapter<>m.ordinal OR (b.chapter=0 AND b.last_read=0 AND b.progress=0))
+                  AND NOT EXISTS(SELECT 1 FROM annotations a
+                                 WHERE a.book_id=m.book_id AND a.ordinal=m.ordinal)
+                  AND NOT EXISTS(SELECT 1 FROM saved_translations t
+                                 WHERE t.book_id=m.book_id AND t.ordinal=m.ordinal)
+                  AND NOT EXISTS(SELECT 1 FROM translation_jobs j
+                                 WHERE j.book_id=m.book_id AND j.status IN ('queued','running')
+                                   AND (j.ordinal IS NULL OR j.ordinal=m.ordinal))",
+            );
+        }
+        Ok(filter)
+    }
+
     pub(super) fn new(book_id: Option<u32>, only_read_chapters: bool) -> Result<Self, String> {
         if book_id == Some(0) || (book_id.is_none() && !only_read_chapters) {
             return Err(INVALID.into());
@@ -66,7 +88,7 @@ impl Scope {
         let mut digest = Sha256::new().chain_update(b"nextreader/storage-preview/1\0");
         digest.update(self.book_id.unwrap_or(0).to_be_bytes());
         digest.update([u8::from(self.only_read_chapters)]);
-        let mut query = tx.prepare(&projection(&eligible(tx)?)).map_err(db_error)?;
+        let mut query = tx.prepare(&projection(&self.filter(tx)?)).map_err(db_error)?;
         let mut rows = query
             .query(params![
                 self.only_read_chapters,
@@ -197,7 +219,7 @@ impl Scope {
         }
         // The same write transaction excludes every pending selection,
         // including a repair admitted after the original review.
-        let filter = eligible(tx)?;
+        let filter = self.filter(tx)?;
         let changed = tx
             .execute(
                 &format!(

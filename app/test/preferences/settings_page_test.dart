@@ -152,12 +152,14 @@ void main() {
       expect(settings.layout, ShelfLayout.list);
       await select(tester, 'Compact Layout');
       final slider = tester.widget<Slider>(find.byType(Slider));
-      slider.onChanged!(5);
+      final orientation = MediaQuery.orientationOf(tester.element(find.byType(Slider)));
+      final before = settings.columnsFor(orientation);
+      slider.onChanged!(6);
       await tester.pump();
-      expect(settings.columns, 0);
-      slider.onChangeEnd!(5);
+      expect(settings.columnsFor(orientation), before);
+      slider.onChangeEnd!(6);
       await tester.pumpAndSettle();
-      expect(settings.columns, 5);
+      expect(settings.columnsFor(orientation), 6);
       await select(tester, 'Categories');
       expect(find.byTooltip('Create category'), findsOneWidget);
     },

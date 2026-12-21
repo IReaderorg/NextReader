@@ -194,6 +194,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                 child: TranslationServerEditor(
                   repository: widget.repository,
                   server: server,
+                  savedModels: data.savedModels,
                   onConflict: () async {
                     if (mounted) notify(context, context.l10n.readingRuleServerConflict);
                   },

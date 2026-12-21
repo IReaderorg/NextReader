@@ -3,7 +3,7 @@ use super::{
     remote::{self, Select},
     *,
 };
-use crate::domain::community::{DonationLeaderboardEntry, LeaderboardEntry, ProfileSummary, reader_level};
+use crate::domain::community::{DonationLeaderboardEntry, LeaderboardEntry, ProfileSummary, reader_tier, reading_progress};
 
 /// This projection stays on-device. Viewing it never publishes local totals.
 pub fn profile_summary(
@@ -33,15 +33,22 @@ pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<Lead
         .enumerate()
         .filter_map(|(index, row)| {
             let user_id = field(row, "user_id")?;
+            let minutes = int(row, "total_reading_time_minutes").max(0);
+            let (level, xp, xp_to_next_level) = reading_progress(minutes);
+            let rank = offset + index + 1;
             Some(LeaderboardEntry {
                 user_id: user_id.into(),
-                level: reader_level(int(row, "total_reading_time_minutes")),
+                level,
+                level_title: text(row, "level_title").chars().take(96).collect(),
+                xp,
+                xp_to_next_level,
+                tier: reader_tier(rank, offset + rows.len()).into(),
                 username: text(row, "username"),
-                total_reading_time_minutes: int(row, "total_reading_time_minutes"),
+                total_reading_time_minutes: minutes,
                 total_chapters_read: int(row, "total_chapters_read"),
                 books_completed: int(row, "books_completed"),
                 reading_streak: int(row, "reading_streak"),
-                rank: (offset + index + 1) as i64,
+                rank: rank as i64,
                 has_badge: row["has_badge"] == true,
                 badge_type: text(row, "badge_type"),
                 is_current_user: client.session().is_some_and(|s| s.user_id == user_id),

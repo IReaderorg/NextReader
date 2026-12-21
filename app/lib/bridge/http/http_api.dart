@@ -219,6 +219,21 @@ Future<ShelfWindow> shelfWindow({
   ShelfWindow.fromJson,
 );
 
+Future<BookOrganization> bookOrganization({
+  required String db, required int bookId,
+}) async => _one(
+  await httpApiClient.call('book_organization', {'bookId': bookId}),
+  BookOrganization.fromJson,
+);
+
+Future<void> organizeBooks({
+  required String db, required List<int> bookIds, bool? archived, bool? pinned,
+}) async {
+  await httpApiClient.call('organize_books', {
+    'bookIds': bookIds, 'archived': archived, 'pinned': pinned,
+  });
+}
+
 Future<List<BookSummary>> shelfPage({
   required String db,
   required List<int> ids,
@@ -314,6 +329,23 @@ Future<ReadingPreferences> readingPreferences({required String db}) =>
 
 Future<int> readingRulesRevision({required String db}) async =>
     await httpApiClient.call('reading_rules_revision') as int;
+
+Future<SimilarPlan> similarPlan({required SimilarQuery query}) async => _one(
+  await httpApiClient.call('similar_plan', {'query': query.toJson()}),
+  SimilarPlan.fromJson,
+);
+
+Future<Uint32List> similarRank({
+  required SimilarQuery query,
+  String? originalUrl,
+  required List<SimilarCandidate> matches,
+}) async => Uint32List.fromList(
+  (await httpApiClient.call('similar_rank', {
+    'query': query.toJson(),
+    'originalUrl': originalUrl,
+    'matches': [for (final match in matches) match.toJson()],
+  }) as List).cast<int>(),
+);
 
 Future<Uint32List> similarTitles({
   required String db,
@@ -698,6 +730,31 @@ Future<LegacyRecoveryReview> recoverLegacyCheckedUpload({
 Future<Uint8List> backupLibrary({required String db}) async =>
     _unb64(await httpApiClient.call('backup_library'));
 
+Future<Uint8List> backupLibraryCustom({
+  required String db,
+  required bool covers,
+  required bool annotations,
+  required bool translations,
+  required bool reviews,
+  required bool quotes,
+  required bool readingRules,
+  required bool statistics,
+  required bool categories,
+  required bool downloads,
+  required bool cloud,
+}) async => _unb64(await httpApiClient.call('backup_library_custom', {
+  'covers': covers,
+  'annotations': annotations,
+  'translations': translations,
+  'reviews': reviews,
+  'quotes': quotes,
+  'readingRules': readingRules,
+  'statistics': statistics,
+  'categories': categories,
+  'downloads': downloads,
+  'cloud': cloud,
+}));
+
 Future<String?> backupLibraryToFolder({
   required String db,
   required String directory,
@@ -809,6 +866,41 @@ Future<StoragePage> storageList({
   await httpApiClient.call('storage_list', {'cursor': cursor, 'limit': limit}),
   StoragePage.fromJson,
 );
+
+Future<LibraryClearReview> storageClearBooks({
+  required String db,
+  required String path,
+  String? previewId,
+}) async => _one(
+  await httpApiClient.call('storage_clear_books', {
+    'path': path, 'previewId': previewId,
+  }),
+  LibraryClearReview.fromJson,
+);
+
+Future<LibraryClearReview> storageClearBooksUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  String? previewId,
+}) async => _one(
+  await httpApiClient.call('storage_clear_books_upload', {
+    'name': name, 'data': _b64(bytes), 'previewId': previewId,
+  }),
+  LibraryClearReview.fromJson,
+);
+
+Future<StoragePreview> storageAllPreview({required String db}) async => _one(
+  await httpApiClient.call('storage_all_preview', {}),
+  StoragePreview.fromJson,
+);
+
+Future<int> storageClearAll({
+  required String db,
+  required String previewId,
+}) async => await httpApiClient.call('storage_clear_all', {
+  'previewId': previewId,
+}) as int;
 
 Future<StoragePreview> storagePreview({
   required String db,
@@ -1226,6 +1318,18 @@ Future<int> evictChapters({
   'bookId': bookId,
   'urls': urls,
 })) as int;
+
+Future<MigrationCandidates> migrationCandidates({
+  required String db,
+  String? sourceId,
+  required int after,
+  required String query,
+}) async => _one(
+  await httpApiClient.call('migration_candidates', {
+    'sourceId': sourceId, 'after': after, 'query': query,
+  }),
+  MigrationCandidates.fromJson,
+);
 
 Future<MigrationOrigin?> migrationOrigin({
   required String db,
@@ -1826,6 +1930,16 @@ Future<void> wasmSourceSetSetting({
   });
 }
 
+Future<void> wasmSourceClearSession({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+}) async {
+  await httpApiClient.call('wasm_source_clear_session', {
+    'sourceId': sourceId, 'expectedSha256': expectedSha256,
+  });
+}
+
 Future<void> wasmSourceMergeCookies({
   required String dir,
   required String sourceId,
@@ -2142,6 +2256,49 @@ Future<QuoteExports> quoteExports({
   QuoteExports.fromJson,
 );
 
+Future<CategoryOrder> categoryOrder({required String db}) async =>
+    _one(await httpApiClient.call('category_order'), CategoryOrder.fromJson);
+
+Future<CategoryOrder> categoryReorder({
+  required String db,
+  required CategoryOrder expected,
+  required List<int> ids,
+  required bool showEmpty,
+}) async => _one(
+  await httpApiClient.call('category_reorder', {
+    'expected': expected.toJson(), 'ids': ids, 'showEmpty': showEmpty,
+  }),
+  CategoryOrder.fromJson,
+);
+
+Future<CategoryResetReview> categoryResetReview({required String db}) async =>
+    _one(await httpApiClient.call('category_reset_review'), CategoryResetReview.fromJson);
+
+Future<void> categoryResetApply({
+  required String db,
+  required String previewId,
+  required bool undo,
+}) async {
+  await httpApiClient.call('category_reset_apply', {'previewId': previewId, 'undo': undo});
+}
+
+Future<DefaultCategory> categoryDefault({required String db}) async =>
+    _one(await httpApiClient.call('category_default'), DefaultCategory.fromJson);
+
+Future<DefaultCategory> categoryChooseDefault({
+  required String db, required int expected, required int choice,
+}) async => _one(
+  await httpApiClient.call('category_choose_default', {'expected': expected, 'choice': choice}),
+  DefaultCategory.fromJson,
+);
+
+Future<bool> categoryPending({required String db, required int bookId}) async =>
+    await httpApiClient.call('category_pending', {'bookId': bookId}) as bool;
+
+Future<void> categoryFinish({required String db, required int bookId, int? categoryId}) async {
+  await httpApiClient.call('category_finish', {'bookId': bookId, 'categoryId': categoryId});
+}
+
 Future<CategoryOverview> categoryOverview({
   required String db,
   int? bookId,
@@ -2454,6 +2611,22 @@ Future<void> wasmCompareCancel({
   await httpApiClient.call('wasm_compare_cancel', {'token': token});
 }
 
+Future<List<TranslationModel>> translationModels({
+  required String db,
+  required String provider,
+  required String endpoint,
+  required String apiKey,
+}) async {
+  if (apiKey.isNotEmpty) throw 'translation.credentials';
+  return _many(
+    await httpApiClient.call('translation_models', {
+      'provider': provider,
+      'endpoint': endpoint,
+    }),
+    TranslationModel.fromJson,
+  );
+}
+
 Future<TranslationState> translationInspect({
   required String db,
   int? bookId,
@@ -2502,7 +2675,7 @@ Future<void> communityTranslationHealth({
 }
 
 Future<CommunityChapter> communityTranslationPrepare({
-  required String db, required int bookId, required int chapterIndex,
+  required String db, required String dir, required int bookId, required int chapterIndex,
 }) async => _one(
   await httpApiClient.call('community_translation_prepare', {
     'bookId': bookId, 'chapterIndex': chapterIndex,
@@ -2510,7 +2683,7 @@ Future<CommunityChapter> communityTranslationPrepare({
 );
 
 Future<List<CommunityTranslation>> communityTranslationRun({
-  required String db, required CommunityTranslationRequest request,
+  required String db, required String dir, required CommunityTranslationRequest request,
 }) async => _many(
   await httpApiClient.call('community_translation_run', {'request': request.toJson()}),
   CommunityTranslation.fromJson,
@@ -2728,6 +2901,15 @@ Future<SyncConfigView> syncConfigLoad({
   SyncDefaults? defaults,
 }) => _syncView('sync_config_load', {'defaults': defaults?.toJson()});
 
+Future<SyncConfigView> syncConfigRestoreDefaults({
+  required String db,
+  required int revision,
+  required SyncDefaults defaults,
+}) => _syncView('sync_config_restore_defaults', {
+  'revision': revision,
+  'defaults': defaults.toJson(),
+});
+
 Future<SyncConfigView> syncConfigUpdate({
   required String db,
   required int revision,
@@ -2736,6 +2918,17 @@ Future<SyncConfigView> syncConfigUpdate({
   'revision': revision,
   'patch': patch.toJson(),
 });
+
+Future<void> syncConfigProbe({
+  required String db,
+  required int revision,
+  required String url,
+  String? anonKey,
+}) async {
+  await httpApiClient.call('sync_config_probe', {
+    'revision': revision, 'url': url, 'anonKey': anonKey,
+  });
+}
 
 Future<SyncConfigView> syncConfigProject({
   required String db,
@@ -2765,6 +2958,139 @@ Future<String> syncConfigExport({
 }) async =>
     await httpApiClient.call('sync_config_export', {'revision': revision})
         as String;
+
+Future<PersonalStatus> personalSyncStatus({
+  required String db,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_status'), PersonalStatus.fromJson);
+
+Future<PersonalStatus> personalSyncConfigure({
+  required String db,
+  required int revision,
+  required String url,
+  required String key,
+  String? configText,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_configure', {
+    'revision': revision,
+    'url': url,
+    'key': key,
+    'configText': configText,
+  }), PersonalStatus.fromJson);
+
+Future<void> personalSyncProbe({
+  required String db,
+  required int revision,
+  required String url,
+  String? key,
+}) async {
+  await httpApiClient.call('personal_sync_probe', {
+    'revision': revision,
+    'url': url,
+    'key': key,
+  });
+}
+
+Future<String> personalSyncExport({
+  required String db,
+  required int revision,
+}) async =>
+    await httpApiClient.call('personal_sync_export', {
+    'revision': revision,
+  }) as String;
+
+Future<PersonalStatus> personalSyncLink({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_link', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+  }), PersonalStatus.fromJson);
+
+Future<PersonalStatus> personalSyncSignIn({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  required CommunityLogin login,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_sign_in', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+    'login': login.toJson(),
+  }), PersonalStatus.fromJson);
+
+Future<PersonalStatus> personalSyncDisconnect({
+  required String db,
+  required int revision,
+  required bool clear,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_disconnect', {
+    'revision': revision,
+    'clear': clear,
+  }), PersonalStatus.fromJson);
+
+Future<PersonalStatus> personalSyncActivate({
+  required String db,
+  required int revision,
+  required PersonalProvider provider,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_activate', {
+    'revision': revision,
+    'provider': provider.name,
+  }), PersonalStatus.fromJson);
+
+Future<PersonalStatus> personalSyncSelect({
+  required String db,
+  required int revision,
+  required PersonalSelection selection,
+  required String approvedUrl,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_select', {
+    'revision': revision,
+    'selection': selection.toJson(),
+    'approvedUrl': approvedUrl,
+  }), PersonalStatus.fromJson);
+
+Future<PersonalRecovery> personalSyncRecover({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  String? previewId,
+}) async => _one(
+  await httpApiClient.call('personal_sync_recover', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+    'previewId': previewId,
+  }),
+  PersonalRecovery.fromJson,
+);
+
+Future<PersonalStatus> personalSyncRun({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  required PersonalTrigger trigger,
+  required bool wifi,
+  PersonalReader? reader,
+}) async =>
+    _one(await httpApiClient.call('personal_sync_run', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+    'trigger': trigger.name,
+    'wifi': wifi,
+    'reader': reader?.toJson(),
+  }), PersonalStatus.fromJson);
+
+Future<void> personalSyncCancel({
+  required String db,
+}) async {
+  await httpApiClient.call('personal_sync_cancel');
+}
+
+Future<String> personalSyncSchema() async =>
+    await httpApiClient.call('personal_sync_schema') as String;
 
 Future<CloudSyncState> cloudSyncConfiguredQueue({
   required String db,
@@ -2991,6 +3317,19 @@ Future<void> communitySignOut({required String db}) async {
   await httpApiClient.call('community_sign_out');
 }
 
+Future<void> communityChangePassword({
+  required String db,
+  required String profileId,
+  required String currentPassword,
+  required String newPassword,
+}) async {
+  await httpApiClient.call('community_change_password', {
+    'profileId': profileId,
+    'currentPassword': currentPassword,
+    'newPassword': newPassword,
+  });
+}
+
 Future<void> communityResetPassword({
   required String db,
   required String email,
@@ -3137,6 +3476,22 @@ Future<void> artCancel({required String requestId}) async {
 Future<DiscordDestination> communityDiscordDestination({required String db}) async =>
     _one(await httpApiClient.call('community_discord_destination'), DiscordDestination.fromJson);
 
+Future<String> communityDiscordMessage({
+  required String kind,
+  required String username,
+  required String title,
+  required String detail,
+  required int number,
+  required List<String> titles,
+}) async => await httpApiClient.call('community_discord_message', {
+  'kind': kind,
+  'username': username,
+  'title': title,
+  'detail': detail,
+  'number': number,
+  'titles': titles,
+}) as String;
+
 Future<Uint8List> communityDiscordImage({required List<int> image}) async =>
     _unb64(await httpApiClient.call('community_discord_image', {'image': _b64(image)}));
 
@@ -3192,6 +3547,26 @@ Future<DailyCheckinResult> communityCheckIn({required String db}) async => _one(
   await httpApiClient.call('community_check_in'),
   DailyCheckinResult.fromJson,
 );
+
+Future<TitleShelf> communityTitles({required String db}) async =>
+    _one(await httpApiClient.call('community_titles'), TitleShelf.fromJson);
+
+Future<void> communityEquipTitle({
+  required String db,
+  required String scope,
+  String? titleId,
+}) async {
+  await httpApiClient.call('community_equip_title', {'scope': scope, 'titleId': titleId});
+}
+
+Future<int> communityPurchaseTitle({
+  required String db,
+  required String scope,
+  required String titleId,
+  required int cost,
+}) async => (await httpApiClient.call('community_purchase_title', {
+  'scope': scope, 'titleId': titleId, 'cost': cost,
+}) as num).toInt();
 
 Future<int> communitySpend({
   required String db,

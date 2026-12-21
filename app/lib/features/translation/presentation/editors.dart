@@ -2,16 +2,19 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
+import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'tuning_controls.dart';
 import 'translation_messages.dart';
 
 part 'cleanup_preview.dart';
 part 'device_models.dart';
+part 'model_picker.dart';
 
 extension RuleLabels on RuleKind {
   String addLabel(AppStrings s) => switch (this) {
@@ -72,8 +75,9 @@ extension RuleIssueMessage on RuleIssue {
 Future<bool?> configureServer(
   BuildContext context,
   TranslationRepository repository,
-  TranslationServer? server,
-) async {
+  TranslationServer? server, {
+  Map<TranslationProviderKind, SavedTranslationModel> savedModels = const {},
+}) async {
   // A changed endpoint also invalidates the reader's previous API-key approval.
   var stale = false;
   final saved = await sheet<bool>(
@@ -81,6 +85,7 @@ Future<bool?> configureServer(
     TranslationServerEditor(
       repository: repository,
       server: server,
+      savedModels: savedModels,
       onConflict: () async {
         stale = true;
       },
@@ -97,12 +102,14 @@ class TranslationServerEditor extends StatefulWidget {
   const TranslationServerEditor({
     super.key,
     this.panels,
+    this.savedModels = const {},
     required this.repository,
     required this.server,
     required this.onConflict,
   });
   final TranslationRepository repository;
   final TranslationServer? server;
+  final Map<TranslationProviderKind, SavedTranslationModel> savedModels;
   final SuitePanels? panels;
   final Future<void> Function() onConflict;
 
@@ -129,10 +136,13 @@ class _ServerEditorState extends State<TranslationServerEditor> {
     if (value == null || value == provider) return;
     _drafts[provider] = (address.text, model.text, prompt.text);
     final previous = _drafts[value];
+    final saved = widget.savedModels[value];
+    final savedAddress = value.fixed || value == TranslationProviderKind.huggingFace
+        ? saved?.origin : saved?.endpoint;
     setState(() {
       provider = value;
-      address.text = previous?.$1 ?? value.address;
-      model.text = previous?.$2 ?? value.presets.firstOrNull ?? '';
+      address.text = previous?.$1 ?? savedAddress ?? value.address;
+      model.text = previous?.$2 ?? saved?.model ?? value.presets.firstOrNull ?? '';
       // Do not implicitly send another provider's custom instructions.
       prompt.text = previous?.$3 ?? '';
     });
@@ -331,6 +341,14 @@ class _ServerEditorState extends State<TranslationServerEditor> {
               counterText: '',
             ),
           ),
+          if (widget.repository case final TranslationModelCatalog catalog)
+            _ModelPicker(
+              key: ValueKey(('catalog', provider)),
+              catalog: catalog,
+              provider: provider,
+              address: address,
+              model: model,
+            ),
         ],
         TextField(
           controller: source,

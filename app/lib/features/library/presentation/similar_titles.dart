@@ -3,17 +3,23 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../security/security_controller.dart';
+import '../../sources/domain/registry.dart';
+import '../../sources/domain/source.dart';
+import '../../sources/domain/use_cases.dart';
+import '../../sources/presentation/details_page.dart';
 import '../domain/library.dart';
 import '../domain/similar_titles.dart';
 import 'open_library_book.dart';
 
-/// Local shelf results only. The existing source registry is a visibility
-/// filter, never a request to contact or discover other providers.
+part 'similar_source_search.dart';
+
+/// Shelf suggestions stay local. Source search requires a separate review.
 class SimilarTitles extends StatelessWidget {
   const SimilarTitles({
     super.key,
@@ -25,6 +31,8 @@ class SimilarTitles extends StatelessWidget {
     required this.genres,
     required this.explore,
     required this.onReturn,
+    this.originalUrl,
+    this.onSave,
     this.enabled = true,
   });
 
@@ -33,6 +41,8 @@ class SimilarTitles extends StatelessWidget {
   final int? bookId;
   final String title;
   final String? sourceId;
+  final String? originalUrl;
+  final SaveSelection? onSave;
   final List<String>? genres;
   final bool explore;
   final bool enabled;
@@ -60,6 +70,24 @@ class SimilarTitles extends StatelessWidget {
           _Suggestions(
             key: ValueKey((service, bookId, title, sourceId, genres, options)),
             page: this,
+          ),
+        if (options.match == SimilarMatch.name && onSave != null &&
+            !settings.incognito && service.library is SimilarCatalog)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.travel_explore_outlined),
+            label: Text(strings.similarOnline),
+            onPressed: !enabled ? null : () async {
+              await Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => _SimilarSourceSearch(
+                    page: this,
+                    catalog: service.library as SimilarCatalog,
+                    options: options,
+                  ),
+                ),
+              );
+            },
           ),
       ],
     );

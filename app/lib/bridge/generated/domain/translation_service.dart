@@ -24,6 +24,25 @@ enum TranslationIssue {
   storage,
 }
 
+/// An option returned by a provider. The ID is what the translation endpoint accepts.
+class TranslationModel {
+  final String id;
+  final String name;
+
+  const TranslationModel({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TranslationModel &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
+
 /// A missing text selects a background group of local chapters. A supplied
 /// text is checked against the selected chapter, or used only for speech when
 /// there is no chapter index. The secret never belongs to persisted state.

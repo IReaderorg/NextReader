@@ -63,15 +63,71 @@ fn read_browser_state(
 pub struct CatalogSession {
     source: InstalledWasmSource,
     binary: Revision,
+    generation: u64,
     settings: BTreeMap<String, String>,
     cookies: String,
     cache: Revision,
 }
 
 impl SourceInstaller {
+    fn generation_path(&self, id: &str) -> std::path::PathBuf {
+        self.state_dir().join(format!("{id}.session.json"))
+    }
+
+    // Odd generations fence off both files after an interrupted clear. The
+    // counter survives reinstall so an old empty session cannot become valid.
+    pub(super) fn session_generation(&self, id: &str) -> Result<u64, String> {
+        let value: u64 = read_state(&self.generation_path(id), 20)?;
+        if value % 2 != 0 {
+            return Err(STORAGE.into());
+        }
+        Ok(value)
+    }
+
+    /// Called only under the engine's exclusive source guard. Disabled sources
+    /// can be signed out without enabling or executing their modules.
+    pub fn clear_session(&self, id: &str, expected_sha256: &str) -> Result<(), String> {
+        const CONFLICT: &str = "source.conflict";
+        if !super::is_valid_source_id(id) || !super::is_valid_sha256(expected_sha256) {
+            return Err(CONFLICT.into());
+        }
+        let source = self.installed_source_bounded(id, REGISTRY_LIMIT)
+            .map_err(|_| CONFLICT)?
+            .filter(|s| s.id == id && s.sha256 == expected_sha256)
+            .ok_or(CONFLICT)?;
+        let path = self.binary_path(&source).map_err(|_| CONFLICT)?;
+        if sha256_hex(&read_module(&path).map_err(|_| CONFLICT)?) != expected_sha256 {
+            return Err(CONFLICT.into());
+        }
+        fs::create_dir_all(self.state_dir()).map_err(|_| STORAGE)?;
+        if !fs::symlink_metadata(self.state_dir()).map_err(|_| STORAGE)?.is_dir() {
+            return Err(STORAGE.into());
+        }
+        let marker = self.generation_path(id);
+        let generation: u64 = read_state(&marker, 20).map_err(|_| STORAGE)?;
+        let clearing = generation | 1;
+        let done = clearing.checked_add(1).ok_or(STORAGE)?;
+        let remove = |path| match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(STORAGE),
+        };
+        remove(marker.with_extension("tmp"))?;
+        super::atomic_write(&marker, clearing.to_string().as_bytes()).map_err(|_| STORAGE)?;
+        for path in [self.http_cache_path(id), self.cookie_path(id)] {
+            remove(path.with_extension("tmp"))?;
+            remove(path)?;
+        }
+        super::atomic_write(&marker, done.to_string().as_bytes()).map_err(|_| STORAGE.into())
+    }
+
     /// Recover the same bounded browser state as catalog execution without
     /// compiling a guest or reading the binary while holding a write guard.
     pub(super) fn cached_context(&self, id: &str) -> Result<SourceContext, String> {
+        if !super::is_valid_source_id(id) {
+            return Err(STALE.into());
+        }
+        self.session_generation(id)?;
         let source = self
             .installed_source_bounded(id, REGISTRY_LIMIT)
             .map_err(|_| STORAGE)?
@@ -172,10 +228,12 @@ impl SourceInstaller {
             .with_cover_origins(source.cover_origins.clone());
         let mut context = SourceContext::new(policy);
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        let generation = self.session_generation(id)?;
         let (cookies, cache) = read_browser_state(self, &source, binary, &mut context)?;
         let session = CatalogSession {
             source,
             binary,
+            generation,
             settings: context.settings.clone(),
             cookies,
             cache,
@@ -202,6 +260,7 @@ impl CatalogSession {
             .map_err(|_| STALE)?;
         let path = installer.binary_path(&self.source).map_err(|_| STALE)?;
         if installed.as_ref() != Some(&self.source)
+            || installer.session_generation(id)? != self.generation
             || revision(&path, WASM_LIMIT)? != self.binary
             || publishing
                 && sha256_hex(&read_module(&path).map_err(|_| STALE)?) != self.source.sha256

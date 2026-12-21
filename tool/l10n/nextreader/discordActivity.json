@@ -1,0 +1,12 @@
+{
+  "discordActivity.preview": {"en": "Preview message"},
+  "discordActivity.alias": {"en": "Enter a public username without spaces or an email address. It appears in the post. No account lookup is needed."},
+  "discordActivity.invalid": {"en": "Could not prepare this post. Use a public username without spaces or an email address and check the content."},
+  "discordActivity.audience": {"en": "This server forwards the exact text below to its public community Discord channel for quotes and shares. NextReader cannot verify the channel name or who can read it. Only post what you have permission to publish."},
+  "discordActivity.favorites": {"en": "Share up to five favorites on Discord"},
+  "discordActivity.level": {"en": "Share level on Discord"},
+  "discordActivity.streak": {"en": "Share streak on Discord"},
+  "discordActivity.achievement": {"en": "Share achievement on Discord"},
+  "discordActivity.review": {"en": "Share saved review on Discord"},
+  "discordActivity.savedOnly": {"en": "Preview the saved star rating and up to 280 characters of your review. Spoilers and unsaved edits are excluded."}
+}

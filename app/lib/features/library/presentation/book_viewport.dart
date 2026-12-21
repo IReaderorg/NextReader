@@ -30,7 +30,7 @@ class BookViewport extends StatelessWidget {
 
   static const _padding = EdgeInsets.fromLTRB(
     Space.shelfMargin,
-    10,
+    Space.shelfMargin,
     Space.shelfMargin,
     Space.md,
   );
@@ -44,13 +44,15 @@ class BookViewport extends StatelessWidget {
           ? null
           : _grid(box.maxWidth, scaler);
       final split =
-          grid?.crossAxisCount == 2 &&
+          grid != null && grid.crossAxisCount > 1 &&
           !MediaQuery.accessibleNavigationOf(context) &&
           !MediaQuery.disableAnimationsOf(context);
       final children = SliverChildBuilderDelegate((context, index) {
         final book = itemBuilder(context, index, effective);
         final canDefer = canDeferBuild;
-        if (grid == null || index.isEven || canDefer == null) return book;
+        if (grid == null || canDefer == null || index % grid.crossAxisCount == 0) {
+          return book;
+        }
         var offscreen = false;
         if (split) {
           final position = Scrollable.of(context).position;
@@ -59,7 +61,7 @@ class BookViewport extends StatelessWidget {
             final height = grid.mainAxisExtent!;
             final top =
                 _padding.top +
-                index ~/ 2 * (height + grid.mainAxisSpacing) -
+                index ~/ grid.crossAxisCount * (height + grid.mainAxisSpacing) -
                 position.pixels;
             offscreen =
                 top > position.viewportDimension + Space.shelfRow ||
@@ -98,28 +100,23 @@ class BookViewport extends StatelessWidget {
   ) {
     const spacing = Space.shelfGap;
     final area = math.max(1.0, available - 2 * Space.shelfMargin);
-    final auto = available < 600
-        ? 2
-        : ((area + spacing) / (152 + spacing)).floor();
-    final count = (columns == 0 ? auto : columns).clamp(
-      1,
-      math.max(1, ((area + spacing) / (112 + spacing)).floor()),
-    );
+    final count = Space.gridColumns(available, columns);
+    final ratio = layout == ShelfLayout.compact ? Space.compactCoverRatio : Space.coverRatio;
     final width = (area - (count - 1) * spacing) / count;
     final caption = layout == ShelfLayout.comfortable
         ? 10 + scaler.scale(56)
         : 0;
     return SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: count.toInt(),
+      crossAxisCount: count,
       mainAxisSpacing: Space.shelfRow,
       crossAxisSpacing: spacing,
-      mainAxisExtent: width * Space.coverRatio + caption,
+      mainAxisExtent: width * ratio + caption,
     );
   }
 }
 
-/// A scrolling two-column grid prepares both books together. Let a fully
-/// offscreen second card mount on the next frame, keeping its exact grid slot.
+/// Keep the first card of each row immediate. Fully offscreen siblings may
+/// mount on the next frame, keeping their exact grid slots.
 /// A card already on screen never reverts to a placeholder.
 class _GridBook extends StatefulWidget {
   const _GridBook({super.key, required this.defer, required this.child});

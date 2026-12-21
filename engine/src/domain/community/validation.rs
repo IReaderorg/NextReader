@@ -38,11 +38,16 @@ pub(crate) fn wallet(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn login(input: &CommunityLogin, signup: bool) -> Result<(), String> {
-    email(&input.email)?;
-    if input.password.len() > 8192 || input.password.encode_utf16().count() < 6 {
+pub(crate) fn password(value: &str) -> Result<(), String> {
+    if value.len() > 8192 || value.encode_utf16().count() < 6 {
         return Err("community.password".into());
     }
+    Ok(())
+}
+
+pub(crate) fn login(input: &CommunityLogin, signup: bool) -> Result<(), String> {
+    email(&input.email)?;
+    password(&input.password)?;
     if signup {
         username(&input.username)?
     }

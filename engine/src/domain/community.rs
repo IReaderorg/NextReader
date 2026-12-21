@@ -188,6 +188,10 @@ pub struct CloudProfile {
     pub level: i64,
     pub xp: i64,
     pub level_title: String,
+    #[serde(default)]
+    pub active_title_id: String,
+    #[serde(default)]
+    pub active_title_name: String,
     pub spirit_stones: i64,
     pub checkin_streak: i64,
     pub last_checkin_date: String,
@@ -224,6 +228,14 @@ pub struct LeaderboardEntry {
     pub username: String,
     #[serde(default)]
     pub level: u32,
+    #[serde(default)]
+    pub level_title: String,
+    #[serde(default)]
+    pub xp: i64,
+    #[serde(default)]
+    pub xp_to_next_level: i64,
+    #[serde(default)]
+    pub tier: String,
     pub total_reading_time_minutes: i64,
     pub total_chapters_read: i64,
     pub books_completed: i64,
@@ -257,6 +269,32 @@ pub(crate) fn reader_level(minutes: i64) -> u32 {
     HOURS.partition_point(|threshold| *threshold <= minutes.max(0) / 60) as u32
 }
 
+/// Whole hours since reaching this level, and hours until its next boundary.
+pub(crate) fn reading_progress(minutes: i64) -> (u32, i64, i64) {
+    let level = reader_level(minutes);
+    let start = HOURS[level as usize - 1];
+    let next = HOURS.get(level as usize).copied().unwrap_or(start + 200_000);
+    (level, minutes.max(0) / 60 - start, next - start)
+}
+
+/// IReader tiers are relative to the leaderboard being displayed, not a
+/// percentile of everyone who has an account.
+pub(crate) fn reader_tier(rank: usize, count: usize) -> &'static str {
+    if rank == 0 || count == 0 || rank > count {
+        return "";
+    }
+    let position = (rank as u128) * 100;
+    let size = count as u128;
+    match position {
+        n if n <= size => "legend",
+        n if n <= size * 5 => "diamond",
+        n if n <= size * 15 => "platinum",
+        n if n <= size * 35 => "gold",
+        n if n <= size * 65 => "silver",
+        _ => "bronze",
+    }
+}
+
 impl ProfileSummary {
     pub(crate) fn from_activity(
         stats: &super::statistics::ReadingStatistics,
@@ -264,13 +302,10 @@ impl ProfileSummary {
         account_xp: i64,
     ) -> Self {
         let hours = stats.total_seconds / 3600;
-        let reading = reader_level(i64::from(hours) * 60);
+        let (reading, earned, needed) = reading_progress(i64::from(hours) * 60);
         let account = account_level.clamp(1, i64::from(i32::MAX));
         let (level, xp, progress) = if i64::from(reading) >= account {
-            let start = HOURS[reading as usize - 1];
-            let next = HOURS.get(reading as usize).copied().unwrap_or(start + 200_000);
-            let xp = i64::from(hours) - start;
-            (reading, xp, xp as f64 / (next - start) as f64)
+            (reading, earned, earned as f64 / needed as f64)
         } else {
             // Supabase gamification awards cumulative XP at 50*L*(L-1).
             let start = 50.0 * account as f64 * (account - 1) as f64;
@@ -384,6 +419,39 @@ pub struct FeaturePluginItem {
     pub checksum: String,
     pub is_free: bool,
     pub filter_type: String,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedTitle {
+    pub id: String,
+    pub name: String,
+    pub rarity: String,
+    pub active: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleShelf {
+    pub owned: Vec<OwnedTitle>,
+    pub purchase_enabled: bool,
+    pub scope: String,
+}
+
+impl OwnedTitle {
+    pub(crate) fn price(id: &str) -> Option<i64> {
+        Some(match id {
+            "title_bookworm" => 100,
+            "title_night_owl" => 150,
+            "title_speed_reader" => 300,
+            "title_literary_legend" => 500,
+            "title_reading_deity" => 1000,
+            "title_streak_master" => 200,
+            "title_chapter_hunter" => 50,
+            "title_genre_explorer" => 75,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -573,6 +641,8 @@ redacted!(
     CommunityChapterItem,
     CharacterArtItem,
     FeaturePluginItem,
+    OwnedTitle,
+    TitleShelf,
     SpiritStoneTransaction,
     DailyCheckinResult,
     PaymentProofItem,
@@ -586,3 +656,33 @@ redacted!(
     RemoteAchievementItem,
     CommunityHubSnapshot
 );
+
+#[cfg(test)]
+mod reader_progress_tests {
+    use super::{reader_tier, reading_progress};
+
+    #[test]
+    fn level_begins_at_the_same_whole_hour_as_the_profile() {
+        assert_eq!(reading_progress(-1), (1, 0, 2));
+        assert_eq!(reading_progress(119), (1, 1, 2));
+        assert_eq!(reading_progress(120), (2, 0, 8));
+        assert_eq!(reading_progress(660), (3, 1, 20));
+        assert_eq!(reading_progress(820_001 * 60), (20, 1, 200_000));
+    }
+
+    #[test]
+    fn hall_tiers_are_inclusive_at_the_original_cutoffs() {
+        for (rank, tier) in [
+            (1, "legend"),
+            (5, "diamond"),
+            (15, "platinum"),
+            (35, "gold"),
+            (65, "silver"),
+            (66, "bronze"),
+        ] {
+            assert_eq!(reader_tier(rank, 100), tier);
+        }
+        assert_eq!(reader_tier(1, 0), "");
+        assert_eq!(reader_tier(1, 3), "gold");
+    }
+}

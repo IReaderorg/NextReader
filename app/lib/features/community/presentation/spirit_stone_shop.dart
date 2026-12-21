@@ -41,82 +41,152 @@ class _StoneBalance extends StatelessWidget {
   }
 }
 
+typedef _ShopTitle = ({String id, String name, String rarity, int? cost});
+
 class _TitleCatalog extends StatelessWidget {
-  const _TitleCatalog();
+  const _TitleCatalog({
+    required this.shelf,
+    required this.balance,
+    required this.issue,
+    required this.retry,
+    required this.onChoose,
+  });
+  final TitleShelf? shelf;
+  final int balance;
+  final CommunityIssue? issue;
+  final VoidCallback? retry;
+  final ValueChanged<_ShopTitle>? onChoose;
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final rare = (s.communityRare, const Color(0xff1687db));
-    final epic = (s.communityEpic, const Color(0xff9c27b0));
-    final legendary = (s.communityLegendary, const Color(0xffedb300));
-    final common = (s.communityCommon, colors.secondary);
-    // IReader's fixed ShopTitle catalog. The current spend_stones function
-    // debits before it detects duplicate ownership, so these are price labels.
-    final titles = [
-      (s.communityBookworm, rare, 100),
-      (s.communityNightOwl, rare, 150),
-      (s.communitySpeedReader, epic, 300),
-      (s.communityLegend, epic, 500),
-      (s.communityDeity, legendary, 1000),
-      (s.communityStreakMaster, rare, 200),
-      (s.communityChapterHunter, common, 50),
-      (s.communityGenreExplorer, common, 75),
+    final owned = {for (final item in shelf?.owned ?? const <OwnedTitle>[]) item.id: item};
+    final scoped = shelf?.scope.isNotEmpty == true;
+    final purchases = scoped && shelf?.purchaseEnabled == true;
+    final catalog = <_ShopTitle>[
+      (id: 'title_bookworm', name: s.communityBookworm, rarity: 'RARE', cost: 100),
+      (id: 'title_night_owl', name: s.communityNightOwl, rarity: 'RARE', cost: 150),
+      (id: 'title_speed_reader', name: s.communitySpeedReader, rarity: 'EPIC', cost: 300),
+      (id: 'title_literary_legend', name: s.communityLegend, rarity: 'EPIC', cost: 500),
+      (id: 'title_reading_deity', name: s.communityDeity, rarity: 'LEGENDARY', cost: 1000),
+      (id: 'title_streak_master', name: s.communityStreakMaster, rarity: 'RARE', cost: 200),
+      (id: 'title_chapter_hunter', name: s.communityChapterHunter, rarity: 'COMMON', cost: 50),
+      (id: 'title_genre_explorer', name: s.communityGenreExplorer, rarity: 'COMMON', cost: 75),
     ];
+    final products = {for (final item in catalog) item.id};
+    final titles = [
+      for (final item in owned.values)
+        if (!products.contains(item.id))
+          (id: item.id, name: item.name, rarity: item.rarity, cost: null),
+      ...catalog,
+    ];
+    Widget row(_ShopTitle item) {
+      final ownership = owned[item.id];
+      final active = ownership?.active == true;
+      final (rarity, color) = switch (item.rarity.toUpperCase()) {
+        'RARE' => (s.communityRare, const Color(0xff1687db)),
+        'EPIC' => (s.communityEpic, const Color(0xff9c27b0)),
+        'LEGENDARY' => (s.communityLegendary, const Color(0xffedb300)),
+        'COMMON' => (s.communityCommon, colors.secondary),
+        _ => (item.rarity, colors.secondary),
+      };
+      final action = onChoose;
+      Widget control() {
+        if (ownership != null) {
+          return OutlinedButton(
+            key: ValueKey('equip-${item.id}'),
+            onPressed: !scoped || action == null ? null : () => action(item),
+            child: Text(active ? s.titleUnequip : s.titleEquip),
+          );
+        }
+        final price = item.cost!;
+        final amount = Text(s.formatNumber(price), semanticsLabel: s.communityStones(price));
+        const icon = Icon(Icons.diamond_rounded, size: 15);
+        if (!purchases) {
+          return Chip(
+            avatar: icon,
+            label: amount,
+            side: BorderSide.none,
+            backgroundColor: colors.primaryContainer,
+          );
+        }
+        return FilledButton.tonalIcon(
+          key: ValueKey('purchase-${item.id}'),
+          onPressed: action == null || price > balance ? null : () => action(item),
+          icon: icon,
+          label: amount,
+        );
+      }
+
+      final compact = MediaQuery.sizeOf(context).width < 380 ||
+          MediaQuery.textScalerOf(context).scale(14) > 18;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.md),
+        child: Row(children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: color.withValues(alpha: .13),
+            child: Icon(active ? Icons.verified_rounded : Icons.star_rounded, color: color),
+          ),
+          const SizedBox(width: Space.md),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.name, style: theme.textTheme.titleMedium),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.sm,
+                children: [
+                  if (rarity.isNotEmpty)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .13),
+                        borderRadius: BorderRadius.circular(Space.sm),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+                        child: Text(
+                          rarity,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Color.lerp(colors.onSurface, color, .38),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (ownership != null)
+                    Text(active ? s.titleEquipped : s.communityOwned,
+                        style: theme.textTheme.labelMedium),
+                ],
+              ),
+              if (compact) control(),
+            ],
+          )),
+          if (!compact) ...[
+            const SizedBox(width: Space.sm),
+            control(),
+          ],
+        ]),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(s.communityTitles, style: theme.textTheme.titleLarge),
-        Text(s.communityTitlesReadOnly, style: theme.textTheme.bodyMedium),
+        if (issue case final failure?)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.communityFailure(failure)),
+            trailing: TextButton(onPressed: retry, child: Text(s.retry)),
+          )
+        else
+          Text(purchases ? s.titleHint : s.titleReadOnly, style: theme.textTheme.bodyMedium),
         const SizedBox(height: Space.sm),
-        for (final (name, (rarity, color), price) in titles)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.md),
-            child: Row(children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: color.withValues(alpha: .13),
-                child: Icon(Icons.star_rounded, color: color),
-              ),
-              const SizedBox(width: Space.md),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: Space.xs),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: .13),
-                      borderRadius: BorderRadius.circular(Space.sm),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
-                      child: Text(
-                        rarity,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: Color.lerp(colors.onSurface, color, .38),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              )),
-              const SizedBox(width: Space.sm),
-              Semantics(
-                label: s.communityStones(price),
-                excludeSemantics: true,
-                child: Chip(
-                  avatar: const Icon(Icons.diamond_rounded, size: 15),
-                  label: Text(s.formatNumber(price)),
-                  side: BorderSide.none,
-                  backgroundColor: colors.primaryContainer,
-                ),
-              ),
-            ]),
-          ),
+        for (final item in titles) row(item),
       ],
     );
   }
