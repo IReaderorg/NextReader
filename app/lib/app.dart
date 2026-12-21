@@ -662,6 +662,12 @@ class _HomeState extends State<_Home> {
           settings: widget.settings,
           library: widget.library,
           onChanged: _refresh,
+          onDiagnostics: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DiagnosticsPage(library: widget.library),
+            ),
+          ),
         ),
       ),
       CommandAction(
@@ -676,7 +682,15 @@ class _HomeState extends State<_Home> {
         subtitle: s.appHomeStorageHint,
         icon: Icons.cleaning_services_outlined,
         category: s.appHomeTools,
-        onSelected: () => showStorageCleanup(context),
+        onSelected: () => showStorageCleanup(
+          context,
+          onDiagnostics: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DiagnosticsPage(library: widget.library),
+            ),
+          ),
+        ),
       ),
       CommandAction(
         title: s.downloads,

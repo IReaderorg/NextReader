@@ -15,9 +15,14 @@ import '../domain/source_library.dart';
 import '../domain/storage_cleanup.dart';
 import '../download_services.dart';
 
-Future<void> showStorageCleanup(BuildContext context) => Navigator.push<void>(
+Future<void> showStorageCleanup(
+  BuildContext context, {
+  VoidCallback? onDiagnostics,
+}) => Navigator.push<void>(
   context,
-  MaterialPageRoute(builder: (_) => const StorageCleanupPage()),
+  MaterialPageRoute(
+    builder: (_) => StorageCleanupPage(onDiagnostics: onDiagnostics),
+  ),
 );
 
 enum _Selection { read, all }
@@ -25,8 +30,9 @@ enum _Selection { read, all }
 enum _CleanupStep { previewing, confirming, applying }
 
 class StorageCleanupPage extends StatefulWidget {
-  const StorageCleanupPage({super.key, this.service});
+  const StorageCleanupPage({super.key, this.service, this.onDiagnostics});
   final SourceLibrary? service;
+  final VoidCallback? onDiagnostics;
 
   @override
   State<StorageCleanupPage> createState() => _StorageCleanupPageState();
@@ -210,6 +216,36 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
+  Future<void> _resetLibraryLayout(ReadingPreferences settings) async {
+    final strings = context.l10n;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.storageHubResetLibraryTitle),
+            content: Text(strings.storageHubResetLibraryDetail),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.reset),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    try {
+      await settings.resetLibraryDisplayDefaults();
+      if (mounted) notify(context, context.l10n.storageHubResetLibraryDone);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.readerOptionFailed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -317,6 +353,20 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 title: strings.storageHubResetThemes,
                 subtitle: strings.storageHubResetThemesHint,
                 onTap: _locked ? null : () => _resetCustomThemes(settings),
+              ),
+            if (settings != null)
+              ActionTile(
+                icon: Icons.view_quilt_outlined,
+                title: strings.storageHubResetLibrary,
+                subtitle: strings.storageHubResetLibraryHint,
+                onTap: _locked ? null : () => _resetLibraryLayout(settings),
+              ),
+            if (settings != null && widget.onDiagnostics != null)
+              ActionTile(
+                icon: Icons.health_and_safety_outlined,
+                title: strings.diagnosticsTitle,
+                subtitle: strings.storageHubDiagnosticsHint,
+                onTap: _locked ? null : widget.onDiagnostics,
               ),
           ],
         ),

@@ -138,4 +138,22 @@ extension StorageHubStrings on AppStrings {
   );
   String get storageHubResetThemesDone =>
       _text('storageHub.resetThemesDone', 'Custom themes cleared.');
+  String get storageHubResetLibrary =>
+      _text('storageHub.resetLibrary', 'Reset library layout');
+  String get storageHubResetLibraryHint => _text(
+    'storageHub.resetLibraryHint',
+    'Restore default shelf layout, columns, filters and sorting',
+  );
+  String get storageHubResetLibraryTitle =>
+      _text('storageHub.resetLibraryTitle', 'Reset library layout?');
+  String get storageHubResetLibraryDetail => _text(
+    'storageHub.resetLibraryDetail',
+    'Books, categories and reading progress are kept.',
+  );
+  String get storageHubResetLibraryDone =>
+      _text('storageHub.resetLibraryDone', 'Library layout reset to defaults.');
+  String get storageHubDiagnosticsHint => _text(
+    'storageHub.diagnosticsHint',
+    'Inspect database integrity, counts and source status',
+  );
 }

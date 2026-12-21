@@ -583,6 +583,17 @@ class ReadingPreferences extends ChangeNotifier {
     await saveReaderOptions(const ReaderOptions());
   }
 
+  /// Restores library shelf layout, columns, filters, sort and FAB defaults
+  /// without changing books, categories, theme, or reader typography.
+  Future<void> resetLibraryDisplayDefaults() async {
+    await update(
+      shelfView: '',
+      layout: ShelfLayout.compact,
+      columns: 0,
+      showLibraryFab: false,
+    );
+  }
+
   /// Exports app theme settings and custom reader colors as portable JSON.
   String exportThemeJson() => const JsonEncoder.withIndent('  ').convert({
     'v': 1,

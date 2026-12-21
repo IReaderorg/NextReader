@@ -324,5 +324,41 @@
     "es": "Temas personalizados eliminados.",
     "fa": "پوسته‌های سفارشی پاک شدند.",
     "ar": "تم مسح المظاهر المخصّصة."
+  },
+  "storageHub.resetLibrary": {
+    "en": "Reset library layout",
+    "es": "Restablecer diseño de la biblioteca",
+    "fa": "بازنشانی چیدمان کتابخانه",
+    "ar": "إعادة تعيين تخطيط المكتبة"
+  },
+  "storageHub.resetLibraryHint": {
+    "en": "Restore default shelf layout, columns, filters and sorting",
+    "es": "Restaura el diseño, las columnas, los filtros y el orden predeterminados",
+    "fa": "چیدمان، ستون‌ها، فیلترها و مرتب‌سازی پیش‌فرض قفسه را برمی‌گرداند",
+    "ar": "استعادة تخطيط الرف والأعمدة والفلاتر والترتيب الافتراضي"
+  },
+  "storageHub.resetLibraryTitle": {
+    "en": "Reset library layout?",
+    "es": "¿Restablecer diseño de la biblioteca?",
+    "fa": "چیدمان کتابخانه بازنشانی شود؟",
+    "ar": "هل تريد إعادة تعيين تخطيط المكتبة؟"
+  },
+  "storageHub.resetLibraryDetail": {
+    "en": "Books, categories and reading progress are kept.",
+    "es": "Los libros, las categorías y el progreso de lectura se conservan.",
+    "fa": "کتاب‌ها، دسته‌بندی‌ها و پیشرفت مطالعه حفظ می‌شوند.",
+    "ar": "سيتم الاحتفاظ بالكتب والفئات وتقدّم القراءة."
+  },
+  "storageHub.resetLibraryDone": {
+    "en": "Library layout reset to defaults.",
+    "es": "Diseño de la biblioteca restablecido.",
+    "fa": "چیدمان کتابخانه به پیش‌فرض بازنشانی شد.",
+    "ar": "تمت إعادة تعيين تخطيط المكتبة إلى الوضع الافتراضي."
+  },
+  "storageHub.diagnosticsHint": {
+    "en": "Inspect database integrity, counts and source status",
+    "es": "Revisa la integridad de la base de datos, los recuentos y el estado de las fuentes",
+    "fa": "بررسی سلامت پایگاه‌داده، تعدادها و وضعیت منابع",
+    "ar": "فحص سلامة قاعدة البيانات والأعداد وحالة المصادر"
   }
 }

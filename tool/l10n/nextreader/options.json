@@ -1111,5 +1111,11 @@
     "es": "Velocidad de lectura preferida",
     "fa": "سرعت مطالعهٔ ترجیحی",
     "ar": "سرعة القراءة المفضلة"
+  },
+  "options.parityChange": {
+    "en": "AMOLED true black, 20 themes, saved theme bundles, auto-scroll & scrollbar controls, bilingual side-by-side mode, Date Fetched chapter sorting and older-device performance controls.",
+    "es": "Negro puro AMOLED, 20 temas, paquetes de temas guardados, controles de desplazamiento automático y barra, modo bilingüe lado a lado, orden por fecha de obtención y controles de rendimiento.",
+    "fa": "حالت سیاه خالص AMOLED، ۲۰ پوسته، بستهٔ پوسته‌های ذخیره‌شده، کنترل‌های پیمایش خودکار و نوار پیمایش، حالت دوزبانهٔ کنار هم، مرتب‌سازی بر اساس تاریخ دریافت و کنترل‌های کارایی دستگاه‌های قدیمی.",
+    "ar": "الأسود الحقيقي AMOLED، و20 مظهرًا، وحزم المظاهر المحفوظة، وعناصر التمرير التلقائي وشريط التمرير، والوضع الثنائي جنبًا إلى جنب، والفرز حسب تاريخ الجلب، وضوابط الأداء للأجهزة الأقدم."
   }
 }

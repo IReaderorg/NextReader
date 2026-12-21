@@ -111,6 +111,80 @@ void main() {
   );
 
   testWidgets(
+    'StorageCleanupPage resets library layout without touching theme or reader settings and fires onDiagnostics',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      await settings.update(
+        palette: Palette.nord,
+        size: 24,
+        trueBlackMode: true,
+        shelfView: 'sort=title',
+        layout: ShelfLayout.list,
+        columns: 4,
+        showLibraryFab: true,
+      );
+      final library = PreviewLibrary(empty: true);
+      final service = SourceLibrary(
+        library,
+        SourceRegistry(Store()),
+        TestCatalog(),
+        QueueProbe(),
+      );
+      var diagnosticsOpened = false;
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(
+            home: StorageCleanupPage(
+              service: service,
+              onDiagnostics: () => diagnosticsOpened = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Reset library layout'), 200);
+      await tester.ensureVisible(find.text('Reset library layout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset library layout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset library layout?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(settings.layout, ShelfLayout.list);
+      expect(settings.showLibraryFab, isTrue);
+
+      await tester.tap(find.text('Reset library layout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('Library layout reset to defaults.'), findsOneWidget);
+      expect(settings.shelfView, '');
+      expect(settings.layout, ShelfLayout.compact);
+      expect(settings.columns, 0);
+      expect(settings.showLibraryFab, isFalse);
+      expect(settings.palette, Palette.nord);
+      expect(settings.size, 24);
+      expect(settings.trueBlackMode, isTrue);
+
+      await tester.scrollUntilVisible(find.text('Diagnostics'), 200);
+      await tester.ensureVisible(find.text('Diagnostics'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Diagnostics'));
+      await tester.pumpAndSettle();
+      expect(diagnosticsOpened, isTrue);
+    },
+  );
+
+  testWidgets(
     'StorageCleanupPage maintenance stays overflow-free in 320dp Arabic RTL 2x',
     (tester) async {
       tester.view.physicalSize = const Size(320, 720);

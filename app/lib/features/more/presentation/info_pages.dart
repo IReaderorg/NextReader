@@ -165,6 +165,7 @@ class ChangelogPage extends StatelessWidget {
           s.optionsSpeechChange,
           s.optionsReadingChange,
           s.optionsBackupChange,
+          s.optionsParityChange,
         ],
       ),
     ];

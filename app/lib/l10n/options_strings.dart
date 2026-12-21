@@ -476,4 +476,8 @@ extension OptionsStrings on AppStrings {
       _text('options.dailyAverage', 'Daily average');
   String get insightPreferredSpeed =>
       _text('options.preferredReadingSpeed', 'Preferred reading speed');
+  String get optionsParityChange => _text(
+    'options.parityChange',
+    'AMOLED true black, 20 themes, saved theme bundles, auto-scroll & scrollbar controls, bilingual side-by-side mode, Date Fetched chapter sorting and older-device performance controls.',
+  );
 }

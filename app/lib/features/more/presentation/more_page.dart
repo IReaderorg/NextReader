@@ -18,6 +18,7 @@ import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
 import 'diagnostics_page.dart';
+export 'diagnostics_page.dart' show DiagnosticsPage;
 import 'info_pages.dart';
 
 class MorePage extends StatelessWidget {
@@ -116,7 +117,16 @@ class MorePage extends StatelessWidget {
                           title: strings.appHomeStorage,
                           subtitle: strings.appHomeStorageHint,
                           onTap: () async {
-                            await showStorageCleanup(context);
+                            await showStorageCleanup(
+                              context,
+                              onDiagnostics: () => Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      DiagnosticsPage(library: library),
+                                ),
+                              ),
+                            );
                             if (context.mounted) onChanged();
                           },
                         ),

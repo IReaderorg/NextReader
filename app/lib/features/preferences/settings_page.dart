@@ -27,12 +27,14 @@ Future<void> showSettings(
   required ReadingPreferences settings,
   required LibraryRepository library,
   required VoidCallback onChanged,
+  VoidCallback? onDiagnostics,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => SettingsPage(
       settings: settings,
       library: library,
       onChanged: onChanged,
+      onDiagnostics: onDiagnostics,
     ),
   ),
 );
@@ -78,11 +80,13 @@ class SettingsPage extends StatefulWidget {
     required this.settings,
     required this.library,
     required this.onChanged,
+    this.onDiagnostics,
   });
 
   final ReadingPreferences settings;
   final LibraryRepository library;
   final VoidCallback onChanged;
+  final VoidCallback? onDiagnostics;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -213,7 +217,10 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: strings.appHomeStorageHint,
               keywords: 'cache disk space evict clear storage',
               onTap: () async {
-                await showStorageCleanup(context);
+                await showStorageCleanup(
+                  context,
+                  onDiagnostics: widget.onDiagnostics,
+                );
                 if (context.mounted) widget.onChanged();
               },
             ),
