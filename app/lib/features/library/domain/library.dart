@@ -81,6 +81,7 @@ typedef ChapterInfo = ({
   bool bookmarked,
   bool available,
   bool wasRead,
+  double addedAt,
 });
 
 enum BackupNoticeKind {

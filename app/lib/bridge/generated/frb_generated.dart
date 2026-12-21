@@ -13147,13 +13147,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterInfo dco_decode_chapter_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ChapterInfo(
       title: dco_decode_String(arr[0]),
       bookmarked: dco_decode_bool(arr[1]),
       available: dco_decode_bool(arr[2]),
       wasRead: dco_decode_bool(arr[3]),
+      addedAt: dco_decode_opt_box_autoadd_f_64(arr[4]),
     );
   }
 
@@ -17392,11 +17393,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_bookmarked = sse_decode_bool(deserializer);
     var var_available = sse_decode_bool(deserializer);
     var var_wasRead = sse_decode_bool(deserializer);
+    var var_addedAt = sse_decode_opt_box_autoadd_f_64(deserializer);
     return ChapterInfo(
       title: var_title,
       bookmarked: var_bookmarked,
       available: var_available,
       wasRead: var_wasRead,
+      addedAt: var_addedAt,
     );
   }
 
@@ -22793,6 +22796,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.bookmarked, serializer);
     sse_encode_bool(self.available, serializer);
     sse_encode_bool(self.wasRead, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.addedAt, serializer);
   }
 
   @protected

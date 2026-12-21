@@ -175,6 +175,7 @@ void main() {
                     bookmarked: false,
                     available: false,
                     wasRead: false,
+                    addedAt: 0,
                   ),
                   mapped: true,
                   current: false,

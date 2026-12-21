@@ -42,31 +42,47 @@ class _ActivityFixture extends PreviewLibrary {
 void main() {
   test('ChapterView sorts by extracted chapter number with unnumbered chapters last and round-trips encoding', () {
     const rows = <ChapterInfo>[
-      (title: 'Prologue', bookmarked: false, available: true, wasRead: false),
+      (
+        title: 'Prologue',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+        addedAt: 0,
+      ),
       (
         title: 'Chapter 10: Finale',
         bookmarked: false,
         available: true,
         wasRead: false,
+        addedAt: 300,
       ),
       (
         title: 'Chapter 2: Gate',
         bookmarked: false,
         available: true,
         wasRead: false,
+        addedAt: 100,
       ),
       (
         title: 'Ch. 3.5: Interlude',
         bookmarked: false,
         available: true,
         wasRead: false,
+        addedAt: 200,
       ),
-      (title: 'Epilogue', bookmarked: false, available: true, wasRead: false),
+      (
+        title: 'Epilogue',
+        bookmarked: false,
+        available: true,
+        wasRead: false,
+        addedAt: 0,
+      ),
       (
         title: 'Episode 1: Dawn',
         bookmarked: false,
         available: true,
         wasRead: false,
+        addedAt: 400,
       ),
     ];
 
@@ -75,6 +91,20 @@ void main() {
     expect(view.copyWith(descending: true).prepare(rows), [0, 4, 1, 3, 2, 5]);
     final restored = ChapterView.restore(view.encode());
     expect(restored.order, ChapterOrder.number);
+    const fetchedView = ChapterView(order: ChapterOrder.fetched);
+    expect(fetchedView.prepare(rows), [2, 3, 1, 5, 0, 4]);
+    expect(fetchedView.copyWith(descending: true).prepare(rows), [
+      0,
+      4,
+      5,
+      1,
+      3,
+      2,
+    ]);
+    expect(
+      ChapterView.restore(fetchedView.encode()).order,
+      ChapterOrder.fetched,
+    );
     expect(ChapterView.extractChapterNumber('Bonus #12.25'), 12.25);
     expect(ChapterView.extractChapterNumber('No digits here'), isNull);
   });

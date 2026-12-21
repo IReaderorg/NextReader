@@ -32,6 +32,7 @@ void main() {
               available: name != 'Unavailable',
               bookmarked: false,
               wasRead: false,
+              addedAt: 0,
             ),
         ],
         original: first,

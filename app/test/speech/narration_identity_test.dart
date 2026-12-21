@@ -30,6 +30,7 @@ ListeningBook repeatedBook({
           available: position != 2,
           bookmarked: false,
           wasRead: false,
+          addedAt: 0,
         ),
     ],
     original: part,

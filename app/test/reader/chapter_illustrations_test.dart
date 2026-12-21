@@ -143,6 +143,7 @@ Future<Book> _open(
                 bookmarked: false,
                 wasRead: false,
                 available: true,
+                addedAt: 0,
               ),
           ],
         ),

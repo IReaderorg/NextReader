@@ -308,6 +308,7 @@ class PreviewLibrary
         bookmarked: _marks.contains((id, i)),
         available: ch.text.isNotEmpty,
         wasRead: _read.contains((id, i)),
+        addedAt: 0.0,
       ),
   ];
   @override

@@ -263,6 +263,7 @@ class NativeLibrary
         bookmarked: ch.bookmarked,
         available: ch.available,
         wasRead: ch.wasRead,
+        addedAt: ch.addedAt ?? 0.0,
       ),
   ];
 

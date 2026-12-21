@@ -4,12 +4,48 @@ import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_actions/chapter_view.dart';
 
 const chapters = <ChapterInfo>[
-  (title: 'Pilot', available: true, wasRead: true, bookmarked: false),
-  (title: 'Echo', available: true, wasRead: false, bookmarked: true),
-  (title: '🔒 Interlude', available: false, wasRead: false, bookmarked: false),
-  (title: ' echo ', available: false, wasRead: false, bookmarked: false),
-  (title: 'Unlocked', available: true, wasRead: false, bookmarked: true),
-  (title: 'Locked bonus', available: true, wasRead: true, bookmarked: false),
+  (
+    title: 'Pilot',
+    available: true,
+    wasRead: true,
+    bookmarked: false,
+    addedAt: 100,
+  ),
+  (
+    title: 'Echo',
+    available: true,
+    wasRead: false,
+    bookmarked: true,
+    addedAt: 300,
+  ),
+  (
+    title: '🔒 Interlude',
+    available: false,
+    wasRead: false,
+    bookmarked: false,
+    addedAt: 0,
+  ),
+  (
+    title: ' echo ',
+    available: false,
+    wasRead: false,
+    bookmarked: false,
+    addedAt: 200,
+  ),
+  (
+    title: 'Unlocked',
+    available: true,
+    wasRead: false,
+    bookmarked: true,
+    addedAt: 50,
+  ),
+  (
+    title: 'Locked bonus',
+    available: true,
+    wasRead: true,
+    bookmarked: false,
+    addedAt: 0,
+  ),
 ];
 
 void main() {

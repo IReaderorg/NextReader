@@ -130,6 +130,8 @@ pub struct ChapterInfo {
     pub bookmarked: bool,
     pub available: bool,
     pub was_read: bool,
+    #[serde(default)]
+    pub added_at: Option<f64>,
 }
 
 pub trait LibraryRepository {

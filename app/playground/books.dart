@@ -111,6 +111,7 @@ class _ChapterExampleState extends State<ChapterExample> {
               bookmarked: i == 1,
               available: saved.contains(i),
               wasRead: i < active,
+              addedAt: 0,
             ),
             current: i == active,
             mapped: true,

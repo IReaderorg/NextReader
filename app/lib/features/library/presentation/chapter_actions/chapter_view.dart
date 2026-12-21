@@ -7,7 +7,7 @@ import '../../domain/shelf/shelf_selection.dart';
 
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
-enum ChapterOrder { source, number, title, bookmarked, read }
+enum ChapterOrder { source, number, fetched, title, bookmarked, read }
 
 /// View state only. Persistent mutations always use the original ordinals.
 final class ChapterView {
@@ -146,6 +146,15 @@ final class ChapterView {
           (_?, null) => -1,
           (null, _?) => 1,
           (null, null) => 0,
+        },
+        ChapterOrder.fetched => switch ((
+          rows[a].addedAt > 0,
+          rows[b].addedAt > 0,
+        )) {
+          (true, true) => rows[a].addedAt.compareTo(rows[b].addedAt),
+          (true, false) => -1,
+          (false, true) => 1,
+          (false, false) => 0,
         },
         ChapterOrder.title => titles[a].compareTo(titles[b]),
         ChapterOrder.read => first(rows[a].wasRead, rows[b].wasRead),

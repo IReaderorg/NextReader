@@ -296,12 +296,14 @@ class ChapterInfo {
   final bool bookmarked;
   final bool available;
   final bool wasRead;
+  final double? addedAt;
 
   const ChapterInfo({
     required this.title,
     required this.bookmarked,
     required this.available,
     required this.wasRead,
+    this.addedAt,
   });
 
   factory ChapterInfo.fromJson(Map<String, dynamic> json) => ChapterInfo(
@@ -309,6 +311,7 @@ class ChapterInfo {
     bookmarked: json['bookmarked'] as bool,
     available: json['available'] as bool,
     wasRead: json['wasRead'] as bool,
+    addedAt: (json['addedAt'] as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -316,6 +319,7 @@ class ChapterInfo {
     'bookmarked': bookmarked,
     'available': available,
     'wasRead': wasRead,
+    'addedAt': addedAt,
   };
 }
 

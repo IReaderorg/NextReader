@@ -732,7 +732,7 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .conn()
-            .prepare("SELECT title,bookmarked,available,was_read FROM chapters WHERE book_id=? ORDER BY ordinal")
+            .prepare("SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0) FROM chapters WHERE book_id=? ORDER BY ordinal")
             .map_err(db_error)?;
         stmt.query_map([id], |r| {
             Ok(ChapterInfo {
@@ -740,6 +740,7 @@ impl LibraryRepository for SqliteLibrary {
                 bookmarked: r.get(1)?,
                 available: r.get(2)?,
                 was_read: r.get(3)?,
+                added_at: r.get(4)?,
             })
         })
         .map_err(db_error)?

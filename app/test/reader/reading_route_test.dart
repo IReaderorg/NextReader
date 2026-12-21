@@ -68,6 +68,7 @@ void main() {
                   bookmarked: false,
                   available: false,
                   wasRead: false,
+                  addedAt: 0,
                 ),
             ],
             start: 0,

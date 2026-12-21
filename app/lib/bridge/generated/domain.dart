@@ -114,12 +114,14 @@ class ChapterInfo {
   final bool bookmarked;
   final bool available;
   final bool wasRead;
+  final double? addedAt;
 
   const ChapterInfo({
     required this.title,
     required this.bookmarked,
     required this.available,
     required this.wasRead,
+    this.addedAt,
   });
 
   @override
@@ -127,7 +129,8 @@ class ChapterInfo {
       title.hashCode ^
       bookmarked.hashCode ^
       available.hashCode ^
-      wasRead.hashCode;
+      wasRead.hashCode ^
+      addedAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -137,7 +140,8 @@ class ChapterInfo {
           title == other.title &&
           bookmarked == other.bookmarked &&
           available == other.available &&
-          wasRead == other.wasRead;
+          wasRead == other.wasRead &&
+          addedAt == other.addedAt;
 }
 
 /// Options for the shared EPUB writer. Readers still require the EPUB 2

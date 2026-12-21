@@ -22,6 +22,7 @@ Future<({AppStrings labels, List<int?> results})> _open(
         available: true,
         wasRead: false,
         bookmarked: false,
+        addedAt: 0,
       ),
   ];
   final results = <int?>[];

@@ -556,4 +556,9 @@ fn history_search_grouping_date_bounds_and_entry_removal_run_before_pagination()
     );
     let b_chapters = contents(db, book_b.id).expect("b contents");
     assert!(b_chapters[1].was_read && b_chapters[1].bookmarked && b_chapters[1].available);
+    assert!(
+        b_chapters
+            .iter()
+            .all(|c| c.added_at.is_some_and(|t| t > 0.0))
+    );
 }

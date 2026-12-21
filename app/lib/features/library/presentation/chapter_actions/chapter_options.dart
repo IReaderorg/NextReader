@@ -42,6 +42,7 @@ class _OptionsState extends State<_Options> {
     final orders = {
       ChapterOrder.source: strings.sortBySourceOrder,
       ChapterOrder.number: strings.chapterNumber,
+      ChapterOrder.fetched: strings.shelfDateFetched,
       ChapterOrder.title: strings.title,
       ChapterOrder.bookmarked: strings.bookmarked,
       ChapterOrder.read: strings.read,

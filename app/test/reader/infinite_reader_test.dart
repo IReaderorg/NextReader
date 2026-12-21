@@ -83,6 +83,7 @@ void main() {
                   bookmarked: false,
                   wasRead: false,
                   available: i != gap,
+                  addedAt: 0,
                 ),
             ],
           ),

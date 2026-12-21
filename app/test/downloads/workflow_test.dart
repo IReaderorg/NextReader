@@ -19,8 +19,20 @@ class UnavailableLibrary extends PreviewLibrary {
   UnavailableLibrary() : super(empty: true);
   @override
   Future<List<ChapterInfo>> contents(int id) async => [
-    (title: 'One', bookmarked: false, available: false, wasRead: false),
-    (title: 'Two', bookmarked: false, available: false, wasRead: false),
+    (
+      title: 'One',
+      bookmarked: false,
+      available: false,
+      wasRead: false,
+      addedAt: 0,
+    ),
+    (
+      title: 'Two',
+      bookmarked: false,
+      available: false,
+      wasRead: false,
+      addedAt: 0,
+    ),
   ];
 }
 

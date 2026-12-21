@@ -11494,11 +11494,13 @@ impl SseDecode for crate::domain::ChapterInfo {
         let mut var_bookmarked = <bool>::sse_decode(deserializer);
         let mut var_available = <bool>::sse_decode(deserializer);
         let mut var_wasRead = <bool>::sse_decode(deserializer);
+        let mut var_addedAt = <Option<f64>>::sse_decode(deserializer);
         return crate::domain::ChapterInfo {
             title: var_title,
             bookmarked: var_bookmarked,
             available: var_available,
             was_read: var_wasRead,
+            added_at: var_addedAt,
         };
     }
 }
@@ -17445,6 +17447,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::ChapterInfo {
             self.bookmarked.into_into_dart().into_dart(),
             self.available.into_into_dart().into_dart(),
             self.was_read.into_into_dart().into_dart(),
+            self.added_at.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -22206,6 +22209,7 @@ impl SseEncode for crate::domain::ChapterInfo {
         <bool>::sse_encode(self.bookmarked, serializer);
         <bool>::sse_encode(self.available, serializer);
         <bool>::sse_encode(self.was_read, serializer);
+        <Option<f64>>::sse_encode(self.added_at, serializer);
     }
 }
 

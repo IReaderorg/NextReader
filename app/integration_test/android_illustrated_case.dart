@@ -103,6 +103,7 @@ void androidIllustratedCase() {
                     available: true,
                     wasRead: false,
                     bookmarked: false,
+                    addedAt: 0,
                   ),
               ],
             ),

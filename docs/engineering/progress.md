@@ -18,6 +18,17 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added Book Detail `Date Fetched` chapter sorting (`ChapterOrder.fetched`)
+across Rust SQLite (`ChapterInfo.added_at: Option<f64>`, strictly additive),
+FRB codegen, HTTP `wire_models.dart`, and Flutter chapter sort options (reusing
+`shelfDateFetched`, sorting positive timestamps chronologically and missing
+timestamps last). Verified: `tool/contracts.py verify --require-stamp` and
+`diff --base HEAD` (`optionalFieldAdded ChapterInfo.added_at`, 0 errors, 0
+warnings), `tool/architecture.py` (0 new violations), `cargo fmt --check`,
+strict `clippy -D warnings`, `cargo test --workspace --locked`, `dart format`,
+`flutter analyze --no-pub` (0 issues across `app/`), and `test/library/`,
+`test/chapters/` and `test/bridge/http_api_test.dart`.
+
 Upgraded `AboutPage` to a Material 3 `Card.filled` version card displaying the
 build type (`Release`/`Profile`/`Debug`), version, and a copyable build-info
 action (`IconButton.filledTonal`). Affected checks passed:
