@@ -18,6 +18,25 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Verified the 5-feature batch (`6eb44de`, `ca7becd`, `d24d284`, `46d2d58`,
+`7b97252`, plus `a031847` and `723b1ea`) end-to-end: `cargo test --workspace
+--locked` passed, `flutter analyze --no-pub` passed with 0 issues across
+`app/`, `visual_test.dart` passed all 23/23 goldens (including updated
+`cleanup-confirm-es.png` and `speech-large-phone.png`), and `flutter test`
+passed all affected suites (`listening_player_test.dart` 7/7,
+`confirm_exit_test.dart` 3/3, `home_back_test.dart`, `test/preferences/`,
+`test/platform/`, `test/shelf/`, `test/downloads/`, `test/more/`). Against an
+isolated Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web
+build, 2 seeded Markdown books), Chrome verified Library overflow menu icons
+and local `Refresh`, Book Detail `Share`/`Book Info` and `Chapter Number`
+reordering (`1` → `2` → `10`), Appearance `Use True Black (AMOLED)` pure black
+dark theme, accent `#6750A4` and `Default` reset, theme JSON export and
+invalid-import rejection, Performance `Disable loading animations` and `Medium
+(256 px)` thumbnails, Library `Confirm exit` toggle, and Storage `Cache &
+maintenance` clearing (`1 cached images · 256 KB` → `0 cached images · 0 KB`)
+plus `Reset reader settings` cancel — with zero console or uncaught page
+errors.
+
 Added persisted `Confirm exit` (`confirmExit.v1`) under Settings → Library
 (`showLibraryPreferences`) using standard Material 3 `SwitchListTile.adaptive`,
 keeping `PlatformSettingsPage` free of unrelated switches. When enabled, Back
