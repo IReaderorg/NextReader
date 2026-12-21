@@ -415,4 +415,12 @@ extension OptionsStrings on AppStrings {
       _text('options.scrollbarWidth', 'Scrollbar width');
   String get optionsScrollbarPadding =>
       _text('options.scrollbarPadding', 'Scrollbar padding');
+  String get optionsBuildType => _text('options.buildType', 'Build type');
+  String get optionsBuildRelease => _text('options.buildRelease', 'Release');
+  String get optionsBuildProfile => _text('options.buildProfile', 'Profile');
+  String get optionsBuildDebug => _text('options.buildDebug', 'Debug');
+  String get optionsCopyVersionInfo =>
+      _text('options.copyVersionInfo', 'Copy version info');
+  String get optionsVersionCopied =>
+      _text('options.versionCopied', 'Version info copied to clipboard.');
 }

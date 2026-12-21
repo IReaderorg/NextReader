@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, kProfileMode, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -16,6 +18,14 @@ class AboutPage extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final buildType = kReleaseMode
+        ? s.optionsBuildRelease
+        : kProfileMode
+        ? s.optionsBuildProfile
+        : s.optionsBuildDebug;
+    final platformName = kIsWeb ? 'Web' : defaultTargetPlatform.name;
+    final versionDetails =
+        '${s.appHomeTitle} v$appVersion ($buildType · $platformName)';
     return Scaffold(
       appBar: AppBar(title: Text(s.optionsAbout)),
       body: SafeArea(
@@ -26,22 +36,26 @@ class AboutPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(Space.page),
               children: [
-                Material(
+                Card.filled(
                   color: colors.surfaceContainerLow,
-                  borderRadius: Space.card,
+                  margin: EdgeInsets.zero,
+                  shape: const RoundedRectangleBorder(borderRadius: Space.card),
                   child: Padding(
                     padding: const EdgeInsets.all(Space.xl),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const BrandMark(size: 64),
+                        Center(child: const BrandMark(size: 64)),
                         const SizedBox(height: Space.md),
                         Text(
                           s.appHomeTitle,
+                          textAlign: TextAlign.center,
                           style: theme.textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 4),
                         Text(
                           s.optionsVersion(appVersion),
+                          textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -51,6 +65,40 @@ class AboutPage extends StatelessWidget {
                           s.optionsDescription,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: Space.md),
+                        const Divider(height: 1),
+                        const SizedBox(height: Space.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${s.optionsBuildType}: $buildType',
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    s.optionsRelease(appVersion),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton.filledTonal(
+                              tooltip: s.optionsCopyVersionInfo,
+                              onPressed: () => copyText(
+                                context,
+                                versionDetails,
+                                success: s.optionsVersionCopied,
+                              ),
+                              icon: const Icon(Icons.copy_rounded),
+                            ),
+                          ],
                         ),
                       ],
                     ),

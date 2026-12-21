@@ -1,0 +1,81 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/more/presentation/info_pages.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+
+void main() {
+  testWidgets(
+    'AboutPage renders M3 version card, copies build info and opens subpages',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await tester.pumpWidget(const MaterialApp(home: AboutPage()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Card), findsOneWidget);
+      expect(find.textContaining('Build type: Debug'), findsOneWidget);
+      await tester.tap(find.byTooltip('Copy version info'));
+      await tester.pumpAndSettle();
+      expect(copied, contains('NextReader v${AboutPage.appVersion}'));
+      expect(copied, contains('Debug'));
+      expect(find.text('Version info copied to clipboard.'), findsOneWidget);
+
+      await tester.tap(find.text('Changelog'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChangelogPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Help & FAQ'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HelpPage), findsOneWidget);
+    },
+  );
+
+  testWidgets('AboutPage fits 320dp Arabic RTL 2x without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2.0)),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child!,
+          ),
+        ),
+        home: const AboutPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final ar = tester.element(find.byType(AboutPage)).l10n;
+    expect(find.byTooltip(ar.optionsCopyVersionInfo), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

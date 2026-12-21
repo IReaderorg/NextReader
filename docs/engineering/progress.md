@@ -18,6 +18,13 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Upgraded `AboutPage` to a Material 3 `Card.filled` version card displaying the
+build type (`Release`/`Profile`/`Debug`), version, and a copyable build-info
+action (`IconButton.filledTonal`). Affected checks passed:
+`tool/architecture.py` (0 new violations), `import_catalog.py --local-only
+--check`, `dart format`, `flutter analyze`, and `test/more/` (including new
+`about_page_test.dart` 2/2 with 320 dp Arabic RTL 2×).
+
 Added persisted reader scrollbar width (`2..12`, default `2`) and padding
 (`0..16`, default `4`) sliders in `ReaderNavigationControls`, wired directly
 into `ReaderScrollbar`'s `RawScrollbar` (`thickness`/`crossAxisMargin`).

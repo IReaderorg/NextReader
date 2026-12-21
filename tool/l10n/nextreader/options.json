@@ -901,5 +901,41 @@
     "es": "Margen de la barra de desplazamiento",
     "fa": "فاصلهٔ نوار پیمایش",
     "ar": "هامش شريط التمرير"
+  },
+  "options.buildType": {
+    "en": "Build type",
+    "es": "Tipo de compilación",
+    "fa": "نوع ساخت",
+    "ar": "نوع البناء"
+  },
+  "options.buildRelease": {
+    "en": "Release",
+    "es": "Estable",
+    "fa": "پایدار",
+    "ar": "مستقر"
+  },
+  "options.buildProfile": {
+    "en": "Profile",
+    "es": "Perfil",
+    "fa": "پروفایل",
+    "ar": "تحليل"
+  },
+  "options.buildDebug": {
+    "en": "Debug",
+    "es": "Depuración",
+    "fa": "اشکال‌زدایی",
+    "ar": "تصحيح"
+  },
+  "options.copyVersionInfo": {
+    "en": "Copy version info",
+    "es": "Copiar información de versión",
+    "fa": "کپی اطلاعات نسخه",
+    "ar": "نسخ معلومات الإصدار"
+  },
+  "options.versionCopied": {
+    "en": "Version info copied to clipboard.",
+    "es": "Información de versión copiada.",
+    "fa": "اطلاعات نسخه کپی شد.",
+    "ar": "تم نسخ معلومات الإصدار."
   }
 }
