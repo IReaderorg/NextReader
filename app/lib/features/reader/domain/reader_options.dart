@@ -29,6 +29,7 @@ final class ReaderOptions {
     this.reducedMotion = false,
     this.dragMode = DragMode.full,
     this.scrollSpeed = 1,
+    this.autoScrollIntervalMs = 16,
     this.weight = 400,
     this.letterSpacing = 0,
     this.readingSpeedWpm = 225,
@@ -44,6 +45,7 @@ final class ReaderOptions {
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
   final int scrollSpeed,
+      autoScrollIntervalMs,
       weight,
       letterSpacing,
       readingSpeedWpm,
@@ -91,6 +93,7 @@ final class ReaderOptions {
     bool? reducedMotion,
     DragMode? dragMode,
     int? scrollSpeed,
+    int? autoScrollIntervalMs,
     int? weight,
     int? letterSpacing,
     int? readingSpeedWpm,
@@ -139,12 +142,19 @@ final class ReaderOptions {
     reducedMotion: reducedMotion ?? this.reducedMotion,
     dragMode: dragMode ?? this.dragMode,
     scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, 8),
+    autoScrollIntervalMs: (autoScrollIntervalMs ?? this.autoScrollIntervalMs)
+        .clamp(8, 40),
   );
 
-  /// IReader advances one speed unit per 16 ms in physical pixels.
+  /// IReader advances one speed unit per interval (default 16 ms) in physical pixels.
   Duration scrollDuration(double distance, double devicePixelRatio) => Duration(
     microseconds:
-        (distance * devicePixelRatio * 16000 / scrollSpeed.clamp(1, 8)).ceil(),
+        (distance *
+                devicePixelRatio *
+                autoScrollIntervalMs.clamp(8, 40) *
+                1000 /
+                scrollSpeed.clamp(1, 8))
+            .ceil(),
   );
 
   ReadingAction tap(double x) {
@@ -189,6 +199,7 @@ final class ReaderOptions {
     'reducedMotion': reducedMotion,
     'dragMode': dragMode.name,
     'scrollSpeed': scrollSpeed,
+    'autoScrollIntervalMs': autoScrollIntervalMs,
   });
 
   factory ReaderOptions.restore(Object? value) {
@@ -224,6 +235,7 @@ final class ReaderOptions {
         ink: bounded('ink', 0xff000000, 0xffffffff),
         paper: bounded('paper', 0xff000000, 0xffffffff),
         scrollSpeed: speed is int && speed >= 1 && speed <= 8 ? speed : 1,
+        autoScrollIntervalMs: bounded('autoScrollIntervalMs', 8, 40) ?? 16,
         mode: ReadingMode.values.byName(data['mode'] as String),
         alignment: ProseAlignment.values.byName(data['alignment'] as String),
         margin: margin('margin'),

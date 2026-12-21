@@ -937,5 +937,23 @@
     "es": "Información de versión copiada.",
     "fa": "اطلاعات نسخه کپی شد.",
     "ar": "تم نسخ معلومات الإصدار."
+  },
+  "options.autoScrollSpeed": {
+    "en": "Auto-scroll speed",
+    "es": "Velocidad de desplazamiento automático",
+    "fa": "سرعت پیمایش خودکار",
+    "ar": "سرعة التمرير التلقائي"
+  },
+  "options.autoScrollInterval": {
+    "en": "Auto-scroll interval",
+    "es": "Intervalo de desplazamiento automático",
+    "fa": "بازهٔ پیمایش خودکار",
+    "ar": "الفاصل الزمني للتمرير التلقائي"
+  },
+  "options.msValue": {
+    "en": "{0} ms",
+    "es": "{0} ms",
+    "fa": "{0} میلی‌ثانیه",
+    "ar": "{0} مللي ثانية"
   }
 }

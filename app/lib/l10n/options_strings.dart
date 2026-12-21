@@ -423,4 +423,10 @@ extension OptionsStrings on AppStrings {
       _text('options.copyVersionInfo', 'Copy version info');
   String get optionsVersionCopied =>
       _text('options.versionCopied', 'Version info copied to clipboard.');
+  String get optionsAutoScrollSpeed =>
+      _text('options.autoScrollSpeed', 'Auto-scroll speed');
+  String get optionsAutoScrollInterval =>
+      _text('options.autoScrollInterval', 'Auto-scroll interval');
+  String optionsMsValue(int ms) =>
+      _text('options.msValue', '{0} ms', [formatNumber(ms)]);
 }

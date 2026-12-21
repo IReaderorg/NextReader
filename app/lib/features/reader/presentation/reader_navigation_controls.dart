@@ -87,7 +87,12 @@ class _LayoutOptions extends StatefulWidget {
 }
 
 class _LayoutOptionsState extends State<_LayoutOptions> {
-  double? _horizontal, _vertical, _scrollbarWidth, _scrollbarPadding;
+  double? _horizontal,
+      _vertical,
+      _scrollbarWidth,
+      _scrollbarPadding,
+      _scrollSpeed,
+      _scrollInterval;
 
   void _save(ReaderOptions next) {
     savePreference(context, () => widget.settings.saveReaderOptions(next));
@@ -286,6 +291,56 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               },
             ),
           ],
+          const SizedBox(height: Space.lg),
+          Text(strings.autoScroll, style: heading),
+          Text(
+            strings.readerOptionValue(
+              strings.optionsAutoScrollSpeed,
+              strings.formatNumber(
+                (_scrollSpeed ?? options.scrollSpeed).round(),
+              ),
+            ),
+          ),
+          Slider(
+            key: const Key('reader-autoscroll-speed'),
+            min: 1,
+            max: 8,
+            divisions: 7,
+            value: (_scrollSpeed ?? options.scrollSpeed).toDouble(),
+            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+              strings.optionsAutoScrollSpeed,
+              strings.formatNumber(n.round()),
+            ),
+            onChanged: (n) => setState(() => _scrollSpeed = n),
+            onChangeEnd: (n) {
+              setState(() => _scrollSpeed = null);
+              _save(options.copyWith(scrollSpeed: n.round()));
+            },
+          ),
+          Text(
+            strings.readerOptionValue(
+              strings.optionsAutoScrollInterval,
+              strings.optionsMsValue(
+                (_scrollInterval ?? options.autoScrollIntervalMs).round(),
+              ),
+            ),
+          ),
+          Slider(
+            key: const Key('reader-autoscroll-interval'),
+            min: 8,
+            max: 40,
+            divisions: 8,
+            value: (_scrollInterval ?? options.autoScrollIntervalMs).toDouble(),
+            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+              strings.optionsAutoScrollInterval,
+              strings.optionsMsValue(n.round()),
+            ),
+            onChanged: (n) => setState(() => _scrollInterval = n),
+            onChangeEnd: (n) {
+              setState(() => _scrollInterval = null);
+              _save(options.copyWith(autoScrollIntervalMs: n.round()));
+            },
+          ),
         ],
         const SizedBox(height: Space.lg),
         Text(strings.navigationControls, style: heading),
