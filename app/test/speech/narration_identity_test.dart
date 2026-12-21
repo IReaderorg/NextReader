@@ -31,6 +31,7 @@ ListeningBook repeatedBook({
           bookmarked: false,
           wasRead: false,
           addedAt: 0,
+          uploadedAtMs: null,
         ),
     ],
     original: part,

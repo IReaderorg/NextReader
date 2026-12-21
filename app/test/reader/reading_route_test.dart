@@ -69,6 +69,7 @@ void main() {
                   available: false,
                   wasRead: false,
                   addedAt: 0,
+                  uploadedAtMs: null,
                 ),
             ],
             start: 0,

@@ -15,8 +15,8 @@ void downloadQueueTests() {
     late EngineDownloads queue;
     late int book;
     final url = Uri.parse('https://fiction.example.org/canal/');
-    final first = (title: 'Lock', url: url.resolve('lock'));
-    final second = (title: 'Tide', url: url.resolve('tide'));
+    final first = (title: 'Lock', uploadedAtMs: null, url: url.resolve('lock'));
+    final second = (title: 'Tide', uploadedAtMs: null, url: url.resolve('tide'));
 
     EngineDownloads store(NativeLibrary db) => EngineDownloads(
       database: db.database,
@@ -36,6 +36,7 @@ void downloadQueueTests() {
       queue = store(library);
       book = (await library.linkSource('test.missing', (
         book: (title: 'The canal', author: 'Ada', url: url),
+        genres: null,
         publicationStatus: null,
         summary: 'Test',
         chapters: [first, second],
@@ -71,9 +72,10 @@ void downloadQueueTests() {
         expect(
           await library.addSource('test.missing', (
             book: (title: 'Changed', author: 'Other', url: url),
+            genres: null,
             publicationStatus: null,
             summary: 'Changed',
-            chapters: [(title: 'Extra', url: url.resolve('third'))],
+            chapters: [(title: 'Extra', uploadedAtMs: null, url: url.resolve('third'))],
           )),
           isNull,
         );

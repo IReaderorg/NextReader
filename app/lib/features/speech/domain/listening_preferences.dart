@@ -6,15 +6,23 @@ import 'speech.dart';
 
 class ListeningOptions {
   const ListeningOptions({
+    this.nativeMerge = 0,
+    this.remoteMerge = 0,
     this.autoNext = false,
     this.pauseOnExit = true,
+    this.followSpeech = true,
+    this.paged = false,
     this.highlight = true,
     this.sentences = false,
     this.immersive = false,
     this.style = const ListeningStyle(),
   });
+  static const mergePresets = [0, 100, 200, 300];
+  final int nativeMerge, remoteMerge;
   final bool autoNext;
   final bool pauseOnExit;
+  final bool followSpeech;
+  final bool paged;
   final bool highlight;
   final bool sentences;
   final bool immersive;
@@ -56,8 +64,12 @@ class ListeningPreferences {
   }
 
   Future<void> update({
+    int? nativeMerge,
+    int? remoteMerge,
     bool? autoNext,
     bool? pauseOnExit,
+    bool? followSpeech,
+    bool? paged,
     bool? highlight,
     bool? sentences,
     bool? immersive,
@@ -66,8 +78,12 @@ class ListeningPreferences {
     final change = (_writes ?? Future<void>.value()).then((_) async {
       await load();
       final next = ListeningOptions(
+        nativeMerge: nativeMerge ?? _value.nativeMerge,
+        remoteMerge: remoteMerge ?? _value.remoteMerge,
         autoNext: autoNext ?? _value.autoNext,
         pauseOnExit: pauseOnExit ?? _value.pauseOnExit,
+        followSpeech: followSpeech ?? _value.followSpeech,
+        paged: paged ?? _value.paged,
         highlight: highlight ?? _value.highlight,
         sentences: sentences ?? _value.sentences,
         immersive: immersive ?? _value.immersive,

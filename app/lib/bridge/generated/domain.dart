@@ -91,30 +91,13 @@ class Category {
           name == other.name;
 }
 
-class Chapter {
-  final String title;
-  final String text;
-
-  const Chapter({required this.title, required this.text});
-
-  @override
-  int get hashCode => title.hashCode ^ text.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Chapter &&
-          runtimeType == other.runtimeType &&
-          title == other.title &&
-          text == other.text;
-}
-
 class ChapterInfo {
   final String title;
   final bool bookmarked;
   final bool available;
   final bool wasRead;
   final double? addedAt;
+  final PlatformInt64? uploadedAtMs;
 
   const ChapterInfo({
     required this.title,
@@ -122,6 +105,7 @@ class ChapterInfo {
     required this.available,
     required this.wasRead,
     this.addedAt,
+    this.uploadedAtMs,
   });
 
   @override
@@ -130,7 +114,8 @@ class ChapterInfo {
       bookmarked.hashCode ^
       available.hashCode ^
       wasRead.hashCode ^
-      addedAt.hashCode;
+      addedAt.hashCode ^
+      uploadedAtMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -141,7 +126,8 @@ class ChapterInfo {
           bookmarked == other.bookmarked &&
           available == other.available &&
           wasRead == other.wasRead &&
-          addedAt == other.addedAt;
+          addedAt == other.addedAt &&
+          uploadedAtMs == other.uploadedAtMs;
 }
 
 /// Options for the shared EPUB writer. Readers still require the EPUB 2
@@ -175,6 +161,61 @@ class EpubOptions {
           includeToc == other.includeToc &&
           numberedChapters == other.numberedChapters &&
           relaxedSpacing == other.relaxedSpacing;
+}
+
+class OpdsEntry {
+  final String title;
+  final String author;
+  final String format;
+  final String url;
+  final String host;
+
+  const OpdsEntry({
+    required this.title,
+    required this.author,
+    required this.format,
+    required this.url,
+    required this.host,
+  });
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      author.hashCode ^
+      format.hashCode ^
+      url.hashCode ^
+      host.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OpdsEntry &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          author == other.author &&
+          format == other.format &&
+          url == other.url &&
+          host == other.host;
+}
+
+class OpdsPage {
+  final String title;
+  final List<OpdsEntry> entries;
+  final String? next;
+
+  const OpdsPage({required this.title, required this.entries, this.next});
+
+  @override
+  int get hashCode => title.hashCode ^ entries.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OpdsPage &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          entries == other.entries &&
+          next == other.next;
 }
 
 /// When saved is false the caller must review the newer position before retrying.

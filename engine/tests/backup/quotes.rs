@@ -125,6 +125,7 @@ fn cards_after_statistics_roll_back_with_library_and_only_newer_edits_win() {
     api::record_reading(
         db.clone(),
         ReadingSession {
+            local_hour: None,
             session_id: "reading-session-001".into(),
             book_id: id,
             index: 0,

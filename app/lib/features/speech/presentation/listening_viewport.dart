@@ -36,9 +36,11 @@ class _ListeningViewportState extends State<ListeningViewport> {
     if (chapter) _windows = TextWindows(widget.content.text);
     final next = _windows.indexOf(widget.cursor);
     final lostTarget =
-        widget.content.focus != oldWidget.content.focus &&
+        (!oldWidget.content.followFocus ||
+            widget.content.focus != oldWidget.content.focus) &&
         _active.currentContext == null;
-    if (chapter || next != _target || lostTarget) {
+    if (chapter ||
+        (widget.content.followFocus && (next != _target || lostTarget))) {
       _target = next;
       _revision++;
       _visible = null;
@@ -85,7 +87,7 @@ class _ListeningViewportState extends State<ListeningViewport> {
         final range = _windows.range(index);
         final current = index == _target;
         final content = widget.content;
-        final source = current
+        final source = current || !content.followFocus
             ? content
             : ChapterBody(text: content.text, onTapOffset: content.onTapOffset);
         final window = source.window(

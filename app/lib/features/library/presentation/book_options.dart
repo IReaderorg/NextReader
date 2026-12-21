@@ -146,10 +146,10 @@ class BookFilterTile extends StatelessWidget {
       false => (Icons.indeterminate_check_box_rounded, strings.hide),
     };
     return ListTile(
-      title: Text(title),
-      subtitle: Text(label),
+      title: Text(title, semanticsLabel: state == null ? '$title, $label' : title),
+      subtitle: state == null ? null : Text(label),
       selected: state == true,
-      leading: Icon(
+      trailing: Icon(
         icon,
         color: state == false ? Theme.of(context).colorScheme.error : null,
       ),
@@ -173,7 +173,7 @@ class BookChoiceTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
     title: Text(title),
     selected: selected,
-    leading: Icon(
+    trailing: Icon(
       selected ? Icons.radio_button_checked : Icons.radio_button_off,
     ),
     onTap: onTap,

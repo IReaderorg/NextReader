@@ -35,7 +35,7 @@ getrandom = "0.4"
 zeroize = "1"
 flate2 = "1"
 flutter_rust_bridge = { version = "=2.13.0", optional = true }
-image = { version = "0.25", default-features = false, features = ["jpeg","png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lopdf = { version = "0.48", default-features = false }
 nextreader_source_host = { path = "source_host" }
 nextreader_source_sdk = { path = "source_sdk" }
@@ -44,6 +44,7 @@ regex = "1"
 reqwest.workspace = true
 ring = "0.17"
 roxmltree = "0.21"
+semver = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 scraper = "0.29"
 serde = { version = "1", features = ["derive"] }

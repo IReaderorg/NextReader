@@ -165,7 +165,7 @@ class BookCaption extends StatelessWidget {
       children: [
         MetadataLabel(
           title,
-          maxLines: 2,
+          maxLines: overlay ? 1 : 2,
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w600,
             color: color,
@@ -198,7 +198,7 @@ class BookCaption extends StatelessWidget {
                 ],
               ),
             ),
-      padding: EdgeInsets.fromLTRB(10, simple ? 10 : 32, 10, 10),
+      padding: EdgeInsets.fromLTRB(6, simple ? 6 : 32, 6, 6),
       child: content,
     );
   }

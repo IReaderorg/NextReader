@@ -9,10 +9,13 @@ import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
+import '../../../platform/text_share.dart';
 import '../../../settings.dart';
+import '../../community/presentation/stories_gallery_page.dart';
 import '../../reader/presentation/reader_page.dart';
 import '../../reader/presentation/notebook/notebook.dart';
 import '../../tracking/tracking.dart';
+import '../../security/security_controller.dart';
 import '../../translation/translation.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../migration/domain/migration.dart';
@@ -27,6 +30,7 @@ import 'book_header.dart';
 import 'book_lookup.dart';
 import 'book_cover.dart';
 import 'chapter_health_sheet.dart';
+import 'similar_titles.dart';
 import 'collections_sheet.dart';
 import 'epub_transfer_sheet.dart';
 import 'reviews_sheet.dart';
@@ -41,6 +45,9 @@ import 'chapter_actions/chapter_transfers.dart';
 typedef _BookData = ({
   List<ChapterInfo> rows,
   List<int> prepared,
+  int readCount,
+  int availableCount,
+  bool canDownload,
   Set<int> mapped,
   LinkedBook? link,
   MigrationOrigin? origin,
@@ -112,7 +119,7 @@ class _BookPageState extends State<BookPage> {
       if (updated != null) book = updated;
       if (_selection.active) {
         _selection.restrict(
-          searchChapters(current.rows, current.prepared, _query),
+          _query.results(current.rows, current.prepared),
         );
       }
       return current;
@@ -136,21 +143,25 @@ class _BookPageState extends State<BookPage> {
       for (final collection in allCollections)
         if (memberIds.contains(collection.id)) collection.name,
     ];
+    final mapped = link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
+        <int>{};
     return (
+      readCount: rows.where((chapter) => chapter.wasRead).length,
+      availableCount: rows.where((chapter) => chapter.available).length,
+      canDownload: mapped.any((i) => !rows[i].available),
       rows: rows,
       link: link,
       origin: origin,
       prepared: prepared,
       categories: categories,
-      mapped:
-          link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
-          <int>{},
+      mapped: mapped,
     );
   }
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_sizeResumeButton);
     tracked = isTracked(book.id);
     trackingChanges.addListener(_checkTracking);
     downloading = service.queue.jobs.any((j) => j.bookId == book.id);
@@ -174,6 +185,7 @@ class _BookPageState extends State<BookPage> {
     _search.dispose();
     _searchFocus.dispose();
     _scroll.dispose();
+    _compactResume.dispose();
     trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
     super.dispose();
@@ -186,9 +198,16 @@ class _BookPageState extends State<BookPage> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _scroll = ScrollController();
+  final _compactResume = ValueNotifier(false);
+
+  void _sizeResumeButton() {
+    if (_scroll.hasClients && _scroll.positions.length == 1) {
+      _compactResume.value = _scroll.position.extentBefore > 220;
+    }
+  }
   int? _anchor;
   bool _searching = false;
-  String _query = '';
+  ChapterSearch _query = ChapterSearch('');
   // FutureBuilder keeps the previous rows while loading. They must not be
   // actionable until both the summary and the filtered chapter list agree.
   bool _applying = false;
@@ -434,7 +453,7 @@ class _BookPageState extends State<BookPage> {
       _searching = !_searching;
       if (!_searching) {
         _search.clear();
-        _query = '';
+        _query = ChapterSearch('');
       }
     });
   }
@@ -594,17 +613,52 @@ class _BookPageState extends State<BookPage> {
             notify(context, context.l10n.bookExported(book.count));
           }
         case 'share':
-          final current = await data;
-          if (!mounted) return;
-          final parts = <String>[
+          // Only visible bibliographic data. No provider URLs, file paths,
+          // reading activity or chapter text are included in this preview.
+          final summary = [
             book.title,
             if (book.author.trim().isNotEmpty) book.author.trim(),
-            if (current.link case final link?)
-              service.registry.find(link.sourceId)?.source.name ??
-                  link.details.book.url.toString(),
-            context.l10n.bookCount(current.rows.length),
-          ];
-          await copyText(context, parts.join('\n'));
+            context.l10n.bookCount(book.count),
+          ].join('\n');
+          await showDialog<void>(
+            context: context,
+            builder: (dialog) {
+              final strings = dialog.l10n;
+              return AlertDialog(
+                title: Text(strings.share),
+                content: SingleChildScrollView(child: SelectableText(summary)),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(strings.cancel),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(dialog);
+                      unawaited(copyText(context, summary));
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: Text(strings.copy),
+                  ),
+                  if (canShareText)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.share_outlined),
+                      label: Text(strings.share),
+                      onPressed: () async {
+                        final outcome = await shareText(summary);
+                        if (!dialog.mounted) return;
+                        if (outcome == TextShareResult.unavailable) {
+                          notify(dialog, strings.statsShareUnavailable);
+                        } else if (outcome == TextShareResult.handedOff &&
+                            ModalRoute.of(dialog)?.isCurrent == true) {
+                          Navigator.pop(dialog);
+                        }
+                      },
+                    ),
+                ],
+              );
+            },
+          );
         case 'info':
           final current = await data;
           if (!mounted) return;
@@ -630,6 +684,7 @@ class _BookPageState extends State<BookPage> {
             '${s.source}: $sourceLabel',
             if (link != null) link.details.book.url.toString(),
             '${s.status}: $statusLabel',
+            if (_updatedLabel() case final updated?) updated,
             '${s.chapters}: ${current.rows.length} · ${s.read}: $readCount · ${s.downloaded}: $downloadedCount',
             if (current.categories.isNotEmpty)
               '${s.categories}: ${current.categories.join(', ')}',
@@ -714,13 +769,20 @@ class _BookPageState extends State<BookPage> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_BookData>(
+  Widget build(BuildContext context) => _BookAccent(
+    library: widget.library,
+    book: book,
+    settings: widget.settings,
+    child: Builder(builder: _buildBook),
+  );
+
+  Widget _buildBook(BuildContext context) => FutureBuilder<_BookData>(
     future: data,
     builder: (context, snapshot) {
       final current = snapshot.data;
       final visible = current == null
           ? const <int>[]
-          : searchChapters(current.rows, current.prepared, _query);
+          : _query.results(current.rows, current.prepared);
       final selected = _selection.indices;
       final selecting = current != null && selected.isNotEmpty;
       void clear() => setState(selected.clear);
@@ -731,7 +793,10 @@ class _BookPageState extends State<BookPage> {
         listenable: widget.settings,
         builder: (context, _) {
           final showBackdrop =
-              !simple && !widget.settings.hideNovelBackdrop && book.hasCover;
+              !simple &&
+              !widget.settings.hideNovelBackdrop &&
+              book.hasCover &&
+              SecurityScope.maybeOf(context)?.hideArtwork != true;
           final useFab = widget.settings.novelInfoFab;
           Widget barButton({
             required String tooltip,
@@ -786,11 +851,6 @@ class _BookPageState extends State<BookPage> {
                             ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       actions: [
-                        barButton(
-                          tooltip: context.l10n.categoryRuleOrganize,
-                          icon: const Icon(Icons.category_outlined),
-                          onPressed: _organizeBook,
-                        ),
                         barButton(
                           tooltip: book.favorite
                               ? context.l10n.bookUnfavorite
@@ -880,7 +940,10 @@ class _BookPageState extends State<BookPage> {
                     ),
               floatingActionButton:
                   useFab && !selecting && current != null && startChapter >= 0
-                  ? FloatingActionButton.extended(
+                  ? ValueListenableBuilder<bool>(
+                      valueListenable: _compactResume,
+                      builder: (context, compact, _) => FloatingActionButton.extended(
+                      isExtended: !compact && _anchor == null,
                       tooltip: book.started
                           ? context.l10n.resume
                           : context.l10n.read,
@@ -892,6 +955,7 @@ class _BookPageState extends State<BookPage> {
                       label: Text(
                         book.started ? context.l10n.resume : context.l10n.read,
                       ),
+                    ),
                     )
                   : null,
               bottomNavigationBar: selecting
@@ -1005,6 +1069,12 @@ class _BookPageState extends State<BookPage> {
           selecting: selecting,
           selected: _selection.indices.contains(index),
           numbersOnly: _view.numbersOnly,
+          highlight: _query.pattern,
+          matchNumber: _query.number == index + 1,
+          showUpload: _view.order == ChapterOrder.uploaded,
+          extend: busy || !selecting
+              ? null
+              : () => setState(() => _selection.extend(visible, index)),
           open: busy || !info.available && !mapped
               ? null
               : () => _open(parts, index),
@@ -1028,13 +1098,28 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
+  String? _updatedLabel() {
+    final seconds = book.lastUpdated;
+    if (!widget.settings.showLastUpdateTime ||
+        !seconds.isFinite || seconds <= 0 || seconds > 253402300799) {
+      return null;
+    }
+    final date = DateTime.fromMillisecondsSinceEpoch((seconds * 1000).round());
+    final local = MaterialLocalizations.of(context);
+    return context.l10n.optionsUpdatedAt(
+      local.formatMediumDate(date),
+      local.formatTimeOfDay(TimeOfDay.fromDateTime(date),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
+    );
+  }
+
   Widget _header(_BookData current, List<int> visible, int start) {
     final type = Theme.of(context).textTheme;
     final link = current.link;
     final parts = current.rows;
-    final canDownload = current.mapped.any((i) => !parts[i].available);
+    final canDownload = current.canDownload;
     final selecting = _selection.indices.isNotEmpty;
-    final available = parts.where((p) => p.available).length;
+    final available = current.availableCount;
     return Column(
       children: [
         IgnorePointer(
@@ -1066,7 +1151,8 @@ class _BookPageState extends State<BookPage> {
                         : service.registry.find(link.sourceId)?.source.name ??
                               link.details.book.url.host,
                     chapters: parts.length,
-                    read: parts.where((c) => c.wasRead).length,
+                    read: current.readCount,
+                    inLibrary: true,
                     cover: (width) => BookCover(
                       book: book,
                       library: widget.library,
@@ -1075,6 +1161,44 @@ class _BookPageState extends State<BookPage> {
                   );
                 },
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Tooltip(
+                        message: context.l10n.categoryRuleOrganize,
+                        child: FilledButton.icon(
+                          onPressed: busy || selecting ? null : _organizeBook,
+                          icon: const Icon(Icons.favorite_rounded),
+                          label: Text(context.l10n.inLibrary),
+                        ),
+                      ),
+                    ),
+                    if (link != null) ...[
+                      const SizedBox(width: Space.sm),
+                      IconButton.filledTonal(
+                        onPressed: busy || selecting ? null : () => _website(link),
+                        tooltip: context.l10n.bookWebsite,
+                        icon: const Icon(Icons.public_rounded),
+                      ),
+                    ],
+                    if (current.origin != null) ...[
+                      const SizedBox(width: Space.sm),
+                      IconButton.filledTonal(
+                        onPressed: busy || selecting ? null : () => _action('migrate'),
+                        tooltip: context.l10n.migrate,
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (_updatedLabel() case final updated?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                  child: Text(updated, style: type.bodySmall),
+                ),
               if (!widget.settings.novelInfoFab && !selecting && start >= 0)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: Space.sm),
@@ -1090,31 +1214,17 @@ class _BookPageState extends State<BookPage> {
                   ),
                 ),
               if (link != null) BookSynopsis(text: link.details.summary),
+              if (link?.details.genres case final genres?)
+                BookTagChips(title: context.l10n.genres, tags: genres),
               BookTagChips(
                 title: context.l10n.categories,
                 tags: current.categories,
                 onManage: busy ? null : _organizeBook,
               ),
-              if (link != null || current.origin != null)
+              if (link != null)
                 Wrap(
                   alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (link != null)
-                      IconButton.filledTonal(
-                        onPressed: busy || selecting
-                            ? null
-                            : () => _website(link),
-                        tooltip: context.l10n.bookWebOpen,
-                        icon: const Icon(Icons.public_rounded),
-                      ),
-                    if (current.origin != null)
-                      TextButton.icon(
-                        onPressed: busy ? null : () => _action('migrate'),
-                        icon: const Icon(Icons.swap_horiz_rounded),
-                        label: Text(context.l10n.migrate),
-                      ),
-                    if (link != null) ...[
                       TextButton.icon(
                         onPressed: busy ? null : () => _action('refresh'),
                         icon: const Icon(Icons.refresh_rounded),
@@ -1137,7 +1247,6 @@ class _BookPageState extends State<BookPage> {
                               : context.l10n.downloadAll,
                         ),
                       ),
-                    ],
                   ],
                 ),
               Text(
@@ -1165,6 +1274,25 @@ class _BookPageState extends State<BookPage> {
               ),
               const SizedBox(height: Space.md),
               BookReviewStrip(bookId: book.id, bookTitle: book.title),
+              if (widget.settings.showCharacterArtInDetails)
+                ActionTile(
+                  icon: Icons.palette_outlined,
+                  title: context.l10n.characterArtGallery,
+                  onTap: busy || selecting
+                      ? null
+                      : () => showCharacterArtGalleryPage(context),
+                ),
+              SimilarTitles(
+                service: service,
+                settings: widget.settings,
+                bookId: book.id,
+                title: book.title,
+                sourceId: link?.sourceId ?? book.sourceId,
+                genres: link?.details.genres,
+                explore: false,
+                enabled: !busy && !selecting,
+                onReturn: _refresh,
+              ),
             ],
           ),
         ),
@@ -1175,9 +1303,26 @@ class _BookPageState extends State<BookPage> {
           searchFocus: _searchFocus,
           active: !busy && !selecting,
           onSearch: _toggleSearch,
+          visibleCount: visible.length,
+          totalCount: parts.length,
+          onSubmit: (value) {
+            if (busy || selecting || value.trim().isEmpty) return;
+            final query = ChapterSearch(value);
+            final matches = query.results(parts, current.prepared);
+            if (matches.isEmpty) return;
+            _searchFocus.unfocus();
+            final index = matches.first;
+            if (matches.length == 1 &&
+                (parts[index].available || current.mapped.contains(index))) {
+              unawaited(_open(parts, index));
+              return;
+            }
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+            setState(() => _anchor = index);
+          },
           onQuery: (value) => setState(() {
             _anchor = null;
-            _query = value;
+            _query = ChapterSearch(value);
           }),
           onView: _setView,
           onDownload: canDownload ? () => _chooseDownloads(current) : null,
@@ -1196,5 +1341,117 @@ class _BookPageState extends State<BookPage> {
           ),
       ],
     );
+  }
+}
+
+/// Keep the same page subtree while its optional local cover color loads.
+class _BookAccent extends StatefulWidget {
+  const _BookAccent({
+    required this.library,
+    required this.book,
+    required this.settings,
+    required this.child,
+  });
+
+  final LibraryRepository library;
+  final Book book;
+  final ReadingPreferences settings;
+  final Widget child;
+
+  @override
+  State<_BookAccent> createState() => _BookAccentState();
+}
+
+class _BookAccentState extends State<_BookAccent> {
+  int _revision = 0;
+  Color? _seed;
+  (LibraryRepository, int, double, double)? _source;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settings.addListener(_changed);
+  }
+
+  bool _private = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _private = SecurityScope.maybeOf(context)?.hideArtwork == true;
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_BookAccent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.settings != oldWidget.settings) {
+      oldWidget.settings.removeListener(_changed);
+      widget.settings.addListener(_changed);
+    }
+    _load();
+  }
+
+  void _changed() {
+    if (_load()) setState(() {});
+  }
+
+  bool _load() {
+    final library = widget.library;
+    final book = widget.book;
+    final enabled = !_private && widget.settings.coverTheme &&
+        widget.settings.palette != Palette.ink &&
+        book.hasCover &&
+        library is CoverAccentReader;
+    final source = enabled
+        ? (library, book.id, book.fetchedAt, book.lastUpdated)
+        : null;
+    if (source == _source) return false;
+    _source = source;
+    _seed = null;
+    final request = ++_revision;
+    if (source != null) {
+      final accents = library as CoverAccentReader;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || request != _revision) return;
+        try {
+          final accent = await accents.coverAccent(book.id);
+          if (accent != null && mounted && request == _revision) {
+            setState(() => _seed = Color(accent));
+          }
+        } catch (_) {
+          // A missing or unreadable cover never blocks opening the book.
+        }
+      });
+    }
+    return true;
+  }
+
+  @override
+  void dispose() {
+    widget.settings.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final seed = _seed;
+    if (seed == null) return Theme(data: theme, child: widget.child);
+    final accents = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: theme.brightness,
+    );
+    final colors = theme.colorScheme.copyWith(
+      primary: accents.primary,
+      onPrimary: accents.onPrimary,
+      primaryContainer: accents.primaryContainer,
+      onPrimaryContainer: accents.onPrimaryContainer,
+      secondary: accents.secondary,
+      onSecondary: accents.onSecondary,
+      secondaryContainer: accents.secondaryContainer,
+      onSecondaryContainer: accents.onSecondaryContainer,
+    );
+    return Theme(data: theme.copyWith(colorScheme: colors), child: widget.child);
   }
 }

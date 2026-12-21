@@ -30,6 +30,7 @@ final class NativeWasmBackend
         WasmSourceBackend,
         SourceDiagnosticsReader,
         FilteredCatalog,
+        QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
     this.directory,
@@ -530,11 +531,13 @@ final class NativeWasmBackend
         url: book.url,
       ),
       summary: info.description ?? '',
+      genres: info.genres.isEmpty ? null : info.genres,
       publicationStatus: result.publicationStatus,
       chapters: <RemoteChapter>[
         for (final chapter in result.chapters)
           (
             title: chapter.title,
+            uploadedAtMs: chapter.uploadedAtMs?.toInt(),
             url: Uri.tryParse(chapter.url) ?? source.base.resolve(chapter.url),
           ),
       ],
@@ -543,14 +546,34 @@ final class NativeWasmBackend
 
   @override
   Future<String> read(Source source, RemoteChapter chapter) =>
-      _withChallenge(SourceOperation.read, source.id, () async {
-        final pages = await api.wasmSourceChapterContent(
-          dir: await _dir(),
-          sourceId: source.id,
-          chapterKey: chapter.url.toString(),
-        );
-        return sourcePreviewText(pages);
-      });
+      _withChallenge(SourceOperation.read, source.id,
+          () async => _readChapter(await _dir(), source, chapter));
+
+  Future<String> _readChapter(
+    String directory, Source source, RemoteChapter chapter,
+  ) async {
+    final pages = await api.wasmSourceChapterContent(
+      dir: directory,
+      sourceId: source.id,
+      chapterKey: chapter.url.toString(),
+    );
+    return sourcePreviewText(pages);
+  }
+
+  @override
+  Future<String?> readQuietly(
+    Source source,
+    RemoteChapter chapter,
+    Future<bool> Function() mayStart,
+  ) async {
+    final directory = await _dir();
+    if (!await mayStart()) return null;
+    try {
+      return await _readChapter(directory, source, chapter);
+    } catch (error, stack) {
+      _fail(SourceOperation.read, error, stack);
+    }
+  }
 
   @override
   Future<Uint8List> fetchCover(Source source, Uri image) async {

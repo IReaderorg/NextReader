@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_list.dart';
@@ -29,6 +31,7 @@ class ChapterDrawer extends StatefulWidget {
 class _ChapterDrawerState extends State<ChapterDrawer> {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _search = TextEditingController();
+  Timer? _filterDelay;
   bool _searching = false;
   bool _reverse = false;
   bool _anchor = true;
@@ -41,6 +44,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   }
 
   void _filter() {
+    _filterDelay?.cancel();
     final term = _search.text.trim().toLowerCase();
     _matches = term.isEmpty
         ? null
@@ -51,6 +55,21 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     _anchor = _matches == null;
   }
 
+  void _applyQuery() {
+    if (!mounted) return;
+    _resetScroll();
+    setState(_filter);
+  }
+
+  void _searchChanged(String value) {
+    _filterDelay?.cancel();
+    if (value.isEmpty || widget.chapters.length < 300) {
+      _applyQuery();
+    } else {
+      _filterDelay = Timer(const Duration(milliseconds: 150), _applyQuery);
+    }
+  }
+
   void _resetScroll() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -59,6 +78,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     FocusScope.of(context).unfocus();
     _resetScroll();
     setState(() {
+      if (_filterDelay?.isActive == true) _filter();
       if (_matches?.contains(widget.current) == false) {
         _search.clear();
         _matches = null;
@@ -69,6 +89,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
 
   @override
   void dispose() {
+    _filterDelay?.cancel();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -169,10 +190,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                     labelText: s.searchChapters,
                     isDense: true,
                   ),
-                  onChanged: (_) {
-                    _resetScroll();
-                    setState(_filter);
-                  },
+                  onChanged: _searchChanged,
+                  onSubmitted: (_) => _applyQuery(),
                 ),
               ),
             const Divider(height: 1),

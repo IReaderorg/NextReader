@@ -82,6 +82,7 @@ typedef ChapterInfo = ({
   bool available,
   bool wasRead,
   double addedAt,
+  int? uploadedAtMs,
 });
 
 enum BackupNoticeKind {
@@ -230,6 +231,13 @@ class ActivityFilter {
       Object.hash(kind, categoryId, search, groupByNovel, since, until);
 }
 
+abstract interface class HistorySelectionRepository {
+  Future<void> removeHistorySelected(
+    List<ChapterActivity> entries, {
+    required bool byBook,
+  });
+}
+
 abstract interface class ActivityRepository {
   Future<List<ChapterActivity>> activity({
     required bool history,
@@ -311,6 +319,10 @@ class Book {
   double get fraction => count == 0 ? 0 : (chapter + progress) / count;
   bool get started => lastRead > 0;
   bool get finished => fraction >= 1;
+}
+
+abstract interface class CoverAccentReader {
+  Future<int?> coverAccent(int id);
 }
 
 abstract interface class LibraryRepository

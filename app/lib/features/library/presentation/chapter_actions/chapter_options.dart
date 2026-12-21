@@ -43,6 +43,7 @@ class _OptionsState extends State<_Options> {
       ChapterOrder.source: strings.sortBySourceOrder,
       ChapterOrder.number: strings.chapterNumber,
       ChapterOrder.fetched: strings.shelfDateFetched,
+      ChapterOrder.uploaded: strings.bookDateUploaded,
       ChapterOrder.title: strings.title,
       ChapterOrder.bookmarked: strings.bookmarked,
       ChapterOrder.read: strings.read,
@@ -101,6 +102,9 @@ class ChapterTools extends StatelessWidget {
     required this.search,
     required this.searchFocus,
     required this.onSearch,
+    this.visibleCount,
+    this.totalCount,
+    this.onSubmit,
     required this.onQuery,
     required this.onView,
     required this.onDownload,
@@ -112,6 +116,8 @@ class ChapterTools extends StatelessWidget {
   final TextEditingController? search;
   final FocusNode searchFocus;
   final VoidCallback onSearch;
+  final int? visibleCount, totalCount;
+  final ValueChanged<String>? onSubmit;
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
   final VoidCallback? onDownload, onLocate, onFirstUnread;
@@ -128,19 +134,39 @@ class ChapterTools extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              strings.chapters,
-              style: Theme.of(context).textTheme.titleLarge,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.chapters,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (visibleCount case final count?)
+                  Text(
+                    totalCount != null && count != totalCount
+                        ? strings.chapterRatio(count, totalCount!)
+                        : strings.bookCount(count),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
             Wrap(
               children: [
                 if (onDownload != null)
-                  IconButton(
+                  IconButton.filledTonal(
+                    style: IconButton.styleFrom(
+                      shape: const RoundedRectangleBorder(borderRadius: Space.control),
+                    ),
                     tooltip: strings.downloadChapters,
                     icon: const Icon(Icons.download_outlined),
                     onPressed: active ? onDownload : null,
                   ),
-                IconButton(
+                IconButton.filledTonal(
                   tooltip: search == null
                       ? strings.searchChapters
                       : strings.closeSearch,
@@ -149,19 +175,20 @@ class ChapterTools extends StatelessWidget {
                   onPressed: active ? onSearch : null,
                 ),
                 if (onLocate != null)
-                  IconButton(
+                  IconButton.filledTonal(
                     tooltip: strings.findCurrentChapter,
-                    icon: const Icon(Icons.my_location_rounded),
+                    icon: const Icon(Icons.location_on_rounded),
                     onPressed: active ? onLocate : null,
                   ),
                 if (onFirstUnread != null)
-                  IconButton(
+                  IconButton.filledTonal(
                     tooltip: strings.bookJumpFirstUnread,
                     icon: const Icon(Icons.mark_chat_unread_outlined),
                     onPressed: active ? onFirstUnread : null,
                   ),
-                IconButton(
+                IconButton.filledTonal(
                   tooltip: strings.filterAndSort,
+                  isSelected: view.filters.isNotEmpty,
                   icon: const Icon(Icons.sort_rounded),
                   onPressed: !active
                       ? null
@@ -174,6 +201,7 @@ class ChapterTools extends StatelessWidget {
             ),
           ],
         ),
+        const Divider(),
         if (view.filters.isNotEmpty)
           Wrap(
             spacing: Space.sm,
@@ -200,6 +228,7 @@ class ChapterTools extends StatelessWidget {
             autofocus: true,
             enabled: active,
             onChanged: onQuery,
+            onSubmitted: onSubmit,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
               hintText: strings.searchChapters,

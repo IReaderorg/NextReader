@@ -76,3 +76,16 @@ typedef PrepareText = Future<String> Function(
   String text, {
   required bool glossary,
 });
+
+
+typedef RuleBook = ({int id, String title, String author, int count});
+
+abstract interface class RuleTools {
+  Future<List<RuleBook>> booksForRules(
+    RuleKind kind, {
+    required String query,
+    required int offset,
+  });
+  Future<List<TextRule>> cleanupPresets();
+  Future<String> previewRule(TextRule entry, String text);
+}

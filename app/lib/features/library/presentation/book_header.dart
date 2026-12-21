@@ -16,6 +16,7 @@ class BookHeader extends StatelessWidget {
     this.savedPublicationStatus,
     this.tracked = false,
     this.onTrack,
+    this.inLibrary = false,
     required this.chapters,
     this.chapterLabel,
     required this.read,
@@ -28,6 +29,7 @@ class BookHeader extends StatelessWidget {
   final int? publicationStatus;
   final int? savedPublicationStatus;
   final bool tracked;
+  final bool inLibrary;
   final VoidCallback? onTrack;
   final int chapters;
   final String? chapterLabel;
@@ -111,6 +113,7 @@ class BookHeader extends StatelessWidget {
       String value,
       String label, {
       int flex = 10,
+      IconData? icon,
       VoidCallback? onTap,
     }) => Expanded(
       flex: flex,
@@ -122,6 +125,11 @@ class BookHeader extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              if (icon != null) ...[
+                Icon(icon, size: 22, color: icon == Icons.favorite_rounded
+                    ? colors.error : colors.primary),
+                const SizedBox(height: Space.xs),
+              ],
               Text(value, textAlign: TextAlign.center, style: type.titleSmall),
               const SizedBox(height: 2),
               Text(
@@ -263,18 +271,32 @@ class BookHeader extends StatelessWidget {
                     stat(
                       context.l10n.formatNumber(chapters),
                       chapterLabel ?? context.l10n.chapters,
+                      icon: Icons.menu_book_rounded,
                     ),
-                    stat(context.l10n.formatNumber(read), context.l10n.read),
+                    if (inLibrary)
+                      stat(strings.inLibrary, strings.status, icon: Icons.favorite_rounded)
+                    else
+                      stat(strings.formatNumber(read), strings.read, icon: Icons.done_all_rounded),
                     stat(
                       tracked ? context.l10n.tracked : context.l10n.notTracked,
                       context.l10n.tracking,
-                      flex: 16,
+                      icon: Icons.sync_rounded,
+                      flex: 14,
                       onTap: onTrack,
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: Space.sm),
+              if (inLibrary)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.xs),
+                  child: Text(
+                    strings.bookReadCount(read, chapters),
+                    textAlign: TextAlign.center,
+                    style: type.labelSmall,
+                  ),
+                ),
               LinearProgressIndicator(
                 value: progress,
                 minHeight: 5,

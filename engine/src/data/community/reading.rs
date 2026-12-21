@@ -3,11 +3,26 @@ use super::{
     remote::{self, Select},
     *,
 };
-use crate::domain::community::{DonationLeaderboardEntry, LeaderboardEntry};
+use crate::domain::community::{DonationLeaderboardEntry, LeaderboardEntry, ProfileSummary, reader_level};
+
+/// This projection stays on-device. Viewing it never publishes local totals.
+pub fn profile_summary(
+    db: &str,
+    today: u32,
+    account_level: i64,
+    account_xp: i64,
+) -> Result<ProfileSummary> {
+    crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
+    let mut repo = crate::data::statistics::open(db).map_err(|_| STORAGE)?;
+    let stats = crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?;
+    Ok(ProfileSummary::from_activity(&stats, account_level, account_xp))
+}
 
 pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<LeaderboardEntry>> {
     let (limit, offset) = page(limit, offset)?;
-    let client = Client::public(db, Role::Analytics)?;
+    // A visible leaderboard can refresh periodically. Use a valid session
+    // for rank highlighting, but never rotate credentials on a timer.
+    let client = Client::public_with_refresh(db, Role::Analytics, false)?;
     let rows = Select::new(remote::LEADERBOARD)
         .order("total_reading_time_minutes.desc")
         .limit(limit)
@@ -20,6 +35,7 @@ pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<Lead
             let user_id = field(row, "user_id")?;
             Some(LeaderboardEntry {
                 user_id: user_id.into(),
+                level: reader_level(int(row, "total_reading_time_minutes")),
                 username: text(row, "username"),
                 total_reading_time_minutes: int(row, "total_reading_time_minutes"),
                 total_chapters_read: int(row, "total_chapters_read"),
@@ -40,7 +56,7 @@ pub fn donation_leaderboard(
     offset: i32,
 ) -> Result<Vec<DonationLeaderboardEntry>> {
     let (limit, offset) = page(limit, offset)?;
-    let client = Client::public(db, Role::Analytics)?;
+    let client = Client::public_with_refresh(db, Role::Analytics, false)?;
     let rows = values::rows(client.rpc(
         remote::DONATIONS,
         json!({"p_limit":limit,"p_offset":offset}),
@@ -66,6 +82,24 @@ pub fn donation_leaderboard(
 }
 
 pub fn sync_reading_stats(db: &str, today: u32, approved: bool) -> Result<()> {
+    share_stats(db, today, approved, false)
+}
+
+/// The legacy consent covers aggregate totals only. Never infer speed
+/// consent from an earlier leaderboard upload or a previous app version.
+pub fn sync_reading_stats_with_speed(
+    db: &str,
+    today: u32,
+    approved: bool,
+    speed_approved: bool,
+) -> Result<()> {
+    if !speed_approved {
+        return Err("community.consent".into());
+    }
+    share_stats(db, today, approved, true)
+}
+
+fn share_stats(db: &str, today: u32, approved: bool, include_speed: bool) -> Result<()> {
     if !approved {
         return Err("community.consent".into());
     }
@@ -75,23 +109,39 @@ pub fn sync_reading_stats(db: &str, today: u32, approved: bool) -> Result<()> {
         let mut repo = crate::data::statistics::open(db).map_err(|_| STORAGE)?;
         crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?
     };
-    let stats = json!({
+    let mut stats = json!({
         "p_minutes":local.total_seconds/60,"p_chapters":local.chapters,
         "p_books":local.books,"p_streak":local.current_streak,"p_longest":local.longest_streak,
-        "p_avg_wpm":0,"p_genres":0
+        "p_genres":0
     });
+    // IReader assigns avg_wpm directly. Zero would erase an existing
+    // measurement. Without an approved measurement use the totals-only
+    // overload when available, otherwise the existing leaderboard adapter.
+    if include_speed && local.words_per_minute > 0 {
+        stats["p_avg_wpm"] = json!(local.words_per_minute);
+    }
     match client.rpc(remote::SYNC_STATS, stats) {
-        Ok(_) => return Ok(()),
+        Ok(_) => {
+            profile::invalidate(&client);
+            return Ok(());
+        }
         Err(error) if error == ABSENT => {}
         Err(error) => return Err(error),
     }
-    // Older schemas predate sync_reading_stats. No other error is safe to replay.
+    // Only an absent RPC signature permits a totals-only fallback.
     client.endpoint(Role::Analytics, false)?;
     let profile = profile::hydrate(&client)?;
+    // The local display fallback may contain part of the private account
+    // email. Match IReader's sync_reading_stats public username instead.
+    let username = if profile.username.trim().is_empty() {
+        "Reader"
+    } else {
+        profile.username.as_str()
+    };
     client.insert(remote::LEADERBOARD,json!({
-        "user_id":client.user()?,"username":profile.effective_name,
+        "user_id":client.user()?,"username":username,
         "total_reading_time_minutes":local.total_seconds/60,"total_chapters_read":local.chapters,
-        "books_completed":local.books,"reading_streak":local.current_streak,"has_badge":!profile.badges.is_empty()
+        "books_completed":local.books,"reading_streak":local.current_streak
     }),Some("user_id"),false)?;
     Ok(())
 }

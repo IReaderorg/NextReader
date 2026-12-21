@@ -9,6 +9,7 @@ import '../community/presentation/community_hub_page.dart';
 import '../community/presentation/feature_store_page.dart';
 import '../downloads/download_services.dart';
 import '../downloads/download_actions.dart';
+import '../downloads/presentation/download_delay.dart';
 import '../library/domain/library.dart';
 import '../library/presentation/backup_page.dart';
 import '../platform/presentation/platform_settings_page.dart';
@@ -211,6 +212,14 @@ class _SettingsPageState extends State<SettingsPage> {
               keywords: 'offline chapters queue pause retry',
               onTap: openDownloads,
             ),
+            if (downloads.queue.pacing case final pacing?)
+              _SettingEntry(
+                icon: Icons.timer_outlined,
+                title: strings.tuningDownloadDelay,
+                subtitle: strings.tuningDownloadHint,
+                keywords: 'delay downloads interval network throttle rate limit',
+                onTap: () => showDownloadDelay(context, pacing),
+              ),
             _SettingEntry(
               icon: Icons.cleaning_services_outlined,
               title: strings.appHomeStorage,
@@ -329,7 +338,14 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.communityHub,
               subtitle: strings.communityHubSettings,
               keywords: strings.communityHubKeywords,
-              onTap: () => showCommunityHubPage(context),
+              onTap: () => showCommunityHubPage(context, library: widget.library),
+            ),
+            _SettingEntry(
+              icon: Icons.leaderboard_outlined,
+              title: strings.leaderboard,
+              subtitle: strings.leaderboardRefreshHint,
+              keywords: strings.communityHubKeywords,
+              onTap: () => showLeaderboardPreferences(context, widget.settings),
             ),
           ],
         ),

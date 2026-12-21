@@ -56,6 +56,7 @@ struct SpeechState {
   double progress = 0;
   int minutes = 0;
   int offset = 0;
+  int merged_end = 0;
   int remaining_ms = 0;
   bool can_previous = false;
   bool can_next = false;
@@ -79,7 +80,7 @@ class SpeechEngine {
   void SetRenderer(SpeechRenderer renderer);
   void Start(std::string id, std::string title, const std::string& text,
              std::optional<int> offset = std::nullopt, std::string book = {}, bool remember = true,
-             std::string renderer = {}, std::string slot = {});
+             std::string renderer = {}, std::string slot = {}, int merge_limit = 0);
   bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);

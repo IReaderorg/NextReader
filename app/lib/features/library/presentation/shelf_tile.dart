@@ -40,7 +40,7 @@ class ShelfTile extends StatelessWidget {
     Widget tile(FocusNode row) => BookTile(
       focusNode: row,
       title: book.title,
-      author: book.author,
+      author: layout == ShelfLayout.compact ? '' : book.author,
       layout: layout,
       cover: BookCover.inTile(
         book: book,
@@ -139,9 +139,9 @@ class _BookBadges extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: tinted ? fill.withValues(alpha: .12) : fill,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(inline ? 10 : 4),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: inline ? 7 : 5, vertical: 2),
         child: Text(
           text,
           style: theme.textTheme.labelSmall?.copyWith(
@@ -172,6 +172,8 @@ class _BookBadges extends StatelessWidget {
       spacing: 4,
       runSpacing: 4,
       children: [
+        if (options.show(ShelfDisplay.total))
+          count(strings.totalChapters, book.count, colors.primary, colors.onPrimary),
         if (options.show(ShelfDisplay.unread) && unread > 0)
           count(strings.unread, unread, colors.primary, colors.onPrimary),
         if (options.show(ShelfDisplay.read) && book.count > unread)

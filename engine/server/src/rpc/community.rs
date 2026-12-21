@@ -11,7 +11,8 @@ pub(super) fn dispatch(
     params: &Map<String, Value>,
 ) -> Result<Value, String> {
     match method {
-        "community_plugins" | "community_artwork" | "community_reset_password" => {
+        "community_profile_summary" | "community_plugins" | "community_artwork" | "community_reset_password"
+        | "community_discord_image" | "community_discord_destination" | "community_discord_post" => {
             drop(collection_lock(state).map_err(|_| "community.storage")?);
         }
         "community_hub"
@@ -33,6 +34,27 @@ pub(super) fn dispatch(
     let db = state.db_path();
     match method {
         "community_hub" => encode(api::community_hub(db)?),
+        "community_profile_summary" => encode(api::community_profile_summary(
+            db,
+            typed(params, "today").map_err(|_| REJECTED)?,
+            typed(params, "accountLevel").map_err(|_| REJECTED)?,
+            typed(params, "accountXp").map_err(|_| REJECTED)?,
+        )?),
+        "community_profile_social" => encode(api::community_profile_social(
+            db, typed(params, "profileId").map_err(|_| REJECTED)?,
+        )?),
+        "community_post_profile_comment" => encode(api::community_post_profile_comment(
+            db,
+            typed(params, "profileId").map_err(|_| REJECTED)?,
+            typed(params, "text").map_err(|_| REJECTED)?,
+            typed(params, "approved").map_err(|_| REJECTED)?,
+        )?),
+        "community_profile_avatar" => encode(b64(api::community_profile_avatar(
+            db,
+            typed(params, "profileId").map_err(|_| REJECTED)?,
+            typed(params, "url").map_err(|_| REJECTED)?,
+            typed(params, "approved").map_err(|_| REJECTED)?,
+        )?)),
         "community_profile" => encode(api::community_profile(
             db,
             typed(params, "forceRefresh").map_err(|_| REJECTED)?,
@@ -64,6 +86,11 @@ pub(super) fn dispatch(
             typed(params, "limit").map_err(|_| REJECTED)?,
             typed(params, "offset").map_err(|_| REJECTED)?,
         )?),
+        "community_sync_reading_stats_with_speed" => encode(api::community_sync_reading_stats_with_speed(
+            db, typed(params, "today").map_err(|_| REJECTED)?,
+            typed(params, "approved").map_err(|_| REJECTED)?,
+            typed(params, "speedApproved").map_err(|_| REJECTED)?,
+        )?),
         "community_sync_reading_stats" => encode(api::community_sync_reading_stats(
             db,
             typed(params, "today").map_err(|_| REJECTED)?,
@@ -94,6 +121,14 @@ pub(super) fn dispatch(
         "community_art" => encode(api::community_art(
             db,
             typed(params, "limit").map_err(|_| REJECTED)?,
+        )?),
+        "community_discord_destination" => encode(api::community_discord_destination(db)?),
+        "community_discord_image" => encode(b64(api::community_discord_image(
+            super::bytes(params, "image").map_err(|_| REJECTED)?,
+        )?)),
+        "community_discord_post" => encode(api::community_discord_post(
+            db, typed(params, "post").map_err(|_| REJECTED)?,
+            super::bytes(params, "image").map_err(|_| REJECTED)?,
         )?),
         "community_artwork" => encode(b64(api::community_artwork(
             db,

@@ -66,6 +66,7 @@ LeaderboardEntry _leaderboardEntry(wire.LeaderboardEntry value) =>
       userId: value.userId,
       username: value.username,
       totalReadingTimeMinutes: value.totalReadingTimeMinutes,
+      level: value.level,
       totalChaptersRead: value.totalChaptersRead,
       booksCompleted: value.booksCompleted,
       readingStreak: value.readingStreak,

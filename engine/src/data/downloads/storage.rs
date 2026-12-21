@@ -17,6 +17,36 @@ use sha2::{Digest, Sha256};
 
 const STALE: &str = "downloads.stale";
 
+/// Rebuild only named derived indexes. Never try to repair an unreadable
+/// archive, create a missing database or infer lost category membership.
+pub fn reindex(db: &str, categories: bool, approved: bool) -> Result<(), String> {
+    use crate::{data::diagnostics::library_diagnostics, domain::diagnostics::LibraryHealth};
+    if !approved {
+        return Err(INVALID.into());
+    }
+    let report = library_diagnostics(db, true).map_err(|_| STORAGE)?;
+    if !matches!(report.status, LibraryHealth::Healthy) {
+        return Err(STORAGE.into());
+    }
+    coordinated_edit(db, || {
+        let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
+        let tx = library.connection()
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| STORAGE)?;
+        let version: u32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|_| STORAGE)?;
+        if version != report.schema_version {
+            return Err(STALE.into());
+        }
+        if categories {
+            tx.execute_batch("REINDEX main.membership_by_category;")
+        } else {
+            tx.execute_batch("REINDEX main.offline_chapters; REINDEX main.chapter_read_flags;")
+        }.map_err(|_| STORAGE)?;
+        tx.commit().map_err(|_| STORAGE.into())
+    })
+}
+
 // A pending repair protects its readable copy from bulk deletion. Joining
 // the same subquery in counts, review and apply keeps the displayed scope exact.
 fn unreserved(tx: &Connection) -> Result<String, String> {

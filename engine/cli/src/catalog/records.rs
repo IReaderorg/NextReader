@@ -115,7 +115,12 @@ pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
             u32::try_from(elapsed.as_secs() / 86_400).map_err(|_| invalid())?
         }
     };
-    ctx.rpc("reading_statistics", json!({"today":today}))
+    let mut result = ctx.rpc("reading_statistics", json!({"today":today}))?;
+    // Labels come from individual books, whereas CLI stats are aggregate only.
+    if let Some(insights) = result.get_mut("insights").and_then(Value::as_object_mut) {
+        insights.remove("favoriteGenres");
+    }
+    Ok(result)
 }
 
 pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value> {

@@ -2,7 +2,9 @@
 WITH activity AS (
     SELECT day, sum(elapsed_ms) AS elapsed,
            sum(CASE WHEN listening THEN elapsed_ms ELSE 0 END) AS listening,
-           count(*) AS sessions
+           count(*) AS sessions, max(elapsed_ms) AS longest,
+           max(CASE WHEN local_hour BETWEEN 0 AND 2 THEN 1 ELSE 0 END) AS night_owl,
+           max(CASE WHEN local_hour BETWEEN 3 AND 5 THEN 1 ELSE 0 END) AS early_bird
     FROM reading_sessions WHERE day <= ?1 GROUP BY day
 ), completions AS (
     SELECT day, words, row_number() OVER (
@@ -26,6 +28,6 @@ WITH activity AS (
     SELECT day,count(*) AS books FROM finished GROUP BY day
 )
 SELECT day, elapsed, listening, sessions, coalesce(chapters,0),
-       coalesce(books,0), coalesce(words,0)
+       coalesce(books,0), coalesce(words,0), longest, night_owl, early_bird
 FROM activity LEFT JOIN chapters USING(day) LEFT JOIN books USING(day)
 ORDER BY day;

@@ -676,5 +676,35 @@
     "es": "La tinta electrónica oculta la sombra del texto. Tu elección se aplica a los demás temas.",
     "fa": "حالت جوهر الکترونیکی سایهٔ متن را پنهان می‌کند. انتخاب شما در سایر پوسته‌ها اعمال می‌شود.",
     "ar": "يُخفي وضع الحبر الإلكتروني ظلّ النص. يسري اختيارك على السمات الأخرى."
+  },
+  "voiceLabels.readerSeparateMargins": {
+    "en": "Independent margins",
+    "es": "Márgenes independientes",
+    "fa": "حاشیه‌های مستقل",
+    "ar": "هوامش مستقلة"
+  },
+  "voiceLabels.readerLeftMargin": {
+    "en": "Left margin",
+    "es": "Margen izquierdo",
+    "fa": "حاشیه چپ",
+    "ar": "الهامش الأيسر"
+  },
+  "voiceLabels.readerRightMargin": {
+    "en": "Right margin",
+    "es": "Margen derecho",
+    "fa": "حاشیه راست",
+    "ar": "الهامش الأيمن"
+  },
+  "voiceLabels.readerTopMargin": {
+    "en": "Top margin",
+    "es": "Margen superior",
+    "fa": "حاشیه بالا",
+    "ar": "الهامش العلوي"
+  },
+  "voiceLabels.readerBottomMargin": {
+    "en": "Bottom margin",
+    "es": "Margen inferior",
+    "fa": "حاشیه پایین",
+    "ar": "الهامش السفلي"
   }
 }

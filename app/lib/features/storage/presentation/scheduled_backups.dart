@@ -60,14 +60,18 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         if (config == null) return;
         final revision = _revision;
         final owner = widget.security;
-        final plan = await _approval(context, config);
+        final plan = await _approval(
+          context,
+          config,
+          retentionSupported: _status?.retentionSupported == true,
+        );
         if (!mounted || plan == null) return;
         if (revision != _revision || owner != widget.security || owner.sealed) {
           notify(context, context.l10n.cloudScheduleError);
           return;
         }
         await owner.session.ifUnprotected(
-          () => platformBackupSchedule.approve(plan),
+          () => platformBackupSchedule.approve(plan.schedule, retention: plan.retention),
         );
       } else {
         await platformBackupSchedule.revoke();
@@ -112,7 +116,10 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           key: const ValueKey('backup-schedule'),
           contentPadding: EdgeInsets.zero,
           title: Text(s.cloudSchedule),
-          subtitle: Text(locked ? s.cloudScheduleLocked : s.cloudScheduleHint),
+          subtitle: Text(
+            locked ? s.cloudScheduleLocked
+                : status.retention != null ? s.backupRollingHint : s.cloudScheduleHint,
+          ),
           value: active,
           onChanged: _busy || (!active && !canEnable) ? null : _change,
         ),
@@ -127,6 +134,11 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           Text(
             current.covers ? s.cloudScheduleCovers : s.cloudScheduleNoCovers,
           ),
+          if (status.retention case final policy?) ...[
+            Text(s.backupRollingScope),
+            if (policy.days > 0) Text(s.backupRollingDays(policy.days)),
+            if (policy.mib > 0) Text(s.backupRollingSize(policy.mib)),
+          ],
         ],
         if (status.state == DeviceBackupState.full) Text(s.cloudScheduleFull),
         if (interrupted) Text(s.cloudScheduleInterrupted),
@@ -148,11 +160,24 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
   }
 }
 
-Future<DeviceBackupPlan?> _approval(BuildContext context, SyncConfig config) {
+typedef _ScheduleApproval = ({
+  DeviceBackupPlan schedule,
+  DeviceBackupRetention? retention,
+});
+
+Future<_ScheduleApproval?> _approval(
+  BuildContext context,
+  SyncConfig config, {
+  required bool retentionSupported,
+}) {
   var hours = config.backupIntervalHours;
   var maximum = config.maxLocalBackups;
   var covers = config.includeCovers;
-  return showDialog<DeviceBackupPlan>(
+  var rolling = false;
+  var days = 0;
+  var mib = 0;
+  var consent = false;
+  return showDialog<_ScheduleApproval>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) {
@@ -164,7 +189,7 @@ Future<DeviceBackupPlan?> _approval(BuildContext context, SyncConfig config) {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(s.cloudScheduleHint),
+              Text(rolling ? s.backupRollingHint : s.cloudScheduleHint),
               const SizedBox(height: Space.sm),
               Text(s.cloudScheduleConsent),
               const SizedBox(height: Space.md),
@@ -183,15 +208,62 @@ Future<DeviceBackupPlan?> _approval(BuildContext context, SyncConfig config) {
                   ),
               ]),
               const SizedBox(height: Space.sm),
-              Text(s.cloudScheduleMaximum),
+              if (retentionSupported)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.backupRetention),
+                  subtitle: Text(s.backupRollingOption),
+                  value: rolling,
+                  onChanged: (v) => update(() {
+                    rolling = v;
+                    consent = false;
+                  }),
+                ),
+              Text(rolling ? s.backupRollingCount : s.cloudScheduleMaximum),
               _Actions([
                 for (final count in {1, 3, 5, 10, config.maxLocalBackups})
                   ChoiceChip(
                     label: Text(s.formatNumber(count)),
                     selected: maximum == count,
-                    onSelected: (_) => update(() => maximum = count),
+                    onSelected: (_) => update(() {
+                      maximum = count;
+                      consent = false;
+                    }),
                   ),
               ]),
+              if (rolling) ...[
+                Text(s.backupRollingAgeLabel),
+                _Actions([
+                  for (final age in const [0, 7, 30, 90, 180, 365])
+                    ChoiceChip(
+                      label: Text(age == 0 ? s.off : s.formatNumber(age)),
+                      selected: days == age,
+                      onSelected: (_) => update(() {
+                        days = age;
+                        consent = false;
+                      }),
+                    ),
+                ]),
+                Text(s.backupRollingSizeLabel),
+                _Actions([
+                  for (final budget in const [0, 128, 256, 512, 1024, 2048])
+                    ChoiceChip(
+                      label: Text(budget == 0 ? s.off : s.formatNumber(budget)),
+                      selected: mib == budget,
+                      onSelected: (_) => update(() {
+                        mib = budget;
+                        consent = false;
+                      }),
+                    ),
+                ]),
+                Text(s.backupRollingScope),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.backupRollingConsent),
+                  value: consent,
+                  onChanged: (v) => update(() => consent = v == true),
+                ),
+              ],
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.cloudCovers),
@@ -207,11 +279,15 @@ Future<DeviceBackupPlan?> _approval(BuildContext context, SyncConfig config) {
             ),
             FilledButton(
               key: const ValueKey('backup-schedule-approve'),
-              onPressed: () => Navigator.pop(context, (
-                hours: hours,
-                maximum: maximum,
-                covers: covers,
-              )),
+              onPressed: rolling && !consent
+                  ? null
+                  : () {
+                      final _ScheduleApproval plan = (
+                        schedule: (hours: hours, maximum: maximum, covers: covers),
+                        retention: rolling ? (days: days, mib: mib) : null,
+                      );
+                      Navigator.pop(context, plan);
+                    },
               child: Text(s.cloudScheduleStart),
             ),
           ],

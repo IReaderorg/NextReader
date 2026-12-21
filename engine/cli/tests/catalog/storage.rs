@@ -8,6 +8,7 @@ impl Library {
         let id = api::link_source_book(
             self.db(),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: "synthetic.external".into(),
                 book_url: book_url.into(),
@@ -16,6 +17,7 @@ impl Library {
                 synopsis: String::new(),
                 chapters: (0..2)
                     .map(|i| LinkedChapter {
+                        uploaded_at_ms: None,
                         title: format!("Chapter {i}"),
                         url: format!("{book_url}/{i}"),
                     })

@@ -1,5 +1,9 @@
-//! Anonymous, explicitly approved synthesis. The device keeps its playback
+//! Explicitly approved synthesis. The device keeps its playback
 //! cursor. A render submits only the selected short passage to one provider.
+mod audio_cache;
+mod discovery;
+pub use discovery::{discover, discover_authenticated};
+pub use audio_cache::{cache, cache_plan, cache_size};
 mod gradio;
 mod request;
 mod settings;
@@ -13,6 +17,7 @@ use crate::domain::{
 };
 use request::Request;
 use serde_json::json;
+use zeroize::Zeroizing;
 
 const CANCELLED: &str = "speech.cancelled";
 const TIMEOUT: &str = "speech.timeout";
@@ -51,6 +56,62 @@ fn synthesize(
     approved: bool,
     request_id: String,
 ) -> Result<(Vec<u8>, SpeechMetadata), String> {
+    synthesize_with_key(server, passage, approved, request_id, None)
+}
+
+fn protected_endpoint(server: &SpeechServer, secret: &str) -> Result<(), String> {
+    if server.kind != Kind::Openai
+        || !server.address.starts_with("https://")
+        || !(1..=4096).contains(&secret.len())
+        || !secret.bytes().all(|c| c.is_ascii_graphic())
+        || validate(server.clone())?.address != server.address
+    {
+        return Err(REJECTED.into());
+    }
+    Ok(())
+}
+
+pub fn authenticated(
+    db: &str,
+    server: SpeechServer,
+    passage: String,
+    action: &str,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<Vec<u8>, String> {
+    let key = Zeroizing::new(secret);
+    protected_endpoint(&server, &key)?;
+    match action {
+        "render" => synthesize_with_key(server, &passage, approved, request_id, Some(&key))
+            .map(|(audio, _)| audio),
+        "download" if approved => audio_cache::cached(
+            db, server, passage, true, request_id, Some(&key),
+        ),
+        _ => Err(REJECTED.into()),
+    }
+}
+
+pub fn probe_authenticated(
+    server: SpeechServer,
+    passage: String,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<SpeechMetadata, String> {
+    let key = Zeroizing::new(secret);
+    protected_endpoint(&server, &key)?;
+    synthesize_with_key(server, &passage, approved, request_id, Some(&key))
+        .map(|(_, metadata)| metadata)
+}
+
+fn synthesize_with_key(
+    server: SpeechServer,
+    passage: &str,
+    approved: bool,
+    request_id: String,
+    key: Option<&str>,
+) -> Result<(Vec<u8>, SpeechMetadata), String> {
     if !approved {
         return Err(REJECTED.into());
     }
@@ -87,7 +148,12 @@ fn synthesize(
         Kind::Openai => {
             let payload = json!({"model":server.model,"input":passage,"voice":server.speaker,
                 "response_format":"wav","speed":server.speed});
-            request.post_json(target, payload, MAX_WAVE)?
+            if let Some(secret) = key {
+                let bearer = Zeroizing::new(format!("Bearer {secret}"));
+                request.post_private(target, payload, &bearer, MAX_WAVE)?
+            } else {
+                request.post_json(target, payload, MAX_WAVE)?
+            }
         }
         Kind::Gradio => gradio::render(&request, &server, template, passage)?,
     };

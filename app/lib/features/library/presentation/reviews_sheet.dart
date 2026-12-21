@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
 import '../../../design/controls.dart';
+import '../../../design/motion.dart' show LoadingBar, LoadingSpinner;
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -170,7 +171,7 @@ class _BookReviewStripState extends State<BookReviewStrip> {
       if (summary == null) {
         return const SizedBox(
           height: Space.target,
-          child: Center(child: LinearProgressIndicator()),
+          child: Center(child: LoadingBar()),
         );
       }
       return _strip(context, summary.$1, summary.$2);
@@ -527,7 +528,7 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: LoadingSpinner()),
       );
     }
     return ListView.builder(
@@ -801,7 +802,7 @@ class _ChapterReviewDialogState extends State<_ChapterReviewDialog> {
     title: Text(context.l10n.reviewChapter),
     content: SingleChildScrollView(
       child: _loading
-          ? const LinearProgressIndicator()
+          ? const LoadingBar()
           : _loadFailed
           ? _ReviewLoadError(_load)
           : Column(
@@ -851,4 +852,184 @@ class _ChapterReviewDialogState extends State<_ChapterReviewDialog> {
         ),
     ],
   );
+}
+
+Future<void> showChapterComments(
+  BuildContext context, {
+  required int bookId,
+  required String bookTitle,
+  required int chapterIndex,
+  required String chapterTitle,
+}) async {
+  await sheet<void>(
+    context,
+    _ChapterComments(
+      store: _reviews(context, null),
+      community: AppServicesScope.maybeOf(context)?.community ?? communityRepository,
+      bookId: bookId,
+      bookTitle: bookTitle,
+      chapterIndex: chapterIndex,
+      chapterTitle: chapterTitle,
+    ),
+  );
+}
+
+class _ChapterComments extends StatefulWidget {
+  const _ChapterComments({
+    required this.store,
+    required this.community,
+    required this.bookId,
+    required this.bookTitle,
+    required this.chapterIndex,
+    required this.chapterTitle,
+  });
+
+  final ReviewStore store;
+  final CommunityRepository community;
+  final int bookId, chapterIndex;
+  final String bookTitle, chapterTitle;
+
+  @override
+  State<_ChapterComments> createState() => _ChapterCommentsState();
+}
+
+class _ChapterCommentsState extends State<_ChapterComments> {
+  late Future<ChapterReview?> _local = _read();
+  bool _busy = false;
+  List<RemoteChapterReviewItem>? _remote;
+
+  Future<ChapterReview?> _read() =>
+      widget.store.getChapterReview(widget.bookId, widget.chapterIndex);
+
+  void _reload() => setState(() => _local = _read());
+
+  Future<void> _write() async {
+    await showChapterReviewDialog(
+      context,
+      bookId: widget.bookId,
+      chapterIndex: widget.chapterIndex,
+      chapterTitle: widget.chapterTitle,
+      store: widget.store,
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _community({ChapterReview? publish}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        publish == null ? s.readerLoadComments : s.reviewPublishConfirm,
+        publish == null ? s.readerFetchConsent : s.readerPublishConsent,
+        action: publish == null ? s.readerLoadComments : s.reviewPublish,
+      );
+      if (!mounted || !approved || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (publish != null) {
+        final saved = await widget.community.submitChapterReview(
+          bookTitle: widget.bookTitle,
+          chapterName: widget.chapterTitle,
+          rating: publish.rating,
+          reviewText: publish.note,
+        );
+        if (!mounted) return;
+        setState(() => _remote = [
+          saved,
+          for (final item in _remote ?? const <RemoteChapterReviewItem>[])
+            if (item.id != saved.id) item,
+        ]);
+        notify(context, context.l10n.reviewPublished);
+      } else {
+        final items = await widget.community.fetchChapterReviews(widget.bookTitle);
+        if (!mounted) return;
+        setState(() => _remote = [
+          for (final item in items)
+            if (item.chapterName.trim() == widget.chapterTitle.trim() &&
+                item.bookTitle.trim() == widget.bookTitle.trim())
+              item,
+        ]);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final s = context.l10n;
+      notify(
+        context,
+        error is CommunityBackendException
+            ? s.communityFailure(error.issue)
+            : publish == null ? s.reviewLoadFailed : s.reviewPublishFailed,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final remote = _remote;
+    return ListView(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      children: [
+        Text(s.reviewImpressions, style: Theme.of(context).textTheme.titleLarge),
+        Text(widget.chapterTitle, maxLines: 3, overflow: TextOverflow.ellipsis),
+        FutureBuilder<ChapterReview?>(
+          future: _local,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return _ReviewLoadError(_reload);
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LoadingBar();
+            }
+            final mine = snapshot.data;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (mine != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: _ReviewBadge(mine.rating),
+                    title: Text(s.reviewYours),
+                    subtitle: Text(mine.note),
+                  ),
+                Wrap(
+                  spacing: Space.sm,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _write,
+                      icon: Icon(mine == null ? Icons.add : Icons.edit_outlined),
+                      label: Text(mine == null ? s.reviewWrite : s.reviewEdit),
+                    ),
+                    if (mine != null && mine.note.trim().isNotEmpty)
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _community(publish: mine),
+                        child: Text(s.reviewPublish),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        const Divider(),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _community(),
+          icon: const Icon(Icons.forum_outlined),
+          label: Text(s.readerLoadComments),
+        ),
+        if (_busy) const LoadingBar(),
+        if (remote != null && remote.isEmpty) Text(s.reviewEmpty),
+        if (remote != null)
+          for (final review in remote)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: _ReviewBadge(review.rating, community: true),
+              title: Text(review.username.isEmpty ? s.community : review.username),
+              subtitle: Text(review.reviewText),
+            ),
+      ],
+    );
+  }
 }

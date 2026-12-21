@@ -96,6 +96,14 @@ Future<void> claimCommunityReward(
   Future<void> Function() reload,
 ) async {
   try {
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      s.communityDailyReward,
+      s.communityWalletAccount,
+      action: s.communityCheckIn,
+    );
+    if (!approved || !context.mounted) return;
     final result = await repository.claimDailyCheckIn();
     if (!context.mounted) return;
     notify(context, context.l10n.dailyReward(result));

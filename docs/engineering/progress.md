@@ -646,3 +646,7 @@ See [initial measurements](../cli-roadmap.md). The 10,000-book synthetic workloa
 ## How to maintain this log
 
 Add the commit identifier after a milestone is committed. Record tests actually run and their fixture, timings, comparison conditions and known gaps. Keep generated output, credentials, personal paths, personal data and build products out of version control. Update the resume point before handing off work.
+
+### Batch 4 · coding only, based on fa785f9
+
+Uncommitted work covers OPDS, source upload dates, automatic chapter downloads, Library display settings, reader margins and listening controls. See PARITY.md. Native and HTTP bindings and locale bundles generated. Tests, analysis, platform runs and milestone commit deferred to the end of coding by request. The Android profile cache repair remains pending.

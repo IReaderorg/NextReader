@@ -92,13 +92,16 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
             ListTile(
               title: Text(item.value),
               selected: view.order == item.key,
-              leading: Icon(
-                view.order != item.key
-                    ? Icons.sort_rounded
-                    : view.ascending
-                    ? Icons.arrow_upward_rounded
-                    : Icons.arrow_downward_rounded,
-              ),
+              selectedTileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              trailing: Icon(view.order == item.key
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off),
+              leading: view.order == item.key
+                  ? Icon(view.ascending
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded)
+                  : null,
               subtitle: view.order == item.key
                   ? Text(view.ascending ? s.ascending : s.descending)
                   : null,
@@ -113,6 +116,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
             onColumnsChanged: (n) => setState(() => columns = n),
           ),
           SectionHeader(s.badge),
+          toggle(ShelfDisplay.total, s.totalChapters),
           toggle(ShelfDisplay.read, s.readChapters),
           toggle(ShelfDisplay.unread, s.unreadChapters),
           toggle(ShelfDisplay.downloaded, s.downloadedChapters),

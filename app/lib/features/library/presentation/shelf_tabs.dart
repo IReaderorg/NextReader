@@ -106,7 +106,7 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                             ),
                             if (counts) ...[
                               const SizedBox(width: 6),
-                              CountBadge(row.count),
+                              Text(context.l10n.bookTabCount(row.count)),
                             ],
                           ],
                         ),

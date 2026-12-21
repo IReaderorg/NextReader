@@ -23,6 +23,14 @@ class SecurityController extends ChangeNotifier {
   bool obscured = false;
   bool busy = false;
   int coverSession = 0;
+  int _artRevision = 0;
+  int get artRevision => _artRevision;
+  bool get hideArtwork => sealed || profile.hideCovers;
+
+  Future<void> setHideCovers(bool enabled) => run(() async {
+    await session.changePrivacy(hideCovers: enabled);
+    _artRevision++;
+  });
   PrivacyProfile get profile => session.profile;
   bool get sealed => !ready || session.locked || obscured;
   late final Future<bool> deviceAvailable = _supports();
@@ -72,6 +80,7 @@ class SecurityController extends ChangeNotifier {
 
   void lockAdult() {
     session.lockAdult();
+    _artRevision++;
     _emit();
   }
 

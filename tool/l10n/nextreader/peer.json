@@ -1,0 +1,230 @@
+{
+  "peer.title": {
+    "en": "Transfer reading progress",
+    "es": "Transferir progreso de lectura",
+    "fa": "انتقال پیشرفت مطالعه",
+    "ar": "نقل تقدم القراءة"
+  },
+  "peer.native": {
+    "en": "Pairing is available in the installed app on both devices.",
+    "es": "El emparejamiento requiere la aplicación instalada en ambos dispositivos.",
+    "fa": "برای جفت‌سازی، برنامه باید روی هر دو دستگاه نصب باشد.",
+    "ar": "يتطلب الاقتران تثبيت التطبيق على الجهازين."
+  },
+  "peer.enable": {
+    "en": "Connect two installed NextReader apps on a trusted local network. Sharing starts only when you choose Send and tap Start.",
+    "es": "Conecta dos aplicaciones NextReader en una red local de confianza. Para compartir, elige Enviar y pulsa Iniciar.",
+    "fa": "دو برنامهٔ نصب‌شدهٔ NextReader را در شبکهٔ محلی مطمئن وصل کنید. برای اشتراک، ارسال و سپس شروع را بزنید.",
+    "ar": "اربط نسختين مثبتتين من NextReader على شبكة محلية موثوقة. لبدء المشاركة اختر إرسال ثم اضغط بدء."
+  },
+  "peer.send": {
+    "en": "Send",
+    "es": "Enviar",
+    "fa": "ارسال",
+    "ar": "إرسال"
+  },
+  "peer.receive": {
+    "en": "Receive",
+    "es": "Recibir",
+    "fa": "دریافت",
+    "ar": "استلام"
+  },
+  "peer.private": {
+    "en": "Leave private reading and unlock protected content before pairing.",
+    "es": "Sal de la lectura privada y desbloquea el contenido protegido antes de emparejar.",
+    "fa": "پیش از جفت‌سازی از مطالعهٔ خصوصی خارج شوید و محتوای محافظت‌شده را باز کنید.",
+    "ar": "اخرج من القراءة الخاصة وافتح المحتوى المحمي قبل الاقتران."
+  },
+  "peer.known": {
+    "en": "Saved devices",
+    "es": "Dispositivos guardados",
+    "fa": "دستگاه‌های ذخیره‌شده",
+    "ar": "الأجهزة المحفوظة"
+  },
+  "peer.nearby": {
+    "en": "Nearby devices",
+    "es": "Dispositivos cercanos",
+    "fa": "دستگاه‌های نزدیک",
+    "ar": "الأجهزة القريبة"
+  },
+  "peer.noSaved": {
+    "en": "Bookmark an address to reuse it. Each transfer needs a new code.",
+    "es": "Guarda una dirección para reutilizarla. Cada transferencia necesita un código nuevo.",
+    "fa": "برای استفادهٔ دوباره، نشانی را ذخیره کنید. هر انتقال به کد جدید نیاز دارد.",
+    "ar": "احفظ العنوان لإعادة استخدامه. كل عملية نقل تحتاج إلى رمز جديد."
+  },
+  "peer.none": {
+    "en": "No devices found. Start sending on the other device or enter its address.",
+    "es": "No se encontraron dispositivos. Inicia el envío en el otro dispositivo o escribe su dirección.",
+    "fa": "دستگاهی پیدا نشد. در دستگاه دیگر ارسال را شروع کنید یا نشانی آن را وارد کنید.",
+    "ar": "لم يتم العثور على أجهزة. ابدأ الإرسال من الجهاز الآخر أو أدخل عنوانه."
+  },
+  "peer.discover": {
+    "en": "Device discovery",
+    "es": "Detección de dispositivos",
+    "fa": "یافتن دستگاه‌ها",
+    "ar": "اكتشاف الأجهزة"
+  },
+  "peer.broadcast": {
+    "en": "Send one discovery request to this local network? Nearby devices will see your network address. No book data or pairing code is sent.",
+    "es": "¿Enviar una solicitud de detección a esta red local? Los dispositivos cercanos verán tu dirección de red. No se envían datos de libros ni códigos.",
+    "fa": "یک درخواست جست‌وجو در شبکهٔ محلی فرستاده شود؟ دستگاه‌های نزدیک نشانی شبکهٔ شما را می‌بینند. اطلاعات کتاب یا کد فرستاده نمی‌شود.",
+    "ar": "هل تريد إرسال طلب اكتشاف واحد في الشبكة المحلية؟ سترى الأجهزة القريبة عنوانك. لن تُرسل بيانات الكتب أو رمز الاقتران."
+  },
+  "peer.address": {
+    "en": "Private IPv4 address",
+    "es": "Dirección IPv4 privada",
+    "fa": "نشانی خصوصی IPv4",
+    "ar": "عنوان IPv4 خاص"
+  },
+  "peer.code": {
+    "en": "Pairing code",
+    "es": "Código de emparejamiento",
+    "fa": "کد جفت‌سازی",
+    "ar": "رمز الاقتران"
+  },
+  "peer.bookmark": {
+    "en": "Save this address",
+    "es": "Guardar esta dirección",
+    "fa": "ذخیرهٔ این نشانی",
+    "ar": "حفظ هذا العنوان"
+  },
+  "peer.forget": {
+    "en": "Forget this address",
+    "es": "Olvidar esta dirección",
+    "fa": "فراموش کردن این نشانی",
+    "ar": "نسيان هذا العنوان"
+  },
+  "peer.hint": {
+    "en": "Use port {0} on both devices. Enter the address and code from the sending device.",
+    "es": "Usa el puerto {0} en ambos dispositivos. Introduce la dirección y el código del dispositivo emisor.",
+    "fa": "در هر دو دستگاه از درگاه {0} استفاده کنید. نشانی و کد دستگاه فرستنده را وارد کنید.",
+    "ar": "استخدم المنفذ {0} على الجهازين. أدخل العنوان والرمز من الجهاز المرسل."
+  },
+  "peer.request": {
+    "en": "Connect to {0} on port {1} and preview reading positions? You choose which changes to apply.",
+    "es": "¿Conectar a {0} por el puerto {1} para revisar las posiciones de lectura? Tú eliges los cambios.",
+    "fa": "برای پیش‌نمایش موقعیت‌های مطالعه به {0} در درگاه {1} وصل شوید؟ تغییرات را خودتان انتخاب می‌کنید.",
+    "ar": "هل تريد الاتصال بـ {0} عبر المنفذ {1} لمعاينة مواضع القراءة؟ تختار التغييرات التي ستطبقها."
+  },
+  "peer.sendHint": {
+    "en": "Start here, then select Receive on the other device. Stay on this screen while pairing.",
+    "es": "Empieza aquí y elige Recibir en el otro dispositivo. Mantén esta pantalla abierta.",
+    "fa": "از اینجا شروع کنید و در دستگاه دیگر دریافت را بزنید. در این صفحه بمانید.",
+    "ar": "ابدأ هنا ثم اختر استلام على الجهاز الآخر. ابق في هذه الشاشة أثناء الاقتران."
+  },
+  "peer.consent": {
+    "en": "For two minutes, devices on your private network can discover this address. Anyone with the code can receive an encrypted copy of up to 500 recent reading positions, including book and chapter identifiers and reading times. Book text and account details stay here.",
+    "es": "Durante dos minutos, los dispositivos de la red privada podrán detectar esta dirección. Quien tenga el código podrá recibir una copia cifrada de hasta 500 posiciones recientes, con identificadores de libros y capítulos y fechas de lectura. El texto y la cuenta se quedan aquí.",
+    "fa": "دستگاه‌های شبکهٔ خصوصی تا دو دقیقه می‌توانند این نشانی را بیابند. دارندهٔ کد می‌تواند نسخهٔ رمزگذاری‌شدهٔ حداکثر ۵۰۰ موقعیت اخیر همراه با شناسهٔ کتاب و فصل و زمان مطالعه را دریافت کند. متن کتاب و حساب منتقل نمی‌شوند.",
+    "ar": "لمدة دقيقتين تستطيع أجهزة الشبكة الخاصة اكتشاف هذا العنوان. يمكن لمن يملك الرمز استلام نسخة مشفرة من آخر 500 موضع قراءة مع معرّفات الكتب والفصول وأوقات القراءة. يبقى النص وتفاصيل الحساب هنا."
+  },
+  "peer.sharing": {
+    "en": "Ready to send · {0} positions · Port {1}",
+    "es": "Listo para enviar · {0} posiciones · Puerto {1}",
+    "fa": "آمادهٔ ارسال · {0} موقعیت · درگاه {1}",
+    "ar": "جاهز للإرسال · المواضع {0} · المنفذ {1}"
+  },
+  "peer.invitation": {
+    "en": "Enter this code on your other device within two minutes. Keep it private.",
+    "es": "Introduce este código en tu otro dispositivo antes de dos minutos. No lo compartas.",
+    "fa": "این کد را تا دو دقیقه در دستگاه دیگر وارد کنید. آن را محرمانه نگه دارید.",
+    "ar": "أدخل هذا الرمز على جهازك الآخر خلال دقيقتين. احتفظ به سراً."
+  },
+  "peer.ended": {
+    "en": "Sharing ended. Check the receiving device for the preview.",
+    "es": "El envío terminó. Revisa la vista previa en el otro dispositivo.",
+    "fa": "اشتراک پایان یافت. پیش‌نمایش را در دستگاه گیرنده ببینید.",
+    "ar": "انتهت المشاركة. راجع المعاينة على الجهاز المستلم."
+  },
+  "peer.review": {
+    "en": "Review reading positions",
+    "es": "Revisar posiciones de lectura",
+    "fa": "بررسی موقعیت‌های مطالعه",
+    "ar": "مراجعة مواضع القراءة"
+  },
+  "peer.compare": {
+    "en": "This device · {0} · {1}    Other device · {2} · {3}",
+    "es": "Este dispositivo · {0} · {1}    Otro dispositivo · {2} · {3}",
+    "fa": "این دستگاه · {0} · {1}    دستگاه دیگر · {2} · {3}",
+    "ar": "هذا الجهاز · {0} · {1}    الجهاز الآخر · {2} · {3}"
+  },
+  "peer.unread": {
+    "en": "Not started",
+    "es": "Sin empezar",
+    "fa": "شروع نشده",
+    "ar": "لم تبدأ بعد"
+  },
+  "peer.skipped": {
+    "en": "Skipped {0} unchanged, unavailable or queued positions. Choose which local positions to replace.",
+    "es": "Se omitieron {0} posiciones iguales, no disponibles o en cola. Elige cuáles reemplazar.",
+    "fa": "از {0} موقعیت یکسان، ناموجود یا در صف گذشتیم. موقعیت‌های محلی برای جایگزینی را انتخاب کنید.",
+    "ar": "تم تخطي {0} من المواضع المتطابقة أو غير المتاحة أو المنتظرة. اختر المواضع المحلية التي تريد استبدالها."
+  },
+  "peer.noMatch": {
+    "en": "No matching changes to apply.",
+    "es": "No hay cambios coincidentes.",
+    "fa": "تغییر منطبقی برای اعمال وجود ندارد.",
+    "ar": "لا توجد تغييرات متطابقة لتطبيقها."
+  },
+  "peer.selected": {
+    "en": "Apply ({0})",
+    "es": "Aplicar ({0})",
+    "fa": "اعمال ({0})",
+    "ar": "تطبيق ({0})"
+  },
+  "peer.apply": {
+    "en": "Replace the selected reading positions ({0}) with the other device’s positions? This can move you backwards.",
+    "es": "¿Reemplazar las posiciones seleccionadas ({0}) con las del otro dispositivo? Podrías retroceder.",
+    "fa": "موقعیت‌های منتخب ({0}) با موقعیت‌های دستگاه دیگر جایگزین شوند؟ ممکن است عقب بروید.",
+    "ar": "هل تريد استبدال المواضع المختارة ({0}) بمواضع الجهاز الآخر؟ قد تعود إلى مواضع سابقة."
+  },
+  "peer.saved": {
+    "en": "Selected positions updated.",
+    "es": "Posiciones seleccionadas actualizadas.",
+    "fa": "موقعیت‌های منتخب به‌روز شدند.",
+    "ar": "تم تحديث المواضع المحددة."
+  },
+  "peer.invalid": {
+    "en": "Enter a private IPv4 address and the exact code from the other device.",
+    "es": "Escribe una dirección IPv4 privada y el código exacto del otro dispositivo.",
+    "fa": "نشانی خصوصی IPv4 و کد دقیق دستگاه دیگر را وارد کنید.",
+    "ar": "أدخل عنوان IPv4 خاصاً ورمز الجهاز الآخر بدقة."
+  },
+  "peer.denied": {
+    "en": "Could not pair. Start sharing again and enter the new code.",
+    "es": "No se pudo emparejar. Reinicia el envío e introduce el nuevo código.",
+    "fa": "جفت‌سازی ممکن نشد. ارسال را دوباره شروع کنید و کد جدید را وارد کنید.",
+    "ar": "تعذر الاقتران. ابدأ المشاركة من جديد وأدخل الرمز الجديد."
+  },
+  "peer.network": {
+    "en": "Could not connect. Check the local network, port and device address.",
+    "es": "No se pudo conectar. Comprueba la red local, el puerto y la dirección.",
+    "fa": "اتصال برقرار نشد. شبکهٔ محلی، درگاه و نشانی را بررسی کنید.",
+    "ar": "تعذر الاتصال. تحقق من الشبكة المحلية والمنفذ وعنوان الجهاز."
+  },
+  "peer.busy": {
+    "en": "Another transfer is active or this port is in use.",
+    "es": "Ya hay una transferencia activa o el puerto está ocupado.",
+    "fa": "انتقال دیگری فعال است یا درگاه در حال استفاده است.",
+    "ar": "توجد عملية نقل نشطة أو المنفذ قيد الاستخدام."
+  },
+  "peer.limit": {
+    "en": "The transfer or saved device list is full.",
+    "es": "Se alcanzó el límite de transferencia o de dispositivos guardados.",
+    "fa": "به سقف انتقال یا تعداد دستگاه‌های ذخیره‌شده رسیدید.",
+    "ar": "تم بلوغ حد النقل أو الأجهزة المحفوظة."
+  },
+  "peer.empty": {
+    "en": "Read a downloaded chapter before sending progress.",
+    "es": "Lee un capítulo descargado antes de enviar el progreso.",
+    "fa": "پیش از ارسال پیشرفت یک فصل دانلودشده را بخوانید.",
+    "ar": "اقرأ فصلاً منزلاً قبل إرسال التقدم."
+  },
+  "peer.stale": {
+    "en": "The preview expired or a reading position changed. Pair again to review the latest positions.",
+    "es": "La vista previa caducó o cambió una posición. Vuelve a emparejar para revisar las posiciones actuales.",
+    "fa": "پیش‌نمایش منقضی شد یا موقعیتی تغییر کرد. برای دیدن آخرین موقعیت‌ها دوباره جفت شوید.",
+    "ar": "انتهت المعاينة أو تغير أحد المواضع. أعد الاقتران لمراجعة أحدث المواضع."
+  }
+}

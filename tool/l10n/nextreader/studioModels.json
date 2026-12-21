@@ -1,0 +1,128 @@
+{
+  "studioModels.title": {
+    "en": "Audio & Voice Studio",
+    "es": "Estudio de audio y voz",
+    "ar": "استوديو الصوت والنطق",
+    "fa": "استودیوی صدا و گفتار"
+  },
+  "studioModels.voices": {
+    "en": "Voices & Engines",
+    "es": "Voces y motores",
+    "ar": "الأصوات والمحركات",
+    "fa": "صداها و موتور‌ها"
+  },
+  "studioModels.models": {
+    "en": "Cloud Models",
+    "es": "Modelos en la nube",
+    "ar": "النماذج السحابية",
+    "fa": "مدل‌های ابری"
+  },
+  "studioModels.playback": {
+    "en": "Playback & Cache",
+    "es": "Reproducción y caché",
+    "ar": "التشغيل والتخزين المؤقت",
+    "fa": "پخش و حافظهٔ موقت"
+  },
+  "studioModels.highlights": {
+    "en": "Highlighting",
+    "es": "Resaltado",
+    "ar": "التمييز",
+    "fa": "برجسته‌سازی"
+  },
+  "studioModels.ratePitch": {
+    "en": "Speed {0}× | Pitch {1}×",
+    "es": "Velocidad {0}× | Tono {1}×",
+    "ar": "السرعة {0}× | النبرة {1}×",
+    "fa": "سرعت {0}× | زیر و بمی {1}×"
+  },
+  "studioModels.rate": {
+    "en": "Speed {0}×",
+    "es": "Velocidad {0}×",
+    "ar": "السرعة {0}×",
+    "fa": "سرعت {0}×"
+  },
+  "studioModels.test": {
+    "en": "Test voice",
+    "es": "Probar voz",
+    "ar": "اختبار الصوت",
+    "fa": "آزمایش صدا"
+  },
+  "studioModels.plugins": {
+    "en": "Voice Plugins",
+    "es": "Complementos de voz",
+    "ar": "إضافات الصوت",
+    "fa": "افزونه‌های صدا"
+  },
+  "studioModels.pluginHint": {
+    "en": "These IReader plugins require a compatible Gradio server. Choose a model to set it up.",
+    "es": "Estos complementos de IReader requieren un servidor Gradio compatible. Elige un modelo para configurarlo.",
+    "ar": "تحتاج إضافات IReader هذه إلى خادم Gradio متوافق. اختر نموذجًا لإعداده.",
+    "fa": "این افزونه‌های IReader به سرور سازگار Gradio نیاز دارند. برای راه‌اندازی یک مدل را انتخاب کنید."
+  },
+  "studioModels.setup": {
+    "en": "Set up",
+    "es": "Configurar",
+    "ar": "إعداد",
+    "fa": "راه‌اندازی"
+  },
+  "studioModels.pluginSetup": {
+    "en": "NextReader cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {text} for the text input. Test a sample before reading.",
+    "es": "NextReader no ejecuta el complemento original. Introduce la URL, el método de API, las entradas ordenadas y el índice de salida de audio del servidor Gradio. Usa {text} para el texto. Prueba una muestra antes de leer.",
+    "ar": "لا يستطيع NextReader تشغيل الإضافة الأصلية. أدخل رابط خادم Gradio واسم طريقة API والمدخلات بالترتيب وفهرس مخرج الصوت. استخدم {text} لإدخال النص. جرّب عينة قبل القراءة.",
+    "fa": "NextReader افزونهٔ اصلی را اجرا نمی‌کند. نشانی، نام تابع API، ورودی‌ها به ترتیب و شمارهٔ خروجی صدا را از سرور Gradio وارد کنید. برای متن از {text} استفاده کنید. پیش از خواندن یک نمونه را امتحان کنید."
+  },
+  "studioModels.vox": {
+    "en": "High-quality speech synthesis",
+    "es": "Síntesis de voz de alta calidad",
+    "ar": "توليد صوت عالي الجودة",
+    "fa": "تولید گفتار باکیفیت"
+  },
+  "studioModels.inflect": {
+    "en": "Compact voice model",
+    "es": "Modelo de voz compacto",
+    "ar": "نموذج صوتي صغير",
+    "fa": "مدل گفتار کم‌حجم"
+  },
+  "studioModels.fish": {
+    "en": "Multilingual speech",
+    "es": "Voz multilingüe",
+    "ar": "نطق متعدد اللغات",
+    "fa": "گفتار چندزبانه"
+  },
+  "studioModels.edge": {
+    "en": "Microsoft Edge voices",
+    "es": "Voces de Microsoft Edge",
+    "ar": "أصوات Microsoft Edge",
+    "fa": "صداهای Microsoft Edge"
+  },
+  "studioModels.bark": {
+    "en": "Generative speech from Suno",
+    "es": "Voz generativa de Suno",
+    "ar": "صوت توليدي من Suno",
+    "fa": "گفتار مولد Suno"
+  },
+  "studioModels.gradio": {
+    "en": "Gradio TTS (Online)",
+    "es": "Gradio TTS (en línea)",
+    "ar": "Gradio TTS (عبر الإنترنت)",
+    "fa": "Gradio TTS (آنلاین)"
+  },
+  "studioModels.gradioHint": {
+    "en": "Choose a Gradio server or Hugging Face Space. Turn off to return to the device voice.",
+    "es": "Elige un servidor Gradio o un Space de Hugging Face. Desactiva para volver a la voz del dispositivo.",
+    "ar": "اختر خادم Gradio أو مساحة Hugging Face. أوقف الخيار للعودة إلى صوت الجهاز.",
+    "fa": "سرور Gradio یا فضای Hugging Face را انتخاب کنید. با خاموش کردن به صدای دستگاه بازگردید."
+  },
+  "studioModels.useModel": {
+    "en": "Select a voice model",
+    "es": "Seleccionar un modelo de voz",
+    "ar": "اختيار نموذج صوتي",
+    "fa": "انتخاب مدل صدا"
+  },
+  "studioModels.scope": {
+    "en": "Saving or selecting a model sends no text. Availability and usage limits depend on the server. Audio must be compatible WAV.",
+    "es": "Guardar o seleccionar un modelo no envía texto. La disponibilidad y los límites dependen del servidor. El audio debe ser WAV compatible.",
+    "ar": "لا يُرسل النص عند حفظ النموذج أو اختياره. يعتمد التوفر وحدود الاستخدام على الخادم. يجب أن يكون الصوت بصيغة WAV متوافقة.",
+    "fa": "ذخیره یا انتخاب مدل متنی ارسال نمی‌کند. دسترسی و محدودیت‌ها به سرور بستگی دارند. صدا باید با قالب WAV سازگار باشد."
+  }
+}

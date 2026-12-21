@@ -1,0 +1,26 @@
+{
+  "leaderboardExtra.refreshReading": {
+    "en": "Refresh reading rankings automatically",
+    "es": "Actualizar automáticamente la clasificación de lectura",
+    "fa": "به‌روزرسانی خودکار رتبه‌بندی مطالعه",
+    "ar": "تحديث ترتيب القراءة تلقائيًا"
+  },
+  "leaderboardExtra.refreshDonations": {
+    "en": "Refresh donation rankings automatically",
+    "es": "Actualizar automáticamente la clasificación de donaciones",
+    "fa": "به‌روزرسانی خودکار رتبه‌بندی کمک‌های مالی",
+    "ar": "تحديث ترتيب التبرعات تلقائيًا"
+  },
+  "leaderboardExtra.refreshHint": {
+    "en": "Read rankings from Supabase every 30 seconds while this leaderboard is visible. Your reading stats stay on this device unless you share them.",
+    "es": "Consulta la clasificación en Supabase cada 30 segundos mientras esté visible. Las estadísticas de lectura se quedan en este dispositivo salvo que decidas compartirlas.",
+    "fa": "تا زمانی که جدول نمایش داده می‌شود، رتبه‌بندی هر ۳۰ ثانیه از Supabase دریافت می‌شود. آمار مطالعه روی دستگاه می‌ماند مگر اینکه آن را به اشتراک بگذارید.",
+    "ar": "تُجلب النتائج من Supabase كل ٣٠ ثانية أثناء عرض هذا الترتيب. تبقى إحصاءات القراءة على جهازك ما لم تشاركها."
+  },
+  "leaderboardExtra.refreshPaused": {
+    "en": "Could not refresh rankings. Automatic refresh is paused.",
+    "es": "No se pudo actualizar la clasificación. La actualización automática está en pausa.",
+    "fa": "دریافت رتبه‌بندی ممکن نشد. به‌روزرسانی خودکار متوقف شده است.",
+    "ar": "تعذّر تحديث الترتيب. توقف التحديث التلقائي مؤقتًا."
+  }
+}

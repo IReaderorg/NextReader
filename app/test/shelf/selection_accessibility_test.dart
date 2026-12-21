@@ -176,6 +176,7 @@ void main() {
                     available: false,
                     wasRead: false,
                     addedAt: 0,
+                    uploadedAtMs: null,
                   ),
                   mapped: true,
                   current: false,

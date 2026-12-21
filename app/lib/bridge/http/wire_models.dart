@@ -6,27 +6,13 @@ import 'dart:typed_data';
 
 enum ActivityScope { all, uncategorized, category }
 
-enum ChapterHealthReason {
-  empty,
-  unreadable,
-  tooShort,
-  errorPage,
-  replacements,
-  html,
-}
+enum ChapterHealthReason { empty, unreadable, tooShort, errorPage, replacements, html }
 
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
 enum ChapterOrder { source, title, bookmarked, read }
 
-enum CategoryRuleKind {
-  titleContains,
-  authorContains,
-  favoritesOnly,
-  downloadedOnly,
-  finishedOnly,
-  minChapters,
-}
+enum CategoryRuleKind { titleContains, authorContains, favoritesOnly, downloadedOnly, finishedOnly, minChapters }
 
 enum QuoteStyle { paper, midnight, sepia, ocean, forest }
 
@@ -36,14 +22,7 @@ enum TermType { character, place, item, custom }
 
 enum DownloadAction { pause, resume, cancel, retryFailed }
 
-enum DownloadFailure {
-  unavailable,
-  changed,
-  network,
-  content,
-  verification,
-  storage,
-}
+enum DownloadFailure { unavailable, changed, network, content, verification, storage }
 
 enum DownloadState { queued, paused, failed }
 
@@ -53,12 +32,7 @@ enum CloudEntity { librarySnapshot, book }
 
 enum CloudFailure { network, rejected }
 
-enum CloudOperation {
-  queue('queue'),
-  library_('library'),
-  keptLocal('keptLocal'),
-  keptRemote('keptRemote');
-
+enum CloudOperation { queue('queue'), library_('library'), keptLocal('keptLocal'), keptRemote('keptRemote');
   const CloudOperation(this.wireName);
   final String wireName;
   static CloudOperation fromWire(String value) =>
@@ -67,55 +41,21 @@ enum CloudOperation {
 
 enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
 
-enum BadgeUnit { chapter, day, minute, word }
+enum BadgeUnit { chapter, day, minute, word, book, quote, session }
 
-enum ReadingPrompt {
-  start,
-  continueStreak,
-  minutesLeft,
-  goalReached,
-  goalStreak,
-}
+enum ReadingPrompt { start, continueStreak, minutesLeft, goalReached, goalStreak }
 
-enum ReadingRank {
-  apprentice,
-  pageSeeker,
-  chapterScholar,
-  libraryArchivist,
-  grandChronicler,
-}
+enum ReadingRank { apprentice, pageSeeker, chapterScholar, libraryArchivist, grandChronicler }
 
 enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
 
-enum TranslationIssue {
-  cancelled,
-  timeout,
-  rejected,
-  credentials,
-  busy,
-  unavailable,
-  tooLarge,
-  badResponse,
-  empty,
-  stale,
-  interrupted,
-  storage,
-}
+enum TranslationIssue { cancelled, timeout, rejected, credentials, busy, unavailable, tooLarge, badResponse, empty, stale, interrupted, storage }
 
 enum TranslationTaskStatus { queued, running, completed, failed, cancelled }
 
 enum SpeechProvider { coqui, gradio, piper, openai }
 
-enum SyncProject {
-  single('single'),
-  auth('auth'),
-  reading('reading'),
-  library_('library'),
-  bookReviews('bookReviews'),
-  chapterReviews('chapterReviews'),
-  badges('badges'),
-  analytics('analytics');
-
+enum SyncProject { single('single'), auth('auth'), reading('reading'), library_('library'), bookReviews('bookReviews'), chapterReviews('chapterReviews'), badges('badges'), analytics('analytics');
   const SyncProject(this.wireName);
   final String wireName;
   static SyncProject fromWire(String value) =>
@@ -124,17 +64,7 @@ enum SyncProject {
 
 enum ReadingStatus { reading, complete, hold, dropped, planned, repeating }
 
-enum TrackIssue {
-  unavailable,
-  credentials,
-  busy,
-  rejected,
-  invalidResponse,
-  storage,
-  stale,
-  conflict,
-  pending,
-}
+enum TrackIssue { unavailable, credentials, busy, rejected, invalidResponse, storage, stale, conflict, pending }
 
 enum Tracker { aniList, myAnimeList, kitsu, mangaUpdates, myNovelList }
 
@@ -144,66 +74,15 @@ enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
 enum ModerationStatus { pending, approved, rejected }
 
-enum LibraryHealth {
-  counted,
-  healthy,
-  missing,
-  busy,
-  timedOut,
-  unavailable,
-  needsUpgrade,
-  newerSchema,
-  damaged,
-  inconsistent,
-}
+enum LibraryHealth { counted, healthy, missing, busy, timedOut, unavailable, needsUpgrade, newerSchema, damaged, inconsistent }
 
 enum FilingPurpose { change, unfile }
 
-enum ShelfFilter {
-  unread,
-  finished,
-  downloaded,
-  inProgress,
-  favorites,
-  started,
-  completed,
-}
+enum ShelfFilter { unread, finished, downloaded, inProgress, favorites, started, completed }
 
-enum ShelfOrder {
-  title,
-  lastRead,
-  dateAdded,
-  unread,
-  total,
-  author,
-  progress,
-  source,
-  dateFetched,
-  lastUpdated,
-}
+enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress, source, dateFetched, lastUpdated }
 
-enum RestoreNoticeKind {
-  unmatchedHistory,
-  missingOfflineText,
-  booksWithoutChapters,
-  skippedPages,
-  numericHistory,
-  unsupportedFields,
-  excludedTrackers,
-  excludedThemes,
-  excludedStatistics,
-  excludedSettings,
-  pendingBooks,
-  collections,
-  annotations,
-  keepGoals,
-  importGoals,
-  readingSessions,
-  categoryRules,
-  readingRules,
-  downloads,
-  cloudStrategy,
-}
+enum RestoreNoticeKind { unmatchedHistory, missingOfflineText, booksWithoutChapters, skippedPages, numericHistory, unsupportedFields, excludedTrackers, excludedThemes, excludedStatistics, excludedSettings, pendingBooks, collections, annotations, keepGoals, importGoals, readingSessions, categoryRules, readingRules, downloads, cloudStrategy }
 
 class BookSummary {
   final int id;
@@ -246,9 +125,7 @@ class BookSummary {
     hasCover: json['hasCover'] as bool,
     favorite: json['favorite'] as bool,
     lastRead: (json['lastRead'] as num).toDouble(),
-    shelf: json['shelf'] == null
-        ? null
-        : ShelfInfo.fromJson(json['shelf'] as Map<String, dynamic>),
+    shelf: json['shelf'] == null ? null : ShelfInfo.fromJson(json['shelf'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -273,22 +150,15 @@ class Category {
 
   const Category({required this.id, required this.name});
 
-  factory Category.fromJson(Map<String, dynamic> json) =>
-      Category(id: (json['id'] as num).toInt(), name: json['name'] as String);
+  factory Category.fromJson(Map<String, dynamic> json) => Category(
+    id: (json['id'] as num).toInt(),
+    name: json['name'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name};
-}
-
-class Chapter {
-  final String title;
-  final String text;
-
-  const Chapter({required this.title, required this.text});
-
-  factory Chapter.fromJson(Map<String, dynamic> json) =>
-      Chapter(title: json['title'] as String, text: json['text'] as String);
-
-  Map<String, dynamic> toJson() => {'title': title, 'text': text};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+  };
 }
 
 class ChapterInfo {
@@ -297,6 +167,7 @@ class ChapterInfo {
   final bool available;
   final bool wasRead;
   final double? addedAt;
+  final int? uploadedAtMs;
 
   const ChapterInfo({
     required this.title,
@@ -304,6 +175,7 @@ class ChapterInfo {
     required this.available,
     required this.wasRead,
     this.addedAt,
+    this.uploadedAtMs,
   });
 
   factory ChapterInfo.fromJson(Map<String, dynamic> json) => ChapterInfo(
@@ -312,6 +184,7 @@ class ChapterInfo {
     available: json['available'] as bool,
     wasRead: json['wasRead'] as bool,
     addedAt: (json['addedAt'] as num?)?.toDouble(),
+    uploadedAtMs: (json['uploadedAtMs'] as num?)?.toInt(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -320,6 +193,7 @@ class ChapterInfo {
     'available': available,
     'wasRead': wasRead,
     'addedAt': addedAt,
+    'uploadedAtMs': uploadedAtMs,
   };
 }
 
@@ -348,6 +222,61 @@ class EpubOptions {
     'includeToc': includeToc,
     'numberedChapters': numberedChapters,
     'relaxedSpacing': relaxedSpacing,
+  };
+}
+
+class OpdsEntry {
+  final String title;
+  final String author;
+  final String format;
+  final String url;
+  final String host;
+
+  const OpdsEntry({
+    required this.title,
+    required this.author,
+    required this.format,
+    required this.url,
+    required this.host,
+  });
+
+  factory OpdsEntry.fromJson(Map<String, dynamic> json) => OpdsEntry(
+    title: json['title'] as String,
+    author: json['author'] as String,
+    format: json['format'] as String,
+    url: json['url'] as String,
+    host: json['host'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'author': author,
+    'format': format,
+    'url': url,
+    'host': host,
+  };
+}
+
+class OpdsPage {
+  final String title;
+  final List<OpdsEntry> entries;
+  final String? next;
+
+  const OpdsPage({required this.title, required this.entries, this.next});
+
+  factory OpdsPage.fromJson(Map<String, dynamic> json) => OpdsPage(
+    title: json['title'] as String,
+    entries: [
+      for (final e in json['entries'] as List)
+        OpdsEntry.fromJson(e as Map<String, dynamic>),
+    ],
+    next: json['next'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'entries': [for (final e in entries) e.toJson()],
+    'next': next,
   };
 }
 
@@ -484,6 +413,26 @@ class ActivityQuery {
   };
 }
 
+class HistorySelection {
+  final int bookId;
+  final int index;
+  final double time;
+
+  const HistorySelection({required this.bookId, required this.index, required this.time});
+
+  factory HistorySelection.fromJson(Map<String, dynamic> json) => HistorySelection(
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    time: (json['time'] as num).toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'index': index,
+    'time': time,
+  };
+}
+
 class AnnotationDraft {
   final int bookId;
   final int index;
@@ -503,16 +452,15 @@ class AnnotationDraft {
     required this.color,
   });
 
-  factory AnnotationDraft.fromJson(Map<String, dynamic> json) =>
-      AnnotationDraft(
-        bookId: (json['bookId'] as num).toInt(),
-        index: (json['index'] as num).toInt(),
-        startUtf16: (json['startUtf16'] as num).toInt(),
-        endUtf16: (json['endUtf16'] as num).toInt(),
-        quote: json['quote'] as String,
-        note: json['note'] as String,
-        color: (json['color'] as num).toInt(),
-      );
+  factory AnnotationDraft.fromJson(Map<String, dynamic> json) => AnnotationDraft(
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    startUtf16: (json['startUtf16'] as num).toInt(),
+    endUtf16: (json['endUtf16'] as num).toInt(),
+    quote: json['quote'] as String,
+    note: json['note'] as String,
+    color: (json['color'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'bookId': bookId,
@@ -552,20 +500,19 @@ class ReaderAnnotation {
     this.status,
   });
 
-  factory ReaderAnnotation.fromJson(Map<String, dynamic> json) =>
-      ReaderAnnotation(
-        id: (json['id'] as num).toInt(),
-        bookId: (json['bookId'] as num).toInt(),
-        index: (json['index'] as num).toInt(),
-        startUtf16: (json['startUtf16'] as num).toInt(),
-        endUtf16: (json['endUtf16'] as num).toInt(),
-        quote: json['quote'] as String,
-        note: json['note'] as String,
-        color: (json['color'] as num).toInt(),
-        revision: (json['revision'] as num).toInt(),
-        updatedAt: (json['updatedAt'] as num).toDouble(),
-        status: json['status'] as String?,
-      );
+  factory ReaderAnnotation.fromJson(Map<String, dynamic> json) => ReaderAnnotation(
+    id: (json['id'] as num).toInt(),
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    startUtf16: (json['startUtf16'] as num).toInt(),
+    endUtf16: (json['endUtf16'] as num).toInt(),
+    quote: json['quote'] as String,
+    note: json['note'] as String,
+    color: (json['color'] as num).toInt(),
+    revision: (json['revision'] as num).toInt(),
+    updatedAt: (json['updatedAt'] as num).toDouble(),
+    status: json['status'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -619,11 +566,7 @@ class SearchPage {
   final int? nextIndex;
   final int nextUtf16;
 
-  const SearchPage({
-    required this.hits,
-    this.nextIndex,
-    required this.nextUtf16,
-  });
+  const SearchPage({required this.hits, this.nextIndex, required this.nextUtf16});
 
   factory SearchPage.fromJson(Map<String, dynamic> json) => SearchPage(
     hits: [
@@ -662,17 +605,16 @@ class ChapterHealthFinding {
     this.repairToken,
   });
 
-  factory ChapterHealthFinding.fromJson(Map<String, dynamic> json) =>
-      ChapterHealthFinding(
-        index: (json['index'] as num).toInt(),
-        title: json['title'] as String,
-        reason: ChapterHealthReason.values.byName(json['reason'] as String),
-        wordCount: (json['wordCount'] as num?)?.toInt(),
-        characterCount: (json['characterCount'] as num?)?.toInt(),
-        replacementCount: (json['replacementCount'] as num?)?.toInt(),
-        canRepair: json['canRepair'] as bool,
-        repairToken: json['repairToken'] as String?,
-      );
+  factory ChapterHealthFinding.fromJson(Map<String, dynamic> json) => ChapterHealthFinding(
+    index: (json['index'] as num).toInt(),
+    title: json['title'] as String,
+    reason: ChapterHealthReason.values.byName(json['reason'] as String),
+    wordCount: (json['wordCount'] as num?)?.toInt(),
+    characterCount: (json['characterCount'] as num?)?.toInt(),
+    replacementCount: (json['replacementCount'] as num?)?.toInt(),
+    canRepair: json['canRepair'] as bool,
+    repairToken: json['repairToken'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'index': index,
@@ -701,17 +643,16 @@ class ChapterHealthPage {
     required this.issues,
   });
 
-  factory ChapterHealthPage.fromJson(Map<String, dynamic> json) =>
-      ChapterHealthPage(
-        totalChapters: (json['totalChapters'] as num).toInt(),
-        missingOffline: (json['missingOffline'] as num).toInt(),
-        scannedChapters: (json['scannedChapters'] as num).toInt(),
-        nextIndex: (json['nextIndex'] as num?)?.toInt(),
-        issues: [
-          for (final e in json['issues'] as List)
-            ChapterHealthFinding.fromJson(e as Map<String, dynamic>),
-        ],
-      );
+  factory ChapterHealthPage.fromJson(Map<String, dynamic> json) => ChapterHealthPage(
+    totalChapters: (json['totalChapters'] as num).toInt(),
+    missingOffline: (json['missingOffline'] as num).toInt(),
+    scannedChapters: (json['scannedChapters'] as num).toInt(),
+    nextIndex: (json['nextIndex'] as num?)?.toInt(),
+    issues: [
+      for (final e in json['issues'] as List)
+        ChapterHealthFinding.fromJson(e as Map<String, dynamic>),
+    ],
+  );
 
   Map<String, dynamic> toJson() => {
     'totalChapters': totalChapters,
@@ -723,18 +664,27 @@ class ChapterHealthPage {
 }
 
 class LinkedChapter {
+  final int? uploadedAtMs;
   final String title;
   final String url;
 
-  const LinkedChapter({required this.title, required this.url});
+  const LinkedChapter({this.uploadedAtMs, required this.title, required this.url});
 
-  factory LinkedChapter.fromJson(Map<String, dynamic> json) =>
-      LinkedChapter(title: json['title'] as String, url: json['url'] as String);
+  factory LinkedChapter.fromJson(Map<String, dynamic> json) => LinkedChapter(
+    uploadedAtMs: (json['uploadedAtMs'] as num?)?.toInt(),
+    title: json['title'] as String,
+    url: json['url'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'title': title, 'url': url};
+  Map<String, dynamic> toJson() => {
+    'uploadedAtMs': uploadedAtMs,
+    'title': title,
+    'url': url,
+  };
 }
 
 class LinkedDetails {
+  final List<String>? genres;
   final String sourceId;
   final String bookUrl;
   final String title;
@@ -744,6 +694,7 @@ class LinkedDetails {
   final List<LinkedChapter> chapters;
 
   const LinkedDetails({
+    this.genres,
     required this.sourceId,
     required this.bookUrl,
     required this.title,
@@ -754,6 +705,7 @@ class LinkedDetails {
   });
 
   factory LinkedDetails.fromJson(Map<String, dynamic> json) => LinkedDetails(
+    genres: json['genres'] == null ? null : List<String>.from(json['genres'] as List),
     sourceId: json['sourceId'] as String,
     bookUrl: json['bookUrl'] as String,
     title: json['title'] as String,
@@ -767,6 +719,7 @@ class LinkedDetails {
   );
 
   Map<String, dynamic> toJson() => {
+    'genres': genres?.toList(),
     'sourceId': sourceId,
     'bookUrl': bookUrl,
     'title': title,
@@ -783,12 +736,7 @@ class CatalogLink {
   final int read;
   final int? ordinal;
 
-  const CatalogLink({
-    required this.book,
-    required this.revision,
-    required this.read,
-    this.ordinal,
-  });
+  const CatalogLink({required this.book, required this.revision, required this.read, this.ordinal});
 
   factory CatalogLink.fromJson(Map<String, dynamic> json) => CatalogLink(
     book: BookSummary.fromJson(json['book'] as Map<String, dynamic>),
@@ -810,17 +758,11 @@ class LinkedState {
   final Uint32List ordinals;
   final int revision;
 
-  const LinkedState({
-    required this.details,
-    required this.ordinals,
-    required this.revision,
-  });
+  const LinkedState({required this.details, required this.ordinals, required this.revision});
 
   factory LinkedState.fromJson(Map<String, dynamic> json) => LinkedState(
     details: LinkedDetails.fromJson(json['details'] as Map<String, dynamic>),
-    ordinals: Uint32List.fromList([
-      for (final e in json['ordinals'] as List) (e as num).toInt(),
-    ]),
+    ordinals: Uint32List.fromList([for (final e in json['ordinals'] as List) (e as num).toInt()]),
     revision: (json['revision'] as num).toInt(),
   );
 
@@ -837,13 +779,15 @@ class MigrationChoice {
 
   const MigrationChoice({required this.index, this.targetIndex});
 
-  factory MigrationChoice.fromJson(Map<String, dynamic> json) =>
-      MigrationChoice(
-        index: (json['index'] as num).toInt(),
-        targetIndex: (json['targetIndex'] as num?)?.toInt(),
-      );
+  factory MigrationChoice.fromJson(Map<String, dynamic> json) => MigrationChoice(
+    index: (json['index'] as num).toInt(),
+    targetIndex: (json['targetIndex'] as num?)?.toInt(),
+  );
 
-  Map<String, dynamic> toJson() => {'index': index, 'targetIndex': targetIndex};
+  Map<String, dynamic> toJson() => {
+    'index': index,
+    'targetIndex': targetIndex,
+  };
 }
 
 class MigrationDraft {
@@ -851,11 +795,7 @@ class MigrationDraft {
   final LinkedDetails target;
   final List<MigrationChoice> choices;
 
-  const MigrationDraft({
-    required this.bookId,
-    required this.target,
-    required this.choices,
-  });
+  const MigrationDraft({required this.bookId, required this.target, required this.choices});
 
   factory MigrationDraft.fromJson(Map<String, dynamic> json) => MigrationDraft(
     bookId: (json['bookId'] as num).toInt(),
@@ -888,14 +828,13 @@ class MigrationOrigin {
     required this.canUndo,
   });
 
-  factory MigrationOrigin.fromJson(Map<String, dynamic> json) =>
-      MigrationOrigin(
-        legacySourceId: json['legacySourceId'] as String?,
-        legacyBookKey: json['legacyBookKey'] as String?,
-        sourceId: json['sourceId'] as String?,
-        bookUrl: json['bookUrl'] as String?,
-        canUndo: json['canUndo'] as bool,
-      );
+  factory MigrationOrigin.fromJson(Map<String, dynamic> json) => MigrationOrigin(
+    legacySourceId: json['legacySourceId'] as String?,
+    legacyBookKey: json['legacyBookKey'] as String?,
+    sourceId: json['sourceId'] as String?,
+    bookUrl: json['bookUrl'] as String?,
+    canUndo: json['canUndo'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'legacySourceId': legacySourceId,
@@ -927,9 +866,7 @@ class MigrationPlan {
       for (final e in json['rows'] as List)
         MigrationRow.fromJson(e as Map<String, dynamic>),
     ],
-    append: Uint32List.fromList([
-      for (final e in json['append'] as List) (e as num).toInt(),
-    ]),
+    append: Uint32List.fromList([for (final e in json['append'] as List) (e as num).toInt()]),
     matched: (json['matched'] as num).toInt(),
     unmatched: (json['unmatched'] as num).toInt(),
   );
@@ -998,7 +935,10 @@ class RefreshResult {
     added: (json['added'] as num).toInt(),
   );
 
-  Map<String, dynamic> toJson() => {'book': book.toJson(), 'added': added};
+  Map<String, dynamic> toJson() => {
+    'book': book.toJson(),
+    'added': added,
+  };
 }
 
 class RefreshTarget {
@@ -1060,18 +1000,17 @@ class AnnotationEntry {
     this.note,
   });
 
-  factory AnnotationEntry.fromJson(Map<String, dynamic> json) =>
-      AnnotationEntry(
-        id: (json['id'] as num).toInt(),
-        bookId: (json['bookId'] as num).toInt(),
-        index: (json['index'] as num).toInt(),
-        revision: (json['revision'] as num).toInt(),
-        color: (json['color'] as num).toInt(),
-        updatedAt: (json['updatedAt'] as num).toDouble(),
-        hasNote: json['hasNote'] as bool,
-        quote: json['quote'] as String?,
-        note: json['note'] as String?,
-      );
+  factory AnnotationEntry.fromJson(Map<String, dynamic> json) => AnnotationEntry(
+    id: (json['id'] as num).toInt(),
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    revision: (json['revision'] as num).toInt(),
+    color: (json['color'] as num).toInt(),
+    updatedAt: (json['updatedAt'] as num).toDouble(),
+    hasNote: json['hasNote'] as bool,
+    quote: json['quote'] as String?,
+    note: json['note'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -1092,13 +1031,15 @@ class ChapterConstraint {
 
   const ChapterConstraint({required this.filter, required this.include});
 
-  factory ChapterConstraint.fromJson(Map<String, dynamic> json) =>
-      ChapterConstraint(
-        filter: ChapterFilter.values.byName(json['filter'] as String),
-        include: json['include'] as bool,
-      );
+  factory ChapterConstraint.fromJson(Map<String, dynamic> json) => ChapterConstraint(
+    filter: ChapterFilter.values.byName(json['filter'] as String),
+    include: json['include'] as bool,
+  );
 
-  Map<String, dynamic> toJson() => {'filter': filter.name, 'include': include};
+  Map<String, dynamic> toJson() => {
+    'filter': filter.name,
+    'include': include,
+  };
 }
 
 class ChapterEntry {
@@ -1333,24 +1274,19 @@ class CategoryOverview {
   final List<CategoryRuleRecord> rules;
   final SmartCounts smart;
 
-  const CategoryOverview({
-    required this.categories,
-    required this.rules,
-    required this.smart,
-  });
+  const CategoryOverview({required this.categories, required this.rules, required this.smart});
 
-  factory CategoryOverview.fromJson(Map<String, dynamic> json) =>
-      CategoryOverview(
-        categories: [
-          for (final e in json['categories'] as List)
-            CategoryEntry.fromJson(e as Map<String, dynamic>),
-        ],
-        rules: [
-          for (final e in json['rules'] as List)
-            CategoryRuleRecord.fromJson(e as Map<String, dynamic>),
-        ],
-        smart: SmartCounts.fromJson(json['smart'] as Map<String, dynamic>),
-      );
+  factory CategoryOverview.fromJson(Map<String, dynamic> json) => CategoryOverview(
+    categories: [
+      for (final e in json['categories'] as List)
+        CategoryEntry.fromJson(e as Map<String, dynamic>),
+    ],
+    rules: [
+      for (final e in json['rules'] as List)
+        CategoryRuleRecord.fromJson(e as Map<String, dynamic>),
+    ],
+    smart: SmartCounts.fromJson(json['smart'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'categories': [for (final e in categories) e.toJson()],
@@ -1376,15 +1312,14 @@ class CategoryRuleRecord {
     required this.updatedAtMs,
   });
 
-  factory CategoryRuleRecord.fromJson(Map<String, dynamic> json) =>
-      CategoryRuleRecord(
-        id: json['id'] as String,
-        categoryId: (json['categoryId'] as num).toInt(),
-        kind: CategoryRuleKind.values.byName(json['kind'] as String),
-        value: json['value'] as String,
-        enabled: json['enabled'] as bool,
-        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
-      );
+  factory CategoryRuleRecord.fromJson(Map<String, dynamic> json) => CategoryRuleRecord(
+    id: json['id'] as String,
+    categoryId: (json['categoryId'] as num).toInt(),
+    kind: CategoryRuleKind.values.byName(json['kind'] as String),
+    value: json['value'] as String,
+    enabled: json['enabled'] as bool,
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -1402,11 +1337,10 @@ class RuleApplication {
 
   const RuleApplication({required this.assigned, required this.rulesEvaluated});
 
-  factory RuleApplication.fromJson(Map<String, dynamic> json) =>
-      RuleApplication(
-        assigned: (json['assigned'] as num).toInt(),
-        rulesEvaluated: (json['rulesEvaluated'] as num).toInt(),
-      );
+  factory RuleApplication.fromJson(Map<String, dynamic> json) => RuleApplication(
+    assigned: (json['assigned'] as num).toInt(),
+    rulesEvaluated: (json['rulesEvaluated'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'assigned': assigned,
@@ -1455,11 +1389,7 @@ class QuoteExports {
   final String markdown;
   final String svg;
 
-  const QuoteExports({
-    required this.plain,
-    required this.markdown,
-    required this.svg,
-  });
+  const QuoteExports({required this.plain, required this.markdown, required this.svg});
 
   factory QuoteExports.fromJson(Map<String, dynamic> json) => QuoteExports(
     plain: json['plain'] as String,
@@ -1523,23 +1453,16 @@ class ReadingPreferences {
   final ReadingServer? server;
   final int revision;
 
-  const ReadingPreferences({
-    required this.rules,
-    this.server,
-    required this.revision,
-  });
+  const ReadingPreferences({required this.rules, this.server, required this.revision});
 
-  factory ReadingPreferences.fromJson(Map<String, dynamic> json) =>
-      ReadingPreferences(
-        rules: [
-          for (final e in json['rules'] as List)
-            TextRule.fromJson(e as Map<String, dynamic>),
-        ],
-        server: json['server'] == null
-            ? null
-            : ReadingServer.fromJson(json['server'] as Map<String, dynamic>),
-        revision: (json['revision'] as num).toInt(),
-      );
+  factory ReadingPreferences.fromJson(Map<String, dynamic> json) => ReadingPreferences(
+    rules: [
+      for (final e in json['rules'] as List)
+        TextRule.fromJson(e as Map<String, dynamic>),
+    ],
+    server: json['server'] == null ? null : ReadingServer.fromJson(json['server'] as Map<String, dynamic>),
+    revision: (json['revision'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'rules': [for (final e in rules) e.toJson()],
@@ -1555,6 +1478,7 @@ class ReadingServer {
   final String provider;
   final String model;
   final String prompt;
+  final TranslationTuning? tuning;
 
   const ReadingServer({
     required this.endpoint,
@@ -1563,6 +1487,7 @@ class ReadingServer {
     required this.provider,
     required this.model,
     required this.prompt,
+    this.tuning,
   });
 
   factory ReadingServer.fromJson(Map<String, dynamic> json) => ReadingServer(
@@ -1572,6 +1497,7 @@ class ReadingServer {
     provider: json['provider'] as String,
     model: json['model'] as String,
     prompt: json['prompt'] as String,
+    tuning: json['tuning'] == null ? null : TranslationTuning.fromJson(json['tuning'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1581,6 +1507,47 @@ class ReadingServer {
     'provider': provider,
     'model': model,
     'prompt': prompt,
+    'tuning': tuning?.toJson(),
+  };
+}
+
+class TranslationTuning {
+  final int contextTokens;
+  final int paragraphs;
+  final int delayMs;
+  final String style;
+  final String tone;
+  final bool preserveNovelStyle;
+  final bool hideBatchWarning;
+
+  const TranslationTuning({
+    required this.contextTokens,
+    required this.paragraphs,
+    required this.delayMs,
+    required this.style,
+    required this.tone,
+    required this.preserveNovelStyle,
+    required this.hideBatchWarning,
+  });
+
+  factory TranslationTuning.fromJson(Map<String, dynamic> json) => TranslationTuning(
+    contextTokens: (json['contextTokens'] as num).toInt(),
+    paragraphs: (json['paragraphs'] as num).toInt(),
+    delayMs: (json['delayMs'] as num).toInt(),
+    style: json['style'] as String,
+    tone: json['tone'] as String,
+    preserveNovelStyle: json['preserveNovelStyle'] as bool,
+    hideBatchWarning: json['hideBatchWarning'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'contextTokens': contextTokens,
+    'paragraphs': paragraphs,
+    'delayMs': delayMs,
+    'style': style,
+    'tone': tone,
+    'preserveNovelStyle': preserveNovelStyle,
+    'hideBatchWarning': hideBatchWarning,
   };
 }
 
@@ -1603,16 +1570,15 @@ class ChapterImageLocation {
     required this.bytes,
   });
 
-  factory ChapterImageLocation.fromJson(Map<String, dynamic> json) =>
-      ChapterImageLocation(
-        sequence: (json['sequence'] as num).toInt(),
-        offset: (json['offset'] as num).toInt(),
-        preparedOffset: (json['preparedOffset'] as num?)?.toInt(),
-        alt: json['alt'] as String?,
-        width: (json['width'] as num).toInt(),
-        height: (json['height'] as num).toInt(),
-        bytes: (json['bytes'] as num).toInt(),
-      );
+  factory ChapterImageLocation.fromJson(Map<String, dynamic> json) => ChapterImageLocation(
+    sequence: (json['sequence'] as num).toInt(),
+    offset: (json['offset'] as num).toInt(),
+    preparedOffset: (json['preparedOffset'] as num?)?.toInt(),
+    alt: json['alt'] as String?,
+    width: (json['width'] as num).toInt(),
+    height: (json['height'] as num).toInt(),
+    bytes: (json['bytes'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'sequence': sequence,
@@ -1684,18 +1650,13 @@ class PreparedChapter {
     this.images,
   });
 
-  factory PreparedChapter.fromJson(Map<String, dynamic> json) =>
-      PreparedChapter(
-        title: json['title'] as String,
-        original: json['original'] as String,
-        display: json['display'] as String?,
-        position: json['position'] == null
-            ? null
-            : ReaderPosition.fromJson(json['position'] as Map<String, dynamic>),
-        images: json['images'] == null
-            ? null
-            : ChapterImages.fromJson(json['images'] as Map<String, dynamic>),
-      );
+  factory PreparedChapter.fromJson(Map<String, dynamic> json) => PreparedChapter(
+    title: json['title'] as String,
+    original: json['original'] as String,
+    display: json['display'] as String?,
+    position: json['position'] == null ? null : ReaderPosition.fromJson(json['position'] as Map<String, dynamic>),
+    images: json['images'] == null ? null : ChapterImages.fromJson(json['images'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -1703,6 +1664,34 @@ class PreparedChapter {
     'display': display,
     'position': position?.toJson(),
     'images': images?.toJson(),
+  };
+}
+
+class RuleBook {
+  final int id;
+  final String title;
+  final String author;
+  final int count;
+
+  const RuleBook({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.count,
+  });
+
+  factory RuleBook.fromJson(Map<String, dynamic> json) => RuleBook(
+    id: (json['id'] as num).toInt(),
+    title: json['title'] as String,
+    author: json['author'] as String,
+    count: (json['count'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'author': author,
+    'count': count,
   };
 }
 
@@ -1758,6 +1747,50 @@ class TextRule {
   };
 }
 
+class SimilarQuery {
+  final int? bookId;
+  final String title;
+  final String? sourceId;
+  final List<String> genres;
+  final List<String> visibleSources;
+  final String scope;
+  final String mode;
+  final int limit;
+
+  const SimilarQuery({
+    this.bookId,
+    required this.title,
+    this.sourceId,
+    required this.genres,
+    required this.visibleSources,
+    required this.scope,
+    required this.mode,
+    required this.limit,
+  });
+
+  factory SimilarQuery.fromJson(Map<String, dynamic> json) => SimilarQuery(
+    bookId: (json['bookId'] as num?)?.toInt(),
+    title: json['title'] as String,
+    sourceId: json['sourceId'] as String?,
+    genres: List<String>.from(json['genres'] as List),
+    visibleSources: List<String>.from(json['visibleSources'] as List),
+    scope: json['scope'] as String,
+    mode: json['mode'] as String,
+    limit: (json['limit'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'title': title,
+    'sourceId': sourceId,
+    'genres': List<String>.from(genres),
+    'visibleSources': List<String>.from(visibleSources),
+    'scope': scope,
+    'mode': mode,
+    'limit': limit,
+  };
+}
+
 class DownloadChallenge {
   final int bookId;
   final String sourceId;
@@ -1771,13 +1804,12 @@ class DownloadChallenge {
     required this.token,
   });
 
-  factory DownloadChallenge.fromJson(Map<String, dynamic> json) =>
-      DownloadChallenge(
-        bookId: (json['bookId'] as num).toInt(),
-        sourceId: json['sourceId'] as String,
-        request: json['request'] as String,
-        token: json['token'] as String,
-      );
+  factory DownloadChallenge.fromJson(Map<String, dynamic> json) => DownloadChallenge(
+    bookId: (json['bookId'] as num).toInt(),
+    sourceId: json['sourceId'] as String,
+    request: json['request'] as String,
+    token: json['token'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'bookId': bookId,
@@ -1810,9 +1842,7 @@ class DownloadJob {
     total: (json['total'] as num).toInt(),
     completed: (json['completed'] as num).toInt(),
     state: DownloadState.values.byName(json['state'] as String),
-    failure: json['failure'] == null
-        ? null
-        : DownloadFailure.values.byName(json['failure'] as String),
+    failure: json['failure'] == null ? null : DownloadFailure.values.byName(json['failure'] as String),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1831,12 +1861,7 @@ class DownloadQueue {
   final int? wakeAfterMs;
   final DownloadChallenge? challenge;
 
-  const DownloadQueue({
-    required this.jobs,
-    required this.revision,
-    this.wakeAfterMs,
-    this.challenge,
-  });
+  const DownloadQueue({required this.jobs, required this.revision, this.wakeAfterMs, this.challenge});
 
   factory DownloadQueue.fromJson(Map<String, dynamic> json) => DownloadQueue(
     jobs: [
@@ -1845,9 +1870,7 @@ class DownloadQueue {
     ],
     revision: (json['revision'] as num).toInt(),
     wakeAfterMs: (json['wakeAfterMs'] as num?)?.toInt(),
-    challenge: json['challenge'] == null
-        ? null
-        : DownloadChallenge.fromJson(json['challenge'] as Map<String, dynamic>),
+    challenge: json['challenge'] == null ? null : DownloadChallenge.fromJson(json['challenge'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1863,18 +1886,13 @@ class DownloadSelection {
   final int selected;
   final int failed;
 
-  const DownloadSelection({
-    required this.queue,
-    required this.selected,
-    required this.failed,
-  });
+  const DownloadSelection({required this.queue, required this.selected, required this.failed});
 
-  factory DownloadSelection.fromJson(Map<String, dynamic> json) =>
-      DownloadSelection(
-        queue: DownloadQueue.fromJson(json['queue'] as Map<String, dynamic>),
-        selected: (json['selected'] as num).toInt(),
-        failed: (json['failed'] as num).toInt(),
-      );
+  factory DownloadSelection.fromJson(Map<String, dynamic> json) => DownloadSelection(
+    queue: DownloadQueue.fromJson(json['queue'] as Map<String, dynamic>),
+    selected: (json['selected'] as num).toInt(),
+    failed: (json['failed'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'queue': queue.toJson(),
@@ -2160,9 +2178,7 @@ class CloudMutation {
     summary: json['summary'] as String,
     updatedAtMs: (json['updatedAtMs'] as num).toInt(),
     attempts: (json['attempts'] as num).toInt(),
-    failure: json['failure'] == null
-        ? null
-        : CloudFailure.values.byName(json['failure'] as String),
+    failure: json['failure'] == null ? null : CloudFailure.values.byName(json['failure'] as String),
     bookCount: (json['bookCount'] as num?)?.toInt(),
     title: json['title'] as String,
     chapter: (json['chapter'] as num?)?.toInt(),
@@ -2249,9 +2265,7 @@ class CloudSyncState {
     ],
     strategy: CloudStrategy.values.byName(json['strategy'] as String),
     lastSyncedAtMs: (json['lastSyncedAtMs'] as num).toInt(),
-    report: json['report'] == null
-        ? null
-        : CloudReport.fromJson(json['report'] as Map<String, dynamic>),
+    report: json['report'] == null ? null : CloudReport.fromJson(json['report'] as Map<String, dynamic>),
     drive: CloudDrive.fromJson(json['drive'] as Map<String, dynamic>),
   );
 
@@ -2273,13 +2287,15 @@ class DriveAuthorization {
 
   const DriveAuthorization({required this.state, required this.url});
 
-  factory DriveAuthorization.fromJson(Map<String, dynamic> json) =>
-      DriveAuthorization(
-        state: CloudSyncState.fromJson(json['state'] as Map<String, dynamic>),
-        url: json['url'] as String,
-      );
+  factory DriveAuthorization.fromJson(Map<String, dynamic> json) => DriveAuthorization(
+    state: CloudSyncState.fromJson(json['state'] as Map<String, dynamic>),
+    url: json['url'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'state': state.toJson(), 'url': url};
+  Map<String, dynamic> toJson() => {
+    'state': state.toJson(),
+    'url': url,
+  };
 }
 
 class DriveFile {
@@ -2288,10 +2304,15 @@ class DriveFile {
 
   const DriveFile({required this.id, required this.name});
 
-  factory DriveFile.fromJson(Map<String, dynamic> json) =>
-      DriveFile(id: json['id'] as String, name: json['name'] as String);
+  factory DriveFile.fromJson(Map<String, dynamic> json) => DriveFile(
+    id: json['id'] as String,
+    name: json['name'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+  };
 }
 
 class DriveProgress {
@@ -2305,7 +2326,10 @@ class DriveProgress {
     total: (json['total'] as num?)?.toInt(),
   );
 
-  Map<String, dynamic> toJson() => {'bytes': bytes, 'total': total};
+  Map<String, dynamic> toJson() => {
+    'bytes': bytes,
+    'total': total,
+  };
 }
 
 class DrivePreview {
@@ -2319,7 +2343,10 @@ class DrivePreview {
     report: RestoreReport.fromJson(json['report'] as Map<String, dynamic>),
   );
 
-  Map<String, dynamic> toJson() => {'token': token, 'report': report.toJson()};
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'report': report.toJson(),
+  };
 }
 
 class ReaderFontDownload {
@@ -2327,18 +2354,13 @@ class ReaderFontDownload {
   final String variant;
   final ReaderFontInfo info;
 
-  const ReaderFontDownload({
-    required this.family,
-    required this.variant,
-    required this.info,
-  });
+  const ReaderFontDownload({required this.family, required this.variant, required this.info});
 
-  factory ReaderFontDownload.fromJson(Map<String, dynamic> json) =>
-      ReaderFontDownload(
-        family: json['family'] as String,
-        variant: json['variant'] as String,
-        info: ReaderFontInfo.fromJson(json['info'] as Map<String, dynamic>),
-      );
+  factory ReaderFontDownload.fromJson(Map<String, dynamic> json) => ReaderFontDownload(
+    family: json['family'] as String,
+    variant: json['variant'] as String,
+    info: ReaderFontInfo.fromJson(json['info'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'family': family,
@@ -2360,13 +2382,12 @@ class ReaderFontFamily {
     required this.favorite,
   });
 
-  factory ReaderFontFamily.fromJson(Map<String, dynamic> json) =>
-      ReaderFontFamily(
-        name: json['name'] as String,
-        category: json['category'] as String,
-        variants: List<String>.from(json['variants'] as List),
-        favorite: json['favorite'] as bool,
-      );
+  factory ReaderFontFamily.fromJson(Map<String, dynamic> json) => ReaderFontFamily(
+    name: json['name'] as String,
+    category: json['category'] as String,
+    variants: List<String>.from(json['variants'] as List),
+    favorite: json['favorite'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -2381,11 +2402,7 @@ class ReaderFontInfo {
   final String name;
   final int size;
 
-  const ReaderFontInfo({
-    required this.digest,
-    required this.name,
-    required this.size,
-  });
+  const ReaderFontInfo({required this.digest, required this.name, required this.size});
 
   factory ReaderFontInfo.fromJson(Map<String, dynamic> json) => ReaderFontInfo(
     digest: json['digest'] as String,
@@ -2451,15 +2468,14 @@ class ReaderFontQuery {
     required this.offset,
   });
 
-  factory ReaderFontQuery.fromJson(Map<String, dynamic> json) =>
-      ReaderFontQuery(
-        search: json['search'] as String,
-        category: json['category'] as String,
-        script: json['script'] as String,
-        order: json['order'] as String,
-        favoritesOnly: json['favoritesOnly'] as bool,
-        offset: (json['offset'] as num).toInt(),
-      );
+  factory ReaderFontQuery.fromJson(Map<String, dynamic> json) => ReaderFontQuery(
+    search: json['search'] as String,
+    category: json['category'] as String,
+    script: json['script'] as String,
+    order: json['order'] as String,
+    favoritesOnly: json['favoritesOnly'] as bool,
+    offset: (json['offset'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'search': search,
@@ -2579,6 +2595,8 @@ class ReadingInsights {
   final int averageSessionSeconds;
   final int unlockedBadges;
   final List<ReadingBadge> badges;
+  final List<String>? favoriteGenres;
+  final int? currentlyReading;
 
   const ReadingInsights({
     required this.level,
@@ -2596,29 +2614,32 @@ class ReadingInsights {
     required this.averageSessionSeconds,
     required this.unlockedBadges,
     required this.badges,
+    this.favoriteGenres,
+    this.currentlyReading,
   });
 
-  factory ReadingInsights.fromJson(Map<String, dynamic> json) =>
-      ReadingInsights(
-        level: (json['level'] as num).toInt(),
-        rank: ReadingRank.values.byName(json['rank'] as String),
-        xp: (json['xp'] as num).toInt(),
-        levelCurrent: (json['levelCurrent'] as num).toInt(),
-        levelTarget: (json['levelTarget'] as num).toInt(),
-        buddy: ReadingPrompt.values.byName(json['buddy'] as String),
-        remainingMinutes: (json['remainingMinutes'] as num).toInt(),
-        visualSeconds: (json['visualSeconds'] as num).toInt(),
-        listeningSeconds: (json['listeningSeconds'] as num).toInt(),
-        visualPercent: (json['visualPercent'] as num).toInt(),
-        listeningPercent: (json['listeningPercent'] as num).toInt(),
-        averageDailySeconds: (json['averageDailySeconds'] as num).toInt(),
-        averageSessionSeconds: (json['averageSessionSeconds'] as num).toInt(),
-        unlockedBadges: (json['unlockedBadges'] as num).toInt(),
-        badges: [
-          for (final e in json['badges'] as List)
-            ReadingBadge.fromJson(e as Map<String, dynamic>),
-        ],
-      );
+  factory ReadingInsights.fromJson(Map<String, dynamic> json) => ReadingInsights(
+    level: (json['level'] as num).toInt(),
+    rank: ReadingRank.values.byName(json['rank'] as String),
+    xp: (json['xp'] as num).toInt(),
+    levelCurrent: (json['levelCurrent'] as num).toInt(),
+    levelTarget: (json['levelTarget'] as num).toInt(),
+    buddy: ReadingPrompt.values.byName(json['buddy'] as String),
+    remainingMinutes: (json['remainingMinutes'] as num).toInt(),
+    visualSeconds: (json['visualSeconds'] as num).toInt(),
+    listeningSeconds: (json['listeningSeconds'] as num).toInt(),
+    visualPercent: (json['visualPercent'] as num).toInt(),
+    listeningPercent: (json['listeningPercent'] as num).toInt(),
+    averageDailySeconds: (json['averageDailySeconds'] as num).toInt(),
+    averageSessionSeconds: (json['averageSessionSeconds'] as num).toInt(),
+    unlockedBadges: (json['unlockedBadges'] as num).toInt(),
+    badges: [
+      for (final e in json['badges'] as List)
+        ReadingBadge.fromJson(e as Map<String, dynamic>),
+    ],
+    favoriteGenres: json['favoriteGenres'] == null ? null : List<String>.from(json['favoriteGenres'] as List),
+    currentlyReading: (json['currentlyReading'] as num?)?.toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'level': level,
@@ -2636,11 +2657,14 @@ class ReadingInsights {
     'averageSessionSeconds': averageSessionSeconds,
     'unlockedBadges': unlockedBadges,
     'badges': [for (final e in badges) e.toJson()],
+    'favoriteGenres': favoriteGenres?.toList(),
+    'currentlyReading': currentlyReading,
   };
 }
 
 class ReadingSession {
   final String sessionId;
+  final int? localHour;
   final int bookId;
   final int index;
   final int day;
@@ -2650,6 +2674,7 @@ class ReadingSession {
 
   const ReadingSession({
     required this.sessionId,
+    this.localHour,
     required this.bookId,
     required this.index,
     required this.day,
@@ -2660,6 +2685,7 @@ class ReadingSession {
 
   factory ReadingSession.fromJson(Map<String, dynamic> json) => ReadingSession(
     sessionId: json['sessionId'] as String,
+    localHour: (json['localHour'] as num?)?.toInt(),
     bookId: (json['bookId'] as num).toInt(),
     index: (json['index'] as num).toInt(),
     day: (json['day'] as num).toInt(),
@@ -2670,6 +2696,7 @@ class ReadingSession {
 
   Map<String, dynamic> toJson() => {
     'sessionId': sessionId,
+    'localHour': localHour,
     'bookId': bookId,
     'index': index,
     'day': day,
@@ -2720,34 +2747,29 @@ class ReadingStatistics {
     this.insights,
   });
 
-  factory ReadingStatistics.fromJson(Map<String, dynamic> json) =>
-      ReadingStatistics(
-        today: (json['today'] as num).toInt(),
-        totalSeconds: (json['totalSeconds'] as num).toInt(),
-        listeningSeconds: (json['listeningSeconds'] as num).toInt(),
-        todaySeconds: (json['todaySeconds'] as num).toInt(),
-        weekSeconds: (json['weekSeconds'] as num).toInt(),
-        monthSeconds: (json['monthSeconds'] as num).toInt(),
-        chapters: (json['chapters'] as num).toInt(),
-        books: (json['books'] as num).toInt(),
-        words: (json['words'] as num).toInt(),
-        wordsPerMinute: (json['wordsPerMinute'] as num).toInt(),
-        sessions: (json['sessions'] as num).toInt(),
-        activeDays: (json['activeDays'] as num).toInt(),
-        currentStreak: (json['currentStreak'] as num).toInt(),
-        longestStreak: (json['longestStreak'] as num).toInt(),
-        lastDay: (json['lastDay'] as num?)?.toInt(),
-        goals: ReadingGoals.fromJson(json['goals'] as Map<String, dynamic>),
-        days: [
-          for (final e in json['days'] as List)
-            ReadingDay.fromJson(e as Map<String, dynamic>),
-        ],
-        insights: json['insights'] == null
-            ? null
-            : ReadingInsights.fromJson(
-                json['insights'] as Map<String, dynamic>,
-              ),
-      );
+  factory ReadingStatistics.fromJson(Map<String, dynamic> json) => ReadingStatistics(
+    today: (json['today'] as num).toInt(),
+    totalSeconds: (json['totalSeconds'] as num).toInt(),
+    listeningSeconds: (json['listeningSeconds'] as num).toInt(),
+    todaySeconds: (json['todaySeconds'] as num).toInt(),
+    weekSeconds: (json['weekSeconds'] as num).toInt(),
+    monthSeconds: (json['monthSeconds'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    books: (json['books'] as num).toInt(),
+    words: (json['words'] as num).toInt(),
+    wordsPerMinute: (json['wordsPerMinute'] as num).toInt(),
+    sessions: (json['sessions'] as num).toInt(),
+    activeDays: (json['activeDays'] as num).toInt(),
+    currentStreak: (json['currentStreak'] as num).toInt(),
+    longestStreak: (json['longestStreak'] as num).toInt(),
+    lastDay: (json['lastDay'] as num?)?.toInt(),
+    goals: ReadingGoals.fromJson(json['goals'] as Map<String, dynamic>),
+    days: [
+      for (final e in json['days'] as List)
+        ReadingDay.fromJson(e as Map<String, dynamic>),
+    ],
+    insights: json['insights'] == null ? null : ReadingInsights.fromJson(json['insights'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'today': today,
@@ -2792,17 +2814,16 @@ class TranslationRecord {
     required this.updatedAtMs,
   });
 
-  factory TranslationRecord.fromJson(Map<String, dynamic> json) =>
-      TranslationRecord(
-        bookId: (json['bookId'] as num).toInt(),
-        chapterIndex: (json['chapterIndex'] as num).toInt(),
-        title: json['title'] as String,
-        sourceLang: json['sourceLang'] as String,
-        targetLang: json['targetLang'] as String,
-        sourceHash: json['sourceHash'] as String,
-        text: json['text'] as String,
-        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
-      );
+  factory TranslationRecord.fromJson(Map<String, dynamic> json) => TranslationRecord(
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndex: (json['chapterIndex'] as num).toInt(),
+    title: json['title'] as String,
+    sourceLang: json['sourceLang'] as String,
+    targetLang: json['targetLang'] as String,
+    sourceHash: json['sourceHash'] as String,
+    text: json['text'] as String,
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'bookId': bookId,
@@ -2835,16 +2856,15 @@ class TranslationSummary {
     required this.charCount,
   });
 
-  factory TranslationSummary.fromJson(Map<String, dynamic> json) =>
-      TranslationSummary(
-        bookId: (json['bookId'] as num).toInt(),
-        chapterIndex: (json['chapterIndex'] as num).toInt(),
-        title: json['title'] as String,
-        sourceLang: json['sourceLang'] as String,
-        targetLang: json['targetLang'] as String,
-        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
-        charCount: (json['charCount'] as num).toInt(),
-      );
+  factory TranslationSummary.fromJson(Map<String, dynamic> json) => TranslationSummary(
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndex: (json['chapterIndex'] as num).toInt(),
+    title: json['title'] as String,
+    sourceLang: json['sourceLang'] as String,
+    targetLang: json['targetLang'] as String,
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+    charCount: (json['charCount'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'bookId': bookId,
@@ -2876,18 +2896,15 @@ class TranslationRequest {
     required this.apiKey,
   });
 
-  factory TranslationRequest.fromJson(Map<String, dynamic> json) =>
-      TranslationRequest(
-        bookId: (json['bookId'] as num).toInt(),
-        chapterIndices: Uint32List.fromList([
-          for (final e in json['chapterIndices'] as List) (e as num).toInt(),
-        ]),
-        text: json['text'] as String?,
-        useGlossary: json['useGlossary'] as bool,
-        revision: (json['revision'] as num).toInt(),
-        approved: json['approved'] as bool,
-        apiKey: json['apiKey'] as String,
-      );
+  factory TranslationRequest.fromJson(Map<String, dynamic> json) => TranslationRequest(
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndices: Uint32List.fromList([for (final e in json['chapterIndices'] as List) (e as num).toInt()]),
+    text: json['text'] as String?,
+    useGlossary: json['useGlossary'] as bool,
+    revision: (json['revision'] as num).toInt(),
+    approved: json['approved'] as bool,
+    apiKey: json['apiKey'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'bookId': bookId,
@@ -2905,21 +2922,16 @@ class TranslationState {
   final List<TranslationTaskRecord> tasks;
   final List<String> submitted;
 
-  const TranslationState({
-    required this.paused,
-    required this.tasks,
-    required this.submitted,
-  });
+  const TranslationState({required this.paused, required this.tasks, required this.submitted});
 
-  factory TranslationState.fromJson(Map<String, dynamic> json) =>
-      TranslationState(
-        paused: json['paused'] as bool,
-        tasks: [
-          for (final e in json['tasks'] as List)
-            TranslationTaskRecord.fromJson(e as Map<String, dynamic>),
-        ],
-        submitted: List<String>.from(json['submitted'] as List),
-      );
+  factory TranslationState.fromJson(Map<String, dynamic> json) => TranslationState(
+    paused: json['paused'] as bool,
+    tasks: [
+      for (final e in json['tasks'] as List)
+        TranslationTaskRecord.fromJson(e as Map<String, dynamic>),
+    ],
+    submitted: List<String>.from(json['submitted'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'paused': paused,
@@ -2957,23 +2969,20 @@ class TranslationTaskRecord {
     required this.revision,
   });
 
-  factory TranslationTaskRecord.fromJson(Map<String, dynamic> json) =>
-      TranslationTaskRecord(
-        id: json['id'] as String,
-        bookId: (json['bookId'] as num).toInt(),
-        chapterIndex: (json['chapterIndex'] as num?)?.toInt(),
-        title: json['title'] as String,
-        status: TranslationTaskStatus.values.byName(json['status'] as String),
-        done: (json['done'] as num).toInt(),
-        total: (json['total'] as num).toInt(),
-        issue: json['issue'] == null
-            ? null
-            : TranslationIssue.values.byName(json['issue'] as String),
-        foreground: json['foreground'] as bool,
-        saved: json['saved'] as bool,
-        useGlossary: json['useGlossary'] as bool,
-        revision: (json['revision'] as num).toInt(),
-      );
+  factory TranslationTaskRecord.fromJson(Map<String, dynamic> json) => TranslationTaskRecord(
+    id: json['id'] as String,
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndex: (json['chapterIndex'] as num?)?.toInt(),
+    title: json['title'] as String,
+    status: TranslationTaskStatus.values.byName(json['status'] as String),
+    done: (json['done'] as num).toInt(),
+    total: (json['total'] as num).toInt(),
+    issue: json['issue'] == null ? null : TranslationIssue.values.byName(json['issue'] as String),
+    foreground: json['foreground'] as bool,
+    saved: json['saved'] as bool,
+    useGlossary: json['useGlossary'] as bool,
+    revision: (json['revision'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -2996,18 +3005,13 @@ class ComparisonChallenge {
   final String sourceId;
   final String marker;
 
-  const ComparisonChallenge({
-    required this.id,
-    required this.sourceId,
-    required this.marker,
-  });
+  const ComparisonChallenge({required this.id, required this.sourceId, required this.marker});
 
-  factory ComparisonChallenge.fromJson(Map<String, dynamic> json) =>
-      ComparisonChallenge(
-        id: json['id'] as String,
-        sourceId: json['sourceId'] as String,
-        marker: json['marker'] as String,
-      );
+  factory ComparisonChallenge.fromJson(Map<String, dynamic> json) => ComparisonChallenge(
+    id: json['id'] as String,
+    sourceId: json['sourceId'] as String,
+    marker: json['marker'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -3039,18 +3043,17 @@ class ComparisonEntry {
     this.latestChapter,
   });
 
-  factory ComparisonEntry.fromJson(Map<String, dynamic> json) =>
-      ComparisonEntry(
-        sourceId: json['sourceId'] as String,
-        bookKey: json['bookKey'] as String,
-        title: json['title'] as String,
-        author: json['author'] as String?,
-        coverUrl: json['coverUrl'] as String?,
-        titleScore: (json['titleScore'] as num).toDouble(),
-        isCurrentSource: json['isCurrentSource'] as bool,
-        chapterCount: (json['chapterCount'] as num?)?.toInt(),
-        latestChapter: json['latestChapter'] as String?,
-      );
+  factory ComparisonEntry.fromJson(Map<String, dynamic> json) => ComparisonEntry(
+    sourceId: json['sourceId'] as String,
+    bookKey: json['bookKey'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String?,
+    coverUrl: json['coverUrl'] as String?,
+    titleScore: (json['titleScore'] as num).toDouble(),
+    isCurrentSource: json['isCurrentSource'] as bool,
+    chapterCount: (json['chapterCount'] as num?)?.toInt(),
+    latestChapter: json['latestChapter'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'sourceId': sourceId,
@@ -3071,13 +3074,15 @@ class ComparisonSource {
 
   const ComparisonSource({required this.id, required this.sha256});
 
-  factory ComparisonSource.fromJson(Map<String, dynamic> json) =>
-      ComparisonSource(
-        id: json['id'] as String,
-        sha256: json['sha256'] as String,
-      );
+  factory ComparisonSource.fromJson(Map<String, dynamic> json) => ComparisonSource(
+    id: json['id'] as String,
+    sha256: json['sha256'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'sha256': sha256};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sha256': sha256,
+  };
 }
 
 class SourceComparison {
@@ -3097,22 +3102,17 @@ class SourceComparison {
     this.challenge,
   });
 
-  factory SourceComparison.fromJson(Map<String, dynamic> json) =>
-      SourceComparison(
-        done: (json['done'] as num).toInt(),
-        total: (json['total'] as num).toInt(),
-        finished: json['finished'] as bool,
-        entries: [
-          for (final e in json['entries'] as List)
-            ComparisonEntry.fromJson(e as Map<String, dynamic>),
-        ],
-        unavailable: List<String>.from(json['unavailable'] as List),
-        challenge: json['challenge'] == null
-            ? null
-            : ComparisonChallenge.fromJson(
-                json['challenge'] as Map<String, dynamic>,
-              ),
-      );
+  factory SourceComparison.fromJson(Map<String, dynamic> json) => SourceComparison(
+    done: (json['done'] as num).toInt(),
+    total: (json['total'] as num).toInt(),
+    finished: json['finished'] as bool,
+    entries: [
+      for (final e in json['entries'] as List)
+        ComparisonEntry.fromJson(e as Map<String, dynamic>),
+    ],
+    unavailable: List<String>.from(json['unavailable'] as List),
+    challenge: json['challenge'] == null ? null : ComparisonChallenge.fromJson(json['challenge'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'done': done,
@@ -3213,11 +3213,7 @@ class SpeechProfile {
   final String name;
   final SpeechServer server;
 
-  const SpeechProfile({
-    required this.id,
-    required this.name,
-    required this.server,
-  });
+  const SpeechProfile({required this.id, required this.name, required this.server});
 
   factory SpeechProfile.fromJson(Map<String, dynamic> json) => SpeechProfile(
     id: json['id'] as String,
@@ -3237,11 +3233,7 @@ class SpeechProfiles {
   final String? activeId;
   final int revision;
 
-  const SpeechProfiles({
-    required this.items,
-    this.activeId,
-    required this.revision,
-  });
+  const SpeechProfiles({required this.items, this.activeId, required this.revision});
 
   factory SpeechProfiles.fromJson(Map<String, dynamic> json) => SpeechProfiles(
     items: [
@@ -3336,11 +3328,7 @@ class SyncDefaults {
   final String? communityProxyUrl;
   final String? pluginRepoUrl;
 
-  const SyncDefaults({
-    required this.projects,
-    this.communityProxyUrl,
-    this.pluginRepoUrl,
-  });
+  const SyncDefaults({required this.projects, this.communityProxyUrl, this.pluginRepoUrl});
 
   factory SyncDefaults.fromJson(Map<String, dynamic> json) => SyncDefaults(
     projects: [
@@ -3363,18 +3351,13 @@ class SyncProjectInput {
   final String url;
   final String anonKey;
 
-  const SyncProjectInput({
-    required this.project,
-    required this.url,
-    required this.anonKey,
-  });
+  const SyncProjectInput({required this.project, required this.url, required this.anonKey});
 
-  factory SyncProjectInput.fromJson(Map<String, dynamic> json) =>
-      SyncProjectInput(
-        project: SyncProject.fromWire(json['project'] as String),
-        url: json['url'] as String,
-        anonKey: json['anonKey'] as String,
-      );
+  factory SyncProjectInput.fromJson(Map<String, dynamic> json) => SyncProjectInput(
+    project: SyncProject.fromWire(json['project'] as String),
+    url: json['url'] as String,
+    anonKey: json['anonKey'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'project': project.wireName,
@@ -3400,15 +3383,14 @@ class SyncSettingsPatch {
     this.wifiSyncPort,
   });
 
-  factory SyncSettingsPatch.fromJson(Map<String, dynamic> json) =>
-      SyncSettingsPatch(
-        autoBackupEnabled: json['autoBackupEnabled'] as bool?,
-        backupIntervalHours: (json['backupIntervalHours'] as num?)?.toInt(),
-        maxLocalBackups: (json['maxLocalBackups'] as num?)?.toInt(),
-        includeCovers: json['includeCovers'] as bool?,
-        wifiSyncEnabled: json['wifiSyncEnabled'] as bool?,
-        wifiSyncPort: (json['wifiSyncPort'] as num?)?.toInt(),
-      );
+  factory SyncSettingsPatch.fromJson(Map<String, dynamic> json) => SyncSettingsPatch(
+    autoBackupEnabled: json['autoBackupEnabled'] as bool?,
+    backupIntervalHours: (json['backupIntervalHours'] as num?)?.toInt(),
+    maxLocalBackups: (json['maxLocalBackups'] as num?)?.toInt(),
+    includeCovers: json['includeCovers'] as bool?,
+    wifiSyncEnabled: json['wifiSyncEnabled'] as bool?,
+    wifiSyncPort: (json['wifiSyncPort'] as num?)?.toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'autoBackupEnabled': autoBackupEnabled,
@@ -3477,12 +3459,8 @@ class TrackerInfo {
     name: json['name'] as String,
     host: json['host'] as String?,
     count: (json['count'] as num).toInt(),
-    link: json['link'] == null
-        ? null
-        : TrackingLink.fromJson(json['link'] as Map<String, dynamic>),
-    issue: json['issue'] == null
-        ? null
-        : TrackIssue.values.byName(json['issue'] as String),
+    link: json['link'] == null ? null : TrackingLink.fromJson(json['link'] as Map<String, dynamic>),
+    issue: json['issue'] == null ? null : TrackIssue.values.byName(json['issue'] as String),
     unreadable: json['unreadable'] as bool,
     revision: json['revision'] as String,
     registration: json['registration'] as String?,
@@ -3513,11 +3491,7 @@ class TrackerTitle {
   final String title;
   final int chapters;
 
-  const TrackerTitle({
-    required this.id,
-    required this.title,
-    required this.chapters,
-  });
+  const TrackerTitle({required this.id, required this.title, required this.chapters});
 
   factory TrackerTitle.fromJson(Map<String, dynamic> json) => TrackerTitle(
     id: json['id'] as String,
@@ -3538,13 +3512,15 @@ class TrackingAuthorization {
 
   const TrackingAuthorization({required this.url, this.attemptId});
 
-  factory TrackingAuthorization.fromJson(Map<String, dynamic> json) =>
-      TrackingAuthorization(
-        url: json['url'] as String,
-        attemptId: json['attemptId'] as String?,
-      );
+  factory TrackingAuthorization.fromJson(Map<String, dynamic> json) => TrackingAuthorization(
+    url: json['url'] as String,
+    attemptId: json['attemptId'] as String?,
+  );
 
-  Map<String, dynamic> toJson() => {'url': url, 'attemptId': attemptId};
+  Map<String, dynamic> toJson() => {
+    'url': url,
+    'attemptId': attemptId,
+  };
 }
 
 class TrackingChange {
@@ -3571,13 +3547,9 @@ class TrackingChange {
     revision: json['revision'] as String,
     action: TrackingAction.values.byName(json['action'] as String),
     bookId: (json['bookId'] as num?)?.toInt(),
-    title: json['title'] == null
-        ? null
-        : TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
+    title: json['title'] == null ? null : TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
     enabled: json['enabled'] as bool?,
-    reading: json['reading'] == null
-        ? null
-        : Reading.fromJson(json['reading'] as Map<String, dynamic>),
+    reading: json['reading'] == null ? null : Reading.fromJson(json['reading'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -3600,9 +3572,7 @@ class TrackingLink {
 
   factory TrackingLink.fromJson(Map<String, dynamic> json) => TrackingLink(
     title: TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
-    last: json['last'] == null
-        ? null
-        : Reading.fromJson(json['last'] as Map<String, dynamic>),
+    last: json['last'] == null ? null : Reading.fromJson(json['last'] as Map<String, dynamic>),
     automatic: json['automatic'] as bool,
   );
 
@@ -3610,6 +3580,34 @@ class TrackingLink {
     'title': title.toJson(),
     'last': last?.toJson(),
     'automatic': automatic,
+  };
+}
+
+class TrackingLinkedBook {
+  final int bookId;
+  final String title;
+  final int chapter;
+  final int chapterCount;
+
+  const TrackingLinkedBook({
+    required this.bookId,
+    required this.title,
+    required this.chapter,
+    required this.chapterCount,
+  });
+
+  factory TrackingLinkedBook.fromJson(Map<String, dynamic> json) => TrackingLinkedBook(
+    bookId: (json['bookId'] as num).toInt(),
+    title: json['title'] as String,
+    chapter: (json['chapter'] as num).toInt(),
+    chapterCount: (json['chapterCount'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'title': title,
+    'chapter': chapter,
+    'chapterCount': chapterCount,
   };
 }
 
@@ -3654,6 +3652,57 @@ class TrackingSignIn {
     'code': code,
     'origin': origin,
     'replaceRevision': replaceRevision,
+  };
+}
+
+class TrackingSyncEvent {
+  final int atSeconds;
+  final bool automatic;
+  final bool success;
+
+  const TrackingSyncEvent({required this.atSeconds, required this.automatic, required this.success});
+
+  factory TrackingSyncEvent.fromJson(Map<String, dynamic> json) => TrackingSyncEvent(
+    atSeconds: (json['atSeconds'] as num).toInt(),
+    automatic: json['automatic'] as bool,
+    success: json['success'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'atSeconds': atSeconds,
+    'automatic': automatic,
+    'success': success,
+  };
+}
+
+class TrackingSyncPolicy {
+  final bool enabled;
+  final int minutes;
+  final bool wifi;
+  final List<TrackingSyncEvent> history;
+
+  const TrackingSyncPolicy({
+    required this.enabled,
+    required this.minutes,
+    required this.wifi,
+    required this.history,
+  });
+
+  factory TrackingSyncPolicy.fromJson(Map<String, dynamic> json) => TrackingSyncPolicy(
+    enabled: json['enabled'] as bool,
+    minutes: (json['minutes'] as num).toInt(),
+    wifi: json['wifi'] as bool,
+    history: [
+      for (final e in json['history'] as List)
+        TrackingSyncEvent.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'minutes': minutes,
+    'wifi': wifi,
+    'history': [for (final e in history) e.toJson()],
   };
 }
 
@@ -3724,22 +3773,21 @@ class BadgeCatalogItem {
     required this.isPurchasable,
   });
 
-  factory BadgeCatalogItem.fromJson(Map<String, dynamic> json) =>
-      BadgeCatalogItem(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        description: json['description'] as String,
-        icon: json['icon'] as String,
-        category: json['category'] as String,
-        rarity: json['rarity'] as String,
-        kind: json['kind'] as String,
-        imageUrl: json['imageUrl'] as String,
-        price: (json['price'] as num?)?.toDouble(),
-        costSpiritStones: (json['costSpiritStones'] as num?)?.toInt(),
-        isAvailable: json['isAvailable'] as bool,
-        isCosmetic: json['isCosmetic'] as bool,
-        isPurchasable: json['isPurchasable'] as bool,
-      );
+  factory BadgeCatalogItem.fromJson(Map<String, dynamic> json) => BadgeCatalogItem(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String,
+    icon: json['icon'] as String,
+    category: json['category'] as String,
+    rarity: json['rarity'] as String,
+    kind: json['kind'] as String,
+    imageUrl: json['imageUrl'] as String,
+    price: (json['price'] as num?)?.toDouble(),
+    costSpiritStones: (json['costSpiritStones'] as num?)?.toInt(),
+    isAvailable: json['isAvailable'] as bool,
+    isCosmetic: json['isCosmetic'] as bool,
+    isPurchasable: json['isPurchasable'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -3799,27 +3847,26 @@ class CharacterArtItem {
     required this.likedByMe,
   });
 
-  factory CharacterArtItem.fromJson(Map<String, dynamic> json) =>
-      CharacterArtItem(
-        id: json['id'] as String,
-        characterName: json['characterName'] as String,
-        bookTitle: json['bookTitle'] as String,
-        bookAuthor: json['bookAuthor'] as String,
-        description: json['description'] as String,
-        imageUrl: json['imageUrl'] as String,
-        thumbnailUrl: json['thumbnailUrl'] as String,
-        submitterId: json['submitterId'] as String,
-        submitterUsername: json['submitterUsername'] as String,
-        aiModel: json['aiModel'] as String,
-        prompt: json['prompt'] as String,
-        likesCount: (json['likesCount'] as num).toInt(),
-        status: ModerationStatus.values.byName(json['status'] as String),
-        submittedAtMs: (json['submittedAtMs'] as num).toInt(),
-        isFeatured: json['isFeatured'] as bool,
-        tags: List<String>.from(json['tags'] as List),
-        rejectionReason: json['rejectionReason'] as String,
-        likedByMe: json['likedByMe'] as bool,
-      );
+  factory CharacterArtItem.fromJson(Map<String, dynamic> json) => CharacterArtItem(
+    id: json['id'] as String,
+    characterName: json['characterName'] as String,
+    bookTitle: json['bookTitle'] as String,
+    bookAuthor: json['bookAuthor'] as String,
+    description: json['description'] as String,
+    imageUrl: json['imageUrl'] as String,
+    thumbnailUrl: json['thumbnailUrl'] as String,
+    submitterId: json['submitterId'] as String,
+    submitterUsername: json['submitterUsername'] as String,
+    aiModel: json['aiModel'] as String,
+    prompt: json['prompt'] as String,
+    likesCount: (json['likesCount'] as num).toInt(),
+    status: ModerationStatus.values.byName(json['status'] as String),
+    submittedAtMs: (json['submittedAtMs'] as num).toInt(),
+    isFeatured: json['isFeatured'] as bool,
+    tags: List<String>.from(json['tags'] as List),
+    rejectionReason: json['rejectionReason'] as String,
+    likedByMe: json['likedByMe'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -3943,18 +3990,13 @@ class CommunityAnnouncementDraft {
   final String body;
   final String discordUrl;
 
-  const CommunityAnnouncementDraft({
-    required this.title,
-    required this.body,
-    required this.discordUrl,
-  });
+  const CommunityAnnouncementDraft({required this.title, required this.body, required this.discordUrl});
 
-  factory CommunityAnnouncementDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityAnnouncementDraft(
-        title: json['title'] as String,
-        body: json['body'] as String,
-        discordUrl: json['discordUrl'] as String,
-      );
+  factory CommunityAnnouncementDraft.fromJson(Map<String, dynamic> json) => CommunityAnnouncementDraft(
+    title: json['title'] as String,
+    body: json['body'] as String,
+    discordUrl: json['discordUrl'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -3978,14 +4020,13 @@ class CommunityAnnouncementItem {
     required this.postedAt,
   });
 
-  factory CommunityAnnouncementItem.fromJson(Map<String, dynamic> json) =>
-      CommunityAnnouncementItem(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        body: json['body'] as String,
-        discordMessageUrl: json['discordMessageUrl'] as String,
-        postedAt: json['postedAt'] as String,
-      );
+  factory CommunityAnnouncementItem.fromJson(Map<String, dynamic> json) => CommunityAnnouncementItem(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    body: json['body'] as String,
+    discordMessageUrl: json['discordMessageUrl'] as String,
+    postedAt: json['postedAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4017,17 +4058,16 @@ class CommunityArtDraft {
     required this.tags,
   });
 
-  factory CommunityArtDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityArtDraft(
-        characterName: json['characterName'] as String,
-        bookTitle: json['bookTitle'] as String,
-        imageUrl: json['imageUrl'] as String,
-        bookAuthor: json['bookAuthor'] as String,
-        description: json['description'] as String,
-        aiModel: json['aiModel'] as String,
-        prompt: json['prompt'] as String,
-        tags: List<String>.from(json['tags'] as List),
-      );
+  factory CommunityArtDraft.fromJson(Map<String, dynamic> json) => CommunityArtDraft(
+    characterName: json['characterName'] as String,
+    bookTitle: json['bookTitle'] as String,
+    imageUrl: json['imageUrl'] as String,
+    bookAuthor: json['bookAuthor'] as String,
+    description: json['description'] as String,
+    aiModel: json['aiModel'] as String,
+    prompt: json['prompt'] as String,
+    tags: List<String>.from(json['tags'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'characterName': characterName,
@@ -4060,16 +4100,15 @@ class CommunityBookDraft {
     required this.language,
   });
 
-  factory CommunityBookDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityBookDraft(
-        title: json['title'] as String,
-        author: json['author'] as String,
-        description: json['description'] as String,
-        genres: json['genres'] as String,
-        chapterTitle: json['chapterTitle'] as String,
-        chapterContent: json['chapterContent'] as String,
-        language: json['language'] as String,
-      );
+  factory CommunityBookDraft.fromJson(Map<String, dynamic> json) => CommunityBookDraft(
+    title: json['title'] as String,
+    author: json['author'] as String,
+    description: json['description'] as String,
+    genres: json['genres'] as String,
+    chapterTitle: json['chapterTitle'] as String,
+    chapterContent: json['chapterContent'] as String,
+    language: json['language'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -4119,27 +4158,24 @@ class CommunityBookItem {
     required this.isApproved,
   });
 
-  factory CommunityBookItem.fromJson(Map<String, dynamic> json) =>
-      CommunityBookItem(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        author: json['author'] as String,
-        description: json['description'] as String,
-        cover: json['cover'] as String,
-        genres: List<String>.from(json['genres'] as List),
-        status: json['status'] as String,
-        originalLanguage: json['originalLanguage'] as String,
-        availableLanguages: List<String>.from(
-          json['availableLanguages'] as List,
-        ),
-        contributorId: json['contributorId'] as String,
-        contributorName: json['contributorName'] as String,
-        viewCount: (json['viewCount'] as num).toInt(),
-        chapterCount: (json['chapterCount'] as num).toInt(),
-        lastUpdatedMs: (json['lastUpdatedMs'] as num).toInt(),
-        createdAtMs: (json['createdAtMs'] as num).toInt(),
-        isApproved: json['isApproved'] as bool,
-      );
+  factory CommunityBookItem.fromJson(Map<String, dynamic> json) => CommunityBookItem(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    description: json['description'] as String,
+    cover: json['cover'] as String,
+    genres: List<String>.from(json['genres'] as List),
+    status: json['status'] as String,
+    originalLanguage: json['originalLanguage'] as String,
+    availableLanguages: List<String>.from(json['availableLanguages'] as List),
+    contributorId: json['contributorId'] as String,
+    contributorName: json['contributorName'] as String,
+    viewCount: (json['viewCount'] as num).toInt(),
+    chapterCount: (json['chapterCount'] as num).toInt(),
+    lastUpdatedMs: (json['lastUpdatedMs'] as num).toInt(),
+    createdAtMs: (json['createdAtMs'] as num).toInt(),
+    isApproved: json['isApproved'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4186,19 +4222,18 @@ class CommunityChapterItem {
     required this.createdAtMs,
   });
 
-  factory CommunityChapterItem.fromJson(Map<String, dynamic> json) =>
-      CommunityChapterItem(
-        id: json['id'] as String,
-        bookId: json['bookId'] as String,
-        name: json['name'] as String,
-        number: (json['number'] as num).toDouble(),
-        content: json['content'] as String,
-        language: json['language'] as String,
-        translatorName: json['translatorName'] as String,
-        rating: (json['rating'] as num).toDouble(),
-        ratingCount: (json['ratingCount'] as num).toInt(),
-        createdAtMs: (json['createdAtMs'] as num).toInt(),
-      );
+  factory CommunityChapterItem.fromJson(Map<String, dynamic> json) => CommunityChapterItem(
+    id: json['id'] as String,
+    bookId: json['bookId'] as String,
+    name: json['name'] as String,
+    number: (json['number'] as num).toDouble(),
+    content: json['content'] as String,
+    language: json['language'] as String,
+    translatorName: json['translatorName'] as String,
+    rating: (json['rating'] as num).toDouble(),
+    ratingCount: (json['ratingCount'] as num).toInt(),
+    createdAtMs: (json['createdAtMs'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4233,16 +4268,15 @@ class CommunityGlossaryDraft {
     required this.isPublic,
   });
 
-  factory CommunityGlossaryDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityGlossaryDraft(
-        bookKey: json['bookKey'] as String,
-        bookTitle: json['bookTitle'] as String,
-        sourceTerm: json['sourceTerm'] as String,
-        targetTerm: json['targetTerm'] as String,
-        termType: json['termType'] as String,
-        notes: json['notes'] as String,
-        isPublic: json['isPublic'] as bool,
-      );
+  factory CommunityGlossaryDraft.fromJson(Map<String, dynamic> json) => CommunityGlossaryDraft(
+    bookKey: json['bookKey'] as String,
+    bookTitle: json['bookTitle'] as String,
+    sourceTerm: json['sourceTerm'] as String,
+    targetTerm: json['targetTerm'] as String,
+    termType: json['termType'] as String,
+    notes: json['notes'] as String,
+    isPublic: json['isPublic'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'bookKey': bookKey,
@@ -4274,25 +4308,18 @@ class CommunityHubSnapshot {
     required this.originMismatch,
   });
 
-  factory CommunityHubSnapshot.fromJson(Map<String, dynamic> json) =>
-      CommunityHubSnapshot(
-        supabaseConfigured: json['supabaseConfigured'] as bool,
-        supabaseUrl: json['supabaseUrl'] as String,
-        profile: json['profile'] == null
-            ? null
-            : CloudProfile.fromJson(json['profile'] as Map<String, dynamic>),
-        discordStatus: json['discordStatus'] == null
-            ? null
-            : DiscordLiveStatus.fromJson(
-                json['discordStatus'] as Map<String, dynamic>,
-              ),
-        announcements: [
-          for (final e in json['announcements'] as List)
-            CommunityAnnouncementItem.fromJson(e as Map<String, dynamic>),
-        ],
-        issue: json['issue'] as String?,
-        originMismatch: json['originMismatch'] as bool,
-      );
+  factory CommunityHubSnapshot.fromJson(Map<String, dynamic> json) => CommunityHubSnapshot(
+    supabaseConfigured: json['supabaseConfigured'] as bool,
+    supabaseUrl: json['supabaseUrl'] as String,
+    profile: json['profile'] == null ? null : CloudProfile.fromJson(json['profile'] as Map<String, dynamic>),
+    discordStatus: json['discordStatus'] == null ? null : DiscordLiveStatus.fromJson(json['discordStatus'] as Map<String, dynamic>),
+    announcements: [
+      for (final e in json['announcements'] as List)
+        CommunityAnnouncementItem.fromJson(e as Map<String, dynamic>),
+    ],
+    issue: json['issue'] as String?,
+    originMismatch: json['originMismatch'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'supabaseConfigured': supabaseConfigured,
@@ -4310,11 +4337,7 @@ class CommunityLogin {
   final String password;
   final String username;
 
-  const CommunityLogin({
-    required this.email,
-    required this.password,
-    required this.username,
-  });
+  const CommunityLogin({required this.email, required this.password, required this.username});
 
   factory CommunityLogin.fromJson(Map<String, dynamic> json) => CommunityLogin(
     email: json['email'] as String,
@@ -4340,12 +4363,11 @@ class CommunityModeration {
     required this.rejectionReason,
   });
 
-  factory CommunityModeration.fromJson(Map<String, dynamic> json) =>
-      CommunityModeration(
-        targetId: json['targetId'] as String,
-        decision: ModerationStatus.values.byName(json['decision'] as String),
-        rejectionReason: json['rejectionReason'] as String,
-      );
+  factory CommunityModeration.fromJson(Map<String, dynamic> json) => CommunityModeration(
+    targetId: json['targetId'] as String,
+    decision: ModerationStatus.values.byName(json['decision'] as String),
+    rejectionReason: json['rejectionReason'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'targetId': targetId,
@@ -4369,14 +4391,13 @@ class CommunityPluginDraft {
     required this.monetizationType,
   });
 
-  factory CommunityPluginDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityPluginDraft(
-        pluginId: json['pluginId'] as String,
-        pluginName: json['pluginName'] as String,
-        pluginVersion: json['pluginVersion'] as String,
-        description: json['description'] as String,
-        monetizationType: json['monetizationType'] as String,
-      );
+  factory CommunityPluginDraft.fromJson(Map<String, dynamic> json) => CommunityPluginDraft(
+    pluginId: json['pluginId'] as String,
+    pluginName: json['pluginName'] as String,
+    pluginVersion: json['pluginVersion'] as String,
+    description: json['description'] as String,
+    monetizationType: json['monetizationType'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'pluginId': pluginId,
@@ -4393,20 +4414,14 @@ class CommunityProfilePatch {
   final String? bio;
   final String? ethWalletAddress;
 
-  const CommunityProfilePatch({
-    this.username,
-    this.displayName,
-    this.bio,
-    this.ethWalletAddress,
-  });
+  const CommunityProfilePatch({this.username, this.displayName, this.bio, this.ethWalletAddress});
 
-  factory CommunityProfilePatch.fromJson(Map<String, dynamic> json) =>
-      CommunityProfilePatch(
-        username: json['username'] as String?,
-        displayName: json['displayName'] as String?,
-        bio: json['bio'] as String?,
-        ethWalletAddress: json['ethWalletAddress'] as String?,
-      );
+  factory CommunityProfilePatch.fromJson(Map<String, dynamic> json) => CommunityProfilePatch(
+    username: json['username'] as String?,
+    displayName: json['displayName'] as String?,
+    bio: json['bio'] as String?,
+    ethWalletAddress: json['ethWalletAddress'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'username': username,
@@ -4429,13 +4444,12 @@ class CommunityProofDraft {
     required this.proofImageUrl,
   });
 
-  factory CommunityProofDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityProofDraft(
-        badgeId: json['badgeId'] as String,
-        transactionId: json['transactionId'] as String,
-        paymentMethod: json['paymentMethod'] as String,
-        proofImageUrl: json['proofImageUrl'] as String,
-      );
+  factory CommunityProofDraft.fromJson(Map<String, dynamic> json) => CommunityProofDraft(
+    badgeId: json['badgeId'] as String,
+    transactionId: json['transactionId'] as String,
+    paymentMethod: json['paymentMethod'] as String,
+    proofImageUrl: json['proofImageUrl'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'badgeId': badgeId,
@@ -4458,13 +4472,12 @@ class CommunityReviewDraft {
     required this.reviewText,
   });
 
-  factory CommunityReviewDraft.fromJson(Map<String, dynamic> json) =>
-      CommunityReviewDraft(
-        bookTitle: json['bookTitle'] as String,
-        chapterName: json['chapterName'] as String?,
-        rating: (json['rating'] as num).toInt(),
-        reviewText: json['reviewText'] as String,
-      );
+  factory CommunityReviewDraft.fromJson(Map<String, dynamic> json) => CommunityReviewDraft(
+    bookTitle: json['bookTitle'] as String,
+    chapterName: json['chapterName'] as String?,
+    rating: (json['rating'] as num).toInt(),
+    reviewText: json['reviewText'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'bookTitle': bookTitle,
@@ -4479,11 +4492,7 @@ class CommunitySpend {
   final String itemId;
   final int cost;
 
-  const CommunitySpend({
-    required this.itemType,
-    required this.itemId,
-    required this.cost,
-  });
+  const CommunitySpend({required this.itemType, required this.itemId, required this.cost});
 
   factory CommunitySpend.fromJson(Map<String, dynamic> json) => CommunitySpend(
     itemType: json['itemType'] as String,
@@ -4503,18 +4512,13 @@ class DailyCheckinResult {
   final int streakDay;
   final int reward;
 
-  const DailyCheckinResult({
-    required this.alreadyClaimed,
-    required this.streakDay,
-    required this.reward,
-  });
+  const DailyCheckinResult({required this.alreadyClaimed, required this.streakDay, required this.reward});
 
-  factory DailyCheckinResult.fromJson(Map<String, dynamic> json) =>
-      DailyCheckinResult(
-        alreadyClaimed: json['alreadyClaimed'] as bool,
-        streakDay: (json['streakDay'] as num).toInt(),
-        reward: (json['reward'] as num).toInt(),
-      );
+  factory DailyCheckinResult.fromJson(Map<String, dynamic> json) => DailyCheckinResult(
+    alreadyClaimed: json['alreadyClaimed'] as bool,
+    streakDay: (json['streakDay'] as num).toInt(),
+    reward: (json['reward'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'alreadyClaimed': alreadyClaimed,
@@ -4552,21 +4556,20 @@ class DeveloperPluginItem {
     required this.createdAt,
   });
 
-  factory DeveloperPluginItem.fromJson(Map<String, dynamic> json) =>
-      DeveloperPluginItem(
-        id: json['id'] as String,
-        developerId: json['developerId'] as String,
-        pluginId: json['pluginId'] as String,
-        pluginName: json['pluginName'] as String,
-        pluginVersion: json['pluginVersion'] as String,
-        description: json['description'] as String,
-        monetizationType: json['monetizationType'] as String,
-        price: (json['price'] as num?)?.toDouble(),
-        currency: json['currency'] as String,
-        maxGrants: (json['maxGrants'] as num).toInt(),
-        isPublished: json['isPublished'] as bool,
-        createdAt: json['createdAt'] as String,
-      );
+  factory DeveloperPluginItem.fromJson(Map<String, dynamic> json) => DeveloperPluginItem(
+    id: json['id'] as String,
+    developerId: json['developerId'] as String,
+    pluginId: json['pluginId'] as String,
+    pluginName: json['pluginName'] as String,
+    pluginVersion: json['pluginVersion'] as String,
+    description: json['description'] as String,
+    monetizationType: json['monetizationType'] as String,
+    price: (json['price'] as num?)?.toDouble(),
+    currency: json['currency'] as String,
+    maxGrants: (json['maxGrants'] as num).toInt(),
+    isPublished: json['isPublished'] as bool,
+    createdAt: json['createdAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4584,28 +4587,91 @@ class DeveloperPluginItem {
   };
 }
 
+class DiscordDestination {
+  final int revision;
+  final String url;
+  final bool proxy;
+
+  const DiscordDestination({required this.revision, required this.url, required this.proxy});
+
+  factory DiscordDestination.fromJson(Map<String, dynamic> json) => DiscordDestination(
+    revision: (json['revision'] as num).toInt(),
+    url: json['url'] as String,
+    proxy: json['proxy'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'url': url,
+    'proxy': proxy,
+  };
+}
+
 class DiscordLiveStatus {
   final String guildName;
   final int onlineCount;
   final String inviteUrl;
 
-  const DiscordLiveStatus({
-    required this.guildName,
-    required this.onlineCount,
-    required this.inviteUrl,
-  });
+  const DiscordLiveStatus({required this.guildName, required this.onlineCount, required this.inviteUrl});
 
-  factory DiscordLiveStatus.fromJson(Map<String, dynamic> json) =>
-      DiscordLiveStatus(
-        guildName: json['guildName'] as String,
-        onlineCount: (json['onlineCount'] as num).toInt(),
-        inviteUrl: json['inviteUrl'] as String,
-      );
+  factory DiscordLiveStatus.fromJson(Map<String, dynamic> json) => DiscordLiveStatus(
+    guildName: json['guildName'] as String,
+    onlineCount: (json['onlineCount'] as num).toInt(),
+    inviteUrl: json['inviteUrl'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'guildName': guildName,
     'onlineCount': onlineCount,
     'inviteUrl': inviteUrl,
+  };
+}
+
+class DiscordPost {
+  final String kind;
+  final DiscordDestination destination;
+  final bool approved;
+  final String title;
+  final String author;
+  final String text;
+  final String character;
+  final String model;
+  final String prompt;
+
+  const DiscordPost({
+    required this.kind,
+    required this.destination,
+    required this.approved,
+    required this.title,
+    required this.author,
+    required this.text,
+    required this.character,
+    required this.model,
+    required this.prompt,
+  });
+
+  factory DiscordPost.fromJson(Map<String, dynamic> json) => DiscordPost(
+    kind: json['kind'] as String,
+    destination: DiscordDestination.fromJson(json['destination'] as Map<String, dynamic>),
+    approved: json['approved'] as bool,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    text: json['text'] as String,
+    character: json['character'] as String,
+    model: json['model'] as String,
+    prompt: json['prompt'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'destination': destination.toJson(),
+    'approved': approved,
+    'title': title,
+    'author': author,
+    'text': text,
+    'character': character,
+    'model': model,
+    'prompt': prompt,
   };
 }
 
@@ -4630,17 +4696,16 @@ class DonationLeaderboardEntry {
     required this.isCurrentUser,
   });
 
-  factory DonationLeaderboardEntry.fromJson(Map<String, dynamic> json) =>
-      DonationLeaderboardEntry(
-        userId: json['userId'] as String,
-        username: json['username'] as String,
-        totalDonationAmount: (json['totalDonationAmount'] as num).toDouble(),
-        badgeCount: (json['badgeCount'] as num).toInt(),
-        rank: (json['rank'] as num).toInt(),
-        highestBadgeRarity: json['highestBadgeRarity'] as String,
-        avatarUrl: json['avatarUrl'] as String,
-        isCurrentUser: json['isCurrentUser'] as bool,
-      );
+  factory DonationLeaderboardEntry.fromJson(Map<String, dynamic> json) => DonationLeaderboardEntry(
+    userId: json['userId'] as String,
+    username: json['username'] as String,
+    totalDonationAmount: (json['totalDonationAmount'] as num).toDouble(),
+    badgeCount: (json['badgeCount'] as num).toInt(),
+    rank: (json['rank'] as num).toInt(),
+    highestBadgeRarity: json['highestBadgeRarity'] as String,
+    avatarUrl: json['avatarUrl'] as String,
+    isCurrentUser: json['isCurrentUser'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'userId': userId,
@@ -4699,29 +4764,28 @@ class FeaturePluginItem {
     required this.filterType,
   });
 
-  factory FeaturePluginItem.fromJson(Map<String, dynamic> json) =>
-      FeaturePluginItem(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        version: json['version'] as String,
-        versionCode: (json['versionCode'] as num).toInt(),
-        description: json['description'] as String,
-        authorName: json['authorName'] as String,
-        kind: json['kind'] as String,
-        downloadUrl: json['downloadUrl'] as String,
-        iconUrl: json['iconUrl'] as String,
-        minIReaderVersion: json['minIReaderVersion'] as String,
-        platforms: List<String>.from(json['platforms'] as List),
-        monetizationType: json['monetizationType'] as String,
-        price: (json['price'] as num?)?.toDouble(),
-        currency: json['currency'] as String,
-        featured: json['featured'] as bool,
-        tags: List<String>.from(json['tags'] as List),
-        fileSize: (json['fileSize'] as num).toInt(),
-        checksum: json['checksum'] as String,
-        isFree: json['isFree'] as bool,
-        filterType: json['filterType'] as String,
-      );
+  factory FeaturePluginItem.fromJson(Map<String, dynamic> json) => FeaturePluginItem(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    version: json['version'] as String,
+    versionCode: (json['versionCode'] as num).toInt(),
+    description: json['description'] as String,
+    authorName: json['authorName'] as String,
+    kind: json['kind'] as String,
+    downloadUrl: json['downloadUrl'] as String,
+    iconUrl: json['iconUrl'] as String,
+    minIReaderVersion: json['minIReaderVersion'] as String,
+    platforms: List<String>.from(json['platforms'] as List),
+    monetizationType: json['monetizationType'] as String,
+    price: (json['price'] as num?)?.toDouble(),
+    currency: json['currency'] as String,
+    featured: json['featured'] as bool,
+    tags: List<String>.from(json['tags'] as List),
+    fileSize: (json['fileSize'] as num).toInt(),
+    checksum: json['checksum'] as String,
+    isFree: json['isFree'] as bool,
+    filterType: json['filterType'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4772,20 +4836,18 @@ class LeaderboardEntry {
     required this.isCurrentUser,
   });
 
-  factory LeaderboardEntry.fromJson(Map<String, dynamic> json) =>
-      LeaderboardEntry(
-        userId: json['userId'] as String,
-        username: json['username'] as String,
-        totalReadingTimeMinutes: (json['totalReadingTimeMinutes'] as num)
-            .toInt(),
-        totalChaptersRead: (json['totalChaptersRead'] as num).toInt(),
-        booksCompleted: (json['booksCompleted'] as num).toInt(),
-        readingStreak: (json['readingStreak'] as num).toInt(),
-        rank: (json['rank'] as num).toInt(),
-        hasBadge: json['hasBadge'] as bool,
-        badgeType: json['badgeType'] as String,
-        isCurrentUser: json['isCurrentUser'] as bool,
-      );
+  factory LeaderboardEntry.fromJson(Map<String, dynamic> json) => LeaderboardEntry(
+    userId: json['userId'] as String,
+    username: json['username'] as String,
+    totalReadingTimeMinutes: (json['totalReadingTimeMinutes'] as num).toInt(),
+    totalChaptersRead: (json['totalChaptersRead'] as num).toInt(),
+    booksCompleted: (json['booksCompleted'] as num).toInt(),
+    readingStreak: (json['readingStreak'] as num).toInt(),
+    rank: (json['rank'] as num).toInt(),
+    hasBadge: json['hasBadge'] as bool,
+    badgeType: json['badgeType'] as String,
+    isCurrentUser: json['isCurrentUser'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'userId': userId,
@@ -4826,19 +4888,18 @@ class PaymentProofItem {
     required this.reviewedBy,
   });
 
-  factory PaymentProofItem.fromJson(Map<String, dynamic> json) =>
-      PaymentProofItem(
-        id: json['id'] as String,
-        userId: json['userId'] as String,
-        badgeId: json['badgeId'] as String,
-        transactionId: json['transactionId'] as String,
-        paymentMethod: json['paymentMethod'] as String,
-        proofImageUrl: json['proofImageUrl'] as String,
-        status: ModerationStatus.values.byName(json['status'] as String),
-        submittedAt: json['submittedAt'] as String,
-        reviewedAt: json['reviewedAt'] as String,
-        reviewedBy: json['reviewedBy'] as String,
-      );
+  factory PaymentProofItem.fromJson(Map<String, dynamic> json) => PaymentProofItem(
+    id: json['id'] as String,
+    userId: json['userId'] as String,
+    badgeId: json['badgeId'] as String,
+    transactionId: json['transactionId'] as String,
+    paymentMethod: json['paymentMethod'] as String,
+    proofImageUrl: json['proofImageUrl'] as String,
+    status: ModerationStatus.values.byName(json['status'] as String),
+    submittedAt: json['submittedAt'] as String,
+    reviewedAt: json['reviewedAt'] as String,
+    reviewedBy: json['reviewedBy'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4885,22 +4946,21 @@ class RemoteAchievementItem {
     required this.earnedAt,
   });
 
-  factory RemoteAchievementItem.fromJson(Map<String, dynamic> json) =>
-      RemoteAchievementItem(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        description: json['description'] as String,
-        icon: json['icon'] as String,
-        category: json['category'] as String,
-        tier: json['tier'] as String,
-        metric: json['metric'] as String,
-        threshold: (json['threshold'] as num).toInt(),
-        rewardXp: (json['rewardXp'] as num).toInt(),
-        rewardStones: (json['rewardStones'] as num).toInt(),
-        progress: (json['progress'] as num).toInt(),
-        isCompleted: json['isCompleted'] as bool,
-        earnedAt: json['earnedAt'] as String,
-      );
+  factory RemoteAchievementItem.fromJson(Map<String, dynamic> json) => RemoteAchievementItem(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String,
+    icon: json['icon'] as String,
+    category: json['category'] as String,
+    tier: json['tier'] as String,
+    metric: json['metric'] as String,
+    threshold: (json['threshold'] as num).toInt(),
+    rewardXp: (json['rewardXp'] as num).toInt(),
+    rewardStones: (json['rewardStones'] as num).toInt(),
+    progress: (json['progress'] as num).toInt(),
+    isCompleted: json['isCompleted'] as bool,
+    earnedAt: json['earnedAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4940,17 +5000,16 @@ class RemoteBookReviewItem {
     required this.createdAt,
   });
 
-  factory RemoteBookReviewItem.fromJson(Map<String, dynamic> json) =>
-      RemoteBookReviewItem(
-        id: json['id'] as String,
-        userId: json['userId'] as String,
-        bookTitle: json['bookTitle'] as String,
-        rating: (json['rating'] as num).toInt(),
-        reviewText: json['reviewText'] as String,
-        username: json['username'] as String,
-        helpfulCount: (json['helpfulCount'] as num).toInt(),
-        createdAt: json['createdAt'] as String,
-      );
+  factory RemoteBookReviewItem.fromJson(Map<String, dynamic> json) => RemoteBookReviewItem(
+    id: json['id'] as String,
+    userId: json['userId'] as String,
+    bookTitle: json['bookTitle'] as String,
+    rating: (json['rating'] as num).toInt(),
+    reviewText: json['reviewText'] as String,
+    username: json['username'] as String,
+    helpfulCount: (json['helpfulCount'] as num).toInt(),
+    createdAt: json['createdAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -4985,17 +5044,16 @@ class RemoteChapterReviewItem {
     required this.createdAt,
   });
 
-  factory RemoteChapterReviewItem.fromJson(Map<String, dynamic> json) =>
-      RemoteChapterReviewItem(
-        id: json['id'] as String,
-        userId: json['userId'] as String,
-        bookTitle: json['bookTitle'] as String,
-        chapterName: json['chapterName'] as String,
-        rating: (json['rating'] as num).toInt(),
-        reviewText: json['reviewText'] as String,
-        username: json['username'] as String,
-        createdAt: json['createdAt'] as String,
-      );
+  factory RemoteChapterReviewItem.fromJson(Map<String, dynamic> json) => RemoteChapterReviewItem(
+    id: json['id'] as String,
+    userId: json['userId'] as String,
+    bookTitle: json['bookTitle'] as String,
+    chapterName: json['chapterName'] as String,
+    rating: (json['rating'] as num).toInt(),
+    reviewText: json['reviewText'] as String,
+    username: json['username'] as String,
+    createdAt: json['createdAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -5038,21 +5096,20 @@ class RemoteGlossaryEntry {
     required this.isVerified,
   });
 
-  factory RemoteGlossaryEntry.fromJson(Map<String, dynamic> json) =>
-      RemoteGlossaryEntry(
-        id: json['id'] as String,
-        bookKey: json['bookKey'] as String,
-        bookTitle: json['bookTitle'] as String,
-        sourceTerm: json['sourceTerm'] as String,
-        targetTerm: json['targetTerm'] as String,
-        termType: json['termType'] as String,
-        notes: json['notes'] as String,
-        sourceLanguage: json['sourceLanguage'] as String,
-        targetLanguage: json['targetLanguage'] as String,
-        isPublic: json['isPublic'] as bool,
-        upvotes: (json['upvotes'] as num).toInt(),
-        isVerified: json['isVerified'] as bool,
-      );
+  factory RemoteGlossaryEntry.fromJson(Map<String, dynamic> json) => RemoteGlossaryEntry(
+    id: json['id'] as String,
+    bookKey: json['bookKey'] as String,
+    bookTitle: json['bookTitle'] as String,
+    sourceTerm: json['sourceTerm'] as String,
+    targetTerm: json['targetTerm'] as String,
+    termType: json['termType'] as String,
+    notes: json['notes'] as String,
+    sourceLanguage: json['sourceLanguage'] as String,
+    targetLanguage: json['targetLanguage'] as String,
+    isPublic: json['isPublic'] as bool,
+    upvotes: (json['upvotes'] as num).toInt(),
+    isVerified: json['isVerified'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -5087,15 +5144,14 @@ class SpiritStoneTransaction {
     required this.createdAt,
   });
 
-  factory SpiritStoneTransaction.fromJson(Map<String, dynamic> json) =>
-      SpiritStoneTransaction(
-        id: json['id'] as String,
-        amount: (json['amount'] as num).toInt(),
-        kind: json['kind'] as String,
-        description: json['description'] as String,
-        referenceId: json['referenceId'] as String,
-        createdAt: json['createdAt'] as String,
-      );
+  factory SpiritStoneTransaction.fromJson(Map<String, dynamic> json) => SpiritStoneTransaction(
+    id: json['id'] as String,
+    amount: (json['amount'] as num).toInt(),
+    kind: json['kind'] as String,
+    description: json['description'] as String,
+    referenceId: json['referenceId'] as String,
+    createdAt: json['createdAt'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -5163,6 +5219,154 @@ class UserBadgeItem {
   };
 }
 
+class CommunityChapter {
+  final int revision;
+  final String endpoint;
+  final String identity;
+  final String title;
+  final String author;
+  final String chapter;
+  final TranslationRecord? saved;
+
+  const CommunityChapter({
+    required this.revision,
+    required this.endpoint,
+    required this.identity,
+    required this.title,
+    required this.author,
+    required this.chapter,
+    this.saved,
+  });
+
+  factory CommunityChapter.fromJson(Map<String, dynamic> json) => CommunityChapter(
+    revision: (json['revision'] as num).toInt(),
+    endpoint: json['endpoint'] as String,
+    identity: json['identity'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    chapter: json['chapter'] as String,
+    saved: json['saved'] == null ? null : TranslationRecord.fromJson(json['saved'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'endpoint': endpoint,
+    'identity': identity,
+    'title': title,
+    'author': author,
+    'chapter': chapter,
+    'saved': saved?.toJson(),
+  };
+}
+
+class CommunityTranslation {
+  final String id;
+  final String engineId;
+  final String sourceLanguage;
+  final String targetLanguage;
+  final String text;
+  final double rating;
+  final String contributorName;
+  final int downloadCount;
+  final String previewHash;
+
+  const CommunityTranslation({
+    required this.id,
+    required this.engineId,
+    required this.sourceLanguage,
+    required this.targetLanguage,
+    required this.text,
+    required this.rating,
+    required this.contributorName,
+    required this.downloadCount,
+    required this.previewHash,
+  });
+
+  factory CommunityTranslation.fromJson(Map<String, dynamic> json) => CommunityTranslation(
+    id: json['id'] as String,
+    engineId: json['engineId'] as String,
+    sourceLanguage: json['sourceLanguage'] as String,
+    targetLanguage: json['targetLanguage'] as String,
+    text: json['text'] as String,
+    rating: (json['rating'] as num).toDouble(),
+    contributorName: json['contributorName'] as String,
+    downloadCount: (json['downloadCount'] as num).toInt(),
+    previewHash: json['previewHash'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'engineId': engineId,
+    'sourceLanguage': sourceLanguage,
+    'targetLanguage': targetLanguage,
+    'text': text,
+    'rating': rating,
+    'contributorName': contributorName,
+    'downloadCount': downloadCount,
+    'previewHash': previewHash,
+  };
+}
+
+class CommunityTranslationRequest {
+  final int bookId;
+  final int chapterIndex;
+  final int revision;
+  final String endpoint;
+  final String identity;
+  final String targetLanguage;
+  final String action;
+  final String id;
+  final bool approved;
+  final double minimumRating;
+  final String contributorName;
+  final String previewHash;
+
+  const CommunityTranslationRequest({
+    required this.bookId,
+    required this.chapterIndex,
+    required this.revision,
+    required this.endpoint,
+    required this.identity,
+    required this.targetLanguage,
+    required this.action,
+    required this.id,
+    required this.approved,
+    required this.minimumRating,
+    required this.contributorName,
+    required this.previewHash,
+  });
+
+  factory CommunityTranslationRequest.fromJson(Map<String, dynamic> json) => CommunityTranslationRequest(
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndex: (json['chapterIndex'] as num).toInt(),
+    revision: (json['revision'] as num).toInt(),
+    endpoint: json['endpoint'] as String,
+    identity: json['identity'] as String,
+    targetLanguage: json['targetLanguage'] as String,
+    action: json['action'] as String,
+    id: json['id'] as String,
+    approved: json['approved'] as bool,
+    minimumRating: (json['minimumRating'] as num).toDouble(),
+    contributorName: json['contributorName'] as String,
+    previewHash: json['previewHash'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'revision': revision,
+    'endpoint': endpoint,
+    'identity': identity,
+    'targetLanguage': targetLanguage,
+    'action': action,
+    'id': id,
+    'approved': approved,
+    'minimumRating': minimumRating,
+    'contributorName': contributorName,
+    'previewHash': previewHash,
+  };
+}
+
 class LibraryDiagnosticCounts {
   final int books;
   final int linkedBooks;
@@ -5182,16 +5386,15 @@ class LibraryDiagnosticCounts {
     required this.queuedDownloads,
   });
 
-  factory LibraryDiagnosticCounts.fromJson(Map<String, dynamic> json) =>
-      LibraryDiagnosticCounts(
-        books: (json['books'] as num).toInt(),
-        linkedBooks: (json['linkedBooks'] as num).toInt(),
-        chapters: (json['chapters'] as num).toInt(),
-        downloadedChapters: (json['downloadedChapters'] as num).toInt(),
-        unreadChapters: (json['unreadChapters'] as num).toInt(),
-        categories: (json['categories'] as num).toInt(),
-        queuedDownloads: (json['queuedDownloads'] as num).toInt(),
-      );
+  factory LibraryDiagnosticCounts.fromJson(Map<String, dynamic> json) => LibraryDiagnosticCounts(
+    books: (json['books'] as num).toInt(),
+    linkedBooks: (json['linkedBooks'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    downloadedChapters: (json['downloadedChapters'] as num).toInt(),
+    unreadChapters: (json['unreadChapters'] as num).toInt(),
+    categories: (json['categories'] as num).toInt(),
+    queuedDownloads: (json['queuedDownloads'] as num).toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'books': books,
@@ -5209,22 +5412,13 @@ class LibraryDiagnostics {
   final int schemaVersion;
   final LibraryDiagnosticCounts? counts;
 
-  const LibraryDiagnostics({
-    required this.status,
-    required this.schemaVersion,
-    this.counts,
-  });
+  const LibraryDiagnostics({required this.status, required this.schemaVersion, this.counts});
 
-  factory LibraryDiagnostics.fromJson(Map<String, dynamic> json) =>
-      LibraryDiagnostics(
-        status: LibraryHealth.values.byName(json['status'] as String),
-        schemaVersion: (json['schemaVersion'] as num).toInt(),
-        counts: json['counts'] == null
-            ? null
-            : LibraryDiagnosticCounts.fromJson(
-                json['counts'] as Map<String, dynamic>,
-              ),
-      );
+  factory LibraryDiagnostics.fromJson(Map<String, dynamic> json) => LibraryDiagnostics(
+    status: LibraryHealth.values.byName(json['status'] as String),
+    schemaVersion: (json['schemaVersion'] as num).toInt(),
+    counts: json['counts'] == null ? null : LibraryDiagnosticCounts.fromJson(json['counts'] as Map<String, dynamic>),
+  );
 
   Map<String, dynamic> toJson() => {
     'status': status.name,
@@ -5272,26 +5466,25 @@ class RuntimeDiagnostics {
     required this.sourceCacheTruncated,
   });
 
-  factory RuntimeDiagnostics.fromJson(Map<String, dynamic> json) =>
-      RuntimeDiagnostics(
-        databaseBytes: (json['databaseBytes'] as num).toInt(),
-        walBytes: (json['walBytes'] as num).toInt(),
-        queuedDownloads: (json['queuedDownloads'] as num).toInt(),
-        pausedDownloads: (json['pausedDownloads'] as num).toInt(),
-        failedDownloads: (json['failedDownloads'] as num).toInt(),
-        queuedChapters: (json['queuedChapters'] as num).toInt(),
-        pausedChapters: (json['pausedChapters'] as num).toInt(),
-        failedChapters: (json['failedChapters'] as num).toInt(),
-        queuedTranslations: (json['queuedTranslations'] as num).toInt(),
-        runningTranslations: (json['runningTranslations'] as num).toInt(),
-        completedTranslations: (json['completedTranslations'] as num).toInt(),
-        failedTranslations: (json['failedTranslations'] as num).toInt(),
-        cancelledTranslations: (json['cancelledTranslations'] as num).toInt(),
-        translationsPaused: json['translationsPaused'] as bool,
-        sourceCacheFiles: (json['sourceCacheFiles'] as num).toInt(),
-        sourceCacheBytes: (json['sourceCacheBytes'] as num).toInt(),
-        sourceCacheTruncated: json['sourceCacheTruncated'] as bool,
-      );
+  factory RuntimeDiagnostics.fromJson(Map<String, dynamic> json) => RuntimeDiagnostics(
+    databaseBytes: (json['databaseBytes'] as num).toInt(),
+    walBytes: (json['walBytes'] as num).toInt(),
+    queuedDownloads: (json['queuedDownloads'] as num).toInt(),
+    pausedDownloads: (json['pausedDownloads'] as num).toInt(),
+    failedDownloads: (json['failedDownloads'] as num).toInt(),
+    queuedChapters: (json['queuedChapters'] as num).toInt(),
+    pausedChapters: (json['pausedChapters'] as num).toInt(),
+    failedChapters: (json['failedChapters'] as num).toInt(),
+    queuedTranslations: (json['queuedTranslations'] as num).toInt(),
+    runningTranslations: (json['runningTranslations'] as num).toInt(),
+    completedTranslations: (json['completedTranslations'] as num).toInt(),
+    failedTranslations: (json['failedTranslations'] as num).toInt(),
+    cancelledTranslations: (json['cancelledTranslations'] as num).toInt(),
+    translationsPaused: json['translationsPaused'] as bool,
+    sourceCacheFiles: (json['sourceCacheFiles'] as num).toInt(),
+    sourceCacheBytes: (json['sourceCacheBytes'] as num).toInt(),
+    sourceCacheTruncated: json['sourceCacheTruncated'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'databaseBytes': databaseBytes,
@@ -5339,19 +5532,18 @@ class SourceDiagnostics {
     required this.coverOrigins,
   });
 
-  factory SourceDiagnostics.fromJson(Map<String, dynamic> json) =>
-      SourceDiagnostics(
-        id: json['id'] as String,
-        version: (json['version'] as num).toInt(),
-        language: json['language'] as String,
-        enabled: json['enabled'] as bool,
-        sha256: json['sha256'] as String,
-        baseOrigin: json['baseOrigin'] as String?,
-        repositoryOrigin: json['repositoryOrigin'] as String?,
-        localInstall: json['localInstall'] as bool,
-        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
-        coverOrigins: List<String>.from(json['coverOrigins'] as List),
-      );
+  factory SourceDiagnostics.fromJson(Map<String, dynamic> json) => SourceDiagnostics(
+    id: json['id'] as String,
+    version: (json['version'] as num).toInt(),
+    language: json['language'] as String,
+    enabled: json['enabled'] as bool,
+    sha256: json['sha256'] as String,
+    baseOrigin: json['baseOrigin'] as String?,
+    repositoryOrigin: json['repositoryOrigin'] as String?,
+    localInstall: json['localInstall'] as bool,
+    approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
+    coverOrigins: List<String>.from(json['coverOrigins'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -5433,13 +5625,15 @@ class ShelfConstraint {
 
   const ShelfConstraint({required this.filter, required this.include});
 
-  factory ShelfConstraint.fromJson(Map<String, dynamic> json) =>
-      ShelfConstraint(
-        filter: ShelfFilter.values.byName(json['filter'] as String),
-        include: json['include'] as bool,
-      );
+  factory ShelfConstraint.fromJson(Map<String, dynamic> json) => ShelfConstraint(
+    filter: ShelfFilter.values.byName(json['filter'] as String),
+    include: json['include'] as bool,
+  );
 
-  Map<String, dynamic> toJson() => {'filter': filter.name, 'include': include};
+  Map<String, dynamic> toJson() => {
+    'filter': filter.name,
+    'include': include,
+  };
 }
 
 class ShelfInfo {
@@ -5553,16 +5747,12 @@ class ShelfSnapshot {
       for (final e in json['tabs'] as List)
         ShelfTab.fromJson(e as Map<String, dynamic>),
     ],
-    ids: Uint32List.fromList([
-      for (final e in json['ids'] as List) (e as num).toInt(),
-    ]),
+    ids: Uint32List.fromList([for (final e in json['ids'] as List) (e as num).toInt()]),
     items: [
       for (final e in json['items'] as List)
         BookSummary.fromJson(e as Map<String, dynamic>),
     ],
-    resume: json['resume'] == null
-        ? null
-        : BookSummary.fromJson(json['resume'] as Map<String, dynamic>),
+    resume: json['resume'] == null ? null : BookSummary.fromJson(json['resume'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -5588,7 +5778,11 @@ class ShelfTab {
     count: (json['count'] as num).toInt(),
   );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'count': count};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'count': count,
+  };
 }
 
 class LegacyRecoveryReview {
@@ -5596,18 +5790,13 @@ class LegacyRecoveryReview {
   final int chapters;
   final String previewId;
 
-  const LegacyRecoveryReview({
-    required this.books,
-    required this.chapters,
-    required this.previewId,
-  });
+  const LegacyRecoveryReview({required this.books, required this.chapters, required this.previewId});
 
-  factory LegacyRecoveryReview.fromJson(Map<String, dynamic> json) =>
-      LegacyRecoveryReview(
-        books: (json['books'] as num).toInt(),
-        chapters: (json['chapters'] as num).toInt(),
-        previewId: json['previewId'] as String,
-      );
+  factory LegacyRecoveryReview.fromJson(Map<String, dynamic> json) => LegacyRecoveryReview(
+    books: (json['books'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    previewId: json['previewId'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'books': books,
@@ -5627,7 +5816,10 @@ class RestoreNotice {
     count: (json['count'] as num).toInt(),
   );
 
-  Map<String, dynamic> toJson() => {'kind': kind.name, 'count': count};
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'count': count,
+  };
 }
 
 class RestorePreview {
@@ -5709,16 +5901,15 @@ class WasmBookDetails {
     required this.genres,
   });
 
-  factory WasmBookDetails.fromJson(Map<String, dynamic> json) =>
-      WasmBookDetails(
-        key: json['key'] as String,
-        title: json['title'] as String,
-        author: json['author'] as String?,
-        description: json['description'] as String?,
-        coverUrl: json['coverUrl'] as String?,
-        status: json['status'] as String?,
-        genres: List<String>.from(json['genres'] as List),
-      );
+  factory WasmBookDetails.fromJson(Map<String, dynamic> json) => WasmBookDetails(
+    key: json['key'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String?,
+    description: json['description'] as String?,
+    coverUrl: json['coverUrl'] as String?,
+    status: json['status'] as String?,
+    genres: List<String>.from(json['genres'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -5737,12 +5928,7 @@ class WasmBookItem {
   final String? author;
   final String? coverUrl;
 
-  const WasmBookItem({
-    required this.key,
-    required this.title,
-    this.author,
-    this.coverUrl,
-  });
+  const WasmBookItem({required this.key, required this.title, this.author, this.coverUrl});
 
   factory WasmBookItem.fromJson(Map<String, dynamic> json) => WasmBookItem(
     key: json['key'] as String,
@@ -5794,14 +5980,13 @@ class WasmBookPageReview {
     this.publicationStatus,
   });
 
-  factory WasmBookPageReview.fromJson(Map<String, dynamic> json) =>
-      WasmBookPageReview(
-        receipt: json['receipt'] as String,
-        title: json['title'] as String,
-        author: json['author'] as String,
-        chapterCount: (json['chapterCount'] as num).toInt(),
-        publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
-      );
+  factory WasmBookPageReview.fromJson(Map<String, dynamic> json) => WasmBookPageReview(
+    receipt: json['receipt'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    chapterCount: (json['chapterCount'] as num).toInt(),
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'receipt': receipt,
@@ -5829,17 +6014,14 @@ class WasmBookPageSnapshot {
     required this.paragraphs,
   });
 
-  factory WasmBookPageSnapshot.fromJson(Map<String, dynamic> json) =>
-      WasmBookPageSnapshot(
-        sessionId: json['sessionId'] as String,
-        pageId: json['pageId'] as String,
-        origin: json['origin'] as String,
-        actions: List<String>.from(json['actions'] as List),
-        display: Uint8List.fromList([
-          for (final e in json['display'] as List) (e as num).toInt(),
-        ]),
-        paragraphs: List<String>.from(json['paragraphs'] as List),
-      );
+  factory WasmBookPageSnapshot.fromJson(Map<String, dynamic> json) => WasmBookPageSnapshot(
+    sessionId: json['sessionId'] as String,
+    pageId: json['pageId'] as String,
+    origin: json['origin'] as String,
+    actions: List<String>.from(json['actions'] as List),
+    display: Uint8List.fromList([for (final e in json['display'] as List) (e as num).toInt()]),
+    paragraphs: List<String>.from(json['paragraphs'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'sessionId': sessionId,
@@ -5857,20 +6039,14 @@ class WasmChapterItem {
   final double? number;
   final int? dateUpload;
 
-  const WasmChapterItem({
-    required this.key,
-    required this.title,
-    this.number,
-    this.dateUpload,
-  });
+  const WasmChapterItem({required this.key, required this.title, this.number, this.dateUpload});
 
-  factory WasmChapterItem.fromJson(Map<String, dynamic> json) =>
-      WasmChapterItem(
-        key: json['key'] as String,
-        title: json['title'] as String,
-        number: (json['number'] as num?)?.toDouble(),
-        dateUpload: (json['dateUpload'] as num?)?.toInt(),
-      );
+  factory WasmChapterItem.fromJson(Map<String, dynamic> json) => WasmChapterItem(
+    key: json['key'] as String,
+    title: json['title'] as String,
+    number: (json['number'] as num?)?.toDouble(),
+    dateUpload: (json['dateUpload'] as num?)?.toInt(),
+  );
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -5886,14 +6062,13 @@ class WasmChapterPage {
 
   const WasmChapterPage({required this.chapters, required this.hasNextPage});
 
-  factory WasmChapterPage.fromJson(Map<String, dynamic> json) =>
-      WasmChapterPage(
-        chapters: [
-          for (final e in json['chapters'] as List)
-            WasmChapterItem.fromJson(e as Map<String, dynamic>),
-        ],
-        hasNextPage: json['hasNextPage'] as bool,
-      );
+  factory WasmChapterPage.fromJson(Map<String, dynamic> json) => WasmChapterPage(
+    chapters: [
+      for (final e in json['chapters'] as List)
+        WasmChapterItem.fromJson(e as Map<String, dynamic>),
+    ],
+    hasNextPage: json['hasNextPage'] as bool,
+  );
 
   Map<String, dynamic> toJson() => {
     'chapters': [for (final e in chapters) e.toJson()],
@@ -5908,22 +6083,15 @@ class WasmChapterPageContent {
   final String? url;
   final String? alt;
 
-  const WasmChapterPageContent({
-    required this.kind,
-    this.text,
-    this.html,
-    this.url,
-    this.alt,
-  });
+  const WasmChapterPageContent({required this.kind, this.text, this.html, this.url, this.alt});
 
-  factory WasmChapterPageContent.fromJson(Map<String, dynamic> json) =>
-      WasmChapterPageContent(
-        kind: json['kind'] as String,
-        text: json['text'] as String?,
-        html: json['html'] as String?,
-        url: json['url'] as String?,
-        alt: json['alt'] as String?,
-      );
+  factory WasmChapterPageContent.fromJson(Map<String, dynamic> json) => WasmChapterPageContent(
+    kind: json['kind'] as String,
+    text: json['text'] as String?,
+    html: json['html'] as String?,
+    url: json['url'] as String?,
+    alt: json['alt'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
     'kind': kind,
@@ -5972,10 +6140,15 @@ class WasmFilterValue {
 
   const WasmFilterValue({required this.id, required this.value});
 
-  factory WasmFilterValue.fromJson(Map<String, dynamic> json) =>
-      WasmFilterValue(id: json['id'] as String, value: json['value'] as String);
+  factory WasmFilterValue.fromJson(Map<String, dynamic> json) => WasmFilterValue(
+    id: json['id'] as String,
+    value: json['value'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'value': value};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'value': value,
+  };
 }
 
 class WasmInstalledSource {
@@ -6007,21 +6180,20 @@ class WasmInstalledSource {
     required this.description,
   });
 
-  factory WasmInstalledSource.fromJson(Map<String, dynamic> json) =>
-      WasmInstalledSource(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        lang: json['lang'] as String,
-        version: (json['version'] as num).toInt(),
-        abi: (json['abi'] as num).toInt(),
-        nsfw: json['nsfw'] as bool,
-        enabled: json['enabled'] as bool,
-        sha256: json['sha256'] as String,
-        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
-        coverOrigins: List<String>.from(json['coverOrigins'] as List),
-        repositoryUrl: json['repositoryUrl'] as String?,
-        description: json['description'] as String,
-      );
+  factory WasmInstalledSource.fromJson(Map<String, dynamic> json) => WasmInstalledSource(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    lang: json['lang'] as String,
+    version: (json['version'] as num).toInt(),
+    abi: (json['abi'] as num).toInt(),
+    nsfw: json['nsfw'] as bool,
+    enabled: json['enabled'] as bool,
+    sha256: json['sha256'] as String,
+    approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
+    coverOrigins: List<String>.from(json['coverOrigins'] as List),
+    repositoryUrl: json['repositoryUrl'] as String?,
+    description: json['description'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -6045,10 +6217,15 @@ class WasmListing {
 
   const WasmListing({required this.id, required this.label});
 
-  factory WasmListing.fromJson(Map<String, dynamic> json) =>
-      WasmListing(id: json['id'] as String, label: json['label'] as String);
+  factory WasmListing.fromJson(Map<String, dynamic> json) => WasmListing(
+    id: json['id'] as String,
+    label: json['label'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'label': label};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+  };
 }
 
 class WasmRepoEntry {
@@ -6116,11 +6293,7 @@ class WasmRepoIndex {
   final String name;
   final List<WasmRepoEntry> sources;
 
-  const WasmRepoIndex({
-    required this.repoVersion,
-    required this.name,
-    required this.sources,
-  });
+  const WasmRepoIndex({required this.repoVersion, required this.name, required this.sources});
 
   factory WasmRepoIndex.fromJson(Map<String, dynamic> json) => WasmRepoIndex(
     repoVersion: (json['repoVersion'] as num).toInt(),
@@ -6144,13 +6317,15 @@ class WasmSettingEntry {
 
   const WasmSettingEntry({required this.key, required this.value});
 
-  factory WasmSettingEntry.fromJson(Map<String, dynamic> json) =>
-      WasmSettingEntry(
-        key: json['key'] as String,
-        value: json['value'] as String,
-      );
+  factory WasmSettingEntry.fromJson(Map<String, dynamic> json) => WasmSettingEntry(
+    key: json['key'] as String,
+    value: json['value'] as String,
+  );
 
-  Map<String, dynamic> toJson() => {'key': key, 'value': value};
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'value': value,
+  };
 }
 
 class WasmSourceCatalog {
@@ -6158,21 +6333,16 @@ class WasmSourceCatalog {
   final int? publicationStatus;
   final List<LinkedChapter> chapters;
 
-  const WasmSourceCatalog({
-    required this.info,
-    this.publicationStatus,
-    required this.chapters,
-  });
+  const WasmSourceCatalog({required this.info, this.publicationStatus, required this.chapters});
 
-  factory WasmSourceCatalog.fromJson(Map<String, dynamic> json) =>
-      WasmSourceCatalog(
-        info: WasmBookDetails.fromJson(json['info'] as Map<String, dynamic>),
-        publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
-        chapters: [
-          for (final e in json['chapters'] as List)
-            LinkedChapter.fromJson(e as Map<String, dynamic>),
-        ],
-      );
+  factory WasmSourceCatalog.fromJson(Map<String, dynamic> json) => WasmSourceCatalog(
+    info: WasmBookDetails.fromJson(json['info'] as Map<String, dynamic>),
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
+    chapters: [
+      for (final e in json['chapters'] as List)
+        LinkedChapter.fromJson(e as Map<String, dynamic>),
+    ],
+  );
 
   Map<String, dynamic> toJson() => {
     'info': info.toJson(),
@@ -6186,18 +6356,13 @@ class WasmSourceFilter {
   final String label;
   final List<String> options;
 
-  const WasmSourceFilter({
-    required this.id,
-    required this.label,
-    required this.options,
-  });
+  const WasmSourceFilter({required this.id, required this.label, required this.options});
 
-  factory WasmSourceFilter.fromJson(Map<String, dynamic> json) =>
-      WasmSourceFilter(
-        id: json['id'] as String,
-        label: json['label'] as String,
-        options: List<String>.from(json['options'] as List),
-      );
+  factory WasmSourceFilter.fromJson(Map<String, dynamic> json) => WasmSourceFilter(
+    id: json['id'] as String,
+    label: json['label'] as String,
+    options: List<String>.from(json['options'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -6229,18 +6394,17 @@ class WasmSourceInspect {
     required this.sha256,
   });
 
-  factory WasmSourceInspect.fromJson(Map<String, dynamic> json) =>
-      WasmSourceInspect(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        lang: json['lang'] as String,
-        version: (json['version'] as num).toInt(),
-        nsfw: json['nsfw'] as bool,
-        baseUrls: List<String>.from(json['baseUrls'] as List),
-        supportsLatest: json['supportsLatest'] as bool,
-        description: json['description'] as String,
-        sha256: json['sha256'] as String,
-      );
+  factory WasmSourceInspect.fromJson(Map<String, dynamic> json) => WasmSourceInspect(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    lang: json['lang'] as String,
+    version: (json['version'] as num).toInt(),
+    nsfw: json['nsfw'] as bool,
+    baseUrls: List<String>.from(json['baseUrls'] as List),
+    supportsLatest: json['supportsLatest'] as bool,
+    description: json['description'] as String,
+    sha256: json['sha256'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -6268,15 +6432,12 @@ class WasmSourceSelection {
     required this.expectedCoverOrigins,
   });
 
-  factory WasmSourceSelection.fromJson(Map<String, dynamic> json) =>
-      WasmSourceSelection(
-        sourceId: json['sourceId'] as String,
-        expectedSha256: json['expectedSha256'] as String,
-        expectedOrigins: List<String>.from(json['expectedOrigins'] as List),
-        expectedCoverOrigins: List<String>.from(
-          json['expectedCoverOrigins'] as List,
-        ),
-      );
+  factory WasmSourceSelection.fromJson(Map<String, dynamic> json) => WasmSourceSelection(
+    sourceId: json['sourceId'] as String,
+    expectedSha256: json['expectedSha256'] as String,
+    expectedOrigins: List<String>.from(json['expectedOrigins'] as List),
+    expectedCoverOrigins: List<String>.from(json['expectedCoverOrigins'] as List),
+  );
 
   Map<String, dynamic> toJson() => {
     'sourceId': sourceId,

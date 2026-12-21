@@ -1,11 +1,19 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../platform/text_share.dart';
+import '../../community/presentation/discord_share.dart';
 import '../domain/quotes.dart';
+
+part 'quote_story.dart';
 
 Future<void> showQuotesPage(
   BuildContext context, {
@@ -23,15 +31,17 @@ Future<bool> showQuoteEditor(
   String? prefillAuthor,
   String? prefillChapter,
 }) async =>
-    await sheet<bool>(
-      context,
-      QuoteEditorSheet(
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (_) => QuoteEditorSheet(
         repository: repository,
         initial: initial,
         prefillText: prefillText,
         prefillBookTitle: prefillBookTitle,
         prefillAuthor: prefillAuthor,
         prefillChapter: prefillChapter,
+        ),
       ),
     ) ??
     false;
@@ -50,6 +60,9 @@ class _QuotesPageState extends State<QuotesPage> {
   late Future<List<SavedQuote>> _quotes = widget.repository.load();
   final _search = TextEditingController();
   Timer? _debounce;
+  final _scroll = ScrollController();
+  final _focus = FocusNode();
+  bool _showSearch = false;
 
   @override
   void didUpdateWidget(QuotesPage oldWidget) {
@@ -61,6 +74,8 @@ class _QuotesPageState extends State<QuotesPage> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -83,6 +98,15 @@ class _QuotesPageState extends State<QuotesPage> {
   }
 
   Future<void> _delete(SavedQuote quote) async {
+    final repository = widget.repository;
+    final labels = context.l10n;
+    final accepted = await confirmReaderAction(
+      context,
+      labels.quoteDelete,
+      labels.statsRemove,
+      action: labels.quoteDelete,
+    );
+    if (!mounted || !accepted || repository != widget.repository) return;
     try {
       await widget.repository.delete(quote);
       if (mounted) notify(context, context.l10n.quoteRemoved);
@@ -95,14 +119,26 @@ class _QuotesPageState extends State<QuotesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(context.l10n.quoteSaved),
+      title: Text(context.l10n.statsMyQuotes),
       actions: [
         IconButton(
-          tooltip: context.l10n.quoteNew,
-          icon: const Icon(Icons.add_rounded),
-          onPressed: () => _edit(),
+          tooltip: context.l10n.quoteSearch,
+          icon: const Icon(Icons.search_rounded),
+          onPressed: () {
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+            setState(() => _showSearch = true);
+            _focus.requestFocus();
+          },
         ),
       ],
+    ),
+    floatingActionButton: FloatingActionButton(
+      shape: const CircleBorder(),
+      backgroundColor: Theme.of(context).colorScheme.primary,
+      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+      tooltip: context.l10n.quoteNew,
+      onPressed: () => _edit(),
+      child: const Icon(Icons.add_rounded),
     ),
     body: SafeArea(
       child: Align(
@@ -126,6 +162,7 @@ class _QuotesPageState extends State<QuotesPage> {
                 );
               }
               if (snapshot.connectionState == ConnectionState.done &&
+                  !_showSearch &&
                   !searching &&
                   list.isEmpty) {
                 return EmptyPanel(
@@ -139,8 +176,9 @@ class _QuotesPageState extends State<QuotesPage> {
                 );
               }
               return CustomScrollView(
+                controller: _scroll,
                 slivers: [
-                  if (list.isNotEmpty || searching)
+                  if (_showSearch)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -151,9 +189,20 @@ class _QuotesPageState extends State<QuotesPage> {
                         ),
                         child: TextField(
                           controller: _search,
+                          focusNode: _focus,
+                          autofocus: true,
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.search_rounded),
                             labelText: strings.quoteSearch,
+                            suffixIcon: IconButton(
+                              tooltip: strings.closeSearch,
+                              icon: const Icon(Icons.close),
+                              onPressed: () {
+                                _search.clear();
+                                _showSearch = false;
+                                _refresh();
+                              },
+                            ),
                           ),
                           onChanged: (_) {
                             _debounce?.cancel();
@@ -163,6 +212,28 @@ class _QuotesPageState extends State<QuotesPage> {
                             );
                           },
                           onSubmitted: (_) => _refresh(),
+                        ),
+                      ),
+                    ),
+                  if (snapshot.connectionState == ConnectionState.done)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.page,
+                          vertical: Space.md,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Material(
+                            color: Theme.of(context).colorScheme.primary,
+                            borderRadius: Space.pill,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
+                              child: Text(strings.quoteCount(list.length), style: TextStyle(
+                                color: Theme.of(context).colorScheme.onPrimary,
+                              )),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -178,24 +249,40 @@ class _QuotesPageState extends State<QuotesPage> {
                   else
                     SliverPadding(
                       padding: Space.gutter,
-                      sliver: SliverList.builder(
-                        itemCount: list.length,
-                        itemBuilder: (_, index) {
-                          final quote = list[index];
-                          return _SavedQuoteCard(
-                            key: ValueKey((
-                              widget.repository,
-                              quote.id,
-                              quote.updatedAtMs,
-                            )),
+                      sliver: SliverLayoutBuilder(
+                        builder: (context, constraints) {
+                          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                          final columns = constraints.crossAxisExtent >= 320 * scale ? 2 : 1;
+                          Widget card(SavedQuote quote) => _SavedQuoteCard(
+                            key: ValueKey((widget.repository, quote.id, quote.updatedAtMs)),
                             repository: widget.repository,
                             quote: quote,
                             onEdit: () => _edit(quote),
                             onDelete: () => _delete(quote),
                           );
+                          return SliverList.builder(
+                            itemCount: (list.length + columns - 1) ~/ columns,
+                            itemBuilder: (_, row) {
+                              final index = row * columns;
+                              if (columns == 1) return card(list[index]);
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: card(list[index])),
+                                  const SizedBox(width: Space.sm),
+                                  Expanded(
+                                    child: index + 1 < list.length
+                                        ? card(list[index + 1])
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
                         },
                       ),
                     ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
                 ],
               );
             },
@@ -214,8 +301,43 @@ Future<void> _copyQuote(BuildContext context, String text, String success) =>
       onFailure: () => notify(context, context.l10n.quoteCopyFailed),
     );
 
-/// Prepare only visible cards so a browser clipboard write can start directly
-/// from its button gesture without waiting for an HTTP round trip.
+/// Render only on explicit request. The final clipboard operation remains
+/// inside the user's action on the export sheet, including on the web.
+Future<void> _exportCard(
+  BuildContext context,
+  QuoteRepository repository,
+  SavedQuote quote, {
+  bool copyOnly = false,
+}) async {
+  final (background, foreground, accent) = quote.style.palette;
+  final route = ModalRoute.of(context);
+  try {
+    final values = await repository.exports(
+      quote,
+      background: background.toARGB32(),
+      foreground: foreground.toARGB32(),
+      accent: accent.toARGB32(),
+    );
+    if (!context.mounted || route?.isCurrent == false) return;
+    if (copyOnly) {
+      await copyText(
+        context,
+        values.plain,
+        success: context.l10n.quoteCopied,
+        onFailure: () => unawaited(
+          showQuoteExportSheet(context, quote: quote, exports: values),
+        ),
+      );
+    } else {
+      await showQuoteExportSheet(context, quote: quote, exports: values);
+    }
+  } catch (_) {
+    if (context.mounted && route?.isCurrent != false) {
+      notify(context, context.l10n.quoteExportFailed);
+    }
+  }
+}
+
 class _SavedQuoteCard extends StatefulWidget {
   const _SavedQuoteCard({
     super.key,
@@ -235,16 +357,16 @@ class _SavedQuoteCard extends StatefulWidget {
 }
 
 class _SavedQuoteCardState extends State<_SavedQuoteCard> {
-  late Future<QuoteExports> _exports = _prepare();
+  bool _exporting = false;
 
-  Future<QuoteExports> _prepare() {
-    final (background, foreground, accent) = widget.quote.style.palette;
-    return widget.repository.exports(
-      widget.quote,
-      background: background.toARGB32(),
-      foreground: foreground.toARGB32(),
-      accent: accent.toARGB32(),
-    );
+  Future<void> _export({bool copyOnly = false}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      await _exportCard(context, widget.repository, widget.quote, copyOnly: copyOnly);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -253,73 +375,54 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
     final quote = widget.quote;
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.md),
-      child: FutureBuilder<QuoteExports>(
-        future: _exports,
-        builder: (context, snapshot) {
-          final exports = snapshot.data;
-          return QuoteCard(
-            text: quote.text,
-            bookTitle: quote.bookTitle,
-            author: quote.author,
-            chapterTitle: quote.chapterTitle,
-            style: quote.style,
-            actions: [
-              if (snapshot.hasError)
-                IconButton(
-                  tooltip: strings.retry,
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                  onPressed: () {
-                    final request = _prepare();
-                    setState(() {
-                      _exports = request;
-                    });
-                  },
-                )
-              else ...[
-                IconButton(
-                  tooltip: strings.quoteExport,
-                  icon: const Icon(Icons.ios_share_rounded, size: 20),
-                  onPressed: exports == null
-                      ? null
-                      : () => showQuoteExportSheet(
-                          context,
-                          quote: quote,
-                          exports: exports,
-                        ),
-                ),
-                IconButton(
-                  tooltip: strings.quoteCopy,
-                  icon: const Icon(Icons.copy_rounded, size: 20),
-                  onPressed: exports == null
-                      ? null
-                      : () => _copyQuote(
-                          context,
-                          exports.plain,
-                          strings.quoteCopied,
-                        ),
-                ),
+      child: QuoteCard(
+        text: quote.text,
+        bookTitle: quote.bookTitle,
+        author: quote.author,
+        chapterTitle: quote.chapterTitle,
+        style: quote.style,
+        onEdit: widget.onEdit,
+        actions: [
+          if (_exporting)
+            const SizedBox.square(dimension: 24, child: CircularProgressIndicator())
+          else
+            PopupMenuButton<VoidCallback>(
+              onSelected: (action) => action(),
+              iconColor: quote.style.palette.$2,
+              itemBuilder: (_) => [
+                PopupMenuItem(value: widget.onEdit, child: Text(strings.quoteEdit)),
+                PopupMenuItem(value: () => _export(copyOnly: true), child: Text(strings.quoteCopy)),
+                PopupMenuItem(value: () => _export(), child: Text(strings.quoteExport)),
+                PopupMenuItem(value: widget.onDelete, child: Text(strings.quoteDelete)),
               ],
-              IconButton(
-                tooltip: strings.quoteEdit,
-                icon: const Icon(Icons.edit_outlined, size: 20),
-                onPressed: widget.onEdit,
-              ),
-              IconButton(
-                tooltip: strings.quoteDelete,
-                icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                onPressed: widget.onDelete,
-              ),
-            ],
-            exportError: snapshot.hasError ? strings.quoteExportFailed : null,
-          );
-        },
+            ),
+        ],
       ),
     );
   }
 }
 
 extension _QuoteAppearance on QuoteStyle {
+  bool get story => switch (this) {
+    QuoteStyle.paper || QuoteStyle.midnight || QuoteStyle.sepia ||
+    QuoteStyle.ocean || QuoteStyle.forest => false,
+    _ => true,
+  };
+
   String label(AppStrings strings) => switch (this) {
+    QuoteStyle.gradientSunset => strings.quoteSunset,
+    QuoteStyle.gradientOcean => strings.quoteOcean,
+    QuoteStyle.gradientForest => strings.quoteForest,
+    QuoteStyle.gradientLavender => strings.quoteLavender,
+    QuoteStyle.gradientMidnight => strings.quoteMidnight,
+    QuoteStyle.minimalLight => strings.quoteMinimalLight,
+    QuoteStyle.minimalDark => strings.quoteMinimalDark,
+    QuoteStyle.paperTexture => strings.quotePaper,
+    QuoteStyle.bookCover => strings.quoteBookCover,
+    QuoteStyle.auroraBorealis => strings.quoteAurora,
+    QuoteStyle.cyberpunk => strings.quoteCyberpunk,
+    QuoteStyle.roseGold => strings.quoteRoseGold,
+    QuoteStyle.cosmicPurple => strings.quoteCosmicPurple,
     QuoteStyle.paper => strings.quotePaper,
     QuoteStyle.midnight => strings.quoteMidnight,
     QuoteStyle.sepia => strings.quoteSepia,
@@ -328,6 +431,19 @@ extension _QuoteAppearance on QuoteStyle {
   };
 
   (Color bg, Color fg, Color accent) get palette => switch (this) {
+    QuoteStyle.gradientSunset => (const Color(0xFFFF6B6B), Colors.white, const Color(0xFFFFE66D)),
+    QuoteStyle.gradientOcean => (const Color(0xFF4ECDC4), Colors.white, const Color(0xFF556270)),
+    QuoteStyle.gradientForest => (const Color(0xFF134E5E), Colors.white, const Color(0xFF71B280)),
+    QuoteStyle.gradientLavender => (const Color(0xFFDA22FF), Colors.white, const Color(0xFF9733EE)),
+    QuoteStyle.gradientMidnight => (const Color(0xFF232526), Colors.white, const Color(0xFF414345)),
+    QuoteStyle.minimalLight => (const Color(0xFFF5F5F5), Colors.black, const Color(0xFFFFFFFF)),
+    QuoteStyle.minimalDark => (const Color(0xFF1A1A1A), Colors.white, const Color(0xFF2D2D2D)),
+    QuoteStyle.paperTexture => (const Color(0xFFFFF8DC), Colors.black, const Color(0xFFFAF0E6)),
+    QuoteStyle.bookCover => (const Color(0xFF8B4513), Colors.white, const Color(0xFFD2691E)),
+    QuoteStyle.auroraBorealis => (const Color(0xFF00C9FF), Colors.black, const Color(0xFF92FE9D)),
+    QuoteStyle.cyberpunk => (const Color(0xFFFF007F), Colors.white, const Color(0xFF00F0FF)),
+    QuoteStyle.roseGold => (const Color(0xFFF4C4F3), Colors.black, const Color(0xFFFC67FA)),
+    QuoteStyle.cosmicPurple => (const Color(0xFF4A00E0), Colors.white, const Color(0xFF8E2DE2)),
     QuoteStyle.paper => (
       const Color(0xFFFDFBFF),
       const Color(0xFF1B1B1E),
@@ -365,7 +481,7 @@ class QuoteCard extends StatelessWidget {
     this.author = '',
     this.chapterTitle = '',
     this.actions = const [],
-    this.exportError,
+    this.onEdit,
   });
 
   final String text;
@@ -374,11 +490,12 @@ class QuoteCard extends StatelessWidget {
   final String chapterTitle;
   final QuoteStyle style;
   final List<Widget> actions;
-  final String? exportError;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final (bg, fg, accent) = style.palette;
+    if (style.story) return _StoryCard(card: this);
     final type = Theme.of(context).textTheme;
     final attribution = [
       if (bookTitle.trim().isNotEmpty) bookTitle.trim(),
@@ -392,6 +509,11 @@ class QuoteCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Container(
         decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [bg, Color.alphaBlend(accent.withValues(alpha: .13), bg)],
+          ),
           border: Border.all(color: fg.withValues(alpha: 0.12)),
           borderRadius: BorderRadius.circular(20),
         ),
@@ -411,24 +533,27 @@ class QuoteCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (exportError case final issue?)
-              Semantics(
-                liveRegion: true,
-                child: Text(issue, style: type.bodySmall?.copyWith(color: fg)),
-              ),
             const SizedBox(height: Space.sm),
-            Text(
-              text.trim().isEmpty ? context.l10n.quotePreview : text,
+            InkWell(
+              onTap: onEdit,
+              child: Text(
+                text.trim().isEmpty ? context.l10n.quotePreview : text,
+                maxLines: onEdit == null ? null : 8,
+                overflow: onEdit == null ? null : TextOverflow.ellipsis,
               style: type.titleMedium?.copyWith(
                 fontFamily: 'Lora',
                 color: fg,
+                fontStyle: FontStyle.italic,
                 height: 1.55,
+              ),
               ),
             ),
             if (attribution.isNotEmpty) ...[
               const SizedBox(height: Space.md),
               Text(
                 context.l10n.quoteAttribution(attribution),
+                maxLines: onEdit == null ? null : 3,
+                overflow: onEdit == null ? null : TextOverflow.ellipsis,
                 style: type.labelLarge?.copyWith(color: accent),
               ),
             ],
@@ -476,7 +601,19 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
   late final _chapter = TextEditingController(
     text: widget.initial?.chapterTitle ?? widget.prefillChapter ?? '',
   );
-  late QuoteStyle _style = widget.initial?.style ?? QuoteStyle.midnight;
+  late QuoteStyle _style;
+  bool _initialized = false;
+  bool _choseStyle = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final preferred = ReadingScope.maybeOf(context)?.preferredQuoteStyle;
+    _style = widget.initial?.style ??
+        QuoteStyle.values.asNameMap()[preferred] ?? QuoteStyle.gradientSunset;
+  }
   bool _failed = false;
   bool _saving = false;
 
@@ -489,7 +626,16 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  void _rotate(int step) {
+    if (_saving) return;
+    setState(() {
+      final values = _storyStyles;
+      _style = values[(values.indexOf(_style) + step) % values.length];
+      _choseStyle = true;
+    });
+  }
+
+  Future<void> _save({bool export = false}) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -497,7 +643,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     });
     try {
       final previous = widget.initial;
-      await widget.repository.save(
+      final saved = await widget.repository.save(
         SavedQuote(
           id: previous?.id ?? '',
           text: _text.text,
@@ -509,7 +655,19 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
           updatedAtMs: previous?.updatedAtMs ?? 0,
         ),
       );
-      if (mounted) Navigator.pop(context, true);
+      if (mounted && _choseStyle) {
+        try {
+          await ReadingScope.maybeOf(context)?.savePreferredQuoteStyle(_style.name);
+        } catch (_) {
+          if (mounted) notify(context, context.l10n.readerOptionFailed);
+        }
+      }
+      if (mounted && export) {
+        await _exportCard(context, widget.repository, saved);
+      }
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, true);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -520,125 +678,129 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: Space.sheet,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.initial == null
-                ? context.l10n.quoteEditor
-                : context.l10n.quoteEdit,
-            style: theme.textTheme.titleLarge,
+  Future<void> _editField(TextEditingController field, String label, String key) async {
+    if (_saving) return;
+    var value = field.text;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(label),
+        scrollable: true,
+        content: TextFormField(
+          key: ValueKey(key),
+          initialValue: value,
+          autofocus: true,
+          minLines: field == _text ? 3 : 1,
+          maxLines: field == _text ? 10 : 1,
+          maxLength: field == _text ? _maxTextLength : _maxMetaLength,
+          onChanged: (next) => value = next,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(dialog.l10n.cancel),
           ),
-          const SizedBox(height: Space.md),
-          QuoteCard(
-            text: _text.text,
-            bookTitle: _book.text,
-            author: _author.text,
-            chapterTitle: _chapter.text,
-            style: _style,
-          ),
-          const SizedBox(height: Space.md),
-          Wrap(
-            spacing: Space.xs,
-            runSpacing: Space.xs,
-            children: [
-              for (final style in QuoteStyle.values)
-                ChoiceChip(
-                  label: Text(style.label(context.l10n)),
-                  selected: _style == style,
-                  onSelected: (_) => setState(() => _style = style),
-                ),
-            ],
-          ),
-          const SizedBox(height: Space.md),
-          TextField(
-            key: const ValueKey('quote-text'),
-            controller: _text,
-            maxLines: 3,
-            maxLength: _maxTextLength,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.l10n.quoteText,
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          TextField(
-            key: const ValueKey('quote-book'),
-            controller: _book,
-            maxLength: _maxMetaLength,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.l10n.bookTitle,
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          TextField(
-            key: const ValueKey('quote-author'),
-            controller: _author,
-            maxLength: _maxMetaLength,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.l10n.quoteAuthor,
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          TextField(
-            controller: _chapter,
-            maxLength: _maxMetaLength,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.l10n.quoteChapter,
-              counterText: '',
-            ),
-          ),
-          if (_failed) ...[
-            const SizedBox(height: Space.sm),
-            Text(
-              context.l10n.quoteSaveFailed,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ],
-          const SizedBox(height: Space.lg),
-          OverflowBar(
-            alignment: MainAxisAlignment.end,
-            spacing: Space.sm,
-            children: [
-              TextButton(
-                onPressed: _saving ? null : () => Navigator.pop(context, false),
-                child: Text(context.l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(context.l10n.quoteSave),
-              ),
-            ],
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, value),
+            child: Text(dialog.l10n.done),
           ),
         ],
       ),
     );
+    if (!mounted || result == null) return;
+    setState(() {
+      field.text = result;
+      _failed = false;
+    });
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final draft = SavedQuote(
+      text: _text.text,
+      bookTitle: _book.text,
+      author: _author.text,
+      chapterTitle: _chapter.text,
+      style: _style,
+    );
+    final ready = !_saving && draft.text.trim().isNotEmpty && draft.bookTitle.trim().isNotEmpty;
+    return _QuoteStoryEditor(
+      draft: draft,
+      busy: _saving,
+      failed: _failed,
+      onMove: _rotate,
+      onEditQuote: () => _editField(_text, s.quoteText, 'quote-text'),
+      onEditBook: () => _editField(_book, s.bookTitle, 'quote-book'),
+      onEditAuthor: () => _editField(_author, s.quoteAuthor, 'quote-author'),
+      onEditChapter: () => _editField(_chapter, s.quoteChapter, 'quote-chapter'),
+      onSave: ready ? () => _save() : null,
+      onSaveExport: ready ? () => _save(export: true) : null,
+      onShare: ready ? () => showQuoteExportSheet(context, quote: draft) : null,
+    );
+  }
+}
+
+Future<void> _shareDiscordCard(
+  BuildContext context,
+  GlobalKey card,
+  SavedQuote quote,
+) async {
+  bool active() => context.mounted && ModalRoute.of(context)?.isCurrent == true;
+  final ByteData? bytes;
+  try {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!context.mounted || !active()) return;
+    final boundary = card.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || boundary.size.isEmpty) {
+      notify(context, context.l10n.quoteExportFailed);
+      return;
+    }
+    // Capture only the displayed card, including its attribution, never the sheet.
+    final image = await boundary.toImage(
+      pixelRatio: 899.99 / boundary.size.longestSide,
+    );
+    try {
+      bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    } finally {
+      image.dispose();
+    }
+  } catch (_) {
+    if (context.mounted && active()) notify(context, context.l10n.quoteExportFailed);
+    return;
+  }
+  if (!context.mounted || !active()) return;
+  if (bytes == null) {
+    notify(context, context.l10n.quoteExportFailed);
+    return;
+  }
+  await shareToDiscord(
+    context,
+    kind: 'quote',
+    image: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+    title: quote.bookTitle,
+    text: quote.text,
+    author: quote.author,
+  );
 }
 
 /// Exports are tied to the displayed quote revision and its card palette.
 Future<void> showQuoteExportSheet(
   BuildContext context, {
   required SavedQuote quote,
-  required QuoteExports exports,
-}) => sheet<void>(
+  QuoteExports? exports,
+}) {
+  final card = GlobalKey();
+  var sharing = false;
+  return sheet<void>(
   context,
   Builder(
     builder: (sheetContext) {
       final strings = sheetContext.l10n;
+      final plain = exports?.plain ?? strings.statsDraftQuote(
+        quote.text,
+        [quote.bookTitle, quote.author, quote.chapterTitle].where((part) => part.trim().isNotEmpty).join(' · '),
+      );
       void copy(String text, String success) {
         // Keep the browser gesture and show feedback on the gallery.
         Navigator.pop(sheetContext);
@@ -665,30 +827,65 @@ Future<void> showQuoteExportSheet(
               ],
             ),
             const SizedBox(height: Space.md),
-            QuoteCard(
-              text: quote.text,
-              bookTitle: quote.bookTitle,
-              author: quote.author,
-              chapterTitle: quote.chapterTitle,
-              style: quote.style,
+            RepaintBoundary(
+              key: card,
+              child: QuoteCard(
+                text: quote.text,
+                bookTitle: quote.bookTitle,
+                author: quote.author,
+                chapterTitle: quote.chapterTitle,
+                style: quote.style,
+              ),
             ),
             const SizedBox(height: Space.md),
             SettingsGroup(
               children: [
+                StatefulBuilder(
+                  builder: (actionContext, setState) => ActionTile(
+                    icon: Icons.send_outlined,
+                    title: strings.statsShareDiscord,
+                    subtitle: strings.statsDiscordCardHint,
+                    onTap: sharing ? null : () async {
+                      if (sharing) return;
+                      setState(() => sharing = true);
+                      try {
+                        await _shareDiscordCard(actionContext, card, quote);
+                      } finally {
+                        if (actionContext.mounted) setState(() => sharing = false);
+                      }
+                    },
+                  ),
+                ),
+                if (canShareText)
+                  ActionTile(
+                    icon: Icons.share_outlined,
+                    title: strings.share,
+                    subtitle: strings.quotePlainHint,
+                    onTap: () async {
+                      final result = await shareText(plain);
+                      if (!sheetContext.mounted) return;
+                      if (result == TextShareResult.unavailable) {
+                        notify(sheetContext, strings.statsShareUnavailable);
+                      } else if (result == TextShareResult.handedOff &&
+                          ModalRoute.of(sheetContext)?.isCurrent == true) {
+                        Navigator.pop(sheetContext);
+                      }
+                    },
+                  ),
                 ActionTile(
                   icon: Icons.copy_rounded,
                   title: strings.quoteCopyPlain,
                   subtitle: strings.quotePlainHint,
-                  onTap: () => copy(exports.plain, strings.quoteCopied),
+                  onTap: () => copy(plain, strings.quoteCopied),
                 ),
-                ActionTile(
+                if (exports != null) ActionTile(
                   icon: Icons.code_rounded,
                   title: strings.quoteCopyMarkdown,
                   subtitle: strings.quoteMarkdownHint,
                   onTap: () =>
                       copy(exports.markdown, strings.quoteMarkdownCopied),
                 ),
-                ActionTile(
+                if (exports != null) ActionTile(
                   icon: Icons.image_outlined,
                   title: strings.quoteCopySvg,
                   subtitle: strings.quoteSvgHint(quote.style.label(strings)),
@@ -702,3 +899,4 @@ Future<void> showQuoteExportSheet(
     },
   ),
 );
+}

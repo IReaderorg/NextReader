@@ -8,6 +8,7 @@ mixin _NativeStatistics implements StatisticsRepository {
     db: await _db,
     session: wire.ReadingSession(
       sessionId: session.sessionId,
+      localHour: session.localHour,
       bookId: session.bookId,
       index: session.index,
       day: session.day,
@@ -81,6 +82,8 @@ mixin _NativeStatistics implements StatisticsRepository {
       listeningSeconds: row.listeningSeconds,
       visualPercent: row.visualPercent,
       listeningPercent: row.listeningPercent,
+      favoriteGenres: row.favoriteGenres ?? const <String>[],
+      currentlyReading: row.currentlyReading,
       averageDailySeconds: row.averageDailySeconds,
       averageSessionSeconds: row.averageSessionSeconds,
       unlockedBadges: row.unlockedBadges,

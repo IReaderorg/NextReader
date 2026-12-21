@@ -5,6 +5,7 @@ import 'data/audio_studio_store.dart';
 import 'data/listening_store.dart';
 import 'data/server_synthesis.dart';
 import 'data/speech_backend.dart';
+import 'data/speech_keys.dart';
 import 'domain/audio_studio.dart';
 import 'domain/listening_preferences.dart';
 import 'domain/narration_sequence.dart';
@@ -38,7 +39,16 @@ AudioStudioStore get audioStudioStore =>
 SpeechProbe createSpeechProbe() => useTestStores && testSpeechProbe != null
     ? testSpeechProbe!()
     : ServerSynthesis();
-final SpeechBackend _device = createSpeechBackend(speechServers);
+SpeechCache createSpeechCache() => ServerSynthesis();
+SpeechDiscovery createSpeechDiscovery() => ServerSynthesis();
+SpeechKeys get speechKeys => deviceSpeechKeys;
+final SpeechBackend _device = createSpeechBackend(
+  speechServers,
+  mergeLimit: (remote) {
+    final prefs = listeningPreferences.value;
+    return remote ? prefs.remoteMerge : prefs.nativeMerge;
+  },
+);
 final SpeechRepository speechRepository = _device;
 VoiceRepository? get voiceRepository => speechSupported ? _device : null;
 final speechSequence = NarrationSequence(

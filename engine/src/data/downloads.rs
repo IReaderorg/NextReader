@@ -144,6 +144,28 @@ pub(super) fn replaceable_links(
     }
 }
 
+pub fn delay(db: &str) -> Result<u32, String> {
+    SqliteLibrary::open(db)?.connection()
+        .query_row("SELECT delay_ms FROM download_pacing WHERE singleton=1", [], |row| row.get(0))
+        .map_err(|_| STORAGE.into())
+}
+
+pub fn set_delay(db: &str, expected: u32, milliseconds: u32) -> Result<(), String> {
+    if milliseconds > 10_000 {
+        return Err("downloads.invalid".into());
+    }
+    coordinated_edit(db, || {
+        write(db, |tx| {
+            let changed = tx.execute(
+                "UPDATE download_pacing SET delay_ms=?1 WHERE singleton=1 AND delay_ms=?2",
+                [milliseconds, expected],
+            ).map_err(db_error)?;
+            if changed == 0 { return Err("downloads.stale".into()); }
+            Ok(())
+        })
+    }).map_err(public_error)
+}
+
 pub fn load(db: &str) -> Result<DownloadQueue, String> {
     poll(db, -1)?.ok_or_else(|| STORAGE.into())
 }
@@ -196,6 +218,35 @@ pub fn resume_after_challenge(
 
 pub fn add(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {
     edit(db, |tx| queue::add(tx, book_id, chapters))
+}
+
+/// Refresh and enqueue the appended ordinal range in one write. Never
+/// reconstruct the range from a later shelf read or a provider's ordering.
+pub fn refresh_and_download(
+    db: &str,
+    book_id: u32,
+    revision: u32,
+    details: crate::domain::linked::LinkedDetails,
+) -> Result<crate::domain::migration::RefreshResult, String> {
+    if db.is_empty() || book_id == 0 {
+        return Err("refresh.invalid".into());
+    }
+    let target = crate::domain::linked::canonical_book(details).map_err(|_| "refresh.invalid")?;
+    coordinated_edit(db, || {
+        write(db, |tx| {
+            super::migration::require_revision(tx, book_id, revision).map_err(|_| "refresh.stale")?;
+            let saved = super::linked::save_link(tx, &target, Some(book_id)).map_err(|cause| {
+                if cause == super::linked::CHANGED_SOURCE { "refresh.stale" } else { "refresh.storage" }
+            })?;
+            if saved.added != 0 {
+                let end = saved.book.chapter_count;
+                let start = end.checked_sub(saved.added).ok_or(STORAGE)?;
+                queue::add(tx, book_id, (start..end).collect()).map_err(public_error)?;
+                feature_preferences::mark_active(tx, FEATURE_KEY).map_err(public_error)?;
+            }
+            Ok(saved)
+        })
+    })
 }
 
 /// Re-download only still-flagged copies confirmed by the health report.

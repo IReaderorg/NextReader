@@ -5,6 +5,7 @@ plugins {
 }
 
 val readerTarget = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
+val nextreaderNano = providers.gradleProperty("nextreaderNano").orNull == "true"
 val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").containsMatchIn(readerTarget)
 
 val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").containsMatchIn(readerTarget)
@@ -26,6 +27,9 @@ android {
     namespace = "dev.nextreader.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    sourceSets.getByName("main").java.srcDir(
+        if (nextreaderNano) "src/nano/kotlin" else "src/basic/kotlin"
+    )
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -47,7 +51,7 @@ android {
         manifestPlaceholders["readerLabel"] = if (renderProbe || startupProbe) "NextReader tests" else "NextReader"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = if (nextreaderNano) maxOf(26, flutter.minSdkVersion) else flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -137,6 +141,8 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
+    if (nextreaderNano) implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.work:work-runtime:2.12.0")
     implementation("androidx.media3:media3-session:1.6.1")
     testImplementation("junit:junit:4.13.2")

@@ -22,6 +22,7 @@ fn library() -> (tempfile::TempDir, String) {
 
 fn details(name: &str, chapters: &[u32]) -> LinkedDetails {
     LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "sample.external".into(),
         book_url: format!("https://books.example/{name}"),
@@ -31,6 +32,7 @@ fn details(name: &str, chapters: &[u32]) -> LinkedDetails {
         chapters: chapters
             .iter()
             .map(|i| LinkedChapter {
+                uploaded_at_ms: None,
                 title: format!("Chapter {i}"),
                 url: format!("https://books.example/{name}/{i}"),
             })

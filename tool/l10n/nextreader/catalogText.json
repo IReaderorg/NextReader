@@ -1,0 +1,62 @@
+{
+  "catalogText.title": {
+    "en": "Translate while browsing",
+    "es": "Traducir al explorar",
+    "fa": "ترجمه هنگام مرور",
+    "ar": "الترجمة أثناء التصفح"
+  },
+  "catalogText.hint": {
+    "en": "Choose which public source details to translate.",
+    "es": "Elige qué datos públicos de las fuentes se traducen.",
+    "fa": "اطلاعات عمومی منابع را برای ترجمه انتخاب کنید.",
+    "ar": "اختر تفاصيل المصدر العامة التي تريد ترجمتها."
+  },
+  "catalogText.privacy": {
+    "en": "Unavailable while locked or in incognito mode.",
+    "es": "No disponible con el bloqueo o el modo incógnito activos.",
+    "fa": "هنگام قفل یا در حالت ناشناس در دسترس نیست.",
+    "ar": "غير متاح أثناء القفل أو التصفح المتخفي."
+  },
+  "catalogText.consent": {
+    "en": "For 30 minutes, send the selected public catalog fields to {0} for translation into {1}. This may use paid credits. Mature sources are excluded. Locking the app or using incognito ends access.",
+    "es": "Durante 30 minutos, envía los campos públicos elegidos a {0} para traducirlos a {1}. Puede consumir créditos. Se excluyen las fuentes para adultos. El acceso termina al bloquear la app o usar el modo incógnito.",
+    "fa": "تا ۳۰ دقیقه، بخش‌های عمومی انتخاب‌شده برای ترجمه به {1} به {0} ارسال می‌شوند. ممکن است اعتبار مصرف شود. منابع بزرگسالان مستثنا هستند. قفل برنامه یا حالت ناشناس دسترسی را پایان می‌دهد.",
+    "ar": "لمدة ٣٠ دقيقة، أرسل حقول الفهرس العامة المحددة إلى {0} للترجمة إلى {1}. قد يُستهلك رصيد مدفوع. تُستثنى مصادر البالغين. ينتهي الإذن عند قفل التطبيق أو التصفح المتخفي."
+  },
+  "catalogText.names": {
+    "en": "Auto-translate book titles",
+    "es": "Traducir títulos automáticamente",
+    "fa": "ترجمهٔ خودکار عنوان کتاب‌ها",
+    "ar": "ترجمة عناوين الكتب تلقائيًا"
+  },
+  "catalogText.descriptions": {
+    "en": "Auto-translate descriptions",
+    "es": "Traducir descripciones automáticamente",
+    "fa": "ترجمهٔ خودکار توضیحات",
+    "ar": "ترجمة الأوصاف تلقائيًا"
+  },
+  "catalogText.enable": {
+    "en": "Allow for 30 minutes",
+    "es": "Permitir durante 30 minutos",
+    "fa": "اجازه برای ۳۰ دقیقه",
+    "ar": "السماح لمدة ٣٠ دقيقة"
+  },
+  "catalogText.active": {
+    "en": "Translating with {0}",
+    "es": "Traduciendo con {0}",
+    "fa": "ترجمه با {0}",
+    "ar": "الترجمة عبر {0}"
+  },
+  "catalogText.stop": {
+    "en": "Stop",
+    "es": "Detener",
+    "fa": "توقف",
+    "ar": "إيقاف"
+  },
+  "catalogText.failed": {
+    "en": "Catalog translation stopped. Original text is available. Review your translation settings before retrying.",
+    "es": "Se detuvo la traducción del catálogo. Puedes leer el original. Revisa los ajustes antes de reintentar.",
+    "fa": "ترجمهٔ فهرست متوقف شد. متن اصلی در دسترس است. پیش از تلاش دوباره تنظیمات را بررسی کنید.",
+    "ar": "توقفت ترجمة الفهرس. النص الأصلي متاح. راجع إعدادات الترجمة قبل إعادة المحاولة."
+  }
+}

@@ -48,6 +48,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 0,
+        uploadedAtMs: null,
       ),
       (
         title: 'Chapter 10: Finale',
@@ -55,6 +56,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 300,
+        uploadedAtMs: null,
       ),
       (
         title: 'Chapter 2: Gate',
@@ -62,6 +64,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 100,
+        uploadedAtMs: null,
       ),
       (
         title: 'Ch. 3.5: Interlude',
@@ -69,6 +72,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 200,
+        uploadedAtMs: null,
       ),
       (
         title: 'Epilogue',
@@ -76,6 +80,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 0,
+        uploadedAtMs: null,
       ),
       (
         title: 'Episode 1: Dawn',
@@ -83,6 +88,7 @@ void main() {
         available: true,
         wasRead: false,
         addedAt: 400,
+        uploadedAtMs: null,
       ),
     ];
 

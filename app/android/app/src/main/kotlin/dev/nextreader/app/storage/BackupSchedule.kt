@@ -1,6 +1,7 @@
 package dev.nextreader.app.storage
 
 import android.content.Context
+import android.os.Build
 import android.os.UserManager
 import androidx.annotation.RequiresApi
 import androidx.work.Constraints
@@ -52,6 +53,7 @@ internal object BackupSchedule {
             .setConstraints(Constraints.Builder().setRequiresStorageNotLow(true).build())
             .build()
         val plan = BackupPlan.create(job.id, library(context), request)
+        require(!plan.rolling || Build.VERSION.SDK_INT >= 30)
         approval.requireCurrent()
         revoke(context)
         try {
@@ -137,6 +139,32 @@ internal object BackupSchedule {
             throw failure
         }
         return row
+    }
+
+    @Synchronized
+    @RequiresApi(30)
+    fun publishRolling(worker: BackupWorker, expected: BackupPlan, row: PendingBackup, media: BackupPublication) {
+        checkCurrent(worker, expected)
+        check(expected.rolling && expected.pending == row)
+        media.publish(row, worker::proceed)
+        // Keep the journal pending until verification and retirement finish.
+        // Recovery can only discard a still-pending document, never this copy.
+    }
+
+    @Synchronized
+    @RequiresApi(30)
+    fun trash(worker: BackupWorker, expected: BackupPlan, old: SavedBackup, newest: SavedBackup, media: BackupPublication) {
+        checkCurrent(worker, expected)
+        check(expected.rolling && newest.row == expected.pending && old in expected.copies)
+        media.trash(old, newest)
+    }
+
+    @Synchronized
+    fun completeRolling(worker: BackupWorker, expected: BackupPlan, retained: List<SavedBackup>) {
+        val journal = checkCurrent(worker, expected)
+        check(expected.rolling && retained.last().row == expected.pending)
+        journal.write(expected.copy(pending = null, saved = retained.size, copies = retained))
+        active = null
     }
 
     @Synchronized

@@ -1,4 +1,256 @@
 {
+  "community.communityLevelShort": {
+    "en": "Lv {0}",
+    "es": "Niv. {0}",
+    "fa": "سطح {0}",
+    "ar": "المستوى {0}"
+  },
+  "community.communityNextLevel": {
+    "en": "Next level · {0}",
+    "es": "Siguiente nivel · {0}",
+    "fa": "سطح بعدی · {0}",
+    "ar": "المستوى التالي · {0}"
+  },
+  "community.communityCurious": {
+    "en": "Curious Reader",
+    "es": "Lector curioso",
+    "fa": "خوانندهٔ کنجکاو",
+    "ar": "قارئ فضولي"
+  },
+  "community.communityAvid": {
+    "en": "Avid Reader",
+    "es": "Lector ávido",
+    "fa": "خوانندهٔ مشتاق",
+    "ar": "قارئ شغوف"
+  },
+  "community.communityBookworm": {
+    "en": "Bookworm",
+    "es": "Ratón de biblioteca",
+    "fa": "کتاب‌خوان حرفه‌ای",
+    "ar": "عاشق الكتب"
+  },
+  "community.communityMaster": {
+    "en": "Master Reader",
+    "es": "Maestro lector",
+    "fa": "استاد مطالعه",
+    "ar": "خبير القراءة"
+  },
+  "community.communityLegend": {
+    "en": "Literary Legend",
+    "es": "Leyenda literaria",
+    "fa": "افسانهٔ ادبی",
+    "ar": "أسطورة أدبية"
+  },
+  "community.communityDeity": {
+    "en": "Reading Deity",
+    "es": "Deidad de la lectura",
+    "fa": "خدای مطالعه",
+    "ar": "سيد القراءة"
+  },
+  "community.communityNightOwl": {
+    "en": "Night Owl",
+    "es": "Ave nocturna",
+    "fa": "شب‌زنده‌دار",
+    "ar": "ساهر الليل"
+  },
+  "community.communitySpeedReader": {
+    "en": "Speed Reader",
+    "es": "Lector veloz",
+    "fa": "تندخوان",
+    "ar": "قارئ سريع"
+  },
+  "community.communityStreakMaster": {
+    "en": "Streak Master",
+    "es": "Maestro de las rachas",
+    "fa": "استاد تداوم",
+    "ar": "محترف المواظبة"
+  },
+  "community.communityChapterHunter": {
+    "en": "Chapter Hunter",
+    "es": "Cazador de capítulos",
+    "fa": "شکارچی فصل",
+    "ar": "صياد الفصول"
+  },
+  "community.communityGenreExplorer": {
+    "en": "Genre Explorer",
+    "es": "Explorador de géneros",
+    "fa": "کاوشگر ژانرها",
+    "ar": "مستكشف الأنواع"
+  },
+  "community.communityShop": {
+    "en": "Spirit Stone Shop",
+    "es": "Tienda de piedras espirituales",
+    "fa": "فروشگاه سنگ‌های روح",
+    "ar": "متجر أحجار الروح"
+  },
+  "community.communityYourBalance": {
+    "en": "Your balance",
+    "es": "Tu saldo",
+    "fa": "موجودی شما",
+    "ar": "رصيدك"
+  },
+  "community.communityTitles": {
+    "en": "Titles",
+    "es": "Títulos",
+    "fa": "عنوان‌ها",
+    "ar": "الألقاب"
+  },
+  "community.communityTitlesReadOnly": {
+    "en": "Browse title prices. Purchases are unavailable because the server can charge twice for the same title.",
+    "es": "Consulta los precios de los títulos. Las compras no están disponibles porque el servidor podría cobrar dos veces por el mismo título.",
+    "fa": "قیمت عنوان‌ها را ببینید. چون سرور ممکن است هزینهٔ یک عنوان را دو بار دریافت کند، خرید در دسترس نیست.",
+    "ar": "تصفّح أسعار الألقاب. الشراء غير متاح لأن الخادم قد يخصم ثمن اللقب نفسه مرتين."
+  },
+  "community.communityRare": {
+    "en": "Rare",
+    "es": "Raro",
+    "fa": "کمیاب",
+    "ar": "نادر"
+  },
+  "community.communityEpic": {
+    "en": "Epic",
+    "es": "Épico",
+    "fa": "حماسی",
+    "ar": "ملحمي"
+  },
+  "community.communityLegendary": {
+    "en": "Legendary",
+    "es": "Legendario",
+    "fa": "افسانه‌ای",
+    "ar": "أسطوري"
+  },
+  "community.communityCommon": {
+    "en": "Common",
+    "es": "Común",
+    "fa": "معمولی",
+    "ar": "شائع"
+  },
+  "community.communityHall": {
+    "en": "Hall of Readers",
+    "es": "Salón de lectores",
+    "fa": "تالار خوانندگان",
+    "ar": "قاعة القراء"
+  },
+  "community.communityRankBasis": {
+    "en": "Ranked by reading time",
+    "es": "Clasificación por tiempo de lectura",
+    "fa": "رتبه‌بندی بر اساس زمان مطالعه",
+    "ar": "الترتيب حسب وقت القراءة"
+  },
+  "community.profileConversation": {
+    "en": "Join the conversation",
+    "es": "Únete a la conversación",
+    "fa": "به گفت‌وگو بپیوندید",
+    "ar": "انضم إلى المحادثة"
+  },
+  "community.profileLoadAvatar": {
+    "en": "Load profile photo",
+    "es": "Cargar foto de perfil",
+    "fa": "بارگیری عکس نمایه",
+    "ar": "تحميل صورة الملف الشخصي"
+  },
+  "community.profileAvatarNotice": {
+    "en": "Load this photo once from {0}? The host can see the request and your IP address. No account credentials are sent.",
+    "es": "¿Cargar esta foto una vez desde {0}? El servidor verá la solicitud y tu dirección IP. No se envían credenciales de la cuenta.",
+    "fa": "این عکس یک بار از {0} بارگیری شود؟ میزبان درخواست و نشانی IP شما را می‌بیند. اطلاعات ورود حساب ارسال نمی‌شود.",
+    "ar": "هل تريد تحميل الصورة مرة واحدة من {0}؟ يمكن للمضيف رؤية الطلب وعنوان IP. لا تُرسَل بيانات تسجيل الدخول."
+  },
+  "community.profileLocalFavorites": {
+    "en": "Favorite books on this device",
+    "es": "Libros favoritos en este dispositivo",
+    "fa": "کتاب‌های دلخواه روی این دستگاه",
+    "ar": "الكتب المفضلة على هذا الجهاز"
+  },
+  "community.profileComment": {
+    "en": "Add a profile comment",
+    "es": "Añadir un comentario al perfil",
+    "fa": "افزودن نظر به نمایه",
+    "ar": "إضافة تعليق على الملف الشخصي"
+  },
+  "community.profileCommentAudience": {
+    "en": "Post publicly on your profile with your account. Write up to 500 characters. Avoid private information.",
+    "es": "Publica en tu perfil con tu cuenta. El comentario será público. Escribe hasta 500 caracteres sin incluir información privada.",
+    "fa": "نظر با حساب شما در نمایه به‌صورت عمومی منتشر می‌شود. حداکثر ۵۰۰ نویسه بنویسید و اطلاعات خصوصی وارد نکنید.",
+    "ar": "سيظهر تعليقك للعامة على ملفك الشخصي باسم حسابك. اكتب حتى ٥٠٠ حرف وتجنب المعلومات الخاصة."
+  },
+  "community.profilePost": {
+    "en": "Post publicly",
+    "es": "Publicar para todos",
+    "fa": "انتشار عمومی",
+    "ar": "نشر للعامة"
+  },
+  "community.profilePosted": {
+    "en": "Comment posted.",
+    "es": "Comentario publicado.",
+    "fa": "نظر منتشر شد.",
+    "ar": "نُشر التعليق."
+  },
+  "community.profileCountLimit": {
+    "en": "{0}+",
+    "es": "{0}+",
+    "fa": "{0}+",
+    "ar": "{0}+"
+  },
+  "community.profileSocial": {
+    "en": "Followers and profile comments",
+    "es": "Seguidores y comentarios del perfil",
+    "fa": "دنبال‌کنندگان و نظرات نمایه",
+    "ar": "المتابعون وتعليقات الملف الشخصي"
+  },
+  "community.profileLoadSocial": {
+    "en": "Load follow counts and the latest 20 comments from Supabase",
+    "es": "Cargar los recuentos y los últimos 20 comentarios de Supabase",
+    "fa": "دریافت تعداد دنبال‌کنندگان و دنبال‌شوندگان و ۲۰ نظر اخیر از Supabase",
+    "ar": "تحميل أعداد المتابعات وآخر ٢٠ تعليقًا من Supabase"
+  },
+  "community.profileFollowers": {
+    "en": "Followers · {0}",
+    "es": "Seguidores · {0}",
+    "fa": "دنبال‌کنندگان · {0}",
+    "ar": "المتابعون · {0}"
+  },
+  "community.profileFollowing": {
+    "en": "Following · {0}",
+    "es": "Siguiendo · {0}",
+    "fa": "دنبال‌شوندگان · {0}",
+    "ar": "أتابع · {0}"
+  },
+  "community.profileNoComments": {
+    "en": "No comments yet",
+    "es": "Aún no hay comentarios",
+    "fa": "هنوز نظری ثبت نشده است",
+    "ar": "لا توجد تعليقات بعد"
+  },
+  "community.profileCommentsUnavailable": {
+    "en": "Comments are unavailable for this project.",
+    "es": "Los comentarios no están disponibles en este proyecto.",
+    "fa": "نظرات برای این پروژه در دسترس نیستند.",
+    "ar": "التعليقات غير متاحة لهذا المشروع."
+  },
+  "community.joined": {
+    "en": "Joined {0}",
+    "es": "Se unió el {0}",
+    "fa": "تاریخ عضویت {0}",
+    "ar": "انضم في {0}"
+  },
+  "community.lastClaim": {
+    "en": "Last check-in {0}",
+    "es": "Última visita el {0}",
+    "fa": "آخرین حضور {0}",
+    "ar": "آخر حضور في {0}"
+  },
+  "community.allReaders": {
+    "en": "All readers",
+    "es": "Todos los lectores",
+    "fa": "همهٔ خوانندگان",
+    "ar": "جميع القراء"
+  },
+  "community.reviewBalance": {
+    "en": "Redemption could not be confirmed. Refresh your balance and check your badges before trying again.",
+    "es": "No se pudo confirmar el canje. Actualiza el saldo y revisa tus insignias antes de volver a intentarlo.",
+    "fa": "تأیید دریافت ممکن نشد. پیش از تلاش دوباره، موجودی را تازه‌سازی و نشان‌هایتان را بررسی کنید.",
+    "ar": "تعذر تأكيد الاستبدال. حدّث رصيدك وراجع شاراتك قبل المحاولة مجددًا."
+  },
   "community.hub": {
     "en": "Community Hub",
     "es": "Centro de la comunidad",
@@ -36,10 +288,10 @@
     "ar": "متجر إضافات أحجار الروح سمات مزايا امتيازات شارات"
   },
   "community.profileAudience": {
-    "en": "Saving sends your username, display name, bio and any wallet address you enter to your community profile.",
-    "es": "Al guardar se envían tu nombre de usuario, nombre visible, biografía y la dirección de cartera que indiques a tu perfil de la comunidad.",
-    "fa": "با ذخیره، نام کاربری، نام نمایشی، زندگی‌نامه و نشانی کیف پولی که وارد کرده‌اید به نمایهٔ انجمن ارسال می‌شوند.",
-    "ar": "عند الحفظ يُرسل اسم المستخدم والاسم المعروض والنبذة وأي عنوان محفظة أدخلته إلى ملفك في المجتمع."
+    "en": "Only changed fields are sent to your community profile. Some projects allow changes only to your username and wallet address. Leave display name and bio unchanged on those projects.",
+    "es": "Solo se envían los cambios a tu perfil de la comunidad. Algunos proyectos solo permiten modificar el nombre de usuario y la dirección de la cartera. En esos casos, deja el nombre visible y la biografía sin cambios.",
+    "fa": "فقط تغییرات به نمایهٔ انجمن فرستاده می‌شود. در برخی پروژه‌ها فقط می‌توانید نام کاربری و نشانی کیف پول را تغییر دهید. در این پروژه‌ها نام نمایشی و زندگی‌نامه را تغییر ندهید.",
+    "ar": "تُرسَل الحقول المعدّلة فقط إلى ملفك في المجتمع. تسمح بعض المشاريع بتعديل اسم المستخدم وعنوان المحفظة فقط. اترك الاسم المعروض والنبذة دون تغيير في هذه المشاريع."
   },
   "community.storyAudience": {
     "en": "Publishing shares the book details and first chapter with the community under your profile name.",
@@ -454,6 +706,12 @@
     "es": "Sincronizar mis estadísticas",
     "fa": "همگام‌سازی آمار من",
     "ar": "مزامنة إحصاءاتي"
+  },
+  "community.shareSpeed": {
+    "en": "Also share my measured average words per minute with this project for this sync, if available.",
+    "es": "Compartir también mi promedio medido de palabras por minuto con este proyecto en esta sincronización, si está disponible.",
+    "fa": "در این همگام‌سازی، میانگین اندازه‌گیری‌شدهٔ واژه‌ها در دقیقه را نیز در صورت وجود با این پروژه به اشتراک بگذار.",
+    "ar": "مشاركة متوسط عدد الكلمات المقاس في الدقيقة مع هذا المشروع أيضًا لهذه المزامنة فقط، إن توفر."
   },
   "community.shareStats": {
     "en": "Share your reading time, chapter and book counts, and streaks with your project’s leaderboard? Other readers may see them with your username.",

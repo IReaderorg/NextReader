@@ -1,0 +1,104 @@
+{
+  "artGeneration.generate": {
+    "en": "Generate artwork",
+    "es": "Generar ilustración",
+    "fa": "ساخت تصویر",
+    "ar": "إنشاء صورة"
+  },
+  "artGeneration.review": {
+    "en": "Review image request",
+    "es": "Revisar solicitud de imagen",
+    "fa": "بررسی درخواست تصویر",
+    "ar": "مراجعة طلب الصورة"
+  },
+  "artGeneration.endpoint": {
+    "en": "Enter the full OpenAI-compatible HTTPS endpoint ending in /v1/images/generations or /images/generations. Local servers can use HTTP at 127.0.0.1 or [::1]. The server must return b64_json.",
+    "es": "Introduce la URL HTTPS completa compatible con OpenAI que termine en /v1/images/generations o /images/generations. Los servidores locales pueden usar HTTP en 127.0.0.1 o [::1]. La respuesta debe incluir b64_json.",
+    "fa": "نشانی کامل HTTPS سازگار با OpenAI را با مسیر ‎/v1/images/generations یا ‎/images/generations وارد کنید. برای سرور محلی روی ‎127.0.0.1 یا ‎[::1] می‌توان از HTTP استفاده کرد. پاسخ باید شامل b64_json باشد.",
+    "ar": "أدخل عنوان HTTPS الكامل المتوافق مع OpenAI المنتهي بـ ‎/v1/images/generations أو ‎/images/generations. يمكن استخدام HTTP محليًا على ‎127.0.0.1 أو ‎[::1]. يجب أن يُرجع الخادم b64_json."
+  },
+  "artGeneration.consent": {
+    "en": "Send this exact prompt and model to the server below? The provider may retain the text and charge for the request. Nothing is published automatically.",
+    "es": "¿Enviar este texto y modelo al servidor indicado? El proveedor puede conservar el texto y cobrar por la solicitud. No se publica nada automáticamente.",
+    "fa": "همین متن و مدل به سرور زیر فرستاده شوند؟ سرویس‌دهنده ممکن است متن را نگه دارد و هزینه دریافت کند. هیچ‌چیز خودکار منتشر نمی‌شود.",
+    "ar": "هل تريد إرسال نص الطلب والنموذج أدناه إلى هذا الخادم؟ قد يحتفظ المزوّد بالنص ويحتسب تكلفة للطلب. لن يُنشر شيء تلقائيًا."
+  },
+  "artGeneration.keyUse": {
+    "en": "Include the API key for this request only. It will not be saved.",
+    "es": "Se incluirá la clave API solo en esta solicitud. No se guardará.",
+    "fa": "کلید API فقط برای همین درخواست ارسال می‌شود و ذخیره نخواهد شد.",
+    "ar": "سيُرسل مفتاح API لهذا الطلب فقط ولن يُحفظ."
+  },
+  "artGeneration.web": {
+    "en": "On the web the app host sends requests. Only servers without keys are supported.",
+    "es": "En la web el anfitrión de la aplicación envía las solicitudes. Solo se admiten servidores sin clave.",
+    "fa": "در وب، میزبان برنامه درخواست‌ها را ارسال می‌کند. فقط سرورهای بدون کلید پشتیبانی می‌شوند.",
+    "ar": "في الويب يرسل مضيف التطبيق الطلبات. تُدعم الخوادم التي لا تتطلب مفتاحًا فقط."
+  },
+  "artGeneration.preview": {
+    "en": "Artwork preview",
+    "es": "Vista previa de la ilustración",
+    "fa": "پیش‌نمایش تصویر",
+    "ar": "معاينة الصورة"
+  },
+  "artGeneration.local": {
+    "en": "Preview only. This image has not been saved or posted.",
+    "es": "Solo vista previa. La imagen no se ha guardado ni publicado.",
+    "fa": "این پیش‌نمایش هنوز ذخیره یا منتشر نشده است.",
+    "ar": "هذه معاينة فقط. لم تُحفظ الصورة أو تُنشر."
+  },
+  "artGeneration.use": {
+    "en": "Use this image",
+    "es": "Usar esta imagen",
+    "fa": "استفاده از تصویر",
+    "ar": "استخدام الصورة"
+  },
+  "artGeneration.invalid": {
+    "en": "Check the full endpoint, model, prompt and optional key. Keys require HTTPS.",
+    "es": "Comprueba la URL completa, el modelo, el texto y la clave opcional. Las claves requieren HTTPS.",
+    "fa": "نشانی کامل، مدل، متن و کلید اختیاری را بررسی کنید. کلید نیاز به HTTPS دارد.",
+    "ar": "تحقق من العنوان الكامل والنموذج ونص الطلب والمفتاح الاختياري. يتطلب المفتاح HTTPS."
+  },
+  "artGeneration.failed": {
+    "en": "The server could not complete generation. Check the endpoint, model and access before trying again.",
+    "es": "El servidor no pudo generar la imagen. Comprueba la URL, el modelo y el acceso antes de reintentar.",
+    "fa": "سرور نتوانست تصویر را بسازد. پیش از تلاش دوباره، نشانی، مدل و دسترسی را بررسی کنید.",
+    "ar": "تعذّر إنشاء الصورة. تحقق من العنوان والنموذج وصلاحية الوصول قبل إعادة المحاولة."
+  },
+  "artGeneration.busy": {
+    "en": "Another image request is running. Please wait.",
+    "es": "Hay otra solicitud de imagen en curso. Espera.",
+    "fa": "درخواست تصویر دیگری در جریان است. صبر کنید.",
+    "ar": "هناك طلب صورة قيد التنفيذ. يرجى الانتظار."
+  },
+  "artGeneration.invalidImage": {
+    "en": "Expected one PNG or JPEG up to 4 MiB in b64_json. Remote image links cannot be used.",
+    "es": "Se esperaba un PNG o JPEG de hasta 4 MiB en b64_json. No se aceptan enlaces remotos.",
+    "fa": "یک تصویر PNG یا JPEG حداکثر ۴ میبی‌بایتی در b64_json لازم است. پیوندهای خارجی پذیرفته نمی‌شوند.",
+    "ar": "يلزم ملف PNG أو JPEG واحد حتى 4 ميبيبايت في b64_json. لا يمكن استخدام روابط الصور الخارجية."
+  },
+  "artGeneration.cancelled": {
+    "en": "Stopped waiting. The provider may still process the request.",
+    "es": "Se canceló la espera. El proveedor aún puede procesar la solicitud.",
+    "fa": "انتظار پایان یافت. ممکن است سرویس‌دهنده همچنان درخواست را پردازش کند.",
+    "ar": "توقف الانتظار. قد يستمر المزوّد بمعالجة الطلب."
+  },
+  "artGeneration.saveHint": {
+    "en": "Save this image as a PNG file? The prompt is not included.",
+    "es": "¿Guardar esta imagen como archivo PNG sin el texto de la solicitud?",
+    "fa": "این تصویر بدون متن درخواست به صورت فایل PNG ذخیره شود؟",
+    "ar": "هل تريد حفظ الصورة بصيغة PNG دون نص الطلب؟"
+  },
+  "artGeneration.saved": {
+    "en": "Image saved",
+    "es": "Imagen guardada",
+    "fa": "تصویر ذخیره شد",
+    "ar": "حُفظت الصورة"
+  },
+  "artGeneration.saveFailed": {
+    "en": "Could not save this image.",
+    "es": "No se pudo guardar la imagen.",
+    "fa": "تصویر ذخیره نشد.",
+    "ar": "تعذّر حفظ الصورة."
+  }
+}

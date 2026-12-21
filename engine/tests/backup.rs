@@ -745,6 +745,7 @@ fn translation_backup_merges_only_newer_records_and_rolls_back_failed_writes() {
 fn linked_book() -> nextreader_engine::domain::linked::LinkedDetails {
     use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
     LinkedDetails {
+        genres: None,
         publication_status: None,
         title: "Seasons".into(),
         author: "Iris".into(),
@@ -753,6 +754,7 @@ fn linked_book() -> nextreader_engine::domain::linked::LinkedDetails {
         book_url: "https://fiction.example/river".into(),
         chapters: ["Sunrise", "Sunset"]
             .map(|title| LinkedChapter {
+                uploaded_at_ms: None,
                 title: title.into(),
                 url: format!("https://fiction.example/river/{title}"),
             })
@@ -1201,6 +1203,7 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
     };
     let (_tmp, db, path, target) = fixture();
     let book = LinkedDetails {
+        genres: None,
         publication_status: None,
         title: "Remote".into(),
         author: "Reader".into(),
@@ -1209,6 +1212,7 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
         book_url: "https://books.example/novel".into(),
         chapters: [1, 2]
             .map(|n| LinkedChapter {
+                uploaded_at_ms: None,
                 title: format!("Part {n}"),
                 url: format!("https://books.example/{n}"),
             })

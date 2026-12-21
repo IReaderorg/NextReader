@@ -266,7 +266,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
 
   Future<void> _toggle() async {
     final target = _server;
-    if (target != null && _controls.action == SpeechAction.start) {
+    if (target != null && !target.offline && _controls.action == SpeechAction.start) {
       final approved = await confirmSynthesis(context, target);
       if (!approved ||
           !mounted ||
@@ -341,13 +341,20 @@ class _SpeechSheetState extends State<SpeechSheet> {
     if (_follow?.text != passages.text) {
       _follow = TextWindows(passages.text, step: 256);
     }
-    final focus = _follow!.focus(
+    final mergedEnd = active && state.offset == cursor ? state.mergedEnd : null;
+    final target = passages.highlightAt(
       cursor,
-      passages.at(cursor, sentence: options.sentences),
+      mergedEnd,
+      sentence: options.sentences,
     );
+    final focus = mergedEnd != null && mergedEnd > cursor
+        ? target
+        : _follow!.focus(cursor, target);
     final issue =
         _failure?.call(labels) ??
-        state.serverIssue?.message(labels) ??
+        (_server?.offline == true && state.phase == SpeechPhase.failed
+            ? labels.listeningMissing
+            : state.serverIssue?.message(labels)) ??
         (state.error == 'speech.voice'
             ? labels.voiceChooseFailed
             : event.hasError ||
@@ -418,6 +425,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
           run: _run,
           voiceManager: widget.voiceManager,
           server: _server,
+          cacheChapter: _controls.selected,
           setServer: widget.serversEnabled
               ? (value) => setState(() => _server = value)
               : null,
@@ -445,8 +453,11 @@ class _SpeechSheetState extends State<SpeechSheet> {
               : continued && _controls.sequence.lastChapter
               ? labels.speechLast
               : null,
-          paged: _paged,
-          setPaged: (value) => setState(() => _paged = value),
+          paged: prefs?.value.paged ?? _paged,
+          setPaged: (value) => _run(() async {
+            await prefs?.update(paged: value);
+            _paged = value;
+          }),
           clearResume: _clearResume,
           recoverPosition: _olderFor == _controls.selected.id
               ? _recoverPosition
@@ -532,9 +543,10 @@ class _SpeechSheetState extends State<SpeechSheet> {
                 offset: cursor,
                 focus: focus,
                 highlight: options.highlight,
+                followSpeech: options.followSpeech,
                 settings: _paper,
                 style: options.style,
-                paged: _paged,
+                paged: prefs?.value.paged ?? _paged,
                 translated: book?.isTranslated == true,
                 onSeek: (offset) {
                   if (!awaiting) _run(() => _controls.seek(offset));

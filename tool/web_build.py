@@ -59,6 +59,9 @@ class Artifacts:
     def lease(self):
         return lease(directory(self.root, ".local", "build") / "web.lock")
 
+    def community_defaults(self):
+        return self.root / ".local/ireader-community.json"
+
     def inputs(self):
         config = self.app / ".dart_tool/package_config.json"
         if not plain(config):
@@ -84,6 +87,9 @@ class Artifacts:
         if overrides.exists():
             watched.append(overrides)
         flags = [os.getenv(key) for key in ("FLUTTER_WEB_CANVASKIT_URL", "DART_DEFINES")]
+        defaults = self.community_defaults()
+        if defaults.is_file():
+            flags.append(hashlib.sha256(defaults.read_bytes()).hexdigest())
         signature = [OWNER, BUILD, flags, fingerprint(self.app, watched)]
         return hashlib.sha256(json.dumps(signature).encode()).hexdigest()
 
@@ -155,7 +161,10 @@ def main(args):
     try:
         if options.action == "ensure":
             def compile_web():
-                subprocess.run([shutil.which("flutter") or "flutter", *BUILD[1:]], cwd=cache.app, check=True,
+                options = BUILD[1:]
+                if cache.community_defaults().is_file():
+                    options.append("--dart-define-from-file=../.local/ireader-community.json")
+                subprocess.run([shutil.which("flutter") or "flutter", *options], cwd=cache.app, check=True,
                                stdout=sys.stderr if options.json else None)
             state = {"version": 1, "cache": "web", "action": cache.ensure(compile_web)}
         else:

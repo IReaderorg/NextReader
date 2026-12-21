@@ -104,6 +104,7 @@ void androidIllustratedCase() {
                     wasRead: false,
                     bookmarked: false,
                     addedAt: 0,
+                    uploadedAtMs: null,
                   ),
               ],
             ),

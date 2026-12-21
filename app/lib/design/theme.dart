@@ -166,18 +166,27 @@ abstract final class ReaderDesign {
     bool trueBlack = false,
     Color? customPrimary,
     Color? customSecondary,
+    Color? customToolbar,
+    String appFamily = _family,
+    List<int>? systemAccents,
   }) {
-    final fontFallback = uiFallback(locale);
+    final fontFallback = appFamily == _family
+        ? uiFallback(locale)
+        : [_family, ...uiFallback(locale)];
     final baseSpec = _paletteSpec(choice, platform);
     final ink = choice == Palette.ink;
     final amoled = trueBlack && baseSpec.dark && !ink;
     final brightness = baseSpec.dark ? Brightness.dark : Brightness.light;
-    final seeded = customPrimary != null && !ink
-        ? ColorScheme.fromSeed(seedColor: customPrimary, brightness: brightness)
+    final accents = !ink && systemAccents?.length == 6 ? systemAccents : null;
+    final offset = baseSpec.dark ? 3 : 0;
+    final primary = accents == null ? customPrimary : Color(accents[offset]);
+    final secondary = accents == null ? customSecondary : Color(accents[offset + 1]);
+    final seeded = primary != null && !ink
+        ? ColorScheme.fromSeed(seedColor: primary, brightness: brightness)
         : null;
-    final secondarySeed = customSecondary != null && !ink
+    final secondarySeed = secondary != null && !ink
         ? ColorScheme.fromSeed(
-            seedColor: customSecondary,
+            seedColor: secondary,
             brightness: brightness,
           )
         : null;
@@ -220,9 +229,15 @@ abstract final class ReaderDesign {
           secondarySeed?.onPrimaryContainer ??
           seeded?.onSecondaryContainer ??
           spec.onFill,
-      tertiary: ink ? Colors.black : Color(spec.dark ? 0xff7adc77 : 0xff006e17),
+      tertiary: ink
+          ? Colors.black
+          : accents != null
+          ? Color(accents[offset + 2])
+          : Color(spec.dark ? 0xff7adc77 : 0xff006e17),
       onTertiary: ink
           ? Colors.white
+          : accents != null
+          ? (spec.dark ? Colors.black : Colors.white)
           : Color(spec.dark ? 0xff003907 : 0xffffffff),
       tertiaryContainer: ink
           ? Colors.black
@@ -241,15 +256,21 @@ abstract final class ReaderDesign {
       error: ink ? Colors.black : Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
       onError: ink ? Colors.white : Color(spec.dark ? 0xff601410 : 0xffffffff),
     );
+    final toolbar = ink ? null : customToolbar;
+    final onToolbar = toolbar == null
+        ? spec.foreground
+        : toolbar.computeLuminance() > 0.179
+        ? Colors.black
+        : Colors.white;
     final base = ThemeData(
       colorScheme: scheme,
-      fontFamily: _family,
+      fontFamily: appFamily,
       fontFamilyFallback: fontFallback,
     );
     final type = base.textTheme
         .merge(_type)
         .apply(
-          fontFamily: _family,
+          fontFamily: appFamily,
           fontFamilyFallback: fontFallback,
           bodyColor: spec.foreground,
           displayColor: spec.foreground,
@@ -258,12 +279,14 @@ abstract final class ReaderDesign {
       scaffoldBackgroundColor: spec.background,
       textTheme: type,
       appBarTheme: AppBarThemeData(
-        backgroundColor: spec.background,
-        foregroundColor: spec.foreground,
+        backgroundColor: toolbar ?? spec.background,
+        foregroundColor: onToolbar,
+        actionsIconTheme: toolbar == null ? null : IconThemeData(color: onToolbar),
         scrolledUnderElevation: 0,
         toolbarHeight: 64,
         centerTitle: false,
         titleTextStyle: type.headlineSmall?.copyWith(
+          color: onToolbar,
           fontWeight: FontWeight.w600,
         ),
       ),

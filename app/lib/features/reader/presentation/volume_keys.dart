@@ -7,7 +7,6 @@ import '../../../platform/display.dart';
 final class ReaderVolumeKeys {
   ReaderVolumeKeys(this.onKey);
   final ValueChanged<bool> onKey;
-  static const _channel = DeviceDisplay.channel;
   static ReaderVolumeKeys? _owner;
   bool _requested = false;
   bool _ready = false;
@@ -26,7 +25,7 @@ final class ReaderVolumeKeys {
     final revision = ++_revision;
     if (enabled) {
       _owner = this;
-      _channel.setMethodCallHandler(_receive);
+      DeviceDisplay.handleVolumeKeys(_receive);
     } else if (identical(_owner, this)) {
       _release();
     } else {
@@ -55,7 +54,7 @@ final class ReaderVolumeKeys {
   }
 
   void _release() {
-    _channel.setMethodCallHandler(null);
+    DeviceDisplay.handleVolumeKeys(null);
     _owner = null;
   }
 

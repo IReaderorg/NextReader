@@ -1,0 +1,104 @@
+{
+  "storageMaintenance.covers": {
+    "en": "Clear source cover previews",
+    "es": "Borrar vistas previas de portadas",
+    "ar": "مسح معاينات أغلفة المصادر",
+    "fa": "پاک کردن پیش‌نمایش جلدهای منبع"
+  },
+  "storageMaintenance.coverHint": {
+    "en": "Free temporary thumbnails in memory. Saved book covers stay in your library.",
+    "es": "Libera las miniaturas temporales de la memoria. Las portadas guardadas permanecen en la biblioteca.",
+    "ar": "حرّر الصور المصغرة المؤقتة من الذاكرة. تبقى الأغلفة المحفوظة في مكتبتك.",
+    "fa": "تصویرهای کوچک موقت را از حافظه پاک می‌کند. جلدهای ذخیره‌شده در کتابخانه می‌مانند."
+  },
+  "storageMaintenance.coverSize": {
+    "en": "Clear about {0} KB of source previews for this library? Open previews may stop loading. Browsing can download them again.",
+    "es": "¿Borrar unos {0} KB de vistas previas de esta biblioteca? Las vistas abiertas podrían dejar de cargarse. Se pueden volver a descargar al explorar.",
+    "ar": "هل تريد مسح نحو {0} كيلوبايت من معاينات هذه المكتبة؟ قد يتوقف تحميل المعاينات المفتوحة ويمكن تنزيلها مجددًا عند التصفح.",
+    "fa": "حدود {0} کیلوبایت پیش‌نمایش این کتابخانه پاک شود؟ بارگیری پیش‌نمایش‌های باز ممکن است متوقف شود و هنگام مرور دوباره دریافت شوند."
+  },
+  "storageMaintenance.noCovers": {
+    "en": "No source previews are cached for this library.",
+    "es": "No hay vistas previas en caché para esta biblioteca.",
+    "ar": "لا توجد معاينات مؤقتة لهذه المكتبة.",
+    "fa": "پیش‌نمایش موقتی برای این کتابخانه وجود ندارد."
+  },
+  "storageMaintenance.coversDone": {
+    "en": "Source cover previews cleared.",
+    "es": "Vistas previas borradas.",
+    "ar": "مُسحت معاينات أغلفة المصادر.",
+    "fa": "پیش‌نمایش جلدهای منبع پاک شد."
+  },
+  "storageMaintenance.coversFailed": {
+    "en": "Could not clear the source cover previews.",
+    "es": "No se pudieron borrar las vistas previas.",
+    "ar": "تعذر مسح معاينات الأغلفة.",
+    "fa": "پاک کردن پیش‌نمایش جلدها انجام نشد."
+  },
+  "storageMaintenance.categories": {
+    "en": "Rebuild category index",
+    "es": "Reconstruir índice de categorías",
+    "ar": "إعادة بناء فهرس الفئات",
+    "fa": "بازسازی نمایهٔ دسته‌ها"
+  },
+  "storageMaintenance.chapters": {
+    "en": "Rebuild chapter indexes",
+    "es": "Reconstruir índices de capítulos",
+    "ar": "إعادة بناء فهارس الفصول",
+    "fa": "بازسازی نمایه‌های فصل‌ها"
+  },
+  "storageMaintenance.categoryHint": {
+    "en": "Keep category names and book assignments.",
+    "es": "Conserva los nombres de categorías y los libros asignados.",
+    "ar": "تبقى أسماء الفئات والكتب المنسوبة إليها كما هي.",
+    "fa": "نام دسته‌ها و عضویت کتاب‌ها حفظ می‌شود."
+  },
+  "storageMaintenance.chapterHint": {
+    "en": "Refresh lookups for offline and read chapters. Chapter text stays unchanged.",
+    "es": "Actualiza la búsqueda de capítulos leídos y sin conexión. El texto no cambia.",
+    "ar": "حدّث فهارس الفصول المقروءة والمحفوظة دون تعديل النص.",
+    "fa": "نمایه‌های فصل‌های آفلاین و خوانده‌شده را بدون تغییر متن به‌روز می‌کند."
+  },
+  "storageMaintenance.rebuildDetail": {
+    "en": "Check the library first, then rebuild the selected indexes in one transaction. Other writes may pause. This cannot repair a damaged database or recover lost records.",
+    "es": "Comprueba la biblioteca y reconstruye los índices elegidos en una sola transacción. Otras escrituras podrían pausarse. No repara bases dañadas ni recupera registros perdidos.",
+    "ar": "افحص المكتبة ثم أعد بناء الفهارس المختارة في معاملة واحدة. قد تتوقف الكتابات الأخرى مؤقتًا. لا تُصلح هذه العملية قاعدة بيانات تالفة ولا تستعيد السجلات المفقودة.",
+    "fa": "ابتدا کتابخانه بررسی و سپس نمایه‌ها در یک تراکنش بازسازی می‌شوند. نوشتن داده‌ها ممکن است موقتاً متوقف شود. این کار پایگاه دادهٔ آسیب‌دیده را تعمیر یا داده‌های ازدست‌رفته را بازیابی نمی‌کند."
+  },
+  "storageMaintenance.rebuild": {
+    "en": "Rebuild",
+    "es": "Reconstruir",
+    "ar": "إعادة البناء",
+    "fa": "بازسازی"
+  },
+  "storageMaintenance.rebuilt": {
+    "en": "Selected indexes rebuilt.",
+    "es": "Índices seleccionados reconstruidos.",
+    "ar": "أُعيد بناء الفهارس المختارة.",
+    "fa": "نمایه‌های انتخابی بازسازی شدند."
+  },
+  "storageMaintenance.indexFailed": {
+    "en": "Index rebuild stopped. Open Diagnostics to check library status.",
+    "es": "Reconstrucción detenida. Abre Diagnóstico para comprobar el estado de la biblioteca.",
+    "ar": "توقفت إعادة البناء. افتح التشخيص للتحقق من حالة المكتبة.",
+    "fa": "بازسازی متوقف شد. وضعیت کتابخانه را در بخش عیب‌یابی بررسی کنید."
+  },
+  "storageMaintenance.undoThemes": {
+    "en": "Undo saved theme reset",
+    "es": "Deshacer el restablecimiento de temas",
+    "ar": "التراجع عن إعادة ضبط السمات المحفوظة",
+    "fa": "بازگردانی پوسته‌های ذخیره‌شده"
+  },
+  "storageMaintenance.undoHint": {
+    "en": "You can undo this here until you leave this page or save another theme.",
+    "es": "Puedes deshacerlo aquí hasta que salgas de esta página o guardes otro tema.",
+    "ar": "يمكنك التراجع هنا قبل مغادرة الصفحة أو حفظ سمة أخرى.",
+    "fa": "تا پیش از خروج از این صفحه یا ذخیرهٔ پوسته‌ای دیگر می‌توانید این تغییر را برگردانید."
+  },
+  "storageMaintenance.undoDone": {
+    "en": "Saved themes restored.",
+    "es": "Temas guardados restaurados.",
+    "ar": "استُعيدت السمات المحفوظة.",
+    "fa": "پوسته‌های ذخیره‌شده بازگردانی شدند."
+  }
+}

@@ -62,7 +62,7 @@ pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<Te
 
 pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
     conn.query_row(
-        "SELECT endpoint,source,target,provider,model,prompt FROM reading_server",
+        "SELECT endpoint,source,target,provider,model,prompt,tuning FROM reading_server",
         [],
         |row| {
             Ok(ReadingServer {
@@ -72,6 +72,10 @@ pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, Stri
                 provider: row.get(3)?,
                 model: row.get(4)?,
                 prompt: row.get(5)?,
+                tuning: row.get::<_, Option<String>>(6)?
+                    .map(|raw| serde_json::from_str(&raw).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(error))
+                    })).transpose()?,
             })
         },
     )
@@ -83,18 +87,19 @@ pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, Stri
 
 fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String> {
     conn.execute(
-        "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt)
-         VALUES(1,?1,?2,?3,?4,?5,?6)
+        "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt,tuning)
+         VALUES(1,?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(singleton) DO UPDATE SET endpoint=excluded.endpoint,
          source=excluded.source,target=excluded.target,provider=excluded.provider,
-         model=excluded.model,prompt=excluded.prompt",
+         model=excluded.model,prompt=excluded.prompt,tuning=excluded.tuning",
         params![
             server.endpoint,
             server.source,
             server.target,
             server.provider,
             server.model,
-            server.prompt
+            server.prompt,
+            server.tuning.as_ref().map(serde_json::to_string).transpose().map_err(|_| SERVER)?,
         ],
     )
     .map_err(db_error)?;
@@ -189,6 +194,37 @@ fn preferences(
     };
     tx.commit().map_err(|_| STORAGE)?;
     Ok(state)
+}
+
+/// Count enabled and paused entries alike. Keep the local picker usable for
+/// books without entries and avoid loading the whole shelf into Flutter.
+pub fn books(
+    db: &str,
+    kind: RuleKind,
+    query: &str,
+    offset: u32,
+) -> Result<Vec<reading_rules::RuleBook>, String> {
+    if query.len() > 512 {
+        return Err("rules.invalid".into());
+    }
+    let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+    let mut statement = library.connection().prepare_cached(
+        "SELECT b.id,substr(b.title,1,512),substr(b.author,1,256),coalesce(r.n,0) AS entries
+         FROM books b LEFT JOIN
+         (SELECT book_id,count(*) AS n FROM reading_rules WHERE kind=?1 GROUP BY book_id) r
+         ON b.id=r.book_id
+         WHERE ?2='' OR instr(lower(b.title), lower(?2))>0 OR instr(lower(b.author), lower(?2))>0
+         ORDER BY entries DESC,b.title COLLATE NOCASE,b.id LIMIT 51 OFFSET ?3",
+    ).map_err(|_| STORAGE)?;
+    statement.query_map(params![kind.key(), query.trim(), offset], |row| {
+        Ok(reading_rules::RuleBook {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            author: row.get(2)?,
+            count: row.get(3)?,
+        })
+    }).map_err(|_| STORAGE)?
+        .collect::<Result<Vec<_>, _>>().map_err(|_| STORAGE.into())
 }
 
 pub fn load(db: &str) -> Result<ReadingPreferences, String> {
@@ -363,20 +399,76 @@ pub(crate) fn validate_server(mut server: ReadingServer) -> Result<ReadingServer
     if (server.source != "auto" && !language(&server.source))
         || !language(&server.target)
         || server.source == server.target
-        || (server.provider == "openAiCompatible" && server.model.is_empty())
+        || (server.uses_model() && server.model.is_empty())
+        || (server.requires_key() && (server.model.contains("..")
+            || !server.model.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))))
         || server.model.encode_utf16().count() > 128
         || server.prompt.encode_utf16().count() > 512
     {
         return Err(SERVER.into());
     }
-    server.endpoint = provider_endpoint(&server.endpoint, &server.provider)?;
+    if let Some(tuning) = &server.tuning
+        && (!matches!(tuning.context_tokens, 0 | 2048..=131_072)
+            || tuning.paragraphs > 32
+            || tuning.delay_ms > 60_000
+            || !matches!(tuning.style.as_str(), "general" | "literary" | "creative" | "dialogue")
+            || !matches!(tuning.tone.as_str(), "neutral" | "formal" | "casual" | "humorous"))
+    {
+        return Err(SERVER.into());
+    }
+    server.endpoint = if server.on_device() {
+        let endpoint = if server.provider == "geminiNano" { "device://gemini-nano" } else { "device://mlkit" };
+        if server.endpoint != endpoint || !server.model.is_empty() || !server.prompt.is_empty()
+            || [&server.source, &server.target].iter().any(|tag| {
+                tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase())
+            }) {
+            return Err(SERVER.into());
+        }
+        server.endpoint
+    } else if server.provider == "huggingFace" {
+        if [&server.source, &server.target].iter().any(|tag| {
+            tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase())
+        }) {
+            return Err(SERVER.into());
+        }
+        let path = format!("/models/Helsinki-NLP/opus-mt-{}-{}", server.source, server.target);
+        super::service_http::trusted_endpoint(&server.endpoint, &path).map_err(|_| SERVER)?
+    } else {
+        provider_endpoint(&server.endpoint, &server.provider, &server.model)?
+    };
     Ok(server)
 }
 
-fn provider_endpoint(address: &str, provider: &str) -> Result<String, String> {
+fn provider_endpoint(address: &str, provider: &str, model: &str) -> Result<String, String> {
+    let gemini_path;
+    let fixed = match provider {
+        "openAi" => Some(("https://api.openai.com", "/v1/chat/completions")),
+        "openRouter" => Some(("https://openrouter.ai", "/api/v1/chat/completions")),
+        "deepSeek" => Some(("https://api.deepseek.com", "/v1/chat/completions")),
+        "nvidia" => Some(("https://integrate.api.nvidia.com", "/v1/chat/completions")),
+        "claude" => Some(("https://api.anthropic.com", "/v1/messages")),
+        "googleTranslate" => Some(("https://translate.googleapis.com", "/translate_a/single")),
+        "gemini" => {
+            if model.is_empty() || model.len() > 128 || model.contains("..")
+                || !model.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+                return Err(SERVER.into());
+            }
+            gemini_path = format!("/v1beta/models/{model}:generateContent");
+            Some(("https://generativelanguage.googleapis.com", gemini_path.as_str()))
+        }
+        _ => None,
+    };
+    if let Some((origin, path)) = fixed {
+        let expected = format!("{origin}{path}");
+        if address != expected && address != origin {
+            return Err(SERVER.into());
+        }
+        return Ok(expected);
+    }
     let path = match provider {
         "libreTranslate" => "/translate",
         "openAiCompatible" => "/v1/chat/completions",
+        "ollama" => "/api/chat",
         "deepL" => "/v2/translate",
         _ => return Err(SERVER.into()),
     };
@@ -417,6 +509,7 @@ fn legacy_server(raw: &str) -> Result<Option<ReadingServer>, String> {
         provider: config.provider.unwrap_or_else(|| "libreTranslate".into()),
         model: config.model.unwrap_or_default(),
         prompt: config.prompt.unwrap_or_default(),
+        tuning: None,
     })
     .map(Some)
 }
@@ -439,6 +532,7 @@ pub(super) fn recovery_json(json: &str) -> std::borrow::Cow<'_, str> {
                 provider_endpoint(
                     &address,
                     config.provider.as_deref().unwrap_or("libreTranslate"),
+                    config.model.as_deref().unwrap_or_default(),
                 )
                 .is_ok()
             })

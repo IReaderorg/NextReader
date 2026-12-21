@@ -1,6 +1,38 @@
 part of 'app_strings.dart';
 
 extension SyncConfigStrings on AppStrings {
+  String get syncManifestConflict => _text(
+    'syncConfig.manifestConflict',
+    'The cloud snapshot or library differs. NextReader left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.',
+  );
+  String get syncSetupGuide => _text(
+    'syncConfig.setupGuide',
+    'Setup guide and saved projects',
+  );
+  String get syncSetupDatabase => _text(
+    'syncConfig.setupDatabase',
+    'Use your existing IReader project. For a new project, follow supabase/schema.sql and the numbered migrations in the IReader repository. Review row security before syncing. Public access policies can expose your library.',
+  );
+  String get syncCopyRepository => _text(
+    'syncConfig.copyRepository',
+    'Copy IReader repository link',
+  );
+  String get syncSetupAccount => _text(
+    'syncConfig.setupAccount',
+    'Import your IReader configuration or save the project URL and public anon key. Never enter a service role key. Projects with private rows require signing in under Community with the same account on each device.',
+  );
+  String get syncSetupScope => _text(
+    'syncConfig.setupScope',
+    'Queue your reading positions and choose Sync Now. Send library details separately with Sync library. Chapter text and covers stay on this device.',
+  );
+  String get syncShareUrl => _text(
+    'syncConfig.shareUrl',
+    'Share saved URL only',
+  );
+  String get syncCopyUrl => _text(
+    'syncConfig.copyUrl',
+    'Copy saved URL',
+  );
   String get syncConfigStale => _text(
     'syncConfig.stale',
     'These settings changed in another window. Reload the latest settings and discard unsaved changes?',

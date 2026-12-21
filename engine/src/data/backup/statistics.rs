@@ -59,6 +59,8 @@ struct BackupSession {
     // v13 only. active_digest names the owner, not a local chapter slot.
     #[prost(bytes = "vec", optional, tag = "10")]
     pending: Option<Vec<u8>>,
+    #[prost(uint32, optional, tag = "11")]
+    local_hour: Option<u32>,
 }
 impl Record for BackupSession {
     const MAX_BYTES: usize = 256;
@@ -252,7 +254,7 @@ impl Log {
 pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(), String> {
     let mut stmt = conn
         .prepare(
-            "SELECT session_id,book_key,digest,ordinal,day,elapsed_ms,listening,words,terminal,p.identity
+            "SELECT session_id,book_key,digest,ordinal,day,elapsed_ms,listening,words,terminal,p.identity,s.local_hour
          FROM reading_sessions s LEFT JOIN reading_pending_chapters p USING(session_id)
          LEFT JOIN books b ON b.id=coalesce(s.book_id,p.book_id) ORDER BY session_id",
         )
@@ -270,6 +272,7 @@ pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(
                 words: r.get(7)?,
                 terminal: r.get(8)?,
                 pending: r.get(9)?,
+                local_hour: r.get(10)?,
             })
         })
         .map_err(db_error)?;
@@ -337,6 +340,7 @@ pub(super) fn read(
         let s: BackupSession = frames.get()?;
         validate_session(&s.id, s.index, s.day, s.elapsed)?;
         if s.key.len() != 32
+            || s.local_hour.is_some_and(|hour| hour >= 24)
             || s.elapsed < MIN_SESSION_MS
             || s.words > 48 * MIB as u32
             || (s.terminal && s.words == 0)
@@ -546,6 +550,7 @@ pub(super) fn merge(
                 key,
                 index: s.index,
                 day: s.day,
+                local_hour: s.local_hour,
                 elapsed: s.elapsed,
                 listening: s.listening,
                 words: s.words,

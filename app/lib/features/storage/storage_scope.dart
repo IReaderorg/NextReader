@@ -8,6 +8,9 @@ import 'domain/destination.dart';
 export '../../platform/backup_schedule.dart';
 export 'domain/cloud_sync.dart';
 export 'domain/sync_config.dart';
+export 'domain/peer_sync.dart';
+export 'data/peer_store.dart' if (dart.library.io) 'data/peer_store_io.dart'
+    show peerStore;
 
 final syncConfigStore = EngineSyncConfigStore();
 final CloudSyncStore cloudSyncStore = EngineCloudSyncStore();

@@ -42,6 +42,8 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   late final SourceLibrary _service =
       widget.service ?? DownloadScope.of(context);
   late final StorageCleanup _storage = _service.library;
+  late final StorageMaintenance? _maintenanceStore = maintenanceFor(_service.library);
+  String? _removedThemes;
   final _items = <StorageItem>[];
   StoragePage? _page;
   _CleanupStep? _step;
@@ -144,6 +146,56 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
+  Future<void> _coverCache(StorageMaintenance store) async {
+    if (_locked) return;
+    final route = ModalRoute.of(context);
+    setState(() => _step = _CleanupStep.previewing);
+    try {
+      final bytes = await store.coverCacheSize(clear: false);
+      if (!mounted || route?.isCurrent != true) return;
+      final s = context.l10n;
+      if (bytes == 0) {
+        notify(context, s.maintenanceNoCovers);
+        return;
+      }
+      setState(() => _step = _CleanupStep.confirming);
+      final accepted = await confirmReaderAction(
+        context, s.maintenanceCovers, s.maintenanceCoverSize((bytes / 1024).ceil()),
+        action: s.storageHubClean,
+      );
+      if (!accepted || !mounted || route?.isCurrent != true) return;
+      setState(() => _step = _CleanupStep.applying);
+      await store.coverCacheSize(clear: true);
+      if (mounted) notify(context, context.l10n.maintenanceCoversDone);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.maintenanceCoversFailed);
+    } finally {
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
+  Future<void> _reindex(StorageMaintenance store, bool categories) async {
+    if (_locked) return;
+    final route = ModalRoute.of(context);
+    final s = context.l10n;
+    final accepted = await confirmReaderAction(
+      context,
+      categories ? s.maintenanceCategories : s.maintenanceChapters,
+      s.maintenanceRebuildDetail,
+      action: s.maintenanceRebuild,
+    );
+    if (!accepted || !mounted || route?.isCurrent != true || _locked) return;
+    setState(() => _step = _CleanupStep.applying);
+    try {
+      await store.reindex(categories: categories, approved: accepted);
+      if (mounted) notify(context, context.l10n.maintenanceRebuilt);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.maintenanceIndexFailed);
+    } finally {
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
   Future<void> _clearImageCache() async {
     final cache = PaintingBinding.instance.imageCache;
     cache.clear();
@@ -185,12 +237,17 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
 
   Future<void> _resetCustomThemes(ReadingPreferences settings) async {
     final strings = context.l10n;
+    final bundle = settings.exportAllThemesJson();
     final confirmed =
         await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: Text(strings.storageHubResetThemesTitle),
-            content: Text(strings.storageHubResetThemesDetail),
+            scrollable: true,
+            content: Text([
+              strings.storageHubResetThemesDetail,
+              strings.maintenanceUndoHint,
+            ].join('\n\n')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -206,6 +263,14 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         false;
     if (!confirmed || !mounted) return;
     try {
+      if (settings.exportAllThemesJson() != bundle) {
+        notify(context, context.l10n.storageHubChanged);
+        return;
+      }
+      setState(() {
+        _removedThemes = bundle;
+        _step = _CleanupStep.applying;
+      });
       await settings.clearSavedThemes();
       if (mounted) {
         setState(() {});
@@ -213,6 +278,24 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       }
     } catch (_) {
       if (mounted) notify(context, context.l10n.readerOptionFailed);
+    } finally {
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
+  Future<void> _undoThemes(ReadingPreferences settings) async {
+    final bundle = _removedThemes;
+    if (_locked || bundle == null || settings.savedThemes.isNotEmpty) return;
+    setState(() => _step = _CleanupStep.applying);
+    try {
+      final restored = await settings.importThemeJson(bundle);
+      if (!mounted) return;
+      if (restored) _removedThemes = null;
+      notify(context, restored ? context.l10n.maintenanceUndoDone : context.l10n.readerOptionFailed);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.readerOptionFailed);
+    } finally {
+      if (mounted) setState(() => _step = null);
     }
   }
 
@@ -278,9 +361,20 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       return EmptyPanel(
         title: strings.storageHubScanFailed,
         message: strings.storageHubScanHint,
-        action: FilledButton(
-          onPressed: () => _scan(),
-          child: Text(strings.retry),
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: Space.sm,
+          children: [
+            FilledButton(
+              onPressed: () => _scan(),
+              child: Text(strings.retry),
+            ),
+            if (widget.onDiagnostics != null)
+              OutlinedButton(
+                onPressed: widget.onDiagnostics,
+                child: Text(strings.diagnosticsTitle),
+              ),
+          ],
         ),
       );
     }
@@ -329,6 +423,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       children: [
         const SizedBox(height: Space.lg),
         SectionHeader(strings.storageHubMaintenance),
+        if (_step == _CleanupStep.applying) const LoadingBar(),
         SettingsGroup(
           children: [
             ActionTile(
@@ -340,6 +435,26 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               ),
               onTap: _locked ? null : _clearImageCache,
             ),
+            if (_maintenanceStore case final store?) ...[
+              ActionTile(
+                icon: Icons.collections_outlined,
+                title: strings.maintenanceCovers,
+                subtitle: strings.maintenanceCoverHint,
+                onTap: _locked ? null : () => _coverCache(store),
+              ),
+              ActionTile(
+                icon: Icons.storage_rounded,
+                title: strings.maintenanceChapters,
+                subtitle: strings.maintenanceChapterHint,
+                onTap: _locked ? null : () => _reindex(store, false),
+              ),
+              ActionTile(
+                icon: Icons.category_outlined,
+                title: strings.maintenanceCategories,
+                subtitle: strings.maintenanceCategoryHint,
+                onTap: _locked ? null : () => _reindex(store, true),
+              ),
+            ],
             if (settings != null)
               ActionTile(
                 icon: Icons.restart_alt_rounded,
@@ -354,6 +469,13 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 subtitle: strings.storageHubResetThemesHint,
                 onTap: _locked ? null : () => _resetCustomThemes(settings),
               ),
+            if (settings != null && settings.savedThemes.isEmpty && _removedThemes != null)
+              ActionTile(
+                icon: Icons.undo_rounded,
+                title: strings.maintenanceUndoThemes,
+                subtitle: strings.maintenanceUndoHint,
+                onTap: _locked ? null : () => _undoThemes(settings),
+              ),
             if (settings != null)
               ActionTile(
                 icon: Icons.view_quilt_outlined,
@@ -361,7 +483,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 subtitle: strings.storageHubResetLibraryHint,
                 onTap: _locked ? null : () => _resetLibraryLayout(settings),
               ),
-            if (settings != null && widget.onDiagnostics != null)
+            if (widget.onDiagnostics != null)
               ActionTile(
                 icon: Icons.health_and_safety_outlined,
                 title: strings.diagnosticsTitle,

@@ -75,6 +75,7 @@ impl Fixture {
         let book = api::link_source_book(
             db.clone(),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: ID.into(),
                 book_url: BOOK.into(),
@@ -82,6 +83,7 @@ impl Fixture {
                 author: "River".into(),
                 synopsis: String::new(),
                 chapters: vec![LinkedChapter {
+                    uploaded_at_ms: None,
                     url: format!("{ORIGIN}/1"),
                     title: "One".into(),
                 }],

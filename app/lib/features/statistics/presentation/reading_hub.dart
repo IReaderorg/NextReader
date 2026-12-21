@@ -8,6 +8,7 @@ import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/quotes.dart';
+import '../../security/security_controller.dart';
 import '../domain/statistics.dart';
 import '../reading_activity.dart';
 import 'quotes_page.dart';
@@ -160,102 +161,120 @@ class _ReadingHubState extends State<ReadingHub> {
     final wide = MediaQuery.sizeOf(context).width >= Space.rail;
     return RefreshIndicator(
       onRefresh: _load,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.symmetric(
-          horizontal: wide ? Space.xl : Space.lg,
-          vertical: Space.lg,
-        ),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Space.rail),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (data.insights case final profile?) ...[
-                  _ReadingBuddyCard(value: data, profile: profile),
-                  const SizedBox(height: Space.lg),
-                ],
-                _Summary(value: data),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: Space.rail + 2 * Space.xl),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? Space.xl : Space.lg,
+              vertical: Space.lg,
+            ),
+            children: [
+              if (data.insights case final profile?) ...[
+                _ReadingBuddyCard(value: data, profile: profile),
                 const SizedBox(height: Space.lg),
-                _Goals(value: data, onEdit: _goals),
+              ],
+              _Summary(value: data),
+              const SizedBox(height: Space.lg),
+              _Goals(value: data, onEdit: _goals),
+              const SizedBox(height: Space.lg),
+              if (data.days.isNotEmpty) ...[
+                _Activity(key: ValueKey(data.today), days: data.days),
                 const SizedBox(height: Space.lg),
-                if (data.days.isNotEmpty) ...[
-                  _Activity(key: ValueKey(data.today), days: data.days),
-                  const SizedBox(height: Space.lg),
-                ],
-                if (data.insights case final profile?) ...[
-                  _ReadingMixCard(profile: profile),
-                  const SizedBox(height: Space.lg),
-                ],
-                _Details(value: data),
-                if (data.insights case final profile?) ...[
-                  const SizedBox(height: Space.lg),
-                  _BadgesSection(profile: profile),
-                ],
-                if (widget.quotes != null) ...[
+              ],
+              if (data.insights case final profile?) ...[
+                _ReadingMixCard(profile: profile),
+                const SizedBox(height: Space.lg),
+              ],
+              _Details(value: data),
+              if (data.insights case final profile?) ...[
+                const SizedBox(height: Space.lg),
+                _BadgesSection(profile: profile),
+                if (profile.favoriteGenres.isNotEmpty &&
+                    SecurityScope.maybeOf(context)?.sealed != true &&
+                    SecurityScope.maybeOf(context)?.session.adultLocked != true) ...[
                   const SizedBox(height: Space.lg),
                   _Section(
-                    title: context.l10n.quoteSaved,
-                    action: TextButton.icon(
-                      onPressed: () async {
-                        await showQuotesPage(
-                          context,
-                          repository: widget.quotes!,
-                        );
-                        if (mounted) await _loadQuoteCount();
-                      },
-                      icon: const Icon(Icons.format_quote_rounded),
-                      label: Text(context.l10n.open),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_quoteFailed)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(context.l10n.quoteCountFailed),
-                              ),
-                              TextButton(
-                                onPressed: _loadQuoteCount,
-                                child: Text(context.l10n.retry),
-                              ),
-                            ],
-                          )
-                        else if (_quoteCount case final count?)
-                          Text(
-                            count == 0
-                                ? context.l10n.quoteHubHint
-                                : context.l10n.quoteCount(count),
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          )
-                        else
-                          const LinearProgressIndicator(),
-                        const SizedBox(height: Space.sm),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FilledButton.tonalIcon(
-                            onPressed: () async {
-                              if (await showQuoteEditor(
-                                    context,
-                                    repository: widget.quotes!,
-                                  ) &&
-                                  mounted) {
-                                await _loadQuoteCount();
-                              }
-                            },
-                            icon: const Icon(Icons.add_rounded),
-                            label: Text(context.l10n.quoteNew),
+                    title: context.l10n.statsFavoriteGenres,
+                    child: SizedBox(
+                      height: 48 + MediaQuery.textScalerOf(context).scale(16),
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: profile.favoriteGenres.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                        itemBuilder: (context, index) => Center(
+                          child: Chip(
+                            avatar: const Icon(Icons.bookmark_border_rounded),
+                            label: Text(profile.favoriteGenres[index]),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ],
-            ),
+              if (widget.quotes != null) ...[
+                const SizedBox(height: Space.lg),
+                _Section(
+                  title: context.l10n.statsMyQuotes,
+                  action: TextButton.icon(
+                    onPressed: () async {
+                      await showQuotesPage(
+                        context,
+                        repository: widget.quotes!,
+                      );
+                      if (mounted) await _load();
+                    },
+                    icon: const Icon(Icons.format_quote_rounded),
+                    label: Text(context.l10n.open),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_quoteFailed)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(context.l10n.quoteCountFailed),
+                            ),
+                            TextButton(
+                              onPressed: _loadQuoteCount,
+                              child: Text(context.l10n.retry),
+                            ),
+                          ],
+                        )
+                      else if (_quoteCount case final count?)
+                        Text(
+                          count == 0
+                              ? context.l10n.quoteHubHint
+                              : context.l10n.quoteCount(count),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        )
+                      else
+                        const LinearProgressIndicator(),
+                      const SizedBox(height: Space.sm),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FilledButton.tonalIcon(
+                          onPressed: () async {
+                            if (await showQuoteEditor(
+                                  context,
+                                  repository: widget.quotes!,
+                                ) &&
+                                mounted) {
+                              await _load();
+                            }
+                          },
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(context.l10n.quoteNew),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -271,6 +290,11 @@ class _ReadingHubState extends State<ReadingHub> {
         overflow: TextOverflow.ellipsis,
       ),
       actions: [
+        IconButton(
+          onPressed: _resetting ? null : _load,
+          tooltip: context.l10n.refresh,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
         IconButton(
           onPressed: _failed || _value == null || _resetting ? null : _reset,
           tooltip: context.l10n.resetStatistics,

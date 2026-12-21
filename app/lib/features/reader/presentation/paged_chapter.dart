@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -58,8 +59,9 @@ class PagedChapterState extends State<PagedChapter> {
   void didUpdateWidget(PagedChapter oldWidget) {
     super.didUpdateWidget(oldWidget);
     final focus = widget.content.focus;
-    if (focus == null ||
-        focus == oldWidget.content.focus ||
+    if (!widget.content.followFocus ||
+        focus == null ||
+        (oldWidget.content.followFocus && focus == oldWidget.content.focus) ||
         oldWidget.content.text != widget.content.text) {
       return;
     }
@@ -67,7 +69,11 @@ class PagedChapterState extends State<PagedChapter> {
     _offset = focus.start;
     _picture = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.content.focus != focus) return;
+      if (!mounted ||
+          !widget.content.followFocus ||
+          widget.content.focus != focus) {
+        return;
+      }
       final page = _pages?.pageAt(focus.start);
       if (page != null && page != _page && _controller?.hasClients == true) {
         _controller!.jumpToPage(page);
@@ -271,7 +277,7 @@ class PagedChapterState extends State<PagedChapter> {
         future: _layout,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: LoadingSpinner());
           }
           if (snapshot.hasError || _pages == null) {
             return SingleChildScrollView(

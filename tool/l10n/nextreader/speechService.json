@@ -580,5 +580,17 @@
     "es": "Usar posición",
     "fa": "استفاده از موقعیت",
     "ar": "استخدام الموضع"
+  },
+  "speechService.followSpeech": {
+    "en": "Follow speech",
+    "es": "Seguir la narración",
+    "fa": "دنبال کردن گفتار",
+    "ar": "متابعة النطق"
+  },
+  "speechService.followSpeechHint": {
+    "en": "Keep the spoken passage in view during playback.",
+    "es": "Mantener visible el pasaje narrado durante la reproducción.",
+    "fa": "هنگام پخش، متن در حال خواندن را در دید نگه دارید.",
+    "ar": "إبقاء المقطع المنطوق ظاهرًا أثناء التشغيل."
   }
 }

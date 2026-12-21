@@ -30,7 +30,7 @@ class ReadingClock implements StatisticsRepository {
   ReadingPlace? _visible, _narrated;
   double _read = 0, _heard = 0;
   _Activity? _active;
-  late int _start, _day;
+  late int _start, _day, _localHour;
   late String _id;
   double _value = 0;
 
@@ -72,20 +72,21 @@ class ReadingClock implements StatisticsRepository {
       _timer?.cancel();
       _timer = null;
       if (next != null) {
-        _begin(_elapsed(), readingDay(_now()));
+        _begin(_elapsed(), _now());
         _timer = Timer.periodic(const Duration(minutes: 1), (_) => _snapshot());
       }
     }
     _value = _narrated == null ? _read : _heard;
   }
 
-  void _begin(int start, int day) {
+  void _begin(int start, DateTime local) {
     _id = List.generate(
       16,
       (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     _start = start;
-    _day = day;
+    _day = readingDay(local);
+    _localHour = local.hour;
   }
 
   void _snapshot() {
@@ -104,7 +105,7 @@ class ReadingClock implements StatisticsRepository {
           ? current - since
           : current;
       _enqueue(active, boundary - _start);
-      _begin(boundary, day);
+      _begin(boundary, boundary < current ? midnight : now);
     }
     _enqueue(active, current - _start);
   }
@@ -114,6 +115,7 @@ class ReadingClock implements StatisticsRepository {
     final epoch = _generation;
     final session = (
       sessionId: _id,
+      localHour: _localHour,
       bookId: active.place.bookId,
       index: active.place.index,
       day: _day,
@@ -151,7 +153,7 @@ class ReadingClock implements StatisticsRepository {
   @override
   Future<void> clearReadingStatistics() async {
     _generation++;
-    _begin(_elapsed(), readingDay(_now()));
+    _begin(_elapsed(), _now());
     final reset = _writes.then((_) => repository.clearReadingStatistics());
     _writes = reset.catchError((Object _) {});
     return reset;

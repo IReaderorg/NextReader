@@ -9,6 +9,7 @@ internal data class Chapter(
     val remember: Boolean = true,
     val renderer: String? = null,
     val slot: String = "",
+    val mergeLimit: Int = 0,
 ) {
     val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
 
@@ -35,7 +36,8 @@ internal data class Chapter(
                     ListeningPositions.validBook(value))
                 value
             } else ""
-            return Chapter(id, title.take(256), text, offset, book, remember, renderer, slot)
+            val mergeLimit = (args["mergeLimit"] as? Int ?: 0).coerceIn(0, 300)
+            return Chapter(id, title.take(256), text, offset, book, remember, renderer, slot, mergeLimit)
         }
     }
 }

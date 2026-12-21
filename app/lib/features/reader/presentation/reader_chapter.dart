@@ -45,6 +45,16 @@ class ReaderChapter extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final paged = pages != null;
+    final options = settings.readerOptions;
+    final body = options.contentTop == 0 && options.contentBottom == 0
+        ? child
+        : Padding(
+            padding: EdgeInsets.only(
+              top: options.contentTop.toDouble(),
+              bottom: options.contentBottom.toDouble(),
+            ),
+            child: child,
+          );
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -100,7 +110,7 @@ class ReaderChapter extends StatelessWidget {
           ),
         ),
         SizedBox(height: paged ? Space.sm : Space.section),
-        if (paged) Expanded(child: child) else child,
+        if (paged) Expanded(child: body) else body,
       ],
     );
     return ReaderTouchSurface(
@@ -108,9 +118,13 @@ class ReaderChapter extends StatelessWidget {
       onAction: onAction,
       child: paged
           ? Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: settings.sideMargin,
-                vertical: settings.verticalMargin,
+              padding: EdgeInsets.only(
+                left: settings.sideMargin,
+                right: settings.readerOptions.rightMargin?.toDouble() ??
+                    settings.sideMargin,
+                top: settings.verticalMargin,
+                bottom: settings.readerOptions.bottomMargin?.toDouble() ??
+                    settings.verticalMargin,
               ),
               child: content,
             )
@@ -179,28 +193,136 @@ class ReaderChapterEnd extends StatelessWidget {
     required this.complete,
     required this.onPressed,
     this.interrupted = false,
+    this.title,
+    this.comments,
+    this.pullHint = false,
   });
-  final bool complete, interrupted;
+  final bool complete, interrupted, pullHint;
+  final String? title;
+  final VoidCallback? comments;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = ink.withValues(alpha: .76);
     return Padding(
       padding: const EdgeInsets.only(top: Space.section, bottom: 64),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (title != null) ...[
+            Center(child: SizedBox(width: 44, child: Divider(color: ink.withValues(alpha: .32)))),
+            const SizedBox(height: Space.lg),
+            Icon(Icons.check_circle_rounded, color: muted, size: 28),
+            const SizedBox(height: Space.lg),
+            Text(
+              strings.readerChapterComplete.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600, letterSpacing: 2, color: muted,
+              ),
+            ),
+            const SizedBox(height: Space.md),
+            Text(
+              title!,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600, color: ink,
+              ),
+            ),
+            if (comments != null) ...[
+              const SizedBox(height: Space.lg),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: comments,
+                  icon: const Icon(Icons.rate_review_outlined, size: 18),
+                  label: Text(strings.readerComments),
+                ),
+              ),
+            ],
+            const SizedBox(height: Space.md),
+            Icon(Icons.more_horiz_rounded, color: ink.withValues(alpha: .42)),
+            const SizedBox(height: Space.lg),
+          ],
           if (interrupted) ...[
             Text(strings.endOfAllLoadedChapters, textAlign: TextAlign.center),
             const SizedBox(height: Space.md),
           ],
-          FilledButton.tonal(
-            onPressed: onPressed,
-            child: Text(complete ? strings.bookFinish : strings.nextChapter),
-          ),
+          if (pullHint && !complete)
+            Tooltip(
+              message: strings.readerPullNext,
+              child: TextButton(
+                onPressed: onPressed,
+                child: Column(
+                  children: [
+                    Text(strings.continueReading, textAlign: TextAlign.center),
+                    const SizedBox(height: Space.xs),
+                    const Icon(Icons.keyboard_arrow_down_rounded),
+                  ],
+                ),
+              ),
+            )
+          else
+            FilledButton.tonal(
+              onPressed: onPressed,
+              child: Text(complete ? strings.bookFinish : strings.nextChapter),
+            ),
         ],
       ),
     );
   }
+}
+
+/// Arm only on a fresh upward drag at the end. Momentum, wheel events,
+/// nested scrolling and a drag which merely arrives at the end do not count.
+class PullToContinue extends StatefulWidget {
+  const PullToContinue({super.key, required this.child, required this.onNext});
+  final Widget child;
+  final VoidCallback? onNext;
+
+  @override
+  State<PullToContinue> createState() => _PullToContinueState();
+}
+
+class _PullToContinueState extends State<PullToContinue> {
+  double? _travel;
+
+  bool _scroll(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
+    if (event is ScrollStartNotification) {
+      _travel = event.dragDetails != null && event.metrics.extentAfter <= 0.5
+          ? 0
+          : null;
+    } else if (_travel != null) {
+      if (event is ScrollEndNotification) {
+        final advance = _travel! >= 72 && event.metrics.extentAfter <= 0.5;
+        _travel = null;
+        if (advance) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onNext?.call();
+          });
+          WidgetsBinding.instance.scheduleFrame();
+        }
+      } else if (event is OverscrollNotification && event.dragDetails != null) {
+        _travel = _travel! + event.overscroll;
+      } else if (event is ScrollUpdateNotification && event.dragDetails != null) {
+        _travel = _travel! - event.dragDetails!.delta.dy;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerCancel: (_) => _travel = null,
+    child: NotificationListener<ScrollNotification>(
+      onNotification: _scroll,
+      child: widget.child,
+    ),
+  );
 }

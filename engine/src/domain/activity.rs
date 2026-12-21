@@ -35,6 +35,15 @@ pub struct ActivityQuery {
     #[serde(default)]
     pub until: Option<f64>,
 }
+/// A history row as observed before the user approved its removal.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorySelection {
+    pub book_id: u32,
+    pub index: u32,
+    pub time: f64,
+}
+
 pub trait ActivityRepository {
     fn page(&mut self, history: bool, offset: u32, limit: u32) -> Result<Vec<Activity>, String>;
     fn query(&mut self, query: &ActivityQuery) -> Result<Vec<Activity>, String>;

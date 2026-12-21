@@ -21,6 +21,7 @@ void statisticsTests() {
       const day = 20025;
       final visit = (
         sessionId: 'synthetic-session-01',
+        localHour: null,
         bookId: book.id,
         index: 0,
         day: day,

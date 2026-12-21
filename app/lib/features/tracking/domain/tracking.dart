@@ -25,6 +25,20 @@ enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
 enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 
+typedef TrackedBook = ({int id, String title, int chapter, int chapterCount});
+typedef TrackerEvent = ({DateTime at, bool automatic, bool success});
+typedef TrackerPolicy = ({
+  bool enabled,
+  bool wifi,
+  int minutes,
+  List<TrackerEvent> history,
+});
+
+abstract interface class TrackerSync {
+  Future<List<TrackedBook>> linked(TrackerInfo account);
+  Future<TrackerPolicy> syncPolicy({String action = 'load', TrackerPolicy? policy});
+}
+
 final class TrackerTitle {
   const TrackerTitle(this.id, this.title, {this.chapters = 0});
   final String id;

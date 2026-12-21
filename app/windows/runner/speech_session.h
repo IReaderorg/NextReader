@@ -30,12 +30,32 @@ class SpeechSession {
     return Finished() ? 1.0 : static_cast<double>(offset_) / text_.size();
   }
 
+  void SetMergeLimit(int limit) {
+    merge_limit_ = static_cast<size_t>(std::clamp(limit, 0, 300));
+  }
+
+  int MergedEnd() const {
+    if (!merge_limit_ || !HasNext() || next_ >= offset_ + merge_limit_) return 0;
+    const auto end = offset_ + Current().size();
+    return end > next_ ? static_cast<int>(end) : 0;
+  }
+
   std::wstring_view Current() const {
     const auto limit = std::min(text_.size(), offset_ + 320);
     auto end = limit;
     for (auto i = offset_; i < limit; ++i) {
       if (kEnds.find(text_[i]) != std::wstring_view::npos) {
-        return std::wstring_view(text_).substr(offset_, i - offset_);
+        // Preserve the original characters and clip only at complete paragraphs.
+        const auto bound = std::min(text_.size(), offset_ + merge_limit_);
+        auto last = i;
+        while (i < bound) {
+          while (i < bound && Space(text_[i])) ++i;
+          if (i == bound) break;
+          while (i < bound && kEnds.find(text_[i]) == std::wstring_view::npos) ++i;
+          if (i < text_.size() && kEnds.find(text_[i]) == std::wstring_view::npos) break;
+          last = i;
+        }
+        return std::wstring_view(text_).substr(offset_, last - offset_);
       }
       if (Space(text_[i])) end = i;
     }
@@ -87,6 +107,7 @@ class SpeechSession {
   }
 
   std::wstring text_;
+  size_t merge_limit_ = 0;
   size_t offset_ = 0;
   size_t next_ = std::wstring::npos;
   size_t previous_ = std::wstring::npos;

@@ -7,6 +7,8 @@ import '../domain/speech_server.dart';
 import '../speech_services.dart';
 import 'speech_messages.dart';
 
+part 'speech_discovery.dart';
+
 Future<bool> confirmSynthesis(
   BuildContext context,
   SpeechServer server, {
@@ -36,6 +38,9 @@ Future<bool> confirmSynthesis(
               ),
               const SizedBox(height: Space.md),
               Text(sample ? labels.speechShareSample : labels.speechShareBook),
+                if (server.kind == ServerKind.openai &&
+                    server.address.startsWith('https://'))
+                  Text(labels.listeningKeyUse),
             ],
           ),
           actions: [
@@ -97,7 +102,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
       widget.current?.kind ?? (widget.profile ? ServerKind.openai : null);
   final _name = TextEditingController();
   late final _address = TextEditingController(
-    text: widget.current == null
+    text: widget.current == null || widget.current!.address.isEmpty
         ? ''
         : Uri.parse(widget.current!.address).origin,
   );
@@ -127,6 +132,8 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   late bool _legacy = widget.current?.legacy ?? false;
   bool _initialized = false;
   bool _saving = false;
+  final _discovery = createSpeechDiscovery();
+  bool _discovering = false;
   SpeechIssue? _issue;
 
   @override
@@ -157,6 +164,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
 
   @override
   void dispose() {
+    _discovery.cancel();
     for (final controller in [
       _name,
       _address,
@@ -192,6 +200,47 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
       speed: speed != null && speed.isFinite ? speed : 0,
       outputIndex: index != null && index.toSigned(32) == index ? index : -1,
     );
+  }
+
+  Future<void> _discover(SpeechCatalog catalog) async {
+    final draft = _draft();
+    if (_saving || draft == null) return;
+    setState(() {
+      _discovering = true;
+      _saving = true;
+      _issue = null;
+    });
+    try {
+      final server = await _discovery.validate(draft);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final useKey = await _approveDiscovery(context, server, catalog);
+      if (!mounted || useKey == null || ModalRoute.of(context)?.isCurrent != true) return;
+      final items = await _discovery.discover(server, catalog, useKey: useKey);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (items.isEmpty) {
+        notify(context, context.l10n.speechNoOptions);
+        return;
+      }
+      final field = catalog == SpeechCatalog.models ? _model : _speaker;
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (_) => _CatalogPicker(
+          catalog: catalog, items: items, selected: field.text,
+        ),
+      );
+      if (mounted && selected != null) field.text = selected;
+    } on SynthesisFailure catch (failure) {
+      if (mounted && failure.issue != SpeechIssue.cancelled) {
+        notify(context, context.l10n.speechDiscoveryFailed);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _discovering = false;
+          _saving = false;
+        });
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -241,7 +290,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final labels = context.l10n;
     final theme = Theme.of(context);
     return PopScope<T>(
-      canPop: !_saving,
+      canPop: !_saving || _discovering,
       child: SingleChildScrollView(
         padding: Space.sheet,
         child: Column(
@@ -331,6 +380,20 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                   type: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ] else ...[
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : () => setState(() {
+                      _api.text = 'text_to_speech';
+                      _parameters.text = '["{text}",1.0]';
+                      _index.text = '0';
+                      _legacy = false;
+                    }),
+                    icon: const Icon(Icons.tune_rounded),
+                    label: Text(labels.speechCoquiTemplate),
+                  ),
+                ),
+                Text(labels.speechCoquiSetup, style: theme.textTheme.bodySmall),
                 _field(_api, labels.apiName),
                 _field(
                   _parameters,
@@ -353,6 +416,11 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                       : (v) => setState(() => _legacy = v),
                 ),
               ],
+              if (_kind != ServerKind.gradio)
+                _DiscoveryButtons(
+                  kind: _kind!,
+                  pick: _saving || _issue == SpeechIssue.stale ? null : _discover,
+                ),
               const SizedBox(height: Space.md),
               if (!widget.profile)
                 Text(

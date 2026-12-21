@@ -1,0 +1,170 @@
+{
+  "listeningExtra.playback": {
+    "en": "Playback and highlighting",
+    "es": "Reproducción y resaltado",
+    "fa": "پخش و برجسته‌سازی",
+    "ar": "التشغيل والتمييز"
+  },
+  "listeningExtra.preview": {
+    "en": "Paragraph highlighting preview",
+    "es": "Vista previa del resaltado de párrafos",
+    "fa": "پیش‌نمایش برجسته‌سازی بند",
+    "ar": "معاينة تمييز الفقرات"
+  },
+  "listeningExtra.saveFailed": {
+    "en": "Could not save listening preferences. Try again.",
+    "es": "No se pudieron guardar las preferencias de escucha. Inténtalo de nuevo.",
+    "fa": "تنظیمات پخش ذخیره نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ إعدادات الاستماع. حاول مجددًا."
+  },
+  "listeningExtra.example": {
+    "en": "A soft breeze lifted the corner of the page. The room was quiet again.",
+    "es": "Una suave brisa levantó la esquina de la página. La habitación volvió a quedar en silencio.",
+    "fa": "نسیمی ملایم گوشهٔ صفحه را بلند کرد. اتاق دوباره آرام شد.",
+    "ar": "رفع نسيم خفيف زاوية الصفحة. عاد الهدوء إلى الغرفة."
+  },
+  "listeningExtra.nativeMerge": {
+    "en": "Device text merging",
+    "es": "Combinación de texto en el dispositivo",
+    "fa": "ادغام متن در دستگاه",
+    "ar": "دمج النص على الجهاز"
+  },
+  "listeningExtra.remoteMerge": {
+    "en": "Server text merging",
+    "es": "Combinación de texto en el servidor",
+    "fa": "ادغام متن در سرور",
+    "ar": "دمج النص على الخادم"
+  },
+  "listeningExtra.mergeHint": {
+    "en": "Choose the character limit for joining short paragraphs on the next playback. Without word timings, the entire clip is highlighted and resumes from its start.",
+    "es": "Elige el límite de caracteres para unir párrafos breves al iniciar otra reproducción. Sin marcas de tiempo por palabra, se resalta todo el fragmento y se reanuda desde el inicio.",
+    "fa": "حد نویسه برای پیوستن بندهای کوتاه در پخش بعدی را انتخاب کنید. اگر زمان‌بندی واژه‌ها موجود نباشد، کل بخش برجسته می‌شود و پخش از ابتدای آن ادامه می‌یابد.",
+    "ar": "اختر حد الأحرف لدمج الفقرات القصيرة عند بدء التشغيل التالي. عند غياب توقيت الكلمات، يتم تمييز المقطع بالكامل ويُستأنف من بدايته."
+  },
+  "listeningExtra.cache": {
+    "en": "Chapter audio cache",
+    "es": "Caché de audio de capítulos",
+    "fa": "حافظهٔ موقت صدای فصل‌ها",
+    "ar": "ذاكرة صوت الفصول"
+  },
+  "listeningExtra.download": {
+    "en": "Download chapter audio",
+    "es": "Descargar audio del capítulo",
+    "fa": "دانلود صدای فصل",
+    "ar": "تنزيل صوت الفصل"
+  },
+  "listeningExtra.clear": {
+    "en": "Clear audio cache",
+    "es": "Vaciar caché de audio",
+    "fa": "پاک کردن حافظهٔ موقت صدا",
+    "ar": "مسح ذاكرة الصوت"
+  },
+  "listeningExtra.clearHint": {
+    "en": "Remove all downloaded speech audio from this library? Books and reading positions will be kept.",
+    "es": "¿Eliminar todos los audios descargados de esta biblioteca? Se conservarán los libros y las posiciones de lectura.",
+    "fa": "تمام صداهای بارگیری‌شده از این کتابخانه پاک شوند؟ کتاب‌ها و موقعیت مطالعه حفظ می‌شوند.",
+    "ar": "هل تريد حذف كل الصوت المنزّل من هذه المكتبة؟ ستبقى الكتب ومواضع القراءة."
+  },
+  "listeningExtra.consent": {
+    "en": "Send this chapter in short passages to the server below and store the resulting audio on this device? The server may retain the text. Cancelling leaves completed clips available for retry.",
+    "es": "¿Enviar este capítulo en fragmentos al siguiente servidor y guardar el audio localmente? El servidor puede conservar el texto. Si cancelas, los fragmentos completados se reutilizarán al reintentar.",
+    "fa": "این فصل در قطعات کوتاه به سرور زیر فرستاده و صدا در این دستگاه ذخیره شود؟ ممکن است سرور متن را نگه دارد. با لغو، قطعات کامل برای تلاش دوباره حفظ می‌شوند.",
+    "ar": "هل تريد إرسال نص هذا الفصل على دفعات إلى الخادم أدناه وحفظ الصوت محليًا؟ قد يحتفظ الخادم بالنص. تبقى المقاطع المكتملة بعد الإلغاء لاستئناف التنزيل."
+  },
+  "listeningExtra.offline": {
+    "en": "Play cached audio only",
+    "es": "Reproducir solo audio en caché",
+    "fa": "فقط پخش صدای ذخیره‌شده",
+    "ar": "تشغيل الصوت المحفوظ فقط"
+  },
+  "listeningExtra.offlineHint": {
+    "en": "Use the same server voice and text. Playback skips merging and stops if a clip is missing. No text is sent to the voice server.",
+    "es": "Usa la misma voz y el mismo texto. La reproducción no combina párrafos y se detiene si falta algún fragmento. No se envía texto al servidor de voz.",
+    "fa": "از همان صدا و متن استفاده کنید. در این حالت بندها ادغام نمی‌شوند و اگر قطعه‌ای موجود نباشد پخش متوقف می‌شود. هیچ متنی به سرور صدا ارسال نمی‌شود.",
+    "ar": "استخدم الصوت والنص نفسيهما. يتوقف التشغيل عند فقد مقطع ولا تُدمج الفقرات. لن يُرسل نص إلى خادم الصوت."
+  },
+  "listeningExtra.unsupported": {
+    "en": "Select a server voice and leave private reading to download audio. Device voices do not support downloads.",
+    "es": "Selecciona una voz de servidor y sal de la lectura privada para descargar audio. Las voces del dispositivo no admiten descargas.",
+    "fa": "برای دانلود صدا از مطالعهٔ خصوصی خارج شوید و یک صدای سرور انتخاب کنید. صدای دستگاه قابل دانلود نیست.",
+    "ar": "اختر صوت خادم واخرج من القراءة الخاصة لتنزيل الصوت. أصوات الجهاز لا تدعم التنزيل."
+  },
+  "listeningExtra.fromPlayer": {
+    "en": "To download a chapter, open the player settings and select a server voice.",
+    "es": "Para descargar un capítulo, abre los ajustes del reproductor y selecciona una voz de servidor.",
+    "fa": "برای دانلود فصل، تنظیمات پخش را باز کنید و صدای سرور انتخاب کنید.",
+    "ar": "لتنزيل فصل، افتح إعدادات المشغل واختر صوت خادم."
+  },
+  "listeningExtra.useOffline": {
+    "en": "Audio saved. Use offline playback",
+    "es": "Audio guardado. Usar reproducción sin conexión",
+    "fa": "صدا ذخیره شد. استفاده از پخش آفلاین",
+    "ar": "تم حفظ الصوت. استخدم التشغيل بلا اتصال"
+  },
+  "listeningExtra.limit": {
+    "en": "Audio exceeds the clip or chapter limit, or the 256 MiB cache is full.",
+    "es": "El audio supera el límite del fragmento o capítulo, o la caché de 256 MiB está llena.",
+    "fa": "صدا از حد قطعه یا فصل فراتر رفته یا حافظهٔ موقت ۲۵۶ مگابایتی پر است.",
+    "ar": "تجاوز الصوت حد المقطع أو الفصل، أو امتلأت ذاكرة الصوت البالغة 256 ميبيبايت."
+  },
+  "listeningExtra.missing": {
+    "en": "Cached audio unavailable. Download this chapter with the current voice or turn off offline playback.",
+    "es": "Audio sin conexión no disponible. Descarga el capítulo con la voz actual o desactiva la reproducción sin conexión.",
+    "fa": "صدا در حافظهٔ موقت موجود نیست. این فصل را با صدای کنونی دانلود کنید یا پخش آفلاین را خاموش کنید.",
+    "ar": "الصوت المحفوظ غير متاح. نزّل هذا الفصل بالصوت الحالي أو أوقف التشغيل بلا اتصال."
+  },
+  "listeningExtra.cacheSize": {
+    "en": "{0} KiB stored",
+    "es": "{0} KiB almacenados",
+    "fa": "{0} کیلوبایت ذخیره شده",
+    "ar": "تم حفظ {0} كيبيبايت"
+  },
+  "listeningExtra.bench": {
+    "en": "Voice test bench",
+    "es": "Prueba de voz",
+    "fa": "آزمایش صدا",
+    "ar": "اختبار الصوت"
+  },
+  "listeningExtra.reset": {
+    "en": "Reset speed and pitch to 1×",
+    "es": "Restablecer velocidad y tono a 1×",
+    "fa": "بازنشانی سرعت و زیر و بمی به ۱×",
+    "ar": "إعادة السرعة وطبقة الصوت إلى 1×"
+  },
+  "listeningExtra.resetRate": {
+    "en": "Reset speed to 1×",
+    "es": "Restablecer velocidad a 1×",
+    "fa": "بازنشانی سرعت به ۱×",
+    "ar": "إعادة السرعة إلى 1×"
+  },
+  "listeningExtra.key": {
+    "en": "Voice server API key",
+    "es": "Clave API del servidor de voz",
+    "fa": "کلید API سرور صدا",
+    "ar": "مفتاح API لخادم الصوت"
+  },
+  "listeningExtra.keyScope": {
+    "en": "Store an optional key in the device vault for this exact HTTPS address. All OpenAI Audio profiles at this address use it. Remove it here before deleting or changing the profile.",
+    "es": "Guarda una clave opcional en el almacén seguro del dispositivo para esta dirección HTTPS exacta. Todos los perfiles de OpenAI Audio de esta dirección la usan. Elimínala aquí antes de cambiar o borrar el perfil.",
+    "fa": "کلید اختیاری را در خزانهٔ دستگاه برای همین نشانی HTTPS ذخیره کنید. همهٔ نمایه‌های OpenAI Audio با این نشانی از آن استفاده می‌کنند. پیش از تغییر یا حذف نمایه آن را از اینجا پاک کنید.",
+    "ar": "احفظ مفتاحًا اختياريًا في خزنة الجهاز لعنوان HTTPS هذا بالتحديد. تستخدمه كل ملفات OpenAI Audio بهذا العنوان. أزله هنا قبل حذف الملف أو تغيير عنوانه."
+  },
+  "listeningExtra.keyUnavailable": {
+    "en": "API keys require an HTTPS voice server and the Android or Windows app. Anonymous playback is still available.",
+    "es": "Las claves API requieren un servidor de voz HTTPS y la aplicación para Android o Windows. La reproducción anónima sigue disponible.",
+    "fa": "کلید API به سرور صدای HTTPS و برنامهٔ اندروید یا ویندوز نیاز دارد. پخش بدون کلید همچنان در دسترس است.",
+    "ar": "تتطلب مفاتيح API خادم صوت HTTPS وتطبيق أندرويد أو ويندوز. يظل التشغيل دون مفتاح متاحًا."
+  },
+  "listeningExtra.keyUse": {
+    "en": "The device app includes any API key saved for this exact address.",
+    "es": "La aplicación del dispositivo incluye la clave API guardada para esta dirección exacta, si existe.",
+    "fa": "برنامهٔ دستگاه کلید API ذخیره‌شده برای همین نشانی را ارسال می‌کند.",
+    "ar": "يرسل تطبيق الجهاز مفتاح API المحفوظ لهذا العنوان بالتحديد إن وجد."
+  },
+  "listeningExtra.keySaved": {
+    "en": "Key saved on this device. Tap to replace or remove.",
+    "es": "Clave guardada en este dispositivo. Toca para reemplazarla o eliminarla.",
+    "fa": "کلید در این دستگاه ذخیره شد. برای جایگزینی یا حذف ضربه بزنید.",
+    "ar": "المفتاح محفوظ على هذا الجهاز. اضغط لاستبداله أو حذفه."
+  }
+}

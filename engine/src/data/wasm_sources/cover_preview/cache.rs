@@ -100,6 +100,32 @@ impl Drop for Client<'_> {
 }
 
 impl Cache {
+    pub(super) fn library_bytes(&self, library: &str, clear: bool) -> u32 {
+        let mut state = self.lock();
+        let now = Instant::now();
+        let mut bytes = 0;
+        state.ready.retain(|entry| {
+            if now.saturating_duration_since(entry.created) >= LIFETIME {
+                return false;
+            }
+            if entry.key.library != library {
+                return true;
+            }
+            bytes += entry.bytes.len();
+            !clear
+        });
+        if clear {
+            // In-flight owners cannot repopulate the cache on completion.
+            for job in &state.jobs {
+                if job.key.library == library {
+                    let _ = job.result.set(Ok(None));
+                }
+            }
+            self.changed.notify_all();
+        }
+        bytes as u32 // bounded by MAX_BYTES
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }

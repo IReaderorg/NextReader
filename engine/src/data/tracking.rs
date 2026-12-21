@@ -5,6 +5,8 @@ mod http;
 mod provider;
 mod snapshot;
 mod storage;
+mod sync;
+pub use sync::{linked, sync_policy};
 
 #[cfg(test)]
 mod tests;
@@ -110,7 +112,12 @@ pub fn search(
 }
 
 pub fn change(db: &str, change: TrackingChange) -> Result<(), String> {
-    apply(db, change).map_err(TrackIssue::public)
+    let manual = matches!(change.action, TrackingAction::Refresh | TrackingAction::Send);
+    let result = apply(db, change).map_err(TrackIssue::public);
+    if manual {
+        sync::log(db, false, result.is_ok());
+    }
+    result
 }
 
 fn apply(db: &str, change: TrackingChange) -> Result<()> {
@@ -223,6 +230,17 @@ pub fn record(
     total: i32,
     incognito: bool,
 ) -> Result<(), String> {
+    record_network(db, book_id, chapter, total, incognito, false)
+}
+
+pub fn record_network(
+    db: &str,
+    book_id: u32,
+    chapter: i32,
+    total: i32,
+    incognito: bool,
+    wifi_connected: bool,
+) -> Result<(), String> {
     if incognito || book_id == 0 || !(1..=1_000_000).contains(&chapter) || chapter > total {
         return Ok(());
     }
@@ -235,8 +253,13 @@ pub fn record(
     }) else {
         return Ok(());
     };
+    if candidates.is_empty() || !sync::allowed(db, wifi_connected) {
+        return Ok(());
+    }
     let run = |tracker: Tracker, revision: &str| {
-        if let Err(issue) = advance(db, tracker, revision, book_id, chapter) {
+        let result = advance(db, tracker, revision, book_id, chapter);
+        sync::log(db, true, result.is_ok());
+        if let Err(issue) = result {
             remember(revision, issue);
         }
     };

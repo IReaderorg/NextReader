@@ -10,6 +10,7 @@ fn link_book(db: &str, n: u32) -> u32 {
     api::link_source_book(
         db.to_owned(),
         LinkedDetails {
+            genres: None,
             publication_status: None,
             source_id: "private-source".into(),
             book_url: format!("https://example.invalid/private/{n}"),
@@ -18,6 +19,7 @@ fn link_book(db: &str, n: u32) -> u32 {
             synopsis: "Private synopsis".into(),
             chapters: (0..2)
                 .map(|index| LinkedChapter {
+                    uploaded_at_ms: None,
                     title: format!("Private heading {index}"),
                     url: format!("https://example.invalid/private/{n}/{index}"),
                 })

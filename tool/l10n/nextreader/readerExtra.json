@@ -1,0 +1,224 @@
+{
+  "readerExtra.decreaseSize": {
+    "en": "Decrease font size",
+    "es": "Reducir el tamaño de letra",
+    "fa": "کاهش اندازه قلم",
+    "ar": "تصغير الخط"
+  },
+  "readerExtra.increaseSize": {
+    "en": "Increase font size",
+    "es": "Aumentar el tamaño de letra",
+    "fa": "افزایش اندازه قلم",
+    "ar": "تكبير الخط"
+  },
+  "readerExtra.seekText": {
+    "en": "Switch slider to reading progress",
+    "es": "Cambiar el control al progreso de lectura",
+    "fa": "تغییر نوار به پیشرفت مطالعه",
+    "ar": "تبديل شريط التمرير إلى تقدم القراءة"
+  },
+  "readerExtra.seekChapter": {
+    "en": "Switch slider to chapters",
+    "es": "Cambiar el control a capítulos",
+    "fa": "تغییر نوار به فصل‌ها",
+    "ar": "تبديل شريط التمرير إلى الفصول"
+  },
+  "readerExtra.wifiPreload": {
+    "en": "Download the next chapter on Wi-Fi",
+    "es": "Descargar el siguiente capítulo por Wi-Fi",
+    "fa": "دانلود فصل بعدی از طریق وای‌فای",
+    "ar": "تنزيل الفصل التالي عبر واي فاي"
+  },
+  "readerExtra.wifiPreloadHint": {
+    "en": "While reading, ask the enabled source for one missing chapter and save it offline. Starts on verified Wi-Fi only. A transfer may continue if the network changes. Skips private reading, mature sources and infinite scroll.",
+    "es": "Durante la lectura, solicita un capítulo pendiente a la fuente habilitada y guárdalo sin conexión. Solo se inicia con Wi-Fi verificada. La transferencia puede continuar si cambia la red. Excluye la lectura privada, las fuentes para adultos y el desplazamiento infinito.",
+    "fa": "هنگام مطالعه یک فصل دریافت‌نشده را از منبع فعال دریافت و ذخیره می‌کند. فقط روی وای‌فای تأییدشده شروع می‌شود. در صورت تغییر شبکه ممکن است انتقال ادامه یابد. در مطالعه خصوصی، منابع بزرگسال و پیمایش بی‌پایان غیرفعال است.",
+    "ar": "أثناء القراءة، اطلب فصلًا واحدًا غير متاح من المصدر المفعّل واحفظه دون اتصال. يبدأ فقط عبر شبكة واي فاي موثوقة. قد يستمر النقل إذا تغيرت الشبكة. يتخطى القراءة الخاصة ومصادر البالغين والتمرير اللانهائي."
+  },
+  "readerExtra.showCharacterArt": {
+    "en": "Show character art",
+    "es": "Mostrar arte de personajes",
+    "fa": "نمایش تصاویر شخصیت‌ها",
+    "ar": "عرض رسومات الشخصيات"
+  },
+  "readerExtra.showCharacterArtHint": {
+    "en": "Show a gallery shortcut in book details.",
+    "es": "Mostrar un acceso a la galería en los detalles del libro.",
+    "fa": "میانبر گالری را در جزئیات کتاب نمایش بده.",
+    "ar": "عرض اختصار للمعرض في تفاصيل الكتاب."
+  },
+  "readerExtra.onlyUpdateOnFinding": {
+    "en": "Only update on finding a novel",
+    "es": "Actualizar solo al encontrar una novela",
+    "fa": "به‌روزرسانی فقط هنگام یافتن رمان",
+    "ar": "التحديث فقط عند العثور على رواية"
+  },
+  "readerExtra.onlyUpdateHint": {
+    "en": "Add new source books to your library only from search results. You can still preview chapters.",
+    "es": "Añade nuevos libros de fuentes solo desde los resultados de búsqueda. Puedes seguir viendo capítulos.",
+    "fa": "کتاب‌های جدید منابع را فقط از نتایج جستجو اضافه کنید. پیش‌نمایش فصل‌ها همچنان ممکن است.",
+    "ar": "أضف كتب المصادر الجديدة من نتائج البحث فقط. لا يزال بإمكانك معاينة الفصول."
+  },
+  "readerExtra.searchToAdd": {
+    "en": "Search to add",
+    "es": "Buscar para añadir",
+    "fa": "جستجو برای افزودن",
+    "ar": "البحث للإضافة"
+  },
+  "readerExtra.allSources": {
+    "en": "All sources",
+    "es": "Todas las fuentes",
+    "fa": "همه منابع",
+    "ar": "جميع المصادر"
+  },
+  "readerExtra.loadMoreSources": {
+    "en": "Load more across all sources",
+    "es": "Cargar más en todas las fuentes",
+    "fa": "بارگیری بیشتر از همه منابع",
+    "ar": "تحميل المزيد من جميع المصادر"
+  },
+  "readerExtra.sourceCount": {
+    "en": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fa": "{0} ({1})",
+    "ar": "{0} ({1})"
+  },
+  "readerExtra.contentPadding": {
+    "en": "Content padding",
+    "es": "Relleno del contenido",
+    "fa": "فاصله داخلی محتوا",
+    "ar": "المساحة الداخلية للمحتوى"
+  },
+  "readerExtra.contentTop": {
+    "en": "Space above the text",
+    "es": "Espacio sobre el texto",
+    "fa": "فاصله بالای متن",
+    "ar": "المسافة أعلى النص"
+  },
+  "readerExtra.contentBottom": {
+    "en": "Space below the text",
+    "es": "Espacio bajo el texto",
+    "fa": "فاصله پایین متن",
+    "ar": "المسافة أسفل النص"
+  },
+  "readerExtra.offsetHint": {
+    "en": "Speed sets the distance in physical pixels per interval.",
+    "es": "La velocidad indica los píxeles físicos por intervalo.",
+    "fa": "سرعت، فاصله را بر حسب پیکسل فیزیکی در هر بازه تعیین می‌کند.",
+    "ar": "تحدد السرعة المسافة بالبكسل الفعلي لكل فترة."
+  },
+  "readerExtra.chapterComplete": {
+    "en": "Chapter complete",
+    "es": "Capítulo completado",
+    "fa": "پایان فصل",
+    "ar": "اكتمل الفصل"
+  },
+  "readerExtra.comments": {
+    "en": "View comments",
+    "es": "Ver comentarios",
+    "fa": "نمایش دیدگاه‌ها",
+    "ar": "عرض التعليقات"
+  },
+  "readerExtra.pullNext": {
+    "en": "Pull up to continue reading",
+    "es": "Desliza hacia arriba para continuar",
+    "fa": "برای ادامه به بالا بکشید",
+    "ar": "اسحب للأعلى لمتابعة القراءة"
+  },
+  "readerExtra.loadComments": {
+    "en": "Load community reviews",
+    "es": "Cargar reseñas de la comunidad",
+    "fa": "دریافت نقدهای کاربران",
+    "ar": "تحميل مراجعات المجتمع"
+  },
+  "readerExtra.fetchConsent": {
+    "en": "Send the book title to the community service to find reviews? Your local notes stay private.",
+    "es": "¿Enviar el título al servicio de la comunidad para buscar reseñas? Tus notas seguirán siendo privadas.",
+    "fa": "عنوان کتاب برای یافتن نقدها ارسال شود؟ یادداشت‌ها خصوصی می‌مانند.",
+    "ar": "هل تريد إرسال عنوان الكتاب للبحث عن المراجعات؟ ستظل ملاحظاتك خاصة."
+  },
+  "readerExtra.publishConsent": {
+    "en": "The community will see your account, book and chapter titles, rating and review. Check for spoilers before publishing.",
+    "es": "La comunidad verá tu cuenta, títulos del libro y capítulo, puntuación y reseña. Revisa si hay spoilers antes de publicar.",
+    "fa": "کاربران حساب، عنوان کتاب و فصل، امتیاز و نقد شما را خواهند دید. پیش از انتشار متن را بررسی کنید.",
+    "ar": "سيظهر للمجتمع حسابك وعنوانا الكتاب والفصل والتقييم والمراجعة. راجع النص قبل النشر."
+  },
+  "readerExtra.artPrompt": {
+    "en": "Create chapter art prompt",
+    "es": "Crear descripción para ilustrar el capítulo",
+    "fa": "ساخت متن تصویرسازی فصل",
+    "ar": "إنشاء وصف لرسم الفصل"
+  },
+  "readerExtra.scene": {
+    "en": "Scene",
+    "es": "Escena",
+    "fa": "صحنه",
+    "ar": "مشهد"
+  },
+  "readerExtra.promptPrivacy": {
+    "en": "Use the chapter title and opening excerpt to draft an image prompt on this device. Nothing is sent. Review the text before copying.",
+    "es": "Usa el título y el inicio del capítulo para redactar una descripción en este dispositivo. No se envía nada. Revísala antes de copiar.",
+    "fa": "عنوان و آغاز فصل در همین دستگاه برای ساخت متن تصویر استفاده می‌شوند. چیزی ارسال نمی‌شود. متن را پیش از کپی بررسی کنید.",
+    "ar": "يُستخدم عنوان الفصل وبدايته لإعداد الوصف على الجهاز دون إرسال أي شيء. راجع النص قبل نسخه."
+  },
+  "readerExtra.promptLabel": {
+    "en": "Editable image prompt",
+    "es": "Descripción editable",
+    "fa": "متن قابل ویرایش",
+    "ar": "وصف قابل للتعديل"
+  },
+  "readerExtra.promptAuto": {
+    "en": "Illustrate the most striking moment in {0}. Choose a focal subject and lighting that reflect this passage. No lettering.\n\n{1}",
+    "es": "Ilustra el momento más impactante de {0}. Elige un sujeto y una iluminación acordes con el pasaje. Sin texto.\n\n{1}",
+    "fa": "برجسته‌ترین لحظهٔ {0} را با نور و سوژه‌ای مناسب این متن و بدون نوشته تصویر کن.\n\n{1}",
+    "ar": "ارسم أبرز لحظة في {0} واختر موضوعاً وإضاءة تناسب المقطع دون كتابة.\n\n{1}"
+  },
+  "readerExtra.promptCharacter": {
+    "en": "Paint a character portrait for {0}. Use the expressions, clothing and gestures described in this passage. No lettering.\n\n{1}",
+    "es": "Crea un retrato para {0} con la expresión, ropa y gestos descritos. Sin texto.\n\n{1}",
+    "fa": "چهرهٔ شخصیت {0} را با حالت، پوشش و حرکات متن و بدون نوشته تصویر کن.\n\n{1}",
+    "ar": "ارسم شخصية من {0} بتعابيرها وملابسها وإيماءاتها الموصوفة دون كتابة.\n\n{1}"
+  },
+  "readerExtra.promptScene": {
+    "en": "Create a wide scene for {0}. Show the setting, spatial relationships, light and mood from this passage. No lettering.\n\n{1}",
+    "es": "Crea una escena amplia para {0}. Muestra el entorno, el espacio, la luz y el ambiente del pasaje. Sin texto.\n\n{1}",
+    "fa": "منظره‌ای گسترده از {0} با محیط، نور و فضای متن و بدون نوشته تصویر کن.\n\n{1}",
+    "ar": "أنشئ مشهداً واسعاً من {0} يظهر المكان والإضاءة والأجواء الواردة في المقطع دون كتابة.\n\n{1}"
+  },
+  "readerExtra.paragraphHint": {
+    "en": "Long-press text to translate a paragraph. This also enables text selection.",
+    "es": "Mantén pulsado el texto para traducir un párrafo. También se activa la selección de texto.",
+    "fa": "برای ترجمهٔ بند متن را لمس کنید و نگه دارید. انتخاب متن نیز فعال می‌شود.",
+    "ar": "اضغط مطولاً لترجمة فقرة. يؤدي هذا أيضاً إلى تفعيل تحديد النص."
+  },
+  "readerExtra.translatePassage": {
+    "en": "Translate passage",
+    "es": "Traducir fragmento",
+    "fa": "ترجمهٔ بخش",
+    "ar": "ترجمة المقطع"
+  },
+  "readerExtra.translateNext": {
+    "en": "Translate next chapter",
+    "es": "Traducir el capítulo siguiente",
+    "fa": "ترجمه فصل بعد",
+    "ar": "ترجمة الفصل التالي"
+  },
+  "readerExtra.alreadyTranslated": {
+    "en": "The next chapter already has a saved translation.",
+    "es": "El siguiente capítulo ya tiene una traducción guardada.",
+    "fa": "ترجمهٔ فصل بعد از قبل ذخیره شده است.",
+    "ar": "توجد ترجمة محفوظة للفصل التالي."
+  },
+  "readerExtra.windowUnavailable": {
+    "en": "Could not access window preferences.",
+    "es": "No se pudo acceder a las preferencias de ventana.",
+    "fa": "دسترسی به تنظیمات پنجره ممکن نیست.",
+    "ar": "تعذر الوصول إلى إعدادات النافذة."
+  },
+  "readerExtra.windowHint": {
+    "en": "Open books from the library in a separate window or browser tab. If blocked, open here.",
+    "es": "Abre los libros de la biblioteca en otra ventana o pestaña. Si se bloquea, se abren aquí.",
+    "fa": "کتاب‌های کتابخانه را در پنجره یا زبانه‌ای جداگانه باز کنید. اگر مسدود بود، همین‌جا باز می‌شوند.",
+    "ar": "افتح كتب المكتبة في نافذة أو علامة تبويب منفصلة. إذا حُظرت، تُفتح هنا."
+  }
+}

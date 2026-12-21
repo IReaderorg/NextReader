@@ -96,6 +96,7 @@ enum Change {
         title: String,
         author: Option<String>,
         synopsis: Option<String>,
+        genres: Vec<String>,
         publication_status: Option<u32>,
     },
     Chapters(Vec<LinkedChapter>),
@@ -169,11 +170,13 @@ impl Session {
                     title: details.title,
                     author,
                     synopsis,
+                    genres: details.genres,
                     publication_status: review.publication_status,
                 }
             }
             SourceResponse::ChapterPage { page } => {
                 let book = linked::canonical_book(LinkedDetails {
+                    genres: None,
                     publication_status: None,
                     source_id: target.source_id.clone(),
                     book_url: target.book_url.clone(),
@@ -184,6 +187,7 @@ impl Session {
                         .chapters
                         .into_iter()
                         .map(|row| LinkedChapter {
+                            uploaded_at_ms: row.date_upload.filter(|date| *date > 0),
                             title: row.title,
                             url: row.key,
                         })
@@ -450,16 +454,20 @@ pub fn apply(
             title,
             author,
             synopsis,
+            genres,
             publication_status,
         } if action == action_name(Action::BookDetails) => {
-            page::details(
+            page::apply_details(
                 db,
                 &session.target,
                 &session.digest,
-                &title,
-                author.as_deref(),
-                synopsis.as_deref(),
-                publication_status,
+                page::ReviewedMetadata {
+                    title: &title,
+                    author: author.as_deref(),
+                    synopsis: synopsis.as_deref(),
+                    publication_status,
+                    genres: &genres,
+                },
             )?;
         }
         Change::Chapters(rows) if action == action_name(Action::Chapters) => {

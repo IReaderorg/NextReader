@@ -183,7 +183,7 @@ extension CloudSyncStrings on AppStrings {
   );
   String get cloudManifest => _text(
     'cloudSync.manifest',
-    'Also send a versioned list of book identifiers',
+    'Also create a one-time IReader snapshot of these book details and identifiers. Existing snapshots are never replaced.',
   );
   String cloudPosition(int value0, int value1) => _text(
     'cloudSync.position',

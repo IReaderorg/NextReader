@@ -1,0 +1,98 @@
+{
+  "trackingExtra.settings": {
+    "en": "Tracking sync",
+    "es": "Sincronización del seguimiento",
+    "fa": "همگام‌سازی پیگیری",
+    "ar": "مزامنة التتبع"
+  },
+  "trackingExtra.auto": {
+    "en": "Automatic progress updates",
+    "es": "Actualizaciones automáticas de progreso",
+    "fa": "به‌روزرسانی خودکار پیشرفت",
+    "ar": "تحديث التقدم تلقائيًا"
+  },
+  "trackingExtra.consent": {
+    "en": "Only books you approved for automatic progress on each account can send chapter updates. Status and scores require manual review.",
+    "es": "Solo los libros autorizados en cada cuenta pueden enviar el progreso automáticamente. El estado y las puntuaciones requieren revisión manual.",
+    "fa": "فقط کتاب‌های مجاز هر حساب می‌توانند پیشرفت فصل را خودکار ارسال کنند. وضعیت و امتیاز نیاز به بررسی دستی دارند.",
+    "ar": "يمكن فقط للكتب التي وافقت عليها في كل حساب إرسال تقدم الفصول تلقائيًا. تتطلب الحالة والتقييم مراجعة يدوية."
+  },
+  "trackingExtra.interval": {
+    "en": "Minimum sync interval",
+    "es": "Intervalo mínimo de sincronización",
+    "fa": "کمترین فاصلهٔ همگام‌سازی",
+    "ar": "أدنى فاصل للمزامنة"
+  },
+  "trackingExtra.immediate": {
+    "en": "Every eligible chapter",
+    "es": "Cada capítulo autorizado",
+    "fa": "هر فصل مجاز",
+    "ar": "كل فصل مؤهل"
+  },
+  "trackingExtra.intervalHint": {
+    "en": "Applies across all tracked books when you read. Skipped updates are not queued.",
+    "es": "Se aplica a todos los libros seguidos mientras lees. Las actualizaciones omitidas no se ponen en cola.",
+    "fa": "برای همهٔ کتاب‌های پیگیری‌شده هنگام مطالعه اعمال می‌شود. موارد ردشده در صف قرار نمی‌گیرند.",
+    "ar": "ينطبق على جميع الكتب المتتبعة أثناء القراءة. لن تتم جدولة التحديثات المتخطاة."
+  },
+  "trackingExtra.wifi": {
+    "en": "Automatic updates only on Wi-Fi",
+    "es": "Actualizaciones automáticas solo con wifi",
+    "fa": "به‌روزرسانی خودکار فقط با وای‌فای",
+    "ar": "تحديث تلقائي عبر واي فاي فقط"
+  },
+  "trackingExtra.unsupported": {
+    "en": "Only Android can check Wi-Fi. When this is on, other platforms pause automatic updates.",
+    "es": "Solo Android puede detectar el wifi. Al activar esta opción se pausan las actualizaciones automáticas en otras plataformas.",
+    "fa": "تنها اندروید می‌تواند وای‌فای را بررسی کند. با فعال بودن این گزینه، به‌روزرسانی خودکار در سایر دستگاه‌ها متوقف می‌شود.",
+    "ar": "يمكن لأندرويد فقط التحقق من واي فاي. عند التفعيل تتوقف التحديثات التلقائية في المنصات الأخرى."
+  },
+  "trackingExtra.manual": {
+    "en": "Manual sync",
+    "es": "Sincronización manual",
+    "fa": "همگام‌سازی دستی",
+    "ar": "مزامنة يدوية"
+  },
+  "trackingExtra.review": {
+    "en": "Choose an account and book to review progress, status and supported ratings before sending.",
+    "es": "Elige una cuenta y un libro para revisar el progreso, el estado y la puntuación admitida antes del envío.",
+    "fa": "پیش از ارسال، حساب و کتاب را برای بررسی پیشرفت، وضعیت و امتیازهای پشتیبانی‌شده انتخاب کنید.",
+    "ar": "اختر حسابًا وكتابًا لمراجعة التقدم والحالة والتقييمات المدعومة قبل الإرسال."
+  },
+  "trackingExtra.empty": {
+    "en": "Link a book from its details page to start tracking.",
+    "es": "Vincula un libro desde sus detalles para comenzar el seguimiento.",
+    "fa": "برای شروع پیگیری، کتابی را از صفحهٔ جزئیات آن پیوند دهید.",
+    "ar": "اربط كتابًا من صفحة تفاصيله لبدء التتبع."
+  },
+  "trackingExtra.last": {
+    "en": "Last sync attempt",
+    "es": "Último intento de sincronización",
+    "fa": "آخرین تلاش همگام‌سازی",
+    "ar": "آخر محاولة مزامنة"
+  },
+  "trackingExtra.none": {
+    "en": "No sync history",
+    "es": "Sin historial de sincronización",
+    "fa": "بدون سابقهٔ همگام‌سازی",
+    "ar": "لا يوجد سجل مزامنة"
+  },
+  "trackingExtra.history": {
+    "en": "Sync history",
+    "es": "Historial de sincronización",
+    "fa": "سابقهٔ همگام‌سازی",
+    "ar": "سجل المزامنة"
+  },
+  "trackingExtra.clear": {
+    "en": "Clear sync history",
+    "es": "Borrar historial de sincronización",
+    "fa": "پاک کردن سابقهٔ همگام‌سازی",
+    "ar": "مسح سجل المزامنة"
+  },
+  "trackingExtra.clearHint": {
+    "en": "Remove the local sync log? Accounts, linked books, progress and online entries will be kept.",
+    "es": "¿Borrar el registro local? Se conservarán las cuentas, los libros vinculados, el progreso y las entradas en línea.",
+    "fa": "گزارش محلی حذف شود؟ حساب‌ها، کتاب‌های پیوندی، پیشرفت و اطلاعات آنلاین حفظ می‌شوند.",
+    "ar": "هل تريد مسح السجل المحلي؟ ستبقى الحسابات والكتب المرتبطة والتقدم والبيانات على الإنترنت."
+  }
+}

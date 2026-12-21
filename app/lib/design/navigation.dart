@@ -5,14 +5,13 @@ import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
-import 'floating_surface.dart';
 import 'theme.dart';
 
 enum ReaderTab {
-  library(Icons.auto_stories_rounded),
-  updates(Icons.notifications_rounded),
+  library(Icons.book_rounded),
+  updates(Icons.new_releases_rounded),
   history(Icons.history_rounded),
-  sources(Icons.explore_rounded),
+  sources(Icons.inventory_2_rounded),
   more(Icons.more_horiz_rounded);
 
   const ReaderTab(this.icon);
@@ -120,26 +119,18 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
         ),
       );
     }
-    final pill = FloatingSurface(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        child: Row(
-          children: [
-            for (final item in ReaderTab.values)
-              Expanded(child: _destination(context, item)),
-          ],
-        ),
-      ),
-    );
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
-          child: pill,
+    return RepaintBoundary(
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            children: [
+              for (final item in ReaderTab.values)
+                Expanded(child: _destination(context, item)),
+            ],
+          ),
         ),
       ),
     );
@@ -149,7 +140,10 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     final active = widget.selected == item;
     final name = item.title(context.l10n);
     final palette = Theme.of(context).colorScheme;
-    final color = active ? palette.onPrimary : palette.onSurfaceVariant;
+    final color = active
+        ? widget.rail ? palette.onPrimary : palette.onSurface
+        : palette.onSurfaceVariant;
+    final radius = widget.rail ? Space.pill : BorderRadius.circular(20);
     final label = Theme.of(context).textTheme.labelMedium?.copyWith(
       color: color,
       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
@@ -174,13 +168,17 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
               ? Duration.zero
               : const Duration(milliseconds: 160),
           decoration: BoxDecoration(
-            borderRadius: Space.pill,
-            color: active ? palette.primary : Colors.transparent,
+            borderRadius: radius,
+            color: !active
+                ? Colors.transparent
+                : widget.rail
+                    ? palette.primary
+                    : palette.primary.withValues(alpha: .09),
           ),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
-              borderRadius: Space.pill,
+              borderRadius: radius,
               onTap: () => _activate(item),
               child: ExcludeSemantics(
                 child: ConstrainedBox(
@@ -194,7 +192,28 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(item.icon, color: color, size: 24),
+                        if (widget.rail)
+                          Icon(item.icon, color: color, size: 24)
+                        else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? palette.primary.withValues(alpha: .14)
+                                  : Colors.transparent,
+                              borderRadius: Space.pill,
+                            ),
+                            child: SizedBox(
+                              width: 40,
+                              height: 34,
+                              child: Icon(
+                                item.icon,
+                                color: active && !MediaQuery.highContrastOf(context)
+                                    ? palette.primary
+                                    : color,
+                                size: 22,
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: 2),
                         if (MediaQuery.textScalerOf(context).scale(12) <= 18)
                           Text(
@@ -294,7 +313,7 @@ class HomeToolbar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

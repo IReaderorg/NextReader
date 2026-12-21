@@ -204,6 +204,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     let saved_book = api::link_source_book(
         db.clone(),
         LinkedDetails {
+            genres: None,
             publication_status: catalog.publication_status,
             source_id: installed.id.clone(),
             book_url: details.key.clone(),
@@ -214,6 +215,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
                 .chapters
                 .iter()
                 .map(|c| LinkedChapter {
+                    uploaded_at_ms: None,
                     title: c.title.clone(),
                     url: c.key.clone(),
                 })

@@ -16,7 +16,19 @@ import 'font_browser.dart';
 /// with horizontal Reading Presets, Bilingual translation toggles, circular
 /// background color swatches, and searchable live-preview Fonts list.
 class PreferencesSheet extends StatefulWidget {
-  const PreferencesSheet({super.key, required this.settings, this.navigation});
+  const PreferencesSheet({
+    super.key,
+    required this.settings,
+    this.navigation,
+    this.bookId,
+    this.bookTitle,
+    this.copyQuote,
+    this.translateNext,
+  });
+  final int? bookId;
+  final String? bookTitle;
+  final VoidCallback? copyQuote;
+  final VoidCallback? translateNext;
   final ReadingPreferences settings;
   final List<Widget> Function(BuildContext, ReadingPreferences)? navigation;
 
@@ -36,7 +48,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
 
   Widget _tabBar(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
     final strings = context.l10n;
     final labels = [
       strings.reader,
@@ -44,100 +55,21 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       strings.readerColors,
       strings.readerFonts,
     ];
-    final tabs = DefaultTabController.of(context);
-    Widget segment(int index) {
-      final selected = tabs.index == index;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: InkWell(
-            borderRadius: Space.pill,
-            onTap: () => tabs.animateTo(index),
-            child: Container(
-              alignment: Alignment.center,
-              constraints: const BoxConstraints(minHeight: Space.target),
-              padding: const EdgeInsets.symmetric(
-                vertical: Space.sm,
-                horizontal: Space.xs,
-              ),
-              child: Text(
-                labels[index],
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? colors.primary : colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget strip(int start, int count) {
-      final selected = tabs.index - start;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest.withValues(alpha: .72),
-          borderRadius: Space.pill,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(Space.xs),
-          child: Stack(
-            children: [
-              if (selected >= 0 && selected < count)
-                Positioned.fill(
-                  child: AnimatedAlign(
-                    alignment: AlignmentDirectional(
-                      2 * selected / (count - 1) - 1,
-                      0,
-                    ),
-                    duration: tabs.animationDuration,
-                    curve: Curves.ease,
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / count,
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          borderRadius: Space.pill,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Material(
-                type: MaterialType.transparency,
-                child: Row(
-                  children: [
-                    for (var i = start; i < start + count; i++) segment(i),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Follow the reference panel's 74 dp per label at the current text scale.
-    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     return LayoutBuilder(
-      builder: (context, bounds) {
-        final count = bounds.maxWidth < 74 * _pages * scale ? 2 : _pages;
-        return ListenableBuilder(
-          listenable: tabs,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs,
-            children: [
-              for (var start = 0; start < labels.length; start += count)
-                strip(start, count),
-            ],
-          ),
+      builder: (context, box) {
+        final scroll = box.maxWidth < 320 ||
+            MediaQuery.textScalerOf(context).scale(14) > 17 ||
+            labels.any((label) => label.length > 10);
+        return TabBar(
+          isScrollable: scroll,
+          tabAlignment: scroll ? TabAlignment.start : TabAlignment.fill,
+          labelPadding: EdgeInsets.symmetric(horizontal: scroll ? Space.md : Space.xs),
+          labelColor: colors.onSurface,
+          unselectedLabelColor: colors.onSurfaceVariant,
+          indicatorColor: colors.primary,
+          indicatorSize: TabBarIndicatorSize.label,
+          indicatorWeight: 3,
+          tabs: [for (final label in labels) Tab(text: label)],
         );
       },
     );
@@ -328,10 +260,25 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         value: settings.autoTranslateNext,
         onChanged: (v) => settings.update(autoTranslateNext: v),
       ),
+      if (widget.translateNext != null)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.translate_rounded),
+          title: Text(strings.readerTranslateNext),
+          onTap: () {
+            final translate = widget.translateNext!;
+            Navigator.pop(context);
+            translate();
+          },
+        ),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton.icon(
-          onPressed: () => showTranslationSettings(context),
+          onPressed: () => showTranslationSettings(
+            context,
+            bookId: widget.bookId,
+            bookTitle: widget.bookTitle,
+          ),
           icon: const Icon(Icons.translate_rounded, size: 18),
           label: Text(strings.translationManage),
         ),
@@ -346,6 +293,30 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ),
       const SizedBox(height: Space.xs),
       ...settings.displayControls(context, padding: EdgeInsets.zero),
+      if (widget.bookId != null && widget.bookTitle != null)
+        for (final glossary in [true, false])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              glossary ? Icons.menu_book_rounded : Icons.find_replace_rounded,
+            ),
+            title: Text(
+              glossary ? strings.glossary : strings.manageTextReplacements,
+            ),
+            onTap: () => showReadingRuleEditor(
+              context,
+              bookId: widget.bookId!,
+              bookTitle: widget.bookTitle!,
+              glossary: glossary,
+            ),
+          ),
+      if (widget.copyQuote != null)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.copy_rounded),
+          title: Text(strings.quoteCopy),
+          onTap: widget.copyQuote,
+        ),
     ];
   }
 
@@ -528,15 +499,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             : const Duration(milliseconds: 140),
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.md,
-                Space.sm,
-                Space.md,
-                Space.md,
-              ),
-              child: Builder(builder: _tabBar),
-            ),
+            Builder(builder: _tabBar),
             Expanded(
               child: TabBarView(
                 physics: reduced ? const NeverScrollableScrollPhysics() : null,

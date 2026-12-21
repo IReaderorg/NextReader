@@ -98,7 +98,7 @@ class SpeechEngine::Impl {
   }
 
   void Start(std::string id, std::string title, const std::string& text, std::optional<int> offset,
-             std::string book, bool remember, std::string renderer, const std::string& slot) {
+             std::string book, bool remember, std::string renderer, const std::string& slot, int merge_limit) {
     server_.Validate(renderer);
     if (renderer.empty()) EnsureVoice();
     else EnsureStore();
@@ -107,6 +107,7 @@ class SpeechEngine::Impl {
       throw std::invalid_argument("Invalid listening position.");
     }
     queued_.reset();
+    merge_limit_ = std::clamp(merge_limit, 0, 300);
     server_.Start(std::move(renderer));
     Begin(std::move(chapter), false);
   }
@@ -344,6 +345,7 @@ class SpeechEngine::Impl {
     book_key_ = std::move(chapter.book);
     scoped_ = chapter.scoped;
     session_ = std::move(chapter.session);
+    session_->SetMergeLimit(merge_limit_);
     state_.chapter_id = std::move(chapter.id);
     state_.title = std::move(chapter.title);
     state_.error.clear();
@@ -559,6 +561,7 @@ class SpeechEngine::Impl {
     state_.can_next = session_ && session_->HasNext();
     state_.progress = session_ ? session_->Progress() : 0;
     state_.offset = session_ ? session_->Offset() : 0;
+    state_.merged_end = session_ ? session_->MergedEnd() : 0;
     const auto now = GetTickCount64();
     state_.remaining_ms = deadline_ > now ? static_cast<int>(deadline_ - now) : 0;
     UpdateControls();
@@ -578,6 +581,7 @@ class SpeechEngine::Impl {
   LPARAM generation_ = 0;
   SpeechState state_;
   SpeechServer server_;
+  int merge_limit_ = 0;
   std::optional<SpeechSession> session_;
   std::optional<PreparedChapter> queued_;
   SpeechSynthesizer synth_{nullptr};
@@ -601,9 +605,9 @@ int SpeechEngine::PreviousPosition(const SpeechChapter& chapter) const {
 }
 void SpeechEngine::Start(std::string id, std::string title, const std::string& text,
                          std::optional<int> offset, std::string book, bool remember,
-                         std::string renderer, std::string slot) {
+                         std::string renderer, std::string slot, int merge_limit) {
   impl_->Start(std::move(id), std::move(title), text, offset, std::move(book), remember,
-               std::move(renderer), slot);
+               std::move(renderer), slot, merge_limit);
 }
 bool SpeechEngine::SeekTo(const std::string& id, int offset) {
   return impl_->SeekTo(id, offset);

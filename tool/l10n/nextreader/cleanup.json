@@ -1,0 +1,98 @@
+{
+  "cleanup.presets": {
+    "en": "Cleanup presets",
+    "es": "Ajustes de limpieza",
+    "fa": "الگوهای پاک‌سازی",
+    "ar": "إعدادات التنظيف"
+  },
+  "cleanup.hint": {
+    "en": "Choose a pattern to edit. It will hide matching lines when you save the filter.",
+    "es": "Elige un patrón para editarlo. Las líneas coincidentes se ocultarán al guardar el filtro.",
+    "fa": "یک الگو برای ویرایش انتخاب کنید. پس از ذخیرهٔ فیلتر، سطرهای مطابق پنهان می‌شوند.",
+    "ar": "اختر نمطًا لتعديله. ستُخفى الأسطر المطابقة عند حفظ المرشح."
+  },
+  "cleanup.navigation": {
+    "en": "Chapter navigation links",
+    "es": "Enlaces entre capítulos",
+    "fa": "پیوندهای جابه‌جایی فصل",
+    "ar": "روابط التنقل بين الفصول"
+  },
+  "cleanup.promotion": {
+    "en": "Promotions and invitations",
+    "es": "Promociones e invitaciones",
+    "fa": "تبلیغات و دعوت‌ها",
+    "ar": "العروض والدعوات"
+  },
+  "cleanup.watermark": {
+    "en": "Watermarks and translator credits",
+    "es": "Marcas de agua y créditos de traducción",
+    "fa": "واترمارک و نام مترجم",
+    "ar": "العلامات المائية وأسماء المترجمين"
+  },
+  "cleanup.brackets": {
+    "en": "Lines enclosed in brackets",
+    "es": "Líneas entre corchetes",
+    "fa": "سطرهای درون کروشه",
+    "ar": "الأسطر بين قوسين مربعين"
+  },
+  "cleanup.replace": {
+    "en": "Replace this pattern?",
+    "es": "¿Reemplazar este patrón?",
+    "fa": "الگو جایگزین شود؟",
+    "ar": "استبدال هذا النمط؟"
+  },
+  "cleanup.replaceHint": {
+    "en": "This will replace the text in the pattern field. You can still edit it before saving.",
+    "es": "Se reemplazará el texto del patrón. Puedes editarlo antes de guardar.",
+    "fa": "متن فیلد الگو جایگزین می‌شود. پیش از ذخیره می‌توانید آن را ویرایش کنید.",
+    "ar": "سيُستبدل النص في حقل النمط. يمكنك تعديله قبل الحفظ."
+  },
+  "cleanup.preview": {
+    "en": "Preview rule",
+    "es": "Vista previa de la regla",
+    "fa": "پیش‌نمایش قانون",
+    "ar": "معاينة القاعدة"
+  },
+  "cleanup.sample": {
+    "en": "Sample text",
+    "es": "Texto de ejemplo",
+    "fa": "متن نمونه",
+    "ar": "نص تجريبي"
+  },
+  "cleanup.private": {
+    "en": "Only this rule runs on the sample. Nothing is saved or sent to a translation provider.",
+    "es": "Solo se aplica esta regla al ejemplo. No se guarda ni se envía al proveedor de traducción.",
+    "fa": "فقط این قانون روی نمونه اعمال می‌شود. چیزی ذخیره یا به سرویس ترجمه ارسال نمی‌شود.",
+    "ar": "تُطبَّق هذه القاعدة فقط على العينة. لن يتم حفظ أي شيء أو إرساله إلى مزود الترجمة."
+  },
+  "cleanup.regex": {
+    "en": "Match within each line. Matches must contain text. The replacement is plain text.",
+    "es": "Busca dentro de cada línea. Las coincidencias no pueden estar vacías. El reemplazo es texto literal.",
+    "fa": "تطبیق در هر سطر انجام می‌شود. نتیجه نباید خالی باشد. جایگزین متن ساده است.",
+    "ar": "تتم المطابقة داخل كل سطر. يجب أن تتضمن المطابقة نصًا. البديل نص عادي."
+  },
+  "cleanup.empty": {
+    "en": "All sample text would be removed.",
+    "es": "Se eliminaría todo el texto de ejemplo.",
+    "fa": "تمام متن نمونه حذف می‌شود.",
+    "ar": "سيُحذف كل النص التجريبي."
+  },
+  "cleanup.unchanged": {
+    "en": "No change to the sample.",
+    "es": "El ejemplo no cambia.",
+    "fa": "نمونه تغییری نکرد.",
+    "ar": "لا تغيير على العينة."
+  },
+  "cleanup.books": {
+    "en": "Choose a book",
+    "es": "Elegir un libro",
+    "fa": "انتخاب کتاب",
+    "ar": "اختيار كتاب"
+  },
+  "cleanup.count": {
+    "en": "Entries · {0}",
+    "es": "Entradas · {0}",
+    "fa": "مدخل‌ها · {0}",
+    "ar": "المدخلات · {0}"
+  }
+}

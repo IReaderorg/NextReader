@@ -1,17 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
+import 'platform/validated_wifi.dart';
+import 'features/library/domain/similar_titles.dart';
 import 'features/preferences/presentation/reader_controls.dart';
 import 'features/reader/display.dart';
 import 'features/reader/domain/bilingual.dart';
 import 'features/reader/domain/reader_backdrop.dart';
 import 'features/reader/domain/reader_options.dart';
 import 'features/reader/fonts.dart';
+import 'features/translation/domain/shared_translation.dart';
+
+enum AppTypeface { roboto, lora, reader }
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
@@ -34,6 +40,8 @@ final class SavedTheme {
     this.trueBlackMode = false,
     this.customPrimaryColor,
     this.customSecondaryColor,
+    this.customToolbarColor,
+    this.appTypeface = AppTypeface.roboto,
     this.readerPaper,
     this.readerInk,
   });
@@ -43,6 +51,8 @@ final class SavedTheme {
   final bool trueBlackMode;
   final int? customPrimaryColor;
   final int? customSecondaryColor;
+  final int? customToolbarColor;
+  final AppTypeface appTypeface;
   final int? readerPaper;
   final int? readerInk;
 
@@ -52,6 +62,8 @@ final class SavedTheme {
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
     'customSecondaryColor': customSecondaryColor,
+    if (customToolbarColor != null) 'customToolbarColor': customToolbarColor,
+    if (appTypeface != AppTypeface.roboto) 'appTypeface': appTypeface.name,
     'readerPaper': readerPaper,
     'readerInk': readerInk,
   };
@@ -80,6 +92,12 @@ final class SavedTheme {
     if (rawTrueBlack != null && rawTrueBlack is! bool) return null;
     final primaryRaw = value['customPrimaryColor'];
     final secondaryRaw = value['customSecondaryColor'];
+    final toolbarRaw = value['customToolbarColor'];
+    final face = value['appTypeface'] ?? AppTypeface.roboto.name;
+    if (face is! String || !AppTypeface.values.any((v) => v.name == face)) {
+      return null;
+    }
+    final toolbar = _parseColor(toolbarRaw);
     final paperRaw = value['readerPaper'];
     final inkRaw = value['readerInk'];
     final primary = _parseColor(primaryRaw);
@@ -88,6 +106,7 @@ final class SavedTheme {
     final ink = _parseColor(inkRaw);
     if ((primaryRaw != null && primary == null) ||
         (secondaryRaw != null && secondary == null) ||
+        (toolbarRaw != null && toolbar == null) ||
         (paperRaw != null && paper == null) ||
         (inkRaw != null && ink == null)) {
       return null;
@@ -98,6 +117,8 @@ final class SavedTheme {
       trueBlackMode: rawTrueBlack == true,
       customPrimaryColor: primary,
       customSecondaryColor: secondary,
+      customToolbarColor: toolbar,
+      appTypeface: AppTypeface.values.byName(face),
       readerPaper: paper,
       readerInk: ink,
     );
@@ -143,9 +164,24 @@ class ReadingPreferences extends ChangeNotifier {
     trueBlackMode = parent.trueBlackMode;
     customPrimaryColor = parent.customPrimaryColor;
     customSecondaryColor = parent.customSecondaryColor;
+    customToolbarColor = parent.customToolbarColor;
+    appTypeface = parent.appTypeface;
+    materialYou = parent.materialYou;
+    coverTheme = parent.coverTheme;
+    _systemAccents = parent.systemAccents;
+    downloadNewChapters = parent.downloadNewChapters;
     confirmExit = parent.confirmExit;
+    preloadOnWifi = parent.preloadOnWifi;
     preloadNextChapter = parent.preloadNextChapter;
+    preferredQuoteStyle = parent.preferredQuoteStyle;
+    showCharacterArtInDetails = parent.showCharacterArtInDetails;
+    leaderboardRefresh = parent.leaderboardRefresh;
+    donationLeaderboardRefresh = parent.donationLeaderboardRefresh;
+    onlyUpdateOnFinding = parent.onlyUpdateOnFinding;
+    showLastUpdateTime = parent.showLastUpdateTime;
     showLibraryFab = parent.showLibraryFab;
+    similarTitles = parent.similarTitles;
+    sharedTranslation = parent.sharedTranslation;
   }
 
   static const _fontKey = 'readerFont.v1';
@@ -179,6 +215,39 @@ class ReadingPreferences extends ChangeNotifier {
     }
   }
 
+  static const _readingRefreshKey = 'leaderboardRealtimeEnabled.v1';
+  static const _donationRefreshKey = 'donationLeaderboardRealtimeEnabled.v1';
+  late bool leaderboardRefresh = _store?.get(_readingRefreshKey) == true;
+  late bool donationLeaderboardRefresh = _store?.get(_donationRefreshKey) == true;
+  bool savingLeaderboardRefresh = false;
+
+  Future<void> saveLeaderboardRefresh(bool value, {required bool donations}) async {
+    if (savingLeaderboardRefresh) return;
+    final key = donations ? _donationRefreshKey : _readingRefreshKey;
+    void setEnabled(bool enabled) {
+      if (donations) {
+        donationLeaderboardRefresh = enabled;
+      } else {
+        leaderboardRefresh = enabled;
+      }
+    }
+
+    savingLeaderboardRefresh = true;
+    // Stop immediately on opt-out. Start only after the preference is saved.
+    if (!value) setEnabled(false);
+    notifyListeners();
+    try {
+      final store = _store;
+      if (store != null && !await store.setBool(key, value)) {
+        throw StateError('Could not save leaderboard refresh.');
+      }
+      if (value) setEnabled(true);
+    } finally {
+      savingLeaderboardRefresh = false;
+      notifyListeners();
+    }
+  }
+
   static const _groupHistoryKey = 'groupHistoryByNovel.v1';
   late bool groupHistoryByNovel = _store?.getBool(_groupHistoryKey) ?? false;
 
@@ -204,6 +273,79 @@ class ReadingPreferences extends ChangeNotifier {
     (v) => v.name == _store?.get('browseLayout.v1'),
     orElse: () => ShelfLayout.compact,
   );
+
+  static const _shareKey = 'communityTranslation.v1';
+  late SharingOptions sharedTranslation = _loadSharing();
+
+  SharingOptions _loadSharing() {
+    final values = _store?.get(_shareKey);
+    if (values is! List<String> || values.length != 6 ||
+        values[0].length > 12 || values[1].length > 48) {
+      return const SharingOptions();
+    }
+    final rating = double.tryParse(values[2]);
+    return SharingOptions(
+      language: values[0],
+      contributor: values[1],
+      minimumRating: rating != null && rating.isFinite && rating >= 0 && rating <= 5
+          ? rating : 0,
+      askCommunityFirst: values[3] == '1',
+      offerContribution: values[4] == '1',
+      aiOnly: values[5] != '0',
+    );
+  }
+
+  Future<void> saveSharing(SharingOptions value) async {
+    final store = _store;
+    if (store != null && !await store.setStringList(_shareKey, [
+      value.language, value.contributor, value.minimumRating.toString(),
+      value.askCommunityFirst ? '1' : '0',
+      value.offerContribution ? '1' : '0',
+      value.aiOnly ? '1' : '0',
+    ])) {
+      throw StateError('Could not save translation preferences.');
+    }
+    sharedTranslation = value;
+    notifyListeners();
+  }
+
+  static const _similarKey = 'similarTitles.v1';
+  late SimilarOptions similarTitles = _loadSimilarTitles();
+
+  SimilarOptions _loadSimilarTitles() {
+    final stored = _store?.get(_similarKey);
+    if (stored is! List<String> || stored.length != 5) {
+      return const SimilarOptions();
+    }
+    return SimilarOptions(
+      enabled: stored[0] == '1',
+      exploreOnly: stored[1] != '0',
+      source: SimilarScope.values.firstWhere(
+        (option) => option.name == stored[2],
+        orElse: () => SimilarScope.same,
+      ),
+      match: SimilarMatch.values.firstWhere(
+        (option) => option.name == stored[3],
+        orElse: () => SimilarMatch.name,
+      ),
+      limit: switch (stored[4]) { '5' => 5, '15' => 15, _ => 10 },
+    );
+  }
+
+  Future<void> saveSimilarTitles(SimilarOptions value) async {
+    final store = _store;
+    if (store != null && !await store.setStringList(_similarKey, [
+      value.enabled ? '1' : '0',
+      value.exploreOnly ? '1' : '0',
+      value.source.name,
+      value.match.name,
+      value.limit.toString(),
+    ])) {
+      throw StateError('Could not save similar title preferences.');
+    }
+    similarTitles = value;
+    notifyListeners();
+  }
 
   Future<void> saveBrowseLayout(ShelfLayout value) async {
     final store = _store;
@@ -287,9 +429,49 @@ class ReadingPreferences extends ChangeNotifier {
   late bool trueBlackMode = _store?.getBool('trueBlackMode.v1') ?? false;
   late int? customPrimaryColor = _store?.getInt('customPrimaryColor.v1');
   late int? customSecondaryColor = _store?.getInt('customSecondaryColor.v1');
+  late int? customToolbarColor = _store?.getInt('customToolbarColor.v1');
+  late bool materialYou = _store?.getBool('materialYou.v1') ?? false;
+  late bool coverTheme = _store?.getBool('coverTheme.v1') ?? false;
+  List<int>? _systemAccents;
+  List<int>? get systemAccents => _systemAccents;
+
+  void setSystemAccents(List<int>? colors) {
+    if (listEquals(_systemAccents, colors)) return;
+    _systemAccents = colors == null ? null : List<int>.unmodifiable(colors);
+    notifyListeners();
+  }
+
+  late AppTypeface appTypeface = AppTypeface.values.firstWhere(
+    (face) => face.name == _store?.getString('appTypeface.v1'),
+    orElse: () => AppTypeface.roboto,
+  );
+
+  String appFontFamily(AppTypeface face) => switch (face) {
+    AppTypeface.roboto => sansReaderFamily,
+    AppTypeface.lora => serifReaderFamily,
+    AppTypeface.reader => fonts?.active?.family ??
+        (serif ? serifReaderFamily : sansReaderFamily),
+  };
+
+  late bool downloadNewChapters = _store?.getBool('downloadNewChapters.v1') ?? false;
   late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
+  late bool preloadOnWifi = _store?.getBool('preloadOnWifi.v1') ?? false;
   late bool preloadNextChapter =
       _store?.getBool('preloadNextChapter.v1') ?? false;
+  late String preferredQuoteStyle = _store?.getString('preferredQuoteStyle.v1') ?? 'gradientSunset';
+
+  Future<void> savePreferredQuoteStyle(String value) async {
+    if (preferredQuoteStyle == value) return;
+    final store = _store;
+    if (store != null && !await store.setString('preferredQuoteStyle.v1', value)) {
+      throw StateError('quote.style');
+    }
+    preferredQuoteStyle = value;
+  }
+
+  late bool showCharacterArtInDetails = _store?.getBool('showCharacterArtInDetails.v1') ?? false;
+  late bool onlyUpdateOnFinding = _store?.getBool('onlyUpdateOnFinding.v1') ?? false;
+  late bool showLastUpdateTime = _store?.getBool('showLastUpdateTime.v1') ?? true;
   late bool showLibraryFab = _store?.getBool('showLibraryFab.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
@@ -337,8 +519,18 @@ class ReadingPreferences extends ChangeNotifier {
     bool clearCustomPrimary = false,
     int? customSecondaryColor,
     bool clearCustomSecondary = false,
+    int? customToolbarColor,
+    bool clearCustomToolbar = false,
+    AppTypeface? appTypeface,
+    bool? materialYou,
+    bool? coverTheme,
+    bool? downloadNewChapters,
     bool? confirmExit,
+    bool? preloadOnWifi,
     bool? preloadNextChapter,
+    bool? showCharacterArtInDetails,
+    bool? onlyUpdateOnFinding,
+    bool? showLastUpdateTime,
     bool? showLibraryFab,
     bool? grid,
     ShelfLayout? layout,
@@ -485,6 +677,30 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setInt('customPrimaryColor.v1', normalized));
       }
     }
+    if (materialYou != null) {
+      this.materialYou = materialYou;
+      if (store != null) writes.add(store.setBool('materialYou.v1', materialYou));
+    }
+    if (coverTheme != null) {
+      this.coverTheme = coverTheme;
+      if (store != null) writes.add(store.setBool('coverTheme.v1', coverTheme));
+    }
+    if (appTypeface != null) {
+      this.appTypeface = appTypeface;
+      if (store != null) {
+        writes.add(store.setString('appTypeface.v1', appTypeface.name));
+      }
+    }
+    if (clearCustomToolbar) {
+      this.customToolbarColor = null;
+      if (store != null) writes.add(store.remove('customToolbarColor.v1'));
+    } else if (customToolbarColor != null) {
+      final normalized = 0xFF000000 | (customToolbarColor & 0xFFFFFF);
+      this.customToolbarColor = normalized;
+      if (store != null) {
+        writes.add(store.setInt('customToolbarColor.v1', normalized));
+      }
+    }
     if (clearCustomSecondary) {
       this.customSecondaryColor = null;
       if (store != null) writes.add(store.remove('customSecondaryColor.v1'));
@@ -495,16 +711,46 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setInt('customSecondaryColor.v1', normalized));
       }
     }
+    if (downloadNewChapters != null) {
+      this.downloadNewChapters = downloadNewChapters;
+      if (store != null) {
+        writes.add(store.setBool('downloadNewChapters.v1', downloadNewChapters));
+      }
+    }
     if (confirmExit != null) {
       this.confirmExit = confirmExit;
       if (store != null) {
         writes.add(store.setBool('confirmExit.v1', confirmExit));
       }
     }
+    if (preloadOnWifi != null || preloadNextChapter == false) {
+      this.preloadOnWifi = preloadNextChapter != false && preloadOnWifi == true;
+      if (store != null) {
+        writes.add(store.setBool('preloadOnWifi.v1', this.preloadOnWifi));
+      }
+    }
     if (preloadNextChapter != null) {
       this.preloadNextChapter = preloadNextChapter;
       if (store != null) {
         writes.add(store.setBool('preloadNextChapter.v1', preloadNextChapter));
+      }
+    }
+    if (showCharacterArtInDetails != null) {
+      this.showCharacterArtInDetails = showCharacterArtInDetails;
+      if (store != null) {
+        writes.add(store.setBool('showCharacterArtInDetails.v1', showCharacterArtInDetails));
+      }
+    }
+    if (onlyUpdateOnFinding != null) {
+      this.onlyUpdateOnFinding = onlyUpdateOnFinding;
+      if (store != null) {
+        writes.add(store.setBool('onlyUpdateOnFinding.v1', onlyUpdateOnFinding));
+      }
+    }
+    if (showLastUpdateTime != null) {
+      this.showLastUpdateTime = showLastUpdateTime;
+      if (store != null) {
+        writes.add(store.setBool('showLastUpdateTime.v1', showLastUpdateTime));
       }
     }
     if (showLibraryFab != null) {
@@ -590,6 +836,7 @@ class ReadingPreferences extends ChangeNotifier {
       shelfView: '',
       layout: ShelfLayout.compact,
       columns: 0,
+      showLastUpdateTime: true,
       showLibraryFab: false,
     );
   }
@@ -601,6 +848,8 @@ class ReadingPreferences extends ChangeNotifier {
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
     'customSecondaryColor': customSecondaryColor,
+    if (customToolbarColor != null) 'customToolbarColor': customToolbarColor,
+    if (appTypeface != AppTypeface.roboto) 'appTypeface': appTypeface.name,
     'readerPaper': readerOptions.paper,
     'readerInk': readerOptions.ink,
   });
@@ -650,6 +899,8 @@ class ReadingPreferences extends ChangeNotifier {
       trueBlackMode: trueBlackMode,
       customPrimaryColor: customPrimaryColor,
       customSecondaryColor: customSecondaryColor,
+      customToolbarColor: customToolbarColor,
+      appTypeface: appTypeface,
       readerPaper: readerOptions.paper,
       readerInk: readerOptions.ink,
     );
@@ -675,6 +926,9 @@ class ReadingPreferences extends ChangeNotifier {
       clearCustomPrimary: theme.customPrimaryColor == null,
       customSecondaryColor: theme.customSecondaryColor,
       clearCustomSecondary: theme.customSecondaryColor == null,
+      customToolbarColor: theme.customToolbarColor,
+      clearCustomToolbar: theme.customToolbarColor == null,
+      appTypeface: theme.appTypeface,
     );
     await saveReaderOptions(
       readerOptions.copyWith(
@@ -721,6 +975,8 @@ class ReadingPreferences extends ChangeNotifier {
     final bool parsedTrueBlack;
     final int? parsedPrimary;
     final int? parsedSecondary;
+    final int? parsedToolbar;
+    final AppTypeface parsedFace;
     final int? parsedPaper;
     final int? parsedInk;
     try {
@@ -760,6 +1016,10 @@ class ReadingPreferences extends ChangeNotifier {
       parsedTrueBlack = rawTrueBlack == true;
       parsedPrimary = parseColor(decoded['customPrimaryColor']);
       parsedSecondary = parseColor(decoded['customSecondaryColor']);
+      parsedToolbar = parseColor(decoded['customToolbarColor']);
+      final face = decoded['appTypeface'] ?? AppTypeface.roboto.name;
+      if (face is! String) return false;
+      parsedFace = AppTypeface.values.byName(face);
       parsedPaper = parseColor(decoded['readerPaper']);
       parsedInk = parseColor(decoded['readerInk']);
     } catch (_) {
@@ -773,6 +1033,9 @@ class ReadingPreferences extends ChangeNotifier {
       clearCustomPrimary: parsedPrimary == null,
       customSecondaryColor: parsedSecondary,
       clearCustomSecondary: parsedSecondary == null,
+      customToolbarColor: parsedToolbar,
+      clearCustomToolbar: parsedToolbar == null,
+      appTypeface: parsedFace,
     );
     await saveReaderOptions(
       readerOptions.copyWith(
@@ -832,6 +1095,16 @@ extension ReaderDisplayControls on ReadingPreferences {
         onChanged: (value) =>
             savePreference(context, () => update(preloadNextChapter: value)),
       ),
+      if (supportsValidatedWifi && preloadNextChapter)
+        SwitchListTile.adaptive(
+          contentPadding: padding,
+          title: Text(labels.readerWifiPreload),
+          subtitle: Text(labels.readerWifiPreloadHint),
+          value: preloadOnWifi,
+          onChanged: (value) => savePreference(
+            context, () => update(preloadOnWifi: value),
+          ),
+        ),
     ];
   }
 }
@@ -870,7 +1143,8 @@ extension ReaderTypography on ReadingPreferences {
   );
 
   TextStyle get prose => TextStyle(
-    fontFamily: fonts?.active?.family ?? (serif ? serifReaderFamily : null),
+    fontFamily: fonts?.active?.family ??
+        (serif ? serifReaderFamily : appTypeface == AppTypeface.roboto ? null : sansReaderFamily),
     fontFamilyFallback: ReaderDesign.proseFallback,
     fontSize: size,
     height: (size * leading).round() / size,

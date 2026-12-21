@@ -7,6 +7,7 @@ export 'reading_profile.dart';
 /// elapsedMs is cumulative for this session identifier.
 typedef ReadingSession = ({
   String sessionId,
+  int? localHour,
   int bookId,
   int index,
   int day,

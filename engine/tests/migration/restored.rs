@@ -16,6 +16,7 @@ fn same_source(id: u32) -> MigrationDraft {
     MigrationDraft {
         book_id: id,
         target: LinkedDetails {
+            genres: None,
             source_id: "-21".into(),
             book_url: "https://original.example/harbour".into(),
             title: "The Harbour".into(),
@@ -24,6 +25,7 @@ fn same_source(id: u32) -> MigrationDraft {
             publication_status: None,
             chapters: [("two", "New title"), ("one", "Opening"), ("three", "Added")]
                 .map(|(key, title)| LinkedChapter {
+                    uploaded_at_ms: None,
                     url: format!("https://original.example/{key}"),
                     title: title.into(),
                 })
@@ -230,6 +232,7 @@ fn restored_sessions_match_the_original_chapter_after_reconnect_and_undo() {
         restore(library, input, true).expect("import");
         let id = api::list_books(library.into()).expect("shelf")[0].id;
         let session = ReadingSession {
+            local_hour: None,
             session_id: format!("legacy-chapter-session-{index}"),
             book_id: id,
             index,
@@ -292,6 +295,7 @@ fn detached_history_follows_the_original_legacy_key_through_reconnect_and_undo()
         api::record_reading(
             db.into(),
             ReadingSession {
+                local_hour: None,
                 session_id: format!("legacy-detached-session-{visit}"),
                 book_id,
                 index,
@@ -347,6 +351,7 @@ fn detached_history_uses_the_linked_key_when_only_the_active_book_matches() {
     restore(&src, &path, true).expect("legacy");
     let id = api::list_books(src.clone()).expect("shelf")[0].id;
     let mut visit = ReadingSession {
+        local_hour: None,
         session_id: "paired-provider-session".into(),
         book_id: id,
         index: 1,
@@ -415,6 +420,7 @@ fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op()
     )
     .expect("added chapter");
     let mut session = ReadingSession {
+        local_hour: None,
         session_id: "legacy-added-chapter-visit".into(),
         book_id: id,
         index: 2,

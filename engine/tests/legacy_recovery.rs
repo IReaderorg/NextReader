@@ -662,6 +662,7 @@ fn a_simultaneous_download_and_undo_both_invalidate_original_approval() {
         book_id: id,
         choices: vec![],
         target: LinkedDetails {
+            genres: None,
             publication_status: None,
             source_id: "-21".into(),
             book_url: "https://original.example/harbour".into(),
@@ -670,6 +671,7 @@ fn a_simultaneous_download_and_undo_both_invalidate_original_approval() {
             synopsis: String::new(),
             chapters: [("one", "One"), ("two", "Two")]
                 .map(|(key, title)| LinkedChapter {
+                    uploaded_at_ms: None,
                     url: format!("https://original.example/{key}"),
                     title: title.into(),
                 })

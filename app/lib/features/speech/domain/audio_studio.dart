@@ -1,5 +1,18 @@
 import 'speech_server.dart';
 
+/// IReader's built-in Gradio call contract. The other engines require
+/// separately supplied deployments with their own input signatures.
+const coquiStudioPreset = AudioEngineProfile(
+  id: '',
+  name: 'Coqui TTS (IReader)',
+  server: SpeechServer(
+    kind: ServerKind.gradio,
+    address: 'https://kazemcodes-ireader.hf.space',
+    apiName: 'text_to_speech',
+    parameters: '["{text}",1.0]',
+  ),
+);
+
 final class AudioEngineProfile {
   const AudioEngineProfile({
     required this.id,

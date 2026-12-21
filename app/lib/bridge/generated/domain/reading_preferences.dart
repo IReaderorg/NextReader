@@ -41,6 +41,7 @@ class ReadingServer {
   final String provider;
   final String model;
   final String prompt;
+  final TranslationTuning? tuning;
 
   const ReadingServer({
     required this.endpoint,
@@ -49,6 +50,7 @@ class ReadingServer {
     required this.provider,
     required this.model,
     required this.prompt,
+    this.tuning,
   });
 
   @override
@@ -58,7 +60,8 @@ class ReadingServer {
       target.hashCode ^
       provider.hashCode ^
       model.hashCode ^
-      prompt.hashCode;
+      prompt.hashCode ^
+      tuning.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -70,5 +73,50 @@ class ReadingServer {
           target == other.target &&
           provider == other.provider &&
           model == other.model &&
-          prompt == other.prompt;
+          prompt == other.prompt &&
+          tuning == other.tuning;
+}
+
+/// Optional so an existing queue keeps its original batching and approval hash.
+class TranslationTuning {
+  final int contextTokens;
+  final int paragraphs;
+  final int delayMs;
+  final String style;
+  final String tone;
+  final bool preserveNovelStyle;
+  final bool hideBatchWarning;
+
+  const TranslationTuning({
+    required this.contextTokens,
+    required this.paragraphs,
+    required this.delayMs,
+    required this.style,
+    required this.tone,
+    required this.preserveNovelStyle,
+    required this.hideBatchWarning,
+  });
+
+  @override
+  int get hashCode =>
+      contextTokens.hashCode ^
+      paragraphs.hashCode ^
+      delayMs.hashCode ^
+      style.hashCode ^
+      tone.hashCode ^
+      preserveNovelStyle.hashCode ^
+      hideBatchWarning.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TranslationTuning &&
+          runtimeType == other.runtimeType &&
+          contextTokens == other.contextTokens &&
+          paragraphs == other.paragraphs &&
+          delayMs == other.delayMs &&
+          style == other.style &&
+          tone == other.tone &&
+          preserveNovelStyle == other.preserveNovelStyle &&
+          hideBatchWarning == other.hideBatchWarning;
 }

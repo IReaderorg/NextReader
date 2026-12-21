@@ -46,8 +46,9 @@ Stream<TextRange?> paragraphHighlights(
     }
     final offset =
         state.offset ?? (state.progress * chapter.text.length).round();
-    final range = passages.at(
+    final range = passages.highlightAt(
       offset,
+      state.mergedEnd,
       sentence: preferences?.value.sentences == true,
     );
     return range == null ? null : TextRange(start: range.start, end: range.end);

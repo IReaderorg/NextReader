@@ -3,13 +3,19 @@ package dev.nextreader.app.speech
 import java.util.concurrent.atomic.AtomicLong
 
 /** Main-thread cursor. A callback may arrive after stop(), even for a different chapter. */
-internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
+internal class SpeechQueue(
+    private val text: String,
+    resumeAt: Int = 0,
+    private val mergeLimit: Int = 0,
+) {
     data class Utterance(val id: String, val text: String, val start: Int)
     data class ParagraphWindow(val starts: List<Int>, val index: Int)
     lateinit var window: ParagraphWindow
         private set
 
     private var active: Utterance? = null
+    var mergedEnd = 0
+        private set
     var offset = resumeAt.takeIf { it in text.indices } ?: 0
         private set
     val finished: Boolean get() = offset >= text.length
@@ -73,7 +79,9 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
 
     fun begin(): Utterance {
         check(!finished)
-        val end = boundary()
+        val firstEnd = boundary()
+        val end = clipEnd(firstEnd)
+        mergedEnd = if (end > firstEnd) end else 0
         return Utterance(ids.incrementAndGet().toString(), text.substring(offset, end), offset)
             .also { active = it }
     }
@@ -91,15 +99,35 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         return boundary
     }
 
+    // Append only whole paragraphs, without rewriting separators. Engines
+    // reporting word boundaries therefore keep absolute UTF-16 offsets.
+    private fun clipEnd(firstEnd: Int): Int {
+        val limit = minOf(text.length, offset + mergeLimit.coerceIn(0, 300))
+        var end = firstEnd
+        var i = end
+        while (i < limit) {
+            while (i < limit && text[i].isWhitespace()) i++
+            if (i == limit) break
+            while (i < limit && !text[i].endsParagraph()) i++
+            if (i < text.length && !text[i].endsParagraph()) break
+            end = i
+        }
+        return end
+    }
+
     fun markRange(id: String, start: Int): Boolean {
         val part = active ?: return false
         if (id != part.id || start !in part.text.indices) return false
         if (part.start + start < offset || part.text[start].isLowSurrogate()) return false
+        if (part.text[start].isWhitespace()) return false
+        mergedEnd = 0
         offset = part.start + start
+        if (offset >= next) locateParagraph()
         return true
     }
 
     fun interrupt() {
+        mergedEnd = 0
         active = null
     }
 
@@ -108,6 +136,7 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         if (part.id != id) return false
         offset = part.start + part.text.length
         active = null
+        mergedEnd = 0
         skipSpace()
         if (offset >= next && !finished) locateParagraph()
         return true

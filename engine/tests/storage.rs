@@ -29,6 +29,7 @@ impl Fixture {
         let book_url = format!("https://books.example/{name}");
         let chapters = (0..4)
             .map(|i| LinkedChapter {
+                uploaded_at_ms: None,
                 title: format!("Chapter {i}"),
                 url: format!("{book_url}/{i}"),
             })
@@ -36,6 +37,7 @@ impl Fixture {
         let id = link_book(
             &mut linked::open(&self.db).expect("library"),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: "synthetic.external".into(),
                 book_url,
@@ -391,6 +393,7 @@ fn restored_text_stays_protected_through_relink_undo_and_backup() {
             book_id: id,
             choices: Vec::new(),
             target: LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: format!("synthetic.{edition}"),
                 book_url: book_url.clone(),
@@ -400,6 +403,7 @@ fn restored_text_stays_protected_through_relink_undo_and_backup() {
                 chapters: ["One", "Two", "Three"]
                     .into_iter()
                     .map(|title| LinkedChapter {
+                        uploaded_at_ms: None,
                         title: title.into(),
                         url: format!("{book_url}/{title}"),
                     })

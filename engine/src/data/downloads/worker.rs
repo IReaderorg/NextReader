@@ -183,6 +183,12 @@ impl Task {
                 self.fail(conn, Failure::Changed.into(), lease)?;
                 return Ok(false);
             }
+            // The chapter boundary survives an Android work slice or restart.
+            // Neither credentials nor source/book identifiers are stored here.
+            conn.execute(
+                "UPDATE download_pacing SET completed_ms=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE singleton=1",
+                [],
+            ).map_err(db_error)?;
             match outcome {
                 Ok(parts) => {
                     linked::set_download(
@@ -214,8 +220,42 @@ impl Task {
 
 type Fetch<'a> = dyn Fn(&Task, &(dyn Fn() -> bool + Sync)) -> Result<ChapterParts, Issue> + 'a;
 
+/// Only queued chapter transfers wait. Interactive reads never enter this path.
+/// Wait outside SQLite and source locks, waking promptly on cancellation or
+/// a policy change. Retries use the worker's existing backoff separately.
+fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
+    loop {
+        let version = lease.version();
+        let millis = SqliteLibrary::open(db)?.connection().query_row(
+            "SELECT max(0, min(delay_ms, 10000,
+                    completed_ms + delay_ms - CAST(unixepoch('subsec')*1000 AS INTEGER)))
+             FROM download_pacing WHERE singleton=1",
+            [],
+            |row| row.get::<_, u64>(0),
+        ).map_err(db_error)?;
+        let start = std::time::Instant::now();
+        let budget = Duration::from_millis(millis);
+        loop {
+            let remaining = budget.saturating_sub(start.elapsed());
+            if remaining.is_zero() || task.cancelled() { return Ok(()); }
+            // JNI may revoke a scheduled slice without signalling the lease.
+            let wait = if task.deferred.is_some() {
+                remaining.min(Duration::from_millis(150))
+            } else {
+                remaining
+            };
+            lease.wait(version, wait);
+            if lease.version() != version {
+                if !task.pending(db)? { return Ok(()); }
+                break;
+            }
+        }
+    }
+}
+
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
+    pace(db, lease, task)?;
     // Check once before dispatch (including after restart), and again in
     // the commit transaction. Normal request liveness probes stay cheap.
     if task.repair_token.is_some() && !task.still_matches(SqliteLibrary::open(db)?.connection())? {

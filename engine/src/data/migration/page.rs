@@ -65,6 +65,14 @@ fn review(conn: &Connection, id: u32) -> Result<(RefreshTarget, [u8; 32], u32), 
     for value in [&target.title, &target.author, &synopsis] {
         field(&mut digest, value);
     }
+    if super::super::sqlite::schema_version(conn, false).map_err(|_| STORAGE)? >= 30 {
+        let genres: Option<String> = conn.query_row(
+            "SELECT genres_json FROM linked_books WHERE book_id=?",
+            [id],
+            |r| r.get(0),
+        ).map_err(|_| STORAGE)?;
+        field(&mut digest, genres.as_deref().unwrap_or_default());
+    }
     // Stream only identity and headings. Read progress, marks, annotations
     // and chapter bodies can change without invalidating the user's review.
     let mut query = conn
@@ -145,7 +153,16 @@ fn commit(
     Ok(RefreshResult { book, added })
 }
 
-pub(crate) fn details(
+pub(crate) struct ReviewedMetadata<'a> {
+    pub title: &'a str,
+    pub author: Option<&'a str>,
+    pub synopsis: Option<&'a str>,
+    pub publication_status: Option<u32>,
+    pub genres: &'a [String],
+}
+
+#[cfg(test)]
+fn details(
     db: &str,
     target: &RefreshTarget,
     expected: &[u8; 32],
@@ -154,7 +171,23 @@ pub(crate) fn details(
     synopsis: Option<&str>,
     publication_status: Option<u32>,
 ) -> Result<RefreshResult, String> {
+    apply_details(db, target, expected, ReviewedMetadata {
+        title, author, synopsis, publication_status, genres: &[],
+    })
+}
+
+pub(crate) fn apply_details(
+    db: &str,
+    target: &RefreshTarget,
+    expected: &[u8; 32],
+    metadata: ReviewedMetadata<'_>,
+) -> Result<RefreshResult, String> {
+    let ReviewedMetadata { title, author, synopsis, publication_status, genres } = metadata;
     commit(db, target, expected, |conn, count| {
+        if !genres.is_empty() {
+            super::super::similar_titles::save_genres(conn, target.book_id, Some(genres))
+                .map_err(|_| INVALID)?;
+        }
         validate_book(
             &target.source_id,
             &target.book_url,
@@ -211,6 +244,7 @@ pub(crate) fn chapters(
     // Normalize the complete page before taking the write lock. Canonical
     // duplicates keep the first heading, as on ordinary catalog refresh.
     let incoming = canonical_book(LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: target.source_id.clone(),
         book_url: target.book_url.clone(),

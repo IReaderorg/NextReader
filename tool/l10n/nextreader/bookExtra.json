@@ -1,0 +1,20 @@
+{
+  "bookExtra.website": {
+    "en": "Open book website",
+    "es": "Abrir el sitio web del libro",
+    "fa": "باز کردن وب‌سایت کتاب",
+    "ar": "فتح موقع الكتاب"
+  },
+  "bookExtra.readCount": {
+    "en": "Chapters read: {0} of {1}",
+    "es": "Capítulos leídos: {0} de {1}",
+    "fa": "فصل‌های خوانده‌شده: {0} از {1}",
+    "ar": "الفصول المقروءة: {0} من {1}"
+  },
+  "bookExtra.tabCount": {
+    "en": "({0})",
+    "es": "({0})",
+    "fa": "({0})",
+    "ar": "({0})"
+  }
+}

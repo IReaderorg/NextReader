@@ -28,10 +28,11 @@ class TestCatalog implements Catalog {
   );
   final chapters = [
     for (final name in ['Spring', 'Summer'])
-      (title: name, url: Uri.parse('https://novels.example.org/tide/$name')),
+      (title: name, uploadedAtMs: null, url: Uri.parse('https://novels.example.org/tide/$name')),
   ];
   BookDetails get current => (
     book: book,
+    genres: null,
     publicationStatus: null,
     summary: 'Salt.',
     chapters: chapters.toList(),
@@ -73,6 +74,7 @@ class _RefreshCatalog extends TestCatalog {
         author: book.author,
         url: changedUrl ?? book.url,
       ),
+      genres: null,
       publicationStatus: current.publicationStatus,
       summary: current.summary,
       chapters: current.chapters,
@@ -171,6 +173,7 @@ void main() {
         final url = testSource.base.resolve('/title/$index');
         final saved = await library.linkSource(testSource.id, (
           book: (title: 'Title $index', author: 'Writer', url: url),
+          genres: null,
           publicationStatus: null,
           summary: '',
           chapters: catalog.chapters,
@@ -289,6 +292,7 @@ void main() {
             author: 'Writer',
             url: Uri.parse('https://other.example.org/book'),
           ),
+          genres: null,
           publicationStatus: null,
           summary: '',
           chapters: catalog.chapters,
@@ -377,6 +381,7 @@ void main() {
     await library.linkSource('removed', catalog.current);
     catalog.chapters.add((
       title: 'Later',
+      uploadedAtMs: null,
       url: catalog.book.url.resolve('later'),
     ));
     final report = await linked.refreshAll();
@@ -433,6 +438,7 @@ void main() {
     expect(catalog.calls, hasLength(2));
     catalog.chapters.insert(0, (
       title: 'Winter',
+      uploadedAtMs: null,
       url: catalog.book.url.resolve('winter'),
     ));
     expect(await linked.refresh(book.id), 1);

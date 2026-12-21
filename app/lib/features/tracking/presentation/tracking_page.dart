@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -8,6 +9,7 @@ import '../domain/tracking.dart';
 part 'account_sheet.dart';
 part 'book_sheet.dart';
 part 'tracking_controls.dart';
+part 'tracking_sync.dart';
 
 final class TrackingBook {
   const TrackingBook({
@@ -129,6 +131,23 @@ class _TrackingPageState extends State<TrackingPage> {
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: Space.xl),
+                    if (book == null && widget.service is TrackerSync)
+                      ActionTile(
+                        icon: Icons.sync_rounded,
+                        title: strings.trackingExtraSettings,
+                        subtitle: strings.trackingExtraManual,
+                        onTap: () async {
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _TrackingSyncPage(
+                                widget.service,
+                                widget.service as TrackerSync,
+                              ),
+                            ),
+                          );
+                          if (mounted) _reload();
+                        },
+                      ),
                     SettingsGroup(
                       children: [
                         for (final info in snapshot.requireData)

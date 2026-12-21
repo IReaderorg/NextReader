@@ -33,31 +33,14 @@ class InstalledSourceTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      contentPadding: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       leading: artwork ?? SourceBadge(name),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          if (enabled) ...[
-            const SizedBox(width: 6),
-            Icon(
-              Icons.check_circle_rounded,
-              semanticLabel: s.sourceHubEnabled,
-              size: 16,
-              color: const Color(0xFF2E7D32),
-            ),
-          ],
-        ],
+      title: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 3),
@@ -96,6 +79,8 @@ class InstalledSourceTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (!enabled)
+              Text(s.disabled, style: theme.textTheme.labelSmall?.copyWith(color: colors.error)),
             if (adult)
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -119,7 +104,7 @@ class InstalledSourceTile extends StatelessWidget {
           ],
         ),
       ),
-      trailing: discover
+      trailing: discover && enabled
           ? IconButton(
               tooltip: isPinned ? s.sourceHubUnpin : s.sourceHubPin,
               icon: Icon(

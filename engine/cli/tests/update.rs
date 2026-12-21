@@ -77,6 +77,7 @@ impl Profile {
         let book = api::link_source_book(
             self.db(),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: source.into(),
                 book_url: format!("{origin}/book/1"),
@@ -84,6 +85,7 @@ impl Profile {
                 author: "sensitive-example".into(),
                 synopsis: String::new(),
                 chapters: vec![LinkedChapter {
+                    uploaded_at_ms: None,
                     title: "One".into(),
                     url: format!("{origin}/one"),
                 }],

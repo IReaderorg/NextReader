@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension OptionsStrings on AppStrings {
+  String get optionsDownloadNew =>
+      _text('options.downloadNew', 'Download new chapters');
+  String get optionsDownloadNewHint => _text(
+    'options.downloadNewHint',
+    'Queue new chapters for offline reading when you update a book or the library.',
+  );
+  String get optionsLastUpdateTime =>
+      _text('options.lastUpdateTime', 'Show last update time');
+  String optionsUpdatedAt(String date, String time) =>
+      _text('options.updatedAt', 'Last updated {0} at {1}', [date, time]);
   String get optionsNotificationSettings =>
       _text('options.notificationSettings', 'OS Notification Settings');
   String get optionsPreferencesNotice => _text(

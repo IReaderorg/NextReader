@@ -25,6 +25,7 @@ class UnavailableLibrary extends PreviewLibrary {
       available: false,
       wasRead: false,
       addedAt: 0,
+      uploadedAtMs: null,
     ),
     (
       title: 'Two',
@@ -32,6 +33,7 @@ class UnavailableLibrary extends PreviewLibrary {
       available: false,
       wasRead: false,
       addedAt: 0,
+      uploadedAtMs: null,
     ),
   ];
 }

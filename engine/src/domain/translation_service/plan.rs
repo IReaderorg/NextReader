@@ -34,6 +34,46 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(crate) fn new(text: String) -> Result<Self, Issue> {
+        Self::with_limits(text, BATCH_UNITS, BATCH_ITEMS)
+    }
+
+    pub(crate) fn for_server(
+        text: String,
+        server: &crate::domain::reading_preferences::ReadingServer,
+    ) -> Result<Self, Issue> {
+        // The public Google endpoint carries percent-encoded UTF-8 in a
+        // bounded query. Reserve room for separators and language codes.
+        if server.provider == "googleTranslate" {
+            let items = server.tuning.as_ref().map_or(0, |t| t.paragraphs);
+            return Self::with_limits(text, 400, if items == 0 { BATCH_ITEMS } else {
+                (items as usize).min(BATCH_ITEMS)
+            });
+        }
+        if server.provider == "geminiNano" {
+            // Bound the prompt and leave room for the generated translation.
+            return Self::with_limits(text, 700, 1);
+        }
+        if server.provider == "huggingFace" {
+            return Self::with_limits(text, BATCH_UNITS, 1);
+        }
+        let Some(options) = &server.tuning else { return Self::new(text) };
+        let chat = server.uses_model();
+        let items = match options.paragraphs {
+            0 if chat => 12,
+            0 => BATCH_ITEMS,
+            n => (n as usize).min(BATCH_ITEMS),
+        };
+        // Leave headroom for the system prompt, the JSON envelope and the
+        // translation. These are UTF-16 limits, never exact token counts.
+        let units = if chat && options.context_tokens != 0 {
+            (options.context_tokens as usize / 4).clamp(512, 16_000)
+        } else {
+            BATCH_UNITS
+        };
+        Self::with_limits(text, units, items)
+    }
+
+    fn with_limits(text: String, unit_limit: usize, item_limit: usize) -> Result<Self, Issue> {
         validate_input(&text)?;
         let mut batches: Vec<Vec<Range<usize>>> = Vec::new();
         let mut units = 0;
@@ -41,12 +81,12 @@ impl Plan {
         for line in text.split_inclusive(['\r', '\n']) {
             let mut rest = line.trim_end_matches(['\r', '\n']);
             while !rest.is_empty() {
-                let (part, tail) = split(rest);
+                let (part, tail) = split(rest, unit_limit);
                 let fragment = trim(part);
                 if !fragment.is_empty() {
                     let size = fragment.encode_utf16().count();
-                    if units + size > BATCH_UNITS
-                        || batches.last().is_none_or(|b| b.len() >= BATCH_ITEMS)
+                    if units + size > unit_limit
+                        || batches.last().is_none_or(|b| b.len() >= item_limit)
                     {
                         if batches.len() >= MAX_BATCHES {
                             return Err(Issue::TooLarge);
@@ -147,15 +187,15 @@ impl Plan {
 
 /// Prefer the last sentence or word boundary in the second half of a full
 /// request. Each character participates in at most two scans.
-fn split(line: &str) -> (&str, &str) {
+fn split(line: &str, unit_limit: usize) -> (&str, &str) {
     let mut units = 0;
     let mut boundary = None;
     for (offset, ch) in line.char_indices() {
         units += ch.len_utf16();
-        if units > BATCH_UNITS {
+        if units > unit_limit {
             return line.split_at(boundary.unwrap_or(offset));
         }
-        if units > BATCH_UNITS / 2 && (whitespace(ch) || ".!?。！？".contains(ch)) {
+        if units > unit_limit / 2 && (whitespace(ch) || ".!?。！？".contains(ch)) {
             boundary = Some(offset + ch.len_utf8());
         }
     }

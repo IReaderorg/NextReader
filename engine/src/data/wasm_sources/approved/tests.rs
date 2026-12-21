@@ -84,6 +84,7 @@ impl Fixture {
         let id = linked::link_book(
             &mut store::open(&db).expect("library"),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: ID.into(),
                 book_url: BOOK.into(),
@@ -91,6 +92,7 @@ impl Fixture {
                 author: "Editor".into(),
                 synopsis: "Original".into(),
                 chapters: vec![LinkedChapter {
+                    uploaded_at_ms: None,
                     title: "Local heading".into(),
                     url: format!("{ORIGIN}/chapter/1"),
                 }],

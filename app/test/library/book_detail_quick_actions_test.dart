@@ -56,6 +56,7 @@ ChapterInfo _ch(int i, {bool read = false}) => (
   available: true,
   bookmarked: false,
   addedAt: 0,
+  uploadedAtMs: null,
 );
 
 void main() {

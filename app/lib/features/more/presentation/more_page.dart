@@ -7,11 +7,13 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../community/presentation/community_hub_page.dart';
+import '../../community/presentation/leaderboard_profile_page.dart';
 import '../../downloads/download_actions.dart';
 import '../../speech/presentation/audio_studio_page.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
 import '../../preferences/settings_page.dart';
+import '../../preferences/presentation/reader_controls.dart' show savePreference;
 import '../../statistics/reading_activity.dart';
 import '../../statistics/presentation/reading_hub.dart';
 import '../../library/domain/library.dart';
@@ -44,24 +46,51 @@ class MorePage extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: SingleChildScrollView(
+              child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   Space.lg,
                   Space.sm,
                   Space.lg,
-                  96,
+                  Space.section,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                children: [
+                    const Center(child: BrandMark(size: 64)),
+                    const SizedBox(height: Space.lg),
                     SettingsGroup(
                       children: [
-                        SwitchListTile.adaptive(
-                          secondary: const Icon(Icons.visibility_off_outlined),
-                          title: Text(strings.incognitoMode),
-                          subtitle: Text(strings.incognitoSummary),
-                          value: settings.incognito,
-                          onChanged: (v) => settings.update(incognito: v),
+                        ListenableBuilder(
+                          listenable: settings,
+                          builder: (context, _) {
+                            final colors = Theme.of(context).colorScheme;
+                            return SwitchListTile.adaptive(
+                              secondary: CircleAvatar(
+                                backgroundColor: settings.incognito
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                foregroundColor: settings.incognito
+                                    ? colors.onPrimary
+                                    : colors.onSurfaceVariant,
+                                child: const Icon(Icons.visibility_off_outlined),
+                              ),
+                              title: Text(strings.incognitoMode),
+                              subtitle: Text(strings.incognitoSummary),
+                              value: settings.incognito,
+                              onChanged: (v) => savePreference(
+                                context, () => settings.update(incognito: v),
+                              ),
+                            );
+                          },
+                        ),
+                        ActionTile(
+                          icon: Icons.account_circle_outlined,
+                          title: strings.profile,
+                          onTap: () => showCloudProfilePage(context, library: library),
+                        ),
+                        ActionTile(
+                          icon: Icons.groups_outlined,
+                          title: strings.communityHub,
+                          subtitle: strings.communityHubBrowse,
+                          onTap: () => showCommunityHubPage(context, library: library),
                         ),
                         ActionTile(
                           icon: Icons.settings_outlined,
@@ -166,12 +195,6 @@ class MorePage extends StatelessWidget {
                               repository: activity.clock,
                             ),
                           ),
-                        ActionTile(
-                          icon: Icons.groups_outlined,
-                          title: strings.communityHub,
-                          subtitle: strings.communityHubBrowse,
-                          onTap: () => showCommunityHubPage(context),
-                        ),
                         if (trackingSupported)
                           ActionTile(
                             icon: Icons.sync_outlined,
@@ -241,8 +264,7 @@ class MorePage extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),

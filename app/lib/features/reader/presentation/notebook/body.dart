@@ -200,6 +200,15 @@ class _NotebookBodyState extends State<NotebookBody> {
             ),
       focus: focus,
       onAnnotate: _annotate,
+      onTranslate: (passage) {
+        final revision = _generation;
+        unawaited(showPassageTranslation(
+          context,
+          bookId: widget.bookId,
+          passage: passage,
+          current: () => mounted && revision == _generation,
+        ));
+      },
     );
     final body = widget.compose?.call(content) ?? content;
     if (!_failed) return body;
@@ -217,4 +226,60 @@ class _NotebookBodyState extends State<NotebookBody> {
       ],
     );
   }
+}
+
+/// Translate text only, with no chapter index to overwrite a saved chapter.
+Future<void> showPassageTranslation(
+  BuildContext context, {
+  required int bookId,
+  required String passage,
+  required bool Function() current,
+}) async {
+  if (passage.isEmpty || !current()) return;
+  final approved = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l10n.readerTranslatePassage),
+      scrollable: true,
+      content: Text(passage),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(context.l10n.translate),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || approved != true || !current() ||
+      ModalRoute.of(context)?.isCurrent != true) return;
+  final result = await showChapterTranslation(
+    context,
+    bookId: bookId,
+    title: context.l10n.readerTranslatePassage,
+    text: passage,
+  );
+  if (!context.mounted || result == null || !current() ||
+      ModalRoute.of(context)?.isCurrent != true) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l10n.translation),
+      scrollable: true,
+      content: SelectableText(result),
+      actions: [
+        TextButton(
+          onPressed: () => copyText(context, result),
+          child: Text(context.l10n.copy),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    ),
+  );
 }

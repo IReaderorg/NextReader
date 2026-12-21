@@ -110,6 +110,7 @@ extension BookStrings on AppStrings {
   String get bookListen => _text('book.listen', 'Listen');
   String get bookPreferences =>
       _text('book.preferences', 'Reading preferences');
+  String get bookDateUploaded => _text('book.dateUploaded', 'Date Uploaded');
   String get bookJump => _text('book.jump', 'Jump to current chapter');
   String get bookCurrentChapterHidden => _text(
     'book.currentChapterHidden',

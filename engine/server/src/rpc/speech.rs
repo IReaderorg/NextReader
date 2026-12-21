@@ -16,12 +16,25 @@ pub(super) fn dispatch(
     match method {
         "speech_validate" => encode(api::speech_validate(server()?)?),
         "speech_passage_ends" => encode(api::speech_passage_ends(get("text")?)?),
+        "speech_cache" => encode(b64(api::speech_cache(
+            state.db_path(), server()?, get("passage")?, get("action")?,
+            approved()?, get("requestId")?,
+        )?)),
+        "speech_cache_size" => encode(api::speech_cache_size(
+            state.db_path(), bool_of(params, "clear").map_err(|_| REJECTED)?,
+        )?),
+        "speech_cache_plan" => encode(api::speech_cache_plan(
+            get("passage")?, get("platform")?,
+        )?),
         "speech_render" => encode(b64(api::speech_render(
             server()?,
             get("passage")?,
             approved()?,
             get("requestId")?,
         )?)),
+        "speech_discover" => encode(api::speech_discover(
+            server()?, get("kind")?, approved()?, get("requestId")?,
+        )?),
         "speech_probe" => encode(api::speech_probe(
             server()?,
             get("passage")?,

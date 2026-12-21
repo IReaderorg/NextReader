@@ -1,11 +1,11 @@
 //! Offline reading milestones are a projection of one library snapshot.
 //! No separate profile, credentials or upload is involved.
 use super::{
-    BadgeUnit, ReadingBadge, ReadingInsights, ReadingPrompt, ReadingRank, ReadingStatistics,
+    BadgeUnit, ReadingBadge, ReadingInsights, ReadingMilestones, ReadingPrompt, ReadingRank, ReadingStatistics,
 };
 
-fn badges(stats: &ReadingStatistics) -> Vec<ReadingBadge> {
-    use BadgeUnit::{Chapter, Day, Minute, Word};
+fn badges(stats: &ReadingStatistics, history: &ReadingMilestones) -> Vec<ReadingBadge> {
+    use BadgeUnit::{Book, Chapter, Day, Minute, Quote, Session, Word};
     let minutes = stats.total_seconds / 60;
     let listening = stats.listening_seconds / 60;
     [
@@ -18,6 +18,16 @@ fn badges(stats: &ReadingStatistics) -> Vec<ReadingBadge> {
         ("deep_diver", Minute, minutes, 600),
         ("audio_explorer", Minute, listening, 30),
         ("wordsmith", Word, stats.words, 50_000),
+        ("first_book", Book, stats.books, 1),
+        ("streak_30", Day, stats.longest_streak, 30),
+        ("books_5", Book, stats.books, 5),
+        ("books_10", Book, stats.books, 10),
+        ("books_25", Book, stats.books, 25),
+        ("books_50", Book, stats.books, 50),
+        ("night_owl", Session, u32::from(history.night_owl), 1),
+        ("early_bird", Session, u32::from(history.early_bird), 1),
+        ("marathon", Minute, history.longest_session_minutes, 120),
+        ("quote_collector", Quote, history.quotes, 10),
     ]
     .into_iter()
     .map(|(id, unit, earned, target)| ReadingBadge {
@@ -70,8 +80,11 @@ fn prompt(stats: &ReadingStatistics) -> (ReadingPrompt, u32) {
     )
 }
 
-pub(super) fn summarize(stats: &ReadingStatistics) -> ReadingInsights {
-    let badges = badges(stats);
+pub(super) fn summarize(
+    stats: &ReadingStatistics,
+    history: &ReadingMilestones,
+) -> ReadingInsights {
+    let badges = badges(stats, history);
     let unlocked_badges = badges.iter().filter(|badge| badge.unlocked).count() as u32;
     let xp = i64::from(stats.chapters) * 10
         + i64::from(stats.total_seconds / 60) * 2
@@ -102,6 +115,8 @@ pub(super) fn summarize(stats: &ReadingStatistics) -> ReadingInsights {
         average_daily_seconds: total.checked_div(stats.active_days).unwrap_or_default(),
         average_session_seconds: total.checked_div(stats.sessions).unwrap_or_default(),
         unlocked_badges,
+        favorite_genres: (!history.favorite_genres.is_empty()).then(|| history.favorite_genres.clone()),
+        currently_reading: Some(history.currently_reading),
         badges,
     }
 }

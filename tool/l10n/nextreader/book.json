@@ -489,5 +489,11 @@
     "es": "Espaciado estándar de EPUB",
     "fa": "فاصلهٔ معمول متن در EPUB",
     "ar": "التباعد القياسي لنص EPUB"
+  },
+  "book.dateUploaded": {
+    "en": "Date Uploaded",
+    "es": "Fecha de publicación",
+    "fa": "تاریخ انتشار",
+    "ar": "تاريخ النشر"
   }
 }

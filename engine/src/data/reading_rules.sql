@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS reading_server (
     endpoint TEXT NOT NULL CHECK(octet_length(endpoint) BETWEEN 1 AND 1536),
     source TEXT NOT NULL CHECK(octet_length(source) BETWEEN 2 AND 12),
     target TEXT NOT NULL CHECK(octet_length(target) BETWEEN 2 AND 12),
-    provider TEXT NOT NULL CHECK(provider IN ('libreTranslate','openAiCompatible','deepL')),
+    provider TEXT NOT NULL CHECK(provider IN ('libreTranslate','openAiCompatible','deepL','ollama',
+        'openAi','openRouter','deepSeek','nvidia','claude','gemini','googleTranslate','huggingFace','mlKit','geminiNano')),
     model TEXT NOT NULL CHECK(octet_length(model) <= 384),
-    prompt TEXT NOT NULL CHECK(octet_length(prompt) <= 1536)
+    prompt TEXT NOT NULL CHECK(octet_length(prompt) <= 1536),
+    tuning TEXT CHECK(tuning IS NULL OR octet_length(tuning) <= 1024)
 );

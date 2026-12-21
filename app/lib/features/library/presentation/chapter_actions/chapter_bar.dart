@@ -154,6 +154,10 @@ class ChapterRow extends StatelessWidget {
     required this.selected,
     required this.selecting,
     required this.numbersOnly,
+    this.highlight,
+    this.matchNumber = false,
+    this.showUpload = false,
+    this.extend,
     required this.open,
     required this.select,
     required this.transfer,
@@ -161,7 +165,56 @@ class ChapterRow extends StatelessWidget {
   final int index;
   final ChapterInfo info;
   final bool current, mapped, selected, selecting, numbersOnly;
-  final VoidCallback? open, select, transfer;
+  final VoidCallback? open, select, transfer, extend;
+  final RegExp? highlight;
+  final bool matchNumber, showUpload;
+
+  Widget _label(BuildContext context, String label, bool activeCurrent) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = activeCurrent
+        ? theme.textTheme.bodyLarge?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w600,
+          )
+        : info.wasRead && !selected
+        ? theme.textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant)
+        : null;
+    final matcher = highlight;
+    if (matcher == null && !matchNumber) {
+      return Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: style);
+    }
+    final mark = TextStyle(
+      backgroundColor: colors.tertiaryContainer,
+      color: colors.onTertiaryContainer,
+      fontWeight: FontWeight.bold,
+    );
+    final spans = <TextSpan>[];
+    var start = 0;
+    if (matcher != null) {
+      // Only visible rows build spans. Bound work for long chapter titles.
+      for (final match in matcher.allMatches(label).take(16)) {
+        if (start < match.start) {
+          spans.add(TextSpan(text: label.substring(start, match.start)));
+        }
+        spans.add(TextSpan(text: match.group(0), style: mark));
+        start = match.end;
+      }
+    }
+    if (start < label.length) {
+      spans.add(TextSpan(
+        text: label.substring(start),
+        style: start == 0 && matchNumber ? mark : null,
+      ));
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      semanticsLabel: label,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +222,12 @@ class ChapterRow extends StatelessWidget {
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
     // The status text also names the decorative bookmark and offline icons.
+    final upload = info.uploadedAtMs;
     final status = [
+      if (showUpload && upload != null && upload > 0 && upload <= 253402300799999)
+        MaterialLocalizations.of(context).formatCompactDate(
+          DateTime.fromMillisecondsSinceEpoch(upload),
+        ),
       if (info.bookmarked) strings.bookmarked,
       if (info.wasRead) strings.read,
       if (info.available)
@@ -179,8 +237,10 @@ class ChapterRow extends StatelessWidget {
       else
         strings.noChapters,
     ];
-    final label = numbersOnly ? '${strings.chapter} $number' : info.title;
-    final activeCurrent = !selecting && current;
+    final label = numbersOnly && (highlight == null || matchNumber)
+        ? '${strings.chapter} $number'
+        : info.title;
+    final activeCurrent = !selected && current;
 
     Widget tile(FocusNode row) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -196,17 +256,7 @@ class ChapterRow extends StatelessWidget {
             ? colors.secondaryContainer
             : colors.primaryContainer.withValues(alpha: .42),
         selectedColor: selecting ? colors.onSecondaryContainer : colors.primary,
-        title: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: activeCurrent
-              ? Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                )
-              : null,
-        ),
+        title: _label(context, label, activeCurrent),
         subtitle: Row(
           children: [
             if (info.available) ...[
@@ -222,10 +272,8 @@ class ChapterRow extends StatelessWidget {
             ),
           ],
         ),
-        leading: selecting
-            ? Icon(
-                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-              )
+        leading: selecting && selected
+            ? const Icon(Icons.check_circle_rounded)
             : activeCurrent
             ? Container(
                 width: 36,
@@ -241,6 +289,8 @@ class ChapterRow extends StatelessWidget {
                   color: colors.onPrimary,
                 ),
               )
+            : selecting
+            ? const Icon(Icons.circle_outlined)
             : numbersOnly
             ? null
             : ConstrainedBox(
@@ -265,7 +315,7 @@ class ChapterRow extends StatelessWidget {
             ? Icon(Icons.bookmark_rounded, color: colors.primary)
             : null,
         onTap: selecting ? select : open,
-        onLongPress: select,
+        onLongPress: extend ?? select,
       ),
     );
 

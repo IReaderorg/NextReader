@@ -1,0 +1,44 @@
+{
+  "opds.catalog": {
+    "en": "OPDS catalog",
+    "es": "Catálogo OPDS",
+    "fa": "فهرست OPDS",
+    "ar": "فهرس OPDS"
+  },
+  "opds.address": {
+    "en": "Catalog URL",
+    "es": "URL del catálogo",
+    "fa": "نشانی فهرست",
+    "ar": "رابط الفهرس"
+  },
+  "opds.hint": {
+    "en": "Use a public HTTPS catalog that does not require sign-in.",
+    "es": "Usa un catálogo HTTPS público que no requiera iniciar sesión.",
+    "fa": "از فهرست عمومی HTTPS بدون نیاز به ورود استفاده کنید.",
+    "ar": "استخدم فهرس HTTPS عامًا لا يتطلب تسجيل الدخول."
+  },
+  "opds.failed": {
+    "en": "Could not open this catalog. Check the address and try again.",
+    "es": "No se pudo abrir el catálogo. Comprueba la dirección y vuelve a intentarlo.",
+    "fa": "فهرست باز نشد. نشانی را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذر فتح الفهرس. تحقق من الرابط وحاول مرة أخرى."
+  },
+  "opds.empty": {
+    "en": "No supported books or catalogs on this page.",
+    "es": "No hay libros ni catálogos compatibles en esta página.",
+    "fa": "این صفحه کتاب یا فهرست پشتیبانی‌شده‌ای ندارد.",
+    "ar": "لا توجد كتب أو فهارس مدعومة في هذه الصفحة."
+  },
+  "opds.confirm": {
+    "en": "Download and import this {0} book from the following host?",
+    "es": "¿Descargar e importar este libro {0} del siguiente servidor?",
+    "fa": "کتاب {0} از میزبان زیر دریافت و وارد شود؟",
+    "ar": "هل تريد تنزيل كتاب {0} هذا واستيراده من المضيف التالي؟"
+  },
+  "opds.importFailed": {
+    "en": "Could not import this book. Try again or choose another format.",
+    "es": "No se pudo importar el libro. Inténtalo de nuevo o elige otro formato.",
+    "fa": "کتاب وارد نشد. دوباره تلاش کنید یا قالب دیگری برگزینید.",
+    "ar": "تعذر استيراد الكتاب. أعد المحاولة أو اختر صيغة أخرى."
+  }
+}

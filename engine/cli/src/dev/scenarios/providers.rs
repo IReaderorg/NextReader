@@ -53,6 +53,7 @@ pub(super) fn translation(ctx: &Context, fixture: &Fixture, require: &mut Check<
         provider: "libreTranslate".into(),
         model: String::new(),
         prompt: String::new(),
+        tuning: None,
     };
     let approved = api::reading_server_set(fixture.db(), Some(profile), settings.revision)?;
     let mut request = TranslationRequest {

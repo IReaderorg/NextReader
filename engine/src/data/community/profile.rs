@@ -6,7 +6,8 @@ use super::{
     *,
 };
 use crate::domain::community::{
-    CloudProfile, CommunityAnnouncementItem, CommunityHubSnapshot, DiscordLiveStatus, UserBadgeItem,
+    CloudProfile, CommunityAnnouncementItem, CommunityHubSnapshot, DiscordLiveStatus, ProfileComment,
+    ProfileSocial, UserBadgeItem,
 };
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -81,10 +82,11 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
         .eq("id", user)
         .limit(1)
         .load(client)?;
-    let row = rows.first().unwrap_or(&Value::Null);
-    if field(row, "id").is_some_and(|id| id != user) {
-        return Err(INVALID.into());
-    }
+    let row = match rows.as_slice() {
+        [] => &Value::Null,
+        [row] if field(row, "id") == Some(user.as_str()) => row,
+        _ => return Err(INVALID.into()),
+    };
     let badges = user_badges(client, user)?;
     // A cached profile or user-editable metadata never grants admin access.
     let admin = optional(client.rpc(remote::IS_ADMIN, json!({"p_user_id":user})))?;
@@ -173,6 +175,113 @@ pub fn profile(db: &str, force_refresh: bool) -> Result<Option<CloudProfile>> {
         return Ok(Some(snapshot));
     }
     hydrate(&client).map(Some)
+}
+
+fn own_profile<'a>(db: &'a str, expected: &str) -> Result<Client<'a>> {
+    let client = Client::signed(db, Role::Auth)?;
+    if client.user()? != expected {
+        return Err(STALE.into());
+    }
+    Ok(client)
+}
+
+/// Never fetch avatar URLs supplied directly by a caller. The signed-in
+/// account must still have the exact address the reader just approved.
+pub fn profile_avatar(db: &str, profile_id: &str, url: &str, approved: bool) -> Result<Vec<u8>> {
+    if !approved {
+        return Err("community.consent".into());
+    }
+    let url = https(bounded(url, 4096)?, true)?;
+    let client = own_profile(db, profile_id)?;
+    let rows = Select::new(remote::USERS)
+        .fields("id,avatar_url")
+        .eq("id", profile_id)
+        .limit(1)
+        .load(&client)?;
+    let row = rows.first().ok_or(ABSENT)?;
+    if field(row, "id") != Some(profile_id)
+        || field(row, "avatar_url").map(str::trim) != Some(url)
+    {
+        return Err(STALE.into());
+    }
+    let bytes = client.external(url, 4 * 1024 * 1024, Duration::from_secs(15))?;
+    crate::data::cover::thumbnail(&bytes).map_err(|_| INVALID.into())
+}
+
+pub fn profile_social(db: &str, profile_id: &str) -> Result<ProfileSocial> {
+    let client = own_profile(db, profile_id)?;
+    // Select only the reader's own ID. No fan-out requests for other profiles.
+    let count = |column: &'static str| -> Result<u32> {
+        let rows = Select::new(remote::FOLLOWS)
+            .fields(column)
+            .eq(column, profile_id)
+            .limit(1000)
+            .load(&client)?;
+        if rows.iter().any(|row| field(row, column) != Some(profile_id)) {
+            return Err(INVALID.into());
+        }
+        Ok(rows.len() as u32)
+    };
+    let followers = optional(count("following_id"))?;
+    let following = optional(count("follower_id"))?;
+    let comments = optional(Select::new(remote::COMMENTS)
+        .fields("profile_user_id,commenter_id,comment_text,likes_count,created_at,author:users!profile_comments_commenter_id_fkey(username,display_name,is_public_profile)")
+        .eq("profile_user_id", profile_id)
+        .order("created_at.desc")
+        .limit(20)
+        .load(&client))?
+        .map(|rows| {
+            rows.iter().filter_map(|row| {
+                if field(row, "profile_user_id") != Some(profile_id) {
+                    return None;
+                }
+                let own = field(row, "commenter_id")? == profile_id;
+                let author = &row["author"];
+                let name = if own || author["is_public_profile"] == true {
+                    field(author, "display_name").or_else(|| field(author, "username"))
+                } else {
+                    None
+                };
+                let body = field(row, "comment_text")?;
+                if body.chars().count() > 500 {
+                    return None;
+                }
+                Some(ProfileComment {
+                    author: name.unwrap_or_default().chars().take(128).collect(),
+                    own,
+                    text: body.into(),
+                    likes: u32::try_from(int(row, "likes_count")).unwrap_or_default(),
+                    created_at: text(row, "created_at"),
+                })
+            }).collect()
+        });
+    client.current()?;
+    if followers.is_none() && following.is_none() && comments.is_none() {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(ProfileSocial { followers, following, comments })
+}
+
+pub fn post_profile_comment(
+    db: &str,
+    profile_id: &str,
+    text: &str,
+    approved: bool,
+) -> Result<()> {
+    if !approved {
+        return Err("community.consent".into());
+    }
+    let body = bounded(text, 2000)?;
+    if body.is_empty() || body.chars().count() > 500 {
+        return Err(REJECTED.into());
+    }
+    let client = own_profile(db, profile_id)?;
+    client.insert(remote::COMMENTS, json!({
+        "profile_user_id": profile_id,
+        "commenter_id": client.user()?,
+        "comment_text": body,
+    }), None, false)?;
+    Ok(())
 }
 
 fn widget(client: &Client<'_>) -> Result<DiscordLiveStatus> {

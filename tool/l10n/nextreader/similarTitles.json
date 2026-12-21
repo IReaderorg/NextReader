@@ -1,0 +1,104 @@
+{
+  "similarTitles.title": {
+    "en": "Similar titles",
+    "es": "Títulos similares",
+    "fa": "عنوان‌های مشابه",
+    "ar": "عناوين مشابهة"
+  },
+  "similarTitles.settings": {
+    "en": "Similar titles (experimental)",
+    "es": "Títulos similares (experimental)",
+    "fa": "عنوان‌های مشابه (آزمایشی)",
+    "ar": "عناوين مشابهة (تجريبي)"
+  },
+  "similarTitles.show": {
+    "en": "Show similar titles",
+    "es": "Mostrar títulos similares",
+    "fa": "نمایش عنوان‌های مشابه",
+    "ar": "عرض العناوين المشابهة"
+  },
+  "similarTitles.localHint": {
+    "en": "Suggest books from your library without contacting sources.",
+    "es": "Sugiere libros de tu biblioteca sin consultar las fuentes.",
+    "fa": "کتاب‌های کتابخانه را بدون اتصال به منابع پیشنهاد می‌دهد.",
+    "ar": "اقتراح كتب من مكتبتك دون الاتصال بالمصادر."
+  },
+  "similarTitles.explore": {
+    "en": "Only in Explore",
+    "es": "Solo en Explorar",
+    "fa": "فقط در کاوش",
+    "ar": "في الاستكشاف فقط"
+  },
+  "similarTitles.exploreHint": {
+    "en": "Show suggestions only on details opened from Explore or Search.",
+    "es": "Mostrar sugerencias solo en detalles abiertos desde Explorar o Buscar.",
+    "fa": "فقط در جزئیات بازشده از کاوش یا جستجو پیشنهاد بده.",
+    "ar": "عرض الاقتراحات فقط في التفاصيل المفتوحة من الاستكشاف أو البحث."
+  },
+  "similarTitles.source": {
+    "en": "Similar titles source",
+    "es": "Fuente de títulos similares",
+    "fa": "منبع عنوان‌های مشابه",
+    "ar": "مصدر العناوين المشابهة"
+  },
+  "similarTitles.same": {
+    "en": "Same source only",
+    "es": "Solo la misma fuente",
+    "fa": "فقط همان منبع",
+    "ar": "المصدر نفسه فقط"
+  },
+  "similarTitles.other": {
+    "en": "Other sources",
+    "es": "Otras fuentes",
+    "fa": "منابع دیگر",
+    "ar": "مصادر أخرى"
+  },
+  "similarTitles.all": {
+    "en": "All sources",
+    "es": "Todas las fuentes",
+    "fa": "همه منابع",
+    "ar": "كل المصادر"
+  },
+  "similarTitles.mode": {
+    "en": "Match mode",
+    "es": "Modo de coincidencia",
+    "fa": "روش تطبیق",
+    "ar": "طريقة المطابقة"
+  },
+  "similarTitles.name": {
+    "en": "Similar by name",
+    "es": "Por nombre",
+    "fa": "بر اساس نام",
+    "ar": "حسب الاسم"
+  },
+  "similarTitles.genre": {
+    "en": "Shared genres",
+    "es": "Géneros comunes",
+    "fa": "ژانرهای مشترک",
+    "ar": "أنواع مشتركة"
+  },
+  "similarTitles.category": {
+    "en": "Shared library categories",
+    "es": "Categorías comunes de la biblioteca",
+    "fa": "دسته‌های مشترک کتابخانه",
+    "ar": "فئات المكتبة المشتركة"
+  },
+  "similarTitles.limit": {
+    "en": "Maximum number of similar titles",
+    "es": "Número máximo de títulos similares",
+    "fa": "حداکثر تعداد عنوان‌های مشابه",
+    "ar": "الحد الأقصى للعناوين المشابهة"
+  },
+  "similarTitles.saveFirst": {
+    "en": "Add this book to a library category to see related titles.",
+    "es": "Añade este libro a una categoría de la biblioteca para ver títulos relacionados.",
+    "fa": "برای دیدن عنوان‌های مشابه این کتاب را به یک دسته اضافه کنید.",
+    "ar": "أضف الكتاب إلى فئة في المكتبة لعرض عناوين مرتبطة."
+  },
+  "similarTitles.noGenre": {
+    "en": "No genre information is available for this book.",
+    "es": "No hay información de género para este libro.",
+    "fa": "اطلاعات ژانر این کتاب در دسترس نیست.",
+    "ar": "لا تتوفر معلومات عن نوع هذا الكتاب."
+  }
+}

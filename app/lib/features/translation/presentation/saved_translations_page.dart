@@ -7,6 +7,8 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/saved_translation.dart';
+import '../domain/shared_translation.dart';
+import 'shared_chapter.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'translation_messages.dart';
@@ -21,12 +23,14 @@ class SavedTranslationsPage extends StatefulWidget {
     required this.service,
     required this.repository,
     this.bookId,
+    this.shared,
   });
 
   final SavedTranslationRepository savedRepository;
   final TranslationService service;
   final TranslationRepository repository;
   final int? bookId;
+  final SharedTranslations? shared;
 
   @override
   State<SavedTranslationsPage> createState() => _SavedTranslationsPageState();
@@ -364,6 +368,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
               item.targetLang,
               item.charCount,
             ),
+          ),
+          onTap: widget.shared == null || _editing ? null : () => openSharedChapter(
+            context, repository: widget.shared!, bookId: item.bookId,
+            chapterIndex: item.chapterIndex, language: item.targetLang,
           ),
           trailing: IconButton(
             tooltip: context.l10n.savedTranslationDelete,

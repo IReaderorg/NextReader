@@ -1,10 +1,15 @@
 package dev.nextreader.app
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.nextreader.app.speech.SpeechPlugin
+import dev.nextreader.app.translation.DeviceTranslation
 import dev.nextreader.app.storage.BackupFolders
 import dev.nextreader.app.storage.DownloadPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -12,6 +17,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 open class MainActivity : FlutterFragmentActivity() {
+    private var tracking: MethodChannel? = null
+    private var translation: MethodChannel? = null
     private var display: MethodChannel? = null
     private var deepLinks: MethodChannel? = null
     private var folders: BackupFolders? = null
@@ -40,6 +47,11 @@ open class MainActivity : FlutterFragmentActivity() {
         )
         initialDeepLinkUri = intent?.dataString?.takeIf { it.startsWith("nextreader://") }
         flutterEngine.plugins.add(SpeechPlugin())
+        translation?.setMethodCallHandler(null)
+        translation = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dev.nextreader.app/translation",
+        ).also { it.setMethodCallHandler(DeviceTranslation::handle) }
         folders?.close()
         folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
         photos?.close()
@@ -52,11 +64,20 @@ open class MainActivity : FlutterFragmentActivity() {
             permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        tracking?.setMethodCallHandler(null)
+        tracking = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.nextreader.app/tracking").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method != "wifiConnected") result.notImplemented()
+                else result.success(onValidatedWifi())
+            }
+        }
+        ReaderShare.register(flutterEngine.dartExecutor.binaryMessenger, this)
         display?.setMethodCallHandler(null)
         display = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.nextreader.app/display").apply {
             setMethodCallHandler { call, result ->
                 val on = call.arguments as? Boolean
                 when {
+                    call.method == "systemAccents" -> result.success(systemAccents())
                     call.method == "readerBrightness" -> {
                         val level = call.arguments
                         if (level != null && level !is Int) {
@@ -127,9 +148,37 @@ open class MainActivity : FlutterFragmentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun systemAccents(): List<Int>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        return try {
+            listOf(
+                getColor(android.R.color.system_accent1_600),
+                getColor(android.R.color.system_accent2_600),
+                getColor(android.R.color.system_accent3_600),
+                getColor(android.R.color.system_accent1_200),
+                getColor(android.R.color.system_accent2_200),
+                getColor(android.R.color.system_accent3_200),
+            )
+        } catch (_: android.content.res.Resources.NotFoundException) {
+            null
+        }
+    }
+
+    private fun refreshSystemAccents() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            display?.invokeMethod("systemAccentsChanged", systemAccents())
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshSystemAccents()
+    }
+
     override fun onResume() {
         super.onResume()
         readerResumed = true
+        refreshSystemAccents()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -145,7 +194,23 @@ open class MainActivity : FlutterFragmentActivity() {
         super.onPause()
     }
 
+    private fun onValidatedWifi(): Boolean = try {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val caps = manager?.getNetworkCapabilities(manager.activeNetwork)
+        caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (_: SecurityException) {
+        false
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        translation?.setMethodCallHandler(null)
+        translation = null
+        tracking?.setMethodCallHandler(null)
+        tracking = null
         readerResumed = false
         readerBrightness.update(null)
         photos?.close()

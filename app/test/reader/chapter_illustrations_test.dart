@@ -144,6 +144,7 @@ Future<Book> _open(
                 wasRead: false,
                 available: true,
                 addedAt: 0,
+                uploadedAtMs: null,
               ),
           ],
         ),

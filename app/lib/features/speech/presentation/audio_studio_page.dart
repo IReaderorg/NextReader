@@ -4,10 +4,16 @@ import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/listening_preferences.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
+import 'listening_appearance.dart';
+import 'audio_cache_page.dart';
+import 'voice_bench.dart';
 import 'server_picker.dart';
 import 'speech_messages.dart';
+
+part 'studio_models.dart';
 
 Future<void> showAudioStudio(
   BuildContext context, {
@@ -42,10 +48,12 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   SpeechProfiles? _profiles;
   SpeechIssue? _issue;
   bool _busy = false;
+  int _tab = 0;
 
   @override
   void initState() {
     super.initState();
+    listeningPreferences.load();
     _load();
   }
 
@@ -148,6 +156,17 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
       widget.onServerSelected?.call(result.active?.server);
     }
     notify(context, context.l10n.speechSaved(savedName));
+    if (previous != null && previous.id.isEmpty) {
+      final added = result.items.where(
+        (item) => !profiles.items.any((old) => old.id == item.id),
+      ).firstOrNull;
+      if (added != null && await confirmReaderAction(
+        context, context.l10n.studioUseModel,
+        [added.name, added.server.address].join('\n'), action: context.l10n.select,
+      ) && mounted) {
+        await _activate(added);
+      }
+    }
   }
 
   String _description(AudioEngineProfile profile, AppStrings labels) {
@@ -162,15 +181,24 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final profiles = _profiles;
     final active = profiles?.active;
     final editable = profiles != null && !_busy && _issue == null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(labels.appHomeStudio),
+        title: Text(labels.studioTitle),
         actions: [
+          IconButton(
+            tooltip: labels.listeningPlayback,
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () async {
+              await listeningPreferences.load();
+              if (!context.mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const _PlaybackDefaults()),
+              );
+            },
+          ),
           IconButton(
             tooltip: labels.speechAddEngine,
             icon: const Icon(Icons.add_rounded),
@@ -193,28 +221,52 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                   )
                 : profiles == null
                 ? const Center(child: CircularProgressIndicator())
-                : ListView(
+                  : ListView(
                     padding: Space.sheet,
                     children: [
-                      Card(
-                        color: colors.primaryContainer.withValues(alpha: .42),
-                        elevation: 0,
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.graphic_eq_rounded,
-                            color: colors.primary,
-                          ),
-                          title: Text(
-                            active?.name ?? labels.speechDefaultVoice,
-                          ),
-                          subtitle: Text(
-                            active == null
-                                ? labels.speechSystemHint
-                                : _description(active, labels),
-                          ),
+                      if (speechSupported)
+                        StudioVoiceBench(
+                          key: ValueKey((active?.id, profiles.revision)),
+                          server: active?.server,
+                          name: active?.name ?? labels.speechDefaultVoice,
+                          enabled: editable,
+                        ),
+                      const SizedBox(height: Space.md),
+                      DefaultTabController(
+                        length: 4,
+                        initialIndex: _tab,
+                        child: TabBar(
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          onTap: (value) => setState(() => _tab = value),
+                          tabs: [
+                            Tab(text: labels.studioVoices),
+                            Tab(text: labels.studioModels),
+                            Tab(text: labels.studioPlayback),
+                            Tab(text: labels.studioHighlights),
+                          ],
                         ),
                       ),
                       if (_busy) const LinearProgressIndicator(),
+                      const SizedBox(height: Space.md),
+                      if (_tab == 1)
+                        _CloudModels(
+                          profiles: profiles, editable: editable,
+                          edit: _edit, select: _activate, remove: _delete,
+                        )
+                      else if (_tab >= 2)
+                        _PlaybackDefaults(key: ValueKey(_tab), section: _tab)
+                      else ...[
+                      ActionTile(
+                        icon: Icons.record_voice_over_outlined,
+                        title: labels.listeningBench,
+                        subtitle: active?.name ?? labels.speechDefaultVoice,
+                        onTap: editable && speechSupported
+                            ? () => showVoiceBench(context, active?.server)
+                            : null,
+                      ),
+                      if (active?.server.kind == ServerKind.openai)
+                        SpeechKeyTile(key: ObjectKey(active!.server), server: active.server),
                       const SizedBox(height: Space.lg),
                       SectionHeader(labels.speechEngines),
                       SettingsGroup(
@@ -281,6 +333,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                           probe: widget.probe,
                           enabled: editable,
                         ),
+                      ],
                       ],
                     ],
                   ),
@@ -440,6 +493,154 @@ class _SamplePanelState extends State<_SamplePanel> {
           ),
         ),
       ],
+    );
+  }
+}
+class _PlaybackDefaults extends StatefulWidget {
+  const _PlaybackDefaults({super.key, this.section});
+  final int? section;
+
+  @override
+  State<_PlaybackDefaults> createState() => _PlaybackDefaultsState();
+}
+
+class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
+  final _prefs = listeningPreferences;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _save(Future<void> Function() action) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await action();
+    } on ListeningSaveFailure {
+      if (mounted) notify(context, context.l10n.listeningSaveFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final options = _prefs.value;
+    Widget presets(String title, int current, Future<void> Function(int) save) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                for (final limit in ListeningOptions.mergePresets)
+                  ChoiceChip(
+                    label: Text(limit == 0 ? s.off : s.formatNumber(limit)),
+                    selected: limit == current,
+                    onSelected: _saving
+                        ? null
+                        : (selected) {
+                            if (selected) _save(() => save(limit));
+                          },
+                  ),
+              ],
+            ),
+          ],
+        );
+    Widget toggle(
+      String title,
+      bool enabled,
+      Future<void> Function(bool) change,
+    ) => SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      value: enabled,
+      onChanged: _saving ? null : (v) => _save(() => change(v)),
+    );
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.section != 3) ...[
+                toggle(
+                  s.autoNextChapter,
+                  options.autoNext,
+                  (v) => _prefs.update(autoNext: v),
+                ),
+                toggle(
+                  s.speechFollow,
+                  options.followSpeech,
+                  (v) => _prefs.update(followSpeech: v),
+                ),
+                toggle(
+                  s.ttsPauseOnExit,
+                  options.pauseOnExit,
+                  (v) => _prefs.update(pauseOnExit: v),
+                ),
+                toggle(
+                  s.pageMode,
+                  options.paged,
+                  (v) => _prefs.update(paged: v),
+                ),
+                toggle(
+                  s.immersiveMode,
+                  options.immersive,
+                  (v) => _prefs.update(immersive: v),
+                ),
+                const Divider(),
+                Text(s.listeningMergeHint),
+                const SizedBox(height: Space.md),
+                presets(
+                  s.listeningNativeMerge,
+                  options.nativeMerge,
+                  (v) => _prefs.update(nativeMerge: v),
+                ),
+                presets(
+                  s.listeningRemoteMerge,
+                  options.remoteMerge,
+                  (v) => _prefs.update(remoteMerge: v),
+                ),
+                const Divider(),
+                ActionTile(
+                  icon: Icons.audio_file_outlined,
+                  title: s.listeningCache,
+                  onTap: () => showAudioCache(context),
+                ),
+        ],
+        if (widget.section != 2) ...[
+                HighlightControls(
+                  prefs: _prefs,
+                  awaiting: _saving,
+                  run: _save,
+                ),
+                const Divider(),
+                AbsorbPointer(
+                  absorbing: _saving,
+                  child: ListeningPalette(
+                    options: options,
+                    save: (style) => _save(() => _prefs.update(style: style)),
+                  ),
+                ),
+        ],
+      ],
+    );
+    if (widget.section != null) return controls;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.listeningPlayback)),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(padding: Space.sheet, children: [controls]),
+          ),
+        ),
+      ),
     );
   }
 }

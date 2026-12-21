@@ -57,13 +57,15 @@ Future<Stream<List<int>>?> _pickStream(List<String> extensions) async {
 Future<Stream<List<int>>?> pickFontStream() =>
     _pickStream(const ['ttf', 'otf']);
 
-Future<Stream<List<int>>?> pickReaderBackdropStream() async {
+const maxArtworkBytes = 10 * 1024 * 1024;
+
+Future<Stream<List<int>>?> pickReaderBackdropStream({bool artwork = false}) async {
   if (!_android) {
     final file = await pickInputFile(const ['png', 'jpg', 'jpeg']);
     if (file == null) return null;
     // Reject known oversized files before fetching even the first slice.
     // The store still limits streamed bytes when metadata is absent or wrong.
-    if ((file.lengthSync() ?? 0) > ReaderBackdropStore.maxBytes) {
+    if ((file.lengthSync() ?? 0) > (artwork ? maxArtworkBytes : ReaderBackdropStore.maxBytes)) {
       throw const BackdropFailure(
         BackdropIssue.tooLarge,
         BackdropOperation.pick,
@@ -71,7 +73,7 @@ Future<Stream<List<int>>?> pickReaderBackdropStream() async {
     }
     return file.readAsByteStream();
   }
-  final bytes = await _documents.invokeMethod<Uint8List>('pick');
+  final bytes = await _documents.invokeMethod<Uint8List>(artwork ? 'pickArtwork' : 'pick');
   return bytes == null ? null : Stream.value(bytes);
 }
 
@@ -100,6 +102,9 @@ final class DocumentSaver {
     final uri = await _save(fileName: name, bytes: bytes, mimeType: mime);
     return _browser || uri != null;
   }
+
+  Future<bool> artwork(Uint8List bytes) =>
+      _write('NextReader-art.png', 'image/png', bytes);
 
   Future<bool> backup(Uint8List bytes) {
     final date = DateTime.now().toIso8601String().substring(0, 10);

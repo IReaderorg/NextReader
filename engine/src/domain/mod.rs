@@ -2,6 +2,7 @@ pub mod activity;
 pub mod annotations;
 pub mod category_rules;
 pub mod cloud_sync;
+pub mod peer_sync;
 pub mod collection_page;
 pub mod community;
 pub mod diagnostics;
@@ -21,6 +22,10 @@ pub mod shelf_query;
 use shelf_query::ShelfInfo;
 pub mod source_comparison;
 pub mod speech_profiles;
+pub mod app_updates;
+pub mod art_generation;
+pub mod community_translations;
+pub mod similar_titles;
 pub mod speech_service;
 pub mod statistics;
 pub mod storage;
@@ -46,6 +51,22 @@ pub(crate) fn hex_digest(bytes: &[u8]) -> String {
 pub struct Chapter {
     pub title: String,
     pub text: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct OpdsEntry {
+    pub title: String,
+    pub author: String,
+    pub format: String,
+    pub url: String,
+    pub host: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct OpdsPage {
+    pub title: String,
+    pub entries: Vec<OpdsEntry>,
+    pub next: Option<String>,
 }
 
 /// Options for the shared EPUB writer. Readers still require the EPUB 2
@@ -132,6 +153,8 @@ pub struct ChapterInfo {
     pub was_read: bool,
     #[serde(default)]
     pub added_at: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded_at_ms: Option<i64>,
 }
 
 pub trait LibraryRepository {

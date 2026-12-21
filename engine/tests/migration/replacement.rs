@@ -12,6 +12,7 @@ use nextreader_engine::{
 
 fn details(host: &str, rows: &[(&str, &str)]) -> LinkedDetails {
     LinkedDetails {
+        genres: None,
         source_id: format!("reader:{host}"),
         book_url: format!("https://{host}.example/book"),
         title: "Sea".into(),
@@ -21,6 +22,7 @@ fn details(host: &str, rows: &[(&str, &str)]) -> LinkedDetails {
         chapters: rows
             .iter()
             .map(|(path, title)| LinkedChapter {
+                uploaded_at_ms: None,
                 url: format!("https://{host}.example/{path}"),
                 title: (*title).into(),
             })

@@ -11,6 +11,8 @@ import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import androidx.annotation.RequiresApi
 import java.io.InputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.UUID
 
 /** A single new pending document on primary storage. Never enumerate the
@@ -77,7 +79,65 @@ internal class BackupPublication(context: Context) {
         check(resolver.update(row.uri(), values, match, row.values()) == 1)
     }
 
+    @RequiresApi(30)
+    private fun generation(row: PendingBackup, size: Long): Long {
+        val projection = columns + arrayOf(
+            MediaColumns.IS_TRASHED, MediaColumns.SIZE, MediaColumns.GENERATION_MODIFIED,
+        )
+        return requireNotNull(resolver.query(row.uri(), projection, null, null, null)).use { cursor ->
+            check(cursor.moveToFirst() && cursor.count == 1)
+            check(cursor.getLong(0) == row.id && cursor.getString(1) == packageName &&
+                cursor.getString(2) == PendingBackup.FOLDER && cursor.getString(3) == row.name &&
+                cursor.getInt(4) == 0 && cursor.getInt(5) == 0 && cursor.getLong(6) == size)
+            cursor.getLong(7)
+        }
+    }
+
+    /** A published replacement must match the engine output byte for byte.
+     * Re-read old candidates outside the grant monitor before requesting Trash. */
+    @RequiresApi(30)
+    fun inspect(row: PendingBackup, size: Long, digest: String, proceed: () -> Boolean): Long {
+        val before = generation(row, size)
+        check(before > 0 && proceed())
+        val hash = MessageDigest.getInstance("SHA-256")
+        val source = requireNotNull(resolver.openInputStream(row.uri()))
+        DigestInputStream(source, hash).use { input ->
+            val block = ByteArray(64 * 1024)
+            var remaining = size
+            while (remaining > 0) {
+                check(proceed())
+                val count = input.read(block, 0, minOf(block.size.toLong(), remaining).toInt())
+                check(count > 0)
+                remaining -= count
+            }
+            check(input.read() == -1)
+        }
+        check(hash.backupDigest() == digest && before == generation(row, size))
+        return before
+    }
+
+    @RequiresApi(30)
+    fun unchanged(entry: SavedBackup): Boolean =
+        generation(entry.row, entry.size) == entry.generation
+
+    @RequiresApi(30)
+    fun trash(entry: SavedBackup, newest: SavedBackup) {
+        check(entry.row.id != newest.row.id && entry.row.token != newest.row.token)
+        check(generation(newest.row, newest.size) == newest.generation)
+        val where = "$match AND ${MediaColumns.IS_TRASHED}=? AND ${MediaColumns.SIZE}=? " +
+            "AND ${MediaColumns.GENERATION_MODIFIED}=?"
+        val values = arrayOf(
+            entry.row.id.toString(), packageName, PendingBackup.FOLDER, entry.row.name,
+            "0", "0", entry.size.toString(), entry.generation.toString(),
+        )
+        val trash = ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }
+        check(resolver.update(entry.row.uri(), trash, where, values) == 1)
+    }
+
     fun discard(row: PendingBackup) {
         if (row.id > 0 && verified(row)) resolver.delete(row.uri(), match, row.values())
     }
 }
+
+internal fun MessageDigest.backupDigest(): String =
+    digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }

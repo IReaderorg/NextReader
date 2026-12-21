@@ -1,0 +1,44 @@
+{
+  "appearanceExtra.appFont": {
+    "en": "App UI font",
+    "es": "Fuente de la interfaz",
+    "fa": "قلم رابط برنامه",
+    "ar": "خط واجهة التطبيق"
+  },
+  "appearanceExtra.followReader": {
+    "en": "Follow reader font",
+    "es": "Usar la fuente del lector",
+    "fa": "استفاده از قلم مطالعه",
+    "ar": "استخدام خط القارئ"
+  },
+  "appearanceExtra.toolbar": {
+    "en": "Toolbar color",
+    "es": "Color de la barra de herramientas",
+    "fa": "رنگ نوار ابزار",
+    "ar": "لون شريط الأدوات"
+  },
+  "appearanceExtra.materialYou": {
+    "en": "Material You",
+    "es": "Material You",
+    "fa": "Material You",
+    "ar": "Material You"
+  },
+  "appearanceExtra.materialHint": {
+    "en": "Use Android system colors instead of custom accents.",
+    "es": "Usar colores de Android en lugar de acentos personalizados.",
+    "fa": "استفاده از رنگ‌های اندروید به جای رنگ‌های سفارشی",
+    "ar": "استخدام ألوان أندرويد بدلاً من الألوان المخصصة."
+  },
+  "appearanceExtra.coverTheme": {
+    "en": "Use cover colors",
+    "es": "Usar colores de la portada",
+    "fa": "استفاده از رنگ‌های جلد",
+    "ar": "استخدام ألوان الغلاف"
+  },
+  "appearanceExtra.coverHint": {
+    "en": "Use the saved cover to color book details.",
+    "es": "Colorear los detalles del libro con la portada guardada.",
+    "fa": "رنگ جزئیات کتاب را از جلد ذخیره‌شده بگیر",
+    "ar": "استخدام ألوان الغلاف المحفوظ في تفاصيل الكتاب."
+  }
+}

@@ -32,6 +32,8 @@ impl Route {
 }
 
 pub(super) const USERS: Route = Route::new(Auth, "users", false);
+pub(super) const FOLLOWS: Route = Route::new(Auth, "user_follows", false);
+pub(super) const COMMENTS: Route = Route::new(Auth, "profile_comments", false);
 pub(super) const USER_BADGES: Route = Route::new(Badges, "user_badges", false);
 pub(super) const BADGES: Route = Route::new(Badges, "badges", true);
 pub(super) const PROOFS: Route = Route::new(Badges, "payment_proofs", false);
@@ -86,10 +88,14 @@ impl<'db> Client<'db> {
     }
 
     pub fn public(db: &'db str, role: Role) -> Result<Self> {
+        Self::public_with_refresh(db, role, true)
+    }
+
+    pub fn public_with_refresh(db: &'db str, role: Role, refresh: bool) -> Result<Self> {
         let mut client = Self::new(db)?;
         client.endpoint(role, true)?;
         if client.has_auth()
-            && let Err(error) = client.prepare(client.accepts(role))
+            && let Err(error) = client.prepare(refresh && client.accepts(role))
         {
             if error != STORAGE {
                 return Err(error);
@@ -410,7 +416,7 @@ fn reflected(value: &Value, secrets: &[Option<&str>]) -> bool {
     }
 }
 
-fn success(status: u16) -> Result<()> {
+pub(super) fn success(status: u16) -> Result<()> {
     match status {
         200..=299 => Ok(()),
         401 => Err(CREDENTIALS.into()),

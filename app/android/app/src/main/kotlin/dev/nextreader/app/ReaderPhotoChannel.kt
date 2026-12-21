@@ -26,6 +26,9 @@ internal class ReaderPhotoChannel(
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pickArtwork" -> picker.pickArtwork { value, issue ->
+                    if (issue == null) result.success(value) else result.error(issue, null, null)
+                }
                 "pick", "pickBackup" -> picker.pick(backup = call.method == "pickBackup") { value, issue ->
                     if (issue == null) result.success(value) else result.error(issue, null, null)
                 }

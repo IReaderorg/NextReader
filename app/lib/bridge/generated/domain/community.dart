@@ -953,6 +953,30 @@ class DeveloperPluginItem {
           createdAt == other.createdAt;
 }
 
+class DiscordDestination {
+  final PlatformInt64 revision;
+  final String url;
+  final bool proxy;
+
+  const DiscordDestination({
+    required this.revision,
+    required this.url,
+    required this.proxy,
+  });
+
+  @override
+  int get hashCode => revision.hashCode ^ url.hashCode ^ proxy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscordDestination &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          url == other.url &&
+          proxy == other.proxy;
+}
+
 class DiscordLiveStatus {
   final String guildName;
   final PlatformInt64 onlineCount;
@@ -976,6 +1000,57 @@ class DiscordLiveStatus {
           guildName == other.guildName &&
           onlineCount == other.onlineCount &&
           inviteUrl == other.inviteUrl;
+}
+
+class DiscordPost {
+  final String kind;
+  final DiscordDestination destination;
+  final bool approved;
+  final String title;
+  final String author;
+  final String text;
+  final String character;
+  final String model;
+  final String prompt;
+
+  const DiscordPost({
+    required this.kind,
+    required this.destination,
+    required this.approved,
+    required this.title,
+    required this.author,
+    required this.text,
+    required this.character,
+    required this.model,
+    required this.prompt,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      destination.hashCode ^
+      approved.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      text.hashCode ^
+      character.hashCode ^
+      model.hashCode ^
+      prompt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscordPost &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          destination == other.destination &&
+          approved == other.approved &&
+          title == other.title &&
+          author == other.author &&
+          text == other.text &&
+          character == other.character &&
+          model == other.model &&
+          prompt == other.prompt;
 }
 
 class DonationLeaderboardEntry {

@@ -48,6 +48,7 @@ impl Library {
         let id = link_book(
             &mut linked::open(&self.db).expect("library"),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: "sample.example".into(),
                 book_url: format!("https://books.example/{name}"),
@@ -56,6 +57,7 @@ impl Library {
                 synopsis: String::new(),
                 chapters: (1..=3)
                     .map(|n| LinkedChapter {
+                        uploaded_at_ms: None,
                         title: format!("Chapter {n}"),
                         url: format!("https://books.example/{name}/{n}"),
                     })

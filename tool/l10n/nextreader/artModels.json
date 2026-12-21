@@ -1,0 +1,176 @@
+{
+  "artModels.upload": {
+    "en": "Upload Character Art",
+    "es": "Subir arte de personajes",
+    "fa": "بارگذاری تصویر شخصیت",
+    "ar": "رفع رسومات الشخصيات"
+  },
+  "artModels.subtitle": {
+    "en": "Share your AI-generated art",
+    "es": "Comparte tu arte generado con IA",
+    "fa": "هنر ساخته‌شده با هوش مصنوعی را به اشتراک بگذارید",
+    "ar": "شارك رسوماتك المولّدة بالذكاء الاصطناعي"
+  },
+  "artModels.ai": {
+    "en": "Generate AI",
+    "es": "Generar con IA",
+    "fa": "ساخت با هوش مصنوعی",
+    "ar": "توليد بالذكاء الاصطناعي"
+  },
+  "artModels.digital": {
+    "en": "Digital art",
+    "es": "Arte digital",
+    "fa": "هنر دیجیتال",
+    "ar": "فن رقمي"
+  },
+  "artModels.anime": {
+    "en": "Anime",
+    "es": "Anime",
+    "fa": "انیمه",
+    "ar": "أنمي"
+  },
+  "artModels.portrait": {
+    "en": "Realistic portrait",
+    "es": "Retrato realista",
+    "fa": "پرترهٔ واقع‌گرا",
+    "ar": "صورة واقعية"
+  },
+  "artModels.fantasy": {
+    "en": "Fantasy illustration",
+    "es": "Ilustración fantástica",
+    "fa": "تصویرسازی فانتزی",
+    "ar": "رسم خيالي"
+  },
+  "artModels.watercolor": {
+    "en": "Watercolor",
+    "es": "Acuarela",
+    "fa": "آبرنگ",
+    "ar": "ألوان مائية"
+  },
+  "artModels.oil": {
+    "en": "Oil painting",
+    "es": "Óleo",
+    "fa": "رنگ روغن",
+    "ar": "رسم زيتي"
+  },
+  "artModels.custom": {
+    "en": "Custom server",
+    "es": "Servidor personalizado",
+    "fa": "سرور سفارشی",
+    "ar": "خادم مخصص"
+  },
+  "artModels.key": {
+    "en": "Requires an API key. Provider charges may apply.",
+    "es": "Requiere una clave de API. El proveedor puede cobrar por el uso.",
+    "fa": "کلید API لازم است و ممکن است ارائه‌دهنده هزینه دریافت کند.",
+    "ar": "يتطلب مفتاح API. قد يفرض المزود رسوماً."
+  },
+  "artModels.free": {
+    "en": "No key needed. The public Qwen server may have a queue.",
+    "es": "Sin clave. El servidor público de Qwen puede tener cola.",
+    "fa": "کلید لازم نیست. ممکن است سرور عمومی Qwen صف داشته باشد.",
+    "ar": "لا يتطلب مفتاحاً. قد توجد قائمة انتظار على خادم Qwen العام."
+  },
+  "artModels.style": {
+    "en": "Art Style",
+    "es": "Estilo artístico",
+    "fa": "سبک هنری",
+    "ar": "نمط الرسم"
+  },
+  "artModels.describe": {
+    "en": "Describe the character",
+    "es": "Describe al personaje",
+    "fa": "شخصیت را توصیف کنید",
+    "ar": "صف الشخصية"
+  },
+  "artModels.missing": {
+    "en": "Fill in Character Name and Book Title above first.",
+    "es": "Indica primero el nombre del personaje y el título del libro.",
+    "fa": "اول نام شخصیت و عنوان کتاب را در بالا وارد کنید.",
+    "ar": "أدخل اسم الشخصية وعنوان الكتاب أعلاه أولاً."
+  },
+  "artModels.generate": {
+    "en": "Generate with {0}",
+    "es": "Generar con {0}",
+    "fa": "ساخت با {0}",
+    "ar": "توليد باستخدام {0}"
+  },
+  "artModels.path": {
+    "en": "Pollinations includes this prompt in its request URL. It may appear in the provider’s logs.",
+    "es": "Pollinations incluye la descripción en la URL de la solicitud. Puede aparecer en los registros del proveedor.",
+    "fa": "Pollinations متن درخواست را به نشانی می‌افزاید و ممکن است در گزارش‌های آن ذخیره شود.",
+    "ar": "يضع Pollinations الوصف في عنوان الطلب وقد يظهر في سجلات المزود."
+  },
+  "artModels.pick": {
+    "en": "Tap to select image",
+    "es": "Toca para elegir una imagen",
+    "fa": "برای انتخاب تصویر بزنید",
+    "ar": "اضغط لاختيار صورة"
+  },
+  "artModels.formats": {
+    "en": "PNG or JPEG up to 10 MiB. A square image of 1024 × 1024 works best.",
+    "es": "PNG o JPEG de hasta 10 MiB. Se recomienda 1024 × 1024.",
+    "fa": "PNG یا JPEG تا ۱۰ مگابایت. تصویر مربعی ۱۰۲۴ × ۱۰۲۴ مناسب است.",
+    "ar": "PNG أو JPEG حتى 10 ميبيبايت. يفضل مقاس 1024 × 1024."
+  },
+  "artModels.character": {
+    "en": "Character Info",
+    "es": "Datos del personaje",
+    "fa": "اطلاعات شخصیت",
+    "ar": "معلومات الشخصية"
+  },
+  "artModels.description": {
+    "en": "Description for your recent posts",
+    "es": "Descripción para tus publicaciones recientes",
+    "fa": "توضیح برای پست‌های اخیر شما",
+    "ar": "وصف لمنشوراتك الأخيرة"
+  },
+  "artModels.recent": {
+    "en": "Recent Discord posts",
+    "es": "Publicaciones recientes en Discord",
+    "fa": "پست‌های اخیر دیسکورد",
+    "ar": "منشورات Discord الأخيرة"
+  },
+  "artModels.recentHint": {
+    "en": "Posts sent from this gallery. Details stay here until you leave the gallery. Removing a row keeps the public Discord post.",
+    "es": "Publicaciones enviadas desde esta galería. Los detalles se conservan hasta que salgas. Quitar una fila conserva la publicación en Discord.",
+    "fa": "پست‌های ارسالی از این گالری تا خروج شما اینجا می‌مانند. حذف ردیف، پست عمومی دیسکورد را پاک نمی‌کند.",
+    "ar": "منشورات أُرسلت من هذا المعرض. تبقى التفاصيل هنا حتى تغادر. إزالة الصف تبقي المنشور العام في Discord."
+  },
+  "artModels.forget": {
+    "en": "Remove from recent posts",
+    "es": "Quitar de recientes",
+    "fa": "حذف از فهرست اخیر",
+    "ar": "إزالة من المنشورات الأخيرة"
+  },
+  "artModels.byLink": {
+    "en": "Submit an image link to the gallery",
+    "es": "Enviar un enlace de imagen a la galería",
+    "fa": "ارسال پیوند تصویر به گالری",
+    "ar": "إرسال رابط صورة إلى المعرض"
+  },
+  "artModels.chapter": {
+    "en": "Generate Chapter Art",
+    "es": "Generar ilustración del capítulo",
+    "fa": "ساخت تصویر فصل",
+    "ar": "توليد رسمة الفصل"
+  },
+  "artModels.book": {
+    "en": "Book · {0}",
+    "es": "Libro · {0}",
+    "fa": "کتاب · {0}",
+    "ar": "الكتاب · {0}"
+  },
+  "artModels.chapterName": {
+    "en": "Chapter · {0}",
+    "es": "Capítulo · {0}",
+    "fa": "فصل · {0}",
+    "ar": "الفصل · {0}"
+  },
+  "artModels.focus": {
+    "en": "What should the AI focus on?",
+    "es": "¿En qué debe centrarse la IA?",
+    "fa": "هوش مصنوعی روی چه چیزی تمرکز کند؟",
+    "ar": "على ماذا يركز الذكاء الاصطناعي؟"
+  }
+}

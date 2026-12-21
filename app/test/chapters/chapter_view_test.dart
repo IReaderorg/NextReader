@@ -10,6 +10,7 @@ const chapters = <ChapterInfo>[
     wasRead: true,
     bookmarked: false,
     addedAt: 100,
+    uploadedAtMs: null,
   ),
   (
     title: 'Echo',
@@ -17,6 +18,7 @@ const chapters = <ChapterInfo>[
     wasRead: false,
     bookmarked: true,
     addedAt: 300,
+    uploadedAtMs: null,
   ),
   (
     title: '🔒 Interlude',
@@ -24,6 +26,7 @@ const chapters = <ChapterInfo>[
     wasRead: false,
     bookmarked: false,
     addedAt: 0,
+    uploadedAtMs: null,
   ),
   (
     title: ' echo ',
@@ -31,6 +34,7 @@ const chapters = <ChapterInfo>[
     wasRead: false,
     bookmarked: false,
     addedAt: 200,
+    uploadedAtMs: null,
   ),
   (
     title: 'Unlocked',
@@ -38,6 +42,7 @@ const chapters = <ChapterInfo>[
     wasRead: false,
     bookmarked: true,
     addedAt: 50,
+    uploadedAtMs: null,
   ),
   (
     title: 'Locked bonus',
@@ -45,10 +50,31 @@ const chapters = <ChapterInfo>[
     wasRead: true,
     bookmarked: false,
     addedAt: 0,
+    uploadedAtMs: null,
   ),
 ];
 
 void main() {
+  test('upload sort keeps undated rows last and ties in source order', () {
+    const dates = <int?>[300, null, 100, 300, null, 200];
+    final rows = <ChapterInfo>[
+      for (final (i, row) in chapters.indexed)
+        (
+          title: row.title,
+          bookmarked: row.bookmarked,
+          available: row.available,
+          wasRead: row.wasRead,
+          addedAt: row.addedAt,
+          uploadedAtMs: dates[i],
+        ),
+    ];
+    const view = ChapterView(order: ChapterOrder.uploaded);
+    expect(view.prepare(rows), [2, 5, 0, 3, 1, 4]);
+    final reversed = view.copyWith(descending: true);
+    expect(ChapterView.restore(reversed.encode()).prepare(rows), [0, 3, 5, 2, 1, 4]);
+  });
+
+
   test('matches title queries and three-state filters while preserving original ordinals', () {
     const initial = ChapterView();
     expect(initial.prepare(chapters), [0, 1, 2, 3, 4, 5]);

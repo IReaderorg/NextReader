@@ -61,6 +61,9 @@ if ($Render -or $StartupBuild) {
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
     $build = @('build','apk','--no-pub',"--$ProbeMode",'--target-platform',$target)
+    if (!$ProbeId -and (Test-Path -LiteralPath '../.local/ireader-community.json' -PathType Leaf)) {
+        $build += '--dart-define-from-file=../.local/ireader-community.json'
+    }
     if ($StartupBuild) {
         # The guarded startup launcher owns the install after retaining the
         # exact signed APK. This branch is build-only.
@@ -86,14 +89,22 @@ try {
     } elseif ($ProbeId) {
         $build += @('-t','integration_test/android_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
     }
+    $previousNano = $env:ORG_GRADLE_PROJECT_nextreaderNano
+    $useNano = $false
+    if (!$ProbeId) {
+        $api = adb -s $Device shell getprop ro.build.version.sdk
+        $useNano = !$LASTEXITCODE -and $api -match '^\d+$' -and [int]$api -ge 34
+    }
     $previousSpeechId = $env:NEXTREADER_SPEECH_ID
     $previousDownloadId = $env:NEXTREADER_DOWNLOAD_ID
     try {
+        $env:ORG_GRADLE_PROJECT_nextreaderNano = if ($useNano) { 'true' } else { 'false' }
         $env:NEXTREADER_SPEECH_ID = if ($SpeechProbe) { $ProbeId } else { $null }
         $env:NEXTREADER_DOWNLOAD_ID = if ($DownloadProbe) { $ProbeId } else { $null }
         flutter @build
         if ($LASTEXITCODE) { throw 'Android build failed.' }
     } finally {
+        $env:ORG_GRADLE_PROJECT_nextreaderNano = $previousNano
         $env:NEXTREADER_SPEECH_ID = $previousSpeechId
         $env:NEXTREADER_DOWNLOAD_ID = $previousDownloadId
     }

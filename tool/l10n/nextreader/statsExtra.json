@@ -1,0 +1,260 @@
+{
+  "statsExtra.statsMyQuotes": {
+    "en": "My Quotes",
+    "es": "Mis citas",
+    "fa": "نقل‌قول‌های من",
+    "ar": "اقتباساتي"
+  },
+  "statsExtra.statsTapQuote": {
+    "en": "Tap to edit quote",
+    "es": "Toca para editar la cita",
+    "fa": "برای ویرایش نقل‌قول ضربه بزنید",
+    "ar": "اضغط لتعديل الاقتباس"
+  },
+  "statsExtra.statsQuote": {
+    "en": "Quote",
+    "es": "Cita",
+    "fa": "نقل‌قول",
+    "ar": "اقتباس"
+  },
+  "statsExtra.statsBook": {
+    "en": "Book",
+    "es": "Libro",
+    "fa": "کتاب",
+    "ar": "كتاب"
+  },
+  "statsExtra.statsByAuthor": {
+    "en": "by {0}",
+    "es": "de {0}",
+    "fa": "اثر {0}",
+    "ar": "بقلم {0}"
+  },
+  "statsExtra.statsDraftQuote": {
+    "en": "“{0}”\n— {1}",
+    "es": "«{0}»\n— {1}",
+    "fa": "«{0}»\n— {1}",
+    "ar": "«{0}»\n— {1}"
+  },
+  "statsExtra.statsClassicStyle": {
+    "en": "Classic · {0}",
+    "es": "Clásico · {0}",
+    "fa": "کلاسیک · {0}",
+    "ar": "كلاسيكي · {0}"
+  },
+  "statsExtra.quoteSunset": {
+    "en": "Sunset",
+    "es": "Atardecer",
+    "fa": "غروب",
+    "ar": "الغروب"
+  },
+  "statsExtra.quoteLavender": {
+    "en": "Lavender",
+    "es": "Lavanda",
+    "fa": "اسطوخودوس",
+    "ar": "الخزامى"
+  },
+  "statsExtra.quoteMinimalLight": {
+    "en": "Minimal Light",
+    "es": "Minimalista claro",
+    "fa": "ساده روشن",
+    "ar": "فاتح بسيط"
+  },
+  "statsExtra.quoteMinimalDark": {
+    "en": "Minimal Dark",
+    "es": "Minimalista oscuro",
+    "fa": "ساده تیره",
+    "ar": "داكن بسيط"
+  },
+  "statsExtra.quoteBookCover": {
+    "en": "Book Cover",
+    "es": "Portada",
+    "fa": "جلد کتاب",
+    "ar": "غلاف الكتاب"
+  },
+  "statsExtra.quoteAurora": {
+    "en": "Aurora Borealis",
+    "es": "Aurora boreal",
+    "fa": "شفق قطبی",
+    "ar": "الشفق القطبي"
+  },
+  "statsExtra.quoteCyberpunk": {
+    "en": "Cyberpunk",
+    "es": "Ciberpunk",
+    "fa": "سایبرپانک",
+    "ar": "سايبربانك"
+  },
+  "statsExtra.quoteRoseGold": {
+    "en": "Rose Gold",
+    "es": "Oro rosa",
+    "fa": "طلایی صورتی",
+    "ar": "ذهبي وردي"
+  },
+  "statsExtra.quoteCosmicPurple": {
+    "en": "Cosmic Purple",
+    "es": "Púrpura cósmico",
+    "fa": "بنفش کیهانی",
+    "ar": "بنفسجي كوني"
+  },
+  "statsExtra.shareDiscord": {
+    "en": "Share to Discord",
+    "es": "Compartir en Discord",
+    "fa": "اشتراک‌گذاری در دیسکورد",
+    "ar": "مشاركة على ديسكورد"
+  },
+  "statsExtra.discordCardHint": {
+    "en": "Review the destination before sending this card and its attribution.",
+    "es": "Revisa el destino antes de enviar esta tarjeta y su atribución.",
+    "fa": "پیش از ارسال کارت و مشخصات منبع آن، مقصد را بررسی کنید.",
+    "ar": "راجع الوجهة قبل إرسال البطاقة ومعلومات مصدرها."
+  },
+  "statsExtra.saveExport": {
+    "en": "Save and export",
+    "es": "Guardar y exportar",
+    "fa": "ذخیره و صدور",
+    "ar": "حفظ وتصدير"
+  },
+  "statsExtra.firstBook": {
+    "en": "Bookworm Begins",
+    "es": "Primer libro",
+    "fa": "اولین کتاب",
+    "ar": "أول كتاب"
+  },
+  "statsExtra.firstBookHint": {
+    "en": "Finish your first book",
+    "es": "Termina tu primer libro",
+    "fa": "اولین کتابت را تمام کن",
+    "ar": "أكمل كتابك الأول"
+  },
+  "statsExtra.monthly": {
+    "en": "Monthly Master",
+    "es": "Constancia mensual",
+    "fa": "پیوستگی ماهانه",
+    "ar": "المثابرة الشهرية"
+  },
+  "statsExtra.avid": {
+    "en": "Avid Reader",
+    "es": "Lector ávido",
+    "fa": "خواننده مشتاق",
+    "ar": "قارئ شغوف"
+  },
+  "statsExtra.lover": {
+    "en": "Book Lover",
+    "es": "Amante de los libros",
+    "fa": "عاشق کتاب",
+    "ar": "محب الكتب"
+  },
+  "statsExtra.regular": {
+    "en": "Library Regular",
+    "es": "Habitual de la biblioteca",
+    "fa": "عضو همیشگی کتابخانه",
+    "ar": "من رواد المكتبة"
+  },
+  "statsExtra.bibliophile": {
+    "en": "Bibliophile",
+    "es": "Bibliófilo",
+    "fa": "کتاب‌دوست",
+    "ar": "عاشق الكتب"
+  },
+  "statsExtra.finishBooks": {
+    "en": "Finish {0} books",
+    "es": "Termina {0} libros",
+    "fa": "{0} کتاب را تمام کن",
+    "ar": "أكمل {0} من الكتب"
+  },
+  "statsExtra.night": {
+    "en": "Night Owl",
+    "es": "Noctámbulo",
+    "fa": "شب‌زنده‌دار",
+    "ar": "بومة الليل"
+  },
+  "statsExtra.nightHint": {
+    "en": "Start reading between midnight and 3 AM",
+    "es": "Empieza a leer entre la medianoche y las 3 de la mañana",
+    "fa": "از نیمه‌شب تا ۳ بامداد شروع به مطالعه کن",
+    "ar": "ابدأ القراءة بين منتصف الليل والثالثة صباحًا"
+  },
+  "statsExtra.early": {
+    "en": "Early Bird",
+    "es": "Madrugador",
+    "fa": "سحرخیز",
+    "ar": "الطائر المبكر"
+  },
+  "statsExtra.earlyHint": {
+    "en": "Start reading between 3 AM and 6 AM",
+    "es": "Empieza a leer entre las 3 y las 6 de la mañana",
+    "fa": "بین ۳ تا ۶ صبح شروع به مطالعه کن",
+    "ar": "ابدأ القراءة بين الثالثة والسادسة صباحًا"
+  },
+  "statsExtra.marathon": {
+    "en": "Marathon Reader",
+    "es": "Maratón de lectura",
+    "fa": "ماراتن مطالعه",
+    "ar": "ماراثون القراءة"
+  },
+  "statsExtra.marathonHint": {
+    "en": "Read for two hours in one session",
+    "es": "Lee dos horas en una sesión",
+    "fa": "در یک نوبت دو ساعت مطالعه کن",
+    "ar": "اقرأ ساعتين في جلسة واحدة"
+  },
+  "statsExtra.collector": {
+    "en": "Quote Collector",
+    "es": "Coleccionista de citas",
+    "fa": "گردآورنده نقل‌قول",
+    "ar": "جامع الاقتباسات"
+  },
+  "statsExtra.collectorHint": {
+    "en": "Save 10 quotes",
+    "es": "Guarda 10 citas",
+    "fa": "۱۰ نقل‌قول ذخیره کن",
+    "ar": "احفظ ١٠ اقتباسات"
+  },
+  "statsExtra.progress": {
+    "en": "{0} / {1}",
+    "es": "{0} / {1}",
+    "fa": "{0} / {1}",
+    "ar": "{0} / {1}"
+  },
+  "statsExtra.next": {
+    "en": "Next to unlock",
+    "es": "Próximo logro",
+    "fa": "دستاورد بعدی",
+    "ar": "الإنجاز التالي"
+  },
+  "statsExtra.extra": {
+    "en": "More milestones",
+    "es": "Más logros",
+    "fa": "دستاوردهای بیشتر",
+    "ar": "إنجازات إضافية"
+  },
+  "statsExtra.remove": {
+    "en": "Remove this saved quote card?",
+    "es": "¿Eliminar esta tarjeta de cita guardada?",
+    "fa": "این کارت نقل‌قول ذخیره‌شده حذف شود؟",
+    "ar": "هل تريد حذف بطاقة الاقتباس المحفوظة؟"
+  },
+  "statsExtra.shareUnavailable": {
+    "en": "Sharing is unavailable. You can still copy the text.",
+    "es": "No se puede compartir. Puedes copiar el texto.",
+    "ar": "المشاركة غير متاحة. لا يزال بإمكانك نسخ النص.",
+    "fa": "اشتراک‌گذاری در دسترس نیست. همچنان می‌توانید متن را کپی کنید."
+  },
+  "statsExtra.favoriteGenres": {
+    "en": "Favorite genres",
+    "ar": "الأنواع المفضلة",
+    "fa": "ژانرهای محبوب",
+    "es": "Géneros favoritos"
+  },
+  "statsExtra.currentlyReading": {
+    "en": "Currently reading",
+    "ar": "قيد القراءة",
+    "fa": "در حال مطالعه",
+    "es": "En lectura"
+  },
+  "statsExtra.totalTime": {
+    "en": "Total reading time",
+    "ar": "إجمالي وقت القراءة",
+    "fa": "کل زمان مطالعه",
+    "es": "Tiempo total de lectura"
+  }
+}

@@ -14,6 +14,7 @@ fn fixture() -> (tempfile::TempDir, String) {
 
 fn book(chapters: &[u32]) -> LinkedDetails {
     LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "ireader:org.reader:-9223372036854775808".into(),
         book_url: "https://books.example/novel?story=4".into(),
@@ -23,11 +24,29 @@ fn book(chapters: &[u32]) -> LinkedDetails {
         chapters: chapters
             .iter()
             .map(|n| LinkedChapter {
+                uploaded_at_ms: None,
                 title: format!("Chapter {n}"),
                 url: format!("https://books.example/novel/{n}"),
             })
             .collect(),
     }
+}
+
+#[test]
+fn source_upload_dates_follow_chapter_keys_and_survive_partial_refreshes() {
+    let (_tmp, db) = fixture();
+    let mut repo = open(&db).expect("open library");
+    let mut details = book(&[1, 2]);
+    details.chapters[0].uploaded_at_ms = Some(1_650_000_000_000);
+    let saved = link_book(&mut repo, details).expect("save");
+    let mut refresh = book(&[2, 1, 3]);
+    refresh.chapters[0].uploaded_at_ms = Some(1_660_000_000_000);
+    link_book(&mut repo, refresh).expect("refresh");
+    drop(repo);
+    let rows = api::contents(db, saved.id).expect("contents");
+    assert_eq!(rows[0].uploaded_at_ms, Some(1_650_000_000_000));
+    assert_eq!(rows[1].uploaded_at_ms, Some(1_660_000_000_000));
+    assert_eq!(rows[2].uploaded_at_ms, None);
 }
 
 #[test]

@@ -17,6 +17,54 @@ final class WindowBrightnessFailure implements Exception {
 /// (privacy, reading and key navigation) in the feature that owns it.
 abstract final class DeviceDisplay {
   static const channel = MethodChannel('dev.nextreader.app/display');
+  static Future<Object?> Function(MethodCall)? _keyHandler;
+  static ValueChanged<List<int>?>? _accentHandler;
+  static int _accentGeneration = 0;
+
+  static void _listen() {
+    channel.setMethodCallHandler(
+      _keyHandler == null && _accentHandler == null ? null : _receive,
+    );
+  }
+
+  static Future<Object?> _receive(MethodCall call) async {
+    if (call.method == 'systemAccentsChanged') {
+      _accentGeneration++;
+      _accentHandler?.call(_accents(call.arguments));
+      return null;
+    }
+    return _keyHandler?.call(call);
+  }
+
+  static List<int>? _accents(Object? raw) {
+    if (raw is! List || raw.length != 6 || raw.any((n) => n is! int)) {
+      return null;
+    }
+    return [for (final value in raw.cast<int>()) value.toUnsigned(32)];
+  }
+
+  static void handleVolumeKeys(Future<Object?> Function(MethodCall)? receive) {
+    _keyHandler = receive;
+    _listen();
+  }
+
+  static Future<void> watchAccents(ValueChanged<List<int>?>? changed) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final generation = ++_accentGeneration;
+    _accentHandler = changed;
+    _listen();
+    if (changed == null) return;
+    Object? result;
+    try {
+      result = await channel.invokeMethod<Object?>('systemAccents');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+    if (generation == _accentGeneration) changed(_accents(result));
+  }
+
   static Future<bool> secureScreen(bool enabled) =>
       _flag('secureScreen', enabled);
   static ScreenWakeSupport get screenSupport =>

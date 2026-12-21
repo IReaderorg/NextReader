@@ -155,6 +155,7 @@ impl Case {
                 target: "fr".into(),
                 model: String::new(),
                 prompt: String::new(),
+                tuning: None,
             }),
             revision,
         )

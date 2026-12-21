@@ -11,11 +11,13 @@ mixin _NativeSources implements MigrationRepository {
         title: details.book.title,
         author: details.book.author,
         synopsis: details.summary,
+        genres: details.genres,
         publicationStatus: details.publicationStatus,
         chapters: [
           for (final chapter in details.chapters)
             wire.LinkedChapter(
               title: chapter.title,
+              uploadedAtMs: chapter.uploadedAtMs,
               url: chapter.url.toString(),
             ),
         ],
@@ -94,10 +96,15 @@ mixin _NativeSources implements MigrationRepository {
           url: Uri.parse(saved.bookUrl),
         ),
         summary: saved.synopsis,
+        genres: saved.genres,
         publicationStatus: saved.publicationStatus,
         chapters: List<RemoteChapter>.unmodifiable([
           for (final chapter in saved.chapters)
-            (title: chapter.title, url: Uri.parse(chapter.url)),
+            (
+              title: chapter.title,
+              url: Uri.parse(chapter.url),
+              uploadedAtMs: chapter.uploadedAtMs?.toInt(),
+            ),
         ]),
       ),
     );
@@ -144,6 +151,21 @@ mixin _NativeSources implements MigrationRepository {
         revision: revision,
         urls: [for (final url in urls) url.toString()],
       );
+
+  Future<RefreshResult> refreshAndDownload(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  ) async {
+    final result = await api.refreshAndDownload(
+      db: await _db,
+      bookId: id,
+      revision: revision,
+      details: _details(sourceId, details),
+    );
+    return (book: _book(result.book), added: result.added);
+  }
 
   Future<RefreshResult> refreshLinked(
     int id,

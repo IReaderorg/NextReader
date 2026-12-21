@@ -28,11 +28,19 @@ internal class ReaderPhotoPicker(
     private var reading: Read? = null
     private var backup = false
 
-    fun pick(backup: Boolean = false, result: (Any?, String?) -> Unit) {
-        val scope = if (backup) "restore" else "paper"
+    private var artwork = false
+
+    fun pick(backup: Boolean = false, result: (Any?, String?) -> Unit) =
+        choose(backup, false, result)
+
+    fun pickArtwork(result: (Any?, String?) -> Unit) = choose(false, true, result)
+
+    private fun choose(backup: Boolean, artwork: Boolean, result: (Any?, String?) -> Unit) {
+        val scope = if (backup) "restore" else if (artwork) "art" else "paper"
         val launch = chooser ?: return result(null, "$scope.unavailable")
         if (reply != null || reading != null || snapshot != null) return result(null, "$scope.busy")
         this.backup = backup
+        this.artwork = artwork
         reply = { value, issue -> result(value, issue?.let { "$scope.$it" }) }
         try {
             launch(backup)
@@ -55,6 +63,7 @@ internal class ReaderPhotoPicker(
         if (reply == null || reading != null) return
         val task = Read(cancelProvider)
         val archive = backup
+        val imageLimit = (if (artwork) 10 else 4) * 1024 * 1024
         reading = task
         try {
             worker.execute {
@@ -79,7 +88,7 @@ internal class ReaderPhotoPicker(
                             file.path to failure
                         } else {
                             val bytes = ByteArrayOutputStream()
-                            val failure = bounded(task, input, bytes, 4 * 1024 * 1024)
+                            val failure = bounded(task, input, bytes, imageLimit)
                             (if (failure == null) bytes.toByteArray() else null) to failure
                         }
                     }

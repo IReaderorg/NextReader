@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
@@ -224,7 +225,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               Text(strings.categoryRuleLoadFailed),
               TextButton(onPressed: _refresh, child: Text(strings.tryAgain)),
             ] else if (data == null)
-              const LinearProgressIndicator(),
+              const LoadingBar(),
             if (id == null && active > 0)
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.sm),

@@ -29,9 +29,10 @@ final _linked = (
     author: 'Writer',
     url: Uri.parse('$_origin/fixture'),
   ),
+  genres: null,
   publicationStatus: null,
   summary: 'Synthetic synopsis',
-  chapters: [(title: 'Part one', url: Uri.parse('$_origin/part'))],
+  chapters: [(title: 'Part one', uploadedAtMs: null, url: Uri.parse('$_origin/part'))],
 );
 
 const _preview = (

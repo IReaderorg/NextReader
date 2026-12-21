@@ -125,6 +125,7 @@ fn catalog(host: &WasmSourceHost, guest: Guest, bytes: &[u8], origin: &str) -> L
         .into_iter()
         .chain(last.chapters)
         .map(|c| LinkedChapter {
+            uploaded_at_ms: None,
             title: c.title,
             url: c.key,
         })
@@ -134,6 +135,7 @@ fn catalog(host: &WasmSourceHost, guest: Guest, bytes: &[u8], origin: &str) -> L
         assert!(row.url == format!("{origin}{path}"));
     }
     LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: guest.id.into(),
         book_url: key,

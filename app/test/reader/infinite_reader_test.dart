@@ -84,6 +84,7 @@ void main() {
                   wasRead: false,
                   available: i != gap,
                   addedAt: 0,
+                  uploadedAtMs: null,
                 ),
             ],
           ),

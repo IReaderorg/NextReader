@@ -13,7 +13,7 @@ pub(super) fn token(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
-fn identifier(value: &str, fallback: &str, error: &str) -> Result<String, String> {
+pub(super) fn identifier(value: &str, fallback: &str, error: &str) -> Result<String, String> {
     if value.len() > 3 * 96 {
         return Err(error.into());
     }

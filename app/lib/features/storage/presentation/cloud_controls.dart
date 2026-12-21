@@ -12,6 +12,7 @@ String _message(AppStrings s, CloudIssue issue) => switch (issue) {
   CloudIssue.network => s.cloudNetwork,
   CloudIssue.rejected => s.cloudRejected,
   CloudIssue.remote => s.cloudRemote,
+  CloudIssue.manifest => s.syncManifestConflict,
   CloudIssue.device => s.cloudDevice,
   CloudIssue.currentDevice => s.cloudCurrentDevice,
   CloudIssue.busy => s.cloudBusy,

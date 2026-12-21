@@ -8,6 +8,7 @@ import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/paged_chapter.dart';
 import '../domain/passage.dart';
 import '../domain/listening_style.dart';
+import 'listening_appearance.dart';
 import 'listening_viewport.dart';
 
 /// Renders the same chapter text and offsets as the reader. Native callbacks
@@ -19,6 +20,7 @@ class ListeningText extends StatefulWidget {
     required this.offset,
     required this.focus,
     required this.highlight,
+    this.followSpeech = true,
     required this.style,
     required this.settings,
     required this.paged,
@@ -33,6 +35,7 @@ class ListeningText extends StatefulWidget {
   final SpokenRange? focus;
   final ReadingPreferences settings;
   final ListeningStyle style;
+  final bool followSpeech;
   final bool highlight, paged, translated, fullscreen;
   final ValueChanged<int> onSeek;
   final ValueChanged<ReadingAction> onBoundary;
@@ -58,6 +61,7 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.focus != oldWidget.focus ||
         widget.passages != oldWidget.passages ||
         widget.style != oldWidget.style ||
+        widget.followSpeech != oldWidget.followSpeech ||
         widget.highlight != oldWidget.highlight) {
       _body = null;
     }
@@ -67,19 +71,13 @@ class _ListeningTextState extends State<ListeningText> {
     final text = widget.passages.text;
     final range = widget.focus;
     final colors = Theme.of(context).colorScheme;
-    final mark = TextStyle(
-      color: widget.style.custom
-          ? Color(widget.style.current)
-          : colors.onPrimaryContainer,
-      backgroundColor: widget.style.custom
-          ? Color(widget.style.mark)
-          : colors.primaryContainer,
-    );
+    final mark = listeningMark(widget.style, colors);
     return ChapterBody(
       text: text,
       focus: range == null
           ? null
           : TextRange(start: range.start, end: range.end),
+      followFocus: widget.followSpeech,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: (offset) {
         if (widget.fullscreen) return;

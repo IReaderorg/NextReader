@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../features/library/domain/opds.dart';
+
 import '../features/downloads/data/download_errors.dart';
 import '../features/downloads/domain/linked_library.dart';
 import '../features/downloads/domain/storage_cleanup.dart';
@@ -20,6 +22,9 @@ import '../features/library/domain/notebook.dart';
 import '../features/migration/domain/migration.dart';
 import '../features/statistics/domain/statistics.dart';
 
+import '../features/library/domain/similar_titles.dart';
+
+part 'native_similar.dart';
 part 'native_statistics.dart';
 part 'native_notebook.dart';
 part 'native_sources.dart';
@@ -47,6 +52,7 @@ BackupReport mapBackupReport(wire.RestoreReport result) => (
 
 class NativeLibrary
     with
+        _NativeSimilar,
         _NativeNotebook,
         _NativeSources,
         _NativeStatistics,
@@ -54,6 +60,10 @@ class NativeLibrary
         _NativeStorage
     implements
         LinkedLibrary,
+        HistorySelectionRepository,
+        CoverAccentReader,
+        RefreshDownloads,
+        OpdsCatalog,
         LibraryDiagnosticsReader,
         ChapterImageReader,
         PreparedChapterReader,
@@ -216,6 +226,23 @@ class NativeLibrary
   Future<void> removeHistoryEntry(int id, int index) async =>
       api.removeHistoryEntry(db: await _db, id: id, index: index);
   @override
+  Future<void> removeHistorySelected(
+    List<ChapterActivity> entries, {
+    required bool byBook,
+  }) async => api.removeHistorySelected(
+    db: await _db,
+    entries: [
+      for (final entry in entries)
+        wire.HistorySelection(
+          bookId: entry.bookId,
+          index: entry.index,
+          time: entry.time,
+        ),
+    ],
+    byBook: byBook,
+  );
+
+  @override
   Future<void> clearUpdates() async => api.clearUpdates(db: await _db);
   @override
   Future<void> markRead(int id, int index, bool value) async =>
@@ -224,6 +251,27 @@ class NativeLibrary
   @override
   Future<List<Book>> books() async =>
       (await api.listBooks(db: await _db)).map(_book).toList();
+
+  @override
+  Future<OpdsPage> browseOpds(String url) async {
+    final page = await api.browseOpds(url: url);
+    return (
+      title: page.title,
+      next: page.next,
+      entries: [
+        for (final item in page.entries)
+          (title: item.title, author: item.author, format: item.format,
+           url: item.url, host: item.host),
+      ],
+    );
+  }
+
+  @override
+  Future<Book> importOpds(OpdsEntry entry) async => _book(
+    await api.importOpds(
+      db: await _db, url: entry.url, format: entry.format, title: entry.title,
+    ),
+  );
 
   @override
   Future<Book?> importBook() => pickLibraryDocument<Book>(
@@ -256,6 +304,10 @@ class NativeLibrary
   Future<Uint8List?> cover(int id) async => api.cover(db: await _db, id: id);
 
   @override
+  Future<int?> coverAccent(int id) async =>
+      api.coverAccent(db: await _db, id: id);
+
+  @override
   Future<List<ChapterInfo>> contents(int id) async => [
     for (final ch in await api.contents(db: await _db, id: id))
       (
@@ -264,6 +316,7 @@ class NativeLibrary
         available: ch.available,
         wasRead: ch.wasRead,
         addedAt: ch.addedAt ?? 0.0,
+        uploadedAtMs: ch.uploadedAtMs?.toInt(),
       ),
   ];
 

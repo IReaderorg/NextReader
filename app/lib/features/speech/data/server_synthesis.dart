@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
 import '../domain/server_session.dart';
 import '../domain/speech_server.dart';
 import 'speech_bridge.dart';
+import 'speech_keys.dart';
 
 /// Split an oversized paragraph once. Offsets from the engine are exclusive
 /// UTF-16 ends, shared by every subsequent play of that paragraph.
@@ -17,8 +21,10 @@ Future<List<int>> speechPassageEnds(String text) =>
 
 /// One instance per listener or sample tester. Request IDs only correlate
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
-final class ServerSynthesis implements SpeechSynthesis, SpeechProbe {
+final class ServerSynthesis
+    implements SpeechSynthesis, SpeechProbe, SpeechCache, SpeechDiscovery {
   String? _pending;
+  String? _clipRequest;
 
   @override
   Future<SpeechServer> validate(SpeechServer server) =>
@@ -30,25 +36,135 @@ final class ServerSynthesis implements SpeechSynthesis, SpeechProbe {
       });
 
   @override
-  Future<Uint8List> render(SpeechServer server, String passage) => _send(
-    'render',
-    (id) => api.speechRender(
-      server: encodeSpeechServer(server),
-      passage: passage,
-      approved: true,
-      requestId: id,
-    ),
-  );
+  Future<List<String>> discover(
+    SpeechServer server,
+    SpeechCatalog catalog, {
+    required bool useKey,
+  }) => _send('discover', (id) async {
+    final destination = encodeSpeechServer(server);
+    if (!useKey) {
+      return api.speechDiscover(
+        server: destination, kind: catalog.name, approved: true, requestId: id,
+      );
+    }
+    final secret = await deviceSpeechKeys.read(server);
+    if (_pending != id || secret == null) {
+      throw const SynthesisFailure('discover', null, SpeechIssue.rejected);
+    }
+    return protected.speechDiscoverAuthenticated(
+      server: destination, kind: catalog.name, approved: true, requestId: id,
+      secret: secret,
+    );
+  });
+
+  @override
+  Future<Uint8List> render(SpeechServer server, String passage) => server.offline
+      ? _send('replay', (id) async => api.speechCache(
+          db: await EngineDatabase().path,
+          server: encodeSpeechServer(server),
+          passage: passage,
+          action: 'replay',
+          approved: false,
+          requestId: id,
+        ))
+      : _send('render', (id) async {
+          final secret = await deviceSpeechKeys.read(server);
+          if (_pending != id) throw const SynthesisFailure('cancelled');
+          if (secret != null) {
+            return protected.speechAuthenticated(
+              db: await EngineDatabase().path,
+              server: encodeSpeechServer(server),
+              passage: passage,
+              action: 'render',
+              approved: true,
+              requestId: id,
+              secret: secret,
+            );
+          }
+          return api.speechRender(
+            server: encodeSpeechServer(server),
+            passage: passage,
+            approved: true,
+            requestId: id,
+          );
+        });
+
+  @override
+  Future<int> size({bool clear = false}) => speechCall('cacheSize', () async {
+    await ensureEngine();
+    return api.speechCacheSize(db: await EngineDatabase().path, clear: clear);
+  });
+
+  @override
+  Future<void> download(
+    SpeechServer server,
+    String text,
+    void Function(int completed, int total) progress,
+  ) => _send('download', (id) async {
+    final db = await EngineDatabase().path;
+    final plan = await api.speechCachePlan(
+      passage: text,
+      platform: kIsWeb ? 'web' : defaultTargetPlatform.name,
+    );
+    if (plan.isEmpty || plan.length.isOdd) {
+      throw const SynthesisFailure('cachePlan');
+    }
+    final total = plan.length ~/ 2;
+    progress(0, total);
+    final destination = encodeSpeechServer(server);
+    for (var i = 0; i < plan.length; i += 2) {
+      if (_pending != id) {
+        throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+      }
+      final secret = await deviceSpeechKeys.read(server);
+      if (_pending != id) {
+        throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+      }
+      final request = _clipRequest = newSpeechToken();
+      final clip = text.substring(plan[i], plan[i + 1]);
+      if (secret != null) {
+        await protected.speechAuthenticated(
+          db: db,
+          server: destination,
+          passage: clip,
+          action: 'download',
+          approved: true,
+          requestId: request,
+          secret: secret,
+        );
+      } else {
+        await api.speechCache(
+          db: db,
+          server: destination,
+          passage: clip,
+          action: 'download',
+          approved: true,
+          requestId: request,
+        );
+      }
+      progress(i ~/ 2 + 1, total);
+    }
+  });
 
   @override
   Future<WaveMetadata> probe(SpeechServer server, String sample) =>
       _send('probe', (id) async {
-        final result = await api.speechProbe(
-          server: encodeSpeechServer(server),
-          passage: sample,
-          approved: true,
-          requestId: id,
-        );
+        final secret = await deviceSpeechKeys.read(server);
+        if (_pending != id) throw const SynthesisFailure('cancelled');
+        final result = secret == null
+            ? await api.speechProbe(
+                server: encodeSpeechServer(server),
+                passage: sample,
+                approved: true,
+                requestId: id,
+              )
+            : await protected.speechProbeAuthenticated(
+                server: encodeSpeechServer(server),
+                passage: sample,
+                approved: true,
+                requestId: id,
+                secret: secret,
+              );
         return WaveMetadata(
           sampleRate: result.sampleRate,
           channels: result.channels,
@@ -75,7 +191,10 @@ final class ServerSynthesis implements SpeechSynthesis, SpeechProbe {
           check();
           return result;
         } finally {
-          if (_pending == id) _pending = null;
+          if (_pending == id) {
+            _pending = null;
+            _clipRequest = null;
+          }
         }
       });
 
@@ -84,7 +203,8 @@ final class ServerSynthesis implements SpeechSynthesis, SpeechProbe {
     final id = _pending;
     if (id == null) return;
     _pending = null;
-    unawaited(_cancel(id));
+    unawaited(_cancel(_clipRequest ?? id));
+    _clipRequest = null;
   }
 
   Future<void> _cancel(String id) async {

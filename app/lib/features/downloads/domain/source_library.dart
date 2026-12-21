@@ -22,10 +22,12 @@ class SourceLibrary {
     this.catalog,
     DownloadStore store, {
     this.covers,
+    this.downloadNewChapters,
     this.comparison,
   }) : queue = DownloadQueue(store),
        _renderer = store is CoverRenderer ? store as CoverRenderer : null;
   final LinkedLibrary library;
+  final bool Function()? downloadNewChapters;
   final SourceRegistry registry;
   final Catalog catalog;
   final SourceCovers? covers;
@@ -201,6 +203,41 @@ class SourceLibrary {
     await library.storeLinked(id, link.revision, index, chapter.url, text);
   }
 
+  /// Never wake the queue, bypass a paused book, or use stale source metadata.
+  Future<void> preloadNext(
+    int id,
+    int index,
+    String sourceId, {
+    required bool Function() active,
+    required Future<bool> Function() onWifi,
+  }) async {
+    final reader = catalog;
+    if (reader is! QuietChapterCatalog || !active() || _disposed) return;
+    await registry.load();
+    if (!active() || _disposed) return;
+    final entry = registry.find(sourceId);
+    if (entry == null || !entry.enabled || entry.source.adult) return;
+    await queue.load();
+    bool allowed() => !_disposed && active() &&
+        identical(registry.find(sourceId), entry) &&
+        queue.issue == null && !queue.jobs.any((job) => job.bookId == id);
+    if (!allowed()) return;
+    final linked = await library.linkedBook(id);
+    if (!allowed() || linked == null || linked.sourceId != sourceId) return;
+    final chapter = linked.byIndex[index];
+    if (chapter == null) return;
+    Future<bool> permitted() async {
+      if (!allowed() || !await onWifi() || !allowed()) return false;
+      _recheck(entry, chapter.url);
+      return true;
+    }
+    final text = await (reader as QuietChapterCatalog).readQuietly(
+      entry.source, chapter, permitted,
+    );
+    if (text == null || text.isEmpty || !await permitted()) return;
+    await library.storeLinked(id, linked.revision, index, chapter.url, text);
+  }
+
   Future<void> evict(int id, int index) => evictMany(id, {index});
 
   Future<void> evictMany(int id, Set<int> indices) async {
@@ -269,13 +306,22 @@ class SourceLibrary {
     if (book.url != latest.book.url) {
       throw const SourceFailure(SourceIssue.changed);
     }
-    final saved = await library.refreshLinked(
+    final repo = library;
+    final enqueue = repo is RefreshDownloads && downloadNewChapters?.call() == true;
+    final refreshBook = enqueue
+        ? (repo as RefreshDownloads).refreshAndDownload
+        : repo.refreshLinked;
+    final saved = await refreshBook(
       target.bookId,
       target.revision,
       target.sourceId,
       latest,
     );
     forget(target.bookId);
+    if (enqueue && saved.added > 0 && !_disposed) {
+      // Only wake runnable jobs. A paused queue stays paused.
+      await queue.retry();
+    }
     await _cover(
       saved.book,
       entry,

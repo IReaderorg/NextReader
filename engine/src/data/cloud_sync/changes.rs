@@ -101,7 +101,7 @@ impl Change {
     }
 }
 
-fn chapter_key(conn: &Connection, book: u32, index: u32) -> Result<String, String> {
+pub(super) fn chapter_key(conn: &Connection, book: u32, index: u32) -> Result<String, String> {
     let (title,url,available)=conn.prepare_cached(
         "SELECT c.title,l.chapter_url,c.available FROM chapters c LEFT JOIN linked_chapters l USING(book_id,ordinal)
          WHERE c.book_id=?1 AND c.ordinal=?2"
@@ -117,7 +117,7 @@ fn chapter_key(conn: &Connection, book: u32, index: u32) -> Result<String, Strin
     Ok(format!("nr1-{index}-{}", super::hex_digest(&key)))
 }
 
-fn position(conn: &Connection, book: u32) -> Result<(String, Version), String> {
+pub(super) fn position(conn: &Connection, book: u32) -> Result<(String, Version), String> {
     let (key,chapter,progress,stamp)=conn.prepare_cached(
         "SELECT lower(hex(digest)),chapter,progress,CAST(round(last_read*1000) AS INTEGER) FROM books WHERE id=?1"
     ).map_err(db_error)?.query_row([book],|r|Ok((r.get::<_,String>(0)?,r.get::<_,u32>(1)?,r.get(2)?,r.get(3)?)))

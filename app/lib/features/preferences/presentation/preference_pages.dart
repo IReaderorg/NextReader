@@ -7,11 +7,15 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
+import '../../library/domain/similar_titles.dart';
+import '../../downloads/domain/linked_library.dart';
+import '../../library/domain/shelf/shelf_view.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/presentation/source_visibility_tile.dart';
 import '../../security/presentation/security_controls.dart';
 import '../../library/presentation/collections_sheet.dart';
 import 'library_display.dart';
+import 'leaderboard_refresh_tile.dart';
 import 'reader_controls.dart';
 
 /// Build inside each route so changing language, theme or preferences also
@@ -77,6 +81,29 @@ Future<void> showAppearancePreferences(
       const SizedBox(height: Space.sm),
       SettingsGroup(
         children: [
+          if (settings.systemAccents != null)
+            SwitchListTile.adaptive(
+              title: Text(strings.appearanceMaterialYou),
+              subtitle: Text(strings.appearanceMaterialHint),
+              value: settings.materialYou,
+              onChanged: settings.palette == Palette.ink
+                  ? null
+                  : (v) => savePreference(
+                      context,
+                      () => settings.update(materialYou: v),
+                    ),
+            ),
+          SwitchListTile.adaptive(
+            title: Text(strings.appearanceCoverTheme),
+            subtitle: Text(strings.appearanceCoverHint),
+            value: settings.coverTheme,
+            onChanged: settings.palette == Palette.ink
+                ? null
+                : (v) => savePreference(
+                    context,
+                    () => settings.update(coverTheme: v),
+                  ),
+          ),
           SwitchListTile.adaptive(
             title: Text(strings.optionsTrueBlack),
             subtitle: Text(strings.optionsTrueBlackHint),
@@ -86,6 +113,37 @@ Future<void> showAppearancePreferences(
               () => settings.update(trueBlackMode: v),
             ),
           ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.appearanceAppFont),
+      SettingsGroup(
+        children: [
+          for (final face in AppTypeface.values)
+            ListTile(
+              key: ValueKey('app-font-${face.name}'),
+              selected: settings.appTypeface == face,
+              title: Text(
+                face == AppTypeface.reader
+                    ? strings.appearanceFollowReader
+                    : settings.appFontFamily(face),
+                style: TextStyle(fontFamily: settings.appFontFamily(face)),
+              ),
+              subtitle: face == AppTypeface.reader
+                  ? Text(
+                      settings.fonts?.active?.name ?? settings.appFontFamily(face),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              trailing: settings.appTypeface == face
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => savePreference(
+                context,
+                () => settings.update(appTypeface: face),
+              ),
+            ),
         ],
       ),
       const SizedBox(height: Space.lg),
@@ -115,6 +173,21 @@ Future<void> showAppearancePreferences(
             () => color == null
                 ? settings.update(clearCustomSecondary: true)
                 : settings.update(customSecondaryColor: color),
+          ),
+        ),
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.appearanceToolbar),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: _ColorPalettePicker(
+          key: const Key('appearance-toolbar-color'),
+          selected: settings.customToolbarColor,
+          onSelect: (color) => savePreference(
+            context,
+            () => color == null
+                ? settings.update(clearCustomToolbar: true)
+                : settings.update(customToolbarColor: color),
           ),
         ),
       ),
@@ -303,6 +376,23 @@ Future<void> showReaderPreferences(
   },
 );
 
+Future<void> showLeaderboardPreferences(
+  BuildContext context,
+  ReadingPreferences settings,
+) => openPreferencePage(
+  context,
+  settings,
+  title: (s) => s.leaderboard,
+  content: (context) => [
+    SettingsGroup(
+      children: [
+        LeaderboardRefreshTile(settings: settings, donations: false),
+        LeaderboardRefreshTile(settings: settings, donations: true),
+      ],
+    ),
+  ],
+);
+
 Future<void> showLibraryPreferences(
   BuildContext context,
   ReadingPreferences settings,
@@ -313,6 +403,7 @@ Future<void> showLibraryPreferences(
   settings,
   title: (s) => s.library,
   content: (context) {
+    final shelf = ShelfView.decode(settings.shelfView);
     final strings = context.l10n;
     return [
       SectionHeader(strings.layout),
@@ -343,6 +434,46 @@ Future<void> showLibraryPreferences(
             },
           ),
           SwitchListTile.adaptive(
+            secondary: const Icon(Icons.auto_awesome_outlined),
+            title: Text(strings.shelfAutomatic),
+            value: shelf.show(ShelfDisplay.smartCategories),
+            onChanged: (enabled) => savePreference(context, () async {
+              var next = shelf.toggleDisplay(ShelfDisplay.smartCategories);
+              if (!enabled && next.category < 0) next = next.inCategory(0);
+              await settings.update(shelfView: next.encode());
+              if (context.mounted) onChanged();
+            }),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.palette_outlined),
+            title: Text(strings.readerShowCharacterArt),
+            subtitle: Text(strings.readerShowCharacterArtHint),
+            value: settings.showCharacterArtInDetails,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showCharacterArtInDetails: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.search_rounded),
+            title: Text(strings.readerOnlyUpdateOnFinding),
+            subtitle: Text(strings.readerOnlyUpdateHint),
+            value: settings.onlyUpdateOnFinding,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(onlyUpdateOnFinding: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.update_rounded),
+            title: Text(strings.optionsLastUpdateTime),
+            value: settings.showLastUpdateTime,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showLastUpdateTime: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.play_circle_outline_rounded),
             title: Text(strings.optionsLibraryFab),
             subtitle: Text(strings.optionsLibraryFabHint),
@@ -351,6 +482,23 @@ Future<void> showLibraryPreferences(
               context,
               () => settings.update(showLibraryFab: v),
             ),
+          ),
+          if (library is RefreshDownloads)
+            SwitchListTile.adaptive(
+              secondary: const Icon(Icons.download_for_offline_outlined),
+              title: Text(strings.optionsDownloadNew),
+              subtitle: Text(strings.optionsDownloadNewHint),
+              value: settings.downloadNewChapters,
+              onChanged: (v) => savePreference(
+                context,
+                () => settings.update(downloadNewChapters: v),
+              ),
+            ),
+          ActionTile(
+            icon: Icons.manage_search_rounded,
+            title: strings.similarSettings,
+            subtitle: strings.similarLocalHint,
+            onTap: () => showSimilarPreferences(context, settings),
           ),
           SwitchListTile.adaptive(
             secondary: const Icon(Icons.exit_to_app_rounded),
@@ -365,6 +513,123 @@ Future<void> showLibraryPreferences(
     ];
   },
 );
+
+Future<void> showSimilarPreferences(
+  BuildContext context,
+  ReadingPreferences settings,
+) => openPreferencePage(
+  context,
+  settings,
+  title: (s) => s.similarSettings,
+  content: (context) => [_SimilarControls(settings)],
+);
+
+class _SimilarControls extends StatefulWidget {
+  const _SimilarControls(this.settings);
+  final ReadingPreferences settings;
+
+  @override
+  State<_SimilarControls> createState() => _SimilarControlsState();
+}
+
+class _SimilarControlsState extends State<_SimilarControls> {
+  bool saving = false;
+
+  Future<void> _save(SimilarOptions value) async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      await savePreference(context, () => widget.settings.saveSimilarTitles(value));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.l10n;
+    final options = widget.settings.similarTitles;
+    final enabled = options.enabled && !saving;
+    Widget choice<T extends Object>(
+      IconData icon,
+      String label,
+      T value,
+      Map<T, String> choices,
+      SimilarOptions Function(T selected) change,
+    ) => ListTile(
+      leading: Icon(icon),
+      enabled: enabled,
+      title: Text(label),
+      subtitle: Text(choices[value]!),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: !enabled ? null : () async {
+        final selected = await sheet<T>(
+          context,
+          Builder(builder: (sheetContext) => ListView(
+            shrinkWrap: true,
+            padding: Space.sheet,
+            children: [
+              SectionHeader(label),
+              for (final item in choices.entries)
+                ListTile(
+                  title: Text(item.value),
+                  selected: item.key == value,
+                  trailing: item.key == value ? const Icon(Icons.check_rounded) : null,
+                  onTap: () => Navigator.pop(sheetContext, item.key),
+                ),
+            ],
+          )),
+        );
+        if (mounted && selected != null) await _save(change(selected));
+      },
+    );
+    return SettingsGroup(children: [
+      SwitchListTile.adaptive(
+        secondary: const Icon(Icons.manage_search_rounded),
+        title: Text(labels.similarShow),
+        subtitle: Text(labels.similarLocalHint),
+        value: options.enabled,
+        onChanged: saving ? null : (v) => _save(options.copyWith(enabled: v)),
+      ),
+      SwitchListTile.adaptive(
+        secondary: const Icon(Icons.explore_outlined),
+        title: Text(labels.similarExplore),
+        subtitle: Text(labels.similarExploreHint),
+        value: options.exploreOnly,
+        onChanged: enabled ? (v) => _save(options.copyWith(exploreOnly: v)) : null,
+      ),
+      choice<SimilarScope>(
+        Icons.hub_outlined,
+        labels.similarSource,
+        options.source,
+        {
+          SimilarScope.same: labels.similarSame,
+          SimilarScope.other: labels.similarOther,
+          SimilarScope.all: labels.similarAll,
+        },
+        (v) => options.copyWith(source: v),
+      ),
+      choice<SimilarMatch>(
+        Icons.tune_rounded,
+        labels.similarMode,
+        options.match,
+        {
+          SimilarMatch.name: labels.similarName,
+          SimilarMatch.genre: labels.similarGenre,
+          SimilarMatch.category: labels.similarCategory,
+        },
+        (v) => options.copyWith(match: v),
+      ),
+      choice<int>(
+        Icons.format_list_numbered_rounded,
+        labels.similarLimit,
+        options.limit,
+        {for (final n in const [5, 10, 15]) n: labels.formatNumber(n)},
+        (v) => options.copyWith(limit: v),
+      ),
+    ]);
+  }
+}
 
 Future<void> showPrivacyPreferences(
   BuildContext context,

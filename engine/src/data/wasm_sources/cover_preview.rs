@@ -17,6 +17,15 @@ static CACHE: LazyLock<cache::Cache> = LazyLock::new(cache::Cache::default);
 const UNAVAILABLE: &str = "cover.unavailable";
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(8);
 
+/// Only transient catalog thumbnails. Saved covers belong to the library.
+pub fn cover_cache_size(db: &str, clear: bool) -> Result<u32, String> {
+    if db.is_empty() {
+        return Err(UNAVAILABLE.into());
+    }
+    let _guard = source_guard();
+    Ok(CACHE.library_bytes(&sha256_hex(db.as_bytes()), clear))
+}
+
 // Store neither the location of the library nor private URLs or cookies.
 #[derive(Clone, PartialEq, Eq)]
 struct Key {

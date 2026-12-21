@@ -36,13 +36,23 @@ fn login(db: &str, mut input: CommunityLogin, signup: bool) -> Result<Option<Clo
     let accepted = Session::from_grant(&reply, &origin, "")?;
     client.vault = Some(Vault::replace(&client, Some(accepted))?);
     if signup {
-        let mut user = json!({"id":client.user()?,"email":email,"is_supporter":false});
+        // The hardened schema grants INSERT on the account's own row but
+        // forbids updating id, email and privilege flags via an upsert.
+        let mut user = json!({"id":client.user()?,"email":email});
         if !input.username.trim().is_empty() {
             user["username"] = json!(input.username.trim());
         }
-        client
-            .insert(remote::USERS, user, Some("id"), true)
+        let existing = remote::Select::new(remote::USERS)
+            .fields("id")
+            .eq("id", client.user()?)
+            .limit(1)
+            .load(&client)
             .map_err(|_| PARTIAL)?;
+        if existing.is_empty() {
+            client
+                .insert(remote::USERS, user, None, false)
+                .map_err(|_| PARTIAL)?;
+        }
     }
     profile::hydrate(&client).map(Some)
 }
@@ -73,9 +83,11 @@ pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudPro
     let mut patch = serde_json::Map::new();
     if let Some(name) = input.username {
         validation::username(&name)?;
-        if !name.trim().is_empty() {
-            patch.insert("username".into(), json!(name.trim()));
-        }
+        let value = name.trim();
+        patch.insert(
+            "username".into(),
+            if value.is_empty() { Value::Null } else { json!(value) },
+        );
     }
     if let Some(name) = input.display_name {
         patch.insert("display_name".into(), json!(bounded(&name, 1024)?));
@@ -96,9 +108,25 @@ pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudPro
         );
     }
     let client = Client::signed(db, Role::Auth)?;
-    if !patch.is_empty() {
-        client.patch_profile(Value::Object(patch))?;
-        profile::invalidate(&client);
+    if patch.is_empty() {
+        return profile::hydrate(&client);
     }
-    profile::hydrate(&client)
+    client.patch_profile(Value::Object(patch.clone()))?;
+    profile::invalidate(&client);
+    // PostgREST return=minimal can succeed with zero rows under RLS.
+    // Report success only when the authenticated projection matches.
+    let updated = profile::hydrate(&client)?;
+    for (field, expected) in patch {
+        let actual = match field.as_str() {
+            "username" => &updated.username,
+            "display_name" => &updated.display_name,
+            "bio" => &updated.bio,
+            "eth_wallet_address" => &updated.eth_wallet_address,
+            _ => return Err(INVALID.into()),
+        };
+        if actual.as_str() != expected.as_str().unwrap_or_default() {
+            return Err(REJECTED.into());
+        }
+    }
+    Ok(updated)
 }

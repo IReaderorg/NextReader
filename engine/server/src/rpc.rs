@@ -183,6 +183,17 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::import_file(db(), string(params, "path")?)?)
         }
+        "check_app_update" => encode(api::check_app_update(
+            string(params, "currentVersion")?, bool_of(params, "approved")?,
+        )?),
+        "browse_opds" => encode(api::browse_opds(string(params, "url")?)?),
+        "import_opds" => {
+            let book = nextreader_engine::data::opds::download(
+                &string(params, "url")?, &string(params, "format")?, &string(params, "title")?,
+            )?;
+            let _guard = lock(&state.db_lock);
+            encode(nextreader_engine::data::local::save_import(&db(), book)?)
+        }
         "import_upload" => upload::import(state, params),
         "cloud_load"
         | "cloud_revision"
@@ -212,6 +223,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "drive_delete"
         | "drive_cancel"
         | "drive_progress" => cloud::dispatch(state, method, params),
+        "cover_accent" => encode(api::cover_accent(db(), u32_of(params, "id")?)?),
+        "downloads_delay" => encode(api::downloads_delay(db())?),
+        "downloads_set_delay" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::downloads_set_delay(
+                db(), u32_of(params, "expected")?, u32_of(params, "milliseconds")?,
+            )?)
+        }
         "downloads_load"
         | "downloads_poll"
         | "downloads_add"
@@ -271,6 +290,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "reading_rules_revision" => {
             let _guard = collection_lock(state)?;
             encode(api::reading_rules_revision(db())?)
+        }
+        "reading_cleanup_presets" => encode(api::reading_cleanup_presets()),
+        "reading_rule_preview" => encode(api::reading_rule_preview(
+            typed(params, "entry")?, string(params, "text")?,
+        )?),
+        "reading_rule_books" => {
+            drop(collection_lock(state)?);
+            encode(api::reading_rule_books(
+                db(), typed(params, "kind")?, string(params, "query")?, u32_of(params, "offset")?,
+            )?)
+        }
+        "similar_titles" => {
+            drop(collection_lock(state)?);
+            encode(api::similar_titles(db(), typed(params, "query")?)?)
         }
         "reading_rule_put" => {
             let _guard = collection_lock(state)?;
@@ -378,6 +411,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "value")?,
             )?)
         }
+        "art_models" => encode(api::art_models()),
+        "art_prompt" => encode(api::art_prompt(
+            string(params, "address")?, string(params, "character")?,
+            string(params, "book")?, string(params, "style")?, string(params, "input")?,
+        )?),
+        "art_generate" => {
+            drop(collection_lock(state)?);
+            encode(b64(api::art_generate(
+                string(params, "address")?, string(params, "model")?, string(params, "prompt")?,
+                bool_of(params, "approved")?, string(params, "requestId")?,
+            )?))
+        }
+        "art_cancel" => encode(api::art_cancel(string(params, "requestId")?)?),
         "cover_thumbnail" => encode(b64(api::cover_thumbnail(bytes(params, "bytes")?)?)),
         "cover" => {
             let _guard = lock(&state.db_lock);
@@ -533,6 +579,12 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::clear_history(db(), opt_u32(params, "id")?)?)
         }
+        "remove_history_selected" => {
+            let _guard = collection_lock(state)?;
+            encode(api::remove_history_selected(
+                db(), typed(params, "entries")?, bool_of(params, "byBook")?,
+            )?)
+        }
         "remove_history_entry" => {
             let _guard = collection_lock(state)?;
             encode(api::remove_history_entry(
@@ -679,6 +731,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let ids = u32_list(params, "bookIds")?;
             let _guard = lock(&state.db_lock);
             encode(api::refresh_targets(db(), ids)?)
+        }
+        "refresh_and_download" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::refresh_and_download(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "revision")?,
+                typed::<LinkedDetails>(params, "details")?,
+            )?)
         }
         "refresh_linked_book_counted" => {
             let _guard = lock(&state.db_lock);
@@ -878,6 +939,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 db(),
                 opt_u32(params, "bookId")?,
                 bool_of(params, "onlyReadChapters")?,
+            )?)
+        }
+        "cover_cache_size" => encode(api::cover_cache_size(db(), bool_of(params, "clear")?)?),
+        "storage_reindex" => {
+            let _guard = collection_lock(state)?;
+            encode(api::storage_reindex(
+                db(), bool_of(params, "categories")?, bool_of(params, "approved")?,
             )?)
         }
         "storage_cleanup" => {
@@ -1299,6 +1367,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "sync_config_clear"
         | "sync_config_export" => sync_config::dispatch(state, method, params),
         "community_hub"
+        | "community_profile_summary"
+        | "community_profile_social"
+        | "community_post_profile_comment"
+        | "community_profile_avatar"
         | "community_profile"
         | "community_sign_in"
         | "community_sign_up"
@@ -1307,6 +1379,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_update_profile"
         | "community_reading_leaderboard"
         | "community_donation_leaderboard"
+        | "community_sync_reading_stats_with_speed"
         | "community_sync_reading_stats"
         | "community_books"
         | "community_chapters"
@@ -1314,6 +1387,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_publish_book"
         | "community_rate_chapter"
         | "community_art"
+        | "community_discord_image"
+        | "community_discord_destination"
+        | "community_discord_post"
         | "community_artwork"
         | "community_submit_art"
         | "community_toggle_like"
@@ -1344,7 +1420,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_evaluate_achievements" => community::dispatch(state, method, params),
         "tracking_accounts" | "tracking_origin" | "tracking_connect" | "tracking_authorize"
         | "tracking_finish" | "tracking_cancel" | "tracking_search" | "tracking_change"
-        | "tracking_record" => tracking::dispatch(state, method, params),
+        | "tracking_record" | "tracking_linked" | "tracking_sync_policy" | "tracking_record_network" => tracking::dispatch(state, method, params),
         "speech_profiles_load"
         | "speech_profile_save"
         | "speech_profile_delete"
@@ -1352,7 +1428,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_legacy_matches"
         | "speech_passage_ends"
         | "speech_validate"
+        | "speech_cache"
+        | "speech_cache_size"
+        | "speech_cache_plan"
         | "speech_render"
+        | "speech_discover"
         | "speech_probe"
         | "speech_cancel" => speech::dispatch(state, method, params),
         "cloud_status" => {
@@ -1378,7 +1458,28 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "replaceExisting")?,
             )?)
         }
-        "translation_start_exclusive"
+        "community_translation_endpoint" => {
+            drop(collection_lock(state)?);
+            encode(api::community_translation_endpoint(db())?)
+        }
+        "community_translation_health" => {
+            drop(collection_lock(state)?);
+            encode(api::community_translation_health(db(), string(params, "approvedEndpoint")?)?)
+        }
+        "community_translation_prepare" => {
+            drop(collection_lock(state)?);
+            encode(api::community_translation_prepare(
+                db(), u32_of(params, "bookId")?, u32_of(params, "chapterIndex")?,
+            )?)
+        }
+        "community_translation_run" => {
+            drop(collection_lock(state)?);
+            encode(api::community_translation_run(db(), typed(params, "request")?)?)
+        }
+        "translation_catalog_approve"
+        | "translation_catalog_revoke"
+        | "translation_catalog_text"
+        | "translation_start_exclusive"
         | "translation_start"
         | "translation_state"
         | "translation_control"

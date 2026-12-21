@@ -1,0 +1,80 @@
+{
+  "activityExtra.selectDay": {
+    "en": "Select loaded updates for {0}",
+    "es": "Seleccionar actualizaciones cargadas de {0}",
+    "fa": "انتخاب به‌روزرسانی‌های بارگیری‌شده برای {0}",
+    "ar": "تحديد التحديثات المحمّلة ليوم {0}"
+  },
+  "activityExtra.unselectDay": {
+    "en": "Deselect updates for {0}",
+    "es": "Deseleccionar actualizaciones de {0}",
+    "fa": "لغو انتخاب به‌روزرسانی‌های {0}",
+    "ar": "إلغاء تحديد تحديثات يوم {0}"
+  },
+  "activityExtra.downloadLoaded": {
+    "en": "Download loaded updates",
+    "es": "Descargar actualizaciones cargadas",
+    "fa": "دانلود به‌روزرسانی‌های نمایان",
+    "ar": "تنزيل التحديثات المعروضة"
+  },
+  "activityExtra.clearAllCategories": {
+    "en": "Clear the updates feed for ALL categories, including those outside this filter? Books and reading progress will stay intact.",
+    "es": "¿Borrar las actualizaciones de todas las categorías, incluidas las que quedan fuera del filtro? Se conservarán los libros y el progreso de lectura.",
+    "fa": "به‌روزرسانی‌های همه دسته‌ها حتی موارد خارج از فیلتر پاک شود؟ کتاب‌ها و پیشرفت مطالعه حفظ می‌شوند.",
+    "ar": "هل تريد مسح تحديثات جميع الفئات بما فيها الفئات خارج عامل التصفية؟ ستبقى الكتب وتقدم القراءة محفوظين."
+  },
+  "activityExtra.bookmarksRemoved": {
+    "en": "Bookmarks removed",
+    "es": "Marcadores eliminados",
+    "fa": "نشانک‌ها حذف شدند",
+    "ar": "أزيلت الإشارات المرجعية"
+  },
+  "activityExtra.pausedBooks": {
+    "en": "Some downloads are paused. Resume them in Downloads.",
+    "es": "Hay descargas en pausa. Reanúdalas en Descargas.",
+    "fa": "برخی دانلودها متوقف هستند. در دانلودها آن‌ها را ادامه دهید.",
+    "ar": "بعض التنزيلات متوقفة مؤقتًا. استأنفها من التنزيلات."
+  },
+  "activityExtra.updateVisible": {
+    "en": "Update current view",
+    "es": "Actualizar vista actual",
+    "fa": "به‌روزرسانی نمای فعلی",
+    "ar": "تحديث العرض الحالي"
+  },
+  "activityExtra.selectHistory": {
+    "en": "Select history entries",
+    "es": "Seleccionar entradas del historial",
+    "fa": "انتخاب موارد تاریخچه",
+    "ar": "تحديد عناصر السجل"
+  },
+  "activityExtra.deleteSelected": {
+    "en": "Remove from history",
+    "es": "Eliminar del historial",
+    "fa": "حذف از تاریخچه",
+    "ar": "إزالة من السجل"
+  },
+  "activityExtra.deleteBooksDetail": {
+    "en": "Clear all history for the selected books, including visits outside the current filters? Reading progress will stay intact.",
+    "es": "¿Borrar todo el historial de los libros seleccionados, incluidas las visitas fuera de los filtros actuales? Se conservará el progreso de lectura.",
+    "fa": "تمام تاریخچه کتاب‌های انتخاب‌شده، حتی موارد خارج از فیلترهای فعلی، پاک شود؟ پیشرفت مطالعه حفظ می‌شود.",
+    "ar": "هل تريد مسح سجل الكتب المحددة بالكامل، بما في ذلك الزيارات خارج عوامل التصفية الحالية؟ سيبقى تقدم القراءة محفوظًا."
+  },
+  "activityExtra.deleteVisitsDetail": {
+    "en": "Remove the selected chapter visits from history? Reading progress will stay intact.",
+    "es": "¿Eliminar las visitas a los capítulos seleccionados del historial? Se conservará el progreso de lectura.",
+    "fa": "بازدیدهای فصل‌های انتخاب‌شده از تاریخچه حذف شوند؟ پیشرفت مطالعه حفظ می‌شود.",
+    "ar": "هل تريد إزالة زيارات الفصول المحددة من السجل؟ سيبقى تقدم القراءة محفوظًا."
+  },
+  "activityExtra.deleteFailed": {
+    "en": "Could not remove these entries. Refresh history and select them again.",
+    "es": "No se pudieron eliminar estas entradas. Actualiza el historial y vuelve a seleccionarlas.",
+    "fa": "حذف موارد ممکن نشد. تاریخچه را تازه کنید و دوباره انتخاب کنید.",
+    "ar": "تعذرت إزالة هذه العناصر. حدّث السجل وحددها مجددًا."
+  },
+  "activityExtra.tooMany": {
+    "en": "Select up to 5,000 entries",
+    "es": "Selecciona hasta 5000 entradas",
+    "fa": "حداکثر ۵۰۰۰ مورد انتخاب کنید",
+    "ar": "حدد ٥٠٠٠ عنصر كحد أقصى"
+  }
+}

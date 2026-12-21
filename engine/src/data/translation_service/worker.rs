@@ -199,14 +199,27 @@ fn execute(
         _ => Issue::Unavailable,
     })?;
     let hash = source_hash(&prepared);
-    let mut plan = Plan::new(prepared)?;
+    let mut plan = Plan::for_server(prepared, &inputs.server)?;
+    let device = inputs.server.on_device();
+    let delay = std::time::Duration::from_millis(
+        inputs.server.tuning.as_ref().map_or(0, |t| u64::from(t.delay_ms)),
+    );
     {
         let local = live(shared, permit)?;
         resume(conn, &local, &job, &mut plan, &hash)?;
     }
     while let Some(texts) = plan.next() {
-        {
-            let _guard = live(shared, permit)?;
+        // Both workers share the request clock. Waiting never holds a session
+        // mutex or a SQL transaction. Recheck approval after the wait.
+        loop {
+            let mut local = live(shared, permit)?;
+            let remaining = local.last_request
+                .map_or(std::time::Duration::ZERO, |last| delay.saturating_sub(last.elapsed()));
+            if !device && !remaining.is_zero() {
+                drop(local);
+                std::thread::sleep(remaining.min(std::time::Duration::from_millis(100)));
+                continue;
+            }
             let tx = conn.transaction()?;
             if !job.task.foreground && queue::paused(&tx)? {
                 tx.execute(
@@ -218,10 +231,15 @@ fn execute(
             }
             job.current(&tx, &inputs)?;
             tx.commit()?;
+            if !device {
+                local.last_request = Some(std::time::Instant::now());
+            }
+            break;
         }
         let trace = permit
             .trace
             .as_ref()
+            .filter(|_| !device)
             .map(|pending| pending.scope.child(Layer::Http, "translation"));
         let response =
             provider::translate(&inputs.server, &texts, permit.key.trim(), &permit.cancelled);

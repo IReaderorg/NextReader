@@ -19,6 +19,9 @@ final class BrowseFeed {
   final FindBooks _find;
   final bool Function(Source)? authorized;
   final _matches = <BookMatch>[];
+  final _bySource = <String, List<BookMatch>>{};
+  List<BookMatch> forSource(String? id) =>
+      id == null ? _matches : (_bySource[id] ?? const <BookMatch>[]);
   final _seen = <(String, Uri)>{};
   SourceOrder? _order;
   Map<String, String> _filters = const {};
@@ -50,6 +53,7 @@ final class BrowseFeed {
     if (filters != null) _filters = Map.unmodifiable(filters);
     if (order != null) _order = order;
     _matches.clear();
+    _bySource.clear();
     _seen.clear();
     _errors = const [];
     _next = 1;
@@ -79,6 +83,9 @@ final class BrowseFeed {
       for (final match in result.matches) {
         if (_seen.add((match.source.id, match.book.url))) {
           _matches.add(match);
+          if (sources.length > 1) {
+            (_bySource[match.source.id] ??= []).add(match);
+          }
           added.add(match.source.id);
         }
       }

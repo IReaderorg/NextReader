@@ -62,6 +62,7 @@ class SpeechState {
     this.phase = SpeechPhase.idle,
     this.progress = 0,
     this.offset,
+    this.mergedEnd,
     this.sleepDeadline,
     this.voice = '',
     this.engine = '',
@@ -83,6 +84,9 @@ class SpeechState {
   final SpeechPhase phase;
   final double progress;
   final int? offset;
+
+  /// Exclusive UTF-16 end of a multi-paragraph clip without word timings.
+  final int? mergedEnd;
   final DateTime? sleepDeadline;
   final String voice;
   final String engine;

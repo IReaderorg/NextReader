@@ -2,12 +2,15 @@ package dev.nextreader.app.storage
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import java.security.DigestInputStream
+import java.security.MessageDigest
 
 @Keep
 internal object NativeBackup {
@@ -19,6 +22,7 @@ internal object NativeBackup {
     }
 
     private external fun protocol(): Int
+    external fun expired(entries: LongArray, maximum: Int, days: Int, mib: Int, now: Long): Int
     external fun create(root: String, covers: Boolean, worker: BackupWorker): Boolean
 }
 
@@ -39,12 +43,44 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         check(fd >= 0 && bytes in 1L..128L * 1024 * 1024)
         val media = BackupPublication(applicationContext)
         val row = BackupSchedule.reserve(this, plan, media)
-        ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.fromFd(fd)).use {
-            media.copy(row, it, bytes, ::proceed)
+        val hash = if (plan.rolling) MessageDigest.getInstance("SHA-256") else null
+        ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.fromFd(fd)).use { stream ->
+            val source = if (hash == null) stream else DigestInputStream(stream, hash)
+            media.copy(row, source, bytes, ::proceed)
         }
-        BackupSchedule.publish(this, plan, row, media)
+        if (hash != null && Build.VERSION.SDK_INT >= 30) {
+            rotate(media, row, bytes, hash.backupDigest())
+        } else {
+            BackupSchedule.publish(this, plan, row, media)
+        }
         true
     }.getOrDefault(false)
+
+    @RequiresApi(30)
+    private fun rotate(media: BackupPublication, row: PendingBackup, bytes: Long, digest: String) {
+        val expected = plan.copy(pending = row)
+        BackupSchedule.publishRolling(this, expected, row, media)
+        val generation = media.inspect(row, bytes, digest, ::proceed)
+        val newest = SavedBackup(row, System.currentTimeMillis(), bytes, generation, digest)
+        val all = plan.copies + newest
+        check(all.distinctBy { it.row.id }.size == all.size)
+        val entries = LongArray(all.size * 2) { index ->
+            val entry = all[index / 2]
+            if (index % 2 == 0) entry.publishedAt else entry.size
+        }
+        val expired = NativeBackup.expired(entries, plan.maximum, plan.days, plan.mib, newest.publishedAt)
+        check(expired in 0 until all.size)
+        val retained = all.drop(expired)
+        // A missing or replaced retained item must not count as a good copy.
+        for (old in retained.dropLast(1)) check(proceed() && media.unchanged(old))
+        for (old in plan.copies.take(expired)) {
+            check(media.inspect(old.row, old.size, old.digest, ::proceed) == old.generation)
+        }
+        for (old in plan.copies.take(expired)) {
+            BackupSchedule.trash(this, expected, old, newest, media)
+        }
+        BackupSchedule.completeRolling(this, expected, retained)
+    }
 
     override fun doWork(): Result {
         deadline = SystemClock.elapsedRealtime() + 180_000L

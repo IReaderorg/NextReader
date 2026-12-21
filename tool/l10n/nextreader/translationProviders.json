@@ -1,0 +1,74 @@
+{
+  "translationProviders.openAi": {
+    "en": "OpenAI (ChatGPT)",
+    "es": "OpenAI (ChatGPT)",
+    "ar": "OpenAI (ChatGPT)",
+    "fa": "OpenAI (ChatGPT)"
+  },
+  "translationProviders.router": {
+    "en": "OpenRouter",
+    "es": "OpenRouter",
+    "ar": "OpenRouter",
+    "fa": "OpenRouter"
+  },
+  "translationProviders.deepSeek": {
+    "en": "DeepSeek",
+    "es": "DeepSeek",
+    "ar": "DeepSeek",
+    "fa": "DeepSeek"
+  },
+  "translationProviders.nvidia": {
+    "en": "NVIDIA NIM",
+    "es": "NVIDIA NIM",
+    "ar": "NVIDIA NIM",
+    "fa": "NVIDIA NIM"
+  },
+  "translationProviders.claude": {
+    "en": "Claude (Anthropic)",
+    "es": "Claude (Anthropic)",
+    "ar": "Claude (Anthropic)",
+    "fa": "Claude (Anthropic)"
+  },
+  "translationProviders.gemini": {
+    "en": "Gemini",
+    "es": "Gemini",
+    "ar": "Gemini",
+    "fa": "Gemini"
+  },
+  "translationProviders.google": {
+    "en": "Google Translate (public)",
+    "es": "Google Translate (público)",
+    "ar": "ترجمة Google (عامة)",
+    "fa": "Google Translate (عمومی)"
+  },
+  "translationProviders.helsinki": {
+    "en": "Hugging Face (Helsinki-NLP)",
+    "es": "Hugging Face (Helsinki-NLP)",
+    "ar": "Hugging Face (Helsinki-NLP)",
+    "fa": "Hugging Face (Helsinki-NLP)"
+  },
+  "translationProviders.googleHint": {
+    "en": "No key required. Google receives approved text in the HTTPS request URL, which the service may log. Large texts use multiple requests. Availability and rate limits vary.",
+    "es": "Sin clave. Google recibe el texto aprobado en la URL de la solicitud HTTPS y puede registrarlo. Los textos largos requieren varias solicitudes. La disponibilidad y los límites varían.",
+    "ar": "لا يتطلب مفتاحًا. تتلقى Google النص الموافق عليه في رابط طلب HTTPS وقد تسجله. تحتاج النصوص الطويلة إلى عدة طلبات. قد تتغير حدود الاستخدام والتوفر.",
+    "fa": "کلید لازم نیست. Google متن تأییدشده را در نشانی درخواست HTTPS دریافت می‌کند و ممکن است آن را ثبت کند. متن طولانی به چند درخواست نیاز دارد. دسترسی و محدودیت‌ها متغیرند."
+  },
+  "translationProviders.cloudHint": {
+    "en": "Use your provider key when you approve translation. Presets are editable. Check model availability and pricing with the provider. Routing services may forward text to another provider.",
+    "es": "Usa la clave al aprobar la traducción. Puedes editar los modelos sugeridos. Consulta disponibilidad y precios con el proveedor. Los servicios de enrutamiento pueden reenviar el texto a otro proveedor.",
+    "ar": "استخدم مفتاحك عند الموافقة على الترجمة. يمكنك تعديل النماذج المقترحة. راجع التوفر والأسعار مع المزوّد. قد تنقل خدمات التوجيه النص إلى مزوّد آخر.",
+    "fa": "هنگام تأیید ترجمه کلید ارائه‌دهنده را وارد کنید. مدل‌های پیشنهادی قابل ویرایش‌اند. دسترسی و هزینه را از ارائه‌دهنده بپرسید. سرویس‌های مسیریابی ممکن است متن را به ارائه‌دهنده‌ای دیگر بفرستند."
+  },
+  "translationProviders.helsinkiHint": {
+    "en": "Enter two-letter source and target codes, such as fr and en. The server must host the corresponding Helsinki-NLP opus-mt model. Replace the legacy server address if needed.",
+    "es": "Indica códigos de origen y destino de dos letras, como fr y en. El servidor debe alojar el modelo Helsinki-NLP opus-mt correspondiente. Cambia la dirección antigua si hace falta.",
+    "ar": "أدخل رمزي المصدر والهدف بحرفين مثل fr وen. يجب أن يستضيف الخادم نموذج Helsinki-NLP opus-mt المناسب. استبدل عنوان الخادم القديم إذا لزم الأمر.",
+    "fa": "کدهای دوحرفی مبدأ و مقصد مانند fr و en را وارد کنید. سرور باید مدل Helsinki-NLP opus-mt مربوط را میزبانی کند. در صورت نیاز نشانی سرور قدیمی را تغییر دهید."
+  },
+  "translationProviders.nativeKeys": {
+    "en": "Use the installed app for providers that require keys. The browser only supports requests without credentials.",
+    "es": "Usa la aplicación instalada para los proveedores que requieren claves. El navegador solo admite solicitudes sin credenciales.",
+    "ar": "استخدم التطبيق المثبت للمزوّدين الذين يتطلبون مفتاحًا. يدعم المتصفح الطلبات دون بيانات دخول فقط.",
+    "fa": "برای ارائه‌دهنده‌هایی که کلید لازم دارند از برنامهٔ نصب‌شده استفاده کنید. مرورگر فقط درخواست‌های بدون اطلاعات ورود را پشتیبانی می‌کند."
+  }
+}

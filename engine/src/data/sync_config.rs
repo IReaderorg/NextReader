@@ -256,7 +256,12 @@ pub fn load(db: &str, defaults: Option<SyncDefaults>) -> Result<SyncConfigView, 
 }
 
 pub fn update(db: &str, revision: i64, patch: SyncSettingsPatch) -> Result<SyncConfigView, String> {
-    edit(db, revision, Write::Local, |state| state.local.apply(patch))
+    let reset_peer = patch.wifi_sync_enabled.is_some() || patch.wifi_sync_port.is_some();
+    let updated = edit(db, revision, Write::Local, |state| state.local.apply(patch))?;
+    if reset_peer {
+        super::cloud_sync::peer::close(db);
+    }
+    Ok(updated)
 }
 
 pub fn project(

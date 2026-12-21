@@ -4,8 +4,10 @@ import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../library/domain/library.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
+import '../project_links.dart';
 import 'community_controls.dart';
 import 'developer_admin_page.dart';
 import 'feature_store_page.dart';
@@ -15,13 +17,20 @@ import 'stories_gallery_page.dart';
 Future<void> showCommunityHubPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => openCommunityPage(context, repository, CommunityHubPage.new);
+  LibraryRepository? library,
+}) => openCommunityPage(
+  context,
+  repository,
+  ({required CommunityRepository repository}) =>
+      CommunityHubPage(repository: repository, library: library),
+);
 
 /// Live profile, public catalogs and community actions.
 class CommunityHubPage extends StatefulWidget {
-  const CommunityHubPage({super.key, required this.repository});
+  const CommunityHubPage({super.key, required this.repository, this.library});
 
   final CommunityRepository repository;
+  final LibraryRepository? library;
 
   @override
   State<CommunityHubPage> createState() => _CommunityHubPageState();
@@ -80,6 +89,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   @override
   Widget build(BuildContext context) {
     final snap = _snapshot;
+    final discord = snap?.discordStatus;
     final profile = snap?.profile;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -247,6 +257,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                                 onPressed: () => _open(
                                                   () => showCloudProfilePage(
                                                     context,
+                                                    library: widget.library,
                                                     repository:
                                                         widget.repository,
                                                   ),
@@ -274,6 +285,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                         onPressed: () => _open(
                                           () => showCloudProfilePage(
                                             context,
+                                            library: widget.library,
                                             repository: widget.repository,
                                           ),
                                         ),
@@ -314,7 +326,6 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                           ),
                         ],
-                        if (snap?.discordStatus != null) ...[
                           const SizedBox(height: Space.md),
                           Material(
                             color: colors.surfaceContainerLow,
@@ -326,18 +337,23 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                 child: const Icon(Icons.forum_outlined),
                               ),
                               title: Text(
-                                snap!.discordStatus!.guildName.isEmpty
+                                discord == null || discord.guildName.isEmpty
                                     ? l10n.communityDiscord
-                                    : snap.discordStatus!.guildName,
+                                    : discord.guildName,
                               ),
                               subtitle: Text(
-                                l10n.communityMembers(
-                                  snap.discordStatus!.onlineCount,
-                                ),
+                                discord == null
+                                    ? l10n.aboutInvite
+                                    : l10n.communityMembers(discord.onlineCount),
+                              ),
+                              trailing: const Icon(Icons.open_in_new_rounded),
+                              onTap: () => showProjectLink(
+                                context,
+                                ProjectLink.discord,
+                                invite: discord?.inviteUrl ?? '',
                               ),
                             ),
                           ),
-                        ],
                         if (snap != null && snap.announcements.isNotEmpty) ...[
                           const SizedBox(height: Space.lg),
                           SectionHeader(

@@ -2,6 +2,32 @@
 //! A view only includes the book the user asked to see.
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackingLinkedBook {
+    pub book_id: u32,
+    pub title: String,
+    pub chapter: u32,
+    pub chapter_count: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackingSyncEvent {
+    pub at_seconds: u32,
+    pub automatic: bool,
+    pub success: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackingSyncPolicy {
+    pub enabled: bool,
+    pub minutes: u32,
+    pub wifi: bool,
+    pub history: Vec<TrackingSyncEvent>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Tracker {

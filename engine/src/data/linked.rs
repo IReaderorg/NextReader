@@ -27,7 +27,7 @@ pub(super) fn linked_digest(source_id: &str, book_url: &str) -> [u8; 32] {
 pub(super) const INSERT_LINK: &str =
     "INSERT INTO linked_books(book_id,source_id,book_url,synopsis) VALUES(?,?,?,?)";
 pub(super) const INSERT_CHAPTER_LINK: &str =
-    "INSERT INTO linked_chapters(book_id,ordinal,chapter_url) VALUES(?,?,?)";
+    "INSERT INTO linked_chapters(book_id,ordinal,chapter_url,uploaded_at_ms) VALUES(?,?,?,?)";
 
 pub(super) const CHANGED_SOURCE: &str =
     "This book has changed sources. Reopen it before refreshing.";
@@ -66,9 +66,17 @@ pub(super) fn append_chapters(
         .map_err(db_error)?;
     let mut insert = conn.prepare(INSERT_CHAPTER).map_err(db_error)?;
     let mut link = conn.prepare(INSERT_CHAPTER_LINK).map_err(db_error)?;
+    let mut date = conn.prepare(
+        "UPDATE linked_chapters SET uploaded_at_ms=?1
+         WHERE book_id=?2 AND ordinal=?3 AND uploaded_at_ms IS NOT ?1",
+    ).map_err(db_error)?;
     let mut next = occupied;
     for chapter in chapters {
+        let uploaded = chapter.uploaded_at_ms.filter(|date| *date > 0);
         if let Some(ordinal) = existing.get(&chapter.url) {
+            if let Some(ms) = uploaded {
+                date.execute(params![ms, id, ordinal]).map_err(db_error)?;
+            }
             if refresh_titles {
                 update
                     .execute(params![chapter.title, id, ordinal])
@@ -78,7 +86,7 @@ pub(super) fn append_chapters(
             insert
                 .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0])
                 .map_err(db_error)?;
-            link.execute(params![id, next, chapter.url])
+            link.execute(params![id, next, chapter.url, uploaded])
                 .map_err(db_error)?;
             next += 1;
         }
@@ -147,6 +155,7 @@ fn write_link(
         .map_err(db_error)?;
         id
     };
+    super::similar_titles::save_genres(tx, id, details.genres.as_deref())?;
     // Ordinary catalog refresh continues to update existing headings.
     let added = append_chapters(tx, id, &details.chapters, true)?;
     if existing.is_some() && added > 0 {
@@ -213,7 +222,10 @@ impl LinkedRepository for SqliteLibrary {
 }
 
 pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
-    let publication = if super::sqlite::schema_version(txn, false)? >= 27 {
+    let version = super::sqlite::schema_version(txn, false)?;
+    let genres = if version >= 30 { "genres_json" } else { "NULL" };
+    let uploaded = if version >= 28 { "uploaded_at_ms" } else { "NULL" };
+    let publication = if version >= 27 {
         "NULLIF(publication_status,0)"
     } else {
         "NULL"
@@ -221,12 +233,13 @@ pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetail
     let mut result = txn
         .query_row(
             &format!(
-                "SELECT source_id,book_url,title,author,synopsis,{publication} FROM linked_books
+                "SELECT source_id,book_url,title,author,synopsis,{publication},{genres} FROM linked_books
              JOIN books ON id=book_id WHERE book_id=?"
             ),
             [id],
             |r| {
                 Ok(LinkedDetails {
+                    genres: super::similar_titles::decode(r.get(6)?)?,
                     source_id: r.get(0)?,
                     book_url: r.get(1)?,
                     title: r.get(2)?,
@@ -242,12 +255,13 @@ pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetail
     if let Some(book) = result.as_mut() {
         book.chapters = txn
             .prepare(
-                "SELECT title,chapter_url FROM chapters JOIN linked_chapters USING(book_id,ordinal)
-                 WHERE book_id=? ORDER BY ordinal",
+                &format!("SELECT title,chapter_url,{uploaded} FROM chapters JOIN linked_chapters USING(book_id,ordinal)
+                 WHERE book_id=? ORDER BY ordinal"),
             )
             .map_err(db_error)?
             .query_map([id], |r| {
                 Ok(LinkedChapter {
+                    uploaded_at_ms: r.get(2)?,
                     title: r.get(0)?,
                     url: r.get(1)?,
                 })

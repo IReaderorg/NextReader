@@ -13,6 +13,9 @@ const DAYS_SHOWN: u32 = 365;
 pub struct ReadingSession {
     /// Reuse this ID only within one chapter, date and reading mode.
     pub session_id: String,
+    /// Local start hour only. Historical checkpoints do not carry a clock time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_hour: Option<u32>,
     pub book_id: u32,
     pub index: u32,
     pub day: u32,
@@ -94,6 +97,9 @@ pub enum BadgeUnit {
     Day,
     Minute,
     Word,
+    Book,
+    Quote,
+    Session,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -126,12 +132,19 @@ pub struct ReadingInsights {
     pub average_session_seconds: u32,
     pub unlocked_badges: u32,
     pub badges: Vec<ReadingBadge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite_genres: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currently_reading: Option<u32>,
 }
 
 /// Repository output, grouped in ascending day order.
 pub struct DayTotals {
     pub day: u32,
     pub elapsed_ms: u64,
+    pub longest_session_ms: u32,
+    pub night_owl: bool,
+    pub early_bird: bool,
     pub listening_ms: u64,
     pub chapters: u32,
     pub books: u32,
@@ -139,7 +152,18 @@ pub struct DayTotals {
     pub sessions: u32,
 }
 
+#[derive(Default)]
+pub struct ReadingMilestones {
+    pub longest_session_minutes: u32,
+    pub night_owl: bool,
+    pub early_bird: bool,
+    pub quotes: u32,
+    pub favorite_genres: Vec<String>,
+    pub currently_reading: u32,
+}
+
 pub struct ReadingSnapshot {
+    pub milestones: ReadingMilestones,
     pub goals: ReadingGoals,
     pub month_start: u32,
     pub activity: Vec<DayTotals>,
@@ -206,6 +230,9 @@ pub fn record_reading(
         session.day,
         session.elapsed_ms,
     )?;
+    if session.local_hour.is_some_and(|hour| hour >= 24) {
+        return Err("Invalid local reading hour.".into());
+    }
     if session.book_id == 0 || !(0.0..=1.0).contains(&session.progress) {
         return Err("Invalid book or reading progress.".into());
     }
@@ -252,6 +279,7 @@ pub fn reading_statistics(
     };
     let (mut elapsed, mut listening, mut week, mut month, mut words) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
+    let mut milestones = snapshot.milestones;
     for row in snapshot.activity {
         let day = row.day;
         if day > today {
@@ -260,6 +288,11 @@ pub fn reading_statistics(
         if result.last_day.is_some_and(|last| last >= day) {
             return Err("Invalid reading day order.".into());
         }
+        milestones.night_owl |= row.night_owl;
+        milestones.early_bird |= row.early_bird;
+        milestones.longest_session_minutes = milestones
+            .longest_session_minutes
+            .max(row.longest_session_ms / 60_000);
         elapsed += row.elapsed_ms;
         listening += row.listening_ms;
         words += row.words;
@@ -301,6 +334,6 @@ pub fn reading_statistics(
     result.month_seconds = count(month / 1000)?;
     result.today_seconds = result.days.last().map_or(0, |row| row.seconds);
     result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
-    result.insights = Some(insights::summarize(&result));
+    result.insights = Some(insights::summarize(&result, &milestones));
     Ok(result)
 }

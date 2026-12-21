@@ -152,7 +152,9 @@ class ChapterBody extends StatefulWidget {
     this.spans,
     this.focus,
     this.focusStyle,
+    this.followFocus = true,
     this.onAnnotate,
+    this.onTranslate,
     this.onTapOffset,
     this._source,
   });
@@ -160,11 +162,13 @@ class ChapterBody extends StatefulWidget {
   final String text;
   final List<TextSpan>? spans;
   final TextRange? focus;
+  final bool followFocus;
 
   /// Used when there are no explicit annotation spans. Clip the range to the
   /// visible window before allocating marked text for very long chapters.
   final TextStyle? focusStyle;
   final ValueChanged<TextRange>? onAnnotate;
+  final ValueChanged<String>? onTranslate;
   final ValueChanged<int>? onTapOffset;
 
   static final _letter = RegExp(r'[\p{L}\u200e\u200f]', unicode: true);
@@ -225,12 +229,14 @@ class ChapterBody extends StatefulWidget {
       ),
       spans: spans == null ? null : pieces,
       focusStyle: focusStyle,
+      followFocus: followFocus,
       focus: target != null && target.start < end && target.end > start
           ? TextRange(
               start: target.start.clamp(start, end) - start,
               end: target.end.clamp(start, end) - start,
             )
           : null,
+      onTranslate: onTranslate,
       onTapOffset: tap == null ? null : (offset) => tap(offset + start),
       onAnnotate: annotate == null
           ? null
@@ -460,7 +466,9 @@ class _ChapterBodyState extends State<ChapterBody> {
   @override
   void didUpdateWidget(ChapterBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.focus != widget.focus || oldWidget.text != widget.text) {
+    if (oldWidget.followFocus != widget.followFocus ||
+        oldWidget.focus != widget.focus ||
+        oldWidget.text != widget.text) {
       _reveal();
     }
   }
@@ -494,14 +502,15 @@ class _ChapterBodyState extends State<ChapterBody> {
 
   void _reveal() {
     final focus = widget.focus;
-    if (focus == null ||
+    if (!widget.followFocus ||
+        focus == null ||
         !focus.isValid ||
         focus.isCollapsed ||
         focus.end > widget.text.length) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.focus != focus) return;
+      if (!mounted || !widget.followFocus || widget.focus != focus) return;
       final root = context.findRenderObject();
       final position = Scrollable.maybeOf(
         context,
@@ -542,6 +551,29 @@ class _ChapterBodyState extends State<ChapterBody> {
       anchors: state.contextMenuAnchors,
       buttonItems: [
         ...state.contextMenuButtonItems,
+        if (widget.onTranslate != null &&
+            ReadingScope.maybeOf(this.context)?.readerOptions.paragraphTranslation == true &&
+            selection.end <= widget.text.length)
+          ContextMenuButtonItem(
+            label: context.l10n.translate,
+            onPressed: () {
+              state.hideToolbar();
+              final source = widget._source;
+              final text = source?.text ?? widget.text;
+              final offset = source?.offset ?? 0;
+              final start = selection.start + offset;
+              final end = selection.end + offset;
+              final left = start == 0 ? -1 : text.lastIndexOf('\n', start - 1);
+              final right = text.indexOf('\n', end - 1);
+              // A long press selects one word. Expand to its original
+              // paragraph across page boundaries only for this action.
+              final stop = right < 0 ? text.length : right;
+              final passage = stop - left > 4096
+                  ? text.substring(start, end)
+                  : text.substring(left + 1, stop);
+              widget.onTranslate?.call(passage.trim());
+            },
+          ),
         ContextMenuButtonItem(
           label: context.l10n.noteAdd,
           onPressed: () {

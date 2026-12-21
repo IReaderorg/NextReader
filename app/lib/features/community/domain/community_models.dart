@@ -152,11 +152,36 @@ final class CloudProfile {
   final bool hasDeveloperAccess;
 }
 
+typedef ProfileComment = ({
+  String author,
+  bool own,
+  String text,
+  int likes,
+  String createdAt,
+});
+
+typedef ProfileSocial = ({
+  int? followers,
+  int? following,
+  List<ProfileComment>? comments,
+});
+
+typedef ProfileSummary = ({
+  int hours,
+  int books,
+  int chapters,
+  int streak,
+  int level,
+  int xp,
+  double progress,
+});
+
 final class LeaderboardEntry {
   const LeaderboardEntry({
     required this.userId,
     required this.username,
     required this.totalReadingTimeMinutes,
+    this.level = 1,
     required this.totalChaptersRead,
     required this.booksCompleted,
     required this.readingStreak,
@@ -169,6 +194,7 @@ final class LeaderboardEntry {
   final String userId;
   final String username;
   final int totalReadingTimeMinutes;
+  final int level;
   final int totalChaptersRead;
   final int booksCompleted;
   final int readingStreak;

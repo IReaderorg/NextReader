@@ -1,0 +1,319 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../design/controls.dart';
+import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
+import '../domain/speech.dart';
+import '../domain/speech_server.dart';
+import '../speech_services.dart';
+import 'server_picker.dart';
+import 'speech_messages.dart';
+import 'voice_adjustments.dart';
+import 'voice_picker.dart';
+
+Future<void> showVoiceBench(BuildContext context, SpeechServer? server) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => StudioVoiceBench(server: server)),
+    );
+
+class StudioVoiceBench extends StatefulWidget {
+  const StudioVoiceBench({
+    super.key, this.name, required this.server, this.enabled = true,
+  });
+  final SpeechServer? server;
+  final String? name;
+  final bool enabled;
+
+  @override
+  State<StudioVoiceBench> createState() => _VoiceBenchState();
+}
+
+class _VoiceBenchState extends State<StudioVoiceBench> {
+  late final TextEditingController _sample;
+  late final StreamSubscription<SpeechState> _subscription;
+  SpeechState? _state;
+  String? _preview;
+  bool _busy = false;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = speechRepository.changes.listen(
+      (state) {
+        if (widget.name != null && _state?.phase == state.phase &&
+            _state?.chapterId == state.chapterId && _state?.rate == state.rate &&
+            _state?.pitch == state.pitch && _state?.online == state.online) return;
+        if (mounted) setState(() => _state = state);
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _state = const SpeechState(phase: SpeechPhase.failed));
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _sample = TextEditingController(text: context.l10n.speechSampleText);
+      _initialized = true;
+    }
+  }
+
+  bool get _ours => _preview != null && _state?.chapterId == _preview;
+  bool get _idle => _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
+
+  @override
+  void dispose() {
+    if (_ours && !_idle) {
+      unawaited(speechRepository.command(SpeechAction.stop).catchError((Object _) {}));
+    }
+    unawaited(_subscription.cancel());
+    _sample.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() task) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await task();
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.speechUnavailable);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _previewVoice() async {
+    if (_ours && !_idle) {
+      await speechRepository.command(SpeechAction.stop);
+      return;
+    }
+    final server = widget.server;
+    final s = context.l10n;
+    final text = _sample.text.trim();
+    if (text.isEmpty || text.length > 320) {
+      notify(context, s.speechSampleHint);
+      return;
+    }
+    if (server != null) {
+      if (!await confirmSynthesis(context, server, sample: true)) return;
+    } else if (_state?.online == true) {
+      if (!await confirmReaderAction(context, s.listeningBench, s.speechShareSample, action: s.play)) {
+        return;
+      }
+    }
+    if (!mounted || !_idle) return;
+    final sample = Narration(title: s.listeningBench, text: text, remember: false, server: server);
+    _preview = sample.id;
+    await speechRepository.play(sample, offset: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final state = _state;
+    final voices = voiceRepository;
+    final server = widget.server;
+    final blocked = !_idle && !_ours;
+    if (widget.name case final name?) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final canPitch = server == null || theme.platform == TargetPlatform.android;
+      return Card(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: colors.primary,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(name, style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimary)),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: _sample,
+                enabled: !_busy && _idle && widget.enabled,
+                minLines: 1, maxLines: 3, maxLength: 320,
+                decoration: InputDecoration(
+                  labelText: s.speechSample,
+                  counterText: '',
+                  filled: true, fillColor: colors.surface,
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (state != null)
+                    Text(
+                      canPitch
+                          ? s.studioRatePitch(state.rate.toStringAsFixed(2), state.pitch.toStringAsFixed(2))
+                          : s.studioRate(state.rate.toStringAsFixed(2)),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: colors.onPrimary),
+                    ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: colors.onPrimary),
+                    onPressed: !widget.enabled || _busy || blocked || state == null
+                        ? null : () => _run(_previewVoice),
+                    icon: Icon(_idle ? Icons.play_arrow_rounded : Icons.stop_rounded),
+                    label: Text(_ours && !_idle ? s.stop : s.studioTest),
+                  ),
+                ],
+              ),
+              if (state?.phase == SpeechPhase.failed || blocked)
+                Text(
+                  blocked ? s.speechStopToChange : state?.serverIssue?.message(s) ?? s.speechUnavailable,
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onPrimary),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(s.listeningBench)),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: Space.sheet,
+              children: [
+                if (state == null)
+                  const LinearProgressIndicator()
+                else ...[
+                  if (server == null && voices != null)
+                    ActionTile(
+                      icon: Icons.record_voice_over_outlined,
+                      title: s.voice,
+                      subtitle: state.voice.isEmpty ? s.systemDefault : state.voices[state.voice] ?? state.voice,
+                      onTap: _busy || !_idle
+                          ? null
+                          : () => showVoicePicker(
+                              context,
+                              repository: voices,
+                              engine: state.engine,
+                              voice: state.voice,
+                            ),
+                    )
+                  else if (server != null)
+                    ListTile(
+                      title: Text(server.kind.label(s)),
+                      subtitle: Text([
+                        server.address,
+                        if (server.model.isNotEmpty) server.model,
+                        if (server.speaker.isNotEmpty) server.speaker,
+                      ].join('\n')),
+                    ),
+                  TextField(
+                    controller: _sample,
+                    enabled: !_busy && _idle,
+                    minLines: 2,
+                    maxLines: 5,
+                    maxLength: 320,
+                    decoration: InputDecoration(labelText: s.speechSample),
+                  ),
+                  if (blocked) Text(s.speechStopToChange),
+                  if (state.phase == SpeechPhase.failed)
+                    Text(state.serverIssue?.message(s) ?? s.speechUnavailable),
+                  FilledButton.icon(
+                    onPressed: _busy || blocked ? null : () => _run(_previewVoice),
+                    icon: Icon(_idle ? Icons.play_arrow_rounded : Icons.stop_rounded),
+                    label: Text(_idle ? s.play : s.stop),
+                  ),
+                  VoiceAdjustments(
+                    state: state,
+                    server: server,
+                    awaiting: _busy || blocked,
+                    repository: speechRepository,
+                    run: _run,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SpeechKeyTile extends StatefulWidget {
+  const SpeechKeyTile({super.key, required this.server});
+  final SpeechServer server;
+
+  @override
+  State<SpeechKeyTile> createState() => _SpeechKeyTileState();
+}
+
+class _SpeechKeyTileState extends State<SpeechKeyTile> {
+  late Future<bool> _saved = speechKeys.has(widget.server);
+
+  Future<void> _edit(bool saved) async {
+    final s = context.l10n;
+    var secret = '';
+    try {
+      final remove = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(s.listeningKey),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(widget.server.address, textDirection: TextDirection.ltr),
+              Text(s.listeningKeyScope),
+              TextField(
+                onChanged: (value) => secret = value,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                maxLength: 4096,
+                decoration: InputDecoration(labelText: s.listeningKey),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+            if (saved)
+              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(s.remove)),
+            FilledButton(onPressed: () => Navigator.pop(context, false), child: Text(s.save)),
+          ],
+        ),
+      );
+      if (!mounted || remove == null) return;
+      await speechKeys.replace(widget.server, remove ? null : secret.trim());
+      if (mounted) setState(() => _saved = speechKeys.has(widget.server));
+    } on SynthesisFailure catch (failure) {
+      if (mounted) notify(context, failure.issue.message(s));
+    } finally {
+      secret = '';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    if (!speechKeys.supports(widget.server)) return Text(s.listeningKeyUnavailable);
+    return FutureBuilder<bool>(
+      future: _saved,
+      builder: (context, snapshot) => ActionTile(
+        icon: Icons.key_rounded,
+        title: s.listeningKey,
+        subtitle: snapshot.hasError
+            ? s.speechStorage
+            : snapshot.data == true ? s.listeningKeySaved : s.listeningKeyScope,
+        onTap: snapshot.hasData ? () => _edit(snapshot.requireData) : null,
+      ),
+    );
+  }
+}

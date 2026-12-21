@@ -182,6 +182,8 @@ struct BackupLink {
     book_url: String,
     #[prost(string, tag = "3")]
     synopsis: String,
+    #[prost(string, repeated, tag = "4")]
+    genres: Vec<String>,
 }
 
 impl BackupLink {
@@ -194,7 +196,7 @@ impl BackupLink {
             &self.synopsis,
             chapters.len(),
         )?;
-        if origin.as_str() != self.book_url {
+        if origin.as_str() != self.book_url || !crate::domain::similar_titles::valid_genres(&self.genres) {
             return Err(INVALID.into());
         }
         let mut keys = HashSet::new();
@@ -233,6 +235,8 @@ struct BackupChapter {
     visited_at: f64,
     #[prost(string, optional, tag = "9")]
     link_url: Option<String>,
+    #[prost(int64, optional, tag = "11")]
+    uploaded_at_ms: Option<i64>,
     // Absent for every pre-v14 record. The scalar is checked before reading
     // even one subsequent image frame or allocating the chapter page vector.
     #[prost(uint32, tag = "10")]
@@ -376,6 +380,9 @@ impl BackupBook {
                     || !self.migrated
                         && (c.link_url.is_some() != self.link.is_some()
                             || c.source.is_some() != self.source.is_some())
+                    || c.uploaded_at_ms.is_some_and(|date| {
+                        c.link_url.is_none() || !(1..=253_402_300_799_999).contains(&date)
+                    })
                     || !c.added_at.is_finite()
                     || c.added_at < 0.0
                     || !c.visited_at.is_finite()
@@ -841,7 +848,7 @@ fn write_snapshot(
                     (SELECT count(*) FROM book_reviews WHERE book_id=books.id)
                     + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id),
                     ?1 AND coalesce(octet_length(cover)>?2,0),
-                    books.publication_status,books.last_updated FROM books
+                    books.publication_status,books.last_updated,linked_books.genres_json FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -849,13 +856,13 @@ fn write_snapshot(
         .prepare(if legacy {
             "SELECT ordinal,title,CASE WHEN octet_length(body)<=?2 THEN body END,
                     bookmarked,available,was_read,added_at,visited_at,
-                    chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress
+                    chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress,uploaded_at_ms
              FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
              LEFT JOIN legacy_chapters USING(book_id,ordinal)
              WHERE book_id=?1 ORDER BY ordinal"
         } else {
             "SELECT ordinal,title,CASE WHEN octet_length(body)<=?2 THEN body END,
-                    bookmarked,available,was_read,added_at,visited_at,chapter_url
+                    bookmarked,available,was_read,added_at,visited_at,chapter_url,uploaded_at_ms
              FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
              WHERE book_id=?1 ORDER BY ordinal"
         })
@@ -892,6 +899,7 @@ fn write_snapshot(
                                 source_id,
                                 book_url: r.get(11)?,
                                 synopsis: r.get(12)?,
+                                genres: super::similar_titles::decode(r.get(20)?)?.unwrap_or_default(),
                             }),
                             None => None,
                         },
@@ -948,6 +956,7 @@ fn write_snapshot(
                         added_at: r.get(6)?,
                         visited_at: r.get(7)?,
                         link_url: r.get(8)?,
+                        uploaded_at_ms: r.get("uploaded_at_ms")?,
                         source,
                         image_count: 0,
                     },
@@ -1243,6 +1252,10 @@ fn insert(
             link.book_url,
             link.synopsis
         ])?;
+        if !link.genres.is_empty() {
+            super::similar_titles::save_genres(conn, id, Some(&link.genres))
+                .map_err(|_| rusqlite::Error::InvalidQuery)?;
+        }
     }
     let mut link = conn.prepare_cached(LINK_COLLECTION)?;
     for category in &book.collections {
@@ -1271,7 +1284,7 @@ fn insert(
         }
         if let Some(url) = &chapter.link_url {
             conn.prepare_cached(INSERT_CHAPTER_LINK)?
-                .execute(params![id, i as u32, url])?;
+                .execute(params![id, i as u32, url, chapter.uploaded_at_ms])?;
         }
         if let Some(source) = &chapter.source {
             conn.prepare_cached(INSERT_SOURCE_CHAPTER)?

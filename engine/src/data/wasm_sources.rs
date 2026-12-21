@@ -18,6 +18,7 @@ mod browser;
 mod browser_tests;
 mod catalog;
 mod cover_preview;
+pub use cover_preview::cover_cache_size;
 mod filters;
 mod icons;
 pub(crate) mod parts;

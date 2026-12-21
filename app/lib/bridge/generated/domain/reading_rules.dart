@@ -133,6 +133,34 @@ class PreparedChapter {
           images == other.images;
 }
 
+class RuleBook {
+  final int id;
+  final String title;
+  final String author;
+  final int count;
+
+  const RuleBook({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.count,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ title.hashCode ^ author.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleBook &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          author == other.author &&
+          count == other.count;
+}
+
 enum RuleKind { replacement, glossary, filter }
 
 enum TermType { character, place, item, custom }

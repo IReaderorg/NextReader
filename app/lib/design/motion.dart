@@ -14,7 +14,9 @@ void triggerHaptic(BuildContext context, {bool heavy = false}) {
 }
 
 class LoadingBar extends StatelessWidget {
-  const LoadingBar({super.key});
+  const LoadingBar({super.key, this.value});
+
+  final double? value;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +25,7 @@ class LoadingBar extends StatelessWidget {
         (ReadingScope.maybeOf(context)?.staticLoading ?? false);
     return Semantics(
       label: context.l10n.loading,
-      child: LinearProgressIndicator(value: isStatic ? 0.35 : null),
+      child: LinearProgressIndicator(value: value ?? (isStatic ? 0.35 : null)),
     );
   }
 }

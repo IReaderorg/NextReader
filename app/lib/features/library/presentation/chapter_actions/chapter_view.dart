@@ -7,7 +7,7 @@ import '../../domain/shelf/shelf_selection.dart';
 
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
-enum ChapterOrder { source, number, fetched, title, bookmarked, read }
+enum ChapterOrder { source, number, fetched, uploaded, title, bookmarked, read }
 
 /// View state only. Persistent mutations always use the original ordinals.
 final class ChapterView {
@@ -140,7 +140,16 @@ final class ChapterView {
         ? -1
         : 1;
     indices.sort((a, b) {
+      if (order == ChapterOrder.uploaded) {
+        final x = rows[a].uploadedAtMs;
+        final y = rows[b].uploadedAtMs;
+        if (x == null || y == null) {
+          return x == y ? a.compareTo(b) : first(x != null, y != null);
+        }
+      }
       final result = switch (order) {
+        ChapterOrder.uploaded =>
+          rows[a].uploadedAtMs!.compareTo(rows[b].uploadedAtMs!),
         ChapterOrder.number => switch ((numbers[a], numbers[b])) {
           (final x?, final y?) => x.compareTo(y),
           (_?, null) => -1,
@@ -181,20 +190,62 @@ final class ChapterView {
   }
 }
 
+/// Match literal text and the original, one-based chapter position. A leading
+/// # targets only that position even after filtering or reversing the list.
+final class ChapterSearch {
+  ChapterSearch(String query) : term = query.trim();
+
+  final String term;
+  late final int? number = positiveInteger(
+    term.startsWith('#') ? term.substring(1) : term,
+  );
+  late final RegExp? pattern = term.isEmpty || (number != null && term.startsWith('#'))
+      ? null
+      : RegExp(RegExp.escape(term), caseSensitive: false, unicode: true);
+
+  List<int>? _prepared;
+  List<ChapterInfo>? _rows;
+  List<int>? _matches;
+
+  List<int> results(List<ChapterInfo> rows, List<int> prepared) {
+    if (term.isEmpty) return prepared;
+    if (identical(_prepared, prepared) && identical(_rows, rows)) {
+      return _matches!;
+    }
+    _prepared = prepared;
+    _rows = rows;
+    final matcher = pattern;
+    final ordinal = number;
+    return _matches = [
+      for (final i in prepared)
+        if (i + 1 == ordinal || (matcher?.hasMatch(rows[i].title) ?? false)) i,
+    ];
+  }
+}
+
 List<int> searchChapters(
   List<ChapterInfo> rows,
   List<int> prepared,
   String query,
-) {
-  final term = query.trim().toLowerCase();
-  if (term.isEmpty) return prepared;
-  return [
-    for (final i in prepared)
-      if (rows[i].title.toLowerCase().contains(term)) i,
-  ];
-}
+) => ChapterSearch(query).results(rows, prepared);
 
 final class ChapterSelection extends ShelfSelection {
+  /// Extend from the last picked item in the order currently on screen.
+  void extend(List<int> visible, int target) {
+    if (!active || contains(target)) {
+      toggle(target);
+      return;
+    }
+    final start = visible.indexOf(indices.last);
+    final end = visible.indexOf(target);
+    if (start < 0 || end < 0) return;
+    final step = start < end ? 1 : -1;
+    for (var i = start; i != end; i += step) {
+      indices.add(visible[i]);
+    }
+    indices.add(target);
+  }
+
   /// IReader includes the furthest selected chapter and every earlier ordinal.
   List<int> get throughLast {
     final last = indices.fold<int>(-1, (a, b) => a > b ? a : b);

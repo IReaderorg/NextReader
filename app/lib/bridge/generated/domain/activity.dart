@@ -98,3 +98,28 @@ class ActivityQuery {
 }
 
 enum ActivityScope { all, uncategorized, category }
+
+/// A history row as observed before the user approved its removal.
+class HistorySelection {
+  final int bookId;
+  final int index;
+  final double time;
+
+  const HistorySelection({
+    required this.bookId,
+    required this.index,
+    required this.time,
+  });
+
+  @override
+  int get hashCode => bookId.hashCode ^ index.hashCode ^ time.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HistorySelection &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          index == other.index &&
+          time == other.time;
+}

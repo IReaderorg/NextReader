@@ -378,10 +378,10 @@
     "ar": "هل تريد إرسال المكتبة إلى {0}؟ يشمل ذلك معرّفات الكتب والعناوين والمؤلفين والمفضلة وآخر أوقات القراءة وروابط NextReader المحلية. ستبقى نصوص الفصول والأغلفة على الجهاز."
   },
   "cloudSync.manifest": {
-    "en": "Also send a versioned list of book identifiers",
-    "es": "Enviar también una lista de identificadores de libros con versión",
-    "fa": "فهرست نسخه‌دار شناسه‌های کتاب‌ها هم ارسال شود",
-    "ar": "إرسال قائمة بمعرّفات الكتب ورقم الإصدار أيضًا"
+    "en": "Also create a one-time IReader snapshot of these book details and identifiers. Existing snapshots are never replaced.",
+    "es": "Crear también una instantánea única de IReader con estos datos e identificadores. No se reemplazarán las instantáneas existentes.",
+    "fa": "یک تصویر یک‌بارهٔ IReader از اطلاعات و شناسه‌های کتاب‌ها بسازید. تصویرهای موجود جایگزین نمی‌شوند.",
+    "ar": "إنشاء لقطة IReader لمرة واحدة بتفاصيل الكتب ومعرّفاتها. لا تُستبدل اللقطات الموجودة."
   },
   "cloudSync.position": {
     "en": "Chapter {0} · {1}%",

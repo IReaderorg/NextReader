@@ -1,0 +1,146 @@
+{
+  "tuning.ollama": {
+    "en": "Ollama (local LLM)",
+    "es": "Ollama (modelo local)",
+    "fa": "Ollama (مدل محلی)",
+    "ar": "Ollama (نموذج محلي)"
+  },
+  "tuning.ollamaHint": {
+    "en": "Use the Ollama server on your device or a trusted HTTPS endpoint. The model must already be installed on that server.",
+    "es": "Usa Ollama en tu dispositivo o una conexión HTTPS de confianza. El modelo ya debe estar instalado en el servidor.",
+    "fa": "از Ollama روی دستگاه خود یا یک نشانی مطمئن HTTPS استفاده کنید. مدل باید از قبل روی سرور نصب شده باشد.",
+    "ar": "استخدم خادم Ollama على جهازك أو عنوان HTTPS موثوقًا. يجب تثبيت النموذج مسبقًا على الخادم."
+  },
+  "tuning.context": {
+    "en": "Context size (tokens)",
+    "es": "Tamaño de contexto (tokens)",
+    "fa": "اندازه زمینه (توکن)",
+    "ar": "حجم السياق (رموز)"
+  },
+  "tuning.contextHint": {
+    "en": "Sets the input budget for each request. Ollama also uses this as its context window.",
+    "es": "Limita la entrada de cada solicitud. Ollama también lo usa como ventana de contexto.",
+    "fa": "اندازه ورودی هر درخواست را محدود می‌کند. Ollama این مقدار را برای پنجره زمینه نیز به کار می‌گیرد.",
+    "ar": "يحدّد حجم الإدخال لكل طلب. ويستخدمه Ollama أيضًا لحجم نافذة السياق."
+  },
+  "tuning.paragraphs": {
+    "en": "Paragraphs per request",
+    "es": "Párrafos por solicitud",
+    "fa": "بندها در هر درخواست",
+    "ar": "الفقرات لكل طلب"
+  },
+  "tuning.style": {
+    "en": "Content type",
+    "es": "Tipo de contenido",
+    "fa": "نوع محتوا",
+    "ar": "نوع المحتوى"
+  },
+  "tuning.tone": {
+    "en": "Tone",
+    "es": "Tono",
+    "fa": "لحن",
+    "ar": "النبرة"
+  },
+  "tuning.novel": {
+    "en": "Preserve novel style",
+    "es": "Conservar el estilo de la novela",
+    "fa": "حفظ سبک رمان",
+    "ar": "الحفاظ على أسلوب الرواية"
+  },
+  "tuning.literary": {
+    "en": "Literary",
+    "es": "Literario",
+    "fa": "ادبی",
+    "ar": "أدبي"
+  },
+  "tuning.creative": {
+    "en": "Creative",
+    "es": "Creativo",
+    "fa": "خلاقانه",
+    "ar": "إبداعي"
+  },
+  "tuning.dialogue": {
+    "en": "Dialogue",
+    "es": "Diálogo",
+    "fa": "گفت‌وگو",
+    "ar": "حوار"
+  },
+  "tuning.neutral": {
+    "en": "Neutral",
+    "es": "Neutro",
+    "fa": "خنثی",
+    "ar": "محايدة"
+  },
+  "tuning.formal": {
+    "en": "Formal",
+    "es": "Formal",
+    "fa": "رسمی",
+    "ar": "رسمية"
+  },
+  "tuning.casual": {
+    "en": "Casual",
+    "es": "Informal",
+    "fa": "محاوره‌ای",
+    "ar": "عفوية"
+  },
+  "tuning.humorous": {
+    "en": "Humorous",
+    "es": "Humorístico",
+    "fa": "طنز",
+    "ar": "فكاهية"
+  },
+  "tuning.custom": {
+    "en": "Custom",
+    "es": "Personalizado",
+    "fa": "سفارشی",
+    "ar": "مخصص"
+  },
+  "tuning.range": {
+    "en": "Enter a value between {0} and {1}.",
+    "es": "Introduce un valor entre {0} y {1}.",
+    "fa": "عددی بین {0} و {1} وارد کنید.",
+    "ar": "أدخل قيمة بين {0} و{1}."
+  },
+  "tuning.delay": {
+    "en": "Delay between requests",
+    "es": "Espera entre solicitudes",
+    "fa": "فاصله بین درخواست‌ها",
+    "ar": "الفاصل بين الطلبات"
+  },
+  "tuning.ms": {
+    "en": "{0} ms",
+    "es": "{0} ms",
+    "fa": "{0} میلی‌ثانیه",
+    "ar": "{0} مللي ثانية"
+  },
+  "tuning.hideWarning": {
+    "en": "Hide the batch rate-limit reminder",
+    "es": "Ocultar el aviso de límite de solicitudes por lotes",
+    "fa": "پنهان کردن هشدار محدودیت درخواست‌های گروهی",
+    "ar": "إخفاء تذكير حدود طلبات الترجمة المجمعة"
+  },
+  "tuning.warning": {
+    "en": "Translating many chapters can use API credits or reach your provider’s rate limit.",
+    "es": "Traducir muchos capítulos puede consumir créditos de la API o alcanzar el límite de solicitudes.",
+    "fa": "ترجمه چندین فصل ممکن است اعتبار API را مصرف کند یا به سقف درخواست‌ها برسد.",
+    "ar": "قد تستهلك ترجمة فصول كثيرة رصيد واجهة البرمجة أو تتجاوز حد طلبات المزوّد."
+  },
+  "tuning.downloadDelay": {
+    "en": "Download delay",
+    "es": "Espera entre descargas",
+    "fa": "فاصله دانلودها",
+    "ar": "مهلة التنزيل"
+  },
+  "tuning.downloadHint": {
+    "en": "Wait between queued chapter downloads. Opening a chapter to read is not delayed.",
+    "es": "Espera entre las descargas de capítulos en cola. Abrir un capítulo para leerlo no tiene espera.",
+    "fa": "بین دانلودهای صف مکث می‌شود. باز کردن فصل برای مطالعه بدون مکث است.",
+    "ar": "انتظار بين تنزيلات الفصول في القائمة. لا يؤخر فتح فصل للقراءة."
+  },
+  "tuning.changed": {
+    "en": "This setting changed elsewhere. Reload before saving.",
+    "es": "Este ajuste cambió en otro lugar. Vuelve a cargarlo antes de guardar.",
+    "fa": "این تنظیم در جای دیگری تغییر کرده است. پیش از ذخیره دوباره بارگیری کنید.",
+    "ar": "تغيّر هذا الإعداد في مكان آخر. أعد تحميله قبل الحفظ."
+  }
+}

@@ -16,11 +16,33 @@ pub(super) fn dispatch(
             string(params, "translated").map_err(|_| REJECTED)?,
         )?);
     }
+    // A one-shot provider credential belongs only to a native client.
+    // Reject it before handling either the nested start request or a retry.
+    if params.get("apiKey").into_iter()
+        .chain(params.get("request").and_then(|v| v.get("apiKey")))
+        .any(|v| !v.is_null() && v.as_str() != Some(""))
+    {
+        return Err(REJECTED.into());
+    }
     // Complete legacy migration, then let the engine own synchronization.
     // In particular a slow provider must never block cancellation or reads.
     drop(collection_lock(state)?);
     let db = state.db_path();
     match method {
+        "translation_catalog_approve" => encode(api::translation_catalog_approve(
+            db, typed(params, "revision").map_err(|_| REJECTED)?,
+            typed(params, "titles").map_err(|_| REJECTED)?,
+            typed(params, "descriptions").map_err(|_| REJECTED)?,
+            string(params, "apiKey").map_err(|_| REJECTED)?,
+        )?),
+        "translation_catalog_revoke" => encode(api::translation_catalog_revoke(
+            db, string(params, "token").map_err(|_| REJECTED)?,
+        )?),
+        "translation_catalog_text" => encode(api::translation_catalog_text(
+            db, string(params, "token").map_err(|_| REJECTED)?,
+            typed(params, "description").map_err(|_| REJECTED)?,
+            typed(params, "texts").map_err(|_| REJECTED)?,
+        )?),
         "translation_start_exclusive" => {
             let request: nextreader_engine::domain::translation_service::TranslationRequest =
                 typed(params, "request").map_err(|_| REJECTED)?;
@@ -33,10 +55,14 @@ pub(super) fn dispatch(
                 typed(params, "replaceExisting").map_err(|_| REJECTED)?,
             )?)
         }
-        "translation_start" => encode(api::translation_start(
-            db,
-            typed(params, "request").map_err(|_| REJECTED)?,
-        )?),
+        "translation_start" => {
+            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+                typed(params, "request").map_err(|_| REJECTED)?;
+            if !request.api_key.is_empty() {
+                return Err(REJECTED.into());
+            }
+            encode(api::translation_start(db, request)?)
+        }
         "translation_state" => encode(api::translation_state(db)?),
         "translation_control" => encode(api::translation_control(
             db,

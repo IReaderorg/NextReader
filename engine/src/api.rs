@@ -1,4 +1,5 @@
 use crate::data::{local, sqlite::SqliteLibrary};
+use crate::domain::app_updates::ReleaseCheck;
 use crate::domain::{
     BookSummary, Chapter, LibraryRepository, PositionUpdate, ReaderPosition, import_book,
     save_position,
@@ -14,6 +15,72 @@ pub fn verify_lock_secret(secret: String, verifier: String) -> Result<bool, Stri
 
 pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
     let book = local::load_import(std::path::Path::new(&path))?;
+    local::save_import(&db, book)
+}
+
+pub fn check_app_update(current_version: String, approved: bool) -> Result<ReleaseCheck, String> {
+    crate::data::app_updates::check(&current_version, approved)
+}
+
+use crate::data::cloud_sync::peer;
+use crate::domain::peer_sync::{PeerOffer, PeerPreview};
+
+pub fn peer_addresses(db: String, address: Option<String>, save: bool) -> Result<Vec<String>, String> {
+    peer::addresses(&db, address, save)
+}
+
+pub fn peer_discover(db: String, approved: bool) -> Result<Vec<String>, String> {
+    peer::discover(&db, approved)
+}
+
+pub fn peer_start(db: String, approved: bool) -> Result<PeerOffer, String> {
+    peer::start(&db, approved)
+}
+
+pub fn peer_status(db: String, id: String, stop: bool) -> Result<bool, String> {
+    peer::status(&db, &id, stop)
+}
+
+pub fn peer_receive(
+    db: String, address: String, code: String, approved: bool,
+) -> Result<PeerPreview, String> {
+    peer::receive(&db, &address, code, approved)
+}
+
+pub fn peer_finish(db: String, id: String, selected: Vec<String>) -> Result<(), String> {
+    peer::finish(&db, &id, selected)
+}
+
+pub fn webdav_target(folder: String) -> Result<String, String> {
+    crate::data::webdav::target(&folder)
+}
+
+pub fn webdav_source(url: String) -> Result<String, String> {
+    crate::data::webdav::source(&url)
+}
+
+pub fn webdav_upload(
+    db: String, url: String, username: String, password: String, approved: bool,
+) -> Result<(), String> {
+    crate::data::webdav::upload(&db, &url, &username, password, approved)
+}
+
+pub fn webdav_preview(
+    db: String, url: String, username: String, password: String, approved: bool,
+) -> Result<crate::data::restore::RestorePreview, String> {
+    crate::data::webdav::preview(&db, &url, &username, password, approved)
+}
+
+pub fn webdav_finish(db: String, preview_id: String, apply: bool) -> Result<(), String> {
+    crate::data::webdav::finish(&db, &preview_id, apply)
+}
+
+pub fn browse_opds(url: String) -> Result<crate::domain::OpdsPage, String> {
+    crate::data::opds::browse(&url)
+}
+
+pub fn import_opds(db: String, url: String, format: String, title: String) -> Result<BookSummary, String> {
+    let book = crate::data::opds::download(&url, &format, &title)?;
     local::save_import(&db, book)
 }
 
@@ -37,6 +104,7 @@ fn measured_query<T>(
 /// Release cached handles after all work using a library has finished.
 /// Active operations keep their connections and the library can be reopened.
 pub fn release_idle_library(db: String) {
+    crate::data::cloud_sync::peer::close(&db);
     crate::data::downloads::release(&db);
     crate::data::sqlite::evict_path(&db);
 }
@@ -233,7 +301,7 @@ pub fn backup_library_to_folder(
 }
 
 use crate::domain::activity::{
-    Activity, ActivityQuery, ActivityRepository, query_activity, recent_chapters,
+    Activity, ActivityQuery, ActivityRepository, HistorySelection, query_activity, recent_chapters,
     remove_history_chapter,
 };
 pub fn library_activity(
@@ -247,6 +315,14 @@ pub fn library_activity(
 pub fn library_activity_query(db: String, query: ActivityQuery) -> Result<Vec<Activity>, String> {
     query_activity(&mut SqliteLibrary::open(&db)?, &query)
 }
+pub fn remove_history_selected(
+    db: String,
+    entries: Vec<HistorySelection>,
+    by_book: bool,
+) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.remove_history_selected(&entries, by_book)
+}
+
 pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
     SqliteLibrary::open(&db)?.clear_history(id)
 }
@@ -389,6 +465,15 @@ pub fn refresh_targets(db: String, book_ids: Vec<u32>) -> Result<Vec<RefreshTarg
         let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
         migration::refresh_targets(&mut repo, &book_ids)
     })
+}
+
+pub fn refresh_and_download(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    details: LinkedDetails,
+) -> Result<RefreshResult, String> {
+    crate::data::downloads::refresh_and_download(&db, book_id, revision, details)
 }
 
 pub fn refresh_linked_book_counted(
@@ -1117,7 +1202,24 @@ pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<Categ
 
 use crate::data::reading_rules;
 use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
-use crate::domain::reading_rules::{OpenedChapter, PreparedChapter, TextRule};
+use crate::domain::reading_rules::{OpenedChapter, PreparedChapter, RuleBook, RuleKind, TextRule};
+use crate::domain::similar_titles::SimilarQuery;
+
+pub fn similar_titles(db: String, query: SimilarQuery) -> Result<Vec<u32>, String> {
+    crate::data::similar_titles::find(&db, query)
+}
+
+pub fn reading_rule_books(db: String, kind: RuleKind, query: String, offset: u32) -> Result<Vec<RuleBook>, String> {
+    reading_rules::books(&db, kind, &query, offset)
+}
+
+pub fn reading_rule_preview(entry: TextRule, text: String) -> Result<String, String> {
+    crate::domain::reading_rules::preview(entry, &text)
+}
+
+pub fn reading_cleanup_presets() -> Vec<TextRule> {
+    crate::domain::reading_rules::cleanup_presets()
+}
 
 /// Read the chapter, its resume position and matching translation together.
 /// Background prefetch uses read_prepared_chapter without the private translation.
@@ -1202,6 +1304,14 @@ use crate::domain::downloads::{
 
 use crate::domain::storage::{StoragePage, StoragePreview};
 
+pub fn cover_cache_size(db: String, clear: bool) -> Result<u32, String> {
+    wasm_sources::cover_cache_size(&db, clear)
+}
+
+pub fn storage_reindex(db: String, categories: bool, approved: bool) -> Result<(), String> {
+    downloads::storage::reindex(&db, categories, approved)
+}
+
 pub fn storage_list(db: String, cursor: Option<String>, limit: u32) -> Result<StoragePage, String> {
     measured_query(&db, "storage_list", || {
         downloads::storage::list(&db, cursor.as_deref(), limit)
@@ -1227,6 +1337,18 @@ pub fn storage_cleanup(
     measured_query(&db, "storage_cleanup", || {
         downloads::storage::cleanup(&db, book_id, only_read_chapters, &preview_id)
     })
+}
+
+pub fn cover_accent(db: String, id: u32) -> Result<Option<u32>, String> {
+    crate::data::cover::accent(&db, id)
+}
+
+pub fn downloads_delay(db: String) -> Result<u32, String> {
+    downloads::delay(&db)
+}
+
+pub fn downloads_set_delay(db: String, expected: u32, milliseconds: u32) -> Result<(), String> {
+    downloads::set_delay(&db, expected, milliseconds)
 }
 
 pub fn downloads_load(db: String) -> Result<DownloadQueue, String> {
@@ -1586,6 +1708,22 @@ pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
 use crate::data::translation_service;
 use crate::domain::translation_service::{TranslationAction, TranslationRequest, TranslationState};
 
+pub fn translation_catalog_approve(
+    db: String, revision: i64, titles: bool, descriptions: bool, api_key: String,
+) -> Result<String, String> {
+    crate::data::translation_service::catalog::approve(&db, revision, titles, descriptions, api_key)
+}
+
+pub fn translation_catalog_revoke(db: String, token: String) -> Result<(), String> {
+    crate::data::translation_service::catalog::revoke(&db, &token)
+}
+
+pub fn translation_catalog_text(
+    db: String, token: String, description: bool, texts: Vec<String>,
+) -> Result<Vec<String>, String> {
+    crate::data::translation_service::catalog::translate(&db, &token, description, texts)
+}
+
 pub fn translation_start_exclusive(
     db: String,
     request: TranslationRequest,
@@ -1695,6 +1833,68 @@ pub fn speech_validate(server: SpeechServer) -> Result<SpeechServer, String> {
     speech_service::validate(server)
 }
 
+/// Only native callers can resolve protected device keys. The web adapter
+/// rejects this operation before constructing a network request.
+pub fn speech_authenticated(
+    db: String,
+    server: SpeechServer,
+    passage: String,
+    action: String,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<Vec<u8>, String> {
+    crate::data::speech_service::authenticated(&db, server, passage, &action, approved, request_id, secret)
+}
+
+pub fn speech_discover(
+    server: SpeechServer,
+    kind: String,
+    approved: bool,
+    request_id: String,
+) -> Result<Vec<String>, String> {
+    crate::data::speech_service::discover(server, &kind, approved, request_id)
+}
+
+pub fn speech_discover_authenticated(
+    server: SpeechServer,
+    kind: String,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<Vec<String>, String> {
+    crate::data::speech_service::discover_authenticated(server, &kind, approved, request_id, secret)
+}
+
+pub fn speech_probe_authenticated(
+    server: SpeechServer,
+    passage: String,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<SpeechMetadata, String> {
+    crate::data::speech_service::probe_authenticated(server, passage, approved, request_id, secret)
+}
+
+pub fn speech_cache(
+    db: String,
+    server: SpeechServer,
+    passage: String,
+    action: String,
+    approved: bool,
+    request_id: String,
+) -> Result<Vec<u8>, String> {
+    speech_service::cache(&db, server, passage, &action, approved, request_id)
+}
+
+pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {
+    speech_service::cache_size(&db, clear)
+}
+
+pub fn speech_cache_plan(passage: String, platform: String) -> Result<Vec<u32>, String> {
+    speech_service::cache_plan(&passage, &platform)
+}
+
 pub fn speech_render(
     server: SpeechServer,
     passage: String,
@@ -1782,7 +1982,27 @@ pub fn cloud_sync_configured_library(
 use crate::data::tracking;
 use crate::domain::tracking::{
     Tracker, TrackerInfo, TrackerTitle, TrackingAuthorization, TrackingChange, TrackingSignIn,
+    TrackingLinkedBook, TrackingSyncPolicy,
 };
+
+pub fn tracking_linked(db: String, tracker: Tracker, revision: String) -> Result<Vec<TrackingLinkedBook>, String> {
+    tracking::linked(&db, tracker, &revision)
+}
+
+pub fn tracking_sync_policy(db: String, action: String, enabled: bool, minutes: u32, wifi: bool) -> Result<TrackingSyncPolicy, String> {
+    tracking::sync_policy(&db, &action, enabled, minutes, wifi)
+}
+
+pub fn tracking_record_network(
+    db: String,
+    book_id: u32,
+    chapter: i32,
+    total: i32,
+    incognito: bool,
+    wifi_connected: bool,
+) -> Result<(), String> {
+    tracking::record_network(&db, book_id, chapter, total, incognito, wifi_connected)
+}
 
 pub fn tracking_accounts(db: String, book_id: Option<u32>) -> Result<Vec<TrackerInfo>, String> {
     tracking::accounts(&db, book_id)
@@ -1834,9 +2054,35 @@ pub fn tracking_import(db: String, tracker: Tracker, legacy: String) -> Result<b
     tracking::import(&db, tracker, legacy)
 }
 
+use crate::data::community_translations;
+use crate::domain::community_translations::{
+    CommunityChapter, CommunityTranslation, CommunityTranslationRequest,
+};
+
+pub fn community_translation_endpoint(db: String) -> Result<String, String> {
+    community_translations::endpoint(&db)
+}
+
+pub fn community_translation_health(db: String, approved_endpoint: String) -> Result<(), String> {
+    community_translations::health(&db, &approved_endpoint)
+}
+
+pub fn community_translation_prepare(
+    db: String, book_id: u32, chapter_index: u32,
+) -> Result<CommunityChapter, String> {
+    community_translations::prepare(&db, book_id, chapter_index)
+}
+
+pub fn community_translation_run(
+    db: String, request: CommunityTranslationRequest,
+) -> Result<Vec<CommunityTranslation>, String> {
+    community_translations::run(&db, request)
+}
+
 use crate::data::community;
 use crate::domain::community::{
     AdminUserItem, BadgeCatalogItem, CharacterArtItem, CloudProfile, CommunityAnnouncementDraft,
+    DiscordDestination, DiscordPost, ProfileSocial, ProfileSummary,
     CommunityArtDraft, CommunityBookDraft, CommunityBookItem, CommunityChapterItem,
     CommunityGlossaryDraft, CommunityHubSnapshot, CommunityLogin, CommunityModeration,
     CommunityPluginDraft, CommunityProfilePatch, CommunityProofDraft, CommunityReviewDraft,
@@ -1847,6 +2093,28 @@ use crate::domain::community::{
 
 pub fn community_hub(db: String) -> Result<CommunityHubSnapshot, String> {
     community::hub(&db)
+}
+
+pub fn community_profile_summary(
+    db: String, today: u32, account_level: i64, account_xp: i64,
+) -> Result<ProfileSummary, String> {
+    community::profile_summary(&db, today, account_level, account_xp)
+}
+
+pub fn community_profile_social(db: String, profile_id: String) -> Result<ProfileSocial, String> {
+    community::profile_social(&db, &profile_id)
+}
+
+pub fn community_post_profile_comment(
+    db: String, profile_id: String, text: String, approved: bool,
+) -> Result<(), String> {
+    community::post_profile_comment(&db, &profile_id, &text, approved)
+}
+
+pub fn community_profile_avatar(
+    db: String, profile_id: String, url: String, approved: bool,
+) -> Result<Vec<u8>, String> {
+    community::profile_avatar(&db, &profile_id, &url, approved)
 }
 
 pub fn community_profile(db: String, force_refresh: bool) -> Result<Option<CloudProfile>, String> {
@@ -1895,6 +2163,12 @@ pub fn community_donation_leaderboard(
     community::donation_leaderboard(&db, limit, offset)
 }
 
+pub fn community_sync_reading_stats_with_speed(
+    db: String, today: u32, approved: bool, speed_approved: bool,
+) -> Result<(), String> {
+    community::sync_reading_stats_with_speed(&db, today, approved, speed_approved)
+}
+
 pub fn community_sync_reading_stats(db: String, today: u32, approved: bool) -> Result<(), String> {
     community::sync_reading_stats(&db, today, approved)
 }
@@ -1931,6 +2205,55 @@ pub fn community_rate_chapter(db: String, chapter_id: String, rating: i32) -> Re
 
 pub fn community_art(db: String, limit: i32) -> Result<Vec<CharacterArtItem>, String> {
     community::art(&db, limit)
+}
+
+use crate::domain::art_generation::{self, ArtModel};
+
+pub fn art_models() -> Vec<ArtModel> {
+    art_generation::models()
+}
+
+pub fn art_prompt(
+    address: String, character: String, book: String, style: String, input: String,
+) -> Result<String, String> {
+    art_generation::prompt(&address, &character, &book, &style, &input)
+}
+
+pub fn art_generate(
+    address: String,
+    model: String,
+    prompt: String,
+    approved: bool,
+    request_id: String,
+) -> Result<Vec<u8>, String> {
+    crate::data::art_generation::generate(&address, &model, &prompt, approved, &request_id, None)
+}
+
+pub fn art_generate_authenticated(
+    address: String,
+    model: String,
+    prompt: String,
+    approved: bool,
+    request_id: String,
+    secret: String,
+) -> Result<Vec<u8>, String> {
+    crate::data::art_generation::generate(&address, &model, &prompt, approved, &request_id, Some(secret))
+}
+
+pub fn art_cancel(request_id: String) -> Result<(), String> {
+    crate::data::art_generation::cancel(&request_id)
+}
+
+pub fn community_discord_destination(db: String) -> Result<DiscordDestination, String> {
+    community::discord_destination(&db)
+}
+
+pub fn community_discord_image(image: Vec<u8>) -> Result<Vec<u8>, String> {
+    community::discord_image(&image)
+}
+
+pub fn community_discord_post(db: String, post: DiscordPost, image: Vec<u8>) -> Result<(), String> {
+    community::discord_post(&db, post, &image)
 }
 
 pub fn community_artwork(db: String, art_id: String) -> Result<Vec<u8>, String> {

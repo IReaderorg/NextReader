@@ -43,6 +43,28 @@ pub struct CommunityBookDraft {
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiscordDestination {
+    pub revision: i64,
+    pub url: String,
+    pub proxy: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiscordPost {
+    pub kind: String,
+    pub destination: DiscordDestination,
+    pub approved: bool,
+    pub title: String,
+    pub author: String,
+    pub text: String,
+    pub character: String,
+    pub model: String,
+    pub prompt: String,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommunityArtDraft {
     pub character_name: String,
     pub book_title: String,
@@ -179,9 +201,29 @@ pub struct CloudProfile {
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ProfileComment {
+    pub author: String,
+    pub own: bool,
+    pub text: String,
+    pub likes: u32,
+    pub created_at: String,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSocial {
+    pub followers: Option<u32>,
+    pub following: Option<u32>,
+    pub comments: Option<Vec<ProfileComment>>,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LeaderboardEntry {
     pub user_id: String,
     pub username: String,
+    #[serde(default)]
+    pub level: u32,
     pub total_reading_time_minutes: i64,
     pub total_chapters_read: i64,
     pub books_completed: i64,
@@ -190,6 +232,61 @@ pub struct LeaderboardEntry {
     pub has_badge: bool,
     pub badge_type: String,
     pub is_current_user: bool,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSummary {
+    pub hours: u32,
+    pub books: u32,
+    pub chapters: u32,
+    pub streak: u32,
+    pub level: u32,
+    pub xp: i64,
+    pub progress: f64,
+}
+
+// IReader ReaderLevel uses whole hours within the current tier as XP.
+const HOURS: [i64; 20] = [
+    0, 2, 10, 30, 100, 1_000, 2_500, 5_000, 10_000, 20_000,
+    40_000, 70_000, 110_000, 160_000, 220_000, 300_000,
+    400_000, 520_000, 660_000, 820_000,
+];
+
+pub(crate) fn reader_level(minutes: i64) -> u32 {
+    HOURS.partition_point(|threshold| *threshold <= minutes.max(0) / 60) as u32
+}
+
+impl ProfileSummary {
+    pub(crate) fn from_activity(
+        stats: &super::statistics::ReadingStatistics,
+        account_level: i64,
+        account_xp: i64,
+    ) -> Self {
+        let hours = stats.total_seconds / 3600;
+        let reading = reader_level(i64::from(hours) * 60);
+        let account = account_level.clamp(1, i64::from(i32::MAX));
+        let (level, xp, progress) = if i64::from(reading) >= account {
+            let start = HOURS[reading as usize - 1];
+            let next = HOURS.get(reading as usize).copied().unwrap_or(start + 200_000);
+            let xp = i64::from(hours) - start;
+            (reading, xp, xp as f64 / (next - start) as f64)
+        } else {
+            // Supabase gamification awards cumulative XP at 50*L*(L-1).
+            let start = 50.0 * account as f64 * (account - 1) as f64;
+            let progress = (account_xp as f64 - start) / (100.0 * account as f64);
+            (account as u32, account_xp.max(0), progress)
+        };
+        Self {
+            hours,
+            books: stats.books,
+            chapters: stats.chapters,
+            streak: stats.current_streak,
+            level,
+            xp,
+            progress: progress.clamp(0.0, 1.0),
+        }
+    }
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -467,6 +564,9 @@ redacted!(
     UserBadgeItem,
     BadgeCatalogItem,
     CloudProfile,
+    ProfileComment,
+    ProfileSocial,
+    ProfileSummary,
     LeaderboardEntry,
     DonationLeaderboardEntry,
     CommunityBookItem,

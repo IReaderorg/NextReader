@@ -1,0 +1,28 @@
+import 'dart:typed_data';
+
+enum ArtGenerationFailure { invalid, provider, image, busy, cancelled, save }
+
+typedef GeneratedArtwork = ({Uint8List bytes, String model, String prompt});
+
+typedef ArtworkModel = ({
+  String provider, String address, String id, String label, bool requiresKey,
+});
+
+abstract interface class ArtworkGenerator {
+  Future<List<ArtworkModel>> models();
+  Future<String> prompt({
+    required String address,
+    required String character,
+    required String book,
+    required String style,
+    required String input,
+  });
+
+  Future<Uint8List> submit({
+    required String address,
+    required String model,
+    required String prompt,
+    required String secret,
+  });
+  void cancel();
+}

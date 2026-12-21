@@ -33,7 +33,8 @@ enum ShelfDisplay {
   counts,
   resume(false),
   local(false),
-  language(false);
+  language(false),
+  total(false);
 
   const ShelfDisplay([this.initial = true]);
   final bool initial;

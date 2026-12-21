@@ -220,6 +220,7 @@ fn local_statistics_need_consent_and_only_a_missing_rpc_triggers_legacy_fallback
     )
     .expect("book");
     let reading = ReadingSession {
+        local_hour: None,
         session_id: "private-session-1".into(),
         book_id: book.id,
         day: 20_000,

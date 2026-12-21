@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
@@ -127,7 +128,7 @@ Future<List<String>?> showInputPrompt(
                 child: sending
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: LoadingSpinner(strokeWidth: 2),
                       )
                     : Text(action),
               ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../community/project_links.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
@@ -305,24 +306,71 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
               ),
             ],
           ),
-          Row(
-            children: [
-              SourceBadge.current(widget.registry, _item.source, size: 64),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: MetadataLabel(
-                  _item.source.name,
-                  maxLines: 2,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+          Card.filled(
+            color: colors.primaryContainer,
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(Space.lg),
+              child: Row(
+                children: [
+                  SourceBadge.current(widget.registry, _item.source, size: 64),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MetadataLabel(
+                          _item.source.name,
+                          maxLines: 2,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Wrap(
+                          spacing: Space.sm,
+                          runSpacing: Space.xs,
+                          children: [
+                            for (final tag in [
+                              s.sourceInstallVersion(_item.source.version),
+                              _item.source.language.toUpperCase(),
+                              s.sourceInstallWasm,
+                            ])
+                              Badge(
+                                backgroundColor: colors.primary,
+                                textColor: colors.onPrimary,
+                                label: Text(tag),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
           const SizedBox(height: Space.md),
           if (_busy) LinearProgressIndicator(semanticsLabel: s.loading),
           if (report != null) ...[
+            SettingsGroup(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: Text(s.status),
+                  subtitle: Text(report.enabled ? s.enabled : s.disabled),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.language_rounded),
+                  title: Text(s.language),
+                  subtitle: Text(s.sourceInstallLanguage(report.language)),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            Text(s.sourceTechnicalDetails, style: theme.textTheme.titleMedium),
+            const SizedBox(height: Space.sm),
             Text(s.sourceReportPrivacy, style: theme.textTheme.bodySmall),
             const SizedBox(height: Space.sm),
             Card(
@@ -337,6 +385,12 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                   style: theme.textTheme.bodySmall,
                 ),
               ),
+            ),
+            ActionTile(
+              icon: Icons.bug_report_outlined,
+              title: s.sourceReportBroken,
+              subtitle: s.sourceReportBrokenHint,
+              onTap: _busy ? null : () => showProjectLink(context, ProjectLink.issues),
             ),
             if (report.sha256.isEmpty) ...[
               const SizedBox(height: Space.sm),

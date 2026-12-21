@@ -14,7 +14,8 @@ import 'speech_backend_interface.dart';
 import 'speech_bridge.dart';
 
 final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
-  PlatformSpeech({this.servers});
+  PlatformSpeech({this.servers, this.mergeLimit});
+  final int Function(bool remote)? mergeLimit;
   final ServerSession? servers;
   Future<Object?> _synthesis(MethodCall call) async {
     switch (call.method) {
@@ -102,6 +103,8 @@ final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
         ..._chapter(chapter),
         'offset': ?offset,
         'renderer': ?renderer,
+        if (mergeLimit case final limit?)
+          'mergeLimit': chapter.server?.offline == true ? 0 : limit(renderer != null),
       });
     } on Exception {
       if (renderer != null) servers!.release({'renderer': renderer});
@@ -248,6 +251,10 @@ final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
         orElse: () => SpeechPhase.failed,
       ),
       offset: event['offset'] as int?,
+      mergedEnd: switch (event['mergedEnd']) {
+        final int end when end > 0 => end,
+        _ => null,
+      },
       sleepDeadline: remaining is int && remaining > 0 && remaining <= 7200000
           ? DateTime.now().add(Duration(milliseconds: remaining))
           : null,

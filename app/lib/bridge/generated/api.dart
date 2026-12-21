@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'data/community_translations.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
@@ -14,6 +15,7 @@ import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/collection_page.dart';
 import 'domain/community.dart';
+import 'domain/community_translations.dart';
 import 'domain/diagnostics.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
@@ -27,6 +29,7 @@ import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf.dart';
 import 'domain/shelf_query.dart';
+import 'domain/similar_titles.dart';
 import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
@@ -55,6 +58,21 @@ Future<bool> verifyLockSecret({
 
 Future<BookSummary> importFile({required String db, required String path}) =>
     RustLib.instance.api.crateApiImportFile(db: db, path: path);
+
+Future<OpdsPage> browseOpds({required String url}) =>
+    RustLib.instance.api.crateApiBrowseOpds(url: url);
+
+Future<BookSummary> importOpds({
+  required String db,
+  required String url,
+  required String format,
+  required String title,
+}) => RustLib.instance.api.crateApiImportOpds(
+  db: db,
+  url: url,
+  format: format,
+  title: title,
+);
 
 Future<List<BookSummary>> listBooks({required String db}) =>
     RustLib.instance.api.crateApiListBooks(db: db);
@@ -275,6 +293,16 @@ Future<List<Activity>> libraryActivityQuery({
   required ActivityQuery query,
 }) => RustLib.instance.api.crateApiLibraryActivityQuery(db: db, query: query);
 
+Future<void> removeHistorySelected({
+  required String db,
+  required List<HistorySelection> entries,
+  required bool byBook,
+}) => RustLib.instance.api.crateApiRemoveHistorySelected(
+  db: db,
+  entries: entries,
+  byBook: byBook,
+);
+
 Future<void> clearHistory({required String db, int? id}) =>
     RustLib.instance.api.crateApiClearHistory(db: db, id: id);
 
@@ -446,6 +474,18 @@ Future<List<RefreshTarget>> refreshTargets({
   required String db,
   required List<int> bookIds,
 }) => RustLib.instance.api.crateApiRefreshTargets(db: db, bookIds: bookIds);
+
+Future<RefreshResult> refreshAndDownload({
+  required String db,
+  required int bookId,
+  required int revision,
+  required LinkedDetails details,
+}) => RustLib.instance.api.crateApiRefreshAndDownload(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  details: details,
+);
 
 Future<RefreshResult> refreshLinkedBookCounted({
   required String db,
@@ -1270,6 +1310,31 @@ Future<List<CategoryEntry>> shelfSelectionCategories({
   required List<int> ids,
 }) => RustLib.instance.api.crateApiShelfSelectionCategories(db: db, ids: ids);
 
+Future<Uint32List> similarTitles({
+  required String db,
+  required SimilarQuery query,
+}) => RustLib.instance.api.crateApiSimilarTitles(db: db, query: query);
+
+Future<List<RuleBook>> readingRuleBooks({
+  required String db,
+  required RuleKind kind,
+  required String query,
+  required int offset,
+}) => RustLib.instance.api.crateApiReadingRuleBooks(
+  db: db,
+  kind: kind,
+  query: query,
+  offset: offset,
+);
+
+Future<String> readingRulePreview({
+  required TextRule entry,
+  required String text,
+}) => RustLib.instance.api.crateApiReadingRulePreview(entry: entry, text: text);
+
+Future<List<TextRule>> readingCleanupPresets() =>
+    RustLib.instance.api.crateApiReadingCleanupPresets();
+
 /// Read the chapter, its resume position and matching translation together.
 /// Background prefetch uses read_prepared_chapter without the private translation.
 Future<OpenedChapter> openReaderChapter({
@@ -1403,6 +1468,22 @@ Future<int> storageCleanup({
   bookId: bookId,
   onlyReadChapters: onlyReadChapters,
   previewId: previewId,
+);
+
+Future<int?> coverAccent({required String db, required int id}) =>
+    RustLib.instance.api.crateApiCoverAccent(db: db, id: id);
+
+Future<int> downloadsDelay({required String db}) =>
+    RustLib.instance.api.crateApiDownloadsDelay(db: db);
+
+Future<void> downloadsSetDelay({
+  required String db,
+  required int expected,
+  required int milliseconds,
+}) => RustLib.instance.api.crateApiDownloadsSetDelay(
+  db: db,
+  expected: expected,
+  milliseconds: milliseconds,
 );
 
 Future<DownloadQueue> downloadsLoad({required String db}) =>
@@ -1824,6 +1905,38 @@ Future<SourceComparison> wasmComparePoll({
 Future<void> wasmCompareCancel({required String dir, required String token}) =>
     RustLib.instance.api.crateApiWasmCompareCancel(dir: dir, token: token);
 
+Future<String> translationCatalogApprove({
+  required String db,
+  required PlatformInt64 revision,
+  required bool titles,
+  required bool descriptions,
+  required String apiKey,
+}) => RustLib.instance.api.crateApiTranslationCatalogApprove(
+  db: db,
+  revision: revision,
+  titles: titles,
+  descriptions: descriptions,
+  apiKey: apiKey,
+);
+
+Future<void> translationCatalogRevoke({
+  required String db,
+  required String token,
+}) =>
+    RustLib.instance.api.crateApiTranslationCatalogRevoke(db: db, token: token);
+
+Future<List<String>> translationCatalogText({
+  required String db,
+  required String token,
+  required bool description,
+  required List<String> texts,
+}) => RustLib.instance.api.crateApiTranslationCatalogText(
+  db: db,
+  token: token,
+  description: description,
+  texts: texts,
+);
+
 Future<TranslationState> translationStartExclusive({
   required String db,
   required TranslationRequest request,
@@ -1947,6 +2060,67 @@ Future<Uint32List> speechPassageEnds({required String text}) =>
 Future<SpeechServer> speechValidate({required SpeechServer server}) =>
     RustLib.instance.api.crateApiSpeechValidate(server: server);
 
+/// Only native callers can resolve protected device keys. The web adapter
+/// rejects this operation before constructing a network request.
+Future<Uint8List> speechAuthenticated({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String action,
+  required bool approved,
+  required String requestId,
+  required String secret,
+}) => RustLib.instance.api.crateApiSpeechAuthenticated(
+  db: db,
+  server: server,
+  passage: passage,
+  action: action,
+  approved: approved,
+  requestId: requestId,
+  secret: secret,
+);
+
+Future<SpeechMetadata> speechProbeAuthenticated({
+  required SpeechServer server,
+  required String passage,
+  required bool approved,
+  required String requestId,
+  required String secret,
+}) => RustLib.instance.api.crateApiSpeechProbeAuthenticated(
+  server: server,
+  passage: passage,
+  approved: approved,
+  requestId: requestId,
+  secret: secret,
+);
+
+Future<Uint8List> speechCache({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String action,
+  required bool approved,
+  required String requestId,
+}) => RustLib.instance.api.crateApiSpeechCache(
+  db: db,
+  server: server,
+  passage: passage,
+  action: action,
+  approved: approved,
+  requestId: requestId,
+);
+
+Future<int> speechCacheSize({required String db, required bool clear}) =>
+    RustLib.instance.api.crateApiSpeechCacheSize(db: db, clear: clear);
+
+Future<Uint32List> speechCachePlan({
+  required String passage,
+  required String platform,
+}) => RustLib.instance.api.crateApiSpeechCachePlan(
+  passage: passage,
+  platform: platform,
+);
+
 Future<Uint8List> speechRender({
   required SpeechServer server,
   required String passage,
@@ -2047,6 +2221,46 @@ Future<CloudSyncState> cloudSyncConfiguredLibrary({
   includeManifest: includeManifest,
 );
 
+Future<List<TrackingLinkedBook>> trackingLinked({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+}) => RustLib.instance.api.crateApiTrackingLinked(
+  db: db,
+  tracker: tracker,
+  revision: revision,
+);
+
+Future<TrackingSyncPolicy> trackingSyncPolicy({
+  required String db,
+  required String action,
+  required bool enabled,
+  required int minutes,
+  required bool wifi,
+}) => RustLib.instance.api.crateApiTrackingSyncPolicy(
+  db: db,
+  action: action,
+  enabled: enabled,
+  minutes: minutes,
+  wifi: wifi,
+);
+
+Future<void> trackingRecordNetwork({
+  required String db,
+  required int bookId,
+  required int chapter,
+  required int total,
+  required bool incognito,
+  required bool wifiConnected,
+}) => RustLib.instance.api.crateApiTrackingRecordNetwork(
+  db: db,
+  bookId: bookId,
+  chapter: chapter,
+  total: total,
+  incognito: incognito,
+  wifiConnected: wifiConnected,
+);
+
 Future<List<TrackerInfo>> trackingAccounts({required String db, int? bookId}) =>
     RustLib.instance.api.crateApiTrackingAccounts(db: db, bookId: bookId);
 
@@ -2119,6 +2333,35 @@ Future<bool> trackingImport({
   legacy: legacy,
 );
 
+Future<String> communityTranslationEndpoint({required String db}) =>
+    RustLib.instance.api.crateApiCommunityTranslationEndpoint(db: db);
+
+Future<void> communityTranslationHealth({
+  required String db,
+  required String approvedEndpoint,
+}) => RustLib.instance.api.crateApiCommunityTranslationHealth(
+  db: db,
+  approvedEndpoint: approvedEndpoint,
+);
+
+Future<CommunityChapter> communityTranslationPrepare({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+}) => RustLib.instance.api.crateApiCommunityTranslationPrepare(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+);
+
+Future<List<CommunityTranslation>> communityTranslationRun({
+  required String db,
+  required CommunityTranslationRequest request,
+}) => RustLib.instance.api.crateApiCommunityTranslationRun(
+  db: db,
+  request: request,
+);
+
 Future<CommunityHubSnapshot> communityHub({required String db}) =>
     RustLib.instance.api.crateApiCommunityHub(db: db);
 
@@ -2173,6 +2416,18 @@ Future<List<DonationLeaderboardEntry>> communityDonationLeaderboard({
   offset: offset,
 );
 
+Future<void> communitySyncReadingStatsWithSpeed({
+  required String db,
+  required int today,
+  required bool approved,
+  required bool speedApproved,
+}) => RustLib.instance.api.crateApiCommunitySyncReadingStatsWithSpeed(
+  db: db,
+  today: today,
+  approved: approved,
+  speedApproved: speedApproved,
+);
+
 Future<void> communitySyncReadingStats({
   required String db,
   required int today,
@@ -2225,6 +2480,55 @@ Future<List<CharacterArtItem>> communityArt({
   required String db,
   required int limit,
 }) => RustLib.instance.api.crateApiCommunityArt(db: db, limit: limit);
+
+Future<Uint8List> artGenerate({
+  required String address,
+  required String model,
+  required String prompt,
+  required bool approved,
+  required String requestId,
+}) => RustLib.instance.api.crateApiArtGenerate(
+  address: address,
+  model: model,
+  prompt: prompt,
+  approved: approved,
+  requestId: requestId,
+);
+
+Future<Uint8List> artGenerateAuthenticated({
+  required String address,
+  required String model,
+  required String prompt,
+  required bool approved,
+  required String requestId,
+  required String secret,
+}) => RustLib.instance.api.crateApiArtGenerateAuthenticated(
+  address: address,
+  model: model,
+  prompt: prompt,
+  approved: approved,
+  requestId: requestId,
+  secret: secret,
+);
+
+Future<void> artCancel({required String requestId}) =>
+    RustLib.instance.api.crateApiArtCancel(requestId: requestId);
+
+Future<DiscordDestination> communityDiscordDestination({required String db}) =>
+    RustLib.instance.api.crateApiCommunityDiscordDestination(db: db);
+
+Future<Uint8List> communityDiscordImage({required List<int> image}) =>
+    RustLib.instance.api.crateApiCommunityDiscordImage(image: image);
+
+Future<void> communityDiscordPost({
+  required String db,
+  required DiscordPost post,
+  required List<int> image,
+}) => RustLib.instance.api.crateApiCommunityDiscordPost(
+  db: db,
+  post: post,
+  image: image,
+);
 
 Future<Uint8List> communityArtwork({
   required String db,

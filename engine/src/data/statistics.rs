@@ -7,6 +7,26 @@ use crate::domain::statistics::{
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+pub(super) fn upgrade_local_hour(conn: &Connection) -> Result<(), String> {
+    let present = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_sessions')
+             WHERE name='local_hour' AND upper(type)='INTEGER' AND [notnull]=0
+             AND dflt_value IS NULL)",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(db_error)?;
+    if !present {
+        conn.execute_batch(
+            "ALTER TABLE reading_sessions ADD COLUMN local_hour INTEGER
+             CHECK(local_hour IS NULL OR local_hour BETWEEN 0 AND 23);",
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
 pub fn open(db: &str) -> Result<impl StatisticsRepository + use<>, String> {
     SqliteLibrary::open(db)
 }
@@ -53,6 +73,7 @@ pub(super) struct SavedSession {
     pub listening: bool,
     pub words: u32,
     pub terminal: bool,
+    pub local_hour: Option<u32>,
 }
 
 impl SavedSession {
@@ -67,6 +88,9 @@ impl SavedSession {
             listening: r.get(6)?,
             words: r.get(7)?,
             terminal: r.get(8)?,
+            // Merge previews also read pre-hour schemas. Updates preserve
+            // the stored start hour in SQL and never need to fetch it here.
+            local_hour: None,
         })
     }
     pub(super) fn find(conn: &Connection, id: &str) -> rusqlite::Result<Option<Self>> {
@@ -80,9 +104,10 @@ impl SavedSession {
     pub(super) fn store(&self, conn: &Connection) -> rusqlite::Result<()> {
         conn.prepare_cached(
             "INSERT INTO reading_sessions(session_id,book_id,book_key,ordinal,day,
-                 elapsed_ms,listening,words,terminal) VALUES(?,?,?,?,?,?,?,?,?)
+                 elapsed_ms,listening,words,terminal,local_hour) VALUES(?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(session_id) DO UPDATE SET elapsed_ms=excluded.elapsed_ms,
                  words=CASE WHEN words=0 THEN excluded.words ELSE words END,
+                 local_hour=coalesce(local_hour,excluded.local_hour),
                  terminal=max(terminal,excluded.terminal)
              WHERE elapsed_ms<excluded.elapsed_ms",
         )?
@@ -95,7 +120,8 @@ impl SavedSession {
             self.elapsed,
             self.listening,
             self.words,
-            self.terminal
+            self.terminal,
+            self.local_hour
         ])?;
         Ok(())
     }
@@ -188,6 +214,7 @@ impl StatisticsRepository for SqliteLibrary {
         }
         let saved = SavedSession {
             id: session.session_id.clone(),
+            local_hour: session.local_hour,
             book_id: Some(session.book_id),
             key,
             index: session.index,
@@ -224,13 +251,45 @@ impl StatisticsRepository for SqliteLibrary {
                     chapters: r.get(4)?,
                     books: r.get(5)?,
                     words: u64::from(r.get::<_, u32>(6)?),
+                    longest_session_ms: r.get(7)?,
+                    night_owl: r.get(8)?,
+                    early_bird: r.get(9)?,
                 })
             })
             .map_err(db_error)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db_error)?;
+        let quotes = super::quotes::count_in(&tx).map_err(db_error)?;
+        let currently_reading = tx.query_row(
+            "SELECT count(*) FROM books WHERE last_read>0 AND chapter+progress<chapter_count",
+            [],
+            |row| row.get(0),
+        ).map_err(db_error)?;
+        // Session replays, listening and repeated genre labels must not give
+        // a single book more than one vote for each genre.
+        let favorite_genres = tx.prepare(
+            "SELECT min(trim(g.value)) AS label
+             FROM linked_books l, json_each(l.genres_json) g
+             WHERE l.genres_json IS NOT NULL AND g.type='text'
+               AND length(trim(g.value)) BETWEEN 1 AND 64
+               AND EXISTS (SELECT 1 FROM reading_sessions s
+                           WHERE s.book_id=l.book_id AND s.day<=?1)
+             GROUP BY trim(g.value) COLLATE NOCASE
+             ORDER BY count(DISTINCT l.book_id) DESC, label COLLATE NOCASE
+             LIMIT 8",
+        ).map_err(db_error)?
+            .query_map([today], |row| row.get::<_, String>(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
         tx.commit().map_err(db_error)?;
         Ok(ReadingSnapshot {
+            milestones: crate::domain::statistics::ReadingMilestones {
+                quotes,
+                currently_reading,
+                favorite_genres,
+                ..Default::default()
+            },
             goals,
             month_start,
             activity,

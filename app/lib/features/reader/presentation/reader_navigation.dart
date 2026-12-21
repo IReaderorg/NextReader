@@ -83,7 +83,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   );
 }
 
-class ReaderTopBar extends StatelessWidget {
+class ReaderTopBar extends StatefulWidget {
   const ReaderTopBar({
     super.key,
     required this.title,
@@ -93,74 +93,125 @@ class ReaderTopBar extends StatelessWidget {
     required this.onAction,
     required this.actions,
     this.counter,
+    this.canTranslate = false,
+    this.canGenerateArt = false,
+    this.canReport = false,
   });
 
   final String title;
   final Widget? counter;
-  final bool bookmarked;
+  final bool bookmarked, canTranslate, canGenerateArt, canReport;
   final VoidCallback? onBookmark, onReload;
   final ValueChanged<String>? onAction;
   final PopupMenuItemBuilder<String> actions;
 
   @override
+  State<ReaderTopBar> createState() => _ReaderTopBarState();
+}
+
+class _ReaderTopBarState extends State<ReaderTopBar> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final show = _expanded && widget.onAction != null;
     final heading = Text(
-      title,
-      maxLines: counter == null ? 2 : 1,
+      widget.title,
+      maxLines: widget.counter == null ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
     );
-    final height = (MediaQuery.textScalerOf(context).scale(16) * 3 + 12).clamp(
-      kToolbarHeight,
-      104.0,
+    final height = (MediaQuery.textScalerOf(context).scale(16) * 3 + 8)
+        .clamp(kToolbarHeight, 104.0).toDouble();
+    Widget shortcut(String key, String label, IconData icon) => IconButton(
+      tooltip: label,
+      icon: Icon(icon),
+      onPressed: () => widget.onAction?.call(key),
     );
     return Material(
-      shape: const RoundedRectangleBorder(),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+      ),
+      clipBehavior: Clip.antiAlias,
       color: theme.colorScheme.surface,
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          height: height,
-          child: AppBar(
-            primary: false,
-            toolbarHeight: height,
-            leading: const BackButton(),
-            titleSpacing: 0,
-            title: counter == null
-                ? heading
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [heading, counter!],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: height,
+              child: AppBar(
+                primary: false,
+                toolbarHeight: height,
+                backgroundColor: Colors.transparent,
+                scrolledUnderElevation: 0,
+                leading: const BackButton(),
+                titleSpacing: 0,
+                title: widget.counter == null
+                    ? heading
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [heading, widget.counter!],
+                      ),
+                actions: [
+                  IconButton(
+                    onPressed: widget.onBookmark,
+                    tooltip: widget.bookmarked
+                        ? s.readerRemoveBookmark
+                        : s.readerBookmarkChapter,
+                    icon: Icon(widget.bookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded),
                   ),
-            actions: [
-              IconButton(
-                onPressed: onBookmark,
-                tooltip: bookmarked
-                    ? s.readerRemoveBookmark
-                    : s.readerBookmarkChapter,
-                icon: Icon(
-                  bookmarked
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
+                  IconButton(
+                    onPressed: widget.onReload,
+                    tooltip: s.readerReloadChapter,
+                    icon: const Icon(Icons.sync_rounded),
+                  ),
+                  Semantics(
+                    expanded: show,
+                    child: IconButton(
+                      tooltip: s.readerActions,
+                      onPressed: widget.onAction == null
+                          ? null
+                          : () => setState(() => _expanded = !show),
+                      icon: Icon(show
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (show)
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  children: [
+                    shortcut('search', s.readerSearchChapter, Icons.search_rounded),
+                    if (widget.canTranslate)
+                      shortcut('translate', s.translate, Icons.translate_rounded),
+                    if (widget.canGenerateArt)
+                      shortcut('art', s.readerArtPrompt, Icons.brush_rounded),
+                    if (widget.canReport)
+                      shortcut('book_website', s.bookWebsite, Icons.public_rounded),
+                    if (widget.canReport)
+                      shortcut('source_report', s.sourceReportTitle, Icons.report_rounded),
+                    PopupMenuButton<String>(
+                      tooltip: s.moreOptions,
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      onSelected: widget.onAction,
+                      itemBuilder: widget.actions,
+                    ),
+                  ],
                 ),
               ),
-              IconButton(
-                onPressed: onReload,
-                tooltip: s.readerReloadChapter,
-                icon: const Icon(Icons.sync_rounded),
-              ),
-              PopupMenuButton<String>(
-                tooltip: s.readerActions,
-                enabled: onAction != null,
-                icon: const Icon(Icons.more_horiz_rounded),
-                onSelected: onAction,
-                itemBuilder: actions,
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -178,12 +229,16 @@ class ReaderNavigationBar extends StatefulWidget {
     required this.next,
     required this.chapters,
     this.chapterTitle = '',
+    this.jumpToChapter,
+    this.titleAt,
     this.autoScroll,
     this.onListen,
     this.onSettings,
   });
   final int index, count;
   final String chapterTitle;
+  final ValueChanged<int>? jumpToChapter;
+  final String Function(int)? titleAt;
   final ValueListenable<double> progress;
   final ValueChanged<double>? seek;
   final VoidCallback? previous, next, onListen, onSettings;
@@ -196,6 +251,15 @@ class ReaderNavigationBar extends StatefulWidget {
 
 class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
   final _drag = ValueNotifier<double?>(null);
+  bool _withinChapter = false;
+
+  @override
+  void didUpdateWidget(ReaderNavigationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index || oldWidget.count != widget.count) {
+      _drag.value = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -209,7 +273,11 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    late final current = labels.formatNumber(widget.index + 1);
+    final canSwitch = widget.jumpToChapter != null && widget.count > 1 &&
+        widget.seek != null;
+    final chapters = canSwitch && !_withinChapter;
+    final last = widget.count - 1;
+    int preview(double value) => (value * last).round().clamp(0, last).toInt();
     late final progressSlider = Row(
       children: [
         IconButton(
@@ -221,22 +289,29 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              trackHeight: 8,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              trackHeight: chapters ? 14 : 8,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
             ),
             child: ListenableBuilder(
-              listenable: Listenable.merge([widget.progress, _drag]),
+              listenable: chapters ? _drag : Listenable.merge([widget.progress, _drag]),
               builder: (_, _) => Slider(
-                key: const Key('reader-progress'),
-                value: (_drag.value ?? widget.progress.value).clamp(0.0, 1.0),
-                semanticFormatterCallback: (candidate) =>
-                    labels.readerProgressPercent((candidate * 100).round()),
+                key: Key(chapters ? 'reader-chapter-slider' : 'reader-progress'),
+                value: (_drag.value ?? (chapters ? widget.index / last : widget.progress.value))
+                    .clamp(0.0, 1.0),
+                semanticFormatterCallback: (candidate) => chapters
+                    ? labels.chapterPosition(preview(candidate) + 1, widget.count)
+                    : labels.readerProgressPercent((candidate * 100).round()),
                 onChanged: widget.seek == null ? null : (n) => _drag.value = n,
                 onChangeEnd: widget.seek == null
                     ? null
                     : (n) {
                         _drag.value = null;
-                        widget.seek?.call(n);
+                        if (!chapters) {
+                          widget.seek?.call(n);
+                          return;
+                        }
+                        final target = preview(n);
+                        if (target != widget.index) widget.jumpToChapter?.call(target);
                       },
               ),
             ),
@@ -393,39 +468,55 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.chapterTitle.isNotEmpty
-                          ? widget.chapterTitle
-                          : labels.bookOrdinal(current),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
+            ValueListenableBuilder<double?>(
+              valueListenable: _drag,
+              builder: (context, drag, _) {
+                final target = drag != null && chapters ? preview(drag) : widget.index;
+                final name = widget.titleAt?.call(target) ?? widget.chapterTitle;
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name.isNotEmpty
+                              ? name
+                              : labels.bookOrdinal(labels.formatNumber(target + 1)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: Space.xs),
+                      Tooltip(
+                        message: chapters ? labels.readerSeekText : labels.readerSeekChapter,
+                        child: TextButton.icon(
+                        onPressed: canSwitch
+                            ? () => setState(() {
+                                _drag.value = null;
+                                _withinChapter = !_withinChapter;
+                              })
+                            : null,
+                        icon: canSwitch
+                            ? Icon(chapters ? Icons.menu_book_rounded : Icons.subject_rounded,
+                                size: 16)
+                            : null,
+                        label: Text(
+                          labels.chapterRatio(target + 1, widget.count),
+                          semanticsLabel: labels.chapterPosition(target + 1, widget.count),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: Space.sm),
-                  Semantics(
-                    container: true,
-                    child: Text(
-                      labels.chapterRatio(widget.index + 1, widget.count),
-                      semanticsLabel: labels.chapterPosition(
-                        widget.index + 1,
-                        widget.count,
-                      ),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
             if (widget.seek != null)
               if (autoScroll == null)

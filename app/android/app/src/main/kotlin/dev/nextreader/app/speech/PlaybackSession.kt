@@ -14,7 +14,7 @@ internal class PendingPlayback(val chapter: Chapter) {
     )
 
     fun enqueue(after: String, next: Chapter?) {
-        if (chapter.id == after) queued = next
+        if (chapter.id == after) queued = next?.copy(mergeLimit = chapter.mergeLimit)
     }
 
     fun open(saved: PlaybackSession.Bookmark?, ready: Boolean, focus: FocusPolicy): PlaybackSession {
@@ -35,7 +35,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     private val queue = SpeechQueue(chapter.text, chapter.offset ?: resume?.takeIf {
         chapter.remember && (it.key == key || chapter.slot.isEmpty() && it.key ==
             "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}")
-    }?.offset ?: 0)
+    }?.offset ?: 0, chapter.mergeLimit)
     var canSavePosition = chapter.remember
         private set
 
@@ -65,7 +65,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     /** Commit a manual jump only while the expected chapter still owns playback. */
     fun replace(afterId: String, target: Chapter): PlaybackSession? {
         if (chapter.id != afterId || chapter.id == target.id || queue.finished) return null
-        return PlaybackSession(target).also {
+        return PlaybackSession(target.copy(mergeLimit = chapter.mergeLimit)).also {
             it.ready = ready
             if (!playWhenReady) it.pause()
         }
@@ -123,6 +123,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun snapshot(deadline: Long = 0L, now: Long = 0L) = mapOf(
         "offset" to queue.offset,
+        "mergedEnd" to queue.mergedEnd,
         "remainingMs" to (deadline - now).coerceIn(0L, 7_200_000L).toInt(),
         "phase" to phase,
         "id" to chapter.id,

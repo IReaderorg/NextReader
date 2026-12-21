@@ -4,6 +4,8 @@ mod account;
 mod changes;
 mod drive;
 mod legacy;
+pub mod peer;
+mod peer_transport;
 mod remote;
 #[cfg(test)]
 mod tests;

@@ -16,14 +16,20 @@ _RPC = re.compile(r'\b(?:ctx|self)\s*\.\s*(?:rpc|cleanup)\s*\(\s*"([a-z]\w*)"')
 _UPLOAD = re.compile(r'\.\s*upload\s*\(\s*ctx\s*,\s*"([a-z]\w*)"')
 _TRANSPORT = re.compile(r'\btransport::request\([^;]{0,160}?"([a-z]\w*)"')
 _SWITCH = re.compile(r'\blet\s+(?:\([^;=]*\bmethod\b[^;=]*\)|method)\s*=\s*([^;]+);')
-_IMPORT = re.compile(r"""import\s+['"][^'"]*\b(api_client(?:_io)?|generated/api)\.dart['"](?:\s+as\s+(\w+))?""")
+_IMPORT = re.compile(r"""import\s+['"][^'"]*\b(api_client(?:_io)?|generated/api|protected_providers)\.dart['"](?:\s+as\s+(\w+))?""")
 _ERROR = re.compile(r'\bCliError::new\(\s*"([a-z]\w*)"')
 _TESTS = ("engine/tests/", "engine/server/tests/", "app/test/", "app/integration_test/", "engine/cli/tests/")
 _CLI = "engine/cli/src/"
 
 
 def _private(name):
-    return name.startswith(("kv_", "device_vault_")) or name in {"import_cloud_credential", "tracking_import"}
+    return name.startswith(("kv_", "device_vault_")) or name in {
+        "peer_addresses", "peer_discover", "peer_start", "peer_status", "peer_receive", "peer_finish",
+        "speech_discover_authenticated",
+        "webdav_source", "webdav_target", "webdav_upload", "webdav_preview", "webdav_finish",
+        "import_cloud_credential", "tracking_import", "art_generate_authenticated",
+        "speech_authenticated", "speech_probe_authenticated",
+    }
 
 
 def _arms(text):

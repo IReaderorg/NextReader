@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-enum BadgeUnit { chapter, day, minute, word }
+enum BadgeUnit { chapter, day, minute, word, book, quote, session }
 
 class ReadingBadge {
   /// Stable v1 identifier, independent of translated names and descriptions.
@@ -128,6 +128,8 @@ class ReadingInsights {
   final int averageSessionSeconds;
   final int unlockedBadges;
   final List<ReadingBadge> badges;
+  final List<String>? favoriteGenres;
+  final int? currentlyReading;
 
   const ReadingInsights({
     required this.level,
@@ -145,6 +147,8 @@ class ReadingInsights {
     required this.averageSessionSeconds,
     required this.unlockedBadges,
     required this.badges,
+    this.favoriteGenres,
+    this.currentlyReading,
   });
 
   @override
@@ -163,7 +167,9 @@ class ReadingInsights {
       averageDailySeconds.hashCode ^
       averageSessionSeconds.hashCode ^
       unlockedBadges.hashCode ^
-      badges.hashCode;
+      badges.hashCode ^
+      favoriteGenres.hashCode ^
+      currentlyReading.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +190,9 @@ class ReadingInsights {
           averageDailySeconds == other.averageDailySeconds &&
           averageSessionSeconds == other.averageSessionSeconds &&
           unlockedBadges == other.unlockedBadges &&
-          badges == other.badges;
+          badges == other.badges &&
+          favoriteGenres == other.favoriteGenres &&
+          currentlyReading == other.currentlyReading;
 }
 
 enum ReadingPrompt {
@@ -206,6 +214,9 @@ enum ReadingRank {
 class ReadingSession {
   /// Reuse this ID only within one chapter, date and reading mode.
   final String sessionId;
+
+  /// Local start hour only. Historical checkpoints do not carry a clock time.
+  final int? localHour;
   final int bookId;
   final int index;
   final int day;
@@ -215,6 +226,7 @@ class ReadingSession {
 
   const ReadingSession({
     required this.sessionId,
+    this.localHour,
     required this.bookId,
     required this.index,
     required this.day,
@@ -226,6 +238,7 @@ class ReadingSession {
   @override
   int get hashCode =>
       sessionId.hashCode ^
+      localHour.hashCode ^
       bookId.hashCode ^
       index.hashCode ^
       day.hashCode ^
@@ -239,6 +252,7 @@ class ReadingSession {
       other is ReadingSession &&
           runtimeType == other.runtimeType &&
           sessionId == other.sessionId &&
+          localHour == other.localHour &&
           bookId == other.bookId &&
           index == other.index &&
           day == other.day &&

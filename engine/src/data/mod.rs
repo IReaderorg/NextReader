@@ -1,5 +1,6 @@
 mod activity;
 pub mod annotations;
+pub mod opds;
 pub mod backup;
 mod categories;
 pub mod category_rules;
@@ -42,6 +43,11 @@ pub mod shelf;
 pub mod shelf_query;
 pub mod source_comparison;
 pub mod speech_profiles;
+pub mod art_generation;
+pub mod app_updates;
+pub mod community_translations;
+pub mod webdav;
+pub mod similar_titles;
 pub mod speech_service;
 pub mod sqlite;
 pub mod statistics;

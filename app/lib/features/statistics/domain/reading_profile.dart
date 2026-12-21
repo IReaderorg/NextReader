@@ -15,7 +15,7 @@ enum ReadingPrompt {
   goalStreak,
 }
 
-enum BadgeUnit { chapter, day, minute, word }
+enum BadgeUnit { chapter, day, minute, word, book, quote, session }
 
 typedef ReadingBadge = ({
   String id,
@@ -37,6 +37,8 @@ typedef ReadingInsights = ({
   int listeningSeconds,
   int visualPercent,
   int listeningPercent,
+  List<String> favoriteGenres,
+  int? currentlyReading,
   int averageDailySeconds,
   int averageSessionSeconds,
   int unlockedBadges,

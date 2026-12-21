@@ -1,6 +1,7 @@
 //! Translation coordinator. Each open library has one foreground worker and
 //! one sequential background worker. Keep process-only data separate from
 //! resumable work. A database transaction never spans a provider request.
+pub mod catalog;
 mod invocation;
 mod provider;
 mod queue;
@@ -78,6 +79,8 @@ impl Foreground {
 struct Session {
     owner: String,
     active: [bool; 2],
+    last_request: Option<Instant>,
+    catalog: HashMap<String, Arc<catalog::Grant>>,
     failed: [bool; 2],
     permits: HashMap<String, Arc<Permit>>,
     // Retain the last receipt through completion, bounded by the queue.
@@ -89,6 +92,7 @@ type Shared = Arc<Mutex<Session>>;
 
 impl Session {
     fn maintain(&mut self, conn: &mut Connection) -> Result<(), Issue> {
+        self.catalog.retain(|_, grant| grant.valid());
         if self.owner.is_empty() {
             self.owner =
                 conn.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
@@ -197,7 +201,7 @@ fn session(db: &str) -> Result<Shared, Issue> {
         sessions.retain(|_, entry| {
             Arc::strong_count(entry) > 1
                 || entry.try_lock().map_or(true, |s| {
-                    !s.permits.is_empty() || s.views.values().any(|v| !v.expired())
+                    !s.permits.is_empty() || s.views.values().any(|v| !v.expired()) || s.catalog.values().any(|v| v.valid())
                 })
         });
     }

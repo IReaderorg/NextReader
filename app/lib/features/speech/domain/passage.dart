@@ -50,6 +50,38 @@ class SpeechPassages {
     return (current: count == 0 ? 1 : count, total: total);
   }
 
+  /// Keep the original text, including blank lines, so native and web
+  /// positions remain directly usable by seek, resume and highlighting.
+  SpokenRange clip(SpokenRange first, int limit) {
+    if (limit <= 0 || first.end - first.start >= limit) return first;
+    final bound = (first.start + limit).clamp(0, text.length);
+    var end = first.end;
+    var i = end;
+    while (i < bound) {
+      while (i < bound && _space(i)) {
+        i++;
+      }
+      if (i == bound) break;
+      while (i < bound && !_line(i)) {
+        i++;
+      }
+      if (i < text.length && !_line(i)) break;
+      end = i;
+    }
+    return (start: first.start, end: end);
+  }
+
+  SpokenRange? highlightAt(int offset, int? mergedEnd, {required bool sentence}) {
+    if (offset >= 0 &&
+        mergedEnd != null &&
+        mergedEnd > offset &&
+        mergedEnd <= text.length &&
+        mergedEnd - offset <= 300) {
+      return (start: offset, end: mergedEnd);
+    }
+    return at(offset, sentence: sentence);
+  }
+
   SpokenRange? neighbor(int offset, {required bool forward}) {
     final passage = at(offset);
     if (passage == null) return null;

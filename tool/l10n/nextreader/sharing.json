@@ -1,0 +1,224 @@
+{
+  "sharing.title": {
+    "en": "Community translations",
+    "es": "Traducciones de la comunidad",
+    "fa": "ترجمه‌های انجمن",
+    "ar": "ترجمات المجتمع"
+  },
+  "sharing.settingsHint": {
+    "en": "Choose a language, a minimum rating and when to offer sharing.",
+    "es": "Elige el idioma, la puntuación mínima y cuándo ofrecer compartir.",
+    "fa": "زبان، حداقل امتیاز و زمان پیشنهاد اشتراک را انتخاب کنید.",
+    "ar": "اختر اللغة والحد الأدنى للتقييم وموعد اقتراح المشاركة."
+  },
+  "sharing.backend": {
+    "en": "Community server",
+    "es": "Servidor de la comunidad",
+    "fa": "سرور انجمن",
+    "ar": "خادم المجتمع"
+  },
+  "sharing.health": {
+    "en": "Test connection",
+    "es": "Probar conexión",
+    "fa": "آزمایش اتصال",
+    "ar": "اختبار الاتصال"
+  },
+  "sharing.healthHint": {
+    "en": "Contact {0} to check availability? Your books and account details stay on this device.",
+    "es": "¿Contactar con {0} para comprobar la conexión? Tus libros y tu cuenta permanecen en el dispositivo.",
+    "fa": "برای بررسی اتصال با {0} ارتباط برقرار شود؟ کتاب‌ها و مشخصات حساب روی دستگاه می‌مانند.",
+    "ar": "الاتصال بالخادم {0} للتحقق من توفره؟ ستبقى الكتب وبيانات الحساب على الجهاز."
+  },
+  "sharing.connected": {
+    "en": "Server responded",
+    "es": "El servidor respondió",
+    "fa": "سرور پاسخ داد",
+    "ar": "استجاب الخادم"
+  },
+  "sharing.name": {
+    "en": "Contributor name",
+    "es": "Nombre de colaborador",
+    "fa": "نام مشارکت‌کننده",
+    "ar": "اسم المساهم"
+  },
+  "sharing.nameHint": {
+    "en": "Optional. Shared publicly when you publish a translation.",
+    "es": "Opcional. Se hace público al publicar una traducción.",
+    "fa": "اختیاری. هنگام انتشار ترجمه نمایش عمومی دارد.",
+    "ar": "اختياري. يظهر للعامة عند نشر الترجمة."
+  },
+  "sharing.language": {
+    "en": "Language code, for example en or es",
+    "es": "Código de idioma, por ejemplo en o es",
+    "fa": "کد زبان مانند fa یا en",
+    "ar": "رمز اللغة مثل ar أو en"
+  },
+  "sharing.first": {
+    "en": "Check the community first",
+    "es": "Consultar primero a la comunidad",
+    "fa": "ابتدا بررسی انجمن",
+    "ar": "البحث في المجتمع أولًا"
+  },
+  "sharing.firstHint": {
+    "en": "Offer a community lookup before translating a chapter. Each lookup needs your approval.",
+    "es": "Ofrece buscar en la comunidad antes de traducir un capítulo. Cada búsqueda requiere tu aprobación.",
+    "fa": "پیش از ترجمهٔ فصل، جست‌وجو در انجمن را پیشنهاد می‌دهد. هر جست‌وجو به تأیید شما نیاز دارد.",
+    "ar": "اقترح البحث في المجتمع قبل ترجمة فصل. يتطلب كل بحث موافقتك."
+  },
+  "sharing.offer": {
+    "en": "Offer to share translations",
+    "es": "Proponer compartir traducciones",
+    "fa": "پیشنهاد اشتراک ترجمه‌ها",
+    "ar": "اقتراح مشاركة الترجمات"
+  },
+  "sharing.offerHint": {
+    "en": "Ask after a chapter is translated in the reader. Nothing is published automatically.",
+    "es": "Pregunta tras traducir un capítulo en el lector. No se publica nada automáticamente.",
+    "fa": "پس از ترجمهٔ فصل در مطالعه‌گر سؤال می‌شود. هیچ چیز خودکار منتشر نمی‌شود.",
+    "ar": "اسأل بعد ترجمة فصل في القارئ. لن يُنشر أي شيء تلقائيًا."
+  },
+  "sharing.aiOnly": {
+    "en": "Only offer for chat models",
+    "es": "Solo sugerir para modelos de chat",
+    "fa": "پیشنهاد فقط برای مدل‌های گفتگو",
+    "ar": "الاقتراح لنماذج المحادثة فقط"
+  },
+  "sharing.rating": {
+    "en": "Minimum rating · {0}",
+    "es": "Puntuación mínima · {0}",
+    "fa": "حداقل امتیاز · {0}",
+    "ar": "الحد الأدنى للتقييم · {0}"
+  },
+  "sharing.offerQuestion": {
+    "en": "Share this translation with other readers?",
+    "es": "¿Compartir esta traducción con otros lectores?",
+    "fa": "ترجمه را با خوانندگان دیگر به اشتراک می‌گذارید؟",
+    "ar": "هل تشارك الترجمة مع قراء آخرين؟"
+  },
+  "sharing.missing": {
+    "en": "No community proxy is configured. Import your IReader settings in Sync & Cloud Backup.",
+    "es": "No hay un proxy configurado. Importa tu configuración de IReader en Sincronización y copias en la nube.",
+    "fa": "پروکسی انجمن تنظیم نشده است. تنظیمات IReader را در بخش همگام‌سازی و پشتیبان ابری وارد کنید.",
+    "ar": "لم يُعد وكيل المجتمع. استورد إعدادات IReader ضمن المزامنة والنسخ السحابي."
+  },
+  "sharing.changed": {
+    "en": "The chapter, translation or server changed. Reopen this page before continuing.",
+    "es": "Cambió el capítulo, la traducción o el servidor. Vuelve a abrir la página.",
+    "fa": "فصل، ترجمه یا سرور تغییر کرده است. صفحه را دوباره باز کنید.",
+    "ar": "تغيّر الفصل أو الترجمة أو الخادم. أعد فتح الصفحة للمتابعة."
+  },
+  "sharing.exists": {
+    "en": "An existing translation is protected. No copy was replaced.",
+    "es": "Se ha protegido la traducción existente. No se reemplazó ninguna copia.",
+    "fa": "ترجمهٔ موجود محفوظ است. هیچ نسخه‌ای جایگزین نشد.",
+    "ar": "الترجمة الحالية محمية. لم تُستبدل أي نسخة."
+  },
+  "sharing.denied": {
+    "en": "The server declined this request.",
+    "es": "El servidor rechazó la solicitud.",
+    "fa": "سرور درخواست را رد کرد.",
+    "ar": "رفض الخادم الطلب."
+  },
+  "sharing.invalid": {
+    "en": "Check the language code and make sure this chapter is available offline.",
+    "es": "Revisa el código de idioma y descarga el capítulo para usarlo sin conexión.",
+    "fa": "کد زبان و دسترسی آفلاین به فصل را بررسی کنید.",
+    "ar": "تحقق من رمز اللغة وتوفر الفصل دون اتصال."
+  },
+  "sharing.unavailable": {
+    "en": "Community translations are unavailable. Your local copy is unchanged.",
+    "es": "Las traducciones de la comunidad no están disponibles. Tu copia local no ha cambiado.",
+    "fa": "ترجمه‌های انجمن در دسترس نیستند. نسخهٔ محلی تغییری نکرده است.",
+    "ar": "ترجمات المجتمع غير متاحة. لم تتغير نسختك المحلية."
+  },
+  "sharing.partial": {
+    "en": "The file may have uploaded without a listing. Check the community before sharing it again.",
+    "es": "Es posible que el archivo se haya subido sin aparecer en la lista. Consulta la comunidad antes de volver a compartirlo.",
+    "fa": "شاید فایل بارگذاری شده ولی فهرست نشده باشد. پیش از اشتراک دوباره انجمن را بررسی کنید.",
+    "ar": "ربما رُفع الملف دون إدراجه. تحقق من المجتمع قبل مشاركته مجددًا."
+  },
+  "sharing.find": {
+    "en": "Find translations",
+    "es": "Buscar traducciones",
+    "fa": "یافتن ترجمه‌ها",
+    "ar": "البحث عن ترجمات"
+  },
+  "sharing.publish": {
+    "en": "Publish translation",
+    "es": "Publicar traducción",
+    "fa": "انتشار ترجمه",
+    "ar": "نشر الترجمة"
+  },
+  "sharing.preview": {
+    "en": "Preview translation",
+    "es": "Vista previa de traducción",
+    "fa": "پیش‌نمایش ترجمه",
+    "ar": "معاينة الترجمة"
+  },
+  "sharing.save": {
+    "en": "Save and read",
+    "es": "Guardar y leer",
+    "fa": "ذخیره و خواندن",
+    "ar": "الحفظ والقراءة"
+  },
+  "sharing.public": {
+    "en": "Publish the entire saved translation and the information below publicly on {0}? Only continue if you have the right to share it.",
+    "es": "¿Publicar toda la traducción guardada y los datos siguientes en {0}? Continúa solo si tienes permiso para compartirlos.",
+    "fa": "تمام ترجمهٔ ذخیره‌شده و اطلاعات زیر به صورت عمومی در {0} منتشر شود؟ فقط اگر اجازهٔ انتشار دارید ادامه دهید.",
+    "ar": "نشر الترجمة المحفوظة كاملة والمعلومات أدناه للعامة على {0}؟ تابع فقط إن كنت تملك حق المشاركة."
+  },
+  "sharing.lookupHint": {
+    "en": "Send a book identifier and the language code {1} to {0}? Results are matched to this chapter on the device.",
+    "es": "¿Enviar un identificador de libro y el código de idioma {1} a {0}? Los resultados se comparan con el capítulo en el dispositivo.",
+    "fa": "شناسهٔ کتاب و کد زبان {1} به {0} ارسال شود؟ تطبیق نتایج با فصل روی دستگاه انجام می‌شود.",
+    "ar": "إرسال معرّف الكتاب ورمز اللغة {1} إلى {0}؟ تُطابق النتائج مع الفصل على الجهاز."
+  },
+  "sharing.downloadHint": {
+    "en": "Request the translation from {0}? A preview can increase its public download count.",
+    "es": "¿Solicitar la traducción a {0}? La vista previa puede contar como una descarga pública.",
+    "fa": "ترجمه از {0} دریافت شود؟ ممکن است پیش‌نمایش به تعداد دانلود عمومی اضافه کند.",
+    "ar": "طلب الترجمة من {0}؟ قد تزيد المعاينة عدد التنزيلات العام."
+  },
+  "sharing.saveHint": {
+    "en": "Download the matching text again from {0} and save it offline? The original chapter will stay unchanged.",
+    "es": "¿Volver a descargar el texto coincidente de {0} y guardarlo sin conexión? Se conservará el capítulo original.",
+    "fa": "متن مطابق پیش‌نمایش دوباره از {0} دریافت و آفلاین ذخیره شود؟ فصل اصلی تغییر نمی‌کند.",
+    "ar": "تنزيل النص المطابق مرة أخرى من {0} وحفظه دون اتصال؟ سيبقى الفصل الأصلي كما هو."
+  },
+  "sharing.saved": {
+    "en": "Translation saved offline.",
+    "es": "Traducción guardada sin conexión.",
+    "fa": "ترجمه آفلاین ذخیره شد.",
+    "ar": "حُفظت الترجمة دون اتصال."
+  },
+  "sharing.published": {
+    "en": "Translation published.",
+    "es": "Traducción publicada.",
+    "fa": "ترجمه منتشر شد.",
+    "ar": "نُشرت الترجمة."
+  },
+  "sharing.provider": {
+    "en": "Continue with my translator",
+    "es": "Continuar con mi traductor",
+    "fa": "ادامه با مترجم من",
+    "ar": "المتابعة باستخدام المترجم الخاص بي"
+  },
+  "sharing.local": {
+    "en": "Your saved translation",
+    "es": "Tu traducción guardada",
+    "fa": "ترجمهٔ ذخیره‌شدهٔ شما",
+    "ar": "ترجمتك المحفوظة"
+  },
+  "sharing.noMatch": {
+    "en": "No matching translation for {0} in the results returned by this server.",
+    "es": "El servidor no devolvió traducciones que coincidan con {0}.",
+    "fa": "در نتایج این سرور ترجمهٔ مطابق با {0} یافت نشد.",
+    "ar": "لا توجد ترجمة مطابقة للغة {0} في نتائج هذا الخادم."
+  },
+  "sharing.stats": {
+    "en": "Rating {0} · Downloads {1}",
+    "es": "Puntuación {0} · Descargas {1}",
+    "fa": "امتیاز {0} · دانلود {1}",
+    "ar": "التقييم {0} · التنزيلات {1}"
+  }
+}

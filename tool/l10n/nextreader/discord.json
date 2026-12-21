@@ -1,0 +1,68 @@
+{
+  "discord.restricted": {
+    "en": "Discord sharing is unavailable while locked or in incognito mode.",
+    "es": "No se puede compartir en Discord con el bloqueo o el modo incógnito activos.",
+    "fa": "اشتراک در دیسکورد هنگام قفل یا حالت ناشناس در دسترس نیست.",
+    "ar": "المشاركة على ديسكورد غير متاحة أثناء القفل أو التصفح المتخفي."
+  },
+  "discord.review": {
+    "en": "Review Discord post",
+    "es": "Revisar publicación en Discord",
+    "fa": "بازبینی پست دیسکورد",
+    "ar": "مراجعة منشور ديسكورد"
+  },
+  "discord.audience": {
+    "en": "This image and the details below will be posted publicly in the community Discord through this server. Only share content you have permission to publish.",
+    "es": "Esta imagen y los datos siguientes se publicarán en el Discord de la comunidad mediante este servidor. Comparte solo contenido que puedas publicar.",
+    "fa": "این تصویر و اطلاعات زیر از طریق این سرور به صورت عمومی در دیسکورد انجمن منتشر می‌شود. فقط محتوایی را به اشتراک بگذارید که مجاز به انتشار آن هستید.",
+    "ar": "ستُنشر الصورة والتفاصيل أدناه للعامة على ديسكورد المجتمع عبر هذا الخادم. شارك فقط المحتوى المسموح لك بنشره."
+  },
+  "discord.post": {
+    "en": "Post to Discord",
+    "es": "Publicar en Discord",
+    "fa": "انتشار در دیسکورد",
+    "ar": "النشر على ديسكورد"
+  },
+  "discord.excerpt": {
+    "en": "The text caption uses the first 2,000 characters.",
+    "es": "La leyenda usará los primeros 2000 caracteres.",
+    "fa": "در زیرنویس از ۲۰۰۰ نویسهٔ اول استفاده می‌شود.",
+    "ar": "سيستخدم التعليق أول ٢٠٠٠ حرف."
+  },
+  "discord.sent": {
+    "en": "Posted to Discord.",
+    "es": "Publicado en Discord.",
+    "fa": "در دیسکورد منتشر شد.",
+    "ar": "نُشر على ديسكورد."
+  },
+  "discord.uncertain": {
+    "en": "Delivery is uncertain. Check Discord before trying again.",
+    "es": "No se pudo confirmar la entrega. Revisa Discord antes de volver a intentarlo.",
+    "fa": "وضعیت ارسال نامشخص است. پیش از تلاش دوباره دیسکورد را بررسی کنید.",
+    "ar": "لم يتأكد التسليم. تحقق من ديسكورد قبل المحاولة مرة أخرى."
+  },
+  "discord.art": {
+    "en": "Share character art",
+    "es": "Compartir ilustración de personaje",
+    "fa": "اشتراک تصویر شخصیت",
+    "ar": "مشاركة رسم شخصية"
+  },
+  "discord.draft": {
+    "en": "Pick a PNG or JPEG up to 4 MiB, or generate an image. You can save the preview without posting.",
+    "es": "Elige un PNG o JPEG de hasta 4 MiB o genera una imagen. Puedes guardar la vista previa sin publicar.",
+    "fa": "یک فایل PNG یا JPEG تا ۴ مگابایت انتخاب کنید یا تصویر بسازید. می‌توانید پیش‌نمایش را بدون انتشار ذخیره کنید.",
+    "ar": "اختر ملف PNG أو JPEG حتى ٤ ميبيبايت أو أنشئ صورة. يمكنك حفظ المعاينة دون نشرها."
+  },
+  "discord.pick": {
+    "en": "Pick image",
+    "es": "Elegir imagen",
+    "fa": "انتخاب تصویر",
+    "ar": "اختيار صورة"
+  },
+  "discord.prompt": {
+    "en": "Include the generation prompt",
+    "es": "Incluir el texto de generación",
+    "fa": "افزودن دستور ساخت تصویر",
+    "ar": "تضمين وصف إنشاء الصورة"
+  }
+}

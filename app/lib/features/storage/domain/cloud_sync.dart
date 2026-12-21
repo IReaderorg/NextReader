@@ -23,6 +23,7 @@ enum CloudIssue {
   network,
   rejected,
   remote,
+  manifest,
   device,
   currentDevice,
   busy,

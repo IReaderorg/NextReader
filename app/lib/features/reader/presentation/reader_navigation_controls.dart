@@ -87,9 +87,7 @@ class _LayoutOptions extends StatefulWidget {
 }
 
 class _LayoutOptionsState extends State<_LayoutOptions> {
-  double? _horizontal,
-      _vertical,
-      _scrollbarWidth,
+  double? _scrollbarWidth,
       _scrollbarPadding,
       _scrollSpeed,
       _scrollInterval;
@@ -111,50 +109,42 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
     onChanged: next == null ? null : (_) => _save(next),
   );
 
-  Widget _margin(bool horizontal, StateSetter refresh) {
-    final settings = widget.settings;
-    final labels = context.l10n;
-    final margin = horizontal
-        ? labels.readerHorizontalMargin
-        : labels.readerVerticalMargin;
-    final value = horizontal
-        ? _horizontal ?? settings.sideMargin
-        : _vertical ?? settings.verticalMargin;
-    void preview(double? next) => refresh(() {
-      if (horizontal) {
-        _horizontal = next;
-      } else {
-        _vertical = next;
-      }
-    });
-    return Row(
-      children: [
-        Icon(horizontal ? Icons.swap_horiz_rounded : Icons.swap_vert_rounded),
-        Expanded(
-          child: Slider(
-            value: value.clamp(0.0, 64.0),
-            min: 0,
-            max: 64,
-            divisions: 64,
-            label: labels.formatNumber(value.round()),
-            semanticFormatterCallback: (n) => labels.readerOptionSemantics(
-              margin,
-              labels.formatNumber(n.round()),
-            ),
-            onChanged: preview,
-            onChangeEnd: (n) {
-              preview(null);
-              _save(
-                settings.readerOptions.copyWith(
-                  margin: horizontal ? n.round() : null,
-                  verticalMargin: horizontal ? null : n.round(),
+  Widget _margin(
+    String label,
+    IconData icon,
+    double current,
+    ReaderOptions Function(int) update,
+  ) {
+    double? draft;
+    return StatefulBuilder(
+      builder: (context, refresh) {
+        final labels = context.l10n;
+        final value = draft ?? current;
+        return Row(
+          children: [
+            Tooltip(message: label, child: Icon(icon)),
+            Expanded(
+              child: Slider(
+                value: value.clamp(0.0, 64.0),
+                min: 0,
+                max: 64,
+                divisions: 64,
+                label: labels.formatNumber(value.round()),
+                semanticFormatterCallback: (n) => labels.readerOptionSemantics(
+                  label,
+                  labels.formatNumber(n.round()),
                 ),
-              );
-            },
-          ),
-        ),
-        Text(context.l10n.formatNumber(value.round())),
-      ],
+                onChanged: (n) => refresh(() => draft = n),
+                onChangeEnd: (n) {
+                  refresh(() => draft = null);
+                  _save(update(n.round()));
+                },
+              ),
+            ),
+            Text(labels.formatNumber(value.round())),
+          ],
+        );
+      },
     );
   }
 
@@ -175,7 +165,9 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(strings.margins, style: heading),
-            if (options.margin != null || options.verticalMargin != null)
+            if (options.margin != null ||
+                options.verticalMargin != null ||
+                options.separateMargins)
               TextButton(
                 onPressed: () =>
                     _save(options.copyWith(automaticMargins: true)),
@@ -183,10 +175,66 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               ),
           ],
         ),
-        for (final horizontal in [true, false])
-          StatefulBuilder(
-            builder: (_, refresh) => _margin(horizontal, refresh),
+        _toggle(
+          strings.readerSeparateMargins,
+          options.separateMargins,
+          options.separateMargins
+              ? options.copyWith(linkMargins: true)
+              : options.copyWith(
+                  margin: widget.settings.sideMargin.round(),
+                  verticalMargin: widget.settings.verticalMargin.round(),
+                  rightMargin: widget.settings.sideMargin.round(),
+                  bottomMargin: widget.settings.verticalMargin.round(),
+                ),
+        ),
+        _margin(
+          options.separateMargins
+              ? strings.readerLeftMargin
+              : strings.readerHorizontalMargin,
+          options.separateMargins
+              ? Icons.border_left_rounded
+              : Icons.swap_horiz_rounded,
+          widget.settings.sideMargin,
+          (n) => options.copyWith(margin: n),
+        ),
+        if (options.separateMargins)
+          _margin(
+            strings.readerRightMargin,
+            Icons.border_right_rounded,
+            options.rightMargin?.toDouble() ?? widget.settings.sideMargin,
+            (n) => options.copyWith(rightMargin: n),
           ),
+        _margin(
+          options.separateMargins
+              ? strings.readerTopMargin
+              : strings.readerVerticalMargin,
+          options.separateMargins
+              ? Icons.border_top_rounded
+              : Icons.swap_vert_rounded,
+          widget.settings.verticalMargin,
+          (n) => options.copyWith(verticalMargin: n),
+        ),
+        if (options.separateMargins)
+          _margin(
+            strings.readerBottomMargin,
+            Icons.border_bottom_rounded,
+            options.bottomMargin?.toDouble() ?? widget.settings.verticalMargin,
+            (n) => options.copyWith(bottomMargin: n),
+          ),
+        const SizedBox(height: Space.lg),
+        Text(strings.readerContentPadding, style: heading),
+        _margin(
+          strings.readerContentTop,
+          Icons.vertical_align_top_rounded,
+          options.contentTop.toDouble(),
+          (n) => options.copyWith(contentTop: n),
+        ),
+        _margin(
+          strings.readerContentBottom,
+          Icons.vertical_align_bottom_rounded,
+          options.contentBottom.toDouble(),
+          (n) => options.copyWith(contentBottom: n),
+        ),
         const SizedBox(height: Space.lg),
         Text(strings.displaySettings, style: heading),
         _toggle(
@@ -197,7 +245,19 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
         _toggle(
           strings.selectableMode,
           options.selectable,
-          options.copyWith(selectable: !options.selectable),
+          options.copyWith(
+            selectable: !options.selectable,
+            paragraphTranslation: options.selectable ? false : null,
+          ),
+        ),
+        _toggle(
+          strings.paragraphTranslationMenu,
+          options.paragraphTranslation,
+          options.copyWith(
+            paragraphTranslation: !options.paragraphTranslation,
+            selectable: !options.paragraphTranslation ? true : null,
+          ),
+          subtitle: strings.readerParagraphHint,
         ),
         _toggle(
           strings.showReadingTime,
@@ -304,8 +364,8 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
           Slider(
             key: const Key('reader-autoscroll-speed'),
             min: 1,
-            max: 8,
-            divisions: 7,
+            max: ReaderOptions.maxScrollOffset.toDouble(),
+            divisions: ReaderOptions.maxScrollOffset - 1,
             value: (_scrollSpeed ?? options.scrollSpeed).toDouble(),
             semanticFormatterCallback: (n) => strings.readerOptionSemantics(
               strings.optionsAutoScrollSpeed,
@@ -317,6 +377,7 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               _save(options.copyWith(scrollSpeed: n.round()));
             },
           ),
+          Text(strings.readerOffsetHint, style: Theme.of(context).textTheme.bodySmall),
           Text(
             strings.readerOptionValue(
               strings.optionsAutoScrollInterval,

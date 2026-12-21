@@ -68,6 +68,7 @@ fn portable_rules_follow_the_book_and_local_terms_win_on_repeat_restore() {
             provider: "libreTranslate".into(),
             model: String::new(),
             prompt: "Device local".into(),
+            tuning: None,
         }),
         revision,
     )

@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension SpeechServiceStrings on AppStrings {
+  String get speechFollow => _text('speechService.followSpeech', 'Follow speech');
+  String get speechFollowHint => _text(
+    'speechService.followSpeechHint',
+    'Keep the spoken passage in view during playback.',
+  );
   String get speechStudio =>
       _text('speechService.studio', 'Audio & Voice Studio');
   String get speechCoqui => _text('speechService.coqui', 'Coqui');

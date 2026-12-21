@@ -1,5 +1,10 @@
 import '../../library/domain/library.dart';
 
+abstract interface class StorageMaintenance {
+  Future<int> coverCacheSize({required bool clear});
+  Future<void> reindex({required bool categories, required bool approved});
+}
+
 /// Offline totals include local-only chapters. Only mapped copies can be removed.
 typedef StorageItem = ({
   Book book,

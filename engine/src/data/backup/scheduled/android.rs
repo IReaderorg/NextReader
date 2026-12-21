@@ -1,8 +1,8 @@
 use super::snapshot;
 use jni::{
     JNIEnv,
-    objects::{JObject, JString, JValue},
-    sys::{JNI_FALSE, JNI_TRUE, jboolean, jint},
+    objects::{JLongArray, JObject, JString, JValue},
+    sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong},
 };
 use std::{
     os::fd::AsRawFd,
@@ -13,6 +13,52 @@ use std::{
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeBackup_protocol")]
 pub extern "system" fn protocol(_: JNIEnv<'_>, _: JObject<'_>) -> jint {
     1
+}
+
+/// Return the oldest prefix eligible for Trash. Input contains only signed
+/// journal metadata (publication time and bytes), never paths or file IDs.
+#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeBackup_expired")]
+pub extern "system" fn expired(
+    env: JNIEnv<'_>,
+    _: JObject<'_>,
+    entries: JLongArray<'_>,
+    maximum: jint,
+    days: jint,
+    mib: jint,
+    now: jlong,
+) -> jint {
+    let decision = catch_unwind(AssertUnwindSafe(|| {
+        let len = env.get_array_length(&entries).ok()?;
+        if !(2..=62).contains(&len) || len % 2 != 0 ||
+            !(1..=30).contains(&maximum) ||
+            !matches!(days, 0 | 7 | 30 | 90 | 180 | 365) ||
+            !matches!(mib, 0 | 128 | 256 | 512 | 1024 | 2048) {
+            return None;
+        }
+        let mut metadata = [0i64; 62];
+        let items = &mut metadata[..len as usize];
+        env.get_long_array_region(&entries, 0, items).ok()?;
+        let mut newer = now;
+        let mut used = 0i64;
+        let mut keep = 0;
+        for pair in items.rchunks_exact(2) {
+            let (at, bytes) = (pair[0], pair[1]);
+            if at <= 0 || at > newer || !(1..=134_217_728).contains(&bytes) {
+                return None;
+            }
+            newer = at;
+            used += bytes;
+            if keep == maximum
+                || (days > 0 && now - at >= i64::from(days) * 86_400_000)
+                || (mib > 0 && used > i64::from(mib) * 1_048_576)
+            {
+                break;
+            }
+            keep += 1;
+        }
+        (keep > 0).then_some(len / 2 - keep)
+    }));
+    decision.ok().flatten().unwrap_or(-1)
 }
 
 /// The observer duplicates the descriptor synchronously. A path or byte

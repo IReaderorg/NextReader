@@ -308,12 +308,12 @@ fn remember(conn: &Connection, id: u32) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM migration_undo WHERE book_id=?", [id])?;
     conn.execute(
         "INSERT INTO migration_undo(book_id,digest,source_id,book_url,synopsis,
-                                    publication_status,last_updated)
-         SELECT id,digest,source_id,book_url,synopsis,publication_status,last_updated
+                                    publication_status,last_updated,genres_json)
+         SELECT id,digest,source_id,book_url,synopsis,publication_status,last_updated,genres_json
          FROM books LEFT JOIN linked_books ON id=book_id WHERE id=?",
         [id],
     )?;
-    conn.execute("INSERT INTO migration_undo_chapters SELECT book_id,ordinal,chapter_url FROM linked_chapters WHERE book_id=?",[id])?;
+    conn.execute("INSERT INTO migration_undo_chapters SELECT book_id,ordinal,chapter_url,uploaded_at_ms FROM linked_chapters WHERE book_id=?",[id])?;
     Ok(())
 }
 
@@ -361,6 +361,8 @@ fn assign(
         INSERT_LINK,
         params![id, target.source_id, target.book_url, target.synopsis],
     )?;
+    super::similar_titles::save_genres(conn, id, target.genres.as_deref())
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
     let mut link = conn.prepare(INSERT_CHAPTER_LINK)?;
     for row in &review.rows {
         if let Some(index) = row.target_index {
@@ -369,7 +371,7 @@ fn assign(
                 conn.prepare_cached("UPDATE chapters SET title=? WHERE book_id=? AND ordinal=?")?
                     .execute(params![chapter.title, id, row.index])?;
             }
-            link.execute(params![id, row.index, chapter.url])?;
+            link.execute(params![id, row.index, chapter.url, chapter.uploaded_at_ms])?;
         }
     }
     let mut add = conn.prepare(INSERT_CHAPTER)?;
@@ -377,7 +379,7 @@ fn assign(
         let ordinal = (review.rows.len() + i) as u32;
         let chapter = &target.chapters[*index as usize];
         add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0])?;
-        link.execute(params![id, ordinal, chapter.url])?;
+        link.execute(params![id, ordinal, chapter.url, chapter.uploaded_at_ms])?;
     }
     super::statistics::pending::attach(conn, id)?;
     by_digest(conn, &digest)
@@ -406,11 +408,11 @@ fn undo(conn: &Connection, id: u32, expected: u32) -> Result<BookSummary, String
         params![digest, status, updated, id],
     )
     .map_err(db_error)?;
-    conn.execute("INSERT INTO linked_books(book_id,source_id,book_url,synopsis)
-        SELECT book_id,source_id,book_url,synopsis FROM migration_undo WHERE book_id=? AND source_id IS NOT NULL",[id]).map_err(db_error)?;
+    conn.execute("INSERT INTO linked_books(book_id,source_id,book_url,synopsis,genres_json)
+        SELECT book_id,source_id,book_url,synopsis,genres_json FROM migration_undo WHERE book_id=? AND source_id IS NOT NULL",[id]).map_err(db_error)?;
     conn.execute(
-        "INSERT INTO linked_chapters(book_id,ordinal,chapter_url)
-        SELECT book_id,ordinal,chapter_url FROM migration_undo_chapters WHERE book_id=?",
+        "INSERT INTO linked_chapters(book_id,ordinal,chapter_url,uploaded_at_ms)
+        SELECT book_id,ordinal,chapter_url,uploaded_at_ms FROM migration_undo_chapters WHERE book_id=?",
         [id],
     )
     .map_err(db_error)?;
@@ -420,7 +422,7 @@ fn undo(conn: &Connection, id: u32, expected: u32) -> Result<BookSummary, String
     by_digest(conn, &digest).map_err(db_error)
 }
 
-fn require_revision(conn: &Connection, id: u32, expected: u32) -> Result<(), String> {
+pub(super) fn require_revision(conn: &Connection, id: u32, expected: u32) -> Result<(), String> {
     if revision(conn, id)? != expected {
         return Err(STALE.into());
     }

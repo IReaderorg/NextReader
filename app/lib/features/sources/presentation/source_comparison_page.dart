@@ -240,6 +240,7 @@ class _SourceComparisonPageState extends State<SourceComparisonPage> {
                           onOpen: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) => DetailsPage(
+                                fromSearch: true,
                                 match: (source: entry.source, book: entry.book),
                                 onSave: widget.onSave,
                               ),

@@ -1,0 +1,152 @@
+{
+  "deviceTranslation.translation": {
+    "en": "Google ML Kit (on device)",
+    "es": "Google ML Kit (en el dispositivo)",
+    "ar": "Google ML Kit (على الجهاز)",
+    "fa": "Google ML Kit (روی دستگاه)"
+  },
+  "deviceTranslation.unsupported": {
+    "en": "On-device translation requires Android.",
+    "es": "La traducción en el dispositivo requiere Android.",
+    "ar": "تتطلب الترجمة على الجهاز نظام Android.",
+    "fa": "ترجمه روی دستگاه به اندروید نیاز دارد."
+  },
+  "deviceTranslation.local": {
+    "en": "Translate on this Android device with installed language packs. No book text goes to an online translator. Missing models stop translation.",
+    "es": "Traduce en este dispositivo Android con los paquetes instalados. No se envía texto a traductores en línea. Si faltan modelos, la traducción se detiene.",
+    "ar": "ترجم على جهاز Android بحزم اللغات المثبتة. لا يُرسل نص الكتاب إلى مترجم عبر الإنترنت. تتوقف الترجمة إذا نقصت النماذج.",
+    "fa": "با بسته‌های زبانی نصب‌شده روی این دستگاه اندروید ترجمه کنید. متن کتاب به مترجم آنلاین فرستاده نمی‌شود. نبود مدل ترجمه را متوقف می‌کند."
+  },
+  "deviceTranslation.nano": {
+    "en": "Gemini Nano",
+    "es": "Gemini Nano",
+    "ar": "Gemini Nano",
+    "fa": "Gemini Nano"
+  },
+  "deviceTranslation.pairHint": {
+    "en": "Use a two-letter language code such as en or es. Choose the source language explicitly.",
+    "es": "Usa un código de dos letras como en o es. Elige el idioma de origen.",
+    "ar": "استخدم رمز لغة من حرفين مثل en أو es وحدد لغة المصدر.",
+    "fa": "کد دوحرفی زبان مانند en یا es را وارد کنید. زبان مبدأ را مشخص کنید."
+  },
+  "deviceTranslation.check": {
+    "en": "Check language packs",
+    "es": "Comprobar paquetes de idiomas",
+    "ar": "فحص حزم اللغات",
+    "fa": "بررسی بسته‌های زبانی"
+  },
+  "deviceTranslation.ready": {
+    "en": "Language packs are ready for offline translation.",
+    "es": "Los paquetes están listos para traducir sin conexión.",
+    "ar": "حزم اللغات جاهزة للترجمة دون اتصال.",
+    "fa": "بسته‌های زبانی برای ترجمهٔ آفلاین آماده‌اند."
+  },
+  "deviceTranslation.missing": {
+    "en": "Language packs are missing. Download them in the provider settings before translating.",
+    "es": "Faltan paquetes de idiomas. Descárgalos en los ajustes del proveedor antes de traducir.",
+    "ar": "حزم اللغات مفقودة. نزّلها من إعدادات المزوّد قبل الترجمة.",
+    "fa": "بسته‌های زبانی موجود نیستند. پیش از ترجمه آن‌ها را در تنظیمات ارائه‌دهنده دریافت کنید."
+  },
+  "deviceTranslation.invalidPair": {
+    "en": "Choose two different languages supported by ML Kit.",
+    "es": "Elige dos idiomas distintos compatibles con ML Kit.",
+    "ar": "اختر لغتين مختلفتين يدعمهما ML Kit.",
+    "fa": "دو زبان متفاوت پشتیبانی‌شده در ML Kit را انتخاب کنید."
+  },
+  "deviceTranslation.unavailable": {
+    "en": "ML Kit could not prepare these languages. Check storage and connectivity before downloading again.",
+    "es": "ML Kit no pudo preparar estos idiomas. Comprueba el espacio y la conexión antes de repetir la descarga.",
+    "ar": "تعذر على ML Kit إعداد اللغتين. تحقق من التخزين والاتصال قبل إعادة التنزيل.",
+    "fa": "ML Kit نتوانست این زبان‌ها را آماده کند. پیش از دریافت دوباره فضای ذخیره‌سازی و اتصال را بررسی کنید."
+  },
+  "deviceTranslation.download": {
+    "en": "Download language packs",
+    "es": "Descargar paquetes de idiomas",
+    "ar": "تنزيل حزم اللغات",
+    "fa": "دریافت بسته‌های زبانی"
+  },
+  "deviceTranslation.consent": {
+    "en": "Download missing models for {0} → {1} from Google? Google receives the requested languages and SDK connection data. No book text is sent. The download can use mobile data and continue after closing this page.",
+    "es": "¿Descargar de Google los modelos para {0} → {1}? Google recibe los idiomas y datos de conexión del SDK. No se envía texto del libro. La descarga puede usar datos móviles y continuar al cerrar la página.",
+    "ar": "هل تريد تنزيل النماذج الناقصة من Google للترجمة من {0} إلى {1}؟ تتلقى Google اللغتين وبيانات اتصال SDK دون نص الكتاب. قد يستخدم التنزيل بيانات الجوال ويستمر بعد إغلاق الصفحة.",
+    "fa": "مدل‌های لازم برای ترجمه از {0} به {1} از Google دریافت شوند؟ Google زبان‌ها و داده‌های اتصال SDK را دریافت می‌کند. متن کتاب ارسال نمی‌شود. بارگیری ممکن است از اینترنت همراه استفاده کند و پس از بستن صفحه ادامه یابد."
+  },
+  "deviceTranslation.manageHint": {
+    "en": "Open the provider settings to check or download language packs.",
+    "es": "Abre los ajustes del proveedor para comprobar o descargar paquetes de idiomas.",
+    "ar": "افتح إعدادات المزوّد لفحص حزم اللغات أو تنزيلها.",
+    "fa": "برای بررسی یا دریافت بسته‌ها تنظیمات ارائه‌دهنده را باز کنید."
+  },
+  "deviceTranslation.catalog": {
+    "en": "Translate the selected catalog fields on this device for up to 30 minutes. Only installed models are used.",
+    "es": "Traduce los campos seleccionados en el dispositivo durante un máximo de 30 minutos, solo con los modelos instalados.",
+    "ar": "ترجم حقول الفهرس المختارة على الجهاز لمدة تصل إلى 30 دقيقة باستخدام النماذج المثبتة فقط.",
+    "fa": "فیلدهای انتخابی فهرست را تا ۳۰ دقیقه روی دستگاه و فقط با مدل‌های نصب‌شده ترجمه کنید."
+  },
+  "deviceTranslation.nanoHint": {
+    "en": "Use Gemini Nano on this Android device. The Nano build and compatible AICore hardware are required. No cloud fallback. Check generated translations for mistakes.",
+    "es": "Usa Gemini Nano en este dispositivo Android. Se requieren la versión Nano y hardware compatible con AICore. No se usa la nube. Revisa las traducciones generadas.",
+    "ar": "استخدم Gemini Nano على جهاز Android. يتطلب إصدار Nano وجهازًا متوافقًا مع AICore. لا تُستخدم السحابة. راجع الترجمات المولَّدة.",
+    "fa": "از Gemini Nano روی این دستگاه اندروید استفاده کنید. نسخهٔ Nano و سخت‌افزار سازگار با AICore لازم است. از ابر استفاده نمی‌شود. ترجمه را از نظر اشتباه بررسی کنید."
+  },
+  "deviceTranslation.nanoDownload": {
+    "en": "Download Gemini Nano",
+    "es": "Descargar Gemini Nano",
+    "ar": "تنزيل Gemini Nano",
+    "fa": "دریافت Gemini Nano"
+  },
+  "deviceTranslation.nanoConsent": {
+    "en": "Ask Google AICore to download Gemini Nano? The download can be large, may use mobile data and can continue after you close this page. No book text is sent.",
+    "es": "¿Pedir a Google AICore que descargue Gemini Nano? La descarga puede ser grande, usar datos móviles y continuar tras cerrar la página. No se envía texto del libro.",
+    "ar": "هل تريد تنزيل Gemini Nano بواسطة Google AICore؟ قد يكون التنزيل كبيرًا ويستخدم بيانات الجوال ويستمر بعد إغلاق الصفحة. لا يُرسل نص الكتاب.",
+    "fa": "Google AICore مدل Gemini Nano را دریافت کند؟ بارگیری ممکن است حجیم باشد، از اینترنت همراه استفاده کند و پس از بستن صفحه ادامه یابد. متن کتاب ارسال نمی‌شود."
+  },
+  "deviceTranslation.nanoCheck": {
+    "en": "Check Gemini Nano",
+    "es": "Comprobar Gemini Nano",
+    "ar": "فحص Gemini Nano",
+    "fa": "بررسی Gemini Nano"
+  },
+  "deviceTranslation.nanoReady": {
+    "en": "Gemini Nano is ready on this device.",
+    "es": "Gemini Nano está listo en este dispositivo.",
+    "ar": "Gemini Nano جاهز على هذا الجهاز.",
+    "fa": "Gemini Nano روی این دستگاه آماده است."
+  },
+  "deviceTranslation.nanoMissing": {
+    "en": "Download Gemini Nano in the provider settings before translating.",
+    "es": "Descarga Gemini Nano en los ajustes del proveedor antes de traducir.",
+    "ar": "نزّل Gemini Nano من إعدادات المزوّد قبل الترجمة.",
+    "fa": "قبل از ترجمه Gemini Nano را از تنظیمات ارائه‌دهنده دریافت کنید."
+  },
+  "deviceTranslation.nanoUnavailable": {
+    "en": "Gemini Nano is unavailable. Check device compatibility, AICore updates and storage.",
+    "es": "Gemini Nano no está disponible. Comprueba la compatibilidad, las actualizaciones de AICore y el almacenamiento.",
+    "ar": "Gemini Nano غير متاح. تحقق من توافق الجهاز وتحديثات AICore ومساحة التخزين.",
+    "fa": "Gemini Nano در دسترس نیست. سازگاری دستگاه، به‌روزرسانی AICore و فضای ذخیره‌سازی را بررسی کنید."
+  },
+  "deviceTranslation.nanoBasic": {
+    "en": "This build does not include Gemini Nano. Use the Nano build on a compatible Android device, or choose Google ML Kit.",
+    "es": "Esta versión no incluye Gemini Nano. Usa la versión Nano en un Android compatible o elige Google ML Kit.",
+    "ar": "لا يتضمن هذا الإصدار Gemini Nano. استخدم إصدار Nano على جهاز Android متوافق أو اختر Google ML Kit.",
+    "fa": "این نسخه Gemini Nano ندارد. از نسخهٔ Nano روی اندروید سازگار استفاده کنید یا Google ML Kit را انتخاب کنید."
+  },
+  "deviceTranslation.nanoProgress": {
+    "en": "Gemini Nano is downloading. Check again after the download finishes.",
+    "es": "Gemini Nano se está descargando. Vuelve a comprobarlo cuando finalice la descarga.",
+    "ar": "يجري تنزيل Gemini Nano. تحقق مرة أخرى بعد اكتمال التنزيل.",
+    "fa": "Gemini Nano در حال دریافت است. پس از پایان بارگیری دوباره بررسی کنید."
+  },
+  "deviceTranslation.nanoBusy": {
+    "en": "Another Gemini Nano operation is in progress.",
+    "es": "Hay otra operación de Gemini Nano en curso.",
+    "ar": "هناك عملية أخرى لـ Gemini Nano قيد التنفيذ.",
+    "fa": "عملیات دیگری برای Gemini Nano در حال انجام است."
+  },
+  "deviceTranslation.nanoManage": {
+    "en": "Open the provider settings to check Gemini Nano or approve a download.",
+    "es": "Abre los ajustes del proveedor para comprobar Gemini Nano o aprobar la descarga.",
+    "ar": "افتح إعدادات المزوّد لفحص Gemini Nano أو الموافقة على التنزيل.",
+    "fa": "برای بررسی Gemini Nano یا تأیید بارگیری تنظیمات ارائه‌دهنده را باز کنید."
+  }
+}

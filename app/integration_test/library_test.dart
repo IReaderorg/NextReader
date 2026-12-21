@@ -334,20 +334,22 @@ void main() {
       final fresh = Uri.parse('https://new.example.org/fresh/');
       final original = (
         book: (title: 'Light', author: 'E.', url: old),
+        genres: null,
         publicationStatus: 1,
         summary: 'Original',
         chapters: [
           for (final title in ['Autumn', 'Rain'])
-            (title: title, url: old.resolve(title)),
+            (title: title, uploadedAtMs: null, url: old.resolve(title)),
         ],
       );
       final target = (
         book: (title: 'New Light', author: 'E.', url: fresh),
+        genres: null,
         publicationStatus: 2,
         summary: 'Updated',
         chapters: [
           for (final title in ['Rain', 'Summer'])
-            (title: title, url: fresh.resolve(title)),
+            (title: title, uploadedAtMs: null, url: fresh.resolve(title)),
         ],
       );
       final book = await library.linkSource('old', original);
@@ -545,11 +547,12 @@ void main() {
     addTearDown(native.releaseIdleConnections);
     final url = Uri.parse('https://fiction.example.org/river/');
     final book = (title: 'River', author: 'Author', url: url);
-    final first = (title: 'Spring', url: url.resolve('spring'));
-    final second = (title: 'Summer', url: url.resolve('summer'));
+    final first = (title: 'Spring', uploadedAtMs: null, url: url.resolve('spring'));
+    final second = (title: 'Summer', uploadedAtMs: null, url: url.resolve('summer'));
     final source = '-8910629616352283624';
     final saved = await native.linkSource(source, (
       book: book,
+      genres: null,
       publicationStatus: 4,
       summary: 'Seasons',
       chapters: [first],
@@ -565,6 +568,7 @@ void main() {
     expect(target.book, book);
     final update = (
       book: book,
+      genres: null,
       publicationStatus: null,
       summary: 'Seasons',
       chapters: [second, first],

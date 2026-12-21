@@ -163,7 +163,8 @@ bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
                     Required(*options, "text"), Option<int>(*options, "offset"),
                     Option<std::string>(*options, "book").value_or(""),
                     Option<bool>(*options, "remember").value_or(true),
-                    Option<std::string>(*options, "renderer").value_or(""), Slot(*options));
+                    Option<std::string>(*options, "renderer").value_or(""), Slot(*options),
+                    Option<int>(*options, "mergeLimit").value_or(0));
     } else if (name == "enqueue") {
       const auto& after = Required(*options, "afterId");
       const auto* id = Find<std::string>(*options, "id");
@@ -203,6 +204,7 @@ void SpeechPlugin::Publish(const SpeechState& state) {
       {Value("pitch"), Value(state.pitch)},
       {Value("progress"), Value(state.progress)},
       {Value("offset"), Value(state.offset)},
+      {Value("mergedEnd"), Value(state.merged_end)},
       {Value("remainingMs"), Value(state.remaining_ms)},
       {Value("hasPosition"), Value(state.has_position)},
       {Value("canPrevious"), Value(state.can_previous)},

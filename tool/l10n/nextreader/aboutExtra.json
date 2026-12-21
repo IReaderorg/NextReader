@@ -1,0 +1,50 @@
+{
+  "aboutExtra.cannotOpen": {
+    "en": "Could not open this link. You can copy it instead.",
+    "es": "No se pudo abrir el enlace. Puedes copiarlo.",
+    "fa": "پیوند باز نشد. می‌توانید آن را کپی کنید.",
+    "ar": "تعذر فتح الرابط. يمكنك نسخه."
+  },
+  "aboutExtra.external": {
+    "en": "Open this external link?",
+    "es": "¿Abrir este enlace externo?",
+    "fa": "این پیوند خارجی باز شود؟",
+    "ar": "هل تريد فتح هذا الرابط الخارجي؟"
+  },
+  "aboutExtra.invite": {
+    "en": "View the IReader Discord invite",
+    "es": "Ver la invitación a Discord de IReader",
+    "fa": "مشاهده دعوت‌نامه دیسکورد IReader",
+    "ar": "عرض دعوة ديسكورد IReader"
+  },
+  "aboutExtra.buildTime": {
+    "en": "Build time: {0}",
+    "es": "Fecha de compilación: {0}",
+    "fa": "زمان ساخت: {0}",
+    "ar": "وقت البناء: {0}"
+  },
+  "aboutExtra.releases": {
+    "en": "Check for updates",
+    "es": "Buscar actualizaciones",
+    "fa": "بررسی به‌روزرسانی‌ها",
+    "ar": "التحقق من التحديثات"
+  },
+  "aboutExtra.releasesDetail": {
+    "en": "Compare your version with NextReader releases on GitHub.",
+    "es": "Compara tu versión con las versiones de NextReader en GitHub.",
+    "fa": "نسخه خود را با نسخه‌های NextReader در گیت‌هاب مقایسه کنید.",
+    "ar": "قارن نسختك بإصدارات NextReader على GitHub."
+  },
+  "aboutExtra.project": {
+    "en": "NextReader on GitHub",
+    "es": "NextReader en GitHub",
+    "fa": "NextReader در گیت‌هاب",
+    "ar": "NextReader على GitHub"
+  },
+  "aboutExtra.issues": {
+    "en": "Report an issue on GitHub",
+    "es": "Informar de un problema en GitHub",
+    "fa": "گزارش مشکل در گیت‌هاب",
+    "ar": "الإبلاغ عن مشكلة على GitHub"
+  }
+}

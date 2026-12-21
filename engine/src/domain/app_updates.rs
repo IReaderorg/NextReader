@@ -1,0 +1,37 @@
+use semver::Version;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseCheck {
+    pub version: String,
+    pub notes: String,
+    pub update_available: bool,
+}
+
+pub(crate) fn version(value: &str) -> Option<Version> {
+    let value = value.trim();
+    if value.len() > 128 {
+        return None;
+    }
+    Version::parse(value.strip_prefix(['v', 'V']).unwrap_or(value)).ok()
+}
+
+impl ReleaseCheck {
+    pub(crate) fn stable(current: &Version, tag: &str, notes: &str) -> Option<Self> {
+        let latest = version(tag)?;
+        if !latest.pre.is_empty() {
+            return None;
+        }
+        // The build metadata in Flutter versions does not affect precedence.
+        let update_available = latest.cmp_precedence(current).is_gt();
+        let mut characters = notes.trim().chars().filter(|ch| {
+            matches!(*ch, '\n' | '\t') || (!ch.is_control()
+                && !matches!(*ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        });
+        let mut notes: String = characters.by_ref().take(12_000).collect();
+        if characters.next().is_some() {
+            notes.push('…');
+        }
+        Some(Self { version: latest.to_string(), notes, update_available })
+    }
+}

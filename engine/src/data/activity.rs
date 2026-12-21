@@ -101,6 +101,57 @@ fn query_filtered(
     Ok(items)
 }
 
+impl SqliteLibrary {
+    /// A concurrent visit invalidates the batch. Never clear a newer visit,
+    /// progress, annotations, download state or chapter read flags.
+    pub fn remove_history_selected(
+        &mut self,
+        entries: &[crate::domain::activity::HistorySelection],
+        by_book: bool,
+    ) -> Result<(), String> {
+        if entries.is_empty() || entries.len() > 5_000 {
+            return Err("collection.invalid".into());
+        }
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        {
+            let sql = if by_book {
+                "UPDATE chapters SET visited_at=0
+                 WHERE book_id=?1 AND visited_at>0 AND visited_at<=?3
+                 AND EXISTS (SELECT 1 FROM chapters WHERE book_id=?1
+                             AND ordinal=?2 AND visited_at=?3)"
+            } else {
+                "UPDATE chapters SET visited_at=0
+                 WHERE book_id=?1 AND ordinal=?2 AND visited_at=?3"
+            };
+            let mut remove = tx.prepare(sql).map_err(db_error)?;
+            let mut newer = tx
+                .prepare("SELECT EXISTS(SELECT 1 FROM chapters WHERE book_id=? AND visited_at>?)")
+                .map_err(db_error)?;
+            for item in entries {
+                if item.book_id == 0 || !item.time.is_finite() || item.time <= 0.0 {
+                    return Err("collection.invalid".into());
+                }
+                if by_book && newer
+                    .query_row(params![item.book_id, item.time], |row| row.get::<_, bool>(0))
+                    .map_err(db_error)?
+                {
+                    return Err("history.stale".into());
+                }
+                if remove
+                    .execute(params![item.book_id, item.index, item.time])
+                    .map_err(db_error)? == 0
+                {
+                    return Err("history.stale".into());
+                }
+            }
+        }
+        tx.commit().map_err(db_error)
+    }
+}
+
 impl ActivityRepository for SqliteLibrary {
     fn page(&mut self, history: bool, offset: u32, limit: u32) -> Result<Vec<Activity>, String> {
         self.query(&ActivityQuery {

@@ -145,6 +145,7 @@ final class _FakeWasmBackend implements WasmSourceBackend, SourceArtwork {
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async => (
     book: book,
+    genres: null,
     publicationStatus: null,
     summary: '',
     chapters: const <RemoteChapter>[],

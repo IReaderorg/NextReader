@@ -13,6 +13,7 @@ fn book(root: &Path, keys: &[&str]) -> String {
     let item = link_book(
         &mut linked::open(&db).expect("library"),
         LinkedDetails {
+            genres: None,
             publication_status: None,
             source_id: ID.into(),
             book_url: format!("{ORIGIN}/book/1"),
@@ -22,6 +23,7 @@ fn book(root: &Path, keys: &[&str]) -> String {
             chapters: keys
                 .iter()
                 .map(|key| LinkedChapter {
+                    uploaded_at_ms: None,
                     title: "sensitive-example".into(),
                     url: format!("{ORIGIN}/{key}"),
                 })

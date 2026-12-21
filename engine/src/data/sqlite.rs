@@ -163,7 +163,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 27;
+pub const SCHEMA_VERSION: u32 = 33;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -515,6 +515,89 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 27)
                     .map_err(db_error)?;
             }
+            if current < 28 {
+                for table in ["linked_chapters", "migration_undo_chapters"] {
+                    let present = txn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
+                         WHERE name='uploaded_at_ms' AND upper(type)='INTEGER'
+                         AND [notnull]=0 AND dflt_value IS NULL)",
+                        [table],
+                        |row| row.get::<_, bool>(0),
+                    ).map_err(db_error)?;
+                    if !present {
+                        txn.execute_batch(&format!(
+                            "ALTER TABLE {table} ADD COLUMN uploaded_at_ms INTEGER;"
+                        )).map_err(db_error)?;
+                    }
+                }
+                txn.pragma_update(None, "user_version", 28).map_err(db_error)?;
+            }
+            if current < 29 {
+                // Older profiles restrict provider names with a CHECK constraint.
+                let tuned = txn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_server') WHERE name='tuning')",
+                    [],
+                    |row| row.get::<_, bool>(0),
+                ).map_err(db_error)?;
+                if !tuned {
+                    txn.execute_batch("ALTER TABLE reading_server RENAME TO reading_server_v28;")
+                        .map_err(db_error)?;
+                    txn.execute_batch(include_str!("reading_rules.sql")).map_err(db_error)?;
+                    txn.execute_batch(
+                        "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt)
+                         SELECT singleton,endpoint,source,target,provider,model,prompt FROM reading_server_v28;
+                         DROP TABLE reading_server_v28;",
+                    ).map_err(db_error)?;
+                }
+                super::statistics::upgrade_local_hour(&txn)?;
+                txn.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS download_pacing (
+                        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                        delay_ms INTEGER NOT NULL CHECK(delay_ms BETWEEN 0 AND 10000),
+                        completed_ms INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,1000);",
+                ).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 29).map_err(db_error)?;
+            }
+            if current < 30 {
+                super::similar_titles::upgrade(&txn)?;
+                txn.pragma_update(None, "user_version", 30).map_err(db_error)?;
+            }
+            if current < 31 {
+                // A saved address is a local shortcut, never an authorization.
+                txn.execute_batch("CREATE TABLE IF NOT EXISTS peer_addresses(
+                    address TEXT PRIMARY KEY CHECK(length(address) BETWEEN 7 AND 15)
+                ) WITHOUT ROWID;").map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 31).map_err(db_error)?;
+            }
+            if current < 32 {
+                if current >= 29 {
+                    txn.execute_batch("ALTER TABLE reading_server RENAME TO reading_server_v31;")
+                        .map_err(db_error)?;
+                    txn.execute_batch(include_str!("reading_rules.sql")).map_err(db_error)?;
+                    txn.execute_batch(
+                        "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt,tuning)
+                         SELECT singleton,endpoint,source,target,provider,model,prompt,tuning FROM reading_server_v31;
+                         DROP TABLE reading_server_v31;"
+                    ).map_err(db_error)?;
+                }
+                txn.pragma_update(None, "user_version", 32).map_err(db_error)?;
+            }
+            if current < 33 {
+                if current >= 15 {
+                    txn.execute_batch("ALTER TABLE saved_quotes RENAME TO saved_quotes_v32;
+                        DROP INDEX IF EXISTS quotes_recent;").map_err(db_error)?;
+                    txn.execute_batch(include_str!("quotes.sql")).map_err(db_error)?;
+                    txn.execute_batch(
+                        "INSERT INTO saved_quotes(id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms)
+                         SELECT id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms
+                         FROM saved_quotes_v32;
+                         DROP TABLE saved_quotes_v32;"
+                    ).map_err(db_error)?;
+                }
+                txn.pragma_update(None, "user_version", 33).map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -732,7 +815,9 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .conn()
-            .prepare("SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0) FROM chapters WHERE book_id=? ORDER BY ordinal")
+            .prepare("SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0),uploaded_at_ms
+                 FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
+                 WHERE book_id=? ORDER BY ordinal")
             .map_err(db_error)?;
         stmt.query_map([id], |r| {
             Ok(ChapterInfo {
@@ -741,6 +826,7 @@ impl LibraryRepository for SqliteLibrary {
                 available: r.get(2)?,
                 was_read: r.get(3)?,
                 added_at: r.get(4)?,
+                uploaded_at_ms: r.get(5)?,
             })
         })
         .map_err(db_error)?

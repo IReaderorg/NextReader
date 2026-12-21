@@ -1999,6 +1999,7 @@ void main() {
         provider: 'libreTranslate',
         model: '',
         prompt: '',
+        tuning: null,
       );
       final calls = <_Call>[];
       api.configureHttpApi(

@@ -10,6 +10,40 @@ final class CommunityBackendException implements Exception {
   final String operation;
 }
 
+typedef DiscordTarget = ({int revision, String url, bool proxy});
+
+abstract interface class DiscordSharing {
+  Future<DiscordTarget> discordDestination();
+  Future<Uint8List?> pickArtwork();
+  Future<bool> saveArtwork(Uint8List bytes);
+  Future<void> postToDiscord({
+    required DiscordTarget destination,
+    required String kind,
+    required Uint8List image,
+    required String title,
+    required String author,
+    required String text,
+    required String character,
+    required String model,
+    required String prompt,
+  });
+}
+
+abstract interface class ProfileActivity {
+  Future<ProfileSummary> localSummary(CloudProfile profile, int today);
+  Future<ProfileSocial> social(String profileId);
+  Future<Uint8List> avatar(String profileId, String url, {required bool approved});
+  Future<void> postComment(String profileId, String text, {required bool approved});
+}
+
+abstract interface class ReadingSpeedSharing {
+  Future<void> syncReadingStatsWithSpeed({
+    required int today,
+    required bool approved,
+    required bool speedApproved,
+  });
+}
+
 /// Operations available to community screens, reviews and glossaries.
 abstract interface class CommunityRepository {
   Future<CommunityHubSnapshot> loadHubOverview();

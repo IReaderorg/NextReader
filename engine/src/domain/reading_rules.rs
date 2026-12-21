@@ -2,6 +2,15 @@
 use super::ReaderPosition;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleBook {
+    pub id: u32,
+    pub title: String,
+    pub author: String,
+    pub count: u32,
+}
+
 pub const MAX_RULES: usize = 512;
 pub const MAX_CHARACTERS: usize = 2_000_000;
 
@@ -156,7 +165,7 @@ fn fields(rule: &TextRule) -> Result<(), String> {
         || !fits(&rule.target, 512)
         || !fits(&rule.note, 512)
         || (rule.kind == RuleKind::Glossary && (rule.match_case || trim(&rule.target).is_empty()))
-        || (rule.is_regex && rule.kind != RuleKind::Filter)
+        || (rule.is_regex && rule.kind == RuleKind::Glossary)
         || (rule.kind == RuleKind::Filter && !rule.target.is_empty())
     {
         return Err(INVALID.into());
@@ -362,7 +371,12 @@ pub(crate) fn apply_with_offsets(
             }
             RuleKind::Replacement => {
                 work.charge(&result, 1)?;
-                if let Some(next) = replace_literal(&result, rule, offsets)? {
+                let next = if rule.is_regex {
+                    matcher::replace(&result, rule, offsets, &mut work)?
+                } else {
+                    replace_literal(&result, rule, offsets)?
+                };
+                if let Some(next) = next {
                     result = Cow::Owned(next);
                 }
             }
@@ -501,8 +515,47 @@ fn replaced<'a>(
     Ok(Some(output))
 }
 
-/// User-supplied expressions may only be evaluated as whole-line predicates.
-/// The other operations in this adapter always escape the supplied strings.
+/// Bind a preview to one draft. It never writes to the collection or invokes a provider.
+pub fn preview(mut entry: TextRule, text: &str) -> Result<String, String> {
+    if !fits(text, 4096) {
+        return Err("rules.tooLong".into());
+    }
+    entry.id = "preview".into();
+    entry.enabled = true;
+    validate_edit(&entry)?;
+    let result = apply(std::slice::from_ref(&entry), entry.book_id.unwrap_or(0), text, true)?;
+    if !fits(&result, 16384) {
+        return Err("rules.expansion".into());
+    }
+    Ok(result)
+}
+
+/// Stable preset keys are replaced with a fresh rule ID when the user saves a draft.
+pub fn cleanup_presets() -> Vec<TextRule> {
+    [
+        ("navigation", r"^\s*(?:(?:previous|next)(?:\s+chapter)?|table of contents|chapter list)(?:\s*[|«»<>→←-]+\s*.+)?\s*$"),
+        ("promotion", r"^\s*(?:read (?:the )?(?:latest|more) chapters? (?:at|on)|join (?:our|the) discord|support us (?:on|at))\b"),
+        ("watermark", r"^\s*(?:(?:translated|edited|posted|published) by|translator\s*:|editor\s*:|source\s*:\s*https?://)"),
+        ("brackets", r"^\s*(?:\[[^\]\r\n]+\]|【[^】\r\n]+】)\s*$"),
+    ]
+    .into_iter()
+    .map(|(key, pattern)| TextRule {
+        id: key.into(),
+        kind: RuleKind::Filter,
+        source: pattern.into(),
+        target: String::new(),
+        enabled: true,
+        match_case: false,
+        is_regex: true,
+        book_id: None,
+        term_type: TermType::Custom,
+        note: String::new(),
+    })
+    .collect()
+}
+
+/// Only bounded, per-line searches accept expressions. Targets are always literal.
+
 mod matcher {
     use super::{COMPLEXITY, PATTERN, TextRule, fits};
     use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
@@ -558,6 +611,68 @@ mod matcher {
 
     pub(super) struct LinePatterns(Option<RegexSet>);
 
+    fn replacement_pattern(rule: &TextRule) -> Result<Regex, String> {
+        if !fits(&rule.source, 128) {
+            return Err(PATTERN.into());
+        }
+        let pattern = RegexBuilder::new(&line_pattern(rule))
+            .size_limit(PATTERN_BYTES)
+            .dfa_size_limit(DFA_BYTES)
+            .nest_limit(64)
+            .build()
+            .map_err(error)?;
+        if pattern.is_match("") {
+            return Err(PATTERN.into());
+        }
+        Ok(pattern)
+    }
+
+    pub(super) fn replace(
+        text: &str,
+        rule: &TextRule,
+        offsets: &mut [Option<usize>],
+        budget: &mut super::Work,
+    ) -> Result<Option<String>, String> {
+        let pattern = replacement_pattern(rule)?;
+        let mut error = None;
+        let mut lines = text.split_inclusive('\n');
+        let mut base = 0;
+        let mut line = "";
+        let mut start = 0;
+        let mut next = 0;
+        let ranges = std::iter::from_fn(|| loop {
+            if start >= line.len() {
+                let raw = lines.next()?;
+                base = next;
+                next += raw.len();
+                line = raw.trim_end_matches(['\r', '\n']);
+                start = 0;
+                continue;
+            }
+            // Charge the *remaining* line for each search so greedy failures
+            // and repeated matches cannot cause unbounded quadratic work.
+            if let Err(cause) = budget.charge(&line[start..], 1) {
+                error = Some(cause);
+                return None;
+            }
+            let Some(found) = pattern.find_at(line, start) else {
+                start = line.len();
+                continue;
+            };
+            if found.is_empty() {
+                error = Some(PATTERN.into());
+                return None;
+            }
+            start = found.end();
+            return Some((base + found.start()..base + start, rule.target.as_str()));
+        });
+        let result = super::replaced(text, ranges, offsets)?;
+        if let Some(cause) = error {
+            return Err(cause);
+        }
+        Ok(result)
+    }
+
     /// The previous editor used Dart's Unicode RegExp. Its shorthand classes
     /// and word boundaries are ASCII-oriented even on non-Latin chapters.
     /// Only translate syntax, never escaped punctuation or literal terms.
@@ -612,6 +727,9 @@ mod matcher {
             }
             if rules.iter().any(|rule| !fits(&rule.source, 128)) {
                 return Err(PATTERN.into());
+            }
+            for rule in rules.iter().filter(|r| r.kind == super::RuleKind::Replacement) {
+                replacement_pattern(rule)?;
             }
             let patterns: Vec<_> = rules.iter().map(|r| line_pattern(r)).collect();
             if patterns.len() == 1 {

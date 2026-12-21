@@ -1,0 +1,44 @@
+{
+  "securityExtra.adultSetup": {
+    "en": "Set up App Lock first, then enable authentication for 18+ sources.",
+    "es": "Configura el bloqueo de la aplicación antes de activar la autenticación para fuentes de adultos.",
+    "fa": "ابتدا قفل برنامه و سپس احراز هویت برای منابع بزرگسالان را فعال کنید.",
+    "ar": "أعدّ قفل التطبيق أولاً ثم فعّل التحقق لمصادر البالغين."
+  },
+  "securityExtra.guideTitle": {
+    "en": "Security guide",
+    "es": "Guía de seguridad",
+    "fa": "راهنمای امنیت",
+    "ar": "دليل الأمان"
+  },
+  "securityExtra.guideSummary": {
+    "en": "Protect your library on a shared device",
+    "es": "Protege tu biblioteca en dispositivos compartidos",
+    "fa": "محافظت از کتابخانه در دستگاه مشترک",
+    "ar": "حماية المكتبة على جهاز مشترك"
+  },
+  "securityExtra.guideLock": {
+    "en": "Use a unique PIN or password. Choose immediate locking on shared devices. Keep exported backups somewhere private.",
+    "es": "Usa un PIN o contraseña únicos y bloqueo inmediato en dispositivos compartidos. Guarda tus copias en privado.",
+    "fa": "از رمز اختصاصی و قفل فوری در دستگاه مشترک استفاده کنید. نسخه‌های پشتیبان را در مکانی امن نگه دارید.",
+    "ar": "استخدم رمزاً فريداً وقفلاً فورياً على الأجهزة المشتركة. احتفظ بنسخك الاحتياطية في مكان خاص."
+  },
+  "securityExtra.guideCapture": {
+    "en": "Secure Screen limits screenshots and recordings on supported devices. It cannot stop someone photographing the screen.",
+    "es": "La pantalla segura limita capturas y grabaciones en dispositivos compatibles. No impide las fotos externas.",
+    "fa": "صفحه امن در دستگاه‌های پشتیبانی‌شده اسکرین‌شات و ضبط را محدود می‌کند، اما مانع عکاسی با دوربین نمی‌شود.",
+    "ar": "تحد الشاشة الآمنة من اللقطات والتسجيل على الأجهزة المدعومة، ولا تمنع التصوير بكاميرا خارجية."
+  },
+  "securityExtra.guideArtwork": {
+    "en": "Hide Content masks covers. Titles stay visible. Tap one cover to reveal it until you leave the app.",
+    "es": "Ocultar contenido oculta las portadas, pero no los títulos. Toca una portada para mostrarla hasta salir de la aplicación.",
+    "fa": "مخفی‌سازی فقط جلد را می‌پوشاند. عنوان دیده می‌شود. برای نمایش جلد تا خروج از برنامه آن را لمس کنید.",
+    "ar": "إخفاء المحتوى يحجب الأغلفة مع بقاء العناوين ظاهرة. المس غلافاً لإظهاره حتى مغادرة التطبيق."
+  },
+  "securityExtra.guideAdult": {
+    "en": "The 18+ lock applies to sources marked as adult. It locks again in the background. Books already in your library remain accessible.",
+    "es": "El bloqueo para adultos afecta a fuentes marcadas como tales. Se reactiva en segundo plano. Los libros guardados siguen accesibles.",
+    "fa": "قفل منابع بزرگسالان فقط منابع علامت‌گذاری‌شده را محدود می‌کند و در پس‌زمینه دوباره فعال می‌شود. کتاب‌های ذخیره‌شده همچنان در دسترس هستند.",
+    "ar": "ينطبق قفل البالغين على المصادر المصنفة ويُعاد تفعيله في الخلفية. تبقى كتب المكتبة متاحة."
+  }
+}

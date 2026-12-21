@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -309,7 +310,7 @@ class _BackupPageState extends State<_BackupView> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (busy && _pending?.reviewing != true)
-                    const LinearProgressIndicator(),
+                    const LoadingBar(),
                   if (folders)
                     ActionTile(
                       icon: Icons.folder_outlined,

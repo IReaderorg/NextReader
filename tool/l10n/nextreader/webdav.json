@@ -1,0 +1,104 @@
+{
+  "webdav.title": {
+    "en": "WebDAV backups",
+    "es": "Copias de seguridad WebDAV",
+    "ar": "نسخ WebDAV الاحتياطية",
+    "fa": "پشتیبان‌گیری WebDAV"
+  },
+  "webdav.help": {
+    "en": "Use a public HTTPS WebDAV address, including Nextcloud or TrueNAS. Omit credentials and query parameters. The limit is 128 MiB.",
+    "es": "Usa una dirección WebDAV HTTPS pública, como Nextcloud o TrueNAS. Omite las credenciales y los parámetros de consulta. El límite es de 128 MiB.",
+    "ar": "استخدم عنوان WebDAV عامًا عبر HTTPS مثل Nextcloud أو TrueNAS دون بيانات دخول أو معلمات استعلام. الحد 128 MiB.",
+    "fa": "از نشانی عمومی HTTPS برای WebDAV از جمله Nextcloud یا TrueNAS استفاده کنید. اطلاعات ورود و پارامترهای پرس‌وجو را در نشانی وارد نکنید. سقف حجم ۱۲۸ مگابایت دودویی است."
+  },
+  "webdav.native": {
+    "en": "Use the installed app for WebDAV. The browser cannot send your password through the sync server.",
+    "es": "Usa la aplicación instalada para WebDAV. El navegador no puede enviar tu contraseña por el servidor de sincronización.",
+    "ar": "استخدم التطبيق المثبت لخدمة WebDAV. لا يمكن للمتصفح تمرير كلمة المرور عبر خادم المزامنة.",
+    "fa": "برای WebDAV از برنامهٔ نصب‌شده استفاده کنید. مرورگر نمی‌تواند گذرواژه را از طریق سرور همگام‌سازی بفرستد."
+  },
+  "webdav.upload": {
+    "en": "Upload a new backup",
+    "es": "Subir una copia nueva",
+    "ar": "رفع نسخة جديدة",
+    "fa": "بارگذاری نسخهٔ جدید"
+  },
+  "webdav.preview": {
+    "en": "Download for review",
+    "es": "Descargar para revisar",
+    "ar": "تنزيل للمراجعة",
+    "fa": "دریافت برای بازبینی"
+  },
+  "webdav.folder": {
+    "en": "Existing WebDAV folder URL",
+    "es": "URL de carpeta WebDAV existente",
+    "ar": "رابط مجلد WebDAV موجود",
+    "fa": "نشانی پوشهٔ موجود WebDAV"
+  },
+  "webdav.file": {
+    "en": "Full .nrb file URL",
+    "es": "URL completa del archivo .nrb",
+    "ar": "الرابط الكامل لملف ‎.nrb",
+    "fa": "نشانی کامل پروندهٔ ‎.nrb"
+  },
+  "webdav.share": {
+    "en": "Send a new unencrypted .nrb file to this address. It includes your library, offline content, covers, reading history, notes, reviews and saved translations. Anyone with file access can read it.",
+    "es": "Envía un archivo .nrb sin cifrar a esta dirección. Incluye la biblioteca, el contenido sin conexión, las portadas, el historial, las notas, las reseñas y las traducciones guardadas. Cualquiera con acceso puede leerlo.",
+    "ar": "أرسل ملف ‎.nrb جديدًا غير مشفر إلى هذا العنوان. يتضمن مكتبتك والمحتوى المحفوظ والأغلفة والسجل والملاحظات والمراجعات والترجمات. يمكن لأي شخص لديه صلاحية الوصول قراءته.",
+    "fa": "یک پروندهٔ ‎.nrb بدون رمزگذاری شامل کتابخانه، محتوای آفلاین، جلدها، تاریخچه، یادداشت‌ها، نقدها و ترجمه‌های ذخیره‌شده به این نشانی ارسال می‌شود. هر کس به پرونده دسترسی داشته باشد می‌تواند آن را بخواند."
+  },
+  "webdav.fetch": {
+    "en": "Download this file to temporary storage. Review the changes before restoring. The preview expires after 10 minutes.",
+    "es": "Descarga el archivo en almacenamiento temporal. Revisa los cambios antes de restaurar. La vista previa caduca en 10 minutos.",
+    "ar": "نزّل الملف إلى مساحة مؤقتة وراجع التغييرات قبل الاستعادة. تنتهي المعاينة بعد 10 دقائق.",
+    "fa": "پرونده را در فضای موقت دریافت کنید و پیش از بازیابی تغییرات را ببینید. پیش‌نمایش پس از ۱۰ دقیقه منقضی می‌شود."
+  },
+  "webdav.auth": {
+    "en": "Your username and app password go to this server once. NextReader does not save them.",
+    "es": "Tu usuario y contraseña de aplicación se envían a este servidor una sola vez. NextReader no los guarda.",
+    "ar": "يُرسل اسم المستخدم وكلمة مرور التطبيق إلى هذا الخادم مرة واحدة ولا يحفظهما NextReader.",
+    "fa": "نام کاربری و گذرواژهٔ برنامه یک بار به این سرور ارسال می‌شوند و در NextReader ذخیره نمی‌شوند."
+  },
+  "webdav.user": {
+    "en": "Username",
+    "es": "Usuario",
+    "ar": "اسم المستخدم",
+    "fa": "نام کاربری"
+  },
+  "webdav.password": {
+    "en": "App password",
+    "es": "Contraseña de aplicación",
+    "ar": "كلمة مرور التطبيق",
+    "fa": "گذرواژهٔ برنامه"
+  },
+  "webdav.invalid": {
+    "en": "Check the HTTPS address and credentials.",
+    "es": "Revisa la dirección HTTPS y las credenciales.",
+    "ar": "تحقق من عنوان HTTPS وبيانات الدخول.",
+    "fa": "نشانی HTTPS و اطلاعات ورود را بررسی کنید."
+  },
+  "webdav.uncertain": {
+    "en": "Upload not confirmed. Check the remote folder before trying again.",
+    "es": "No se confirmó la subida. Comprueba la carpeta remota antes de volver a intentarlo.",
+    "ar": "لم يتأكد الرفع. افحص المجلد البعيد قبل إعادة المحاولة.",
+    "fa": "بارگذاری تأیید نشد. پیش از تلاش دوباره پوشهٔ سرور را بررسی کنید."
+  },
+  "webdav.busy": {
+    "en": "Finish the current WebDAV transfer or preview first.",
+    "es": "Termina la transferencia o vista previa actual de WebDAV.",
+    "ar": "أكمل نقل WebDAV أو المعاينة الحالية أولًا.",
+    "fa": "ابتدا انتقال یا پیش‌نمایش فعلی WebDAV را به پایان برسانید."
+  },
+  "webdav.expired": {
+    "en": "The approval expired or the library changed. Start again.",
+    "es": "La autorización caducó o cambió la biblioteca. Empieza de nuevo.",
+    "ar": "انتهى الإذن أو تغيرت المكتبة. ابدأ مجددًا.",
+    "fa": "مجوز منقضی شده یا کتابخانه تغییر کرده است. دوباره آغاز کنید."
+  },
+  "webdav.failed": {
+    "en": "WebDAV transfer failed. Check the file, permissions and server address.",
+    "es": "Falló la transferencia WebDAV. Comprueba el archivo, los permisos y la dirección del servidor.",
+    "ar": "تعذر النقل عبر WebDAV. تحقق من الملف والأذونات وعنوان الخادم.",
+    "fa": "انتقال WebDAV ناموفق بود. پرونده، مجوزها و نشانی سرور را بررسی کنید."
+  }
+}

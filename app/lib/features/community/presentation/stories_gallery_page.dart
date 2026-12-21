@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../community_services.dart';
 import 'community_controls.dart';
+import 'discord_share.dart';
 
 part 'community_artwork.dart';
 
@@ -419,6 +420,57 @@ class CharacterArtGalleryPage extends StatefulWidget {
 
 class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   List<CharacterArtItem> _items = const [];
+  final _recent = <ArtworkReceipt>[];
+
+  Future<void> _compose(DiscordSharing sharing) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => DiscordArtPage(
+        sharing: sharing,
+        onPosted: (receipt) {
+          if (!mounted) return;
+          setState(() {
+            _recent.insert(0, receipt);
+            if (_recent.length > 50) _recent.removeLast();
+          });
+        },
+      ),
+    ),
+  );
+
+  Future<void> _showRecent() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) => ListView.builder(
+        padding: Space.sheet,
+        itemCount: _recent.length + 1,
+        itemBuilder: (_, i) {
+          if (i == 0) return Text(context.l10n.artModelsRecentHint);
+          final receipt = _recent[i - 1];
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(receipt.character),
+            subtitle: Text([
+              receipt.title, receipt.author, receipt.model, receipt.description,
+            ].where((v) => v.isNotEmpty).join(' · ')),
+            trailing: IconButton(
+              tooltip: context.l10n.artModelsForget,
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: () {
+                setState(() => _recent.removeAt(i - 1));
+                if (_recent.isEmpty) {
+                  Navigator.pop(context);
+                } else {
+                  update(() {});
+                }
+              },
+            ),
+          );
+        },
+      ),
+    ),
+  );
   bool _loading = true;
   CommunityIssue? _error;
   bool _liking = false;
@@ -511,6 +563,18 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       appBar: AppBar(
         title: Text(l10n.characterArtGallery),
         actions: [
+          if (_recent.isNotEmpty)
+            IconButton(
+              tooltip: l10n.artModelsRecent,
+              icon: const Icon(Icons.history),
+              onPressed: _showRecent,
+            ),
+          if (widget.repository is DiscordSharing)
+            IconButton(
+              tooltip: l10n.artModelsByLink,
+              icon: const Icon(Icons.add_link),
+              onPressed: _uploadArt,
+            ),
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
@@ -519,9 +583,15 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _uploadArt,
+        onPressed: () {
+          if (widget.repository case final DiscordSharing sharing) {
+            _compose(sharing);
+          } else {
+            _uploadArt();
+          }
+        },
         icon: const Icon(Icons.upload_rounded),
-        label: Text(l10n.communitySubmitArt),
+        label: Text(widget.repository is DiscordSharing ? l10n.artModelsUpload : l10n.communitySubmitArt),
       ),
       body: SafeArea(
         child: Align(

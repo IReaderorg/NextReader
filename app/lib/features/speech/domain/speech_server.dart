@@ -2,6 +2,31 @@ import 'dart:typed_data';
 
 enum ServerKind { coqui, gradio, piper, openai }
 
+enum SpeechCatalog {
+  voices('/api/voices'),
+  kokoro('/v1/audio/voices'),
+  models('/v1/models');
+
+  const SpeechCatalog(this.path);
+  final String path;
+}
+
+abstract interface class SpeechDiscovery {
+  Future<SpeechServer> validate(SpeechServer server);
+  Future<List<String>> discover(
+    SpeechServer server,
+    SpeechCatalog catalog, {
+    required bool useKey,
+  });
+  void cancel();
+}
+
+abstract interface class SpeechKeys {
+  bool supports(SpeechServer server);
+  Future<bool> has(SpeechServer server);
+  Future<void> replace(SpeechServer server, String? secret);
+}
+
 /// A draft or a canonical server returned by the engine. Choosing a server
 /// does not authorize any text to leave the device.
 final class SpeechServer {
@@ -16,6 +41,7 @@ final class SpeechServer {
     this.parameters = '["{text}"]',
     this.outputIndex = 0,
     this.legacy = false,
+    this.offline = false,
   });
 
   final ServerKind kind;
@@ -23,6 +49,32 @@ final class SpeechServer {
   final double speed;
   final int outputIndex;
   final bool legacy;
+  // Session-only. Never save this choice in an engine profile.
+  final bool offline;
+
+  SpeechServer withOffline(bool enabled) => SpeechServer(
+    kind: kind,
+    address: address,
+    speaker: speaker,
+    language: language,
+    model: model,
+    speed: speed,
+    apiName: apiName,
+    parameters: parameters,
+    outputIndex: outputIndex,
+    legacy: legacy,
+    offline: enabled,
+  );
+}
+
+abstract interface class SpeechCache {
+  Future<int> size({bool clear = false});
+  Future<void> download(
+    SpeechServer server,
+    String text,
+    void Function(int completed, int total) progress,
+  );
+  void cancel();
 }
 
 enum SpeechIssue {

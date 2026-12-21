@@ -244,8 +244,9 @@ Uri sourceCover(Source source, String raw) {
 }
 
 typedef RemoteBook = ({String title, String author, Uri url});
-typedef RemoteChapter = ({String title, Uri url});
+typedef RemoteChapter = ({String title, Uri url, int? uploadedAtMs});
 typedef BookDetails = ({
+  List<String>? genres,
   RemoteBook book,
   String summary,
   int? publicationStatus,
@@ -270,6 +271,15 @@ abstract interface class Catalog {
   Future<List<RemoteBook>> browse(Source source, String query, int page);
   Future<BookDetails> details(Source source, RemoteBook book);
   Future<String> read(Source source, RemoteChapter chapter);
+}
+
+/// One attempt only. Never opens a challenge or requests new permissions.
+abstract interface class QuietChapterCatalog {
+  Future<String?> readQuietly(
+    Source source,
+    RemoteChapter chapter,
+    Future<bool> Function() mayStart,
+  );
 }
 
 typedef SourceFilterChoice = ({String id, String label, List<String> options});

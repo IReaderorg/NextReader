@@ -37,6 +37,7 @@ void main() {
       final book = await library.linkSource(testSource.id, catalog.current);
       catalog.chapters.add((
         title: 'Afterword',
+        uploadedAtMs: null,
         url: catalog.book.url.resolve('later'),
       ));
 

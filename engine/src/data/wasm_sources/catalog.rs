@@ -92,6 +92,7 @@ fn collect_pages(
                 .checked_sub(row.key.len() + row.title.len())
                 .ok_or(LIMIT)?;
             chapters.push(LinkedChapter {
+                uploaded_at_ms: row.date_upload.filter(|date| *date > 0),
                 title: row.title,
                 url: row.key,
             });
@@ -337,6 +338,7 @@ pub(in crate::data) fn refresh_target_checked(
             let stored = current(&mut repo, &target)?;
             let info = catalog.info;
             let details = LinkedDetails {
+                genres: (!info.genres.is_empty()).then_some(info.genres),
                 publication_status: catalog.publication_status,
                 source_id: stored.source_id,
                 book_url: stored.book_url,

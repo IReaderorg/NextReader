@@ -13,6 +13,7 @@ class _Summary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (value.insights == null) ...[
         DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: Space.card,
@@ -67,6 +68,7 @@ class _Summary extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.lg),
+        ],
         _Metrics(
           items: [
             (
@@ -88,7 +90,10 @@ class _Summary extends StatelessWidget {
           columns: 3,
         ),
         const SizedBox(height: Space.lg),
-        _Metrics(
+        if (value.insights case final profile?)
+          _ProgressPair(value: value, profile: profile)
+        else
+          _Metrics(
           items: [
             (
               label: context.l10n.dayStreak,
@@ -108,6 +113,79 @@ class _Summary extends StatelessWidget {
   }
 }
 
+class _ProgressPair extends StatelessWidget {
+  const _ProgressPair({required this.value, required this.profile});
+  final ReadingStatistics value;
+  final ReadingInsights profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget card(IconData icon, String title, String subtitle, Widget progress) =>
+        Material(
+          color: colors.surfaceContainerLow,
+          borderRadius: Space.card,
+          child: Padding(
+            padding: const EdgeInsets.all(Space.md),
+            child: MergeSemantics(
+              child: Column(
+                children: [
+                  Icon(icon, size: 32, color: colors.primary),
+                  Text(title, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+                  Text(subtitle, style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+                  const SizedBox(height: Space.sm),
+                  progress,
+                ],
+              ),
+            ),
+          ),
+        );
+    return LayoutBuilder(builder: (context, size) {
+      final paired = size.maxWidth >= MediaQuery.textScalerOf(context).scale(240);
+      final width = paired ? (size.maxWidth - Space.md) / 2 : size.maxWidth;
+      return Wrap(
+        spacing: Space.md,
+        runSpacing: Space.md,
+        children: [
+          SizedBox(
+            width: width,
+            child: card(
+              Icons.local_fire_department_rounded,
+              strings.dayStreak,
+              strings.insightDays(value.currentStreak),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: Space.xs,
+                children: [
+                  Text(strings.longestStreak, style: theme.textTheme.labelSmall),
+                  Text(strings.formatNumber(value.longestStreak), style: theme.textTheme.labelSmall),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: width,
+            child: card(
+              Icons.star_rounded,
+              strings.insightLevel(profile.level, strings.rankLabel(profile.rank)),
+              strings.insightXp(profile.xp, profile.unlockedBadges, profile.badges.length),
+              _ProgressStrip(
+                current: profile.levelCurrent,
+                target: profile.levelTarget,
+                color: colors.primary,
+                track: colors.outlineVariant,
+                height: 7,
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
 class _Metrics extends StatelessWidget {
   const _Metrics({required this.items, required this.columns});
   final List<_Metric> items;
@@ -115,8 +193,11 @@ class _Metrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final accents = [scheme.primary, scheme.secondary, scheme.tertiary];
+    const gradients = [
+      [Color(0xFF5364C3), Color(0xFF764BA2)],
+      [Color(0xFF087368), Color(0xFF146939)],
+      [Color(0xFF923999), Color(0xFFBF3151)],
+    ];
     return LayoutBuilder(
       builder: (context, size) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -131,12 +212,15 @@ class _Metrics extends StatelessWidget {
             for (final (i, item) in items.indexed)
               SizedBox(
                 width: width,
-                child: Material(
-                  color: Color.alphaBlend(
-                    accents[i].withValues(alpha: .10),
-                    scheme.surface,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: Space.card,
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: gradients[i],
+                    ),
                   ),
-                  borderRadius: Space.card,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: Space.sm,
@@ -145,16 +229,16 @@ class _Metrics extends StatelessWidget {
                     child: MergeSemantics(
                       child: Column(
                         children: [
-                          Icon(item.icon, color: accents[i]),
+                          Icon(item.icon, color: Colors.white),
                           const SizedBox(height: Space.sm),
                           Text(
                             item.value,
-                            style: theme.textTheme.titleLarge,
+                            style: theme.textTheme.titleLarge?.copyWith(color: Colors.white),
                             textAlign: TextAlign.center,
                           ),
                           Text(
                             item.label,
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall?.copyWith(color: Colors.white),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -179,6 +263,9 @@ class _Details extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     final strings = context.l10n;
     final rows = [
+      (strings.statsTotalTime, strings.insightDuration(value.totalSeconds)),
+      if (value.insights?.currentlyReading case final count?)
+        (strings.statsCurrentlyReading, material.formatDecimal(count)),
       if (value.insights case final profile?)
         (strings.reading, strings.insightDuration(profile.visualSeconds)),
       (
@@ -187,6 +274,7 @@ class _Details extends StatelessWidget {
           value.insights?.listeningSeconds ?? value.listeningSeconds,
         ),
       ),
+      (strings.insightActiveDays, material.formatDecimal(value.activeDays)),
       (strings.insightSessions, material.formatDecimal(value.sessions)),
       (strings.words, material.formatDecimal(value.words)),
       (strings.readingSpeed, strings.readingRate(value.wordsPerMinute)),
@@ -218,30 +306,40 @@ class _Details extends StatelessWidget {
         strings.lastRead,
         value.lastDay == null
             ? strings.insightNoDate
-            : _date(context, value.lastDay!),
+            : value.lastDay == value.today ? strings.today : _date(context, value.lastDay!),
       ),
     ];
     return _Section(
       title: context.l10n.statistics,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, (label, amount)) in rows.indexed) ...[
-            if (i > 0) const Divider(height: Space.xl),
-            MergeSemantics(
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: Space.md,
-                children: [
-                  Text(label, style: theme.textTheme.bodyMedium),
-                  Text(amount, style: theme.textTheme.titleMedium),
-                ],
+      child: LayoutBuilder(builder: (context, size) {
+        final paired = size.maxWidth >= MediaQuery.textScalerOf(context).scale(252);
+        return Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            for (final (label, amount) in rows)
+              SizedBox(
+                width: paired ? (size.maxWidth - Space.sm) / 2 : size.maxWidth,
+                child: Material(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: Space.control,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: MergeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(label, style: theme.textTheme.bodySmall),
+                          Text(amount, style: theme.textTheme.titleMedium),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
           ],
-        ],
-      ),
+        );
+      }),
     );
   }
 }

@@ -1,0 +1,56 @@
+{
+  "backupExtra.hint": {
+    "en": "Keep saving unencrypted .nrb files to Download/NextReader Backups on this device. Android Trash may still use storage until emptied.",
+    "es": "Sigue guardando archivos .nrb sin cifrar en Download/NextReader Backups en este dispositivo. La papelera de Android puede ocupar espacio hasta que se vacíe.",
+    "fa": "ذخیرهٔ فایل‌های رمزگذاری‌نشدهٔ ‎.nrb در Download/NextReader Backups این دستگاه ادامه می‌یابد. سطل زبالهٔ اندروید تا زمان تخلیه ممکن است فضا بگیرد.",
+    "ar": "استمر في حفظ ملفات ‎.nrb غير المشفرة في Download/NextReader Backups على هذا الجهاز. قد تظل المهملات تشغل مساحة حتى إفراغها."
+  },
+  "backupExtra.option": {
+    "en": "Keep scheduling after the count limit and move excess copies to Android Trash.",
+    "es": "Mantén la programación al alcanzar el límite y mueve las copias sobrantes a la papelera de Android.",
+    "fa": "پس از رسیدن به حد تعداد، زمان‌بندی را ادامه بده و نسخه‌های اضافی را به سطل زبالهٔ اندروید بفرست.",
+    "ar": "تابع الجدول بعد بلوغ الحد وانقل النسخ الزائدة إلى مهملات أندرويد."
+  },
+  "backupExtra.count": {
+    "en": "Maximum copies to keep",
+    "es": "Máximo de copias conservadas",
+    "fa": "بیشترین تعداد نسخه‌های نگهداری‌شده",
+    "ar": "الحد الأقصى للنسخ المحفوظة"
+  },
+  "backupExtra.ageLabel": {
+    "en": "Maximum age in days",
+    "es": "Antigüedad máxima en días",
+    "fa": "حداکثر عمر به روز",
+    "ar": "أقصى عمر بالأيام"
+  },
+  "backupExtra.sizeLabel": {
+    "en": "Maximum active copies size (MiB)",
+    "es": "Tamaño máximo de las copias activas (MiB)",
+    "fa": "حداکثر حجم کل نسخه‌های فعال (میبی‌بایت)",
+    "ar": "أقصى حجم للنسخ النشطة (ميبيبايت)"
+  },
+  "backupExtra.scope": {
+    "en": "After verifying a new copy, only unchanged backups from this schedule can move to Trash. The newest stays. Manual backups, older schedules and other files are excluded. Android may permanently delete trashed copies later.",
+    "es": "Tras verificar una copia nueva, solo se enviarán a la papelera copias intactas de esta programación. Se conserva la última. Se excluyen copias manuales, programaciones anteriores y otros archivos. Android puede eliminar definitivamente las copias de la papelera.",
+    "fa": "پس از بررسی نسخهٔ جدید، فقط نسخه‌های تغییریافته‌نشدهٔ همین برنامه ممکن است به سطل زباله بروند. جدیدترین نسخه می‌ماند. نسخه‌های دستی، برنامه‌های قبلی و فایل‌های دیگر مستثنا هستند. اندروید ممکن است بعداً سطل زباله را برای همیشه پاک کند.",
+    "ar": "بعد التحقق من نسخة جديدة، تُنقل فقط النسخ غير المعدّلة من هذا الجدول إلى المهملات. تبقى الأحدث وتُستثنى النسخ اليدوية والجداول السابقة والملفات الأخرى. قد يحذف أندرويد النسخ من المهملات نهائيًا لاحقًا."
+  },
+  "backupExtra.consent": {
+    "en": "Allow moving old copies to Trash under these limits",
+    "es": "Permitir mover copias antiguas a la papelera según estos límites",
+    "fa": "اجازهٔ انتقال نسخه‌های قدیمی به سطل زباله با این محدودیت‌ها",
+    "ar": "السماح بنقل النسخ القديمة إلى المهملات وفق هذه الحدود"
+  },
+  "backupExtra.days": {
+    "en": "Maximum age in days · {0}",
+    "es": "Antigüedad máxima en días · {0}",
+    "fa": "حداکثر عمر به روز · {0}",
+    "ar": "أقصى عمر بالأيام · {0}"
+  },
+  "backupExtra.size": {
+    "en": "Maximum total size · {0} MiB",
+    "es": "Tamaño máximo total · {0} MiB",
+    "fa": "حداکثر حجم کل · {0} میبی‌بایت",
+    "ar": "أقصى حجم إجمالي · {0} ميبيبايت"
+  }
+}

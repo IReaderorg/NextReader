@@ -112,6 +112,7 @@ class _ChapterExampleState extends State<ChapterExample> {
               available: saved.contains(i),
               wasRead: i < active,
               addedAt: 0,
+              uploadedAtMs: null,
             ),
             current: i == active,
             mapped: true,

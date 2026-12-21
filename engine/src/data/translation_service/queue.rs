@@ -103,7 +103,7 @@ pub(super) fn job(conn: &Connection, id: &str) -> Result<Job, Issue> {
     .ok_or(Issue::Stale)
 }
 
-fn settings(conn: &Connection, revision: i64) -> Result<(ReadingServer, String), Issue> {
+pub(super) fn settings(conn: &Connection, revision: i64) -> Result<(ReadingServer, String), Issue> {
     if reading_rules::revision_in(conn).map_err(|_| Issue::Storage)? != revision {
         return Err(Issue::Stale);
     }

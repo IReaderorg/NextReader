@@ -1117,5 +1117,29 @@
     "es": "Negro puro AMOLED, 20 temas, paquetes de temas guardados, controles de desplazamiento automático y barra, modo bilingüe lado a lado, orden por fecha de obtención y controles de rendimiento.",
     "fa": "حالت سیاه خالص AMOLED، ۲۰ پوسته، بستهٔ پوسته‌های ذخیره‌شده، کنترل‌های پیمایش خودکار و نوار پیمایش، حالت دوزبانهٔ کنار هم، مرتب‌سازی بر اساس تاریخ دریافت و کنترل‌های کارایی دستگاه‌های قدیمی.",
     "ar": "الأسود الحقيقي AMOLED، و20 مظهرًا، وحزم المظاهر المحفوظة، وعناصر التمرير التلقائي وشريط التمرير، والوضع الثنائي جنبًا إلى جنب، والفرز حسب تاريخ الجلب، وضوابط الأداء للأجهزة الأقدم."
+  },
+  "options.lastUpdateTime": {
+    "en": "Show last update time",
+    "es": "Mostrar la hora de la última actualización",
+    "fa": "نمایش زمان آخرین به‌روزرسانی",
+    "ar": "إظهار وقت آخر تحديث"
+  },
+  "options.updatedAt": {
+    "en": "Last updated {0} at {1}",
+    "es": "Última actualización el {0} a las {1}",
+    "fa": "آخرین به‌روزرسانی {0} ساعت {1}",
+    "ar": "آخر تحديث في {0} الساعة {1}"
+  },
+  "options.downloadNew": {
+    "en": "Download new chapters",
+    "es": "Descargar capítulos nuevos",
+    "fa": "دانلود فصل‌های جدید",
+    "ar": "تنزيل الفصول الجديدة"
+  },
+  "options.downloadNewHint": {
+    "en": "Queue new chapters for offline reading when you update a book or the library.",
+    "es": "Al actualizar un libro o la biblioteca, añadir los capítulos nuevos a la cola para leerlos sin conexión.",
+    "fa": "هنگام به‌روزرسانی کتاب یا کتابخانه، فصل‌های جدید را برای مطالعه آفلاین به صف اضافه کنید.",
+    "ar": "أضف الفصول الجديدة إلى قائمة التنزيل للقراءة دون اتصال عند تحديث كتاب أو المكتبة."
   }
 }

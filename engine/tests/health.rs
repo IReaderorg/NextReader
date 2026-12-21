@@ -10,6 +10,7 @@ fn fixture(count: u32) -> (tempfile::TempDir, String, u32) {
     let dir = tempfile::tempdir().expect("isolated library");
     let db = dir.path().join("library.db").display().to_string();
     let details = LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "health-test".into(),
         book_url: "https://books.example/book".into(),
@@ -18,6 +19,7 @@ fn fixture(count: u32) -> (tempfile::TempDir, String, u32) {
         synopsis: String::new(),
         chapters: (0..count)
             .map(|index| LinkedChapter {
+                uploaded_at_ms: None,
                 title: format!("Chapter {}", index + 1),
                 url: format!("https://books.example/book/{index}"),
             })

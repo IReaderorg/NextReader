@@ -1,4 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../../../design/controls.dart' show ActionTile, notify;
+import '../../community/presentation/stories_gallery_page.dart';
+import '../../translation/translation.dart' show catalogSession, CatalogTranslationStatus;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
@@ -7,6 +13,7 @@ import '../../downloads/domain/linked_library.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
+import '../../library/presentation/similar_titles.dart';
 import '../../library/presentation/open_library_book.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
@@ -22,8 +29,10 @@ class DetailsPage extends StatefulWidget {
     required this.match,
     required this.onSave,
     this.onMembership,
+    this.fromSearch = false,
   });
   final BookMatch match;
+  final bool fromSearch;
   final SaveSelection onSave;
   final ValueChanged<bool>? onMembership;
   @override
@@ -42,6 +51,55 @@ typedef _Snapshot = ({
 class _DetailsPageState extends State<DetailsPage> {
   Future<CatalogVisit>? _catalog;
   Future<_Snapshot>? _snapshot;
+  Future<CatalogVisit>? _translatedVisit;
+  String? _translatedSummary;
+
+  @override
+  void initState() {
+    super.initState();
+    catalogSession.addListener(_permissionChanged);
+  }
+
+  @override
+  void dispose() {
+    catalogSession.removeListener(_permissionChanged);
+    super.dispose();
+  }
+
+  void _permissionChanged() {
+    if (mounted) {
+      setState(() {
+        _translatedVisit = null;
+        _translatedSummary = null;
+      });
+    }
+  }
+
+  Future<void> _translate(Future<CatalogVisit> request, BookDetails detail) async {
+    final session = catalogSession.value;
+    if (session == null || widget.match.source.adult || identical(request, _translatedVisit)) return;
+    final registry = DownloadScope.of(context).registry;
+    final source = widget.match.source;
+    bool current() {
+      if (!mounted || !identical(request, _catalog) || !identical(session, catalogSession.value)) return false;
+      final installed = registry.find(source.id);
+      return installed != null && installed.enabled && identical(installed.source, source);
+    }
+    if (!current()) return;
+    _translatedVisit = request;
+    _translatedSummary = null;
+    try {
+      await session.loadTitles([detail.book.title], current);
+      if (!current()) return;
+      if (session.titles) setState(() {});
+      final text = await session.loadDescription(detail.summary, current);
+      if (current() && text != null) setState(() => _translatedSummary = text);
+    } catch (_) {
+      if (mounted && identical(request, _catalog) && ModalRoute.of(context)?.isCurrent == true) {
+        notify(context, context.l10n.catalogTextFailed);
+      }
+    }
+  }
   final _selected = <Uri>{};
   bool _selecting = false;
   bool _busy = false;
@@ -63,6 +121,7 @@ class _DetailsPageState extends State<DetailsPage> {
     final link = await visit.lookup();
     if (mounted && identical(request, _catalog)) {
       widget.onMembership?.call(link != null);
+      if (details != null) unawaited(_translate(request, details));
     }
     return (visit: visit, details: details, failure: failure, link: link);
   }
@@ -72,6 +131,8 @@ class _DetailsPageState extends State<DetailsPage> {
     super.didUpdateWidget(oldWidget);
     if (widget.match == oldWidget.match) return;
     _selected.clear();
+    _translatedSummary = null;
+    _translatedVisit = null;
     _selecting = _busy = false;
     _catalog = null;
     _snapshot = null;
@@ -142,6 +203,11 @@ class _DetailsPageState extends State<DetailsPage> {
           settings: settings,
           chapter: current.ordinal,
         );
+        return;
+      }
+      if (current == null && !widget.fromSearch &&
+          ReadingScope.maybeOf(context)?.onlyUpdateOnFinding == true) {
+        notify(context, context.l10n.readerOnlyUpdateHint);
         return;
       }
       await widget.onSave(
@@ -231,6 +297,9 @@ class _DetailsPageState extends State<DetailsPage> {
     final detail = view.details!;
     final link = view.link;
     final s = context.l10n;
+    final preferences = ReadingScope.maybeOf(context);
+    final requireSearch = link == null && !widget.fromSearch &&
+        preferences?.onlyUpdateOnFinding == true;
     final book = detail.book;
     final theme = Theme.of(context);
     final chapters = detail.chapters;
@@ -249,8 +318,9 @@ class _DetailsPageState extends State<DetailsPage> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (!widget.match.source.adult) const CatalogTranslationStatus(),
                     BookHeader(
-                      title: book.title,
+                      title: widget.match.source.adult ? book.title : catalogSession.value?.title(book.title) ?? book.title,
                       onSearch: _busy || _selecting
                           ? null
                           : () => _afterBrowse(
@@ -282,18 +352,31 @@ class _DetailsPageState extends State<DetailsPage> {
                         Expanded(
                           child: FilledButton.tonalIcon(
                             icon: Icon(
-                              link == null
+                              requireSearch
+                                  ? Icons.search_rounded
+                                  : link == null
                                   ? Icons.favorite_border_rounded
                                   : Icons.library_books_rounded,
                             ),
                             label: Text(
-                              link == null
+                              requireSearch
+                                  ? s.readerSearchToAdd
+                                  : link == null
                                   ? s.addToLibrary
                                   : s.catalogOpenLibrary,
                             ),
                             onPressed:
                                 _busy || (chapters.isEmpty && link == null)
                                 ? null
+                                : requireSearch
+                                ? () => _afterBrowse(
+                                    showSourceSearch(
+                                      context,
+                                      registry: DownloadScope.of(context).registry,
+                                      onSave: widget.onSave,
+                                      initialQuery: book.title,
+                                    ),
+                                  )
                                 : () => _act(
                                     view,
                                     save: link == null ? const [] : null,
@@ -339,7 +422,29 @@ class _DetailsPageState extends State<DetailsPage> {
                       ],
                     ),
                     const SizedBox(height: Space.sm),
-                    BookSynopsis(text: detail.summary),
+                    BookSynopsis(text: _translatedSummary ?? detail.summary),
+                    if (detail.genres case final genres?)
+                      BookTagChips(title: s.genres, tags: genres),
+                    if (preferences?.showCharacterArtInDetails == true)
+                      ActionTile(
+                        icon: Icons.palette_outlined,
+                        title: s.characterArtGallery,
+                        onTap: _busy || _selecting
+                            ? null
+                            : () => showCharacterArtGalleryPage(context),
+                      ),
+                    if (preferences case final settings?)
+                      SimilarTitles(
+                        service: DownloadScope.of(context),
+                        settings: settings,
+                        bookId: link?.book.id,
+                        title: book.title,
+                        sourceId: widget.match.source.id,
+                        genres: detail.genres,
+                        explore: true,
+                        enabled: !_busy && !_selecting,
+                        onReturn: () => setState(() => _snapshot = null),
+                      ),
                     if (widget.match.source.canSearch)
                       Align(
                         alignment: AlignmentDirectional.centerStart,

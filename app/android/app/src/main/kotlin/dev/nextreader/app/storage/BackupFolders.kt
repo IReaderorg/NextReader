@@ -27,7 +27,10 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
             when (call.method) {
                 "pick" -> pick(result)
                 "backupSchedule" -> background(result) {
-                    if (Build.VERSION.SDK_INT < 29) null else BackupSchedule.status(activity.applicationContext)
+                    if (Build.VERSION.SDK_INT < 29) null else
+                        BackupSchedule.status(activity.applicationContext)?.plus(
+                            "retentionSupported" to (Build.VERSION.SDK_INT >= 30),
+                        )
                 }
                 "approveBackups" -> {
                     val approval = BackupApproval { !closed }

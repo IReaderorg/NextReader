@@ -198,7 +198,14 @@ class SecurityControls extends StatelessWidget {
                   ? null
                   : (value) => _save(context, controller.setScreen(value)),
             ),
-            if (profile.protected)
+            if (!profile.protected)
+              ActionTile(
+                icon: Icons.eighteen_up_rating_outlined,
+                title: l.adultContentLock,
+                subtitle: l.securityAdultSetup,
+                onTap: saving ? null : () => _choose(context, controller),
+              )
+            else
               SwitchListTile.adaptive(
                 secondary: const Icon(Icons.eighteen_up_rating_outlined),
                 title: Text(l.adultContentLock),
@@ -223,12 +230,34 @@ class SecurityControls extends StatelessWidget {
                   ? null
                   : (value) => _save(
                       context,
-                      controller.run(
-                        () => lock.changePrivacy(hideCovers: value),
-                      ),
+                      controller.setHideCovers(value),
                     ),
             ),
           ],
+        ),
+        if (profile.adultLock)
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AdultAccessButton(),
+          ),
+        const SizedBox(height: Space.lg),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: Text(l.securityGuideTitle),
+            subtitle: Text(l.securityGuideSummary),
+            childrenPadding: const EdgeInsets.all(Space.lg),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.securityGuideLock),
+              const SizedBox(height: Space.md),
+              Text(l.securityGuideCapture),
+              const SizedBox(height: Space.md),
+              Text(l.securityGuideArtwork),
+              const SizedBox(height: Space.md),
+              Text(l.securityGuideAdult),
+            ],
+          ),
         ),
         const SizedBox(height: Space.lg),
       ],

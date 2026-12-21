@@ -82,6 +82,47 @@ pub(super) fn validate_remote(bytes: &[u8]) -> Result<(), String> {
     with_image(bytes, |_| Ok(()))
 }
 
+/// Derive one local accent from a bounded grid. Ignore transparent pixels
+/// and near-neutral paper so a white border cannot dominate the artwork.
+pub fn accent(db: &str, id: u32) -> Result<Option<u32>, String> {
+    use crate::domain::LibraryRepository;
+    use image::GenericImageView;
+
+    let Some(bytes) = super::sqlite::SqliteLibrary::open(db)?.cover(id)? else {
+        return Ok(None);
+    };
+    with_image(&bytes, |image| {
+        let mut bins = [(0_u32, 0_u32, 0_u32, 0_u32); 512];
+        let (w, h) = image.dimensions();
+        let cols = w.min(40);
+        let rows = h.min(40);
+        for y in 0..rows {
+            for x in 0..cols {
+                let px = (2 * x + 1) * w / (2 * cols);
+                let py = (2 * y + 1) * h / (2 * rows);
+                let [r, g, b, a] = image.get_pixel(px, py).0.map(u32::from);
+                let chroma = r.max(g).max(b) - r.min(g).min(b);
+                if a < 128 || chroma < 18 {
+                    continue;
+                }
+                let bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+                let (score, red, green, blue) = &mut bins[bucket as usize];
+                *score += chroma;
+                *red += chroma * r;
+                *green += chroma * g;
+                *blue += chroma * b;
+            }
+        }
+        Ok(bins
+            .into_iter()
+            .filter(|bin| bin.0 > 0)
+            .max_by_key(|bin| bin.0)
+            .map(|(weight, r, g, b)| {
+                0xff00_0000 | ((r / weight) << 16) | ((g / weight) << 8) | (b / weight)
+            }))
+    })
+}
+
 /// Re-encode only a bounded thumbnail before showing remote data in a list.
 /// No source metadata, animation or full-size pixels cross back to the UI.
 pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
@@ -112,8 +153,26 @@ pub(super) fn with_raster<T>(
     orient: bool,
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
 ) -> Result<T, ImageFailure> {
+    raster(bytes, orient, false, consume)
+}
+
+// Generated artwork can be a still WebP. Do not expand the accepted EPUB,
+// remote cover or imported wallpaper formats.
+pub(super) fn with_artwork<T>(
+    bytes: &[u8],
+    consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
+) -> Result<T, ImageFailure> {
+    raster(bytes, true, true, consume)
+}
+
+fn raster<T>(
+    bytes: &[u8],
+    orient: bool,
+    artwork: bool,
+    consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
+) -> Result<T, ImageFailure> {
     use ImageFailure::{Input, Invalid, Limit, Unavailable};
-    if bytes.is_empty() || bytes.len() > MAX_RASTER_BYTES {
+    if bytes.is_empty() || bytes.len() > (if artwork { 10 * MIB } else { MAX_RASTER_BYTES }) {
         return Err(Input);
     }
     let _guard = DECODE.lock().map_err(|_| Unavailable)?;
@@ -137,6 +196,13 @@ pub(super) fn with_raster<T>(
                 }
             })?;
             if decoder.is_apng().map_err(|_| Invalid)? {
+                return Err(Invalid);
+            }
+            decode(decoder, limits, orient)
+        }
+        _ if artwork && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => {
+            let decoder = image::codecs::webp::WebPDecoder::new(input).map_err(|_| Invalid)?;
+            if decoder.has_animation() {
                 return Err(Invalid);
             }
             decode(decoder, limits, orient)

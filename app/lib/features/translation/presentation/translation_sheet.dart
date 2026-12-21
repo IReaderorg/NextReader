@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../device_translation.dart';
 import '../domain/reading_rules.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
@@ -23,6 +25,7 @@ class TranslationSheet extends StatefulWidget {
     required this.bookId,
     required this.chapterIndices,
     this.title,
+    this.onSaved,
     this.text,
     this.retry,
   });
@@ -32,6 +35,7 @@ class TranslationSheet extends StatefulWidget {
   final int bookId;
   final List<int> chapterIndices;
   final String? title;
+  final ValueChanged<bool>? onSaved;
   final String? text;
   final TranslationTask? retry;
 
@@ -44,6 +48,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
   late Future<TranslationSettings> _settings = widget.repository.load();
   late bool _useGlossary = widget.retry?.useGlossary ?? true;
   bool _busy = false;
+  bool _chat = false;
   bool _queueing = false;
   bool _replaceRetry = false;
   bool _closed = false;
@@ -121,8 +126,26 @@ class _TranslationSheetState extends State<TranslationSheet> {
       _issue = null;
     });
     final service = widget.service;
+    _chat = settings.server?.provider.usesModel == true;
+    if (settings.server?.provider.requiresKey == true && _key.text.trim().isEmpty &&
+        (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
+      _fail(TranslationIssue.credentials);
+      return;
+    }
     try {
       final revision = settings.rules.revision;
+      final local = settings.server;
+      if (local != null && local.provider.onDevice &&
+          (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
+        final nano = local.provider == TranslationProviderKind.geminiNano;
+        final status = await DeviceTranslation.models(local.source, local.target, nano: nano);
+        if (!mounted || _closed) return;
+        if (status != DeviceModelState.ready) {
+          setState(() => _busy = _queueing = false);
+          notify(context, status.messageForModel(context.l10n, nano: nano));
+          return;
+        }
+      }
       final previous = widget.retry;
       final id = _job;
       if (!queue && id != null) {
@@ -224,6 +247,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
         if (!task.saved && widget.chapterIndices.isNotEmpty) {
           notify(context, context.l10n.savedTranslationSaveFailed);
         }
+        if (task.saved) widget.onSaved?.call(_chat);
         Navigator.pop(context, (text: text, queued: 0));
     }
   }
@@ -243,6 +267,8 @@ class _TranslationSheetState extends State<TranslationSheet> {
         final ready =
             result.connectionState == ConnectionState.done &&
             data?.server != null;
+        final canSubmit = ready && !(kIsWeb && data?.server?.provider.requiresKey == true)
+            && (data?.server?.provider.onDevice != true || DeviceTranslation.supported);
         final count = widget.chapterIndices.length;
         final done = _progress?.done ?? 0;
         final total = _progress?.total ?? 0;
@@ -312,12 +338,12 @@ class _TranslationSheetState extends State<TranslationSheet> {
                       onPressed: () => setState(_reload),
                       child: Text(s.retry),
                     ),
-                  if (!_busy && ready && !_batch && !checkOnly && count > 0)
+                  if (!_busy && canSubmit && !_batch && !checkOnly && count > 0)
                     FilledButton.tonal(
                       onPressed: () => _submit(data!, queue: true),
                       child: Text(s.translationQueue),
                     ),
-                  if (!_busy && ready)
+                  if (!_busy && canSubmit)
                     FilledButton(
                       onPressed: () => _submit(data!, queue: _batch),
                       child: Text(
@@ -354,11 +380,19 @@ class _TranslationSheetState extends State<TranslationSheet> {
       ),
       if (server != null) ...[
         const SizedBox(height: Space.md),
-        Text(
+        if (server.provider.onDevice)
+          Text(!DeviceTranslation.supported ? s.deviceUnsupported :
+              server.provider == TranslationProviderKind.geminiNano ? s.deviceNanoHint : s.deviceLocal)
+        else Text(
           _batch
               ? s.translationBatchApproval(server.origin)
               : s.translationApproval(server.origin),
         ),
+        if (_batch && !server.provider.onDevice &&
+            server.tuning?.hideBatchWarning != true) ...[
+          const SizedBox(height: Space.sm),
+          Text(s.tuningWarning, style: Theme.of(context).textTheme.bodySmall),
+        ],
         if (data.rules.entries.any(
           (entry) =>
               entry.enabled &&
@@ -376,10 +410,18 @@ class _TranslationSheetState extends State<TranslationSheet> {
             }),
           ),
         const SizedBox(height: Space.md),
-        TextField(
+        if (server.provider.onDevice)
+          Text(server.provider == TranslationProviderKind.geminiNano ? s.deviceNanoManage : s.deviceManageHint)
+        else if (server.provider == TranslationProviderKind.googleTranslate)
+          Text(s.providerGoogleHint)
+        else if (kIsWeb)
+          Text(s.providerNativeKeys)
+        else
+          TextField(
           key: const ValueKey('translation-key'),
           controller: _key,
           obscureText: true,
+          enableIMEPersonalizedLearning: false,
           autocorrect: false,
           enableSuggestions: false,
           autofillHints: null,

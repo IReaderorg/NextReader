@@ -2,7 +2,7 @@
 //! not advance cloud_state.revision on edits. Recheck each outgoing batch,
 //! the complete manifest and the final report against their exact inputs.
 use super::{
-    BATCH, Client, CloudSyncState, LIMIT, MAX_CHANGES, MAX_DATA, STORAGE, db_error, transaction,
+    BATCH, Client, CloudSyncState, LIMIT, MAX_CHANGES, MAX_DATA, REMOTE, STORAGE, db_error, transaction,
     valid_text,
 };
 use crate::{
@@ -11,6 +11,8 @@ use crate::{
 };
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::{Value, json};
+
+const MANIFEST_CONFLICT: &str = "cloud.manifest";
 
 #[derive(PartialEq, Eq)]
 struct Book {
@@ -27,10 +29,25 @@ impl Book {
         format!("nr1-{}", hex_digest(&self.digest))
     }
 
+    fn link(&self) -> String {
+        format!("nextreader://book/{}", self.id)
+    }
+
+    // Match IReader's UnifiedSyncManifest projection of its synced_books fallback.
+    // Only the fields approved by the library action are included.
+    fn manifest_item(&self) -> Value {
+        let link = self.link();
+        json!({
+            "globalId": format!("0|{link}"), "sourceId": 0, "key": link,
+            "title": self.title, "author": self.author, "favorite": self.favorite,
+            "lastModified": self.last_read,
+        })
+    }
+
     fn payload(&self, user: &str) -> Value {
         json!({
             "user_id":user, "book_id":self.key(), "source_id":0,
-            "title":self.title, "book_url":format!("nextreader://book/{}", self.id),
+            "title":self.title, "book_url":self.link(),
             "last_read":self.last_read, "author":self.author, "favorite":self.favorite
         })
     }
@@ -115,15 +132,13 @@ fn verify(conn: &Connection, expected: &[Book], first: Option<u32>) -> Result<()
 }
 
 impl Client<'_> {
-    fn upsert(
+    fn upload_books(
         &self,
-        table: &str,
-        keys: &str,
         value: &Value,
         verify: impl FnOnce(&Connection) -> Result<(), String>,
     ) -> Result<(), String> {
-        let mut url = self.url(table)?;
-        url.query_pairs_mut().append_pair("on_conflict", keys);
+        let mut url = self.url("synced_books")?;
+        url.query_pairs_mut().append_pair("on_conflict", "user_id,book_id");
         let bytes = serde_json::to_vec(value).map_err(|_| LIMIT)?;
         self.send_checked(
             "POST",
@@ -136,11 +151,54 @@ impl Client<'_> {
         .success()
     }
 
+    // A manifest takes precedence over the relational fallback in IReader.
+    // Its timestamp is client-supplied, not a row version. Never replace a
+    // document, including a richer one written between the read and insert.
+    fn prepare_manifest(&self, books: &[Book]) -> Result<Option<Vec<u8>>, String> {
+        if books.is_empty() {
+            return Err("cloud.empty".into());
+        }
+        let mut url = self.url("sync_manifest")?;
+        url.query_pairs_mut()
+            .append_pair("user_id", &format!("eq.{}", self.account.user))
+            .append_pair("select", "user_id,manifest")
+            .append_pair("limit", "2");
+        let reply = self.send("GET", &url, "", None, MAX_DATA)?;
+        reply.success()?;
+        #[derive(serde::Deserialize)]
+        struct Row {
+            user_id: String,
+            manifest: Value,
+        }
+        let rows: Vec<Row> = serde_json::from_slice(&reply.bytes).map_err(|_| REMOTE)?;
+        let manifest = json!({
+            "version": 1,
+            "books": books.iter().map(Book::manifest_item).collect::<Vec<_>>(),
+        });
+        match rows.as_slice() {
+            [] => (),
+            [row] if row.user_id == self.account.user && row.manifest == manifest => return Ok(None),
+            _ => return Err(MANIFEST_CONFLICT.into()),
+        }
+        let body = serde_json::to_vec(&json!({
+            "user_id": self.account.user, "manifest": manifest, "updated_at": now()?,
+        })).map_err(|_| LIMIT)?;
+        if body.len() > MAX_DATA {
+            return Err(LIMIT.into());
+        }
+        Ok(Some(body))
+    }
+
     pub(super) fn library(&self, include_manifest: bool) -> Result<CloudSyncState, String> {
         let books = transaction(self.db, TransactionBehavior::Deferred, |conn| {
             self.account.check(conn, self.revision)?;
             capture(conn)
         })?;
+        let manifest = if include_manifest {
+            self.prepare_manifest(&books)?
+        } else {
+            None
+        };
         for chunk in books.chunks(BATCH) {
             let body = if let [one] = chunk {
                 one.payload(&self.account.user)
@@ -152,21 +210,29 @@ impl Client<'_> {
                         .collect(),
                 )
             };
-            self.upsert("synced_books", "user_id,book_id", &body, |conn| {
+            self.upload_books(&body, |conn| {
                 verify(conn, chunk, Some(chunk[0].id))
             })?;
         }
-        if include_manifest {
-            let ids: Vec<_> = books.iter().map(Book::key).collect();
-            self.upsert(
-                "sync_manifest",
-                "user_id",
-                &json!({"user_id":self.account.user,
-                "manifest":{"version":1,"books":ids},"updated_at":now()?}),
+        let remote = self.pull(true)?;
+        if let Some(body) = manifest {
+            if remote.len() != books.len() || books.iter().any(|b| !remote.contains_key(&b.key())) {
+                return Err(MANIFEST_CONFLICT.into());
+            }
+            let reply = self.send_checked(
+                "POST",
+                &self.url("sync_manifest")?,
+                "return=minimal",
+                Some(body),
+                64 * 1024,
                 |conn| verify(conn, &books, None),
             )?;
+            if reply.status == 409 {
+                return Err(MANIFEST_CONFLICT.into());
+            }
+            reply.success()?;
         }
-        let pulled = self.pull(true)?.len();
+        let pulled = remote.len();
         self.finish("library", books.len() as u32, pulled as u32, 0, |conn| {
             verify(conn, &books, None)
         })

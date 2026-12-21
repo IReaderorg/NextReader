@@ -8,24 +8,32 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class LinkedChapter {
+  final PlatformInt64? uploadedAtMs;
   final String title;
   final String url;
 
-  const LinkedChapter({required this.title, required this.url});
+  const LinkedChapter({
+    this.uploadedAtMs,
+    required this.title,
+    required this.url,
+  });
 
   @override
-  int get hashCode => title.hashCode ^ url.hashCode;
+  int get hashCode => uploadedAtMs.hashCode ^ title.hashCode ^ url.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is LinkedChapter &&
           runtimeType == other.runtimeType &&
+          uploadedAtMs == other.uploadedAtMs &&
           title == other.title &&
           url == other.url;
 }
 
 class LinkedDetails {
+  /// Unknown for old clients. Missing metadata must not erase saved genre labels.
+  final List<String>? genres;
   final String sourceId;
   final String bookUrl;
   final String title;
@@ -37,6 +45,7 @@ class LinkedDetails {
   final List<LinkedChapter> chapters;
 
   const LinkedDetails({
+    this.genres,
     required this.sourceId,
     required this.bookUrl,
     required this.title,
@@ -48,6 +57,7 @@ class LinkedDetails {
 
   @override
   int get hashCode =>
+      genres.hashCode ^
       sourceId.hashCode ^
       bookUrl.hashCode ^
       title.hashCode ^
@@ -61,6 +71,7 @@ class LinkedDetails {
       identical(this, other) ||
       other is LinkedDetails &&
           runtimeType == other.runtimeType &&
+          genres == other.genres &&
           sourceId == other.sourceId &&
           bookUrl == other.bookUrl &&
           title == other.title &&

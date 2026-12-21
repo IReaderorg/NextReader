@@ -5,13 +5,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../community/project_links.dart';
+import '../app_updates.dart';
+
+part 'app_update_tile.dart';
 
 /// Full IReader-style About screen with version details, Changelog, Help/FAQ,
 /// and Open-Source Licenses.
 class AboutPage extends StatelessWidget {
-  const AboutPage({super.key});
+  const AboutPage({super.key, this.updates = appUpdates});
 
-  static const appVersion = '0.1.0';
+  final AppUpdates updates;
+
+  static const appVersion = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '0.1.0',
+  );
+  static const _buildTime = String.fromEnvironment('BUILD_TIME');
 
   @override
   Widget build(BuildContext context) {
@@ -24,8 +34,10 @@ class AboutPage extends StatelessWidget {
         ? s.optionsBuildProfile
         : s.optionsBuildDebug;
     final platformName = kIsWeb ? 'Web' : defaultTargetPlatform.name;
-    final versionDetails =
-        '${s.appHomeTitle} v$appVersion ($buildType · $platformName)';
+    final versionDetails = [
+      '${s.appHomeTitle} v$appVersion ($buildType · $platformName)',
+      if (_buildTime.isNotEmpty) s.aboutBuildTime(_buildTime),
+    ].join('\n');
     return Scaffold(
       appBar: AppBar(title: Text(s.optionsAbout)),
       body: SafeArea(
@@ -86,6 +98,11 @@ class AboutPage extends StatelessWidget {
                                       color: colors.onSurfaceVariant,
                                     ),
                                   ),
+                                  if (_buildTime.isNotEmpty)
+                                    Text(
+                                      s.aboutBuildTime(_buildTime),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
                                 ],
                               ),
                             ),
@@ -107,6 +124,13 @@ class AboutPage extends StatelessWidget {
                 const SizedBox(height: Space.lg),
                 SettingsGroup(
                   children: [
+                    _AppUpdateTile(updates),
+                    ActionTile(
+                      icon: Icons.system_update_alt_rounded,
+                      title: s.aboutReleases,
+                      subtitle: s.aboutReleasesDetail,
+                      onTap: () => showProjectLink(context, ProjectLink.releases),
+                    ),
                     ActionTile(
                       icon: Icons.new_releases_outlined,
                       title: s.optionsChangelog,
@@ -116,6 +140,28 @@ class AboutPage extends StatelessWidget {
                           builder: (_) => const ChangelogPage(),
                         ),
                       ),
+                    ),
+                    ActionTile(
+                      icon: Icons.forum_outlined,
+                      title: s.communityDiscord,
+                      subtitle: s.aboutInvite,
+                      onTap: () => showProjectLink(context, ProjectLink.discord),
+                    ),
+                    ActionTile(
+                      icon: Icons.code_rounded,
+                      title: s.aboutProject,
+                      onTap: () => showProjectLink(context, ProjectLink.repository),
+                    ),
+                    ActionTile(
+                      icon: Icons.bug_report_outlined,
+                      title: s.aboutIssues,
+                      onTap: () => showProjectLink(context, ProjectLink.issues),
+                    ),
+                    ActionTile(
+                      icon: Icons.favorite_border_rounded,
+                      title: s.communityDonationLink,
+                      subtitle: ProjectLink.donations.url,
+                      onTap: () => showProjectLink(context, ProjectLink.donations),
                     ),
                     ActionTile(
                       icon: Icons.help_outline_rounded,

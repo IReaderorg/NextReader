@@ -136,6 +136,7 @@ pub(super) fn lifecycle(ctx: &Context, fixture: &Fixture, module: &Module) -> Tr
         let id = api::link_source_book(
             fixture.db(),
             LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: ID.into(),
                 book_url: format!("{DECLARED}{BOOK}"),
@@ -143,6 +144,7 @@ pub(super) fn lifecycle(ctx: &Context, fixture: &Fixture, module: &Module) -> Tr
                 author: details.author.unwrap_or_default(),
                 synopsis: details.description.unwrap_or_default(),
                 chapters: vec![LinkedChapter {
+                    uploaded_at_ms: None,
                     title: entry.title.clone(),
                     url: format!("{DECLARED}{CHAPTER}"),
                 }],

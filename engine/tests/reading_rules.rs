@@ -99,6 +99,7 @@ fn server(endpoint: &str) -> ReadingServer {
         target: "EN".into(),
         model: String::new(),
         prompt: String::new(),
+        tuning: None,
     }
 }
 

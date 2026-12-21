@@ -294,7 +294,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   );
 
   Widget _resultsList() {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: LoadingSpinner());
     if (_error case final issue?) {
       return Center(
         child: SingleChildScrollView(

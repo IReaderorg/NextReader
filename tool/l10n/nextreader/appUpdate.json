@@ -1,0 +1,68 @@
+{
+  "appUpdate.hint": {
+    "en": "Check the latest stable NextReader release on GitHub.",
+    "es": "Consulta la última versión estable de NextReader en GitHub.",
+    "fa": "جدیدترین نسخهٔ پایدار NextReader را در GitHub بررسی کنید.",
+    "ar": "تحقق من أحدث إصدار مستقر من NextReader على GitHub."
+  },
+  "appUpdate.consent": {
+    "en": "Contact GitHub once to check the latest public NextReader release? Your version is compared locally. No files will be installed.",
+    "es": "¿Consultar GitHub una vez para buscar la última versión pública de NextReader? Tu versión se compara localmente. No se instalará ningún archivo.",
+    "fa": "برای یافتن آخرین نسخهٔ عمومی NextReader یک بار به GitHub وصل شویم؟ نسخهٔ شما به‌صورت محلی مقایسه می‌شود. هیچ فایلی نصب نمی‌شود.",
+    "ar": "هل تريد الاتصال بـ GitHub مرة واحدة للتحقق من أحدث إصدار عام من NextReader؟ ستتم مقارنة الإصدار محليًا ولن تُثبَّت أي ملفات."
+  },
+  "appUpdate.unknownBuild": {
+    "en": "This build has no comparable version number. Check the releases page manually.",
+    "es": "Esta compilación no tiene una versión comparable. Consulta la página de versiones.",
+    "fa": "شمارهٔ این نسخه قابل مقایسه نیست. صفحهٔ انتشار را بررسی کنید.",
+    "ar": "رقم هذا الإصدار غير قابل للمقارنة. راجع صفحة الإصدارات يدويًا."
+  },
+  "appUpdate.missing": {
+    "en": "No public stable release was found.",
+    "es": "No se encontró ninguna versión estable pública.",
+    "fa": "نسخهٔ پایدار عمومی پیدا نشد.",
+    "ar": "لم يُعثر على إصدار مستقر عام."
+  },
+  "appUpdate.limited": {
+    "en": "GitHub restricted this request. Try again later.",
+    "es": "GitHub restringió la solicitud. Inténtalo más tarde.",
+    "fa": "GitHub درخواست را محدود کرد. بعداً دوباره تلاش کنید.",
+    "ar": "قيّد GitHub هذا الطلب. حاول لاحقًا."
+  },
+  "appUpdate.offline": {
+    "en": "Could not reach the update service. Check your connection or read the built-in changelog offline.",
+    "es": "No se pudo conectar al servicio de actualizaciones. Revisa la conexión o consulta el registro de cambios sin conexión.",
+    "fa": "اتصال به سرویس به‌روزرسانی ممکن نشد. اتصال را بررسی کنید یا فهرست تغییرات برنامه را آفلاین بخوانید.",
+    "ar": "تعذر الوصول إلى خدمة التحديث. تحقق من اتصالك أو اقرأ سجل التغييرات المحلي دون اتصال."
+  },
+  "appUpdate.invalid": {
+    "en": "The release information could not be read. Check the releases page manually.",
+    "es": "No se pudo leer la información de la versión. Consulta la página de versiones.",
+    "fa": "اطلاعات نسخه قابل خواندن نیست. صفحهٔ انتشار را بررسی کنید.",
+    "ar": "تعذرت قراءة معلومات الإصدار. راجع صفحة الإصدارات يدويًا."
+  },
+  "appUpdate.available": {
+    "en": "NextReader {0} is available",
+    "es": "NextReader {0} está disponible",
+    "fa": "NextReader {0} در دسترس است",
+    "ar": "يتوفر NextReader {0}"
+  },
+  "appUpdate.current": {
+    "en": "No newer stable release",
+    "es": "No hay una versión estable más reciente",
+    "fa": "نسخهٔ پایدار جدیدتری نیست",
+    "ar": "لا يوجد إصدار مستقر أحدث"
+  },
+  "appUpdate.versions": {
+    "en": "Installed {0} · Latest stable {1}",
+    "es": "Instalada {0} · Última estable {1}",
+    "fa": "نصب‌شده {0} · جدیدترین نسخهٔ پایدار {1}",
+    "ar": "المثبّت {0} · أحدث إصدار مستقر {1}"
+  },
+  "appUpdate.noNotes": {
+    "en": "No release notes were published.",
+    "es": "No se publicaron notas de la versión.",
+    "fa": "یادداشتی برای این نسخه منتشر نشده است.",
+    "ar": "لم تُنشر ملاحظات لهذا الإصدار."
+  }
+}

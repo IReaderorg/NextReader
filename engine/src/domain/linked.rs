@@ -11,6 +11,8 @@ const BAD_URL: &str =
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkedChapter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded_at_ms: Option<i64>,
     pub title: String,
     pub url: String,
 }
@@ -18,6 +20,9 @@ pub struct LinkedChapter {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkedDetails {
+    /// Unknown for old clients. Missing metadata must not erase saved genre labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Vec<String>>,
     pub source_id: String,
     pub book_url: String,
     pub title: String,
@@ -160,6 +165,9 @@ pub(crate) fn normalize_details(details: &mut LinkedDetails) -> Result<(), Strin
     )?;
     for chapter in &mut details.chapters {
         chapter.url = chapter_key(&book, &chapter.title, &chapter.url)?;
+        chapter.uploaded_at_ms = chapter
+            .uploaded_at_ms
+            .filter(|date| (1..=253_402_300_799_999).contains(date));
     }
     details.book_url = book.into();
 

@@ -34,6 +34,7 @@ fn seed(db: &str, count: u32, chapters: u32) -> Vec<u32> {
         .map(|book| {
             let base = format!("https://reader.example/book/{book}");
             let target = LinkedDetails {
+                genres: None,
                 publication_status: None,
                 source_id: "reader:example".into(),
                 book_url: base.clone(),
@@ -42,6 +43,7 @@ fn seed(db: &str, count: u32, chapters: u32) -> Vec<u32> {
                 synopsis: "A local measurement with no network access.".into(),
                 chapters: (1..=chapters)
                     .map(|chapter| LinkedChapter {
+                        uploaded_at_ms: None,
                         title: format!("Chapter {chapter}"),
                         url: format!("{base}/{chapter}"),
                     })

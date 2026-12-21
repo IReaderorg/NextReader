@@ -1,0 +1,38 @@
+{
+  "sourceExtra.technicalDetails": {
+    "en": "Technical details",
+    "es": "Detalles técnicos",
+    "fa": "جزئیات فنی",
+    "ar": "التفاصيل التقنية"
+  },
+  "sourceExtra.reportBroken": {
+    "en": "Report as broken",
+    "es": "Informar de un fallo",
+    "fa": "گزارش خرابی",
+    "ar": "الإبلاغ عن عطل"
+  },
+  "sourceExtra.reportBrokenHint": {
+    "en": "Open NextReader issues on GitHub. Nothing is posted or copied automatically.",
+    "es": "Abre las incidencias de NextReader en GitHub. No se publica ni copia nada automáticamente.",
+    "fa": "مشکلات NextReader در گیت‌هاب باز می‌شود. هیچ داده‌ای به‌طور خودکار کپی یا ارسال نمی‌شود.",
+    "ar": "افتح مشكلات NextReader على GitHub. لن يُنسخ أو يُنشر أي شيء تلقائيًا."
+  },
+  "sourceExtra.over99": {
+    "en": "99+",
+    "es": "99+",
+    "fa": "۹۹+",
+    "ar": "٩٩+"
+  },
+  "sourceExtra.browseSettings": {
+    "en": "Browse settings",
+    "es": "Ajustes de exploración",
+    "fa": "تنظیمات مرور",
+    "ar": "إعدادات التصفح"
+  },
+  "sourceExtra.migrateFrom": {
+    "en": "Migrate from source",
+    "es": "Migrar desde una fuente",
+    "fa": "انتقال از منبع",
+    "ar": "الترحيل من مصدر"
+  }
+}

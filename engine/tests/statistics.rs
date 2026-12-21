@@ -37,8 +37,8 @@ fn profile_counts_a_decade_of_reading_without_expanding_the_chart_or_counting_re
         (3650, 7300, 3650)
     );
     let profile = stats.insights.expect("profile");
-    assert_eq!((profile.xp, profile.level), (328_950, 5));
-    assert_eq!(profile.unlocked_badges, 9);
+    assert_eq!((profile.xp, profile.level), (329_000, 5));
+    assert_eq!(profile.unlocked_badges, 10);
     assert_eq!(
         (profile.visual_percent, profile.listening_percent),
         (75, 25)
@@ -118,6 +118,7 @@ fn seed(db: &str, title: &str) -> u32 {
 
 fn reading(book_id: u32, key: u32, day: u32, elapsed_ms: u32, progress: f64) -> ReadingSession {
     ReadingSession {
+        local_hour: None,
         session_id: format!("test-session-{key:08}"),
         book_id,
         index: 0,
@@ -331,10 +332,12 @@ fn invalid_or_conflicting_checkpoints_do_not_change_time_or_goals() {
             ..a.clone()
         },
         ReadingSession {
+            local_hour: None,
             session_id: "short".into(),
             ..a.clone()
         },
         ReadingSession {
+            local_hour: None,
             session_id: "one session with spaces".into(),
             ..a.clone()
         },
@@ -567,6 +570,7 @@ fn unavailable_chapters_are_excluded_and_source_replacement_keeps_completion_cre
     let folder = tempfile::tempdir().expect("workspace");
     let db = folder.path().join("linked.db").display().to_string();
     let details = |name: &str| LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: format!("provider-{name}"),
         book_url: format!("https://{name}.example/book"),
@@ -574,6 +578,7 @@ fn unavailable_chapters_are_excluded_and_source_replacement_keeps_completion_cre
         author: "A".into(),
         synopsis: "".into(),
         chapters: vec![LinkedChapter {
+            uploaded_at_ms: None,
             title: "Ending".into(),
             url: format!("https://{name}.example/end"),
         }],
@@ -713,6 +718,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
     let db = path("source.db");
     let dst = path("earlier.db");
     let book = |count: u32| LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "library".into(),
         book_url: "https://online.example/book".into(),
@@ -721,6 +727,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
         synopsis: "".into(),
         chapters: (0..count)
             .map(|i| LinkedChapter {
+                uploaded_at_ms: None,
                 title: i.to_string(),
                 url: format!("https://online.example/{i}"),
             })
@@ -757,6 +764,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
 fn linked_reading(db: &str, order: [&str; 3], index: u32, key: u32, elapsed: u32) -> u32 {
     use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
     let details = LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "fixture".into(),
         book_url: "https://first.example/book".into(),
@@ -766,6 +774,7 @@ fn linked_reading(db: &str, order: [&str; 3], index: u32, key: u32, elapsed: u32
         chapters: order
             .iter()
             .map(|code| LinkedChapter {
+                uploaded_at_ms: None,
                 url: format!("https://first.example/{code}"),
                 title: "Same chapter".into(),
             })
@@ -1039,6 +1048,7 @@ fn detached_history_attaches_at_the_exact_new_slot_and_accepts_a_live_checkpoint
         .expect("linked");
     let url = "https://first.example/d".to_owned();
     details.chapters.push(LinkedChapter {
+        uploaded_at_ms: None,
         url: url.clone(),
         title: "Same chapter".into(),
     });
@@ -1124,6 +1134,7 @@ fn detached_history_promotion_and_link_append_roll_back_together() {
         .expect("lookup")
         .expect("linked");
     details.chapters.push(LinkedChapter {
+        uploaded_at_ms: None,
         url: "https://first.example/d".into(),
         title: "Same chapter".into(),
     });

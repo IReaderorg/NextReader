@@ -11,6 +11,15 @@ typedef RefreshTarget = ({
   RemoteBook book,
 });
 typedef RefreshResult = ({Book book, int added});
+abstract interface class RefreshDownloads {
+  Future<RefreshResult> refreshAndDownload(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  );
+}
+
 typedef RefreshReport = ({int added, int failed, int checked});
 
 /// A single active library identity. A chapter ordinal is present only for

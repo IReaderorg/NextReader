@@ -107,6 +107,7 @@ fn linked(db: &str) -> (u32, String, String) {
     let book = api::link_source_book(
         db.into(),
         LinkedDetails {
+            genres: None,
             publication_status: None,
             source_id: "test".into(),
             book_url: "https://book.example/".into(),
@@ -115,10 +116,12 @@ fn linked(db: &str) -> (u32, String, String) {
             synopsis: "".into(),
             chapters: vec![
                 LinkedChapter {
+                    uploaded_at_ms: None,
                     title: "First".into(),
                     url: a.clone(),
                 },
                 LinkedChapter {
+                    uploaded_at_ms: None,
                     title: "Next".into(),
                     url: b.clone(),
                 },

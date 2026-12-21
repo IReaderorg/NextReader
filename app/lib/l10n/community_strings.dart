@@ -1,6 +1,182 @@
 part of 'app_strings.dart';
 
 extension CommunityStrings on AppStrings {
+  String communityJoined(String date) => _text(
+    'community.joined',
+    'Joined {0}',
+    [date],
+  );
+  String communityLastClaim(String date) => _text(
+    'community.lastClaim',
+    'Last check-in {0}',
+    [date],
+  );
+  String get communityAllReaders => _text(
+    'community.allReaders',
+    'All readers',
+  );
+  String get communityReviewBalance => _text(
+    'community.reviewBalance',
+    'Redemption could not be confirmed. Refresh your balance and check your badges before trying again.',
+  );
+  String get profileLoadAvatar => _text(
+    'community.profileLoadAvatar',
+    'Load profile photo',
+  );
+  String profileAvatarNotice(String value) => _text(
+    'community.profileAvatarNotice',
+    'Load this photo once from {0}? The host can see the request and your IP address. No account credentials are sent.',
+    [value],
+  );
+  String get profileLocalFavorites => _text(
+    'community.profileLocalFavorites',
+    'Favorite books on this device',
+  );
+  String get profileComment => _text(
+    'community.profileComment',
+    'Add a profile comment',
+  );
+  String get profileCommentAudience => _text(
+    'community.profileCommentAudience',
+    'Post publicly on your profile with your account. Write up to 500 characters. Avoid private information.',
+  );
+  String get profilePost => _text(
+    'community.profilePost',
+    'Post publicly',
+  );
+  String get profilePosted => _text(
+    'community.profilePosted',
+    'Comment posted.',
+  );
+  String profileCountLimit(String value) => _text(
+    'community.profileCountLimit',
+    '{0}+',
+    [value],
+  );
+  String get profileSocial => _text(
+    'community.profileSocial',
+    'Followers and profile comments',
+  );
+  String get profileLoadSocial => _text(
+    'community.profileLoadSocial',
+    'Load follow counts and the latest 20 comments from Supabase',
+  );
+  String profileFollowers(String value) => _text(
+    'community.profileFollowers',
+    'Followers · {0}',
+    [value],
+  );
+  String profileFollowing(String value) => _text(
+    'community.profileFollowing',
+    'Following · {0}',
+    [value],
+  );
+  String get profileNoComments => _text(
+    'community.profileNoComments',
+    'No comments yet',
+  );
+  String get profileCommentsUnavailable => _text(
+    'community.profileCommentsUnavailable',
+    'Comments are unavailable for this project.',
+  );
+  String communityLevelShort(String value) => _text(
+    'community.communityLevelShort',
+    'Lv {0}',
+    [value],
+  );
+  String communityNextLevel(String value) => _text(
+    'community.communityNextLevel',
+    'Next level · {0}',
+    [value],
+  );
+  String get communityCurious => _text(
+    'community.communityCurious',
+    'Curious Reader',
+  );
+  String get communityAvid => _text(
+    'community.communityAvid',
+    'Avid Reader',
+  );
+  String get communityBookworm => _text(
+    'community.communityBookworm',
+    'Bookworm',
+  );
+  String get communityMaster => _text(
+    'community.communityMaster',
+    'Master Reader',
+  );
+  String get communityLegend => _text(
+    'community.communityLegend',
+    'Literary Legend',
+  );
+  String get communityDeity => _text(
+    'community.communityDeity',
+    'Reading Deity',
+  );
+  String get communityNightOwl => _text(
+    'community.communityNightOwl',
+    'Night Owl',
+  );
+  String get communitySpeedReader => _text(
+    'community.communitySpeedReader',
+    'Speed Reader',
+  );
+  String get communityStreakMaster => _text(
+    'community.communityStreakMaster',
+    'Streak Master',
+  );
+  String get communityChapterHunter => _text(
+    'community.communityChapterHunter',
+    'Chapter Hunter',
+  );
+  String get communityGenreExplorer => _text(
+    'community.communityGenreExplorer',
+    'Genre Explorer',
+  );
+  String get communityShop => _text(
+    'community.communityShop',
+    'Spirit Stone Shop',
+  );
+  String get communityYourBalance => _text(
+    'community.communityYourBalance',
+    'Your balance',
+  );
+  String get communityTitles => _text(
+    'community.communityTitles',
+    'Titles',
+  );
+  String get communityTitlesReadOnly => _text(
+    'community.communityTitlesReadOnly',
+    'Browse title prices. Purchases are unavailable because the server can charge twice for the same title.',
+  );
+  String get communityRare => _text(
+    'community.communityRare',
+    'Rare',
+  );
+  String get communityEpic => _text(
+    'community.communityEpic',
+    'Epic',
+  );
+  String get communityLegendary => _text(
+    'community.communityLegendary',
+    'Legendary',
+  );
+  String get communityCommon => _text(
+    'community.communityCommon',
+    'Common',
+  );
+  String get communityHall => _text(
+    'community.communityHall',
+    'Hall of Readers',
+  );
+  String get communityRankBasis => _text(
+    'community.communityRankBasis',
+    'Ranked by reading time',
+  );
+  String get profileConversation => _text(
+    'community.profileConversation',
+    'Join the conversation',
+  );
   String get communityHub => _text('community.hub', 'Community Hub');
   String get communityHubBrowse => _text(
     'community.hubBrowse',
@@ -24,7 +200,7 @@ extension CommunityStrings on AppStrings {
   );
   String get communityProfileAudience => _text(
     'community.profileAudience',
-    'Saving sends your username, display name, bio and any wallet address you enter to your community profile.',
+    'Only changed fields are sent to your community profile. Some projects allow changes only to your username and wallet address. Leave display name and bio unchanged on those projects.',
   );
   String get communityStoryAudience => _text(
     'community.storyAudience',
@@ -199,6 +375,10 @@ extension CommunityStrings on AppStrings {
   );
   String get communitySyncStats =>
       _text('community.syncStats', 'Sync my stats');
+  String get communityShareSpeed => _text(
+    'community.shareSpeed',
+    'Also share my measured average words per minute with this project for this sync, if available.',
+  );
   String get communityShareStats => _text(
     'community.shareStats',
     'Share your reading time, chapter and book counts, and streaks with your project’s leaderboard? Other readers may see them with your username.',

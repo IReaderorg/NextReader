@@ -80,6 +80,11 @@ typedef DownloadSelection = ({
 });
 typedef DownloadTotals = ({int selected, int failed});
 
+abstract interface class DownloadPacing {
+  Future<int> delay();
+  Future<void> setDelay({required int expected, required int milliseconds});
+}
+
 abstract interface class DownloadStore {
   Future<DownloadSnapshot> load();
   Future<DownloadSnapshot?> poll(int revision);
@@ -103,6 +108,10 @@ final class DownloadQueue {
   DownloadQueue(this._store);
 
   final DownloadStore _store;
+  DownloadPacing? get pacing => switch (_store) {
+    final DownloadPacing value => value,
+    _ => null,
+  };
   late final _events = StreamController<void>.broadcast(
     onListen: _schedule,
     onCancel: _stop,

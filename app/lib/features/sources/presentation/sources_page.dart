@@ -70,9 +70,19 @@ class _SourcesPageState extends State<SourcesPage> {
     _lastUsed = lastUsed;
   }
 
+  bool _writingPins = false;
+
   Future<void> _togglePin(String sourceId) async {
-    final next = await _pinsStore.togglePin(sourceId);
-    if (mounted) setState(() => _pinned = next);
+    if (_writingPins || _registry.find(sourceId)?.enabled != true) return;
+    _writingPins = true;
+    try {
+      final next = await _pinsStore.togglePin(sourceId);
+      if (mounted) setState(() => _pinned = next);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.sourceHubChangeFailed);
+    } finally {
+      _writingPins = false;
+    }
   }
 
   Future<void> _install([Uri? repository]) async {
@@ -85,6 +95,11 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   void _open(Source source) {
+    final item = _registry.find(source.id);
+    if (item == null || !item.enabled || !identical(item.source, source)) {
+      notify(context, context.l10n.sourceRecoveryUnavailable);
+      return;
+    }
     setState(() => _lastUsed = source.id);
     _pinsStore.recordLastUsed(source.id);
     Navigator.of(context).push<void>(
@@ -266,6 +281,7 @@ class _SourcesPageState extends State<SourcesPage> {
       for (final item in allEntries)
         if (query.isEmpty ||
             item.source.name.toLowerCase().contains(query) ||
+            item.source.id.toLowerCase().contains(query) ||
             item.source.language.toLowerCase().contains(query) ||
             item.source.base.host.toLowerCase().contains(query))
           item,
@@ -335,89 +351,70 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: discover
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_registry.showAdult) const AdultAccessButton(),
-                    if (entries.isNotEmpty &&
-                        !allEntries.any((item) => item.enabled))
-                      Text(
-                        s.sourceHubPausedHint,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    if (searchableSources(_registry).length > 1)
-                      OutlinedButton.icon(
-                        onPressed: () => showSourceSearch(
-                          context,
-                          registry: _registry,
-                          onSave: widget.onSave,
-                        ),
-                        icon: const Icon(Icons.search_rounded),
-                        label: Text(s.sourceHubSearchAll),
-                      ),
-                  ],
-                )
-              : Align(alignment: AlignmentDirectional.centerStart, child: add),
-        ),
-        if (entries.isEmpty && query.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.xl),
-            child: Center(
-              child: Text(
-                s.sourceHubNoMatch(widget.searchQuery.trim()),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+    Widget group(String label, List<InstalledSource> rows) =>
+        SliverList.builder(
+          itemCount: rows.length + 1,
+          itemBuilder: (_, i) {
+            if (i > 0) return sourceRow(rows[i - 1]);
+            return Semantics(
+              header: true,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(0, 10, 0, 6),
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.primary, fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-          ),
-        if (discover && lastUsedEntry != null) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Text(
-              s.sourceHubLastUsed,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w600,
+            );
+          },
+        );
+    return CustomScrollView(
+      key: PageStorageKey(('installed', discover)),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          sliver: SliverList.list(children: [
+            if (!discover || _registry.showAdult ||
+                (entries.isNotEmpty && !allEntries.any((item) => item.enabled)))
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: discover
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_registry.showAdult) const AdultAccessButton(),
+                          if (entries.isNotEmpty && !allEntries.any((item) => item.enabled))
+                            Text(s.sourceHubPausedHint, style: theme.textTheme.bodyMedium),
+                        ],
+                      )
+                    : Align(alignment: AlignmentDirectional.centerStart, child: add),
               ),
-            ),
-          ),
-          sourceRow(lastUsedEntry),
-          const SizedBox(height: Space.sm),
-        ],
-        if (discover && pinnedEntries.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Text(
-              s.sourceHubPinned,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w600,
+            if (entries.isEmpty && query.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.xl),
+                child: Center(
+                  child: Text(
+                    s.sourceHubNoMatch(widget.searchQuery.trim()),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ),
               ),
-            ),
+          ]),
+        ),
+        for (final section in [
+          if (discover && lastUsedEntry != null)
+            group(s.sourceHubLastUsed, [lastUsedEntry]),
+          if (discover && pinnedEntries.isNotEmpty)
+            group(s.sourceHubPinned, pinnedEntries),
+          for (final lang in langKeys) group(lang, byLanguage[lang]!),
+        ])
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            sliver: section,
           ),
-          for (final item in pinnedEntries) sourceRow(item),
-          const SizedBox(height: Space.sm),
-        ],
-        for (final lang in langKeys) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-            child: Text(
-              lang,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          for (final item in byLanguage[lang]!) sourceRow(item),
-        ],
+        const SliverPadding(padding: EdgeInsets.only(bottom: Space.section)),
       ],
     );
   }

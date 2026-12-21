@@ -37,7 +37,7 @@ class BookCover extends StatelessWidget {
       return MissingBookCover(seed: book.id, label: missingLabel);
     }
     return BookArtwork(
-      identity: (library, book.id, book.hasCover),
+      identity: (library, book.id, book.hasCover, book.fetchedAt, book.lastUpdated),
       seed: book.id,
       width: width,
       missingLabel: missingLabel,

@@ -89,6 +89,10 @@ impl Snapshot {
         self.books.len() as i32
     }
 
+    pub fn linked_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.books.iter().map(|binding| binding.book)
+    }
+
     pub fn link(&self, id: u32) -> Option<TrackingLink> {
         self.books
             .iter()

@@ -1,5 +1,5 @@
 //! Provider-specific wire formats. Each invocation makes exactly one bounded
-//! POST. A rate limit or ambiguous network outcome is never retried here.
+//! request. A rate limit or ambiguous network outcome is never retried here.
 use crate::{
     data::service_http,
     domain::{reading_preferences::ReadingServer, translation_service::TranslationIssue as Issue},
@@ -10,6 +10,16 @@ use std::sync::atomic::AtomicBool;
 use zeroize::Zeroizing;
 
 const RESPONSE_BYTES: usize = 256 * 1024;
+#[cfg(target_os = "android")]
+mod device;
+
+pub(super) fn check_key(server: &ReadingServer, value: &str) -> Result<(), Issue> {
+    if (server.requires_key() && value.trim().is_empty())
+        || ((server.provider == "googleTranslate" || server.on_device()) && !value.is_empty()) {
+        return Err(Issue::Credentials);
+    }
+    Ok(())
+}
 
 pub(super) fn translate(
     server: &ReadingServer,
@@ -17,22 +27,46 @@ pub(super) fn translate(
     api_key: &str,
     cancelled: &AtomicBool,
 ) -> Result<Vec<String>, Issue> {
+    check_key(server, api_key)?;
+    if server.on_device() {
+        #[cfg(target_os = "android")]
+        return device::translate(server, texts, cancelled);
+        #[cfg(not(target_os = "android"))]
+        return Err(Issue::Unavailable);
+    }
+    if server.provider == "googleTranslate" {
+        return google(server, texts, cancelled);
+    }
     let (body, auth) = encode(server, texts, api_key)?;
     let mut headers = vec![
         ("Content-Type", "application/json; charset=utf-8"),
         ("Accept", "application/json"),
     ];
     if let Some(value) = &auth {
-        headers.push(("Authorization", value.as_str()));
+        match server.provider.as_str() {
+            "claude" => {
+                headers.push(("anthropic-version", "2023-06-01"));
+                headers.push(("x-api-key", value.as_str()));
+            }
+            "gemini" => headers.push(("x-goog-api-key", value.as_str())),
+            _ => headers.push(("Authorization", value.as_str())),
+        }
     }
     let body = serde_json::to_vec(&body).map_err(|_| Issue::Rejected)?;
-    let (status, bytes) = service_http::post_provider_json(
+    let (status, bytes) = if server.provider == "ollama" {
+        service_http::provider_bytes(
+            "POST", &server.endpoint, &headers, Some(body), RESPONSE_BYTES,
+            std::time::Duration::from_secs(120), cancelled,
+        )
+    } else {
+        service_http::post_provider_json(
         &server.endpoint,
         &headers,
         body,
         RESPONSE_BYTES,
         cancelled,
     )
+    }
     .map_err(|error| transport(&error))?;
     match status {
         200 => decode(&server.provider, &bytes, texts.len()),
@@ -54,6 +88,54 @@ fn transport(code: &str) -> Issue {
     }
 }
 
+fn google(
+    server: &ReadingServer,
+    texts: &[&str],
+    cancelled: &AtomicBool,
+) -> Result<Vec<String>, Issue> {
+    if texts.is_empty() || (texts.len() > 1 && texts.iter().any(|s| s.contains(['\n', '\r']))) {
+        return Err(Issue::Rejected);
+    }
+    let mut endpoint = url::Url::parse(&server.endpoint).map_err(|_| Issue::Rejected)?;
+    endpoint.query_pairs_mut()
+        .append_pair("client", "gtx")
+        .append_pair("sl", &server.source)
+        .append_pair("tl", &server.target)
+        .append_pair("dt", "t")
+        .append_pair("q", &texts.join("\n"));
+    if endpoint.as_str().len() > 4096 {
+        return Err(Issue::TooLarge);
+    }
+    let (status, data) = service_http::provider_bytes(
+        "GET", endpoint.as_str(), &[("Accept", "application/json")], None, RESPONSE_BYTES,
+        std::time::Duration::from_secs(40), cancelled,
+    ).map_err(|error| transport(&error))?;
+    match status {
+        200 => {}
+        429 => return Err(Issue::Busy),
+        400 | 403 => return Err(Issue::Rejected),
+        _ => return Err(Issue::Unavailable),
+    }
+    let result: Value = serde_json::from_slice(&data).map_err(|_| Issue::BadResponse)?;
+    let mut translated = String::new();
+    for pair in result[0].as_array().ok_or(Issue::BadResponse)? {
+        let value = pair[0].as_str().ok_or(Issue::BadResponse)?;
+        if value.trim().is_empty() && pair[1].as_str().is_some_and(|s| !s.trim().is_empty()) {
+            return Err(Issue::BadResponse);
+        }
+        translated.push_str(value);
+    }
+    let values = if texts.len() == 1 {
+        vec![translated]
+    } else {
+        translated.lines().map(str::to_owned).collect()
+    };
+    if values.len() != texts.len() || values.iter().any(|s| s.trim().is_empty()) {
+        return Err(Issue::BadResponse);
+    }
+    Ok(values)
+}
+
 fn encode(
     server: &ReadingServer,
     texts: &[&str],
@@ -61,6 +143,9 @@ fn encode(
 ) -> Result<(Value, Option<Zeroizing<String>>), Issue> {
     let auth = |prefix| (!key.is_empty()).then(|| Zeroizing::new(format!("{prefix} {key}")));
     match server.provider.as_str() {
+        "huggingFace" if texts.len() == 1 => {
+            Ok((json!({"inputs": texts[0]}), auth("Bearer")))
+        }
         "libreTranslate" => {
             let mut payload = json!({
                 "q":texts,
@@ -82,7 +167,7 @@ fn encode(
             }
             Ok((payload, auth("DeepL-Auth-Key")))
         }
-        "openAiCompatible" => {
+        _ if server.uses_model() => {
             let from = if server.source == "auto" {
                 "the detected source language"
             } else {
@@ -95,21 +180,59 @@ fn encode(
                 server.target,
                 texts.len()
             );
+            if let Some(tuning) = &server.tuning {
+                system.push_str(match tuning.style.as_str() {
+                    "literary" => " Preserve literary imagery, cadence and figurative language.",
+                    "creative" => " Use idiomatic expressive language without adding events or details.",
+                    "dialogue" => " Preserve each speaker's voice, dialogue punctuation and register.",
+                    _ => " Translate accurately and naturally.",
+                });
+                system.push_str(match tuning.tone.as_str() {
+                    "formal" => " Use a formal register.",
+                    "casual" => " Use a conversational register.",
+                    "humorous" => " Keep the tone light and convey jokes naturally.",
+                    _ => "",
+                });
+                if tuning.preserve_novel_style {
+                    system.push_str(" Preserve the novel's narrative voice, perspective, names and paragraph structure.");
+                }
+            }
             if !server.prompt.is_empty() {
                 system.push(' ');
                 system.push_str(&server.prompt);
             }
             let user = serde_json::to_string(texts).map_err(|_| Issue::Rejected)?;
-            Ok((
-                json!({
-                    "model":server.model, "temperature":0.2,
-                    "messages":[
-                        {"role":"system","content":system},
-                        {"role":"user","content":user}
-                    ]
-                }),
-                auth("Bearer"),
-            ))
+            if server.provider == "claude" {
+                return Ok((json!({
+                    "model":server.model, "system":system,
+                    "messages":[{"role":"user","content":user}],
+                    "max_tokens":8192, "temperature":0.2
+                }), Some(Zeroizing::new(key.to_owned()))));
+            }
+            if server.provider == "gemini" {
+                return Ok((json!({
+                    "systemInstruction":{"parts":[{"text":system}]},
+                    "contents":[{"role":"user","parts":[{"text":user}]}],
+                    "generationConfig":{"temperature":0.2,"responseMimeType":"application/json"}
+                }), Some(Zeroizing::new(key.to_owned()))));
+            }
+            let mut body = json!({
+                "model":server.model,
+                "messages":[
+                    {"role":"system","content":system},
+                    {"role":"user","content":user}
+                ]
+            });
+            if server.provider == "ollama" {
+                body["stream"] = json!(false);
+                body["options"] = json!({"temperature":0.2});
+                if let Some(tuning) = &server.tuning && tuning.context_tokens > 0 {
+                    body["options"]["num_ctx"] = json!(tuning.context_tokens);
+                }
+            } else {
+                body["temperature"] = json!(0.2);
+            }
+            Ok((body, auth("Bearer")))
         }
         _ => Err(Issue::Rejected),
     }
@@ -166,6 +289,13 @@ enum ChatOutput {
 fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issue> {
     let invalid = |_| Issue::BadResponse;
     let values = match provider {
+        "huggingFace" => {
+            let response: Value = serde_json::from_slice(data).map_err(invalid)?;
+            let item = if response.is_array() { &response[0] } else { &response };
+            let translated = item["translation_text"].as_str()
+                .or_else(|| item["generated_text"].as_str()).ok_or(Issue::BadResponse)?;
+            vec![translated.to_owned()]
+        }
         "libreTranslate" => match serde_json::from_slice::<Libre>(data).map_err(invalid)?.text {
             LibreText::Single(text) => vec![text],
             LibreText::Multiple(texts) => texts,
@@ -176,15 +306,26 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
             .into_iter()
             .map(|item| item.text)
             .collect(),
-        "openAiCompatible" => {
-            let reply = serde_json::from_slice::<Chat>(data).map_err(invalid)?;
-            let raw = reply
-                .choices
-                .first()
-                .ok_or(Issue::BadResponse)?
-                .message
-                .content
-                .trim();
+        "openAiCompatible" | "ollama" | "openAi" | "openRouter" | "deepSeek"
+        | "nvidia" | "claude" | "gemini" => {
+            let message = match provider {
+                "claude" | "gemini" => {
+                    let response: Value = serde_json::from_slice(data).map_err(invalid)?;
+                    let parts = if provider == "claude" {
+                        &response["content"]
+                    } else {
+                        &response["candidates"][0]["content"]["parts"]
+                    };
+                    parts.as_array().ok_or(Issue::BadResponse)?.iter()
+                        .filter(|item| item["thought"] != true)
+                        .filter_map(|item| item["text"].as_str())
+                        .collect::<String>()
+                }
+                "ollama" => serde_json::from_slice::<Choice>(data).map_err(invalid)?.message.content,
+                _ => serde_json::from_slice::<Chat>(data).map_err(invalid)?
+                    .choices.into_iter().next().ok_or(Issue::BadResponse)?.message.content,
+            };
+            let raw = message.trim();
             let content = if raw.starts_with("```") {
                 raw.split_once('\n')
                     .and_then(|(_, block)| block.strip_suffix("```"))
@@ -253,6 +394,7 @@ mod tests {
             provider: "deepL".into(),
             model: String::new(),
             prompt: String::new(),
+            tuning: None,
         };
         let (body, auth) = encode(&settings, &["Hello"], "").expect("deepL request");
         assert_eq!(body["source_lang"], "DE");

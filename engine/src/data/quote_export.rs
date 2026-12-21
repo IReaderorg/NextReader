@@ -1,7 +1,7 @@
 //! Render the selected revision once. Flutter supplies its theme colors and
 //! owns clipboard/file access, so both bridges produce the same portable card.
 use super::{quotes, xml_text::escape};
-use crate::domain::quotes::QuoteExports;
+use crate::domain::quotes::{QuoteExports, QuoteStyle};
 use std::fmt::Write;
 use unicode_bidi::{Direction, get_base_direction};
 use unicode_segmentation::UnicodeSegmentation;
@@ -39,7 +39,7 @@ pub(crate) fn export(
     Ok(QuoteExports {
         plain: format!("“{text}”\n— {credit}"),
         markdown,
-        svg: card(&text, &credit, background, foreground, accent),
+        svg: card(&text, &credit, background, foreground, accent, quote.style),
     })
 }
 
@@ -87,7 +87,7 @@ fn lines(text: &str, columns: usize) -> Vec<(String, bool)> {
     rows
 }
 
-fn card(text: &str, credit: &str, bg: u32, fg: u32, accent: u32) -> String {
+fn card(text: &str, credit: &str, bg: u32, fg: u32, accent: u32, style: QuoteStyle) -> String {
     let body = lines(text, 46);
     let byline = lines(&format!("— {credit}"), 62);
     let credit_top = 134 + 32 * body.len();
@@ -98,9 +98,23 @@ fn card(text: &str, credit: &str, bg: u32, fg: u32, accent: u32) -> String {
     } else {
         48
     };
+    let (surface, accent) = match style {
+        QuoteStyle::Paper | QuoteStyle::Midnight | QuoteStyle::Sepia
+        | QuoteStyle::Ocean | QuoteStyle::Forest => (
+            format!(r##"<rect width="800" height="{height}" rx="24" fill="#{bg:06X}"/>"##),
+            accent,
+        ),
+        // The story palettes carry the second gradient stop in the accent
+        // slot. Keep legacy exports byte-compatible with their solid fills.
+        _ => (
+            format!(r##"<defs><linearGradient id="story" x2="0%" y2="100%"><stop stop-color="#{bg:06X}"/><stop offset="1" stop-color="#{accent:06X}"/></linearGradient></defs>
+  <rect width="800" height="{height}" rx="24" fill="url(#story)"/>"##),
+            fg,
+        ),
+    };
     let mut svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="{height}" viewBox="0 0 800 {height}">
-  <rect width="800" height="{height}" rx="24" fill="#{bg:06X}"/>
+  {surface}
   <text x="{mark}" y="64" font-family="Georgia, serif" font-size="44" fill="#{accent:06X}">“</text>
   <g font-family="Georgia, serif" font-size="22" fill="#{fg:06X}">
 "##

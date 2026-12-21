@@ -1,0 +1,80 @@
+{
+  "suite.title": {
+    "en": "Translation & Text Suite",
+    "es": "Traducción y texto",
+    "fa": "مجموعهٔ ترجمه و متن",
+    "ar": "أدوات الترجمة والنص"
+  },
+  "suite.models": {
+    "en": "AI Models",
+    "es": "Modelos de IA",
+    "fa": "مدل‌های هوش مصنوعی",
+    "ar": "نماذج الذكاء الاصطناعي"
+  },
+  "suite.model": {
+    "en": "AI Model",
+    "es": "Modelo de IA",
+    "fa": "مدل هوش مصنوعی",
+    "ar": "نموذج الذكاء الاصطناعي"
+  },
+  "suite.style": {
+    "en": "Context & Style",
+    "es": "Contexto y estilo",
+    "fa": "زمینه و سبک",
+    "ar": "السياق والأسلوب"
+  },
+  "suite.cleanup": {
+    "en": "Text Cleanup",
+    "es": "Limpieza de texto",
+    "fa": "پاک‌سازی متن",
+    "ar": "تنظيف النص"
+  },
+  "suite.saved": {
+    "en": "Translation settings saved.",
+    "es": "Se guardaron los ajustes de traducción.",
+    "fa": "تنظیمات ترجمه ذخیره شد.",
+    "ar": "تم حفظ إعدادات الترجمة."
+  },
+  "suite.dictionary": {
+    "en": "Glossary Dictionary",
+    "es": "Diccionario de términos",
+    "fa": "واژه‌نامه",
+    "ar": "قاموس المصطلحات"
+  },
+  "suite.replacements": {
+    "en": "Custom replacement rules",
+    "es": "Reglas de sustitución",
+    "fa": "قوانین جایگزینی سفارشی",
+    "ar": "قواعد الاستبدال المخصصة"
+  },
+  "suite.navigation": {
+    "en": "Hide chapter links and navigation hints.",
+    "es": "Oculta enlaces de capítulos e indicaciones de navegación.",
+    "fa": "پیوندهای فصل و راهنمای پیمایش را مخفی کن.",
+    "ar": "إخفاء روابط الفصول وتلميحات التنقل."
+  },
+  "suite.promotion": {
+    "en": "Hide lines that promote sites or groups.",
+    "es": "Oculta líneas que promocionan sitios o grupos.",
+    "fa": "خطوط تبلیغ سایت‌ها و گروه‌ها را مخفی کن.",
+    "ar": "إخفاء أسطر الترويج للمواقع والمجموعات."
+  },
+  "suite.watermark": {
+    "en": "Hide source links and translator credits.",
+    "es": "Oculta enlaces de origen y créditos de traducción.",
+    "fa": "پیوند منبع و نام مترجم را مخفی کن.",
+    "ar": "إخفاء روابط المصدر وأسماء المترجمين."
+  },
+  "suite.brackets": {
+    "en": "Hide lines enclosed in square brackets.",
+    "es": "Oculta líneas entre corchetes.",
+    "fa": "خطوط داخل کروشه را مخفی کن.",
+    "ar": "إخفاء الأسطر المحاطة بأقواس مربعة."
+  },
+  "suite.tokens": {
+    "en": "{0}K",
+    "es": "{0}K",
+    "fa": "{0} هزار",
+    "ar": "{0} ألف"
+  }
+}

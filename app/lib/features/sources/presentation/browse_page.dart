@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
-import '../../../design/controls.dart' show sheet;
+import '../../../design/controls.dart' show notify, sheet;
+import '../../translation/translation.dart' show catalogSession, CatalogTranslationStatus;
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
@@ -112,12 +113,40 @@ class _BrowsePageState extends State<BrowsePage> {
   late final StreamSubscription<void> _changes;
   late bool _searching;
   bool _expired = false;
+  int _catalogRequest = 0;
+
+  void _permissionChanged() {
+    if (!mounted || _expired) return;
+    setState(() {});
+  }
+
+  Future<void> _translate(int request, int start) async {
+    final session = catalogSession.value;
+    if (session == null || !session.titles || start >= _feed.matches.length) return;
+    bool current() => mounted && !_expired && request == _catalogRequest &&
+        identical(catalogSession.value, session) && widget.sources.every(_allowed);
+    if (!current()) return;
+    final titles = _feed.matches.skip(start)
+        .where((match) => !match.source.adult)
+        .map((match) => match.book.title);
+    try {
+      await session.loadTitles(titles, current);
+      if (current()) setState(() {});
+    } catch (_) {
+      if (mounted && !_expired && request == _catalogRequest &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        notify(context, context.l10n.catalogTextFailed);
+      }
+    }
+  }
   ShelfLayout? _localLayout;
+  String? _resultSource;
   bool get _globalSearch => widget.searchOnly || widget.sources.length > 1;
 
   @override
   void initState() {
     super.initState();
+    catalogSession.addListener(_permissionChanged);
     _downloads = DownloadScope.of(context);
     _feed = BrowseFeed(
       widget.sources,
@@ -144,6 +173,7 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   void dispose() {
+    catalogSession.removeListener(_permissionChanged);
     _changes.cancel();
     _feed.close();
     _input.dispose();
@@ -153,6 +183,7 @@ class _BrowsePageState extends State<BrowsePage> {
 
   void _more() {
     if (!mounted ||
+        _resultSource != null ||
         _expired ||
         !_scroll.hasClients ||
         _feed.loading ||
@@ -171,14 +202,21 @@ class _BrowsePageState extends State<BrowsePage> {
     Map<String, String>? filters,
   }) async {
     final replacing = query != null || order != null || filters != null;
+    if (replacing) {
+      _catalogRequest++;
+      _resultSource = null;
+    }
+    final request = _catalogRequest;
+    final start = replacing ? 0 : _feed.matches.length;
     final task = replacing
         ? _feed.restart(query: query ?? '', order: order, filters: filters)
         : _feed.load();
     if (replacing && _scroll.hasClients) _scroll.jumpTo(0);
     if (!initial) setState(() {});
     await task;
-    if (!mounted || _expired) return;
+    if (!mounted || _expired || request != _catalogRequest) return;
     setState(() {});
+    unawaited(_translate(request, start));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _scroll.hasClients &&
@@ -207,6 +245,11 @@ class _BrowsePageState extends State<BrowsePage> {
   Future<void> _add(BookMatch match) async {
     final key = (match.source.id, match.book.url);
     if (_saving.contains(key) || !_allowed(match.source) || _expired) return;
+    if (_feed.query.isEmpty &&
+        ReadingScope.maybeOf(context)?.onlyUpdateOnFinding == true) {
+      notify(context, context.l10n.readerOnlyUpdateHint);
+      return;
+    }
     setState(() => _saving.add(key));
     try {
       final visit = await _downloads.visitCatalog(match);
@@ -334,6 +377,21 @@ class _BrowsePageState extends State<BrowsePage> {
                         ),
                       ],
               ),
+              if (!_expired && !_searching && widget.sources.any((s) => !s.adult))
+                const CatalogTranslationStatus(),
+              if (!_expired && widget.sources.length > 1 && _feed.matches.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                  child: Row(
+                    children: [
+                      _sourceChip(null, strings.readerAllSources),
+                      for (final source in widget.sources)
+                        if (_feed.forSource(source.id).isNotEmpty && _allowed(source))
+                          _sourceChip(source.id, source.name),
+                    ],
+                  ),
+                ),
               if (!_expired && !_searching && orders.length > 1)
                 DefaultTabController(
                   key: ValueKey(_feed.order),
@@ -427,7 +485,7 @@ class _BrowsePageState extends State<BrowsePage> {
         },
       );
     }
-    final entries = _feed.matches;
+    final entries = _feed.forSource(_resultSource);
     if (entries.isEmpty && _feed.loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -453,13 +511,18 @@ class _BrowsePageState extends State<BrowsePage> {
       );
     } else if (_feed.loading) {
       footer = const LinearProgressIndicator();
+    } else if (_resultSource != null && _feed.more) {
+      footer = TextButton(
+        onPressed: () => _load(),
+        child: Text(context.l10n.readerLoadMoreSources),
+      );
     } else {
       footer = null;
     }
     return RefreshIndicator(
       onRefresh: () => _load(query: _feed.query),
       child: BookViewport(
-        key: ValueKey((_feed.query, _feed.order, _feed.filters, layout)),
+        key: ValueKey((_feed.query, _feed.order, _feed.filters, layout, _resultSource)),
         controller: _scroll,
         layout: layout,
         columns: columns,
@@ -470,23 +533,37 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
+  Widget _sourceChip(String? id, String label) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: Space.sm),
+    child: ChoiceChip(
+      selected: _resultSource == id,
+      label: Text(context.l10n.readerSourceCount(label, _feed.forSource(id).length)),
+      onSelected: (_) {
+        if (_resultSource == id || _expired) return;
+        setState(() => _resultSource = id);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+    ),
+  );
+
   Widget _tile(BookMatch match, ShelfLayout layout) {
     final book = match.book;
     final key = (match.source.id, book.url);
+    final title = match.source.adult ? book.title : catalogSession.value?.title(book.title) ?? book.title;
     final author = [
       if (book.author.isNotEmpty) book.author,
       if (_globalSearch) match.source.name,
     ].join(' · ');
     return BookTile(
       key: ValueKey(key),
-      title: book.title,
+      title: title,
       author: author,
       layout: layout,
       cover: CatalogCover(
         source: match.source,
         book: book.url,
         missingLabel: layout == ShelfLayout.cover
-            ? BookCaption(title: book.title, author: author, overlay: true)
+            ? BookCaption(title: title, author: author, overlay: true)
             : null,
       ),
       trailing: _saving.contains(key)
@@ -501,10 +578,12 @@ class _BrowsePageState extends State<BrowsePage> {
             )
           : null,
       onTap: () async {
+        final fromSearch = _feed.query.isNotEmpty;
         bool? saved;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => DetailsPage(
+              fromSearch: fromSearch,
               match: match,
               onSave: widget.onSave,
               onMembership: (value) => saved = value,

@@ -6,7 +6,10 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_licenses.dart';
+import 'platform/display.dart';
 import 'app_services.dart';
+import 'features/library/domain/opds.dart';
+import 'features/library/presentation/opds_catalog.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
@@ -40,6 +43,7 @@ import 'features/sources/webview_challenge.dart';
 import 'features/sources/presentation/add_source_page.dart';
 import 'features/sources/presentation/available_sources_view.dart';
 import 'features/sources/presentation/sources_page.dart';
+import 'features/sources/presentation/migrate_linked_book.dart';
 import 'features/sources/repositories.dart';
 import 'features/statistics/domain/statistics.dart';
 import 'features/statistics/reading_activity.dart';
@@ -75,7 +79,10 @@ class NextReader extends StatefulWidget {
 
 class _NextReaderState extends State<NextReader> {
   late bool _started = widget.storage?.completed ?? true;
-  late final downloads = widget.downloads ?? createDownloads(widget.library);
+  late final downloads = widget.downloads ?? createDownloads(
+    widget.library,
+    downloadNewChapters: () => settings.downloadNewChapters,
+  );
   late final settings = ReadingPreferences(
     widget.preferences,
     fontRepository: widget.fontRepository,
@@ -92,6 +99,12 @@ class _NextReaderState extends State<NextReader> {
   );
   late final _themeChanges = Listenable.merge([settings, _systemLocale]);
 
+  @override
+  void initState() {
+    super.initState();
+    unawaited(DeviceDisplay.watchAccents(settings.setSystemAccents));
+  }
+
   ReadingActivity? _activity() {
     final repo = widget.statistics ?? widget.library;
     return repo is StatisticsRepository
@@ -101,6 +114,7 @@ class _NextReaderState extends State<NextReader> {
 
   @override
   void dispose() {
+    unawaited(DeviceDisplay.watchAccents(null));
     if (widget.downloads == null) downloads.dispose();
     if (widget.services == null) services.dispose();
     activity?.dispose();
@@ -140,6 +154,11 @@ class _NextReaderState extends State<NextReader> {
                     MediaQuery.platformBrightnessOf(context),
                     locale: locale,
                     trueBlack: settings.trueBlackMode,
+                    systemAccents: settings.materialYou ? settings.systemAccents : null,
+                    appFamily: settings.appFontFamily(settings.appTypeface),
+                    customToolbar: settings.customToolbarColor == null
+                        ? null
+                        : Color(settings.customToolbarColor!),
                     customPrimary: settings.customPrimaryColor == null
                         ? null
                         : Color(settings.customPrimaryColor!),
@@ -219,7 +238,7 @@ class _HomeState extends State<_Home> {
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
-  double? updateProgress;
+  final _updateProgress = ValueNotifier<double?>(null);
   bool _fontRequested = false;
 
   @override
@@ -278,6 +297,7 @@ class _HomeState extends State<_Home> {
 
   @override
   void dispose() {
+    _updateProgress.dispose();
     unawaited(_deepLinkSub?.cancel());
     super.dispose();
   }
@@ -325,18 +345,22 @@ class _HomeState extends State<_Home> {
     }
   }
 
-  Future<void> _checkSources() async {
+  Future<void> _checkSources([Iterable<int>? bookIds]) async {
     if (updating) return;
     setState(() {
       updating = true;
-      updateProgress = null;
+      _updateProgress.value = null;
       _stopUpdate = false;
     });
     try {
       final report = await DownloadScope.of(context).refreshAll(
+        bookIds: bookIds,
         cancelled: () => !mounted || _stopUpdate,
         progress: (current, total) {
-          if (mounted) setState(() => updateProgress = current / total);
+          if (!mounted || !updating) return;
+          _updateProgress.value = total > 0
+              ? (current / total).clamp(0.0, 1.0)
+              : null;
         },
       );
       if (!mounted) return;
@@ -460,11 +484,13 @@ class _HomeState extends State<_Home> {
     });
   }
 
-  Future<void> _import() async {
+  Future<void> _import({OpdsCatalog? catalog}) async {
     if (importing) return;
     setState(() => importing = true);
     try {
-      final book = await widget.library.importBook();
+      final book = catalog == null
+          ? await widget.library.importBook()
+          : await showOpdsCatalog(context, catalog);
       if (book != null && mounted) {
         _refresh();
         final s = context.l10n;
@@ -530,19 +556,58 @@ class _HomeState extends State<_Home> {
 
   Future<void> _openFromShelf(Book book, int? lastChapter) async {
     final request = ++_linkRequest;
-    if (lastChapter == null) return _open(book);
     final shelf = _shelf.currentState;
     final route = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final windows = AppServicesScope.bookWindowsOf(context);
+    bool current() =>
+        mounted &&
+        request == _linkRequest &&
+        shelf?.mounted == true &&
+        tab == ReaderTab.library &&
+        !selecting &&
+        route?.isCurrent == true &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+
+    // Apply this preference only at the shelf. Incoming deep links always
+    // resolve in their own window and cannot recursively spawn another one.
+    var separate = false;
+    if (windows.supported) {
+      final store = AppServicesScope.maybeOf(context)?.platformSettings ??
+          platformSettingsStore;
+      try {
+        separate = (await store.load()).openBooksInNewWindow;
+      } catch (_) {
+        // Preferences unavailable: keep local navigation usable.
+      }
+    }
+    if (!current()) return;
+    Future<void> open(Book target, int? chapter, bool Function() active) async {
+      if (!active()) return;
+      if (separate) {
+        try {
+          if (await windows.openBookWindow(bookId: target.id, chapter: chapter)) {
+            return;
+          }
+        } catch (_) {
+          // A blocked browser window or failed process launch falls back here.
+        }
+        if (!mounted || !active()) return;
+        notify(context, context.l10n.bookNewWindowError);
+      }
+      await _open(target, chapter, active);
+    }
+
+    if (lastChapter == null) return open(book, null, current);
+    if (!mounted) return;
     await openBookById(
       context,
       library: widget.library,
       id: book.id,
-      current: () =>
-          request == _linkRequest &&
-          shelf?.mounted == true &&
-          !selecting &&
-          route?.isCurrent == true,
-      open: (latest, current) => _open(latest, latest.chapter, current),
+      current: current,
+      open: (latest, active) => open(latest, latest.chapter, active),
     );
   }
 
@@ -568,6 +633,9 @@ class _HomeState extends State<_Home> {
         settings: widget.settings,
         open: _openFromShelf,
         onImport: _import,
+        onOpds: widget.library is OpdsCatalog
+            ? () => _import(catalog: widget.library as OpdsCatalog)
+            : null,
         // The mounted shelf refreshes its own edits. Invalidate only the
         // shared activity and command palette cache here.
         onChanged: () => _activity = null,
@@ -577,6 +645,7 @@ class _HomeState extends State<_Home> {
           }
         },
         onRefresh: _checkSources,
+        onRefreshBooks: _checkSources,
         onSync: () => showSyncAndBackupConfig(
           context,
           library: widget.library,
@@ -600,7 +669,7 @@ class _HomeState extends State<_Home> {
         }
         final books = snapshot.data;
         if (books == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: LoadingSpinner());
         }
         return ActivityPage(
           key: ValueKey(tab),
@@ -610,6 +679,7 @@ class _HomeState extends State<_Home> {
           open: _open,
           onChanged: _refresh,
           onRefresh: _checkSources,
+          onRefreshBooks: _checkSources,
           onSelectionChanged: (value) {
             if (mounted && selecting != value) {
               setState(() => selecting = value);
@@ -766,7 +836,6 @@ class _HomeState extends State<_Home> {
     final size = MediaQuery.sizeOf(context);
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
-    final floatingNav = !wide && !selecting;
     final navigation = selecting
         ? null
         : ReaderNavigation(
@@ -826,9 +895,7 @@ class _HomeState extends State<_Home> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          extendBody: floatingNav,
           body: SafeArea(
-            bottom: !floatingNav,
             child: Row(
               children: [
                 if (wide && navigation != null) ...[
@@ -850,8 +917,10 @@ class _HomeState extends State<_Home> {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: LinearProgressIndicator(
-                                      value: updateProgress,
+                                    child: ValueListenableBuilder<double?>(
+                                      valueListenable: _updateProgress,
+                                      builder: (_, progress, _) =>
+                                          LoadingBar(value: progress),
                                     ),
                                   ),
                                   TextButton(
@@ -899,6 +968,7 @@ class _SourcesHubState extends State<_SourcesHub> {
   int _refreshTick = 0;
   bool _refreshing = false;
   int? _availableCount;
+  bool? _countAdult;
 
   @override
   void initState() {
@@ -937,6 +1007,21 @@ class _SourcesHubState extends State<_SourcesHub> {
     super.dispose();
   }
 
+  Future<void> _browseSettings() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: Text(context.l10n.sourceBrowseSettings)),
+        body: SafeArea(
+          child: SourcesPage(
+            discover: false,
+            registry: _registry,
+            onSave: widget.onSave,
+          ),
+        ),
+      ),
+    ));
+  }
+
   Future<void> _openAddSource() async {
     final ok = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
@@ -959,85 +1044,65 @@ class _SourcesHubState extends State<_SourcesHub> {
 
     Widget segment(int index, String label, int? count) {
       final active = _tab == index;
+      final ink = active ? colors.onPrimary : colors.onSurface;
       return Expanded(
         child: Semantics(
           container: true,
           button: true,
           selected: active,
-          label: count == null
-              ? label
-              : strings.sourceInstallNamedCount(label, count),
-          child: InkWell(
-            borderRadius: Space.pill,
-            onTap: () => setState(() => _tab = index),
-            child: ExcludeSemantics(
-              child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: active ? colors.surface : Colors.transparent,
-                  borderRadius: Space.pill,
-                  boxShadow: active
-                      ? [
-                          BoxShadow(
-                            color: colors.shadow.withValues(alpha: .10),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: active
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: active
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (count != null) ...[
-                      const SizedBox(width: 6),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: active
-                              ? colors.primary.withValues(alpha: .16)
-                              : colors.onSurfaceVariant.withValues(alpha: .14),
-                          borderRadius: Space.pill,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 1,
-                          ),
+          label: count == null ? label : strings.sourceInstallNamedCount(label, count),
+          child: Material(
+            color: active ? colors.primary : Colors.transparent,
+            borderRadius: Space.control,
+            animationDuration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero : const Duration(milliseconds: 120),
+            child: InkWell(
+              borderRadius: Space.control,
+              onTap: () {
+                if (!active) setState(() => _tab = index);
+              },
+              child: ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (box.maxWidth >= 148 && MediaQuery.textScalerOf(context).scale(14) < 20) ...[
+                          Icon(index == 0 ? Icons.check_rounded : Icons.download_rounded,
+                              color: ink, size: 18),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
                           child: Text(
-                            strings.formatNumber(count),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: active
-                                  ? colors.primary
-                                  : colors.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
+                            label,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w600, color: ink,
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ],
+                        if (count != null) ...[
+                          const SizedBox(width: 6),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: ink.withValues(alpha: .12),
+                              borderRadius: Space.pill,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                              child: Text(
+                                count > 99 ? strings.sourceOver99 : strings.formatNumber(count),
+                                style: theme.textTheme.labelSmall?.copyWith(color: ink),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1077,7 +1142,7 @@ class _SourcesHubState extends State<_SourcesHub> {
               )
             else
               HomeToolbar(
-                strings.sources,
+                strings.browse,
                 actions: [
                   IconButton(
                     tooltip: strings.sourceHubSearch,
@@ -1093,10 +1158,22 @@ class _SourcesHubState extends State<_SourcesHub> {
                     tooltip: strings.sourceHubOptions,
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (value) {
+                      if (value == 'global') {
+                        unawaited(showSourceSearch(
+                          context, registry: _registry, onSave: widget.onSave,
+                        ));
+                      }
+                      if (value == 'settings') unawaited(_browseSettings());
+                      if (value == 'migrate') {
+                        unawaited(showLinkedBookMigration(context, DownloadScope.of(context)));
+                      }
                       if (value == 'repos') unawaited(_openRepositories());
                       if (value == 'add') unawaited(_openAddSource());
                     },
                     itemBuilder: (_) => [
+                      PopupMenuItem(value: 'global', child: Text(strings.sourceHubSearchAll)),
+                      PopupMenuItem(value: 'settings', child: Text(strings.sourceBrowseSettings)),
+                      PopupMenuItem(value: 'migrate', child: Text(strings.sourceMigrateFrom)),
                       PopupMenuItem(
                         value: 'repos',
                         child: Text(strings.sourceInstallRepositories),
@@ -1113,15 +1190,16 @@ class _SourcesHubState extends State<_SourcesHub> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest.withValues(alpha: .72),
-                  borderRadius: Space.pill,
+                  color: colors.surfaceContainerLow,
+                  borderRadius: Space.card,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
                       segment(0, strings.sourceHubInstalled, installedCount),
-                      segment(1, strings.sourceHubAvailable, _availableCount),
+                      segment(1, strings.sourceHubAvailable,
+                          _countAdult == _registry.showAdult ? _availableCount : null),
                     ],
                   ),
                 ),
@@ -1142,8 +1220,11 @@ class _SourcesHubState extends State<_SourcesHub> {
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
                       onCountChanged: (n) {
-                        if (mounted && _availableCount != n) {
-                          setState(() => _availableCount = n);
+                        if (mounted && (_availableCount != n || _countAdult != _registry.showAdult)) {
+                          setState(() {
+                            _availableCount = n;
+                            _countAdult = _registry.showAdult;
+                          });
                         }
                       },
                     ),

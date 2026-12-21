@@ -72,6 +72,7 @@ impl Fixture {
             provider: provider.into(),
             model: "fixture".into(),
             prompt: "Keep honorifics.".into(),
+            tuning: None,
         };
         let revision = reading_rules::set_server(&db, Some(server), 0)
             .expect("server")

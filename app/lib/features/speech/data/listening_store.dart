@@ -27,6 +27,10 @@ final class LocalListeningStore implements ListeningStore {
           : value;
     }
 
+    int merge(Object? value) =>
+        value is int && ListeningOptions.mergePresets.contains(value)
+            ? value
+            : 0;
     final size = json['size'];
     return ListeningOptions(
       immersive: json['immersive'] == true,
@@ -42,8 +46,12 @@ final class LocalListeningStore implements ListeningStore {
           orElse: () => fallback.alignment,
         ),
       ),
+      nativeMerge: merge(json['nativeMerge']),
+      remoteMerge: merge(json['remoteMerge']),
       autoNext: json['autoNext'] == true,
       pauseOnExit: json['pauseOnExit'] != false,
+      followSpeech: json['followSpeech'] != false,
+      paged: json['paged'] == true,
       highlight: json['highlight'] != false,
       sentences: json['sentences'] == true,
     );
@@ -63,8 +71,12 @@ final class LocalListeningStore implements ListeningStore {
         'mark': options.style.mark,
         'size': options.style.size,
         'alignment': options.style.alignment.name,
+        'nativeMerge': options.nativeMerge,
+        'remoteMerge': options.remoteMerge,
         'autoNext': options.autoNext,
         'pauseOnExit': options.pauseOnExit,
+        'followSpeech': options.followSpeech,
+        'paged': options.paged,
         'highlight': options.highlight,
         'sentences': options.sentences,
       }),

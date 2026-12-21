@@ -198,7 +198,39 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label.typography, style: theme.textTheme.titleMedium),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.sm,
+          children: [
+            Text(label.fontSize, style: theme.textTheme.labelLarge),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton.filled(
+                  tooltip: label.readerDecreaseSize,
+                  icon: const Icon(Icons.remove_rounded),
+                  onPressed: size <= 14 || _size != null ? null : () =>
+                      savePreference(context, () => widget.onChanged(
+                        size: (size - 1).clamp(14.0, 36.0).toDouble(),
+                      )),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                  child: Text(label.formatNumber(size.round())),
+                ),
+                IconButton.filled(
+                  tooltip: label.readerIncreaseSize,
+                  icon: const Icon(Icons.add_rounded),
+                  onPressed: size >= 36 || _size != null ? null : () =>
+                      savePreference(context, () => widget.onChanged(
+                        size: (size + 1).clamp(14.0, 36.0).toDouble(),
+                      )),
+                ),
+              ],
+            ),
+          ],
+        ),
         if (widget.fonts?.active == null)
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,

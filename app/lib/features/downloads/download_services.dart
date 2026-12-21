@@ -7,10 +7,18 @@ import '../sources/data/wasm_backend_native.dart';
 import '../sources/source_services.dart';
 import 'data/engine_downloads.dart';
 import 'data/preview_downloads.dart';
+import 'data/storage_maintenance.dart';
 import 'domain/linked_library.dart';
 import 'domain/source_library.dart';
+import 'domain/storage_cleanup.dart';
 
-SourceLibrary createDownloads(LinkedLibrary library) {
+StorageMaintenance? maintenanceFor(LinkedLibrary library) =>
+    library is NativeLibrary ? EngineStorageMaintenance(library.database) : null;
+
+SourceLibrary createDownloads(
+  LinkedLibrary library, {
+  bool Function()? downloadNewChapters,
+}) {
   final sources = wasmBackend;
   return SourceLibrary(
     library,
@@ -28,6 +36,7 @@ SourceLibrary createDownloads(LinkedLibrary library) {
             sources: sources is NativeWasmBackend ? sources : null,
           )
         : PreviewDownloads(library),
+    downloadNewChapters: downloadNewChapters,
     covers: sourceCovers,
     comparison: sources is NativeWasmBackend
         ? EngineSourceComparison(sources)

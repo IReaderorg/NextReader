@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 
 import '../../speech/presentation/speech_sheet.dart';
@@ -11,7 +12,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
+import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/presentation/source_report_sheet.dart';
+import '../../sources/presentation/book_web_page.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/notebook.dart';
 import 'position_review.dart';
@@ -19,6 +23,7 @@ import 'preferences_sheet.dart';
 import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
 import 'chapter_illustrations.dart';
+import 'chapter_prompt.dart';
 import 'reader_navigation.dart';
 import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
@@ -172,6 +177,10 @@ class _ReaderPageState extends State<ReaderPage> {
 
   void _syncDisplay() {
     final active = _displayActive;
+    if (!active || widget.settings.incognito ||
+        !widget.settings.preloadOnWifi || !widget.settings.preloadNextChapter) {
+      _cancelWifiPreload();
+    }
     if (active) {
       _session.start();
     } else {
@@ -326,10 +335,111 @@ class _ReaderPageState extends State<ReaderPage> {
     });
   }
 
+  bool _checkingTranslation = false;
+
+  Future<void> _translateNext() async {
+    final target = index + 1;
+    if (_checkingTranslation || closing || target >= marks.length) return;
+    _checkingTranslation = true;
+    _auto.stop();
+    final request = generation;
+    final session = _security?.coverSession;
+    bool current() => mounted && !closing &&
+        request == generation && target == index + 1 &&
+        _security?.sealed != true && _security?.coverSession == session &&
+        ModalRoute.of(context)?.isCurrent == true;
+    try {
+      final rows = await widget.library.contents(widget.book.id);
+      if (!current()) return;
+      if (target >= rows.length || !rows[target].available ||
+          rows[target].title != widget.chapters[target].title) {
+        notify(context, context.l10n.translationDownloadFirst);
+        return;
+      }
+      final saved = await savedTranslations.load(
+        widget.book.id,
+        target,
+        matching: false,
+      );
+      if (!current()) return;
+      if (saved != null) {
+        notify(context, context.l10n.readerAlreadyTranslated);
+        return;
+      }
+      final queued = await showBatchChapterTranslation(
+        context,
+        bookId: widget.book.id,
+        chapterIndices: [target],
+      );
+      if (current() && queued > 0) {
+        notify(context, context.l10n.readingRuleQueued(queued));
+      }
+    } catch (_) {
+      if (current()) notify(context, context.l10n.savedTranslationLoadFailed);
+    } finally {
+      _checkingTranslation = false;
+    }
+  }
+
   Future<void> _readerAction(String choice) async {
     final raw = original;
     if (raw == null) return;
     switch (choice) {
+      case 'book_website':
+      case 'source_report':
+        final id = widget.book.sourceId;
+        if (id == null || _security?.sealed == true) return;
+        final registry = DownloadScope.of(context).registry;
+        final revision = generation;
+        final session = _security?.coverSession;
+        try {
+          await registry.load();
+          if (!mounted || closing || revision != generation ||
+              _security?.sealed == true || session != _security?.coverSession ||
+              ModalRoute.isCurrentOf(context) != true) return;
+          final item = registry.find(id);
+          if (item == null || !item.enabled) {
+            notify(context, context.l10n.catalogChanged);
+            return;
+          }
+          if (choice == 'source_report') {
+            await showSourceReportSheet(context, item);
+            return;
+          }
+          final owner = DownloadScope.of(context);
+          final bookId = widget.book.id;
+          if (owner.library != widget.library) return;
+          final link = await owner.library.linkedBook(bookId);
+          if (!mounted || closing || revision != generation ||
+              _security?.sealed == true || session != _security?.coverSession ||
+              ModalRoute.isCurrentOf(context) != true) return;
+          if (link == null || link.sourceId != id ||
+              !identical(registry.find(id), item)) {
+            notify(context, context.l10n.catalogChanged);
+            return;
+          }
+          final saved = await showBookWebPage(
+            context,
+            title: widget.book.title,
+            target: (
+              bookId: bookId,
+              revision: link.revision,
+              sourceId: link.sourceId,
+              bookUrl: link.details.book.url,
+            ),
+            onCommitted: () => owner.forget(bookId),
+          );
+          if (saved && mounted && !closing && revision == generation &&
+              ModalRoute.isCurrentOf(context) == true) {
+            notify(context, context.l10n.bookWebUpdated);
+            // Return to the book before navigating with a changed chapter map.
+            await _leave();
+          }
+        } catch (_) {
+          if (mounted && _security?.sealed != true && revision == generation) {
+            notify(context, context.l10n.sourceHubLoadFailed);
+          }
+        }
       case 'search':
       case 'notes':
         final result = await showNotebook(
@@ -355,6 +465,20 @@ class _ReaderPageState extends State<ReaderPage> {
           bookId: widget.book.id,
           bookTitle: widget.book.title,
         );
+      case 'community_translation':
+        final request = generation;
+        final result = await showCommunityTranslation(
+          context, bookId: widget.book.id, chapterIndex: index,
+        );
+        if (mounted && !closing && request == generation && result != null &&
+            original == raw && _security?.sealed != true) {
+          setState(() {
+            _setTranslation(result);
+            showOriginal = false;
+          });
+        }
+      case 'translate_next':
+        await _translateNext();
       case 'translate':
         final request = generation;
         final result = await showChapterTranslation(
@@ -389,6 +513,23 @@ class _ReaderPageState extends State<ReaderPage> {
             showOriginal = false;
           });
         }
+      case 'art':
+        _auto.stop();
+        await showChapterPrompt(
+          context,
+          book: widget.book.title,
+          chapter: raw.title,
+          text: showOriginal ? raw.text : translated ?? (chapter ?? raw).text,
+        );
+      case 'comments':
+        _auto.stop();
+        await showChapterComments(
+          context,
+          bookId: widget.book.id,
+          bookTitle: widget.book.title,
+          chapterIndex: index,
+          chapterTitle: raw.title,
+        );
       case 'review':
         await showChapterReviewDialog(
           context,
@@ -396,19 +537,28 @@ class _ReaderPageState extends State<ReaderPage> {
           chapterIndex: index,
           chapterTitle: raw.title,
         );
+      case 'copy_quote':
       case 'quote':
-        final sourceText =
-            (translated != null && !showOriginal
-                    ? translated!
-                    : (chapter ?? raw).text)
-                .trim();
-        final firstPara = sourceText
-            .split(RegExp(r'\r?\n+'))
-            .map((line) => line.trim())
-            .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-        final excerpt = firstPara.length > 400
-            ? '${firstPara.substring(0, 400).trimRight()}…'
-            : firstPara;
+        final sourceText = (translated != null && !showOriginal
+                ? translated!
+                : showOriginal ? raw.text : (chapter ?? raw).text)
+            .trimLeft();
+        // Inspect only the first excerpt, even for a very long chapter.
+        final prefix = sourceText.substring(0, sourceText.length.clamp(0, 401));
+        final lineEnd = prefix.indexOf(RegExp(r'[\r\n]'));
+        final end = lineEnd < 0 ? sourceText.length : lineEnd;
+        var cut = end.clamp(0, 400);
+        if (cut < end && (sourceText.codeUnitAt(cut) & 0xfc00) == 0xdc00) {
+          cut--;
+        }
+        final first = sourceText.substring(0, cut).trimRight();
+        final excerpt = cut < end ? '$first…' : first;
+        if (choice == 'copy_quote') {
+          if (excerpt.isNotEmpty) {
+            await copyText(context, excerpt, success: context.l10n.quoteCopied);
+          }
+          return;
+        }
         await showQuoteEditor(
           context,
           repository: quoteRepository,
@@ -558,9 +708,64 @@ class _ReaderPageState extends State<ReaderPage> {
 
   ReaderSection? _prefetched;
   int? _prefetchingIndex;
+  Timer? _wifiDelay;
+  Object? _wifiTicket;
+  bool _wifiInFlight = false;
+
+  void _cancelWifiPreload() {
+    _wifiDelay?.cancel();
+    _wifiDelay = null;
+    _wifiTicket = null;
+  }
+
+  void _scheduleWifiPreload(int next, int revision) {
+    final source = widget.book.sourceId;
+    final security = _security;
+    if (source == null || security == null || _wifiInFlight ||
+        !supportsValidatedWifi || !widget.settings.preloadOnWifi) return;
+    final session = security.coverSession;
+    final ticket = Object();
+    _wifiTicket = ticket;
+    bool active() =>
+        mounted && identical(ticket, _wifiTicket) &&
+        generation == revision && next == index + 1 &&
+        _displayActive && !_needsReview && !_infinite &&
+        identical(security, _security) && security.coverSession == session &&
+        !widget.settings.incognito && widget.settings.preloadNextChapter &&
+        widget.settings.preloadOnWifi && ModalRoute.isCurrentOf(context) == true;
+    if (!active()) return;
+    // Let rapid chapter changes and the first paint finish before any work.
+    _wifiDelay = Timer(const Duration(milliseconds: 1500), () async {
+      if (!mounted || !active() || _wifiInFlight) return;
+      final downloads = DownloadScope.of(context);
+      if (downloads.library != widget.library) return;
+      _wifiInFlight = true;
+      try {
+        if (!await onValidatedWifi() || !active()) return;
+        final latest = await widget.library.contents(widget.book.id);
+        if (!active() || next >= latest.length || latest[next].available ||
+            latest[next].title != widget.chapters[next].title) return;
+        await downloads.preloadNext(
+          widget.book.id, next, source,
+          active: active,
+          onWifi: onValidatedWifi,
+        );
+      } catch (_) {
+        // A later explicit open owns errors, permission prompts and retries.
+      } finally {
+        _wifiInFlight = false;
+        if (identical(ticket, _wifiTicket)) _cancelWifiPreload();
+      }
+    });
+  }
 
   void _schedulePreload(int currentIndex, int requestGeneration) {
     final next = currentIndex + 1;
+    if (mounted && !closing && !_infinite && widget.settings.preloadNextChapter &&
+        next < widget.chapters.length && !widget.chapters[next].available) {
+      _scheduleWifiPreload(next, requestGeneration);
+      return;
+    }
     if (!mounted ||
         closing ||
         !widget.settings.preloadNextChapter ||
@@ -851,7 +1056,16 @@ class _ReaderPageState extends State<ReaderPage> {
   void _record(double next) {
     if (chapter == null || closing) return;
     fraction = next.clamp(0, 1);
-    _position.value = fraction;
+    // Keep every sample for resume and statistics. On long auto-scrolling
+    // chapters the thumb may take many frames to move even half a pixel.
+    final previous = _position.value;
+    if (!_auto.running ||
+        fraction == 0 ||
+        fraction == 1 ||
+        (previous - fraction).abs() >= 0.0005 ||
+        (previous * 100).round() != (fraction * 100).round()) {
+      _position.value = fraction;
+    }
     activity?.clock.progress(fraction);
     if (_auto.running && _debounce?.isActive == true) return;
     _debounce?.cancel();
@@ -946,6 +1160,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   void dispose() {
+    _cancelWifiPreload();
     _debounce?.cancel();
     readingRulesChanged.removeListener(_rulesChanged);
     _session.stop();
@@ -1035,6 +1250,8 @@ class _ReaderPageState extends State<ReaderPage> {
                     index: index,
                     count: marks.length,
                     chapterTitle: title,
+                    titleAt: (i) => i == index ? title : widget.chapters[i].title,
+                    jumpToChapter: part == null ? null : (i) => _open(i),
                     progress: _position,
                     autoScroll: _paged ? null : _auto,
                     seek: part == null ? null : _seek,
@@ -1050,6 +1267,12 @@ class _ReaderPageState extends State<ReaderPage> {
                       PreferencesSheet(
                         settings: settings,
                         navigation: ReaderNavigationControls.sections,
+                        bookId: widget.book.id,
+                        bookTitle: widget.book.title,
+                        translateNext: !last && part != null ? _translateNext : null,
+                        copyQuote: part != null && part.text.isNotEmpty
+                            ? () => _readerAction('copy_quote')
+                            : null,
                       ),
                     ),
                   )
@@ -1063,7 +1286,7 @@ class _ReaderPageState extends State<ReaderPage> {
                       child: part == null
                           ? error == null
                                 ? const Center(
-                                    child: CircularProgressIndicator(),
+                                    child: LoadingSpinner(),
                                   )
                                 : EmptyPanel(
                                     title: context.l10n.safeSourceReadTitle,
@@ -1124,6 +1347,9 @@ class _ReaderPageState extends State<ReaderPage> {
       counter: _paged && part != null && widget.settings.showPageNumber
           ? ReaderCounter(index: index, count: marks.length, pages: _pages)
           : null,
+      canTranslate: original?.text.isNotEmpty == true,
+      canGenerateArt: part?.text.isNotEmpty == true,
+      canReport: widget.book.sourceId != null,
       bookmarked: marks[index],
       onBookmark: marking ? null : _mark,
       onReload: part == null ? null : () => _open(index),
@@ -1152,6 +1378,16 @@ class _ReaderPageState extends State<ReaderPage> {
             value: 'translate',
             child: Text(context.l10n.translate),
           ),
+        if (!widget.settings.incognito && original?.text.isNotEmpty == true)
+          PopupMenuItem(
+            value: 'community_translation',
+            child: Text(s.sharingTitle),
+          ),
+        if (index + 1 < marks.length)
+          PopupMenuItem(
+            value: 'translate_next',
+            child: Text(s.readerTranslateNext),
+          ),
         if (_savedText != null)
           PopupMenuItem(
             value: 'clear_translation',
@@ -1161,8 +1397,10 @@ class _ReaderPageState extends State<ReaderPage> {
           value: 'rules',
           child: Text(context.l10n.readingRuleTitle),
         ),
+        PopupMenuItem(value: 'comments', child: Text(s.readerComments)),
         PopupMenuItem(value: 'review', child: Text(context.l10n.reviewChapter)),
         if (part?.text.isNotEmpty == true) ...[
+          PopupMenuItem(value: 'art', child: Text(s.readerArtPrompt)),
           PopupMenuItem(value: 'quote', child: Text(s.readerSaveQuote)),
           PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
         ],
@@ -1216,6 +1454,16 @@ class _ReaderPageState extends State<ReaderPage> {
               original: data.prepared.text,
               translated: translated!,
               settings: settings,
+              onTranslate: (passage) {
+                _auto.stop();
+                unawaited(showPassageTranslation(
+                  context,
+                  bookId: widget.book.id,
+                  passage: passage,
+                  current: () => mounted && revision == generation &&
+                      data.index == index && !closing && _security?.sealed != true,
+                ));
+              },
             )
           : NotebookBody(
               notebook: widget.library,
@@ -1276,7 +1524,13 @@ class _ReaderPageState extends State<ReaderPage> {
     }
 
     void advance() {
-      if (revision == generation) _boundary(ReadingAction.forward);
+      if (mounted &&
+          revision == generation &&
+          !_drawerOpen &&
+          _security?.sealed != true &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _boundary(ReadingAction.forward);
+      }
     }
 
     Widget flow() => ReaderScrollEvents(
@@ -1301,23 +1555,36 @@ class _ReaderPageState extends State<ReaderPage> {
               },
               horizontal: settings.sideMargin,
               vertical: settings.verticalMargin,
+              right: settings.readerOptions.rightMargin?.toDouble(),
+              bottom: settings.readerOptions.bottomMargin?.toDouble(),
               onBoundary: advance,
             )
-          : SingleChildScrollView(
+          : PullToContinue(
+              onNext: last ? null : advance,
+              child: SingleChildScrollView(
               key: const Key('reader-scroll'),
+              physics: last ? null : const AlwaysScrollableScrollPhysics(),
               controller: scroll,
-              padding: EdgeInsetsDirectional.only(
-                start: settings.sideMargin,
-                end: settings.sideMargin,
+              padding: EdgeInsets.only(
+                left: settings.sideMargin,
+                right: settings.readerOptions.rightMargin?.toDouble() ??
+                    settings.sideMargin,
                 top: settings.verticalMargin + 56,
-                bottom: 140,
+                bottom: 140 + (settings.readerOptions.bottomMargin ?? 0).toDouble(),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   section(anchor),
-                  ReaderChapterEnd(complete: last, onPressed: advance),
+                  ReaderChapterEnd(
+                    complete: last,
+                    title: part.title,
+                    pullHint: true,
+                    comments: () => _readerAction('comments'),
+                    onPressed: advance,
+                  ),
                 ],
+              ),
               ),
             ),
     );
@@ -1337,10 +1604,12 @@ class _SideBySideBilingualBody extends StatelessWidget {
     required this.original,
     required this.translated,
     required this.settings,
+    required this.onTranslate,
   });
 
   final String original;
   final String translated;
+  final ValueChanged<String> onTranslate;
   final ReadingPreferences settings;
 
   @override
@@ -1358,7 +1627,36 @@ class _SideBySideBilingualBody extends StatelessWidget {
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     final selectable = settings.readerOptions.selectable;
     Widget cell(String text) => selectable
-        ? SelectableText(text, style: baseStyle, textAlign: align)
+        ? SelectableText(
+            text,
+            style: baseStyle,
+            textAlign: align,
+            contextMenuBuilder: (menuContext, state) {
+              final selection = state.textEditingValue.selection;
+              if (!settings.readerOptions.paragraphTranslation ||
+                  !selection.isValid || selection.isCollapsed ||
+                  selection.end > text.length) {
+                return AdaptiveTextSelectionToolbar.editableText(
+                  editableTextState: state,
+                );
+              }
+              return AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: state.contextMenuAnchors,
+                buttonItems: [
+                  ...state.contextMenuButtonItems,
+                  ContextMenuButtonItem(
+                    label: menuContext.l10n.translate,
+                    onPressed: () {
+                      state.hideToolbar();
+                      onTranslate((text.length <= 4096
+                          ? text
+                          : selection.textInside(text)).trim());
+                    },
+                  ),
+                ],
+              );
+            },
+          )
         : Text(text, style: baseStyle, textAlign: align);
     return Column(
       key: const Key('reader-bilingual-side-by-side'),

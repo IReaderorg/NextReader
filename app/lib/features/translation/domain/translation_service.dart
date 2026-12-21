@@ -96,3 +96,20 @@ abstract interface class TranslationService {
   Future<String> result(String id);
   Future<String> bilingual(String original, String translated);
 }
+
+
+/// A temporary grant is scoped to the exact provider configuration shown.
+abstract interface class CatalogTranslator {
+  Future<String> approveCatalog({
+    required int revision,
+    required bool titles,
+    required bool descriptions,
+    required String apiKey,
+  });
+  Future<List<String>> translateCatalog(
+    String token,
+    List<String> texts, {
+    required bool description,
+  });
+  Future<void> revokeCatalog(String token);
+}

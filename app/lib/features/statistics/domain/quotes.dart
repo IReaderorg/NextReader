@@ -1,4 +1,19 @@
-enum QuoteStyle { paper, midnight, sepia, ocean, forest }
+enum QuoteStyle {
+  paper, midnight, sepia, ocean, forest,
+  gradientSunset,
+  gradientOcean,
+  gradientForest,
+  gradientLavender,
+  gradientMidnight,
+  minimalLight,
+  minimalDark,
+  paperTexture,
+  bookCover,
+  auroraBorealis,
+  cyberpunk,
+  roseGold,
+  cosmicPurple,
+}
 
 /// The engine assigns identity and both timestamps on the first save.
 /// Edits keep the same identity and carry the revision shown to the reader.

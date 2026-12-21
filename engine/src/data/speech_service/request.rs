@@ -118,6 +118,47 @@ impl Request {
         self.send(url, Some(("application/json; charset=utf-8", bytes)), limit)
     }
 
+    pub(super) fn catalog(&self, url: &str, bearer: Option<&str>) -> Result<Vec<u8>, String> {
+        let mut headers = vec![("Accept", "application/json")];
+        if let Some(value) = bearer {
+            headers.push(("Authorization", value));
+        }
+        let (status, bytes) = service_http::provider_bytes(
+            "GET", url, &headers, None, 256 * 1024,
+            self.remaining()?.min(Duration::from_secs(10)), &self.cancelled,
+        ).map_err(public_error)?;
+        self.remaining()?;
+        if status != 200 {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(bytes)
+    }
+
+    pub(super) fn post_private(
+        &self,
+        url: &str,
+        payload: Value,
+        bearer: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, String> {
+        let body = serde_json::to_vec(&payload).map_err(|_| REJECTED)?;
+        let (status, bytes) = service_http::provider_bytes(
+            "POST",
+            url,
+            &[("Content-Type", "application/json; charset=utf-8"), ("Authorization", bearer)],
+            Some(body),
+            limit,
+            self.remaining()?,
+            &self.cancelled,
+        )
+        .map_err(public_error)?;
+        self.remaining()?;
+        if status != 200 {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(bytes)
+    }
+
     pub fn send(
         &self,
         url: &str,

@@ -305,6 +305,16 @@ extension VoiceLabelStrings on AppStrings {
     'voiceLabels.readerStatisticsHint',
     'Record reading and listening time on this device. Turning this off keeps your existing statistics.',
   );
+  String get readerSeparateMargins =>
+      _text('voiceLabels.readerSeparateMargins', 'Independent margins');
+  String get readerLeftMargin =>
+      _text('voiceLabels.readerLeftMargin', 'Left margin');
+  String get readerRightMargin =>
+      _text('voiceLabels.readerRightMargin', 'Right margin');
+  String get readerTopMargin =>
+      _text('voiceLabels.readerTopMargin', 'Top margin');
+  String get readerBottomMargin =>
+      _text('voiceLabels.readerBottomMargin', 'Bottom margin');
   String get readerHorizontalMargin =>
       _text('voiceLabels.readerHorizontalMargin', 'Horizontal margin');
   String get readerVerticalMargin =>

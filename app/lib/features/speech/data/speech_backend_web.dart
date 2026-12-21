@@ -6,7 +6,11 @@ import 'web_server_playback.dart';
 import 'web_speech_controller.dart';
 import 'web_speech_driver_web.dart';
 
-SpeechBackend createSpeechBackend(ServerSession servers) => WebSpeechController(
+SpeechBackend createSpeechBackend(
+  ServerSession servers, {
+  int Function(bool remote)? mergeLimit,
+}) => WebSpeechController(
   BrowserSpeechDriver(),
+  mergeLimit: mergeLimit,
   server: WebServerPlayback(servers, BrowserAudioOutput(), speechPassageEnds),
 );

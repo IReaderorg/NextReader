@@ -79,6 +79,11 @@ if (!(Get-Command nuget -ErrorAction SilentlyContinue) -and (Test-Path (Join-Pat
 
 function Invoke-ReaderTool {
     param([string] $Executable, [string[]] $Arguments)
+    # Public client defaults only. Keep keys and local paths out of command output.
+    if ($Executable -eq 'flutter' -and $Arguments[0] -in @('run','build') -and
+        (Test-Path -LiteralPath (Join-Path $PSScriptRoot '../.local/ireader-community.json') -PathType Leaf)) {
+        $Arguments += '--dart-define-from-file=../.local/ireader-community.json'
+    }
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Executable $Arguments exited with $LASTEXITCODE" }
 }

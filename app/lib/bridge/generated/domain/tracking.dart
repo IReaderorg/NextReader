@@ -219,6 +219,37 @@ class TrackingLink {
           automatic == other.automatic;
 }
 
+class TrackingLinkedBook {
+  final int bookId;
+  final String title;
+  final int chapter;
+  final int chapterCount;
+
+  const TrackingLinkedBook({
+    required this.bookId,
+    required this.title,
+    required this.chapter,
+    required this.chapterCount,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      title.hashCode ^
+      chapter.hashCode ^
+      chapterCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TrackingLinkedBook &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          title == other.title &&
+          chapter == other.chapter &&
+          chapterCount == other.chapterCount;
+}
+
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
 class TrackingSignIn {
@@ -266,4 +297,57 @@ class TrackingSignIn {
           code == other.code &&
           origin == other.origin &&
           replaceRevision == other.replaceRevision;
+}
+
+class TrackingSyncEvent {
+  final int atSeconds;
+  final bool automatic;
+  final bool success;
+
+  const TrackingSyncEvent({
+    required this.atSeconds,
+    required this.automatic,
+    required this.success,
+  });
+
+  @override
+  int get hashCode =>
+      atSeconds.hashCode ^ automatic.hashCode ^ success.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TrackingSyncEvent &&
+          runtimeType == other.runtimeType &&
+          atSeconds == other.atSeconds &&
+          automatic == other.automatic &&
+          success == other.success;
+}
+
+class TrackingSyncPolicy {
+  final bool enabled;
+  final int minutes;
+  final bool wifi;
+  final List<TrackingSyncEvent> history;
+
+  const TrackingSyncPolicy({
+    required this.enabled,
+    required this.minutes,
+    required this.wifi,
+    required this.history,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^ minutes.hashCode ^ wifi.hashCode ^ history.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TrackingSyncPolicy &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          minutes == other.minutes &&
+          wifi == other.wifi &&
+          history == other.history;
 }

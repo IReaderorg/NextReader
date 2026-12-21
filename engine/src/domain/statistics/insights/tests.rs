@@ -1,6 +1,10 @@
 use super::super::{ReadingGoals, ReadingStatistics};
 use super::*;
 
+fn summarize(stats: &ReadingStatistics) -> ReadingInsights {
+    super::summarize(stats, &ReadingMilestones::default())
+}
+
 #[test]
 fn the_previous_reading_hub_fixture_keeps_its_awards_and_level() {
     let stats = ReadingStatistics {
@@ -36,15 +40,16 @@ fn the_previous_reading_hub_fixture_keeps_its_awards_and_level() {
             "streak_3",
             "hour_reader",
             "audio_explorer",
-            "wordsmith"
+            "wordsmith",
+            "first_book"
         ]
     );
-    assert_eq!(profile.unlocked_badges, 6);
+    assert_eq!(profile.unlocked_badges, 7);
     assert_eq!(
         (profile.xp, profile.level, profile.rank),
-        (720, 3, ReadingRank::ChapterScholar)
+        (770, 3, ReadingRank::ChapterScholar)
     );
-    assert_eq!((profile.level_current, profile.level_target), (120, 900));
+    assert_eq!((profile.level_current, profile.level_target), (170, 900));
     assert_eq!(profile.buddy, ReadingPrompt::GoalStreak);
     assert_eq!(
         (profile.visual_percent, profile.listening_percent),
@@ -78,16 +83,23 @@ fn every_level_starts_at_its_threshold_and_the_last_stays_full() {
         );
     }
     assert_eq!(rank(3500), (GrandChronicler, 5, 1, 1));
-    let large = summarize(&ReadingStatistics {
+    let large = super::summarize(&ReadingStatistics {
+        books: 50,
         chapters: u32::MAX,
         total_seconds: u32::MAX,
         listening_seconds: 1800,
-        longest_streak: 7,
+        longest_streak: 30,
         words: 50_000,
+        ..Default::default()
+    }, &ReadingMilestones {
+        longest_session_minutes: 120,
+        early_bird: true,
+        night_owl: true,
+        quotes: 10,
         ..Default::default()
     });
     let maximum = i64::from(u32::MAX);
-    assert_eq!(large.xp, maximum * 10 + (maximum / 60) * 2 + 450);
+    assert_eq!(large.xp, maximum * 10 + (maximum / 60) * 2 + 950);
     assert_eq!(large.rank, GrandChronicler);
     assert!(
         large
@@ -115,18 +127,26 @@ fn each_milestone_unlocks_exactly_at_its_threshold() {
         };
         for amount in [badge.target * scale - 1, badge.target * scale] {
             stats = ReadingStatistics::default();
+            let mut history = ReadingMilestones::default();
             match badge.unit {
+                BadgeUnit::Book => stats.books = amount,
+                BadgeUnit::Quote => history.quotes = amount,
+                BadgeUnit::Session => {
+                    history.night_owl = amount > 0;
+                    history.early_bird = amount > 0;
+                }
                 BadgeUnit::Chapter => stats.chapters = amount,
                 BadgeUnit::Day => stats.longest_streak = amount,
                 BadgeUnit::Minute => {
                     stats.total_seconds = amount;
+                    history.longest_session_minutes = amount / 60;
                     if badge.id == "audio_explorer" {
                         stats.listening_seconds = amount;
                     }
                 }
                 BadgeUnit::Word => stats.words = amount,
             }
-            let actual = &summarize(&stats).badges[index];
+            let actual = &super::summarize(&stats, &history).badges[index];
             assert_eq!(
                 actual.unlocked,
                 amount >= badge.target * scale,

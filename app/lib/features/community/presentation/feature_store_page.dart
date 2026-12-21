@@ -10,6 +10,8 @@ import '../community_services.dart';
 import 'community_controls.dart';
 import 'leaderboard_profile_page.dart';
 
+part 'spirit_stone_shop.dart';
+
 Future<void> showFeatureStorePage(
   BuildContext context, {
   CommunityRepository? repository,
@@ -63,7 +65,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     }
     if (!mounted) return;
     try {
-      profile = await widget.repository.getCurrentProfile();
+      profile = await widget.repository.getCurrentProfile(forceRefresh: true);
     } catch (error) {
       badgeError = communityIssue(error);
     }
@@ -88,9 +90,24 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     });
   }
 
+  bool _canRedeem(BadgeCatalogItem badge) {
+    final profile = _profile;
+    final cost = badge.costSpiritStones;
+    return !_busy &&
+        !_loading &&
+        _badgeError == null &&
+        profile != null &&
+        badge.isAvailable &&
+        badge.isCosmetic &&
+        cost != null &&
+        cost > 0 &&
+        cost <= profile.spiritStones &&
+        !profile.badges.any((owned) => owned.badgeId == badge.id);
+  }
+
   Future<void> _redeemBadge(BadgeCatalogItem badge) async {
     final cost = badge.costSpiritStones ?? 0;
-    if (_busy || cost <= 0) return;
+    if (!_canRedeem(badge)) return;
     setState(() => _busy = true);
     try {
       final s = context.l10n;
@@ -115,10 +132,12 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         ),
       );
       await _load();
-    } on CommunityBackendException catch (err) {
-      if (mounted) {
-        notify(context, context.l10n.communityFailure(err.issue));
-      }
+    } catch (error) {
+      if (!mounted) return;
+      // An interrupted response may follow a completed purchase. Require
+      // a fresh balance and ownership list before another attempt.
+      setState(() => _badgeError = communityIssue(error));
+      notify(context, context.l10n.communityReviewBalance);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -302,6 +321,12 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                           const SizedBox(height: Space.md),
                         ],
                       ],
+                      if (_profile case final profile?)
+                        ListTile(
+                          leading: const Icon(Icons.diamond_outlined),
+                          title: Text(l10n.communityStones(profile.spiritStones)),
+                          subtitle: Text(l10n.accountName(profile)),
+                        ),
                       if (_badgeError != null)
                         CommunityErrorPanel(
                           title: l10n.badgeStore,
@@ -345,9 +370,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                                             Icons.diamond_outlined,
                                             size: 16,
                                           ),
-                                          onPressed: _busy || _profile == null
-                                              ? null
-                                              : () => _redeemBadge(badge),
+                                          onPressed: _canRedeem(badge)
+                                              ? () => _redeemBadge(badge)
+                                              : null,
                                           label: Text(
                                             l10n.formatNumber(
                                               badge.costSpiritStones!,
@@ -506,8 +531,14 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
     final s = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.communityWallet),
+        title: Text(s.communityShop),
+        centerTitle: false,
         actions: [
+          if (profile != null)
+            Chip(
+              avatar: const Icon(Icons.diamond_outlined, size: 16),
+              label: Text(s.formatNumber(profile.spiritStones)),
+            ),
           IconButton(
             tooltip: s.refresh,
             icon: const Icon(Icons.refresh_rounded),
@@ -583,65 +614,33 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                           ),
                         )
                       else
-                        Material(
-                          color: colors.primaryContainer.withValues(alpha: .42),
-                          borderRadius: Space.card,
-                          child: Padding(
-                            padding: const EdgeInsets.all(Space.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 26,
-                                      backgroundColor: colors.primary,
-                                      foregroundColor: colors.onPrimary,
-                                      child: const Icon(
-                                        Icons.diamond_rounded,
-                                        size: 26,
-                                      ),
-                                    ),
-                                    const SizedBox(width: Space.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            s.communityStones(
-                                              profile.spiritStones,
-                                            ),
-                                            style: theme.textTheme.headlineSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          Text(
-                                            s.communityStreak(
-                                              profile.checkinStreak,
-                                            ),
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: Space.md),
-                                FilledButton.icon(
-                                  onPressed: _busy ? null : _checkIn,
-                                  icon: const Icon(Icons.bolt_rounded),
-                                  label: Text(s.communityDailyReward),
-                                ),
-                              ],
+                        _StoneBalance(profile.spiritStones),
+                      const SizedBox(height: Space.lg),
+                      const _TitleCatalog(),
+                      if (profile != null) ...[
+                        const SizedBox(height: Space.md),
+                        SettingsGroup(
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.local_fire_department),
+                              title: Text(s.communityDailyReward),
+                              subtitle: Text(s.communityStreak(profile.checkinStreak)),
+                              trailing: FilledButton(
+                                onPressed: _busy ? null : _checkIn,
+                                child: Text(s.communityCheckIn),
+                              ),
                             ),
-                          ),
+                            ActionTile(
+                              icon: Icons.military_tech_outlined,
+                              title: s.badgeStore,
+                              onTap: _busy ? null : () async {
+                                await showFeatureStorePage(context, repository: widget.repository);
+                                if (mounted) await _load();
+                              },
+                            ),
+                          ],
                         ),
+                      ],
                       const SizedBox(height: Space.lg),
                       SectionHeader(
                         s.communitySupport,

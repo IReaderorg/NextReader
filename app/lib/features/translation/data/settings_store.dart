@@ -18,7 +18,7 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
-final class SettingsStore implements TranslationRepository {
+final class SettingsStore implements TranslationRepository, RuleTools {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
@@ -53,6 +53,7 @@ final class SettingsStore implements TranslationRepository {
   Future<TranslationSettings> load() => _run((db) async {
     final data = await api.readingPreferences(db: db);
     final server = data.server;
+    final tuning = server?.tuning;
     _observe(data.revision);
     return TranslationSettings(
       ReadingRules(data.rules.map(_rule), revision: data.revision),
@@ -65,6 +66,15 @@ final class SettingsStore implements TranslationRepository {
               provider: TranslationProviderKind.values.byName(server.provider),
               model: server.model,
               prompt: server.prompt,
+              tuning: tuning == null ? null : TranslationTuning(
+                contextTokens: tuning.contextTokens,
+                paragraphs: tuning.paragraphs,
+                delayMs: tuning.delayMs,
+                style: TranslationStyle.values.byName(tuning.style),
+                tone: TranslationTone.values.byName(tuning.tone),
+                preserveNovelStyle: tuning.preserveNovelStyle,
+                hideBatchWarning: tuning.hideBatchWarning,
+              ),
             ),
     );
   });
@@ -86,6 +96,47 @@ final class SettingsStore implements TranslationRepository {
     note: row.note,
   );
 
+  wire.TextRule _wireRule(TextRule entry) => wire.TextRule(
+        id: entry.id,
+        kind: wire.RuleKind.values.byName(entry.kind.name),
+        source: entry.source,
+        target: entry.target,
+        enabled: entry.enabled,
+        matchCase: entry.matchCase,
+        isRegex: entry.isRegex,
+        bookId: entry.bookId,
+        termType: wire.TermType.values.byName(entry.type.name),
+        note: entry.note,
+      );
+
+  @override
+  Future<List<RuleBook>> booksForRules(
+    RuleKind kind, {
+    required String query,
+    required int offset,
+  }) => _run((db) async {
+    final books = await api.readingRuleBooks(
+      db: db,
+      kind: wire.RuleKind.values.byName(kind.name),
+      query: query,
+      offset: offset,
+    );
+    return [
+      for (final book in books)
+        (id: book.id, title: book.title, author: book.author, count: book.count),
+    ];
+  });
+
+  @override
+  Future<List<TextRule>> cleanupPresets() => _run(
+    (_) async => (await api.readingCleanupPresets()).map(_rule).toList(),
+  );
+
+  @override
+  Future<String> previewRule(TextRule entry, String text) => _run(
+    (_) => api.readingRulePreview(entry: _wireRule(entry), text: text),
+  );
+
   Future<void> _edit(
     Future<wire.ReadingPreferences> Function(String) write,
   ) async {
@@ -99,18 +150,7 @@ final class SettingsStore implements TranslationRepository {
     (db) => api.readingRulePut(
       db: db,
       revision: revision,
-      entry: wire.TextRule(
-        id: entry.id,
-        kind: wire.RuleKind.values.byName(entry.kind.name),
-        source: entry.source,
-        target: entry.target,
-        enabled: entry.enabled,
-        matchCase: entry.matchCase,
-        isRegex: entry.isRegex,
-        bookId: entry.bookId,
-        termType: wire.TermType.values.byName(entry.type.name),
-        note: entry.note,
-      ),
+      entry: _wireRule(entry),
     ),
   );
 
@@ -145,6 +185,18 @@ final class SettingsStore implements TranslationRepository {
               provider: server.provider.name,
               model: server.model,
               prompt: server.prompt,
+              tuning: switch (server.tuning) {
+                null => null,
+                final t? => wire.TranslationTuning(
+                  contextTokens: t.contextTokens,
+                  paragraphs: t.paragraphs,
+                  delayMs: t.delayMs,
+                  style: t.style.name,
+                  tone: t.tone.name,
+                  preserveNovelStyle: t.preserveNovelStyle,
+                  hideBatchWarning: t.hideBatchWarning,
+                ),
+              },
             ),
     ),
   );

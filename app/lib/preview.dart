@@ -124,6 +124,7 @@ class PreviewLibrary
       details: (
         book: details.book,
         summary: details.summary,
+        genres: details.genres ?? existing?.value.details.genres,
         publicationStatus:
             details.publicationStatus ??
             existing?.value.details.publicationStatus,
@@ -309,6 +310,7 @@ class PreviewLibrary
         available: ch.text.isNotEmpty,
         wasRead: _read.contains((id, i)),
         addedAt: 0.0,
+        uploadedAtMs: null,
       ),
   ];
   @override

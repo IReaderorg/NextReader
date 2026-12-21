@@ -14,6 +14,10 @@ final class ReaderOptions {
     this.alignment = ProseAlignment.left,
     this.margin,
     this.verticalMargin,
+    this.contentTop = 0,
+    this.contentBottom = 0,
+    this.rightMargin,
+    this.bottomMargin,
     this.tapZones = true,
     this.invertTaps = false,
     this.volumeKeys = false,
@@ -24,6 +28,7 @@ final class ReaderOptions {
     this.transitions = true,
     this.showScrollbar = true,
     this.selectable = false,
+    this.paragraphTranslation = false,
     this.bionic = false,
     this.showReadingTime = false,
     this.reducedMotion = false,
@@ -42,6 +47,7 @@ final class ReaderOptions {
 
   final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
   final bool textShadow;
+  final bool paragraphTranslation;
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
   final int scrollSpeed,
@@ -57,7 +63,10 @@ final class ReaderOptions {
       paragraphGap?.toDouble() ?? (size / 2).floorToDouble().clamp(4, 24);
   final ReadingMode mode;
   final ProseAlignment alignment;
-  final int? margin, verticalMargin;
+  final int contentTop, contentBottom;
+  static const maxScrollOffset = 20;
+  final int? margin, verticalMargin, rightMargin, bottomMargin;
+  bool get separateMargins => rightMargin != null || bottomMargin != null;
   final bool tapZones, invertTaps, volumeKeys, invertVolume, transitions;
   // Percent of the Android window range. Zero is a valid override.
   static const minBrightness = 0;
@@ -77,6 +86,11 @@ final class ReaderOptions {
     ProseAlignment? alignment,
     int? margin,
     int? verticalMargin,
+    int? contentTop,
+    int? contentBottom,
+    int? rightMargin,
+    int? bottomMargin,
+    bool linkMargins = false,
     bool automaticMargins = false,
     bool? tapZones,
     bool? invertTaps,
@@ -88,6 +102,7 @@ final class ReaderOptions {
     bool? transitions,
     bool? showScrollbar,
     bool? selectable,
+    bool? paragraphTranslation,
     bool? bionic,
     bool? showReadingTime,
     bool? reducedMotion,
@@ -124,6 +139,14 @@ final class ReaderOptions {
     verticalMargin: automaticMargins
         ? null
         : verticalMargin ?? this.verticalMargin,
+    contentTop: (contentTop ?? this.contentTop).clamp(0, 64),
+    contentBottom: (contentBottom ?? this.contentBottom).clamp(0, 64),
+    rightMargin: automaticMargins || linkMargins
+        ? null
+        : rightMargin ?? this.rightMargin,
+    bottomMargin: automaticMargins || linkMargins
+        ? null
+        : bottomMargin ?? this.bottomMargin,
     tapZones: tapZones ?? this.tapZones,
     invertTaps: invertTaps ?? this.invertTaps,
     volumeKeys: volumeKeys ?? this.volumeKeys,
@@ -137,11 +160,12 @@ final class ReaderOptions {
     transitions: transitions ?? this.transitions,
     showScrollbar: showScrollbar ?? this.showScrollbar,
     selectable: selectable ?? this.selectable,
+    paragraphTranslation: paragraphTranslation ?? this.paragraphTranslation,
     bionic: bionic ?? this.bionic,
     showReadingTime: showReadingTime ?? this.showReadingTime,
     reducedMotion: reducedMotion ?? this.reducedMotion,
     dragMode: dragMode ?? this.dragMode,
-    scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, 8),
+    scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, maxScrollOffset),
     autoScrollIntervalMs: (autoScrollIntervalMs ?? this.autoScrollIntervalMs)
         .clamp(8, 40),
   );
@@ -153,7 +177,7 @@ final class ReaderOptions {
                 devicePixelRatio *
                 autoScrollIntervalMs.clamp(8, 40) *
                 1000 /
-                scrollSpeed.clamp(1, 8))
+                scrollSpeed.clamp(1, maxScrollOffset))
             .ceil(),
   );
 
@@ -184,6 +208,10 @@ final class ReaderOptions {
     'alignment': alignment.name,
     'margin': margin,
     'verticalMargin': verticalMargin,
+    if (contentTop != 0) 'contentTop': contentTop,
+    if (contentBottom != 0) 'contentBottom': contentBottom,
+    if (rightMargin != null) 'rightMargin': rightMargin,
+    if (bottomMargin != null) 'bottomMargin': bottomMargin,
     'tapZones': tapZones,
     'invertTaps': invertTaps,
     'volumeKeys': volumeKeys,
@@ -194,6 +222,7 @@ final class ReaderOptions {
     'transitions': transitions,
     'showScrollbar': showScrollbar,
     'selectable': selectable,
+    if (paragraphTranslation) 'paragraphTranslation': true,
     'bionic': bionic,
     'showReadingTime': showReadingTime,
     'reducedMotion': reducedMotion,
@@ -234,12 +263,16 @@ final class ReaderOptions {
         paragraphGap: bounded('paragraphGap', 0, 24),
         ink: bounded('ink', 0xff000000, 0xffffffff),
         paper: bounded('paper', 0xff000000, 0xffffffff),
-        scrollSpeed: speed is int && speed >= 1 && speed <= 8 ? speed : 1,
+        scrollSpeed: speed is int && speed >= 1 && speed <= maxScrollOffset ? speed : 1,
         autoScrollIntervalMs: bounded('autoScrollIntervalMs', 8, 40) ?? 16,
         mode: ReadingMode.values.byName(data['mode'] as String),
         alignment: ProseAlignment.values.byName(data['alignment'] as String),
         margin: margin('margin'),
         verticalMargin: margin('verticalMargin'),
+        contentTop: bounded('contentTop', 0, 64) ?? 0,
+        contentBottom: bounded('contentBottom', 0, 64) ?? 0,
+        rightMargin: bounded('rightMargin', 0, 64),
+        bottomMargin: bounded('bottomMargin', 0, 64),
         tapZones: data['tapZones'] as bool,
         invertTaps: data['invertTaps'] as bool,
         volumeKeys: data['volumeKeys'] as bool,
@@ -247,6 +280,7 @@ final class ReaderOptions {
         transitions: data['transitions'] as bool,
         showScrollbar: data['showScrollbar'] != false,
         selectable: data['selectable'] == true,
+        paragraphTranslation: data['paragraphTranslation'] == true,
         bionic: data['bionic'] == true,
         showReadingTime: data['showReadingTime'] == true,
         reducedMotion: data['reducedMotion'] == true,

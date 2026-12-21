@@ -6,6 +6,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
 import '../../preferences/presentation/reader_controls.dart';
+import '../domain/reader_options.dart';
 import 'reader_scrollbar.dart';
 
 /// ScrollPosition's linear animation is synchronized to the display. A
@@ -169,7 +170,7 @@ class AutomaticScrollBar extends StatelessWidget {
           IconButton(
             key: const Key('reader-faster'),
             tooltip: strings.increaseSpeed,
-            onPressed: speed < 8 ? () => change(speed + 1) : null,
+            onPressed: speed < ReaderOptions.maxScrollOffset ? () => change(speed + 1) : null,
             icon: const Icon(Icons.add_rounded),
           ),
           IconButton.filledTonal(

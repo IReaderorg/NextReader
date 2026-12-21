@@ -1,6 +1,78 @@
 import 'reading_rules.dart';
 
-enum TranslationProviderKind { libreTranslate, openAiCompatible, deepL }
+enum TranslationProviderKind {
+  libreTranslate,
+  openAiCompatible,
+  deepL,
+  ollama,
+  openAi,
+  openRouter,
+  deepSeek,
+  nvidia,
+  claude,
+  gemini,
+  googleTranslate,
+  huggingFace,
+  mlKit,
+  geminiNano;
+
+  bool get onDevice => this == mlKit || this == geminiNano;
+
+  bool get requiresKey => switch (this) {
+    openAi || openRouter || deepSeek || nvidia || claude || gemini => true,
+    _ => false,
+  };
+
+  bool get usesModel => requiresKey || this == openAiCompatible || this == ollama;
+  bool get fixed => requiresKey || this == googleTranslate;
+
+  String get address => switch (this) {
+    openAi => 'https://api.openai.com',
+    openRouter => 'https://openrouter.ai',
+    deepSeek => 'https://api.deepseek.com',
+    nvidia => 'https://integrate.api.nvidia.com',
+    claude => 'https://api.anthropic.com',
+    gemini => 'https://generativelanguage.googleapis.com',
+    googleTranslate => 'https://translate.googleapis.com',
+    huggingFace => 'https://api-inference.huggingface.co',
+    mlKit => 'device://mlkit',
+    geminiNano => 'device://gemini-nano',
+    ollama => 'http://127.0.0.1:11434',
+    _ => '',
+  };
+
+  List<String> get presets => switch (this) {
+    openAi => const ['gpt-3.5-turbo'],
+    openRouter => const ['openrouter/auto', 'google/gemini-2.0-flash-exp:free'],
+    deepSeek => const ['deepseek-chat'],
+    nvidia => const ['meta/llama-3.1-8b-instruct'],
+    claude => const ['claude-3-5-sonnet-20241022'],
+    gemini => const ['gemini-2.0-flash'],
+    ollama => const ['llama2'],
+    _ => const [],
+  };
+}
+
+enum TranslationStyle { general, literary, creative, dialogue }
+
+enum TranslationTone { neutral, formal, casual, humorous }
+
+final class TranslationTuning {
+  const TranslationTuning({
+    this.contextTokens = 0,
+    this.paragraphs = 0,
+    this.delayMs = 3000,
+    this.style = TranslationStyle.general,
+    this.tone = TranslationTone.neutral,
+    this.preserveNovelStyle = true,
+    this.hideBatchWarning = false,
+  });
+
+  final int contextTokens, paragraphs, delayMs;
+  final TranslationStyle style;
+  final TranslationTone tone;
+  final bool preserveNovelStyle, hideBatchWarning;
+}
 
 /// The engine validates and normalizes a draft before it can be loaded.
 final class TranslationServer {
@@ -11,6 +83,7 @@ final class TranslationServer {
     this.provider = TranslationProviderKind.libreTranslate,
     this.model = '',
     this.prompt = '',
+    this.tuning,
   });
 
   final String endpoint;
@@ -19,8 +92,13 @@ final class TranslationServer {
   final TranslationProviderKind provider;
   final String model;
   final String prompt;
+  final TranslationTuning? tuning;
 
-  String get origin => Uri.parse(endpoint).origin;
+  String get origin => switch (provider) {
+    TranslationProviderKind.mlKit => 'ML Kit',
+    TranslationProviderKind.geminiNano => 'Gemini Nano',
+    _ => Uri.parse(endpoint).origin,
+  };
 }
 
 final class TranslationSettings {

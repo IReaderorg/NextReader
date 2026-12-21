@@ -3,21 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../platform/text_share.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/backup_preview.dart';
 import '../../security/security_controller.dart';
 import '../../tracking/tracking.dart';
+import '../data/webdav_store.dart';
 import '../storage_scope.dart';
+import 'webdav_controls.dart';
 
 part 'cloud_controls.dart';
 part 'drive_controls.dart';
 part 'scheduled_backups.dart';
+part 'peer_controls.dart';
 
 Future<void> showSyncAndBackupConfig(
   BuildContext context, {
@@ -238,7 +243,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: Text(s.cloudEnableLan),
-        subtitle: Text(s.cloudLanHint),
+        subtitle: Text(peerStore == null ? s.cloudLanHint : s.peerEnable),
         value: config.wifiSyncEnabled,
         onChanged: _saving
             ? null
@@ -283,9 +288,69 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     ]);
   }
 
+  Widget _setup(SyncConfig config) {
+    final s = context.l10n;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: Text(s.syncSetupGuide),
+      children: [
+        Text(s.syncSetupDatabase),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            onPressed: () => copyText(
+              context,
+              'https://github.com/IReaderorg/IReader',
+            ),
+            icon: const Icon(Icons.copy_rounded),
+            label: Text(s.syncCopyRepository),
+          ),
+        ),
+        Text(s.syncSetupAccount),
+        const SizedBox(height: Space.sm),
+        Text(s.syncSetupScope),
+        if (config.configured && !config.requiresReview) ...[
+          const Divider(),
+          if (config.authUrl case final url?) ...[
+            Text(s.signIn),
+            SelectableText(url, textDirection: TextDirection.ltr),
+            _Actions([
+              if (canShareText)
+                TextButton.icon(
+                  onPressed: _saving ? null : () async {
+                    final result = await shareText(url);
+                    if (mounted && result == TextShareResult.unavailable) {
+                      notify(context, s.statsShareUnavailable);
+                    }
+                  },
+                  icon: const Icon(Icons.share_outlined),
+                  label: Text(s.syncShareUrl),
+                ),
+              TextButton(
+                onPressed: _saving ? null : () => copyText(context, url),
+                child: Text(s.syncCopyUrl),
+              ),
+            ]),
+          ],
+          if (config.readingUrl case final url?) ...[
+            Text(s.readingProgressSyncAcrossDevices),
+            SelectableText(url, textDirection: TextDirection.ltr),
+          ],
+          if (config.libraryUrl case final url?) ...[
+            Text(s.cloudSyncLibrary),
+            SelectableText(url, textDirection: TextDirection.ltr),
+          ],
+        ],
+        const SizedBox(height: Space.sm),
+      ],
+    );
+  }
+
   Widget _project(SyncConfig config) {
     final s = context.l10n;
     return _Section(s.supabaseConfiguration, [
+      _setup(config),
       Text(
         config.requiresReview
             ? s.syncConfigReview
@@ -438,6 +503,16 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                           _Retry(s.cloudStorage, _load)
                         else if (config != null) ...[
                           _network(config),
+                          if (config.wifiSyncEnabled)
+                            if (peerStore case final store?)
+                              _PeerControls(
+                                key: ValueKey(config.wifiSyncPort),
+                                store: store,
+                                port: config.wifiSyncPort,
+                                onChanged: widget.onChanged,
+                              )
+                            else
+                              _Section(s.peerTitle, [Text(s.peerNative)]),
                           _project(config),
                           _CloudPanel(
                             localRestores: _localRestores,
@@ -448,6 +523,11 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                           ),
                         ],
                         _backup(),
+                        if (widget.library != null)
+                          WebDavControls(
+                            store: const EngineWebDavStore(),
+                            onChanged: widget.onChanged,
+                          ),
                       ],
                     ),
                   ),

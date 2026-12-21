@@ -15,6 +15,19 @@ pub enum QuoteStyle {
     Sepia,
     Ocean,
     Forest,
+    GradientSunset,
+    GradientOcean,
+    GradientForest,
+    GradientLavender,
+    GradientMidnight,
+    MinimalLight,
+    MinimalDark,
+    PaperTexture,
+    BookCover,
+    AuroraBorealis,
+    Cyberpunk,
+    RoseGold,
+    CosmicPurple,
 }
 
 impl QuoteStyle {
@@ -25,6 +38,19 @@ impl QuoteStyle {
             Self::Sepia => "sepia",
             Self::Ocean => "ocean",
             Self::Forest => "forest",
+            Self::GradientSunset => "gradientSunset",
+            Self::GradientOcean => "gradientOcean",
+            Self::GradientForest => "gradientForest",
+            Self::GradientLavender => "gradientLavender",
+            Self::GradientMidnight => "gradientMidnight",
+            Self::MinimalLight => "minimalLight",
+            Self::MinimalDark => "minimalDark",
+            Self::PaperTexture => "paperTexture",
+            Self::BookCover => "bookCover",
+            Self::AuroraBorealis => "auroraBorealis",
+            Self::Cyberpunk => "cyberpunk",
+            Self::RoseGold => "roseGold",
+            Self::CosmicPurple => "cosmicPurple",
         }
     }
     pub fn from_key(value: &str) -> Option<Self> {
@@ -34,6 +60,19 @@ impl QuoteStyle {
             Self::Sepia,
             Self::Ocean,
             Self::Forest,
+            Self::GradientSunset,
+            Self::GradientOcean,
+            Self::GradientForest,
+            Self::GradientLavender,
+            Self::GradientMidnight,
+            Self::MinimalLight,
+            Self::MinimalDark,
+            Self::PaperTexture,
+            Self::BookCover,
+            Self::AuroraBorealis,
+            Self::Cyberpunk,
+            Self::RoseGold,
+            Self::CosmicPurple,
         ]
         .into_iter()
         .find(|s| s.key() == value)

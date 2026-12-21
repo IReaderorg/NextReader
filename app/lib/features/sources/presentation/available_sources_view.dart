@@ -442,11 +442,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           );
         }
 
-        return RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-            children: [
+        final rows = <Object>[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: toolbar,
@@ -494,7 +490,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ],
                   ),
                 ),
-                for (final item in updates) row(item),
+                ...updates,
                 const SizedBox(height: Space.sm),
               ],
               if (filtered.isEmpty &&
@@ -525,9 +521,19 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ),
                   ),
                 ),
-                for (final item in byLanguage[lang]!) row(item),
+                ...byLanguage[lang]!,
               ],
-            ],
+            ];
+        return RefreshIndicator(
+          onRefresh: _load,
+          child: ListView.builder(
+            key: const PageStorageKey('available-sources'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, Space.section),
+            itemCount: rows.length,
+            itemBuilder: (_, i) {
+              final item = rows[i];
+              return item is AvailableSourceItem ? row(item) : item as Widget;
+            },
           ),
         );
       },

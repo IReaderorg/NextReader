@@ -92,7 +92,9 @@ final class ServerSession {
             length <= 320 &&
             start >= 0) {
       final chapter = _select(id);
-      if (chapter == null || start > chapter.text.length - length) {
+      if (chapter == null ||
+          (server.offline && !chapter.remember) ||
+          start > chapter.text.length - length) {
         return null;
       }
       _request = request;

@@ -5,6 +5,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import 'audio_studio_page.dart';
+import 'audio_cache_page.dart';
 import 'listening_appearance.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/playback.dart';
@@ -15,6 +16,7 @@ import 'speech_messages.dart';
 import 'sleep_timer.dart';
 import '../domain/voices.dart';
 import 'voice_picker.dart';
+import 'voice_adjustments.dart';
 
 class ListeningSettings extends StatelessWidget {
   const ListeningSettings({
@@ -24,6 +26,7 @@ class ListeningSettings extends StatelessWidget {
     required this.run,
     required this.voiceManager,
     this.server,
+    this.cacheChapter,
     this.setServer,
     required this.preferences,
     required this.settings,
@@ -47,6 +50,7 @@ class ListeningSettings extends StatelessWidget {
   final Future<void> Function(Future<void> Function()) run;
   final VoiceRepository? voiceManager;
   final SpeechServer? server;
+  final Narration? cacheChapter;
   final ValueChanged<SpeechServer?>? setServer;
   final ListeningPreferences? preferences;
   final ReadingPreferences settings, paper;
@@ -217,6 +221,26 @@ class ListeningSettings extends StatelessWidget {
                                 },
                         ),
                       ],
+                      if (cacheChapter case final chapter?)
+                        ActionTile(
+                          icon: Icons.audio_file_outlined,
+                          title: labels.listeningCache,
+                          subtitle: server?.offline == true
+                              ? labels.listeningOffline
+                              : labels.listeningDownload,
+                          onTap: !editable || awaiting
+                              ? null
+                              : () async {
+                                  final result = await showAudioCache(
+                                    context,
+                                    chapter: chapter,
+                                    server: server,
+                                  );
+                                  if (context.mounted && result != null) {
+                                    setServer?.call(result);
+                                  }
+                                },
+                        ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: Space.sm),
                         child: Align(
@@ -290,22 +314,13 @@ class ListeningSettings extends StatelessWidget {
                       ],
                     ],
                     const Divider(),
-                    _VoiceSlider(
-                      label: labels.readingSpeed,
-                      value: state.rate,
-                      onChanged: awaiting
-                          ? null
-                          : (v) => run(() => repository.configure(rate: v)),
+                    VoiceAdjustments(
+                      state: state,
+                      server: server,
+                      awaiting: awaiting,
+                      repository: repository,
+                      run: run,
                     ),
-                    if (server == null ||
-                        Theme.of(context).platform == TargetPlatform.android)
-                      _VoiceSlider(
-                        label: labels.pitch,
-                        value: state.pitch,
-                        onChanged: awaiting
-                            ? null
-                            : (v) => run(() => repository.configure(pitch: v)),
-                      ),
                     const Divider(),
                     sectionHeading(labels.playback),
                     if (state.chapterId != null &&
@@ -366,30 +381,12 @@ class ListeningSettings extends StatelessWidget {
                         value: translated,
                         onChanged: awaiting ? null : readTranslated,
                       ),
-                    if (prefs != null) ...[
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(labels.currentParagraphHighlight),
-                        value: prefs.value.highlight,
-                        onChanged: awaiting
-                            ? null
-                            : (v) => run(() => prefs.update(highlight: v)),
+                    if (prefs != null)
+                      HighlightControls(
+                        prefs: prefs,
+                        awaiting: awaiting,
+                        run: run,
                       ),
-                      if (prefs.value.highlight)
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(labels.sentenceHighlighting),
-                          subtitle: Text(
-                            prefs.value.sentences
-                                ? labels.speechSentences
-                                : labels.speechParagraphs,
-                          ),
-                          value: prefs.value.sentences,
-                          onChanged: awaiting
-                              ? null
-                              : (v) => run(() => prefs.update(sentences: v)),
-                        ),
-                    ],
                     const Divider(),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -448,7 +445,7 @@ class ListeningSettings extends StatelessWidget {
                       ListeningAppearance(
                         paper: paper,
                         reader: settings,
-                        style: prefs.value.style,
+                        options: prefs.value,
                         save: (value) => run(() => prefs.update(style: value)),
                       )
                     else
@@ -484,84 +481,3 @@ class ListeningSettings extends StatelessWidget {
   }
 }
 
-class _VoiceSlider extends StatefulWidget {
-  const _VoiceSlider({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-  final String label;
-  final double value;
-  final Future<void> Function(double)? onChanged;
-
-  @override
-  State<_VoiceSlider> createState() => _VoiceSliderState();
-}
-
-class _VoiceSliderState extends State<_VoiceSlider> {
-  double? _drag;
-  @override
-  Widget build(BuildContext context) {
-    final value = _drag ?? widget.value;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.xs),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.sm,
-            children: [
-              Text(
-                widget.label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: .65),
-                  borderRadius: Space.pill,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
-                  child: Text(
-                    context.l10n.voiceMultiplier(value),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Semantics(
-            label: widget.label,
-            child: Slider(
-              min: .5,
-              max: 2,
-              divisions: 15,
-              value: value,
-              semanticFormatterCallback: context.l10n.speechTimes,
-              onChanged: widget.onChanged == null
-                  ? null
-                  : (v) => setState(() => _drag = v),
-              onChangeEnd: (v) async {
-                await widget.onChanged?.call(v);
-                if (mounted) setState(() => _drag = null);
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

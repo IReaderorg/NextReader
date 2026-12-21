@@ -105,10 +105,9 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                   SettingsGroup(
                     children: [
                       if (AppServicesScope.bookWindowsOf(context).supported)
-                        ListTile(
-                          leading: const Icon(Icons.window_rounded),
-                          title: Text(s.optionsNewWindow),
-                          subtitle: Text(s.optionsNewWindowHint),
+                        _WindowPreference(
+                          store: AppServicesScope.maybeOf(context)?.platformSettings ??
+                              platformSettingsStore,
                         ),
                       if (security != null)
                         FutureBuilder<bool>(
@@ -216,4 +215,57 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
       ),
     );
   }
+}
+
+class _WindowPreference extends StatefulWidget {
+  _WindowPreference({required this.store}) : super(key: ObjectKey(store));
+  final PlatformSettingsStore store;
+
+  @override
+  State<_WindowPreference> createState() => _WindowPreferenceState();
+}
+
+class _WindowPreferenceState extends State<_WindowPreference> {
+  late Future<PlatformAutomationSettings> _load = widget.store.load();
+  bool _saving = false;
+
+  Future<void> _set(bool enabled) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final latest = await widget.store.load();
+      if (!mounted) return;
+      final updated = latest.copyWith(openBooksInNewWindow: enabled);
+      await widget.store.save(updated);
+      if (mounted) _load = Future.value(updated);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.readerWindowUnavailable);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PlatformAutomationSettings>(
+    future: _load,
+    builder: (context, state) {
+      final s = context.l10n;
+      if (state.hasError) {
+        return ListTile(
+          title: Text(s.readerWindowUnavailable),
+          trailing: TextButton(
+            onPressed: () => setState(() => _load = widget.store.load()),
+            child: Text(s.retry),
+          ),
+        );
+      }
+      return SwitchListTile.adaptive(
+        secondary: const Icon(Icons.window_rounded),
+        title: Text(s.optionsNewWindow),
+        subtitle: Text(s.readerWindowHint),
+        value: state.data?.openBooksInNewWindow ?? false,
+        onChanged: _saving || !state.hasData ? null : _set,
+      );
+    },
+  );
 }

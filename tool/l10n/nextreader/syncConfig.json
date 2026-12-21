@@ -1,4 +1,52 @@
 {
+  "syncConfig.manifestConflict": {
+    "en": "The cloud snapshot or library differs. NextReader left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.",
+    "es": "La instantánea o la biblioteca en la nube difiere. NextReader no modificó la instantánea. Algunos datos podrían haberse sincronizado. Reintenta sin crear una instantánea.",
+    "fa": "تصویر کتابخانه یا کتابخانهٔ ابری متفاوت است. تصویر موجود تغییر نکرد. ممکن است اطلاعات بعضی کتاب‌ها همگام شده باشد. بدون ساخت تصویر جدید دوباره تلاش کنید.",
+    "ar": "تختلف لقطة المكتبة أو المكتبة السحابية. لم تتغير اللقطة. ربما تمت مزامنة بعض بيانات الكتب. أعد المحاولة دون إنشاء لقطة."
+  },
+  "syncConfig.setupGuide": {
+    "en": "Setup guide and saved projects",
+    "es": "Guía de configuración y proyectos guardados",
+    "fa": "راهنمای راه‌اندازی و پروژه‌های ذخیره‌شده",
+    "ar": "دليل الإعداد والمشاريع المحفوظة"
+  },
+  "syncConfig.setupDatabase": {
+    "en": "Use your existing IReader project. For a new project, follow supabase/schema.sql and the numbered migrations in the IReader repository. Review row security before syncing. Public access policies can expose your library.",
+    "es": "Usa tu proyecto de IReader. Para uno nuevo, sigue supabase/schema.sql y las migraciones numeradas del repositorio de IReader. Revisa la seguridad por filas antes de sincronizar. El acceso público puede exponer tu biblioteca.",
+    "fa": "از پروژهٔ قبلی IReader استفاده کنید. برای پروژهٔ جدید، supabase/schema.sql و مهاجرت‌های شماره‌دار مخزن IReader را دنبال کنید. پیش از همگام‌سازی امنیت ردیف‌ها را بررسی کنید. دسترسی عمومی ممکن است کتابخانه را افشا کند.",
+    "ar": "استخدم مشروع IReader الحالي. للمشروع الجديد اتبع supabase/schema.sql وملفات الترحيل المرقمة في مستودع IReader. راجع أمان الصفوف قبل المزامنة. قد تكشف سياسات الوصول العام مكتبتك."
+  },
+  "syncConfig.copyRepository": {
+    "en": "Copy IReader repository link",
+    "es": "Copiar enlace al repositorio de IReader",
+    "fa": "کپی پیوند مخزن IReader",
+    "ar": "نسخ رابط مستودع IReader"
+  },
+  "syncConfig.setupAccount": {
+    "en": "Import your IReader configuration or save the project URL and public anon key. Never enter a service role key. Projects with private rows require signing in under Community with the same account on each device.",
+    "es": "Importa la configuración de IReader o guarda la URL y la clave pública anon. Nunca uses una clave de servicio. Si las filas son privadas, inicia sesión en Comunidad con la misma cuenta en todos los dispositivos.",
+    "fa": "تنظیمات IReader را وارد یا نشانی و کلید عمومی anon را ذخیره کنید. هرگز کلید سرویس را وارد نکنید. برای ردیف‌های خصوصی در بخش جامعه در همهٔ دستگاه‌ها با یک حساب وارد شوید.",
+    "ar": "استورد إعدادات IReader أو احفظ عنوان المشروع ومفتاح anon العام. لا تستخدم مفتاح الخدمة. للصفوف الخاصة سجّل الدخول من المجتمع بالحساب نفسه على كل جهاز."
+  },
+  "syncConfig.setupScope": {
+    "en": "Queue your reading positions and choose Sync Now. Send library details separately with Sync library. Chapter text and covers stay on this device.",
+    "es": "Pon las posiciones de lectura en cola y elige Sincronizar ahora. Envía los datos de la biblioteca por separado con Sincronizar biblioteca. El texto y las portadas se quedan en este dispositivo.",
+    "fa": "موقعیت مطالعه را در صف بگذارید و همگام‌سازی اکنون را انتخاب کنید. جزئیات کتابخانه را با همگام‌سازی کتابخانه جداگانه بفرستید. متن فصل‌ها و جلدها روی این دستگاه می‌مانند.",
+    "ar": "أضف مواضع القراءة إلى قائمة الانتظار واختر المزامنة الآن. أرسل بيانات المكتبة بشكل منفصل عبر مزامنة المكتبة. تبقى نصوص الفصول والأغلفة على هذا الجهاز."
+  },
+  "syncConfig.shareUrl": {
+    "en": "Share saved URL only",
+    "es": "Compartir solo la URL guardada",
+    "fa": "فقط نشانی ذخیره‌شده را به اشتراک بگذارید",
+    "ar": "مشاركة العنوان المحفوظ فقط"
+  },
+  "syncConfig.copyUrl": {
+    "en": "Copy saved URL",
+    "es": "Copiar URL guardada",
+    "fa": "کپی نشانی ذخیره‌شده",
+    "ar": "نسخ العنوان المحفوظ"
+  },
   "syncConfig.stale": {
     "en": "These settings changed in another window. Reload the latest settings and discard unsaved changes?",
     "es": "La configuración cambió en otra ventana. ¿Quieres volver a cargarla y descartar los cambios sin guardar?",

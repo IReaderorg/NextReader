@@ -7,10 +7,13 @@ import '../features/storage/domain/destination.dart'
 enum DeviceBackupState { off, active, full, interrupted }
 
 typedef DeviceBackupPlan = ({int hours, int maximum, bool covers});
+typedef DeviceBackupRetention = ({int days, int mib});
 typedef DeviceBackupStatus = ({
   DeviceBackupState state,
   int saved,
   DeviceBackupPlan? plan,
+  bool retentionSupported,
+  DeviceBackupRetention? retention,
 });
 
 final platformBackupSchedule = PlatformBackupSchedule._();
@@ -39,6 +42,10 @@ final class PlatformBackupSchedule extends ChangeNotifier {
     return (
       state: state,
       saved: values['saved'] as int? ?? 0,
+      retentionSupported: values['retentionSupported'] == true,
+      retention: values['rolling'] == true
+          ? (days: values['days']! as int, mib: values['mib']! as int)
+          : null,
       plan: state == DeviceBackupState.active || state == DeviceBackupState.full
           ? (
               hours: values['hours']! as int,
@@ -49,7 +56,10 @@ final class PlatformBackupSchedule extends ChangeNotifier {
     );
   }
 
-  Future<void> approve(DeviceBackupPlan plan) async {
+  Future<void> approve(
+    DeviceBackupPlan plan, {
+    DeviceBackupRetention? retention,
+  }) async {
     if (!supportedPlatform || _restores != 0) {
       throw StateError('backup.unavailable');
     }
@@ -59,6 +69,12 @@ final class PlatformBackupSchedule extends ChangeNotifier {
       'hours': plan.hours,
       'maximum': plan.maximum,
       'covers': plan.covers,
+      if (retention != null) ...{
+        'rolling': true,
+        'trashConsent': true,
+        'days': retention.days,
+        'mib': retention.mib,
+      },
     });
     if (granted != true) throw StateError('backup.unavailable');
   }

@@ -33,13 +33,21 @@ abstract interface class WebSpeechDriver {
 /// Pure-Dart Web Speech playback controller that steps through a chapter
 /// paragraph-by-paragraph via [SpeechPassages] and feeds [SpeechFeed].
 final class WebSpeechController implements SpeechBackend {
-  WebSpeechController(this._driver, {DateTime Function()? clock, this._server})
+  WebSpeechController(
+    this._driver, {
+    DateTime Function()? clock,
+    this._server,
+    this.mergeLimit,
+  })
     : _clock = clock ?? DateTime.now;
 
   static const _engineId = 'browser';
   static const _engineName = 'Browser Speech';
 
   final WebSpeechDriver _driver;
+  final int Function(bool remote)? mergeLimit;
+  int _limit = 0;
+  int? _mergedEnd;
   final WebServerPlayback? _server;
   bool _usingServer = false;
   SpeechIssue? _serverIssue;
@@ -112,6 +120,7 @@ final class WebSpeechController implements SpeechBackend {
       phase: _phase,
       progress: progress,
       offset: range?.start,
+      mergedEnd: _mergedEnd,
       sleepDeadline: _sleepDeadline,
       voice: _chosen?.id ?? '',
       engine: _engineId,
@@ -193,6 +202,7 @@ final class WebSpeechController implements SpeechBackend {
   }
 
   void _interrupt({bool release = false}) {
+    _mergedEnd = null;
     _generation++;
     if (_usingServer) {
       if (release) {
@@ -253,6 +263,8 @@ final class WebSpeechController implements SpeechBackend {
     final passages = _passages;
     final range = _range;
     if (chapter == null || passages == null || range == null) return;
+    final clip = passages.clip(range, _limit);
+    _mergedEnd = clip.end > range.end ? clip.end : null;
     final generation = ++_generation;
     if (!_usingServer && _available == null) {
       // Back must be able to pause this chapter while the browser finds voices.
@@ -268,10 +280,10 @@ final class WebSpeechController implements SpeechBackend {
       _phase = SpeechPhase.preparing;
       _rememberCurrent();
       _emit();
-      unawaited(_speakRemote(chapter, range, generation));
+      unawaited(_speakRemote(chapter, clip, generation));
       return;
     }
-    final text = passages.text.substring(range.start, range.end).trim();
+    final text = passages.text.substring(clip.start, clip.end).trim();
     if (text.isEmpty) {
       _advanceAfterCurrent(generation);
       return;
@@ -308,7 +320,12 @@ final class WebSpeechController implements SpeechBackend {
     final passages = _passages;
     final range = _range;
     if (passages != null && range != null) {
-      final next = passages.neighbor(range.start, forward: true);
+      final end = _mergedEnd;
+      _mergedEnd = null;
+      final next = passages.neighbor(
+        end == null ? range.start : end - 1,
+        forward: true,
+      );
       if (next != null) {
         _range = next;
         unawaited(_speakCurrent());
@@ -347,6 +364,9 @@ final class WebSpeechController implements SpeechBackend {
     }
     _interrupt(release: true);
     _usingServer = chapter.server != null;
+    _limit = chapter.server?.offline == true
+        ? 0
+        : (mergeLimit?.call(_usingServer) ?? 0).clamp(0, 300);
     _chapter = chapter;
     _passages = passages;
     _queued = null;

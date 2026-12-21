@@ -1,3 +1,4 @@
+import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
@@ -24,12 +25,15 @@ class InfiniteReader extends StatefulWidget {
     required this.progress,
     required this.horizontal,
     required this.vertical,
+    this.right,
+    this.bottom,
     required this.onBoundary,
   });
   final ScrollController controller;
   final ReaderSection anchor;
   final int count;
   final double horizontal, vertical;
+  final double? right, bottom;
   final bool Function(int) available;
   final Future<ReaderSection> Function(int) read;
   final Widget Function(ReaderSection) body;
@@ -166,7 +170,7 @@ class InfiniteReaderState extends State<InfiniteReader> {
     if (_stream.hasMore) {
       return const Padding(
         padding: EdgeInsets.all(Space.lg),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: LoadingSpinner()),
       );
     }
     final complete = _stream.last + 1 == widget.count;
@@ -181,7 +185,10 @@ class InfiniteReaderState extends State<InfiniteReader> {
   Widget build(BuildContext context) => ChapterList(
     key: const Key('reader-infinite'),
     controller: widget.controller,
-    padding: EdgeInsets.symmetric(horizontal: widget.horizontal),
+    padding: EdgeInsets.only(
+      left: widget.horizontal,
+      right: widget.right ?? widget.horizontal,
+    ),
     count: _stream.last - _stream.first + 2,
     row: (context, position) {
       final index = _stream.first + position;
@@ -250,12 +257,15 @@ class _BlockState extends State<_Block> {
         child: Center(
           child: failed
               ? TextButton(onPressed: _recall, child: Text(context.l10n.retry))
-              : const CircularProgressIndicator(),
+              : const LoadingSpinner(),
         ),
       );
     }
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: owner.widget.vertical),
+      padding: EdgeInsets.only(
+        top: owner.widget.vertical,
+        bottom: owner.widget.bottom ?? owner.widget.vertical,
+      ),
       child: owner.widget.body(section),
     );
   }

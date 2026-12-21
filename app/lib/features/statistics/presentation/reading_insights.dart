@@ -37,6 +37,16 @@ extension _ReadingLabels on AppStrings {
       insightAudioExplorerHint(item.target),
     ),
     'wordsmith' => (insightWordsmith, insightWordsmithHint(item.target)),
+    'first_book' => (statsFirstBook, statsFirstBookHint),
+    'streak_30' => (statsMonthly, insightStreak3Hint(item.target)),
+    'books_5' => (statsAvid, statsFinishBooks(item.target)),
+    'books_10' => (statsLover, statsFinishBooks(item.target)),
+    'books_25' => (statsRegular, statsFinishBooks(item.target)),
+    'books_50' => (statsBibliophile, statsFinishBooks(item.target)),
+    'night_owl' => (statsNight, statsNightHint),
+    'early_bird' => (statsEarly, statsEarlyHint),
+    'marathon' => (statsMarathon, statsMarathonHint),
+    'quote_collector' => (statsCollector, statsCollectorHint),
     _ => (badge, ''),
   };
 
@@ -45,6 +55,8 @@ extension _ReadingLabels on AppStrings {
     BadgeUnit.day => insightDaysProgress(item.current, item.target),
     BadgeUnit.minute => insightMinutesProgress(item.current, item.target),
     BadgeUnit.word => insightWordsProgress(item.current, item.target),
+    BadgeUnit.book || BadgeUnit.quote || BadgeUnit.session =>
+      statsProgress(item.current, item.target),
   };
 
   String shareText(ReadingInsights profile, ReadingStatistics value) =>
@@ -76,21 +88,11 @@ class _ProgressStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: Space.pill,
-    child: SizedBox(
-      height: height,
-      child: ColoredBox(
-        color: track,
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FractionallySizedBox(
-            heightFactor: 1,
-            widthFactor: target > 0
-                ? (current / target).clamp(0, 1).toDouble()
-                : 0,
-            child: ColoredBox(color: color),
-          ),
-        ),
-      ),
+    child: LinearProgressIndicator(
+      value: target > 0 ? (current / target).clamp(0, 1).toDouble() : 0,
+      color: color,
+      backgroundColor: track,
+      minHeight: height,
     ),
   );
 }
@@ -104,23 +106,119 @@ class _BadgesSection extends StatelessWidget {
     final theme = Theme.of(context);
     final strings = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const extras = {
+      'page_turner', 'hour_reader', 'deep_diver', 'audio_explorer', 'wordsmith',
+    };
+    final main = profile.badges.where((b) => !extras.contains(b.id)).toList();
+    final bonus = profile.badges.where((b) => extras.contains(b.id)).toList();
+    final earned = main.where((b) => b.unlocked).toList();
+    final pending = main.where((b) => !b.unlocked).toList()
+      ..sort((a, b) {
+        final progress = (b.current * a.target).compareTo(a.current * b.target);
+        return progress != 0 ? progress : a.id.compareTo(b.id);
+      });
+    Widget cards(Iterable<ReadingBadge> badges) => Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      children: [
+        for (final item in badges)
+          SizedBox(width: 196 * scale, child: _BadgeCard(item)),
+      ],
+    );
     return _Section(
       title: strings.insightBadges,
       action: Text(
-        strings.insightBadgeCount(
-          profile.unlockedBadges,
-          profile.badges.length,
-        ),
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: theme.colorScheme.primary,
-        ),
+        strings.insightBadgeCount(main.length - pending.length, main.length),
+        style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
       ),
-      child: Wrap(
-        spacing: Space.sm,
-        runSpacing: Space.sm,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final item in profile.badges)
-            SizedBox(width: 196 * scale, child: _BadgeCard(item)),
+          if (earned.isNotEmpty) ...[
+            SizedBox(
+              height: 66 + scale * 42,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: earned.length,
+                separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                itemBuilder: (context, index) {
+                  final badge = earned[index];
+                  final (title, _) = strings.badgeLabels(badge);
+                  return SizedBox(
+                    width: 106 * scale,
+                    child: Material(
+                      color: theme.colorScheme.secondaryContainer,
+                      borderRadius: Space.control,
+                      child: InkWell(
+                        borderRadius: Space.control,
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            scrollable: true,
+                            content: _BadgeCard(badge),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+                              ),
+                            ],
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              switch (badge.id) {
+                                'night_owl' => Icons.nights_stay_rounded,
+                                'early_bird' => Icons.wb_sunny_rounded,
+                                'streak_3' || 'streak_7' || 'streak_30' =>
+                                  Icons.local_fire_department_rounded,
+                                'first_chapter' || 'first_book' => Icons.menu_book_rounded,
+                                _ => Icons.workspace_premium_rounded,
+                              },
+                              size: 36,
+                              color: theme.colorScheme.onSecondaryContainer,
+                              semanticLabel: strings.insightUnlocked,
+                            ),
+                            const SizedBox(height: Space.xs),
+                            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center, style: theme.textTheme.labelMedium),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: Space.md),
+          ],
+          if (pending.isNotEmpty) ...[
+            Text(strings.statsNext, style: theme.textTheme.titleSmall),
+            const SizedBox(height: Space.sm),
+            for (final badge in pending.take(3))
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.xs),
+                child: _BadgeCard(badge),
+              ),
+            const SizedBox(height: Space.md),
+          ],
+          if (pending.length > 3)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(strings.insightLocked),
+              children: [cards(pending.skip(3))],
+            ),
+          if (bonus.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(strings.statsExtra),
+              trailing: Text(strings.insightBadgeCount(
+                bonus.where((b) => b.unlocked).length,
+                bonus.length,
+              )),
+              children: [cards(bonus)],
+            ),
         ],
       ),
     );
@@ -212,52 +310,34 @@ class _ReadingBuddyCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final strings = context.l10n;
-    return Material(
-      color: colors.primaryContainer.withValues(alpha: .42),
-      borderRadius: Space.card,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: Space.card,
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [colors.primaryContainer, colors.tertiaryContainer],
+        ),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(Space.lg),
+        padding: const EdgeInsets.all(Space.md),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: colors.primary,
-                  foregroundColor: colors.onPrimary,
-                  child: const Icon(Icons.auto_awesome_rounded, size: 24),
-                ),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.insightLevel(
-                          profile.level,
-                          strings.rankLabel(profile.rank),
-                        ),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        strings.insightXp(
-                          profile.xp,
-                          profile.unlockedBadges,
-                          profile.badges.length,
-                        ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                Flexible(
+                  child: Chip(
+                    avatar: const Icon(Icons.star_rounded),
+                    label: Text(
+                      strings.insightLevel(profile.level, strings.rankLabel(profile.rank)),
+                      softWrap: true,
+                    ),
                   ),
                 ),
+                const SizedBox(width: Space.sm),
                 IconButton.filledTonal(
                   tooltip: strings.insightShare,
-                  icon: const Icon(Icons.ios_share_rounded, size: 18),
+                  icon: const Icon(Icons.ios_share_rounded),
                   onPressed: () => copyText(
                     context,
                     strings.shareText(profile, value),
@@ -266,27 +346,41 @@ class _ReadingBuddyCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: Space.md),
-            _ProgressStrip(
-              current: profile.levelCurrent,
-              target: profile.levelTarget,
-              color: colors.primary,
-              track: colors.surface.withValues(alpha: .55),
-              height: 7,
+            ExcludeSemantics(
+              child: Text(
+                switch (profile.buddy) {
+                  ReadingPrompt.goalReached || ReadingPrompt.goalStreak => '\u{1F929}',
+                  ReadingPrompt.start => '\u{1F430}',
+                  _ => '\u{1F4D6}',
+                },
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(fontSize: 64),
+              ),
             ),
-            const SizedBox(height: Space.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.pets_rounded, size: 16, color: colors.primary),
-                const SizedBox(width: Space.sm),
-                Expanded(
-                  child: Text(
-                    strings.buddyLabel(profile, value),
-                    style: theme.textTheme.bodyMedium,
-                  ),
+            const SizedBox(height: Space.md),
+            Material(
+              borderRadius: Space.control,
+              color: colors.surface,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.md),
+                child: Column(
+                  children: [
+                    Text(strings.buddyLabel(profile, value),
+                      textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: Space.xs),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: Space.sm,
+                      children: [
+                        Text(strings.today),
+                        Text(value.sessions == 0
+                            ? strings.insightNoSessions
+                            : strings.insightDuration(value.todaySeconds)),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ],
         ),

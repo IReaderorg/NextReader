@@ -33,6 +33,7 @@ void main() {
               bookmarked: false,
               wasRead: false,
               addedAt: 0,
+              uploadedAtMs: null,
             ),
         ],
         original: first,

@@ -32,7 +32,9 @@ import 'shelf_tile.dart';
 
 enum _Action {
   updateLibrary,
+  updateVisible,
   updateCategory,
+  opds,
   importFile,
   categories,
   random,
@@ -49,8 +51,10 @@ class LibraryShelf extends StatefulWidget {
     required this.open,
     required this.onImport,
     required this.onRefresh,
+    this.onRefreshBooks,
     required this.onSources,
     this.onSync,
+    this.onOpds,
     this.onChanged,
     this.onSelectionChanged,
   });
@@ -59,10 +63,11 @@ class LibraryShelf extends StatefulWidget {
   final ReadingPreferences settings;
   final OpenChapter open;
   final VoidCallback onImport, onSources;
-  final VoidCallback? onSync;
+  final VoidCallback? onSync, onOpds;
   final VoidCallback? onChanged;
   final ValueChanged<bool>? onSelectionChanged;
   final Future<void> Function() onRefresh;
+  final Future<void> Function(Iterable<int>)? onRefreshBooks;
   @override
   State<LibraryShelf> createState() => LibraryShelfState();
 }
@@ -70,7 +75,8 @@ class LibraryShelf extends StatefulWidget {
 class LibraryShelfState extends State<LibraryShelf> {
   String? _query;
   bool get searching => _query != null;
-  late ShelfView view = ShelfView.decode(widget.settings.shelfView);
+  late String _savedView = widget.settings.shelfView;
+  late ShelfView view = ShelfView.decode(_savedView);
   final selection = ShelfSelection();
   final _searchScroll = ScrollController(keepScrollOffset: false);
   final _pageArrived = ValueNotifier(0);
@@ -97,7 +103,12 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.library != oldWidget.library ||
+    final changed = _savedView != widget.settings.shelfView;
+    if (changed) {
+      _savedView = widget.settings.shelfView;
+      view = ShelfView.decode(_savedView);
+    }
+    if (changed || widget.library != oldWidget.library ||
         widget.revision != oldWidget.revision) {
       _reload();
     }
@@ -189,7 +200,8 @@ class LibraryShelfState extends State<LibraryShelf> {
       view = view.inCategory(id);
       _reload();
     });
-    widget.settings.update(shelfView: view.encode()).catchError((Object _) {
+    _savedView = view.encode();
+    widget.settings.update(shelfView: _savedView).catchError((Object _) {
       if (mounted) notify(context, context.l10n.categoryRuleSelectionFailed);
     });
   }
@@ -445,10 +457,16 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   void _action(_Action action) {
     switch (action) {
+      case _Action.updateVisible:
+        if (!busy && scope.isNotEmpty) {
+          widget.onRefreshBooks?.call(List.of(scope));
+        }
       case _Action.updateLibrary:
         widget.onRefresh();
       case _Action.updateCategory:
         _updateCategory();
+      case _Action.opds:
+        widget.onOpds?.call();
       case _Action.importFile:
         widget.onImport();
       case _Action.categories:
@@ -562,14 +580,25 @@ class LibraryShelfState extends State<LibraryShelf> {
                           item(
                             _Action.updateLibrary,
                             Icons.update_rounded,
-                            strings.updateLibrary,
+                            strings.updateAllBooks,
                           ),
+                          if (widget.onRefreshBooks != null &&
+                              scope.isNotEmpty &&
+                              (view.category != 0 || view.filters.isNotEmpty ||
+                                  searching || view.show(ShelfDisplay.hideCategorized)))
+                            item(
+                              _Action.updateVisible,
+                              Icons.filter_list_rounded,
+                              strings.activityUpdateVisible,
+                            ),
                           item(
                             _Action.updateCategory,
                             Icons.category_outlined,
                             strings.updateCategory,
                           ),
                         ],
+                        if (widget.onOpds != null)
+                          item(_Action.opds, Icons.public, strings.opdsCatalog),
                         item(
                           _Action.importFile,
                           Icons.upload_file_outlined,

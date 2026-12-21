@@ -1,0 +1,74 @@
+{
+  "speechDiscovery.discovery": {
+    "en": "Server voices and models",
+    "es": "Voces y modelos del servidor",
+    "ar": "أصوات ونماذج الخادم",
+    "fa": "صداها و مدل‌های سرور"
+  },
+  "speechDiscovery.serverVoices": {
+    "en": "Server voices",
+    "es": "Voces del servidor",
+    "ar": "أصوات الخادم",
+    "fa": "صداهای سرور"
+  },
+  "speechDiscovery.kokoroVoices": {
+    "en": "Kokoro voices",
+    "es": "Voces de Kokoro",
+    "ar": "أصوات Kokoro",
+    "fa": "صداهای Kokoro"
+  },
+  "speechDiscovery.serverModels": {
+    "en": "Server models",
+    "es": "Modelos del servidor",
+    "ar": "نماذج الخادم",
+    "fa": "مدل‌های سرور"
+  },
+  "speechDiscovery.optionalList": {
+    "en": "Some servers only support manual entry. A listed model may not support speech. Try a sample before reading.",
+    "es": "Algunos servidores solo admiten la entrada manual. No todos los modelos ofrecen voz. Prueba una muestra antes de leer.",
+    "ar": "تدعم بعض الخوادم الإدخال اليدوي فقط. قد لا يدعم النموذج المدرج النطق. جرّب عينة قبل القراءة.",
+    "fa": "برخی سرورها فقط ورودی دستی را می‌پذیرند. ممکن است مدل فهرست‌شده از گفتار پشتیبانی نکند. پیش از خواندن یک نمونه را امتحان کنید."
+  },
+  "speechDiscovery.discoveryConsent": {
+    "en": "Request the list from this address once. No book text, samples or profile settings will be sent.",
+    "es": "Solicita la lista a esta dirección una sola vez. No se enviarán textos, muestras ni ajustes del perfil.",
+    "ar": "اطلب القائمة من هذا العنوان مرة واحدة دون إرسال نص الكتاب أو العينات أو إعدادات الملف الشخصي.",
+    "fa": "فهرست را یک بار از این نشانی درخواست کنید. متن کتاب، نمونه‌ها و تنظیمات نمایه ارسال نمی‌شود."
+  },
+  "speechDiscovery.discoveryKey": {
+    "en": "Include the saved server key in this request",
+    "es": "Incluir la clave guardada del servidor en esta solicitud",
+    "ar": "تضمين مفتاح الخادم المحفوظ في هذا الطلب",
+    "fa": "کلید ذخیره‌شدهٔ سرور را با این درخواست ارسال کن"
+  },
+  "speechDiscovery.fetchOptions": {
+    "en": "Get list",
+    "es": "Obtener lista",
+    "ar": "جلب القائمة",
+    "fa": "دریافت فهرست"
+  },
+  "speechDiscovery.noOptions": {
+    "en": "No matching options",
+    "es": "No hay opciones coincidentes",
+    "ar": "لا توجد خيارات مطابقة",
+    "fa": "گزینهٔ مطابقی پیدا نشد"
+  },
+  "speechDiscovery.discoveryFailed": {
+    "en": "Could not load compatible options. Check the server address and access, or enter an ID manually.",
+    "es": "No se pudieron cargar las opciones compatibles. Revisa la dirección y el acceso o introduce un ID manualmente.",
+    "ar": "تعذر تحميل خيارات متوافقة. تحقق من عنوان الخادم والصلاحيات أو أدخل المعرّف يدويًا.",
+    "fa": "گزینه‌های سازگار بارگیری نشدند. نشانی و دسترسی سرور را بررسی کنید یا شناسه را دستی وارد کنید."
+  },
+  "speechDiscovery.coquiTemplate": {
+    "en": "Use Coqui TTS settings",
+    "es": "Usar ajustes de Coqui TTS",
+    "ar": "استخدام إعدادات Coqui TTS",
+    "fa": "استفاده از تنظیمات Coqui TTS"
+  },
+  "speechDiscovery.coquiSetup": {
+    "en": "For a compatible Gradio server, set text_to_speech with text and speed inputs and the first audio output. Your address stays unchanged.",
+    "es": "Configura text_to_speech con texto, velocidad y la primera salida de audio en un servidor Gradio compatible. La dirección no cambia.",
+    "ar": "يضبط text_to_speech بمدخلي النص والسرعة ومخرج الصوت الأول لخادم Gradio متوافق. يبقى العنوان كما هو.",
+    "fa": "برای سرور سازگار Gradio، تابع text_to_speech با ورودی متن و سرعت و نخستین خروجی صدا تنظیم می‌شود. نشانی تغییر نمی‌کند."
+  }
+}

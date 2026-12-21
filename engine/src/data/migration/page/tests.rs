@@ -10,6 +10,7 @@ use rusqlite::{Connection, params};
 
 fn chapter(key: &str, title: &str) -> LinkedChapter {
     LinkedChapter {
+        uploaded_at_ms: None,
         title: title.into(),
         url: format!("https://books.example/chapter/{key}"),
     }
@@ -17,6 +18,7 @@ fn chapter(key: &str, title: &str) -> LinkedChapter {
 
 fn original() -> LinkedDetails {
     LinkedDetails {
+        genres: None,
         publication_status: None,
         source_id: "org.nextreader.testsource".into(),
         book_url: "https://books.example/story".into(),
@@ -252,6 +254,7 @@ fn malformed_input_has_no_effect_and_a_missing_library_is_never_created() {
         vec![
             chapter("three", "New"),
             LinkedChapter {
+                uploaded_at_ms: None,
                 title: "Bad".into(),
                 url: "https://other.example/chapter/2".into(),
             },
