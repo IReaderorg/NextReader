@@ -354,9 +354,9 @@ void main() {
       expect(find.byTooltip('Play'), findsOneWidget);
       await tester.tap(find.byTooltip('Content'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Reverse'));
+      await tester.tap(find.byTooltip('Reverse Chapter Order'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Find Current Chapter'));
+      await tester.tap(find.byTooltip('Jump to current chapter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Summer'));
       await tester.pumpAndSettle();

@@ -154,8 +154,9 @@ class _ReaderPageState extends State<ReaderPage> {
   final _pages = ValueNotifier<PageProgress?>(null);
   late final _keys = ReaderVolumeKeys((up) {
     final action = widget.settings.readerOptions.volume(up: up);
-    if (mounted && _visible && !_drawerOpen && !closing && action != null)
+    if (mounted && _visible && !_drawerOpen && !closing && action != null) {
       _move(action);
+    }
   });
   bool get _paged => widget.settings.readerOptions.mode == ReadingMode.paged;
 
