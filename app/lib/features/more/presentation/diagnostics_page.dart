@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -116,7 +117,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             ],
           ),
           body: data == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: LoadingSpinner())
               : StreamBuilder<void>(
                   stream: _registry.changes,
                   builder: (context, _) => _details(context, data, busy),

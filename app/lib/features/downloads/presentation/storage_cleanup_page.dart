@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart';
 import '../../library/presentation/book_cover.dart';
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
@@ -135,6 +138,45 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
+  Future<void> _clearImageCache() async {
+    final cache = PaintingBinding.instance.imageCache;
+    cache.clear();
+    cache.clearLiveImages();
+    if (!mounted) return;
+    setState(() {});
+    notify(context, context.l10n.storageHubImageCacheCleared);
+  }
+
+  Future<void> _resetReaderDefaults(ReadingPreferences settings) async {
+    final strings = context.l10n;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.storageHubResetReaderTitle),
+            content: Text(strings.storageHubResetReaderDetail),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.reset),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    try {
+      await settings.resetReaderDefaults();
+      if (mounted) notify(context, context.l10n.storageHubReaderResetDone);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.readerOptionFailed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -163,7 +205,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   Widget _body(AppStrings strings) {
     final page = _page;
     if (page == null) {
-      if (!_failed) return const Center(child: CircularProgressIndicator());
+      if (!_failed) return const Center(child: LoadingSpinner());
       return EmptyPanel(
         title: strings.storageHubScanFailed,
         message: strings.storageHubScanHint,
@@ -174,16 +216,17 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       );
     }
     final next = page.nextCursor;
+    final settings = ReadingScope.maybeOf(context);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      itemCount: 1 + _items.length + (next == null ? 0 : 1),
+      itemCount: 1 + _items.length + (next == null ? 0 : 1) + 1,
       itemBuilder: (_, index) {
         if (index == 0) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_locked && _step != _CleanupStep.confirming)
-                const LinearProgressIndicator(),
+                const LoadingBar(),
               _summary(strings, page),
               const SizedBox(height: Space.lg),
               SectionHeader(strings.storageHubBooksHere),
@@ -196,13 +239,48 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           );
         }
         if (index <= _items.length) return _row(strings, _items[index - 1]);
-        return _loading
-            ? const Center(child: CircularProgressIndicator())
-            : TextButton(
-                onPressed: _locked ? null : () => _scan(next),
-                child: Text(_failed ? strings.retry : strings.nextPage),
-              );
+        if (next != null && index == _items.length + 1) {
+          return _loading
+              ? const Center(child: LoadingSpinner())
+              : TextButton(
+                  onPressed: _locked ? null : () => _scan(next),
+                  child: Text(_failed ? strings.retry : strings.nextPage),
+                );
+        }
+        return _maintenance(strings, settings);
       },
+    );
+  }
+
+  Widget _maintenance(AppStrings strings, ReadingPreferences? settings) {
+    final cache = PaintingBinding.instance.imageCache;
+    final kb = (cache.currentSizeBytes / 1024).round();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.lg),
+        SectionHeader(strings.storageHubMaintenance),
+        SettingsGroup(
+          children: [
+            ActionTile(
+              icon: Icons.photo_library_outlined,
+              title: strings.storageHubClearImageCache,
+              subtitle: strings.storageHubImageCacheDetail(
+                cache.currentSize,
+                kb,
+              ),
+              onTap: _locked ? null : _clearImageCache,
+            ),
+            if (settings != null)
+              ActionTile(
+                icon: Icons.restart_alt_rounded,
+                title: strings.storageHubResetReader,
+                subtitle: strings.storageHubResetReaderHint,
+                onTap: _locked ? null : () => _resetReaderDefaults(settings),
+              ),
+          ],
+        ),
+      ],
     );
   }
 

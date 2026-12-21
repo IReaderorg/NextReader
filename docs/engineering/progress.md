@@ -18,6 +18,21 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added Material 3 Cache & maintenance controls to `StorageCleanupPage`
+(in-memory cover/image cache clear with live count/KB readout and confirmed
+`Reset reader settings` via `ReadingPreferences.resetReaderDefaults()`,
+preserving theme, language, library layout, performance, and novel info
+preferences), replaced remaining progress indicators in `storage_cleanup_page.dart`
+and `diagnostics_page.dart` with `LoadingSpinner`/`LoadingBar`, and added
+4-locale `storageHub.*` strings. Affected checks passed: `tool/architecture.py`
+(0 new violations), `import_catalog.py --local-only --check` (31 locales, 2569
+keys), `dart format` and `flutter analyze` clean on all 5 Dart files, 65/65
+tests in `test/downloads/`, `test/more/` and
+`test/preferences/performance_settings_test.dart` (including new
+`storage_maintenance_test.dart` with 320 dp Arabic RTL 2×), plus `health` and
+`cleanup` goldens after reviewing and updating `cleanup-confirm-es.png` (dialog
+identical; new maintenance row visible behind the bottom scrim).
+
 Upgraded the Library overflow menu (`shelf.dart`) with Material 3 leading icons,
 distinct `Update Library` (source check) and `Refresh` (local shelf reload)
 actions, and a `Sync & backup` entry decoupled through `LibraryShelf.onSync`,

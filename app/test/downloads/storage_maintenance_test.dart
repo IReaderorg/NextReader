@@ -1,0 +1,161 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/presentation/storage_cleanup_page.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'queue_probe.dart';
+import 'source_library_test.dart' show Store, TestCatalog;
+
+void main() {
+  testWidgets(
+    'StorageCleanupPage clears image cache and resets reader defaults without touching app preferences',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      await settings.update(
+        palette: Palette.gold,
+        languageTag: 'en',
+        size: 26,
+        leading: 2.0,
+        serif: false,
+        showCurrentTime: true,
+        bilingualMode: true,
+        maxPerformanceMode: true,
+        thumbnailQuality: ThumbnailQuality.medium,
+        hideNovelBackdrop: true,
+        relativeTime: RelativeTimeMode.long,
+      );
+      await settings.saveReaderOptions(
+        const ReaderOptions(
+          margin: 28,
+          bionic: true,
+          paper: 0xFFF4ECD8,
+          ink: 0xFF2B2118,
+        ),
+      );
+
+      final library = PreviewLibrary(empty: true);
+      final service = SourceLibrary(
+        library,
+        SourceRegistry(Store()),
+        TestCatalog(),
+        QueueProbe(),
+      );
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(home: StorageCleanupPage(service: service)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Clear cover & image cache'),
+        200,
+      );
+      await tester.tap(find.text('Clear cover & image cache'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cover and image cache cleared.'), findsOneWidget);
+      expect(find.textContaining('0 cached images'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Reset reader settings'), 200);
+      await tester.tap(find.text('Reset reader settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset reader settings?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(settings.size, 26);
+      expect(settings.readerOptions.bionic, isTrue);
+
+      await tester.tap(find.text('Reset reader settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Reader settings restored to defaults.'),
+        findsOneWidget,
+      );
+      expect(settings.size, 20);
+      expect(settings.leading, 1.55);
+      expect(settings.serif, isTrue);
+      expect(settings.showPageNumber, isTrue);
+      expect(settings.showCurrentTime, isFalse);
+      expect(settings.bilingualMode, isFalse);
+      expect(settings.readerOptions.margin, isNull);
+      expect(settings.readerOptions.bionic, isFalse);
+      expect(settings.readerOptions.paper, isNull);
+      expect(settings.readerOptions.ink, isNull);
+
+      expect(settings.palette, Palette.gold);
+      expect(settings.languageTag, 'en');
+      expect(settings.maxPerformanceMode, isTrue);
+      expect(settings.thumbnailQuality, ThumbnailQuality.medium);
+      expect(settings.hideNovelBackdrop, isTrue);
+      expect(settings.relativeTime, RelativeTimeMode.long);
+    },
+  );
+
+  testWidgets(
+    'StorageCleanupPage maintenance stays overflow-free in 320dp Arabic RTL 2x',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final settings = ReadingPreferences(null);
+      final library = PreviewLibrary(empty: true);
+      final service = SourceLibrary(
+        library,
+        SourceRegistry(Store()),
+        TestCatalog(),
+        QueueProbe(),
+      );
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(
+            locale: const Locale('ar'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: child!,
+              ),
+            ),
+            home: StorageCleanupPage(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final ar = tester.element(find.byType(StorageCleanupPage)).l10n;
+      await tester.scrollUntilVisible(find.text(ar.storageHubResetReader), 200);
+      await tester.pumpAndSettle();
+      expect(find.text(ar.storageHubClearImageCache), findsOneWidget);
+      expect(find.text(ar.storageHubResetReader), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

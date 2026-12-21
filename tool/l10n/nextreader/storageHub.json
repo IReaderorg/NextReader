@@ -240,5 +240,59 @@
     "es": "Las copias locales y sin verificar se conservan junto con los capítulos pendientes de reparación ({0} protegidos).",
     "fa": "نسخه‌های محلی و تأییدنشده و فصل‌های در انتظار ترمیم در این دستگاه باقی می‌مانند ({0} نسخهٔ محافظت‌شده).",
     "ar": "تبقى النسخ المحلية وغير المؤكدة والفصول التي تنتظر الإصلاح على هذا الجهاز (النسخ المحمية {0})."
+  },
+  "storageHub.maintenance": {
+    "en": "Cache & maintenance",
+    "es": "Caché y mantenimiento",
+    "fa": "حافظهٔ موقت و نگهداری",
+    "ar": "الذاكرة المؤقتة والصيانة"
+  },
+  "storageHub.clearImageCache": {
+    "en": "Clear cover & image cache",
+    "es": "Borrar caché de portadas e imágenes",
+    "fa": "پاک کردن حافظهٔ موقت جلدها و تصاویر",
+    "ar": "مسح ذاكرة الأغلفة والصور المؤقتة"
+  },
+  "storageHub.imageCacheDetail": {
+    "en": "{0} cached images · {1} KB in memory",
+    "es": "{0} imágenes en caché · {1} KB en memoria",
+    "fa": "{0} تصویر در حافظهٔ موقت · {1} کیلوبایت در حافظه",
+    "ar": "{0} صورة في الذاكرة المؤقتة · {1} كيلوبايت في الذاكرة"
+  },
+  "storageHub.imageCacheCleared": {
+    "en": "Cover and image cache cleared.",
+    "es": "Se borró la caché de portadas e imágenes.",
+    "fa": "حافظهٔ موقت جلدها و تصاویر پاک شد.",
+    "ar": "تم مسح ذاكرة الأغلفة والصور المؤقتة."
+  },
+  "storageHub.resetReader": {
+    "en": "Reset reader settings",
+    "es": "Restablecer ajustes del lector",
+    "fa": "بازنشانی تنظیمات مطالعه",
+    "ar": "إعادة تعيين إعدادات القارئ"
+  },
+  "storageHub.resetReaderHint": {
+    "en": "Restore default font size, margins, colors and reader controls",
+    "es": "Restaura tamaño de fuente, márgenes, colores y controles del lector",
+    "fa": "اندازهٔ قلم، حاشیه‌ها، رنگ‌ها و کنترل‌های مطالعه را به پیش‌فرض برمی‌گرداند",
+    "ar": "استعادة حجم الخط والهوامش والألوان وعناصر التحكم الافتراضية"
+  },
+  "storageHub.resetReaderTitle": {
+    "en": "Reset reader settings?",
+    "es": "¿Restablecer los ajustes del lector?",
+    "fa": "تنظیمات مطالعه بازنشانی شوند؟",
+    "ar": "هل تريد إعادة تعيين إعدادات القارئ؟"
+  },
+  "storageHub.resetReaderDetail": {
+    "en": "Typography, margins, colors and reading controls will return to defaults. Your books, progress, theme and language will stay unchanged.",
+    "es": "La tipografía, los márgenes, los colores y los controles volverán a los valores predeterminados. Tus libros, tu progreso, el tema y el idioma no cambiarán.",
+    "fa": "قلم، حاشیه‌ها، رنگ‌ها و کنترل‌های مطالعه به پیش‌فرض برمی‌گردند. کتاب‌ها، پیشرفت، پوسته و زبان بدون تغییر می‌مانند.",
+    "ar": "ستعود الخطوط والهوامش والألوان وعناصر التحكم إلى الإعدادات الافتراضية. ستبقى كتبك وتقدّمك والمظهر واللغة دون تغيير."
+  },
+  "storageHub.resetReaderDone": {
+    "en": "Reader settings restored to defaults.",
+    "es": "Ajustes del lector restablecidos.",
+    "fa": "تنظیمات مطالعه به پیش‌فرض بازنشانی شد.",
+    "ar": "تمت استعادة إعدادات القارئ الافتراضية."
   }
 }

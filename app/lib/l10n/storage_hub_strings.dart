@@ -97,4 +97,31 @@ extension StorageHubStrings on AppStrings {
     count,
     const {'one': 'Remove {0} download', 'other': 'Remove all {0} downloads'},
   );
+  String get storageHubMaintenance =>
+      _text('storageHub.maintenance', 'Cache & maintenance');
+  String get storageHubClearImageCache =>
+      _text('storageHub.clearImageCache', 'Clear cover & image cache');
+  String storageHubImageCacheDetail(int count, int kilobytes) => _text(
+    'storageHub.imageCacheDetail',
+    '{0} cached images · {1} KB in memory',
+    [formatNumber(count), formatNumber(kilobytes)],
+  );
+  String get storageHubImageCacheCleared =>
+      _text('storageHub.imageCacheCleared', 'Cover and image cache cleared.');
+  String get storageHubResetReader =>
+      _text('storageHub.resetReader', 'Reset reader settings');
+  String get storageHubResetReaderHint => _text(
+    'storageHub.resetReaderHint',
+    'Restore default font size, margins, colors and reader controls',
+  );
+  String get storageHubResetReaderTitle =>
+      _text('storageHub.resetReaderTitle', 'Reset reader settings?');
+  String get storageHubResetReaderDetail => _text(
+    'storageHub.resetReaderDetail',
+    'Typography, margins, colors and reading controls will return to defaults. Your books, progress, theme and language will stay unchanged.',
+  );
+  String get storageHubReaderResetDone => _text(
+    'storageHub.resetReaderDone',
+    'Reader settings restored to defaults.',
+  );
 }

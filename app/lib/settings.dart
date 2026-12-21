@@ -408,6 +408,22 @@ class ReadingPreferences extends ChangeNotifier {
       ),
     );
   }
+
+  /// Restores reader typography and reading controls while keeping app theme,
+  /// language, library layout, performance, and novel info preferences intact.
+  Future<void> resetReaderDefaults() async {
+    await update(
+      size: 20,
+      leading: 1.55,
+      serif: true,
+      showPageNumber: true,
+      showCurrentTime: false,
+      keepScreenOn: false,
+      bilingualMode: false,
+      autoTranslateNext: false,
+    );
+    await saveReaderOptions(const ReaderOptions());
+  }
 }
 
 extension ReaderDisplayControls on ReadingPreferences {
