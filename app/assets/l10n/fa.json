@@ -1517,6 +1517,8 @@
   "options.themeApplied": "پوستهٔ «{0}» اعمال شد.",
   "options.backupAllThemes": "پشتیبان‌گیری از همه",
   "options.themesBackedUp": "بستهٔ پوسته‌های ذخیره‌شده کپی شد.",
+  "options.scrollbarWidth": "پهنای نوار پیمایش",
+  "options.scrollbarPadding": "فاصلهٔ نوار پیمایش",
   "playground.title": "محیط آزمایش NextReader",
   "playground.catalog": "فهرست اجزا",
   "playground.options": "تنظیمات پیش‌نمایش",

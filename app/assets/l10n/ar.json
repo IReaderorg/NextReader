@@ -1592,6 +1592,8 @@
   "options.themeApplied": "تم تطبيق المظهر «{0}».",
   "options.backupAllThemes": "نسخ الكل احتياطيًا",
   "options.themesBackedUp": "تم نسخ حزمة المظاهر المحفوظة.",
+  "options.scrollbarWidth": "عرض شريط التمرير",
+  "options.scrollbarPadding": "هامش شريط التمرير",
   "playground.title": "مِختبر NextReader",
   "playground.catalog": "دليل المكونات",
   "playground.options": "إعدادات المعاينة",

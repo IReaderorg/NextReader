@@ -18,6 +18,15 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added persisted reader scrollbar width (`2..12`, default `2`) and padding
+(`0..16`, default `4`) sliders in `ReaderNavigationControls`, wired directly
+into `ReaderScrollbar`'s `RawScrollbar` (`thickness`/`crossAxisMargin`).
+Affected checks passed: `tool/architecture.py` (0 new violations),
+`import_catalog.py --local-only --check`, `dart format` and `flutter analyze`
+clean, `test/reader/` and `test/preferences/` (including new
+`scrollbar_parity_test.dart` 3/3 with 320 dp Arabic RTL 2×), and unchanged
+`reader-fa-ink` golden.
+
 Added saved custom themes (`SavedTheme`, persisted in `savedThemes.v1`, max 24
 entries), `Save theme` and `Backup all` multi-theme JSON bundle export/import
 in Appearance (`InputChip` apply/delete, atomic bundle validation), and

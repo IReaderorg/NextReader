@@ -1557,6 +1557,8 @@
   "options.themeApplied": "Tema «{0}» aplicado.",
   "options.backupAllThemes": "Respaldar todo",
   "options.themesBackedUp": "Paquete de temas copiado al portapapeles.",
+  "options.scrollbarWidth": "Ancho de la barra de desplazamiento",
+  "options.scrollbarPadding": "Margen de la barra de desplazamiento",
   "playground.title": "Taller de NextReader",
   "playground.catalog": "Catálogo de componentes",
   "playground.options": "Controles de vista previa",

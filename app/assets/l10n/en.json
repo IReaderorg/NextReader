@@ -1557,6 +1557,8 @@
   "options.themeApplied": "Applied theme “{0}”.",
   "options.backupAllThemes": "Backup all",
   "options.themesBackedUp": "Saved themes bundle copied to clipboard.",
+  "options.scrollbarWidth": "Scrollbar width",
+  "options.scrollbarPadding": "Scrollbar padding",
   "playground.title": "NextReader Playground",
   "playground.catalog": "Component catalog",
   "playground.options": "Preview controls",

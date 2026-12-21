@@ -63,8 +63,8 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
                 controller: widget.controller,
                 interactive: false,
                 thumbVisibility: true,
-                thickness: 2,
-                crossAxisMargin: 4,
+                thickness: widget.options.scrollbarWidth.toDouble(),
+                crossAxisMargin: widget.options.scrollbarPadding.toDouble(),
                 minThumbLength: 48,
                 padding: EdgeInsets.zero,
                 thumbColor: Theme.of(context).colorScheme.primary

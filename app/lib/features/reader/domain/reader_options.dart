@@ -32,6 +32,8 @@ final class ReaderOptions {
     this.weight = 400,
     this.letterSpacing = 0,
     this.readingSpeedWpm = 225,
+    this.scrollbarWidth = 2,
+    this.scrollbarPadding = 4,
     this.paragraphGap,
     this.ink,
     this.paper,
@@ -41,7 +43,12 @@ final class ReaderOptions {
   final bool textShadow;
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
-  final int scrollSpeed, weight, letterSpacing, readingSpeedWpm;
+  final int scrollSpeed,
+      weight,
+      letterSpacing,
+      readingSpeedWpm,
+      scrollbarWidth,
+      scrollbarPadding;
   double get letterSpacingPx => letterSpacing * 0.25;
   final int? paragraphGap, ink, paper;
   double spacing(double size) =>
@@ -87,6 +94,8 @@ final class ReaderOptions {
     int? weight,
     int? letterSpacing,
     int? readingSpeedWpm,
+    int? scrollbarWidth,
+    int? scrollbarPadding,
     int? paragraphGap,
     int? ink,
     int? paper,
@@ -99,6 +108,8 @@ final class ReaderOptions {
         ? 0
         : (letterSpacing ?? this.letterSpacing).clamp(-2, 8),
     readingSpeedWpm: (readingSpeedWpm ?? this.readingSpeedWpm).clamp(100, 600),
+    scrollbarWidth: (scrollbarWidth ?? this.scrollbarWidth).clamp(2, 12),
+    scrollbarPadding: (scrollbarPadding ?? this.scrollbarPadding).clamp(0, 16),
     paragraphGap: resetType
         ? null
         : paragraphGap?.clamp(0, 24) ?? this.paragraphGap,
@@ -154,6 +165,8 @@ final class ReaderOptions {
     'weight': weight,
     'letterSpacing': letterSpacing,
     'readingSpeedWpm': readingSpeedWpm,
+    'scrollbarWidth': scrollbarWidth,
+    'scrollbarPadding': scrollbarPadding,
     'paragraphGap': paragraphGap,
     'paper': paper,
     'ink': ink,
@@ -205,6 +218,8 @@ final class ReaderOptions {
         weight: bounded('weight', 1, 900) ?? 400,
         letterSpacing: bounded('letterSpacing', -2, 8) ?? 0,
         readingSpeedWpm: bounded('readingSpeedWpm', 100, 600) ?? 225,
+        scrollbarWidth: bounded('scrollbarWidth', 2, 12) ?? 2,
+        scrollbarPadding: bounded('scrollbarPadding', 0, 16) ?? 4,
         paragraphGap: bounded('paragraphGap', 0, 24),
         ink: bounded('ink', 0xff000000, 0xffffffff),
         paper: bounded('paper', 0xff000000, 0xffffffff),

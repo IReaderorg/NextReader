@@ -87,7 +87,7 @@ class _LayoutOptions extends StatefulWidget {
 }
 
 class _LayoutOptionsState extends State<_LayoutOptions> {
-  double? _horizontal, _vertical;
+  double? _horizontal, _vertical, _scrollbarWidth, _scrollbarPadding;
 
   void _save(ReaderOptions next) {
     savePreference(context, () => widget.settings.saveReaderOptions(next));
@@ -235,6 +235,55 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
                     },
                   ),
               ],
+            ),
+            const SizedBox(height: Space.sm),
+            Text(
+              strings.readerOptionValue(
+                strings.optionsScrollbarWidth,
+                strings.formatNumber(
+                  (_scrollbarWidth ?? options.scrollbarWidth).round(),
+                ),
+              ),
+            ),
+            Slider(
+              key: const Key('reader-scrollbar-width'),
+              min: 2,
+              max: 12,
+              divisions: 10,
+              value: (_scrollbarWidth ?? options.scrollbarWidth).toDouble(),
+              semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+                strings.optionsScrollbarWidth,
+                strings.formatNumber(n.round()),
+              ),
+              onChanged: (n) => setState(() => _scrollbarWidth = n),
+              onChangeEnd: (n) {
+                setState(() => _scrollbarWidth = null);
+                _save(options.copyWith(scrollbarWidth: n.round()));
+              },
+            ),
+            Text(
+              strings.readerOptionValue(
+                strings.optionsScrollbarPadding,
+                strings.formatNumber(
+                  (_scrollbarPadding ?? options.scrollbarPadding).round(),
+                ),
+              ),
+            ),
+            Slider(
+              key: const Key('reader-scrollbar-padding'),
+              min: 0,
+              max: 16,
+              divisions: 16,
+              value: (_scrollbarPadding ?? options.scrollbarPadding).toDouble(),
+              semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+                strings.optionsScrollbarPadding,
+                strings.formatNumber(n.round()),
+              ),
+              onChanged: (n) => setState(() => _scrollbarPadding = n),
+              onChangeEnd: (n) {
+                setState(() => _scrollbarPadding = null);
+                _save(options.copyWith(scrollbarPadding: n.round()));
+              },
             ),
           ],
         ],

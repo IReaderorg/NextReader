@@ -411,4 +411,8 @@ extension OptionsStrings on AppStrings {
     'options.themesBackedUp',
     'Saved themes bundle copied to clipboard.',
   );
+  String get optionsScrollbarWidth =>
+      _text('options.scrollbarWidth', 'Scrollbar width');
+  String get optionsScrollbarPadding =>
+      _text('options.scrollbarPadding', 'Scrollbar padding');
 }

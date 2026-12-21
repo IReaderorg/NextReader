@@ -889,5 +889,17 @@
     "es": "Paquete de temas copiado al portapapeles.",
     "fa": "بستهٔ پوسته‌های ذخیره‌شده کپی شد.",
     "ar": "تم نسخ حزمة المظاهر المحفوظة."
+  },
+  "options.scrollbarWidth": {
+    "en": "Scrollbar width",
+    "es": "Ancho de la barra de desplazamiento",
+    "fa": "پهنای نوار پیمایش",
+    "ar": "عرض شريط التمرير"
+  },
+  "options.scrollbarPadding": {
+    "en": "Scrollbar padding",
+    "es": "Margen de la barra de desplazamiento",
+    "fa": "فاصلهٔ نوار پیمایش",
+    "ar": "هامش شريط التمرير"
   }
 }
