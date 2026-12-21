@@ -18,6 +18,16 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added persisted `Confirm exit` (`confirmExit.v1`) under Settings → Library
+(`showLibraryPreferences`) using standard Material 3 `SwitchListTile.adaptive`,
+keeping `PlatformSettingsPage` free of unrelated switches. When enabled, Back
+from the root Library view prompts `"Press Back again to exit."` and exits only
+on a second Back press within 2 seconds; nested Library search, selection, and
+busy states continue to close first. Also aligned `reader_page.dart:158`
+braces, `listening_player_test.dart` (`Reverse Chapter Order` / `Jump to
+current chapter` tooltips), and the reviewed `speech-large-phone.png` golden
+with `946bc03` (`a031847`).
+
 Added Appearance theme parity controls using standard Material 3 components:
 persisted `Use True Black (AMOLED)` (`trueBlackMode.v1`, darkening dark non-ink
 surfaces to pure `#000000`), custom accent color `ChoiceChip` presets plus

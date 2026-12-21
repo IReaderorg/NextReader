@@ -382,4 +382,11 @@ extension OptionsStrings on AppStrings {
     'options.themeInvalid',
     'Invalid theme JSON. Your current theme was not changed.',
   );
+  String get optionsConfirmExit => _text('options.confirmExit', 'Confirm exit');
+  String get optionsConfirmExitHint => _text(
+    'options.confirmExitHint',
+    'Require pressing Back twice to leave the app.',
+  );
+  String get optionsConfirmExitPrompt =>
+      _text('options.confirmExitPrompt', 'Press Back again to exit.');
 }

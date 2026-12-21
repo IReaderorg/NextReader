@@ -201,6 +201,18 @@ class _HomeState extends State<_Home> {
   int _linkRequest = 0;
   bool selecting = false;
   bool _activitySearching = false;
+  DateTime? _lastBackAttempt;
+
+  bool get _libraryAtRoot {
+    final shelf = _shelf.currentState;
+    return tab == ReaderTab.library &&
+        !selecting &&
+        !_activitySearching &&
+        shelf?.searching != true &&
+        shelf?.selection.active != true &&
+        shelf?.busy != true;
+  }
+
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
@@ -737,17 +749,30 @@ class _HomeState extends State<_Home> {
           );
     // Library handles its own selection and search. Other root tabs return
     // there on Back, unless the privacy gate is covering this navigator.
+    // When confirmExit is enabled, pressing Back twice within 2 s exits from
+    // the root Library view.
     var body = PopScope<Object?>(
-      canPop: tab == ReaderTab.library || selecting || _activitySearching,
+      canPop: tab == ReaderTab.library
+          ? !widget.settings.confirmExit
+          : selecting || _activitySearching,
       onPopInvokedWithResult: (popped, _) {
-        if (popped ||
-            !mounted ||
-            tab == ReaderTab.library ||
-            selecting ||
-            _activitySearching) {
+        if (popped || !mounted) return;
+        if (SecurityScope.maybeOf(context)?.sealed == true) return;
+        if (tab == ReaderTab.library) {
+          if (!widget.settings.confirmExit || !_libraryAtRoot) return;
+          final now = DateTime.now();
+          final last = _lastBackAttempt;
+          if (last == null ||
+              now.difference(last) > const Duration(seconds: 2)) {
+            _lastBackAttempt = now;
+            notify(context, context.l10n.optionsConfirmExitPrompt);
+          } else {
+            _lastBackAttempt = null;
+            unawaited(SystemNavigator.pop());
+          }
           return;
         }
-        if (SecurityScope.maybeOf(context)?.sealed == true) return;
+        if (selecting || _activitySearching) return;
         _select(ReaderTab.library);
       },
       child: _body(),

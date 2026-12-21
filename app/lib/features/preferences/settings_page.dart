@@ -191,7 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.library_books_outlined,
             title: strings.library,
             subtitle: strings.communityPair(strings.layout, strings.categories),
-            keywords: 'grid columns list collections smart rules tabs',
+            keywords: 'grid columns list collections smart rules tabs confirm exit back',
             onTap: () => showLibraryPreferences(
               context,
               widget.settings,

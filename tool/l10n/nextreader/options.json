@@ -805,5 +805,23 @@
     "es": "JSON de tema no válido. Tu tema actual no se ha cambiado.",
     "fa": "کد JSON پوسته نامعتبر است. پوستهٔ فعلی تغییر نکرد.",
     "ar": "نص JSON للمظهر غير صالح. لم يتم تغيير مظهرك الحالي."
+  },
+  "options.confirmExit": {
+    "en": "Confirm exit",
+    "es": "Confirmar salida",
+    "fa": "تأیید خروج",
+    "ar": "تأكيد الخروج"
+  },
+  "options.confirmExitHint": {
+    "en": "Require pressing Back twice to leave the app.",
+    "es": "Exige pulsar Atrás dos veces para salir de la aplicación.",
+    "fa": "برای خروج از برنامه، دو بار دکمهٔ بازگشت زده شود.",
+    "ar": "يتطلب الضغط على زر الرجوع مرتين لمغادرة التطبيق."
+  },
+  "options.confirmExitPrompt": {
+    "en": "Press Back again to exit.",
+    "es": "Pulsa Atrás de nuevo para salir.",
+    "fa": "برای خروج دوباره بازگشت را بزنید.",
+    "ar": "اضغط على الرجوع مرة أخرى للخروج."
   }
 }

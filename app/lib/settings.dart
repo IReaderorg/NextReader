@@ -63,6 +63,7 @@ class ReadingPreferences extends ChangeNotifier {
     relativeTime = parent.relativeTime;
     trueBlackMode = parent.trueBlackMode;
     customPrimaryColor = parent.customPrimaryColor;
+    confirmExit = parent.confirmExit;
   }
 
   static const _fontKey = 'readerFont.v1';
@@ -199,6 +200,7 @@ class ReadingPreferences extends ChangeNotifier {
   );
   late bool trueBlackMode = _store?.getBool('trueBlackMode.v1') ?? false;
   late int? customPrimaryColor = _store?.getInt('customPrimaryColor.v1');
+  late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
   bool get staticLoading => reduceMotion || disableLoadingAnimations;
@@ -242,6 +244,7 @@ class ReadingPreferences extends ChangeNotifier {
     bool? trueBlackMode,
     int? customPrimaryColor,
     bool clearCustomPrimary = false,
+    bool? confirmExit,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -379,6 +382,12 @@ class ReadingPreferences extends ChangeNotifier {
       this.customPrimaryColor = normalized;
       if (store != null) {
         writes.add(store.setInt('customPrimaryColor.v1', normalized));
+      }
+    }
+    if (confirmExit != null) {
+      this.confirmExit = confirmExit;
+      if (store != null) {
+        writes.add(store.setBool('confirmExit.v1', confirmExit));
       }
     }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;

@@ -318,6 +318,14 @@ Future<void> showLibraryPreferences(
               if (context.mounted) onChanged();
             },
           ),
+          SwitchListTile.adaptive(
+            secondary: const Icon(Icons.exit_to_app_rounded),
+            title: Text(strings.optionsConfirmExit),
+            subtitle: Text(strings.optionsConfirmExitHint),
+            value: settings.confirmExit,
+            onChanged: (v) =>
+                savePreference(context, () => settings.update(confirmExit: v)),
+          ),
         ],
       ),
     ];
