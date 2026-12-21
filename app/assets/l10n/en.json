@@ -1588,6 +1588,13 @@
   "options.preloadNextChapterHint": "Prepare the next offline chapter in memory for faster page turns.",
   "options.libraryFab": "Floating resume button",
   "options.libraryFabHint": "Show a floating button in Library to resume your last read book.",
+  "options.downloadNextCount": {
+    "one": "Next {0} chapter",
+    "other": "Next {0} chapters"
+  },
+  "options.jumpFirstUnread": "Jump to first unread",
+  "options.dailyAverage": "Daily average",
+  "options.preferredReadingSpeed": "Preferred reading speed",
   "playground.title": "NextReader Playground",
   "playground.catalog": "Component catalog",
   "playground.options": "Preview controls",

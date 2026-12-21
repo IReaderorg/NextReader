@@ -1623,6 +1623,13 @@
   "options.preloadNextChapterHint": "يجهّز الفصل التالي غير المتصل في الذاكرة لانتقال أسرع.",
   "options.libraryFab": "زر عائم للاستئناف",
   "options.libraryFabHint": "يعرض زرًا عائمًا في المكتبة لاستئناف آخر كتاب قرأته.",
+  "options.downloadNextCount": {
+    "one": "الفصل التالي ({0})",
+    "other": "الفصول التالية ({0})"
+  },
+  "options.jumpFirstUnread": "الانتقال إلى أول فصل غير مقروء",
+  "options.dailyAverage": "المتوسط اليومي",
+  "options.preferredReadingSpeed": "سرعة القراءة المفضلة",
   "playground.title": "مِختبر NextReader",
   "playground.catalog": "دليل المكونات",
   "playground.options": "إعدادات المعاينة",

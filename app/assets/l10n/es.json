@@ -1588,6 +1588,13 @@
   "options.preloadNextChapterHint": "Prepara el siguiente capítulo sin conexión en memoria para avanzar más rápido.",
   "options.libraryFab": "Botón flotante para continuar",
   "options.libraryFabHint": "Muestra un botón flotante en la biblioteca para retomar el último libro.",
+  "options.downloadNextCount": {
+    "one": "Siguiente {0} capítulo",
+    "other": "Siguientes {0} capítulos"
+  },
+  "options.jumpFirstUnread": "Ir al primer no leído",
+  "options.dailyAverage": "Promedio diario",
+  "options.preferredReadingSpeed": "Velocidad de lectura preferida",
   "playground.title": "Taller de NextReader",
   "playground.catalog": "Catálogo de componentes",
   "playground.options": "Controles de vista previa",

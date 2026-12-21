@@ -393,10 +393,29 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _chooseDownloads(_BookData current) async {
-    final indices = await chapterDownloads(context, current.rows);
+    final start = _startChapter(book, current);
+    final indices = await chapterDownloads(
+      context,
+      current.rows,
+      startIndex: start >= 0 ? start : 0,
+    );
     if (mounted && indices != null) {
       await _change(current, ChapterAction.download, targets: indices);
     }
+  }
+
+  void _jumpToFirstUnread(List<ChapterInfo> rows, List<int> visible) {
+    FocusScope.of(context).unfocus();
+    final target = visible.firstWhere(
+      (i) => i >= 0 && i < rows.length && !rows[i].wasRead,
+      orElse: () => -1,
+    );
+    if (target < 0) {
+      notify(context, context.l10n.noMatchesFound);
+      return;
+    }
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _anchor = target);
   }
 
   void _locate(List<int> visible) {
@@ -1165,6 +1184,9 @@ class _BookPageState extends State<BookPage> {
           onLocate:
               book.started && book.chapter >= 0 && book.chapter < parts.length
               ? () => _locate(visible)
+              : null,
+          onFirstUnread: visible.any((i) => !parts[i].wasRead)
+              ? () => _jumpToFirstUnread(parts, visible)
               : null,
         ),
         if (visible.isEmpty)

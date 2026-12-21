@@ -1075,5 +1075,41 @@
     "es": "Muestra un botón flotante en la biblioteca para retomar el último libro.",
     "fa": "نمایش دکمهٔ شناور در کتابخانه برای ادامهٔ آخرین کتاب.",
     "ar": "يعرض زرًا عائمًا في المكتبة لاستئناف آخر كتاب قرأته."
+  },
+  "options.downloadNextCount": {
+    "en": {
+      "one": "Next {0} chapter",
+      "other": "Next {0} chapters"
+    },
+    "es": {
+      "one": "Siguiente {0} capítulo",
+      "other": "Siguientes {0} capítulos"
+    },
+    "fa": {
+      "one": "{0} فصل بعدی",
+      "other": "{0} فصل بعدی"
+    },
+    "ar": {
+      "one": "الفصل التالي ({0})",
+      "other": "الفصول التالية ({0})"
+    }
+  },
+  "options.jumpFirstUnread": {
+    "en": "Jump to first unread",
+    "es": "Ir al primer no leído",
+    "fa": "پرش به اولین فصل نخوانده",
+    "ar": "الانتقال إلى أول فصل غير مقروء"
+  },
+  "options.dailyAverage": {
+    "en": "Daily average",
+    "es": "Promedio diario",
+    "fa": "میانگین روزانه",
+    "ar": "المتوسط اليومي"
+  },
+  "options.preferredReadingSpeed": {
+    "en": "Preferred reading speed",
+    "es": "Velocidad de lectura preferida",
+    "fa": "سرعت مطالعهٔ ترجیحی",
+    "ar": "سرعة القراءة المفضلة"
   }
 }

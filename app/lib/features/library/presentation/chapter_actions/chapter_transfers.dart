@@ -6,13 +6,28 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../../domain/library.dart';
 import 'chapter_view.dart';
 
-enum _Transfer { all, unread, range, next }
+enum _Transfer { all, unread, next1, next5, next10, range, next }
+
+/// Returns up to [count] valid chapter indices starting at [startIndex].
+List<int> nextChapterIndices(
+  List<ChapterInfo> rows, {
+  required int startIndex,
+  required int count,
+}) {
+  if (rows.isEmpty || count <= 0) return const [];
+  final start = startIndex.clamp(0, rows.length);
+  final end = (start + count).clamp(start, rows.length);
+  return [for (var i = start; i < end; i++) i];
+}
 
 Future<List<int>?> chapterDownloads(
   BuildContext context,
-  List<ChapterInfo> rows,
-) async {
+  List<ChapterInfo> rows, {
+  int startIndex = 0,
+}) async {
   final strings = context.l10n;
+  final start = startIndex.clamp(0, rows.length);
+  final remaining = rows.length - start;
   final picked = await sheet<_Transfer>(
     context,
     Builder(
@@ -34,6 +49,24 @@ Future<List<int>?> chapterDownloads(
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: Space.sm),
+              if (remaining >= 1)
+                action(
+                  _Transfer.next1,
+                  Icons.looks_one_outlined,
+                  strings.downloadNextCount(1),
+                ),
+              if (remaining >= 2)
+                action(
+                  _Transfer.next5,
+                  Icons.looks_5_outlined,
+                  strings.downloadNextCount(5),
+                ),
+              if (remaining >= 6)
+                action(
+                  _Transfer.next10,
+                  Icons.playlist_play_rounded,
+                  strings.downloadNextCount(10),
+                ),
               action(
                 _Transfer.unread,
                 Icons.mark_email_unread_outlined,
@@ -61,6 +94,15 @@ Future<List<int>?> chapterDownloads(
     ),
   );
   if (!context.mounted || picked == null) return null;
+  if (picked == _Transfer.next1) {
+    return nextChapterIndices(rows, startIndex: start, count: 1);
+  }
+  if (picked == _Transfer.next5) {
+    return nextChapterIndices(rows, startIndex: start, count: 5);
+  }
+  if (picked == _Transfer.next10) {
+    return nextChapterIndices(rows, startIndex: start, count: 10);
+  }
   if (picked == _Transfer.next || picked == _Transfer.range) {
     return chooseChapterRange(
       context,

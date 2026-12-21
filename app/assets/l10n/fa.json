@@ -1548,6 +1548,13 @@
   "options.preloadNextChapterHint": "فصل آفلاین بعدی را برای ورق‌زدن سریع‌تر در حافظه آماده می‌کند.",
   "options.libraryFab": "دکمهٔ شناور ادامهٔ مطالعه",
   "options.libraryFabHint": "نمایش دکمهٔ شناور در کتابخانه برای ادامهٔ آخرین کتاب.",
+  "options.downloadNextCount": {
+    "one": "{0} فصل بعدی",
+    "other": "{0} فصل بعدی"
+  },
+  "options.jumpFirstUnread": "پرش به اولین فصل نخوانده",
+  "options.dailyAverage": "میانگین روزانه",
+  "options.preferredReadingSpeed": "سرعت مطالعهٔ ترجیحی",
   "playground.title": "محیط آزمایش NextReader",
   "playground.catalog": "فهرست اجزا",
   "playground.options": "تنظیمات پیش‌نمایش",

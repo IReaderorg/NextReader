@@ -190,6 +190,11 @@ class _Details extends StatelessWidget {
       (strings.insightSessions, material.formatDecimal(value.sessions)),
       (strings.words, material.formatDecimal(value.words)),
       (strings.readingSpeed, strings.readingRate(value.wordsPerMinute)),
+      if (ReadingScope.maybeOf(context) case final prefs?)
+        (
+          strings.insightPreferredSpeed,
+          strings.optionsWpmValue(prefs.readerOptions.readingSpeedWpm),
+        ),
       if (value.insights case final profile?) ...[
         (
           strings.insightPerSession,
@@ -199,7 +204,15 @@ class _Details extends StatelessWidget {
           strings.insightPerDay,
           strings.insightDuration(profile.averageDailySeconds),
         ),
-      ],
+      ] else
+        (
+          strings.insightDailyAverage,
+          strings.insightDuration(
+            value.activeDays > 0
+                ? (value.totalSeconds / value.activeDays).round()
+                : 0,
+          ),
+        ),
       (strings.longestStreak, strings.insightDays(value.longestStreak)),
       (
         strings.lastRead,

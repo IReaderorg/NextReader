@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';

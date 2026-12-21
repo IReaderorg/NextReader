@@ -465,4 +465,15 @@ extension OptionsStrings on AppStrings {
     'options.libraryFabHint',
     'Show a floating button in Library to resume your last read book.',
   );
+  String downloadNextCount(int count) => _plural(
+    'options.downloadNextCount',
+    count,
+    const {'one': 'Next {0} chapter', 'other': 'Next {0} chapters'},
+  );
+  String get bookJumpFirstUnread =>
+      _text('options.jumpFirstUnread', 'Jump to first unread');
+  String get insightDailyAverage =>
+      _text('options.dailyAverage', 'Daily average');
+  String get insightPreferredSpeed =>
+      _text('options.preferredReadingSpeed', 'Preferred reading speed');
 }

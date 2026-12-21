@@ -105,6 +105,7 @@ class ChapterTools extends StatelessWidget {
     required this.onView,
     required this.onDownload,
     required this.onLocate,
+    this.onFirstUnread,
     required this.active,
   });
   final ChapterView view;
@@ -113,7 +114,7 @@ class ChapterTools extends StatelessWidget {
   final VoidCallback onSearch;
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
-  final VoidCallback? onDownload, onLocate;
+  final VoidCallback? onDownload, onLocate, onFirstUnread;
   final bool active;
 
   @override
@@ -152,6 +153,12 @@ class ChapterTools extends StatelessWidget {
                     tooltip: strings.findCurrentChapter,
                     icon: const Icon(Icons.my_location_rounded),
                     onPressed: active ? onLocate : null,
+                  ),
+                if (onFirstUnread != null)
+                  IconButton(
+                    tooltip: strings.bookJumpFirstUnread,
+                    icon: const Icon(Icons.mark_chat_unread_outlined),
+                    onPressed: active ? onFirstUnread : null,
                   ),
                 IconButton(
                   tooltip: strings.filterAndSort,
