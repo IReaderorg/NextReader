@@ -78,6 +78,48 @@ pub(crate) fn post_provider_json(
     )
 }
 
+/// IReader lets a phone use the Ollama daemon on a trusted LAN computer.
+/// Keep this exception specific to literal private IPv4 addresses on the
+/// daemon's default port. Other model clients retain the public/loopback rule.
+pub(crate) fn lan_ollama(address: &str, path: &str) -> Option<String> {
+    if !matches!(path, "/api/chat" | "/api/tags") {
+        return None;
+    }
+    let rest = address.strip_prefix("http://")?;
+    let (host, suffix) = rest.split_once(":11434")?;
+    let ip = host.parse::<std::net::Ipv4Addr>().ok()?;
+    if !ip.is_private() || ip.to_string() != host || !["", "/", path].contains(&suffix) {
+        return None;
+    }
+    Some(format!("http://{ip}:11434{path}"))
+}
+
+/// Accept only the two Ollama requests the reader presents for approval.
+/// The HTTP client never follows redirects and sends no credentials on LAN.
+pub(crate) fn ollama_bytes(
+    method: &str,
+    raw: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<(u16, Vec<u8>), String> {
+    let path = match (method, body.is_some()) {
+        ("GET", false) => "/api/tags",
+        ("POST", true) => "/api/chat",
+        _ => return Err(INVALID.into()),
+    };
+    let Some(canonical) = lan_ollama(raw, path) else {
+        return provider_bytes(method, raw, headers, body, max_bytes, timeout, cancelled);
+    };
+    if canonical != raw || headers.iter().any(|(key, _)| !matches!(*key, "Accept" | "Content-Type")) {
+        return Err(INVALID.into());
+    }
+    let url = Url::parse(&canonical).map_err(|_| INVALID)?;
+    request_bytes(method, url, headers, body, max_bytes, timeout, cancelled)
+}
+
 pub(crate) fn provider_bytes(
     method: &str,
     raw: &str,
@@ -87,7 +129,18 @@ pub(crate) fn provider_bytes(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<(u16, Vec<u8>), String> {
-    let url = provider_url(raw)?;
+    request_bytes(method, provider_url(raw)?, headers, body, max_bytes, timeout, cancelled)
+}
+
+fn request_bytes(
+    method: &str,
+    url: Url,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<(u16, Vec<u8>), String> {
     let http = &provider_client()?.http;
     let mut request = match method {
         "GET" if body.is_none() => http.get(url),
@@ -213,4 +266,35 @@ pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, Stri
         return Err(INVALID.into());
     }
     Ok(endpoint.into())
+}
+
+#[cfg(test)]
+mod local_model_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_literal_private_ollama_daemon_is_accepted() {
+        for host in ["192.168.10.5", "10.1.1.5", "172.20.1.1"] {
+            let origin = format!("http://{host}:11434");
+            let chat = format!("{origin}/api/chat");
+            assert_eq!(lan_ollama(&origin, "/api/chat"), Some(chat.clone()));
+            assert_eq!(lan_ollama(&chat, "/api/chat"), Some(chat));
+            assert!(provider_url(&origin).is_err());
+        }
+        for address in [
+            "http://127.0.0.1:11434",
+            "http://169.254.1.2:11434",
+            "http://10.1:11434",
+            "http://10.0.0.1:114340",
+            "http://10.0.0.1:11434/api/tags",
+            "http://10.0.0.1:11434/api/chat?extra=1",
+            "http://user@192.168.1.1:11434",
+            "http://192.168.1.1:11434@other.test",
+            "http://private.example:11434",
+            "https://192.168.1.5:11434",
+        ] {
+            assert!(lan_ollama(address, "/api/chat").is_none());
+        }
+        assert!(lan_ollama("http://10.0.0.1:11434", "/anything").is_none());
+    }
 }

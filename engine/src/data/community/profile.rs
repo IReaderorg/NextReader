@@ -297,11 +297,29 @@ pub fn post_profile_comment(
     Ok(())
 }
 
+// The fixed public widget is also part of the hub response. When navigating
+// from Hub to Profile only its recent count is needed, never another download
+// of the full widget or a copy of the names returned with that response.
+static PRESENCE: Mutex<Option<(Instant, i64)>> = Mutex::new(None);
+
+pub fn discord_online(db: &str) -> Result<Option<i64>> {
+    if let Ok(recent) = PRESENCE.lock()
+        && let Some((saved, count)) = *recent
+        && saved.elapsed() < FRESH
+    {
+        return Ok(Some(count));
+    }
+    Ok(optional(widget(&Client::new(db)?))?.map(|status| status.online_count))
+}
+
 fn widget(client: &Client<'_>) -> Result<DiscordLiveStatus> {
     let data = remote::decode(&client.external(WIDGET, 512 * 1024, Duration::from_secs(6))?)?;
     let online_count = values::integer(&data["presence_count"])
         .filter(|n| *n >= 0)
         .ok_or(INVALID)?;
+    if let Ok(mut recent) = PRESENCE.lock() {
+        *recent = Some((Instant::now(), online_count));
+    }
     Ok(DiscordLiveStatus {
         guild_name: text(&data, "name"),
         online_count,

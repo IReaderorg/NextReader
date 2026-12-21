@@ -386,7 +386,23 @@ fn publish(
             )?,
         };
         match save(&tx, &entry) {
-            Ok(()) => saved = true,
+            Ok(()) => {
+                if tx.execute(
+                    "INSERT INTO translation_attribution(book_id,ordinal,engine_id,job_id,foreground)
+                     VALUES(?1,?2,?3,?4,?5)",
+                    params![
+                        entry.book_id,
+                        chapter_index,
+                        engine_id(&inputs.server.provider),
+                        task.id,
+                        task.foreground,
+                    ],
+                )? != 1
+                {
+                    return Err(Issue::Storage);
+                }
+                saved = true;
+            }
             Err(error @ (Issue::Storage | Issue::TooLarge))
                 if task.foreground && !tx.is_autocommit() =>
             {
@@ -430,3 +446,28 @@ fn save(conn: &Connection, entry: &TranslationRecord) -> Result<(), Issue> {
     }
     Ok(())
 }
+
+// IReader's AutoShareTranslationUseCase uses TranslateEngine.valueOf(id).lowercase().
+// Never persist the endpoint, custom model or provider-supplied display name here.
+fn engine_id(provider: &str) -> &'static str {
+    match provider {
+        "mlKit" => "google ml kit (offline)",
+        "googleTranslate" => "google translate (free)",
+        "geminiNano" => "gemini nano (offline)",
+        "claude" => "claude ai (anthropic)",
+        "gemini" => "google gemini",
+        "openAi" => "openai (chatgpt)",
+        "deepSeek" => "deepseek ai",
+        "openRouter" => "openrouter ai",
+        "nvidia" => "nvidia nim",
+        "ollama" => "ollama (local llm)",
+        "libreTranslate" => "libretranslate",
+        "huggingFace" => "ai translation (no api key)",
+        "deepL" => "nextreader deepl",
+        "openAiCompatible" => "nextreader openai compatible",
+        _ => "nextreader unknown",
+    }
+}
+
+#[cfg(test)]
+mod attribution_tests;

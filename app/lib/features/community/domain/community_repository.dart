@@ -37,6 +37,11 @@ abstract interface class AccountPassword {
   });
 }
 
+abstract interface class ProfileStanding {
+  Future<LeaderboardEntry?> ownRank(String profileId);
+  Future<int?> discordOnline();
+}
+
 abstract interface class ProfileActivity {
   Future<ProfileSummary> localSummary(CloudProfile profile, int today);
   Future<ProfileSocial> social(String profileId);

@@ -30,8 +30,8 @@ pub use content::{
     art, artwork, books, chapter_content, chapters, publish_book, rate_chapter, submit_art,
     toggle_like,
 };
-pub use profile::{hub, post_profile_comment, profile, profile_avatar, profile_social};
-pub use reading::{profile_summary, donation_leaderboard, reading_leaderboard, sync_reading_stats, sync_reading_stats_with_speed};
+pub use profile::{discord_online, hub, post_profile_comment, profile, profile_avatar, profile_social};
+pub use reading::{own_rank, profile_summary, donation_leaderboard, reading_leaderboard, sync_reading_stats, sync_reading_stats_with_speed};
 pub use reviews::{
     achievements, book_reviews, chapter_reviews, evaluate_achievements, my_glossary,
     public_glossary, submit_book_review, submit_chapter_review, sync_glossary,

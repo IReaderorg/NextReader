@@ -60,6 +60,7 @@ class CloudProfilePage extends StatefulWidget {
 }
 
 class _CloudProfilePageState extends State<CloudProfilePage> {
+  ProfileSocial? _social;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
@@ -89,6 +90,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
 
   Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
+      _social = null;
       _loading = true;
       _error = null;
       _achievementsIssue = null;
@@ -257,6 +259,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       if (!mounted) return;
       _passwordCtrl.clear();
       setState(() {
+        _social = null;
         _profile = null;
         _achievements = const [];
         _achievementsIssue = null;
@@ -385,13 +388,25 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.profile),
+        title: profile == null ? Text(l10n.profile) : null,
+        leading: profile != null && Navigator.canPop(context)
+            ? Center(child: IconButton.filledTonal(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.maybePop(context),
+              ))
+            : null,
+        scrolledUnderElevation: profile == null ? null : 0,
         backgroundColor: profile == null ? null : colors.primary,
         foregroundColor: profile == null ? null : colors.onPrimary,
         actions: [
           if (_syncConfig.configured)
             IconButton(
               tooltip: l10n.refresh,
+              style: profile == null ? null : IconButton.styleFrom(
+                backgroundColor: colors.secondaryContainer,
+                foregroundColor: colors.onSecondaryContainer,
+              ),
               icon: const Icon(Icons.refresh_rounded),
               onPressed: _loading || _busy
                   ? null
@@ -564,12 +579,12 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                           ),
                         )
                       : SingleChildScrollView(
-                          padding: const EdgeInsets.all(Space.page),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _ProfileHeader(
                                 key: ObjectKey(profile),
+                                social: _social,
                                 profile: profile,
                                 repository: widget.repository,
                                 edit: _busy ? null : () => _editProfile(profile),
@@ -579,6 +594,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                   if (mounted) await _load(forceRefresh: true);
                                 },
                               ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
                               SectionHeader(
                                 l10n.badges,
                                 icon: Icons.workspace_premium_outlined,
@@ -677,6 +697,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                   key: ValueKey((activity, profile.id)),
                                   activity: activity,
                                   profileId: profile.id,
+                                  onChanged: (data) {
+                                    if (mounted && _profile?.id == profile.id) {
+                                      setState(() => _social = data);
+                                    }
+                                  },
                                 ),
                               Card.filled(
                                 color: colors.primaryContainer,
@@ -703,6 +728,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                 onPressed: _busy ? null : _signOut,
                                 icon: const Icon(Icons.logout_rounded),
                                 label: Text(l10n.signOut),
+                              ),
+                              const SizedBox(height: Space.md),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -908,6 +937,9 @@ class _ReadingRankRow extends StatelessWidget {
 
 class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     with WidgetsBindingObserver {
+  LeaderboardEntry? _standing;
+  int _standingRevision = 0;
+  int? _session;
   LeaderboardKind _kind = LeaderboardKind.reading;
   List<LeaderboardEntry> _readingEntries = const [];
   List<DonationLeaderboardEntry> _donationEntries = const [];
@@ -936,6 +968,13 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = ModalRoute.isCurrentOf(context) == true && TickerMode.valuesOf(context).enabled;
+    final security = SecurityScope.maybeOf(context);
+    if (!_visible) _standingRevision++;
+    if (security?.sealed == true || _session != security?.coverSession) {
+      _standingRevision++;
+      _standing = null;
+    }
+    _session = security?.coverSession;
     _readPreference();
     _schedule();
   }
@@ -962,6 +1001,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _standingRevision++;
     _schedule();
   }
 
@@ -989,6 +1029,24 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     });
   }
 
+  Future<void> _loadStanding(CloudProfile profile, ProfileStanding repository) async {
+    final security = SecurityScope.maybeOf(context);
+    final revision = _standingRevision;
+    bool active() => mounted && _foreground && _visible &&
+        revision == _standingRevision && _profile?.id == profile.id &&
+        security?.sealed != true && security?.coverSession == _session &&
+        identical(repository, widget.repository);
+    if (!active()) return;
+    try {
+      final rank = await repository.ownRank(profile.id);
+      if (active() && rank != null && rank.userId == profile.id && rank.rank > 0) {
+        setState(() => _standing = rank);
+      }
+    } catch (_) {
+      // The public row remains usable when private standing is unavailable.
+    }
+  }
+
   Future<void> _load({bool automatic = false}) async {
     final request = ++_request;
     final kind = _kind;
@@ -998,6 +1056,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (automatic) {
       _refreshing = true;
     } else {
+      _standingRevision++;
+      _standing = null;
       setState(() {
         _loading = true;
         _error = null;
@@ -1023,6 +1083,12 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
           _readingEntries = entries;
           _loading = false;
         });
+        final signed = profile;
+        if (!automatic && signed != null) {
+          if (widget.repository case final ProfileStanding repository) {
+            unawaited(_loadStanding(signed, repository));
+          }
+        }
       } else {
         final entries = await widget.repository.fetchDonationLeaderboard(limit: 100);
         if (!current()) return;
@@ -1123,7 +1189,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     final colors = theme.colorScheme;
     final s = context.l10n;
     final own = !_loading && _error == null && _kind == LeaderboardKind.reading
-        ? _readingEntries.where((entry) => entry.isCurrentUser).firstOrNull
+        ? _standing ?? _readingEntries.where((entry) => entry.isCurrentUser).firstOrNull
         : null;
     return Scaffold(
       bottomNavigationBar: own == null

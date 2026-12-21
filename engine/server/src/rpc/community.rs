@@ -11,7 +11,7 @@ pub(super) fn dispatch(
     params: &Map<String, Value>,
 ) -> Result<Value, String> {
     match method {
-        "community_profile_summary" | "community_plugins" | "community_artwork" | "community_reset_password"
+        "community_discord_online" | "community_profile_summary" | "community_plugins" | "community_artwork" | "community_reset_password"
         | "community_discord_message" | "community_discord_image" | "community_discord_destination" | "community_discord_post" => {
             drop(collection_lock(state).map_err(|_| "community.storage")?);
         }
@@ -34,6 +34,10 @@ pub(super) fn dispatch(
     let db = state.db_path();
     match method {
         "community_hub" => encode(api::community_hub(db)?),
+        "community_own_rank" => encode(api::community_own_rank(
+            db, typed(params, "profileId").map_err(|_| REJECTED)?,
+        )?),
+        "community_discord_online" => encode(api::community_discord_online(db)?),
         "community_profile_summary" => encode(api::community_profile_summary(
             db,
             typed(params, "today").map_err(|_| REJECTED)?,

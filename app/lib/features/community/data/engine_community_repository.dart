@@ -17,7 +17,7 @@ enum _Access { public, optional, account }
 /// Only typed requests and display values cross the native/web boundary.
 /// Rust owns sessions, project routing, validation and remote operations.
 final class EngineCommunityRepository
-    implements CommunityRepository, AccountPassword, TitleRepository, DiscordSharing, ReadingSpeedSharing, ProfileActivity {
+    implements CommunityRepository, ProfileStanding, AccountPassword, TitleRepository, DiscordSharing, ReadingSpeedSharing, ProfileActivity {
   EngineCommunityRepository({String? database, required this._settings})
     : _database = EngineDatabase(database);
 
@@ -121,6 +121,22 @@ final class EngineCommunityRepository
         progress: result.progress,
       );
     },
+    access: _Access.public,
+  );
+
+  @override
+  Future<LeaderboardEntry?> ownRank(String profileId) => _run(
+    'own_rank',
+    (db) async {
+      final result = await api.communityOwnRank(db: db, profileId: profileId);
+      return result == null ? null : _leaderboardEntry(result);
+    },
+  );
+
+  @override
+  Future<int?> discordOnline() => _run(
+    'discord_online',
+    (db) => api.communityDiscordOnline(db: db),
     access: _Access.public,
   );
 

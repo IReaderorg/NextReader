@@ -309,7 +309,9 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           decoration: InputDecoration(
             labelText: s.readingRuleUrl,
             hintText: urlHint,
-            helperText: provider.fixed ? null : s.readingRuleUrlHint,
+            helperText: provider.fixed ? null
+                : provider == TranslationProviderKind.ollama
+                ? s.tuningOllamaAddress : s.readingRuleUrlHint,
             helperMaxLines: 5,
             counterText: '',
           ),
@@ -391,7 +393,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => DefaultTabController.of(context).animateTo(1),
           ),
-        if (!local && provider != TranslationProviderKind.googleTranslate)
+        if (!local && provider != TranslationProviderKind.googleTranslate &&
+            provider != TranslationProviderKind.ollama)
           Text(kIsWeb ? s.providerNativeKeys : s.readingRuleApiKeyHint),
       ],
     );

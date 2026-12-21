@@ -73,7 +73,12 @@ fn fetch(provider: &str, url: &str, key: &str) -> Result<Vec<TranslationModel>, 
         }
         _ => {}
     }
-    let (status, body) = service_http::provider_bytes(
+    let send = if provider == "ollama" {
+        service_http::ollama_bytes
+    } else {
+        service_http::provider_bytes
+    };
+    let (status, body) = send(
         "GET", url, &headers, None, MAX_BYTES, Duration::from_secs(20), &AtomicBool::new(false),
     ).map_err(|error| match error.as_str() {
         "service.timeout" => Issue::Timeout,

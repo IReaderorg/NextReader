@@ -103,7 +103,23 @@ fn read_chapter(
         book, index, digest, &title, &author, &chapter, revision, &base, mature, unclassified,
     )).map_err(|_| FAILED)?);
     sha.update(Sha256::digest(original.as_bytes()));
+    let source_identity = format!("{:x}", sha.clone().finalize());
+    let mut saved_engine = String::new();
+    let mut saved_job = String::new();
     if let Some(record) = &saved {
+        // A manual edit, a backup import or a community copy has no eligible
+        // foreground job. The replacement trigger invalidates attribution.
+        if let Some((engine, job, foreground)) = conn.query_row(
+            "SELECT engine_id,job_id,foreground FROM translation_attribution
+             WHERE book_id=?1 AND ordinal=?2", params![book, index],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?)),
+        ).optional().map_err(|_| FAILED)? {
+            saved_engine = engine;
+            if foreground {
+                saved_job = job;
+            }
+            sha.update(serde_json::to_vec(&(&saved_engine, &saved_job)).map_err(|_| FAILED)?);
+        }
         sha.update(serde_json::to_vec(&(
             &record.title, &record.source_lang, &record.target_lang, &record.source_hash,
             record.updated_at_ms,
@@ -112,9 +128,13 @@ fn read_chapter(
     }
     let identity = format!("{:x}", sha.finalize());
     let saved = saved.filter(|entry| !entry.source_hash.is_empty() && entry.matches(&original));
+    if saved.is_none() {
+        saved_engine.clear();
+        saved_job.clear();
+    }
     Ok(Chapter {
         view: CommunityChapter { revision, endpoint: base, identity, title, author, chapter, saved,
-            mature, unclassified },
+            source_identity, saved_engine, saved_job, mature, unclassified },
         original,
         occupied,
     })
@@ -146,11 +166,27 @@ fn current(db: &str, dir: &str, req: &CommunityTranslationRequest) -> Result<Cha
     if (chapter.view.mature || chapter.view.unclassified) && !req.allow_mature {
         return Err(DENIED.into());
     }
+    if req.action == "shareSaved" {
+        authorize_foreground(&chapter.view, req)?;
+    }
     if chapter.view.revision != req.revision || chapter.view.endpoint != req.endpoint
         || chapter.view.identity != req.identity {
         return Err(CHANGED.into());
     }
     Ok(chapter)
+}
+
+fn authorize_foreground(chapter: &CommunityChapter, req: &CommunityTranslationRequest) -> Result<()> {
+    if chapter.mature || chapter.unclassified || req.contributor_name.trim().is_empty()
+        || req.allow_mature || chapter.saved_engine.is_empty() {
+        return Err(DENIED.into());
+    }
+    if req.id.len() != 32 || !req.id.bytes().all(|c| c.is_ascii_hexdigit())
+        || req.id != chapter.saved_job || req.preview_hash != chapter.source_identity
+        || chapter.saved.as_ref().is_none_or(|entry| entry.target_lang != req.target_language) {
+        return Err(CHANGED.into());
+    }
+    Ok(())
 }
 
 struct Client<'a> {
@@ -180,7 +216,7 @@ pub fn run(db: &str, dir: &str, request: CommunityTranslationRequest) -> Result<
     };
     match req.action.as_str() {
         "lookup" => Ok(client.lookup()?.into_iter().map(|row| row.info).collect()),
-        "share" => Ok(vec![client.share()?]),
+        "share" | "shareSaved" => Ok(vec![client.share()?]),
         "download" | "save" if token(&req.id, 80) => {
             if req.action == "save" && chapter.occupied {
                 return Err(EXISTS.into());
@@ -196,6 +232,60 @@ struct Row {
     key: String,
     size: usize,
     compressed: usize,
+}
+
+#[cfg(test)]
+mod wire_tests;
+
+// IReader's engine ID is a lowercase display name. The Worker accepts
+// spaces but no parentheses after decoding the R2 path. Keep the full
+// edition in D1 and omit only the two punctuation marks in the file name.
+fn engine_stem(engine: &str) -> Option<String> {
+    if engine.len() > 80 || engine.trim() != engine || engine.contains("..")
+        || !engine.bytes().any(|b| b.is_ascii_alphanumeric())
+        || !engine.bytes().all(|b| b.is_ascii_alphanumeric() || b"._- ()".contains(&b)) {
+        return None;
+    }
+    Some(engine.replace(['(', ')'], ""))
+}
+
+fn object_route(key: &str, book: &str, lang: &str, engine: &str) -> Option<String> {
+    if key.len() > 512 || key.contains("..") || !token(book, 32) || !token(lang, 32)
+        || lang == "." || book == "." {
+        return None;
+    }
+    let stem = engine_stem(engine)?;
+    let file = key.strip_prefix(&format!("translations/{book}/{lang}/"))?.strip_suffix(".bin")?;
+    let (chapter, suffix) = file.rsplit_once(&format!("_{stem}_"))?;
+    if !token(chapter, 32) || chapter == "." || suffix.len() != 8
+        || !suffix.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    // Every component above is a single safe segment. Never accept a
+    // caller-supplied escape or decode a key received from D1.
+    Some(format!("object/{}", key.replace(' ', "%20")))
+}
+
+fn hash_route(hash: &str, lang: &str, engine: &str) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("contentHash", hash)
+        .append_pair("targetLanguage", lang)
+        .append_pair("engineId", engine)
+        .finish();
+    format!("hash?{query}")
+}
+
+fn unique_rows(rows: &[Value], limit: usize) -> Result<()> {
+    if rows.len() > limit { return Err(INVALID.into()); }
+    let mut ids = std::collections::HashSet::new();
+    let mut keys = std::collections::HashSet::new();
+    for row in rows {
+        if row["id"].as_str().is_some_and(|id| !ids.insert(id))
+            || row["r2_object_key"].as_str().is_some_and(|key| !keys.insert(key)) {
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
 }
 
 impl Client<'_> {
@@ -229,9 +319,7 @@ impl Client<'_> {
             "book?bookHash={}&targetLanguage={}", self.book, self.req.target_language,
         ))?;
         let rows = response["results"].as_array().ok_or(INVALID)?;
-        if rows.len() > 200 {
-            return Err(INVALID.into());
-        }
+        unique_rows(rows, 200)?;
         let mut matches = Vec::new();
         for value in rows {
             if value["book_hash"] != self.book || value["content_hash"] != self.hash
@@ -241,9 +329,6 @@ impl Client<'_> {
                 continue;
             }
             if let Some(row) = self.parse(value) {
-                if matches.iter().any(|other: &Row| other.info.id == row.info.id) {
-                    return Err(INVALID.into());
-                }
                 matches.push(row);
             }
         }
@@ -259,12 +344,9 @@ impl Client<'_> {
         let key = value["r2_object_key"].as_str()?;
         let size = usize::try_from(value["original_size"].as_u64()?).ok()?;
         let compressed = usize::try_from(value["compressed_size"].as_u64()?).ok()?;
-        let prefix = format!("translations/{}/{}/", self.book, self.req.target_language);
-        let stem = key.strip_prefix(&prefix)?.strip_suffix(".bin")?;
-        let (chapter, suffix) = stem.rsplit_once(&format!("_{engine}_"))?;
-        if !token(id, 80) || !token(engine, 80) || !token(source, 32) || !valid_name(name)
+        object_route(key, &self.book, &self.req.target_language, engine)?;
+        if !token(id, 80) || id == "." || !token(source, 32) || !valid_name(name)
             || !(self.req.minimum_rating..=5.0).contains(&rating)
-            || !token(chapter, 32) || suffix.len() != 8 || !suffix.bytes().all(|c| c.is_ascii_hexdigit())
             || !(1..=MAX_TEXT_BYTES).contains(&size) || !(1..=MAX_TEXT_BYTES).contains(&compressed) {
             return None;
         }
@@ -281,7 +363,9 @@ impl Client<'_> {
 
     fn download(&self) -> Result<CommunityTranslation> {
         let mut row = self.lookup()?.into_iter().find(|r| r.info.id == self.req.id).ok_or(CHANGED)?;
-        let (status, bytes) = self.send("GET", &format!("object/{}", row.key), None, row.compressed)?;
+        let route = object_route(&row.key, &self.book, &row.info.target_language, &row.info.engine_id)
+            .ok_or(INVALID)?;
+        let (status, bytes) = self.send("GET", &route, None, row.compressed)?;
         if status != 200 || bytes.len() != row.compressed {
             return Err(INVALID.into());
         }
@@ -305,7 +389,7 @@ impl Client<'_> {
             if let Ok((200, _)) = self.send("POST", &format!("{}/download", info.id), None, 4096) {
                 row.info.download_count = row.info.download_count.saturating_add(1);
             }
-            current(self.db, self.req)?;
+            current(self.db, self.dir, self.req)?;
             row.info.preview_hash = digest;
         }
         Ok(row.info)
@@ -350,24 +434,29 @@ impl Client<'_> {
         let id = uuid()?;
         let suffix = uuid()?;
         // The local ordinal is not a source chapter number.
-        let key = format!("translations/{}/{lang}/unknown_{ENGINE}_{}.bin", self.book, &suffix[..8]);
-        let object = format!("object/{key}");
-        let existing = self.query(&format!(
-            "hash?contentHash={}&targetLanguage={lang}&engineId={ENGINE}", self.hash,
-        ))?;
+        let engine = match self.chapter.saved_engine.as_str() {
+            "" | "unknown" | "nextreader unknown" => ENGINE,
+            name => name,
+        };
+        let stem = engine_stem(engine).ok_or(INVALID)?;
+        let key = format!("translations/{}/{lang}/unknown_{stem}_{}.bin", self.book, &suffix[..8]);
+        let object = object_route(&key, &self.book, lang, engine).ok_or(INVALID)?;
+        let existing = self.query(&hash_route(&self.hash, lang, engine))?;
         if !existing.get("result").is_some_and(Value::is_null) {
             return Err(EXISTS.into());
         }
         let listed = self.query(&format!("book?bookHash={}&chapterNumber=-1&targetLanguage={lang}", self.book))?;
         let rows = listed["results"].as_array().ok_or(INVALID)?;
-        if rows.len() >= 50 || rows.iter().any(|r| r["id"] == id || r["r2_object_key"] == key) {
+        unique_rows(rows, 50)?;
+        if rows.len() >= 50 || rows.iter().any(|r| r["id"] == id || r["r2_object_key"] == key
+            || (r["content_hash"] == self.hash && r["engine_id"] == engine)) {
             return Err(EXISTS.into());
         }
         let metadata = json!({
             "id": id, "contentHash": self.hash, "bookHash": self.book,
             "bookTitle": self.chapter.title, "bookAuthor": self.chapter.author, "bookCover": "",
             "chapterName": self.chapter.chapter, "chapterNumber": -1,
-            "sourceLanguage": entry.source_lang, "targetLanguage": lang, "engineId": ENGINE,
+            "sourceLanguage": entry.source_lang, "targetLanguage": lang, "engineId": engine,
             "r2ObjectKey": key, "originalSize": entry.text.len(), "compressedSize": bytes.len(),
             "compressionRatio": bytes.len() as f64 / entry.text.len() as f64,
             "contributorId": "", "contributorName": self.req.contributor_name,
@@ -391,7 +480,7 @@ impl Client<'_> {
             return Err(PARTIAL.into());
         }
         Ok(CommunityTranslation {
-            id, engine_id: ENGINE.into(), source_language: entry.source_lang.clone(),
+            id, engine_id: engine.into(), source_language: entry.source_lang.clone(),
             target_language: lang.clone(), text: String::new(), rating: 0.0,
             contributor_name: self.req.contributor_name.clone(), download_count: 0,
             preview_hash: String::new(),

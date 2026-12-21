@@ -2302,6 +2302,17 @@ pub fn community_hub(db: String) -> Result<CommunityHubSnapshot, String> {
     community::hub(&db)
 }
 
+pub fn community_own_rank(
+    db: String,
+    profile_id: String,
+) -> Result<Option<LeaderboardEntry>, String> {
+    community::own_rank(&db, &profile_id)
+}
+
+pub fn community_discord_online(db: String) -> Result<Option<i64>, String> {
+    community::discord_online(&db)
+}
+
 pub fn community_profile_summary(
     db: String, today: u32, account_level: i64, account_xp: i64,
 ) -> Result<ProfileSummary, String> {

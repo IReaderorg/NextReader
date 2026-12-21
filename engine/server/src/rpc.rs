@@ -1474,6 +1474,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_post_profile_comment"
         | "community_profile_avatar"
         | "community_profile"
+        | "community_own_rank"
+        | "community_discord_online"
         | "community_sign_in"
         | "community_sign_up"
         | "community_sign_out"

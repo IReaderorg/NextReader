@@ -16,6 +16,8 @@ final class EngineSharedTranslations implements SharedTranslations {
     try {
       await config.load();
       return await action(await _database.path);
+    } on SharingFailure {
+      rethrow;
     } catch (error, stack) {
       const prefix = 'community_translation:';
       final code = error.toString();
@@ -46,6 +48,8 @@ final class EngineSharedTranslations implements SharedTranslations {
       bookId: bookId, chapterIndex: chapterIndex,
       revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
       mature: chapter.mature, unclassified: chapter.unclassified,
+      sourceIdentity: chapter.sourceIdentity,
+      savedJob: chapter.savedJob, savedEngine: chapter.savedEngine,
       title: chapter.title, author: chapter.author, chapter: chapter.chapter,
       savedText: chapter.saved?.text, savedLanguage: chapter.saved?.targetLang,
     );
@@ -58,17 +62,32 @@ final class EngineSharedTranslations implements SharedTranslations {
     required String target,
     required SharingOptions options,
     SharedEdition? edition,
+    String? foregroundJob,
+    bool Function()? stillApproved,
   }) => _run((db) async {
+    final dir = await wasmSourcesDirectory();
+    if (stillApproved?.call() == false ||
+        foregroundJob != null &&
+        (stillApproved == null || action != SharingAction.share || !options.autoShare ||
+            chapter.sourceIdentity.isEmpty || foregroundJob.isEmpty ||
+            foregroundJob != chapter.savedJob || chapter.mature ||
+            chapter.unclassified || options.contributor.trim().isEmpty)) {
+      throw const SharingFailure(SharingIssue.denied);
+    }
     final rows = await api.communityTranslationRun(
-      db: db, dir: await wasmSourcesDirectory(),
+      db: db, dir: dir,
       request: wire.CommunityTranslationRequest(
         allowMature: options.showMature && (chapter.mature || chapter.unclassified),
         bookId: chapter.bookId, chapterIndex: chapter.chapterIndex,
         revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
-        targetLanguage: target, action: action.name, id: edition?.id ?? '',
+        targetLanguage: target,
+        action: foregroundJob == null ? action.name : 'shareSaved',
+        id: foregroundJob ?? edition?.id ?? '',
         contributorName: action == SharingAction.share ? options.contributor : '',
         minimumRating: options.minimumRating,
-        previewHash: action == SharingAction.save ? edition?.previewHash ?? '' : '',
+        previewHash: foregroundJob != null
+            ? chapter.sourceIdentity
+            : action == SharingAction.save ? edition?.previewHash ?? '' : '',
         approved: true,
       ),
     );

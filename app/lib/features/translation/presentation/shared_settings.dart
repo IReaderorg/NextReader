@@ -42,6 +42,7 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
   late final _language = TextEditingController(text: _options.language);
   late bool _first = _options.askCommunityFirst;
   late bool _offer = _options.offerContribution;
+  late bool _automatic = _options.autoShare;
   late bool _aiOnly = _options.aiOnly;
   late bool _badge = _options.showContributorBadge;
   late bool _mature = _options.showMature;
@@ -122,6 +123,7 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
         contributor: _name.text.trim(), language: _language.text.trim(),
         askCommunityFirst: _first, minimumRating: _rating,
         offerContribution: _offer, aiOnly: _aiOnly,
+        autoShare: _automatic && _name.text.trim().isNotEmpty,
         showContributorBadge: _badge, showMature: _mature,
       ));
       if (mounted) Navigator.pop(context);
@@ -202,6 +204,9 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
                 panel(Icons.person_outline_rounded, s.sharingContributorSettings, [
                   TextField(
                     controller: _name, maxLength: 48, enabled: !_busy,
+                    onChanged: (value) => setState(() {
+                      if (value.trim().isEmpty) _automatic = false;
+                    }),
                     decoration: InputDecoration(labelText: s.sharingName,
                       prefixIcon: const Icon(Icons.person_outline),
                       helperText: s.sharingNameHint, helperMaxLines: 4),
@@ -213,8 +218,16 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(s.sharingAiOnly),
-                    value: _aiOnly, onChanged: _busy || !_offer ? null : (value) => setState(() => _aiOnly = value),
+                    title: Text(s.autoShareSetting),
+                    subtitle: Text(s.autoShareSettingHint),
+                    value: _automatic,
+                    onChanged: blocked || _name.text.trim().isEmpty
+                        ? null : (value) => setState(() => _automatic = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.autoShareAiOnly),
+                    value: _aiOnly, onChanged: _busy || (!_offer && !_automatic) ? null : (value) => setState(() => _aiOnly = value),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,

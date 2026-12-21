@@ -10,6 +10,15 @@ pub struct CommunityChapter {
     pub revision: i64,
     pub endpoint: String,
     pub identity: String,
+    /// Stable through a translation save only. Includes the original chapter,
+    /// source classification, approved proxy and settings generation.
+    #[serde(default)]
+    pub source_identity: String,
+    #[serde(default)]
+    pub saved_engine: String,
+    /// Only a new foreground translation is eligible for publish-on-save.
+    #[serde(default)]
+    pub saved_job: String,
     pub title: String,
     pub author: String,
     pub chapter: String,

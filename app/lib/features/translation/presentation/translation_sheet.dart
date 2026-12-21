@@ -6,12 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart';
+import '../../security/security_controller.dart';
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
+import '../domain/shared_translation.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
+import 'shared_settings.dart' show sharingError;
 import 'translation_messages.dart';
+
+part 'approved_publication.dart';
 
 typedef TranslationReceipt = ({String? text, int queued});
 
@@ -26,6 +32,8 @@ class TranslationSheet extends StatefulWidget {
     required this.chapterIndices,
     this.title,
     this.onSaved,
+    this.publication,
+    this.reading,
     this.text,
     this.retry,
   });
@@ -36,6 +44,8 @@ class TranslationSheet extends StatefulWidget {
   final List<int> chapterIndices;
   final String? title;
   final ValueChanged<bool>? onSaved;
+  final SharedTranslations? publication;
+  final ReadingPreferences? reading;
   final String? text;
   final TranslationTask? retry;
 
@@ -43,7 +53,7 @@ class TranslationSheet extends StatefulWidget {
   State<TranslationSheet> createState() => _TranslationSheetState();
 }
 
-class _TranslationSheetState extends State<TranslationSheet> {
+class _TranslationSheetState extends State<TranslationSheet> with WidgetsBindingObserver {
   final _key = TextEditingController();
   late Future<TranslationSettings> _settings = widget.repository.load();
   late bool _useGlossary = widget.retry?.useGlossary ?? true;
@@ -58,6 +68,59 @@ class _TranslationSheetState extends State<TranslationSheet> {
   TranslationIssue? _issue;
 
   bool get _batch => widget.text == null;
+  late final SharingOptions? _options;
+  Future<SharedChapter?>? _review;
+  _Approval? _approvalToPublish;
+  bool _submitted = false, _publishing = false, _revoked = false;
+  SecurityController? _security;
+  int? _session;
+  ModalRoute<dynamic>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    _options = widget.reading?.sharedTranslation;
+    if (widget.publication != null) {
+      WidgetsBinding.instance.addObserver(this);
+      widget.reading?.addListener(_checkPublication);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.publication == null) return;
+    final owner = SecurityScope.maybeOf(context);
+    if (_route == null) {
+      _security = owner;
+      _session = owner?.coverSession;
+      _route = ModalRoute.of(context);
+      owner?.addListener(_checkPublication);
+    } else if (!identical(owner, _security)) {
+      _revoked = true;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _revoke();
+  }
+
+  void _checkPublication() {
+    if (!_permitted) _revoke();
+  }
+
+  void _revoke() {
+    if (_revoked || !mounted) return;
+    setState(() {
+      _revoked = true;
+      if (!_submitted) _approvalToPublish = null;
+    });
+  }
+
+  void _approve(_Approval? approval) {
+    if (_canPublish && !_submitted) setState(() => _approvalToPublish = approval);
+  }
 
   Future<void> _dismiss(TranslationService service, String id) async {
     try {
@@ -83,12 +146,19 @@ class _TranslationSheetState extends State<TranslationSheet> {
 
   @override
   void dispose() {
+    if (widget.publication != null) {
+      WidgetsBinding.instance.removeObserver(this);
+      widget.reading?.removeListener(_checkPublication);
+      _security?.removeListener(_checkPublication);
+    }
     _abort();
     _key.dispose();
     super.dispose();
   }
 
   void _reload() {
+    _approvalToPublish = null;
+    _review = null;
     // An approval and any retries apply only to the server the reader saw.
     _forgetJob();
     _key.clear();
@@ -109,6 +179,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
   void _fail(TranslationIssue issue) {
     if (_closed || !mounted) return;
     setState(() {
+      _approvalToPublish = null;
       if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
       _busy = _queueing = false;
       _issue = issue;
@@ -121,6 +192,10 @@ class _TranslationSheetState extends State<TranslationSheet> {
     required bool queue,
   }) async {
     if (_busy || _closed) return;
+    if (queue || _submitted || !_canPublish || !identical(_approvalToPublish?.settings, settings)) {
+      _approvalToPublish = null;
+    }
+    _submitted = true;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
@@ -249,14 +324,23 @@ class _TranslationSheetState extends State<TranslationSheet> {
         if (!task.saved && widget.chapterIndices.isNotEmpty) {
           notify(context, context.l10n.savedTranslationSaveFailed);
         }
-        if (task.saved) widget.onSaved?.call(_chat);
+        final approved = _approvalToPublish;
+        if (task.saved && approved != null) {
+          _approvalToPublish = null;
+          setState(() => _publishing = true);
+          await _publish(approved, task, text);
+          if (!mounted || _closed) return;
+          _publishing = false;
+        } else if (task.saved) {
+          widget.onSaved?.call(_chat);
+        }
         Navigator.pop(context, (text: text, queued: 0));
     }
   }
 
   @override
   Widget build(BuildContext context) => PopScope<TranslationReceipt>(
-    canPop: !_queueing,
+    canPop: !_queueing && !_publishing,
     onPopInvokedWithResult: (popped, _) {
       if (popped) _abort();
     },
@@ -300,7 +384,9 @@ class _TranslationSheetState extends State<TranslationSheet> {
                 ),
                 const SizedBox(height: Space.sm),
                 Text(
-                  total == 0
+                  _publishing
+                      ? s.autoSharePublishing
+                      : total == 0
                       ? s.savedTranslationPreparing
                       : s.savedTranslationProgress(done, total),
                 ),
@@ -327,7 +413,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
                 runSpacing: Space.xs,
                 children: [
                   TextButton(
-                    onPressed: _queueing
+                    onPressed: _queueing || _publishing
                         ? null
                         : () {
                             _abort();
@@ -340,7 +426,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
                       onPressed: () => setState(_reload),
                       child: Text(s.retry),
                     ),
-                  if (!_busy && canSubmit && !_batch && !checkOnly && count > 0)
+                  if (!_busy && canSubmit && !_batch && !checkOnly && count > 0 && _approvalToPublish == null)
                     FilledButton.tonal(
                       onPressed: () => _submit(data!, queue: true),
                       child: Text(s.translationQueue),
@@ -407,6 +493,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
             value: _useGlossary,
             onChanged: (value) => setState(() {
               _forgetJob();
+              _approvalToPublish = null;
               _issue = null;
               _useGlossary = value;
             }),
@@ -414,6 +501,8 @@ class _TranslationSheetState extends State<TranslationSheet> {
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
           Text(server.provider == TranslationProviderKind.geminiNano ? s.deviceNanoManage : s.deviceManageHint)
+        else if (server.provider.showLocalNetworkWarning(server.endpoint))
+          Text(s.tuningOllamaHttp)
         else if (server.provider == TranslationProviderKind.googleTranslate)
           Text(s.providerGoogleHint)
         else if (kIsWeb)
@@ -437,6 +526,8 @@ class _TranslationSheetState extends State<TranslationSheet> {
             counterText: '',
           ),
         ),
+        if (!_submitted && _canPublish && _eligibleEngine(server.provider))
+          _publicationChoice(data, server),
       ],
     ];
   }

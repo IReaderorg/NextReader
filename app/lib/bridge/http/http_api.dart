@@ -3253,6 +3253,17 @@ Future<ProfileSummary> communityProfileSummary({
   ProfileSummary.fromJson,
 );
 
+Future<LeaderboardEntry?> communityOwnRank({
+  required String db,
+  required String profileId,
+}) async {
+  final data = await httpApiClient.call('community_own_rank', {'profileId': profileId});
+  return data == null ? null : _one(data, LeaderboardEntry.fromJson);
+}
+
+Future<int?> communityDiscordOnline({required String db}) async =>
+    (await httpApiClient.call('community_discord_online') as num?)?.toInt();
+
 Future<ProfileSocial> communityProfileSocial({
   required String db,
   required String profileId,

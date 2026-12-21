@@ -159,6 +159,11 @@ Future<String?> showChapterTranslation(
       bookId: bookId,
       chapterIndices: [?chapterIndex],
       onSaved: (chat) => savedWithChat = chat,
+      publication: chapterIndex != null && options?.autoShare == true &&
+              options!.contributor.trim().isNotEmpty && reading?.incognito == false
+          ? _shared(context)
+          : null,
+      reading: reading,
       title: title,
       text: text,
     ),
@@ -168,6 +173,7 @@ Future<String?> showChapterTranslation(
   }
   if (context.mounted && chapterIndex != null && savedWithChat != null &&
       receipt?.text != null && options != null && options.offerContribution &&
+      identical(options, reading?.sharedTranslation) &&
       (!options.aiOnly || savedWithChat == true) && reading?.incognito != true) {
     final s = context.l10n;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(

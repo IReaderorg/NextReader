@@ -142,5 +142,17 @@
     "es": "Este ajuste cambió en otro lugar. Vuelve a cargarlo antes de guardar.",
     "fa": "این تنظیم در جای دیگری تغییر کرده است. پیش از ذخیره دوباره بارگیری کنید.",
     "ar": "تغيّر هذا الإعداد في مكان آخر. أعد تحميله قبل الحفظ."
+  },
+  "tuning.ollamaAddress": {
+    "en": "Use HTTPS, this device, or a private IPv4 address on port 11434. In the web reader the connection starts on the host computer.",
+    "es": "Usa HTTPS, este dispositivo o una dirección IPv4 privada con el puerto 11434. En la web, la conexión se inicia desde el servidor del lector.",
+    "fa": "از HTTPS، همین دستگاه یا یک نشانی خصوصی IPv4 با درگاه ۱۱۴۳۴ استفاده کنید. در نسخهٔ وب، اتصال از رایانهٔ میزبان آغاز می‌شود.",
+    "ar": "استخدم HTTPS أو هذا الجهاز أو عنوان IPv4 خاصًا على المنفذ 11434. في قارئ الويب يبدأ الاتصال من الحاسوب المضيف."
+  },
+  "tuning.ollamaHttp": {
+    "en": "This local connection uses unencrypted HTTP. Use a trusted network and confirm the server address. No API key will be sent.",
+    "es": "Esta conexión local usa HTTP sin cifrar. Usa una red de confianza y confirma la dirección del servidor. No se enviará ninguna clave de API.",
+    "fa": "این اتصال محلی از HTTP رمزگذاری‌نشده استفاده می‌کند. شبکه‌ای مطمئن انتخاب کنید و نشانی سرور را بررسی کنید. کلید API ارسال نمی‌شود.",
+    "ar": "يستخدم هذا الاتصال المحلي HTTP دون تشفير. استخدم شبكة موثوقة وتأكّد من عنوان الخادم. لن يُرسل أي مفتاح API."
   }
 }

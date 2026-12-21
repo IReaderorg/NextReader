@@ -5,7 +5,53 @@ import 'package:nextreader/features/community/presentation/leaderboard_profile_p
 
 import 'community_fixture.dart';
 
+class _StandingFixture extends CommunityFixture implements ProfileStanding {
+  int ranks = 0;
+  int presence = 0;
+
+  @override
+  Future<LeaderboardEntry?> ownRank(String profileId) async {
+    ranks++;
+    return profileId == reader.id ? ranking : null;
+  }
+
+  @override
+  Future<int?> discordOnline() async {
+    presence++;
+    return 36;
+  }
+}
+
 void main() {
+  testWidgets('a signed-in reader can open their rank outside the public list', (
+    tester,
+  ) async {
+    final fixture = _StandingFixture()..profile = reader;
+    await mountCommunity(
+      tester,
+      fixture,
+      CommunityLeaderboardPage(repository: fixture),
+    );
+    await pressCommunity(tester, find.byKey(ValueKey(('hall', 'pinned', reader.id))));
+    expect(fixture.ranks, 1);
+    expect(fixture.presence, 0);
+    expect(fixture.rankingRequests, 1);
+  });
+
+  testWidgets('profile reads optional presence and standing once', (tester) async {
+    final fixture = _StandingFixture()..profile = reader;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+    );
+    expect(find.text(s.communityMembers(36)), findsOneWidget);
+    expect(find.text(s.communityRank(1)), findsWidgets);
+    expect(fixture.ranks, 1);
+    expect(fixture.presence, 1);
+    expect(fixture.rankingRequests, 0);
+  });
+
   testWidgets('all reading placements open the fetched profile without another request', (
     tester,
   ) async {

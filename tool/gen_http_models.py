@@ -217,6 +217,7 @@ def needs_required(type_name: str) -> bool:
 RESPONSE_DEFAULTS = {
     "BookSummary": {"pinned": "false", "archived": "false"},
     "CloudProfile": {"activeTitleId": "''", "activeTitleName": "''"},
+    "CommunityChapter": {"sourceIdentity": "''", "savedEngine": "''", "savedJob": "''"},
     "LeaderboardEntry": {
         "level": "1", "levelTitle": "''", "xp": "0", "xpToNextLevel": "0", "tier": "''",
     },

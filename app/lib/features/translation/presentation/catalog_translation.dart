@@ -271,6 +271,8 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
           if (widget.server.provider.onDevice)
             Text(widget.server.provider == TranslationProviderKind.geminiNano
                 ? s.deviceNanoManage : s.deviceManageHint)
+          else if (widget.server.provider.showLocalNetworkWarning(widget.server.endpoint))
+            Text(s.tuningOllamaHttp)
           else if (widget.server.provider == TranslationProviderKind.googleTranslate)
             Text(s.providerGoogleHint)
           else if (kIsWeb)

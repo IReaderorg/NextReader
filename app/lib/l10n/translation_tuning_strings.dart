@@ -49,4 +49,8 @@ extension TuningStrings on AppStrings {
       _text('tuning.downloadHint', 'Wait between queued chapter downloads. Opening a chapter to read is not delayed.');
   String get tuningChanged =>
       _text('tuning.changed', 'This setting changed elsewhere. Reload before saving.');
+  String get tuningOllamaAddress =>
+      _text('tuning.ollamaAddress', 'Use HTTPS, this device, or a private IPv4 address on port 11434. In the web reader the connection starts on the host computer.');
+  String get tuningOllamaHttp =>
+      _text('tuning.ollamaHttp', 'This local connection uses unencrypted HTTP. Use a trusted network and confirm the server address. No API key will be sent.');
 }

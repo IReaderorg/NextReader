@@ -206,7 +206,9 @@ class _ProfileSocial extends StatefulWidget {
     super.key,
     required this.profileId,
     required this.activity,
+    required this.onChanged,
   });
+  final ValueChanged<ProfileSocial?> onChanged;
   final String profileId;
   final ProfileActivity activity;
 
@@ -227,9 +229,12 @@ class _ProfileSocialState extends State<_ProfileSocial> {
     });
     try {
       final data = await widget.activity.social(widget.profileId);
-      if (mounted) setState(() => _data = data);
+      if (!mounted) return;
+      setState(() => _data = data);
+      widget.onChanged(data);
     } catch (error) {
       if (mounted) {
+        widget.onChanged(null);
         setState(() {
           _data = null;
           _error = communityIssue(error);

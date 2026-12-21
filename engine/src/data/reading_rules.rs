@@ -492,6 +492,11 @@ fn provider_endpoint(address: &str, provider: &str, model: &str) -> Result<Strin
         }
         return Ok(expected);
     }
+    if provider == "ollama"
+        && let Some(local) = super::service_http::lan_ollama(address.trim(), "/api/chat")
+    {
+        return Ok(local);
+    }
     let path = match provider {
         "libreTranslate" => "/translate",
         "openAiCompatible" => "/v1/chat/completions",

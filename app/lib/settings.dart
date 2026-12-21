@@ -336,7 +336,7 @@ class ReadingPreferences extends ChangeNotifier {
 
   SharingOptions _loadSharing() {
     final values = _store?.get(_shareKey);
-    if (values is! List<String> || (values.length != 6 && values.length != 8) ||
+    if (values is! List<String> || (values.length != 6 && values.length != 8 && values.length != 9) ||
         values[0].length > 12 || values[1].length > 48) {
       return const SharingOptions();
     }
@@ -350,7 +350,8 @@ class ReadingPreferences extends ChangeNotifier {
       offerContribution: values[4] == '1',
       aiOnly: values[5] != '0',
       showContributorBadge: values.length == 6 || values[6] != '0',
-      showMature: values.length == 8 && values[7] == '1',
+      showMature: values.length >= 8 && values[7] == '1',
+      autoShare: values.length == 9 && values[8] == '1',
     );
   }
 
@@ -363,6 +364,7 @@ class ReadingPreferences extends ChangeNotifier {
       value.aiOnly ? '1' : '0',
       value.showContributorBadge ? '1' : '0',
       value.showMature ? '1' : '0',
+      value.autoShare ? '1' : '0',
     ])) {
       throw StateError('Could not save translation preferences.');
     }

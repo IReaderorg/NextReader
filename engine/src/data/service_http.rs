@@ -61,7 +61,7 @@ macro_rules! service_client {
 
 pub(crate) mod gradio;
 mod provider;
-pub(crate) use provider::{post_provider_json, provider_bytes, provider_events, trusted_endpoint};
+pub(crate) use provider::{lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events, trusted_endpoint};
 
 fn client() -> Result<&'static Client, String> {
     static CLIENT: OnceLock<Client> = OnceLock::new();
@@ -303,6 +303,23 @@ fn project_destination(raw: &str) -> Result<Url, String> {
     let mut url = Url::parse(raw).map_err(|_| INVALID)?;
     url.set_host(Some("127.0.0.1")).map_err(|_| INVALID)?;
     Ok(url)
+}
+
+/// Read only the single bounded range header from a configured project.
+/// A HEAD response has no document to collect, regardless of Content-Length.
+pub(crate) fn project_head_range(
+    url: &str,
+    headers: &[(&str, &str)],
+    timeout: Duration,
+) -> Result<(u16, Option<String>), String> {
+    let response = request("HEAD", project_destination(url)?, headers, None, 1024, timeout)?;
+    let values = response.headers().get_all("content-range");
+    let mut ranges = values.iter();
+    let range = ranges.next()
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| value.len() <= 64 && ranges.next().is_none())
+        .map(str::to_owned);
+    Ok((response.status().as_u16(), range))
 }
 
 pub(crate) fn send_project_bytes(

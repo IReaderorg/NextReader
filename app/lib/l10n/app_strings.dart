@@ -53,6 +53,7 @@ part 'filing_strings.dart';
 part 'organize_strings.dart';
 part 'librarySchedule_strings.dart';
 part 'shared_translation_strings.dart';
+part 'autoShare_strings.dart';
 part 'activityExtra_strings.dart';
 part 'catalog_translation_strings.dart';
 part 'backupExtra_strings.dart';

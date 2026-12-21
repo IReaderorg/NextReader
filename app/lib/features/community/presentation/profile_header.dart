@@ -18,6 +18,7 @@ class _ProfileHeader extends StatefulWidget {
     required this.edit,
     required this.claim,
     required this.wallet,
+    required this.social,
   });
 
   final CloudProfile profile;
@@ -25,12 +26,91 @@ class _ProfileHeader extends StatefulWidget {
   final VoidCallback? edit;
   final VoidCallback? claim;
   final VoidCallback? wallet;
+  final ProfileSocial? social;
 
   @override
   State<_ProfileHeader> createState() => _ProfileHeaderState();
 }
 
-class _ProfileHeaderState extends State<_ProfileHeader> {
+class _ProfileHeaderState extends State<_ProfileHeader> with WidgetsBindingObserver {
+  int _revision = 0;
+  bool _requested = false;
+  bool _visible = false;
+  LeaderboardEntry? _rank;
+  int? _online;
+  int? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    if (_session != security?.coverSession || security?.sealed == true) {
+      _revision++;
+      _rank = null;
+      _online = null;
+      _session = security?.coverSession;
+    }
+    _visible = ModalRoute.isCurrentOf(context) == true &&
+        TickerMode.valuesOf(context).enabled && security?.sealed != true;
+    if (!_visible) _revision++;
+    _requestStanding();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _requestStanding();
+    } else {
+      _revision++;
+    }
+  }
+
+  void _requestStanding() {
+    final service = widget.repository;
+    final id = widget.profile.id;
+    if (_requested || !_visible || service is! ProfileStanding || id.isEmpty ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final ProfileStanding repository = service;
+    _requested = true;
+    final revision = _revision;
+    bool active() => mounted && _visible && _revision == revision &&
+        widget.profile.id == id && identical(repository, widget.repository);
+    Future<void> loadRank() async {
+      try {
+        final rank = await repository.ownRank(id);
+        if (active() && rank != null && rank.userId == id && rank.rank > 0) {
+          setState(() => _rank = rank);
+        }
+      } catch (_) {
+        // Keep the leaderboard link even if this reader is unranked.
+      }
+    }
+    Future<void> loadPresence() async {
+      try {
+        final count = await repository.discordOnline();
+        if (active() && count != null && count >= 0) {
+          setState(() => _online = count);
+        }
+      } catch (_) {
+        // The Discord link below still works without public widget data.
+      }
+    }
+    unawaited(loadRank());
+    unawaited(loadPresence());
+  }
+
   late final Future<ProfileSummary>? _summary = switch (widget.repository) {
     ProfileActivity activity => activity.localSummary(widget.profile, readingDay(DateTime.now())),
     _ => null,
@@ -60,6 +140,10 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
       };
       final date = DateTime.tryParse(profile.createdAt);
       final ink = colors.onPrimary;
+      final rank = _rank;
+      String socialCount(int value) => value >= 1000
+          ? s.profileCountLimit(s.formatNumber(value))
+          : s.formatNumber(value);
       Widget pill(IconData icon, String label, {VoidCallback? action}) => Material(
         borderRadius: BorderRadius.circular(32),
         color: ink.withValues(alpha: .13),
@@ -81,7 +165,6 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
         children: [
           Material(
             color: colors.primary,
-            borderRadius: Space.card,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.lg, horizontal: Space.md),
               child: DefaultTextStyle(
@@ -125,17 +208,40 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
                     children: [
                       pill(Icons.diamond_outlined, s.communityStones(profile.spiritStones),
                           action: widget.wallet),
-                      pill(Icons.local_fire_department, s.communityStreak(profile.checkinStreak)),
-                      pill(Icons.emoji_events_outlined, s.leaderboard,
+                      pill(Icons.star_rounded, rank == null ? s.leaderboard : s.communityRank(rank.rank),
                           action: () => showCommunityLeaderboardPage(context, repository: widget.repository)),
+                      pill(Icons.local_fire_department, s.communityStreak(profile.checkinStreak)),
+                      if (_online case final count?)
+                        pill(Icons.people_rounded, s.communityMembers(count),
+                            action: () => showProjectLink(context, ProjectLink.discord)),
                       if (profile.isSupporter) pill(Icons.favorite, s.communitySupporter),
                       if (profile.isAdmin) pill(Icons.verified_user, s.communityAdmin),
                     ],
                   ),
+                  if (widget.social?.following != null || widget.social?.followers != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.md),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: Space.lg,
+                        runSpacing: Space.sm,
+                        children: [
+                          if (widget.social?.following case final count?)
+                            Text(s.profileFollowing(socialCount(count))),
+                          if (widget.social?.followers case final count?)
+                            Text(s.profileFollowers(socialCount(count))),
+                        ],
+                      ),
+                    ),
                 ]),
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           if (widget.repository case final DiscordSharing sharing)
             Wrap(
               spacing: Space.sm,
@@ -198,6 +304,12 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
                   alignment: WrapAlignment.spaceBetween,
                   children: [
                     Text(s.communityLevelShort(s.formatNumber(level)), style: theme.textTheme.titleMedium),
+                    if (rank != null)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.emoji_events_outlined, size: 18, color: colors.primary),
+                        const SizedBox(width: Space.xs),
+                        Text(s.communityRank(rank.rank), style: TextStyle(color: colors.primary)),
+                      ]),
                     Text(s.communityXp(local?.xp ?? profile.xp)),
                   ],
                 ),
@@ -233,6 +345,9 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
             ),
           ),
           const SizedBox(height: Space.md),
+              ],
+            ),
+          ),
         ],
       );
     },

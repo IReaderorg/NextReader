@@ -15,7 +15,9 @@ mod device;
 
 pub(super) fn check_key(server: &ReadingServer, value: &str) -> Result<(), Issue> {
     if (server.requires_key() && value.trim().is_empty())
-        || ((server.provider == "googleTranslate" || server.on_device()) && !value.is_empty()) {
+        || ((server.provider == "googleTranslate" || server.on_device()
+            || (server.provider == "ollama" && service_http::lan_ollama(&server.endpoint, "/api/chat").is_some()))
+            && !value.is_empty()) {
         return Err(Issue::Credentials);
     }
     Ok(())
@@ -54,7 +56,7 @@ pub(super) fn translate(
     }
     let body = serde_json::to_vec(&body).map_err(|_| Issue::Rejected)?;
     let (status, bytes) = if server.provider == "ollama" {
-        service_http::provider_bytes(
+        service_http::ollama_bytes(
             "POST", &server.endpoint, &headers, Some(body), RESPONSE_BYTES,
             std::time::Duration::from_secs(120), cancelled,
         )

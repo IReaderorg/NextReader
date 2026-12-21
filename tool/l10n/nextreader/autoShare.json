@@ -1,0 +1,50 @@
+{
+  "autoShare.setting": {
+    "en": "Allow sharing after save",
+    "es": "Permitir compartir al guardar",
+    "fa": "اجازه اشتراک پس از ذخیره",
+    "ar": "السماح بالمشاركة بعد الحفظ"
+  },
+  "autoShare.settingHint": {
+    "en": "Enter a contributor name to make this option available. You must approve each chapter separately. Queued translations stay private.",
+    "es": "Escribe un nombre de colaborador para habilitar esta opción. Debes aprobar cada capítulo por separado. Las traducciones en cola son privadas.",
+    "fa": "نام مشارکت‌کننده را وارد کنید. هر فصل به تأیید جداگانه نیاز دارد. ترجمه‌های صف خصوصی می‌مانند.",
+    "ar": "أدخل اسم المساهم لإتاحة الخيار. يجب الموافقة على كل فصل بشكل منفصل. تبقى الترجمات في قائمة الانتظار خاصة."
+  },
+  "autoShare.chapter": {
+    "en": "Publish this chapter publicly after saving",
+    "es": "Publicar este capítulo al guardar",
+    "fa": "انتشار عمومی این فصل پس از ذخیره",
+    "ar": "نشر هذا الفصل للعامة بعد الحفظ"
+  },
+  "autoShare.aiOnly": {
+    "en": "Only offer sharing for AI translations",
+    "es": "Ofrecer compartir solo traducciones de IA",
+    "fa": "پیشنهاد اشتراک فقط برای ترجمه‌های هوش مصنوعی",
+    "ar": "عرض المشاركة لترجمات الذكاء الاصطناعي فقط"
+  },
+  "autoShare.publishing": {
+    "en": "Translation saved. Publishing…",
+    "es": "Traducción guardada. Publicando…",
+    "fa": "ترجمه ذخیره شد. در حال انتشار…",
+    "ar": "تم حفظ الترجمة. جارٍ النشر…"
+  },
+  "autoShare.uncertain": {
+    "en": "Your translation is saved. Publication could not be confirmed. Check the community before sharing again.",
+    "es": "Tu traducción se guardó. No se pudo confirmar la publicación. Consulta la comunidad antes de volver a compartir.",
+    "fa": "ترجمه ذخیره شده است. انتشار تأیید نشد. پیش از اشتراک دوباره، بخش جامعه را بررسی کنید.",
+    "ar": "تم حفظ ترجمتك. تعذّر تأكيد النشر. تحقق من المجتمع قبل المشاركة مجددًا."
+  },
+  "autoShare.disclosure": {
+    "en": "Choosing Translate will publish the new translation without a second review. The server also receives a fingerprint of the original text and file sizes.",
+    "es": "Al elegir Traducir, se publicará la nueva traducción sin otra revisión. El servidor también recibirá una huella del texto original y los tamaños de archivo.",
+    "fa": "با انتخاب ترجمه، ترجمه جدید بدون بازبینی دوباره منتشر می‌شود. اثر انگشت متن اصلی و اندازه فایل‌ها نیز به سرور ارسال می‌شود.",
+    "ar": "عند اختيار الترجمة ستُنشر الترجمة الجديدة دون مراجعة ثانية. يتلقى الخادم أيضًا بصمة النص الأصلي وأحجام الملفات."
+  },
+  "autoShare.as": {
+    "en": "Contributor: {0}",
+    "es": "Colaborador: {0}",
+    "fa": "مشارکت‌کننده: {0}",
+    "ar": "المساهم: {0}"
+  }
+}

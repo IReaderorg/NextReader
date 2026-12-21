@@ -15,6 +15,32 @@ use zeroize::Zeroizing;
 mod query;
 pub(super) use query::Select;
 
+fn exact_count(range: Option<&str>) -> Result<usize> {
+    // The request limits the selected range to a single row. An unknown
+    // total ("*") is not evidence that the viewer is first.
+    let (page, raw) = range.and_then(|s| s.split_once('/')).ok_or(INVALID)?;
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(INVALID.into());
+    }
+    let count = raw.parse::<usize>().map_err(|_| INVALID)?;
+    if count as u64 > 9_007_199_254_740_991
+        || page != if count == 0 { "*" } else { "0-0" }
+    {
+        return Err(INVALID.into());
+    }
+    Ok(count)
+}
+
+#[test]
+fn exact_position_requires_a_single_valid_range_and_total() {
+    assert_eq!(exact_count(Some("*/0")).unwrap(), 0);
+    assert_eq!(exact_count(Some("0-0/1234")).unwrap(), 1234);
+    for invalid in [None, Some("0-0/*"), Some("0-0/0"), Some("*/42"), Some("0-3/15"),
+        Some("0-0/-1"), Some("0-0/9007199254740992"), Some("0-0/4,0-0/5")] {
+        assert!(exact_count(invalid).is_err());
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Route {
     role: Role,
@@ -207,6 +233,15 @@ impl<'db> Client<'db> {
         reply
     }
 
+    pub(super) fn reader_count(&self, above: Option<i64>) -> Result<usize> {
+        let mut query = vec![("select", "total_reading_time_minutes".to_owned()), ("limit", "1".into())];
+        if let Some(minutes) = above {
+            query.push(("total_reading_time_minutes", format!("gt.{minutes}")));
+        }
+        self.rest(LEADERBOARD, "HEAD", &query, None, Some("count=exact"))?
+            .as_u64().and_then(|value| usize::try_from(value).ok()).ok_or_else(|| INVALID.into())
+    }
+
     fn rest(
         &self,
         route: Route,
@@ -240,6 +275,14 @@ impl<'db> Client<'db> {
         }
         let batch_write = prefer.is_some() && body.as_ref().is_some_and(Value::is_array);
         self.current()?;
+        if method == "HEAD" {
+            let (status, range) = service_http::project_head_range(
+                url.as_str(), &headers, self.remaining(REQUEST)?,
+            ).map_err(network)?;
+            self.current()?;
+            success(status)?;
+            return Ok(Value::from(exact_count(range.as_deref())?));
+        }
         let (status, bytes) = service_http::send_project_bytes(
             method,
             url.as_str(),

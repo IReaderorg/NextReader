@@ -175,6 +175,8 @@ class _ModelConsentState extends State<_ModelConsent> {
           Text(widget.destination, textDirection: TextDirection.ltr),
           const SizedBox(height: Space.md),
           Text(acceptsKey ? s.modelsPrivate : s.modelsPublic),
+          if (widget.provider.showLocalNetworkWarning(widget.destination))
+            Text(s.tuningOllamaHttp),
           if (acceptsKey)
             TextField(
               key: const Key('models-api-key'),

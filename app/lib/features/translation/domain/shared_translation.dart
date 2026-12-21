@@ -15,6 +15,7 @@ final class SharingOptions {
     this.minimumRating = 0,
     this.askCommunityFirst = false,
     this.offerContribution = false,
+    this.autoShare = false,
     this.aiOnly = true,
     this.showContributorBadge = true,
     this.showMature = false,
@@ -25,6 +26,7 @@ final class SharingOptions {
   final double minimumRating;
   final bool askCommunityFirst;
   final bool offerContribution;
+  final bool autoShare;
   final bool aiOnly;
   final bool showContributorBadge;
   final bool showMature;
@@ -38,6 +40,9 @@ typedef SharedChapter = ({
   int revision,
   String endpoint,
   String identity,
+  String sourceIdentity,
+  String savedEngine,
+  String savedJob,
   String title,
   String author,
   String chapter,
@@ -68,5 +73,7 @@ abstract interface class SharedTranslations {
     required String target,
     required SharingOptions options,
     SharedEdition? edition,
+    String? foregroundJob,
+    bool Function()? stillApproved,
   });
 }

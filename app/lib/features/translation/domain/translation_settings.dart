@@ -41,6 +41,15 @@ enum TranslationProviderKind {
     _ => '',
   };
 
+  // The engine decides which endpoints are valid. Use this only to present
+  // the cleartext warning and hide the credential field before approval.
+  bool showLocalNetworkWarning(String endpoint) {
+    if (this != ollama) return false;
+    final address = Uri.tryParse(endpoint.trim());
+    return address != null && address.scheme == 'http' &&
+        !const {'127.0.0.1', '::1', 'localhost'}.contains(address.host);
+  }
+
   List<String> get presets => switch (this) {
     openAi => const ['gpt-3.5-turbo'],
     openRouter => const ['openrouter/auto', 'google/gemini-2.0-flash-exp:free'],
