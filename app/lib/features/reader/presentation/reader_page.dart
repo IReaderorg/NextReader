@@ -24,11 +24,13 @@ import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
 import 'paged_chapter.dart';
 import 'infinite_reader.dart';
+import '../domain/bilingual.dart';
 import '../domain/chapter_stream.dart';
 import 'volume_keys.dart';
 import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
+import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/chapter_drawer.dart';
 import '../../library/presentation/reviews_sheet.dart';
@@ -189,10 +191,16 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _settingsChanged() {
-    if (_bilingualMode != widget.settings.bilingualMode) {
+    if (_bilingualMode != widget.settings.bilingualMode ||
+        _bilingualLayout != widget.settings.bilingualLayout) {
       _bilingualMode = widget.settings.bilingualMode;
+      _bilingualLayout = widget.settings.bilingualLayout;
       _translationVersion++;
-      if (_bilingualMode && _paired == null) unawaited(_pairTranslation());
+      if (_bilingualMode &&
+          _bilingualLayout == BilingualLayout.interleaved &&
+          _paired == null) {
+        unawaited(_pairTranslation());
+      }
     }
     _syncDisplay();
     setState(() {});
@@ -238,13 +246,18 @@ class _ReaderPageState extends State<ReaderPage> {
   String? _paired;
   int _translationVersion = 0;
   late bool _bilingualMode;
+  late BilingualLayout _bilingualLayout;
 
   void _setTranslation(String? text, {bool show = true}) {
     _translationVersion++;
     _savedText = text;
     _showSaved = show;
     _paired = null;
-    if (translated != null && _bilingualMode) unawaited(_pairTranslation());
+    if (translated != null &&
+        _bilingualMode &&
+        _bilingualLayout == BilingualLayout.interleaved) {
+      unawaited(_pairTranslation());
+    }
   }
 
   /// Pair once per chapter or mode change. Keep the translation readable if
@@ -381,6 +394,27 @@ class _ReaderPageState extends State<ReaderPage> {
           chapterIndex: index,
           chapterTitle: raw.title,
         );
+      case 'quote':
+        final sourceText =
+            (translated != null && !showOriginal
+                    ? translated!
+                    : (chapter ?? raw).text)
+                .trim();
+        final firstPara = sourceText
+            .split(RegExp(r'\r?\n+'))
+            .map((line) => line.trim())
+            .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+        final excerpt = firstPara.length > 400
+            ? '${firstPara.substring(0, 400).trimRight()}…'
+            : firstPara;
+        await showQuoteEditor(
+          context,
+          repository: quoteRepository,
+          prefillText: excerpt,
+          prefillBookTitle: widget.book.title,
+          prefillAuthor: widget.book.author,
+          prefillChapter: (chapter ?? raw).title,
+        );
       case 'share':
         final shareTitle = (chapter ?? raw).title;
         final shareText =
@@ -508,6 +542,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     _bilingualMode = widget.settings.bilingualMode;
+    _bilingualLayout = widget.settings.bilingualLayout;
     readingRulesChanged.addListener(_rulesChanged);
     widget.settings.addListener(_settingsChanged);
     lifecycle = AppLifecycleListener(
@@ -1076,8 +1111,10 @@ class _ReaderPageState extends State<ReaderPage> {
           child: Text(context.l10n.readingRuleTitle),
         ),
         PopupMenuItem(value: 'review', child: Text(context.l10n.reviewChapter)),
-        if (part?.text.isNotEmpty == true)
+        if (part?.text.isNotEmpty == true) ...[
+          PopupMenuItem(value: 'quote', child: Text(s.readerSaveQuote)),
           PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
+        ],
       ],
     );
   }
@@ -1116,30 +1153,47 @@ class _ReaderPageState extends State<ReaderPage> {
               requests: _imageRequests,
               prepared: prepared,
             );
-      final body = NotebookBody(
-        notebook: widget.library,
-        bookId: widget.book.id,
-        index: data.index,
-        text: shown.text,
-        original: data.original.text,
-        target: active ? _focus : null,
-        spoken: active && shown.text.isNotEmpty ? _paragraphs(shown) : null,
-        compose: !_paged
-            ? pictures?.flow
-            : (content) => PagedChapter(
-                key: _pager,
-                content: content,
-                pictures: pictures,
-                initialFraction: fraction,
-                transitions: settings.readerOptions.animate,
-                onBoundary: _boundary,
-                onProgress: (progress) {
-                  if (!mounted || revision != generation || !_paged) return;
-                  _pages.value = progress;
-                  _record(progress.fraction);
-                },
-              ),
-      );
+      final sideBySide =
+          active &&
+          _bilingualMode &&
+          translated != null &&
+          !showOriginal &&
+          _bilingualLayout == BilingualLayout.sideBySide &&
+          !_paged;
+      final Widget body = sideBySide
+          ? _SideBySideBilingualBody(
+              original: data.prepared.text,
+              translated: translated!,
+              settings: settings,
+            )
+          : NotebookBody(
+              notebook: widget.library,
+              bookId: widget.book.id,
+              index: data.index,
+              text: shown.text,
+              original: data.original.text,
+              target: active ? _focus : null,
+              spoken: active && shown.text.isNotEmpty
+                  ? _paragraphs(shown)
+                  : null,
+              compose: !_paged
+                  ? pictures?.flow
+                  : (content) => PagedChapter(
+                      key: _pager,
+                      content: content,
+                      pictures: pictures,
+                      initialFraction: fraction,
+                      transitions: settings.readerOptions.animate,
+                      onBoundary: _boundary,
+                      onProgress: (progress) {
+                        if (!mounted || revision != generation || !_paged) {
+                          return;
+                        }
+                        _pages.value = progress;
+                        _record(progress.fraction);
+                      },
+                    ),
+            );
       return ReaderChapter(
         title: shown.title,
         index: data.index,
@@ -1223,6 +1277,61 @@ class _ReaderPageState extends State<ReaderPage> {
         constraints: const BoxConstraints(maxWidth: 720),
         child: _paged ? section(anchor) : flow(),
       ),
+    );
+  }
+}
+
+class _SideBySideBilingualBody extends StatelessWidget {
+  const _SideBySideBilingualBody({
+    required this.original,
+    required this.translated,
+    required this.settings,
+  });
+
+  final String original;
+  final String translated;
+  final ReadingPreferences settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final pairs = pairBilingualParagraphs(original, translated);
+    final baseStyle = settings.withReaderShadow(
+      DefaultTextStyle.of(context).style.merge(settings.prose),
+    );
+    final align = switch (settings.readerOptions.alignment) {
+      ProseAlignment.left => TextAlign.left,
+      ProseAlignment.center => TextAlign.center,
+      ProseAlignment.right => TextAlign.right,
+      ProseAlignment.justify => TextAlign.justify,
+    };
+    final dividerColor = Theme.of(context).colorScheme.outlineVariant;
+    final selectable = settings.readerOptions.selectable;
+    Widget cell(String text) => selectable
+        ? SelectableText(text, style: baseStyle, textAlign: align)
+        : Text(text, style: baseStyle, textAlign: align);
+    return Column(
+      key: const Key('reader-bilingual-side-by-side'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < pairs.length; i++) ...[
+          if (i > 0) SizedBox(height: settings.paragraphSpace),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: cell(pairs[i].original)),
+                const SizedBox(width: Space.sm),
+                ColoredBox(
+                  color: dividerColor,
+                  child: const SizedBox(width: 1),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(child: cell(pairs[i].translated)),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

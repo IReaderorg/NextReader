@@ -124,6 +124,8 @@ class ReadingPreferences extends ChangeNotifier {
     : _store = null,
       backdrop = null,
       fonts = parent.fonts {
+    bilingualMode = parent.bilingualMode;
+    bilingualLayout = parent.bilingualLayout;
     maxPerformanceMode = parent.maxPerformanceMode;
     thumbnailQuality = parent.thumbnailQuality;
     disableHapticFeedback = parent.disableHapticFeedback;
@@ -250,6 +252,10 @@ class ReadingPreferences extends ChangeNotifier {
   late bool incognito = _store?.getBool('incognito') ?? false;
   late bool serif = _store?.getBool('serif') ?? true;
   late bool bilingualMode = _store?.getBool('bilingualMode') ?? false;
+  late BilingualLayout bilingualLayout = BilingualLayout.values.firstWhere(
+    (v) => v.name == _store?.getString('bilingualLayout.v1'),
+    orElse: () => BilingualLayout.interleaved,
+  );
   late bool autoTranslateNext = _store?.getBool('autoTranslateNext') ?? false;
   late bool maxPerformanceMode =
       _store?.getBool('maxPerformanceMode.v1') ?? false;
@@ -303,6 +309,7 @@ class ReadingPreferences extends ChangeNotifier {
     bool? keepScreenOn,
     bool? incognito,
     bool? bilingualMode,
+    BilingualLayout? bilingualLayout,
     bool? autoTranslateNext,
     bool? maxPerformanceMode,
     ThumbnailQuality? thumbnailQuality,
@@ -379,6 +386,12 @@ class ReadingPreferences extends ChangeNotifier {
       this.bilingualMode = bilingualMode;
       if (store != null) {
         writes.add(store.setBool('bilingualMode', bilingualMode));
+      }
+    }
+    if (bilingualLayout != null) {
+      this.bilingualLayout = bilingualLayout;
+      if (store != null) {
+        writes.add(store.setString('bilingualLayout.v1', bilingualLayout.name));
       }
     }
     if (autoTranslateNext != null) {
@@ -523,6 +536,7 @@ class ReadingPreferences extends ChangeNotifier {
       showCurrentTime: false,
       keepScreenOn: false,
       bilingualMode: false,
+      bilingualLayout: BilingualLayout.interleaved,
       autoTranslateNext: false,
     );
     await saveReaderOptions(const ReaderOptions());

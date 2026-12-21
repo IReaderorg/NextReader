@@ -955,5 +955,29 @@
     "es": "{0} ms",
     "fa": "{0} میلی‌ثانیه",
     "ar": "{0} مللي ثانية"
+  },
+  "options.bilingualLayout": {
+    "en": "Bilingual layout",
+    "es": "Diseño bilingüe",
+    "fa": "چیدمان دوزبانه",
+    "ar": "تخطيط ثنائي اللغة"
+  },
+  "options.bilingualInterleaved": {
+    "en": "Interleaved",
+    "es": "Intercalado",
+    "fa": "خط‌به‌خط",
+    "ar": "متداخل"
+  },
+  "options.bilingualSideBySide": {
+    "en": "Side-by-side",
+    "es": "Lado a lado",
+    "fa": "کنار هم",
+    "ar": "جنبًا إلى جنب"
+  },
+  "options.saveQuote": {
+    "en": "Save quote",
+    "es": "Guardar cita",
+    "fa": "ذخیرهٔ نقل‌قول",
+    "ar": "حفظ اقتباس"
   }
 }

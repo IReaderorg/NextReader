@@ -297,6 +297,30 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         value: settings.bilingualMode,
         onChanged: (v) => settings.update(bilingualMode: v),
       ),
+      if (settings.bilingualMode) ...[
+        const SizedBox(height: Space.xs),
+        Text(strings.optionsBilingualLayout, style: theme.textTheme.labelLarge),
+        const SizedBox(height: Space.xs),
+        SegmentedButton<BilingualLayout>(
+          key: const Key('reader-bilingual-layout'),
+          segments: [
+            ButtonSegment(
+              value: BilingualLayout.interleaved,
+              label: Text(strings.optionsBilingualInterleaved),
+            ),
+            ButtonSegment(
+              value: BilingualLayout.sideBySide,
+              label: Text(strings.optionsBilingualSideBySide),
+            ),
+          ],
+          selected: {settings.bilingualLayout},
+          onSelectionChanged: (selection) => savePreference(
+            context,
+            () => settings.update(bilingualLayout: selection.first),
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+      ],
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: Text(strings.translationAutoNext),

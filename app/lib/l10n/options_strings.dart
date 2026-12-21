@@ -429,4 +429,11 @@ extension OptionsStrings on AppStrings {
       _text('options.autoScrollInterval', 'Auto-scroll interval');
   String optionsMsValue(int ms) =>
       _text('options.msValue', '{0} ms', [formatNumber(ms)]);
+  String get optionsBilingualLayout =>
+      _text('options.bilingualLayout', 'Bilingual layout');
+  String get optionsBilingualInterleaved =>
+      _text('options.bilingualInterleaved', 'Interleaved');
+  String get optionsBilingualSideBySide =>
+      _text('options.bilingualSideBySide', 'Side-by-side');
+  String get readerSaveQuote => _text('options.saveQuote', 'Save quote');
 }

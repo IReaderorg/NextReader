@@ -9,6 +9,7 @@ import 'data/quotes_store.dart';
 import 'domain/quotes.dart';
 import 'domain/reading_clock.dart';
 import 'domain/statistics.dart';
+export 'presentation/quotes_page.dart' show showQuoteEditor;
 
 final QuoteRepository quoteRepository = createQuoteStore();
 

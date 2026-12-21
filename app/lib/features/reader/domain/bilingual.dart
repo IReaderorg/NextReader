@@ -1,6 +1,37 @@
 /// Reading presets.
 enum ReaderPresetId { standard, comfortable, compact, eInk, nightFocus }
 
+/// Display layout when bilingual reading mode is enabled.
+enum BilingualLayout { interleaved, sideBySide }
+
+final _paragraphBreak = RegExp(r'\r?\n+');
+
+/// Pairs non-empty paragraphs from [original] and [translated] by index.
+/// When one text has fewer paragraphs, the missing side uses an empty string.
+List<({String original, String translated})> pairBilingualParagraphs(
+  String original,
+  String translated,
+) {
+  final left = original
+      .split(_paragraphBreak)
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  final right = translated
+      .split(_paragraphBreak)
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  final count = left.length > right.length ? left.length : right.length;
+  return [
+    for (var i = 0; i < count; i++)
+      (
+        original: i < left.length ? left[i] : '',
+        translated: i < right.length ? right[i] : '',
+      ),
+  ];
+}
+
 final class ReaderPreset {
   const ReaderPreset({
     required this.id,
