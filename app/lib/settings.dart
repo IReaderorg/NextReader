@@ -144,6 +144,8 @@ class ReadingPreferences extends ChangeNotifier {
     customPrimaryColor = parent.customPrimaryColor;
     customSecondaryColor = parent.customSecondaryColor;
     confirmExit = parent.confirmExit;
+    preloadNextChapter = parent.preloadNextChapter;
+    showLibraryFab = parent.showLibraryFab;
   }
 
   static const _fontKey = 'readerFont.v1';
@@ -286,6 +288,9 @@ class ReadingPreferences extends ChangeNotifier {
   late int? customPrimaryColor = _store?.getInt('customPrimaryColor.v1');
   late int? customSecondaryColor = _store?.getInt('customSecondaryColor.v1');
   late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
+  late bool preloadNextChapter =
+      _store?.getBool('preloadNextChapter.v1') ?? true;
+  late bool showLibraryFab = _store?.getBool('showLibraryFab.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
   bool get staticLoading => reduceMotion || disableLoadingAnimations;
@@ -333,6 +338,8 @@ class ReadingPreferences extends ChangeNotifier {
     int? customSecondaryColor,
     bool clearCustomSecondary = false,
     bool? confirmExit,
+    bool? preloadNextChapter,
+    bool? showLibraryFab,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -494,6 +501,18 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setBool('confirmExit.v1', confirmExit));
       }
     }
+    if (preloadNextChapter != null) {
+      this.preloadNextChapter = preloadNextChapter;
+      if (store != null) {
+        writes.add(store.setBool('preloadNextChapter.v1', preloadNextChapter));
+      }
+    }
+    if (showLibraryFab != null) {
+      this.showLibraryFab = showLibraryFab;
+      if (store != null) {
+        writes.add(store.setBool('showLibraryFab.v1', showLibraryFab));
+      }
+    }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;
     if (layout != null) {
       this.layout = layout;
@@ -559,6 +578,7 @@ class ReadingPreferences extends ChangeNotifier {
       bilingualMode: false,
       bilingualLayout: BilingualLayout.interleaved,
       autoTranslateNext: false,
+      preloadNextChapter: true,
     );
     await saveReaderOptions(const ReaderOptions());
   }
@@ -792,6 +812,14 @@ extension ReaderDisplayControls on ReadingPreferences {
         keepScreenOn,
         (value) => update(keepScreenOn: value),
         unavailable: hint,
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: padding,
+        title: Text(labels.optionsPreloadNextChapter),
+        subtitle: Text(labels.optionsPreloadNextChapterHint),
+        value: preloadNextChapter,
+        onChanged: (value) =>
+            savePreference(context, () => update(preloadNextChapter: value)),
       ),
     ];
   }

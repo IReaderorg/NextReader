@@ -343,6 +343,16 @@ Future<void> showLibraryPreferences(
             },
           ),
           SwitchListTile.adaptive(
+            secondary: const Icon(Icons.play_circle_outline_rounded),
+            title: Text(strings.optionsLibraryFab),
+            subtitle: Text(strings.optionsLibraryFabHint),
+            value: settings.showLibraryFab,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(showLibraryFab: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.exit_to_app_rounded),
             title: Text(strings.optionsConfirmExit),
             subtitle: Text(strings.optionsConfirmExitHint),

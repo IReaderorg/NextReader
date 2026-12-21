@@ -1051,5 +1051,29 @@
     "es": "Color secundario",
     "fa": "رنگ ثانویه",
     "ar": "اللون الثانوي"
+  },
+  "options.preloadNextChapter": {
+    "en": "Preload next chapter",
+    "es": "Precargar el siguiente capítulo",
+    "fa": "پیش‌بارگذاری فصل بعدی",
+    "ar": "التحميل المسبق للفصل التالي"
+  },
+  "options.preloadNextChapterHint": {
+    "en": "Prepare the next offline chapter in memory for faster page turns.",
+    "es": "Prepara el siguiente capítulo sin conexión en memoria para avanzar más rápido.",
+    "fa": "فصل آفلاین بعدی را برای ورق‌زدن سریع‌تر در حافظه آماده می‌کند.",
+    "ar": "يجهّز الفصل التالي غير المتصل في الذاكرة لانتقال أسرع."
+  },
+  "options.libraryFab": {
+    "en": "Floating resume button",
+    "es": "Botón flotante para continuar",
+    "fa": "دکمهٔ شناور ادامهٔ مطالعه",
+    "ar": "زر عائم للاستئناف"
+  },
+  "options.libraryFabHint": {
+    "en": "Show a floating button in Library to resume your last read book.",
+    "es": "Muestra un botón flotante en la biblioteca para retomar el último libro.",
+    "fa": "نمایش دکمهٔ شناور در کتابخانه برای ادامهٔ آخرین کتاب.",
+    "ar": "يعرض زرًا عائمًا في المكتبة لاستئناف آخر كتاب قرأته."
   }
 }

@@ -191,6 +191,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _settingsChanged() {
+    if (!widget.settings.preloadNextChapter) _prefetched = null;
     if (_bilingualMode != widget.settings.bilingualMode ||
         _bilingualLayout != widget.settings.bilingualLayout) {
       _bilingualMode = widget.settings.bilingualMode;
@@ -293,6 +294,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _rulesChanged() async {
+    _prefetched = null;
     final raw = original;
     if (raw == null) return;
     final key = ++_rulesVersion;
@@ -554,6 +556,75 @@ class _ReaderPageState extends State<ReaderPage> {
     unawaited(_open(index, focus: widget.focus));
   }
 
+  ({
+    int index,
+    PreparedReading reading,
+    String? translation,
+    bool translationUnavailable,
+  })?
+  _prefetched;
+  int? _prefetchingIndex;
+
+  void _schedulePreload(int currentIndex, int requestGeneration) {
+    final next = currentIndex + 1;
+    if (!mounted ||
+        closing ||
+        !widget.settings.preloadNextChapter ||
+        _infinite ||
+        next >= widget.chapters.length ||
+        !widget.chapters[next].available ||
+        _prefetched?.index == next ||
+        _prefetchingIndex == next) {
+      return;
+    }
+    _prefetchingIndex = next;
+    unawaited(() async {
+      try {
+        final PreparedReading section;
+        String? cached;
+        var translationUnavailable = false;
+        if (widget.library case final ReaderChapterOpener reader) {
+          final snapshot = await reader.openReading(widget.book.id, next);
+          section = snapshot.reading;
+          cached = snapshot.translation;
+          translationUnavailable = snapshot.translationUnavailable;
+        } else {
+          final part = await _readSection(next);
+          section = (
+            original: part.original,
+            prepared: part.prepared,
+            images: part.images,
+          );
+          try {
+            final saved = await savedTranslations.load(
+              widget.book.id,
+              next,
+              matching: true,
+            );
+            cached = saved?.text;
+          } catch (_) {
+            translationUnavailable = true;
+          }
+        }
+        if (mounted &&
+            !closing &&
+            requestGeneration == generation &&
+            widget.settings.preloadNextChapter) {
+          _prefetched = (
+            index: next,
+            reading: section,
+            translation: cached,
+            translationUnavailable: translationUnavailable,
+          );
+        }
+      } catch (_) {
+        // Preloading is best-effort and must never disrupt active reading.
+      } finally {
+        if (_prefetchingIndex == next) _prefetchingIndex = null;
+      }
+    }());
+  }
+
   Future<void> _open(int target, {NotebookTarget? focus}) async {
     if (target < 0 || target >= marks.length || closing) return;
     if (chapter != null) {
@@ -600,7 +671,19 @@ class _ReaderPageState extends State<ReaderPage> {
       ReaderPosition? opened;
       String? cached;
       var translationUnavailable = false;
-      if (widget.library case final ReaderChapterOpener reader) {
+      final hit = _prefetched;
+      final usePrefetched =
+          hit != null &&
+          hit.index == target &&
+          focus == null &&
+          target != widget.start &&
+          widget.settings.preloadNextChapter;
+      if (usePrefetched) {
+        _prefetched = null;
+        section = hit.reading;
+        cached = hit.translation;
+        translationUnavailable = hit.translationUnavailable;
+      } else if (widget.library case final ReaderChapterOpener reader) {
         final snapshot = await reader.openReading(widget.book.id, target);
         section = snapshot.reading;
         opened = snapshot.position;
@@ -648,6 +731,7 @@ class _ReaderPageState extends State<ReaderPage> {
         );
       });
       _syncActivity();
+      _schedulePreload(target, revision);
       if (focus == null) {
         unawaited(_save());
       }

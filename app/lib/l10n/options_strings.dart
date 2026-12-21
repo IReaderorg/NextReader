@@ -453,4 +453,16 @@ extension OptionsStrings on AppStrings {
   String get optionsThemeFilterDark => _text('options.themeFilterDark', 'Dark');
   String get optionsSecondaryColor =>
       _text('options.secondaryColor', 'Secondary color');
+  String get optionsPreloadNextChapter =>
+      _text('options.preloadNextChapter', 'Preload next chapter');
+  String get optionsPreloadNextChapterHint => _text(
+    'options.preloadNextChapterHint',
+    'Prepare the next offline chapter in memory for faster page turns.',
+  );
+  String get optionsLibraryFab =>
+      _text('options.libraryFab', 'Floating resume button');
+  String get optionsLibraryFabHint => _text(
+    'options.libraryFabHint',
+    'Show a floating button in Library to resume your last read book.',
+  );
 }

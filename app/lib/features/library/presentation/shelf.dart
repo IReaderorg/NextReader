@@ -614,7 +614,38 @@ class LibraryShelfState extends State<LibraryShelf> {
                 ),
               ],
             ),
-          Expanded(child: _content()),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: widget.settings,
+              builder: (context, _) {
+                final resumeBook = _pages?.snapshot.resume;
+                final showFab =
+                    widget.settings.showLibraryFab &&
+                    !searching &&
+                    !selection.active &&
+                    !widget.settings.incognito &&
+                    resumeBook != null;
+                final content = _content();
+                if (!showFab) return content;
+                return Stack(
+                  children: [
+                    Positioned.fill(child: content),
+                    PositionedDirectional(
+                      end: Space.lg,
+                      bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
+                      child: FloatingActionButton.extended(
+                        key: const Key('library-resume-fab'),
+                        onPressed: () =>
+                            widget.open(resumeBook, resumeBook.chapter),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(strings.continueReading),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
           if (selection.active && _downloadIssue != null)
             Semantics(
               liveRegion: true,
