@@ -589,6 +589,9 @@ fn install_repository_module(
     };
     let _guard = source_write_guard();
     repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
+    if matches!(verification, WasmVerification::Digest(_)) {
+        repositories::allow_local(dir, host(), &bytes)?;
+    }
     let installed = SourceInstaller::new(dir).install_wasm_verified(
         host(),
         &bytes,

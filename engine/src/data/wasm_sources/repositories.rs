@@ -28,15 +28,23 @@ const NETWORK: &str = "repository.network";
 const LIMIT: &str = "repository.limit";
 const INCOMPATIBLE: &str = "repository.incompatible";
 
-fn primary(raw: &str) -> Result<String, String> {
-    if raw.len() > 2048 || raw.contains('\\') || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+fn address(raw: &str) -> Result<String, String> {
+    if raw.len() > 4096 || raw.contains('\\') || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(INVALID.into());
     }
     let url = validate_public_https_url(raw).map_err(|_| INVALID)?;
-    if url.query().is_some() || url.fragment().is_some() {
+    if url.fragment().is_some() {
         return Err(INVALID.into());
     }
     Ok(url.to_string())
+}
+
+fn primary(raw: &str) -> Result<String, String> {
+    let url = address(raw)?;
+    if url.len() > 2048 || url.contains('?') {
+        return Err(INVALID.into());
+    }
+    Ok(url)
 }
 
 fn random() -> Result<String, String> {

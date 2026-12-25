@@ -3,7 +3,9 @@ import 'package:nextreader/design/controls.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../domain/registry.dart';
+import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
+import 'repositories/release_review.dart';
 import 'shared.dart' show SourceIssueLabel;
 
 /// Only known engine codes may affect installation feedback. Provider errors can
@@ -20,6 +22,14 @@ enum SourceInstallIssue {
   network,
   rateLimited,
   invalidResponse,
+  releaseExpired,
+  releaseSignature,
+  releaseIntegrity,
+  releaseIncompatible,
+  releaseUnavailable,
+  releaseLimit,
+  releaseInvalid,
+  repositoryBusy,
   unsupported;
 
   static SourceInstallIssue from(Object error, {bool localFile = false}) {
@@ -31,6 +41,14 @@ enum SourceInstallIssue {
       SourceIssue.network => network,
       SourceIssue.rateLimited => rateLimited,
       SourceIssue.invalidResponse => invalidResponse,
+      SourceIssue.releaseExpired => releaseExpired,
+      SourceIssue.releaseSignature => releaseSignature,
+      SourceIssue.releaseIntegrity => releaseIntegrity,
+      SourceIssue.releaseIncompatible => releaseIncompatible,
+      SourceIssue.releaseUnavailable => releaseUnavailable,
+      SourceIssue.releaseLimit => releaseLimit,
+      SourceIssue.releaseInvalid => releaseInvalid,
+      SourceIssue.repoBusy => repositoryBusy,
       SourceIssue.unsupportedFormat => unsupported,
       SourceIssue.locked => locked,
       _ => localFile ? local : package,
@@ -49,6 +67,14 @@ enum SourceInstallIssue {
     network => SourceIssue.network.label(s),
     rateLimited => SourceIssue.rateLimited.label(s),
     invalidResponse => SourceIssue.invalidResponse.label(s),
+    releaseExpired => s.repoReleaseExpired,
+    releaseSignature => s.repoReleaseSignature,
+    releaseIntegrity => s.repoReleaseIntegrity,
+    releaseIncompatible => s.repoReleaseIncompatible,
+    releaseUnavailable => s.repoReleaseUnavailable,
+    releaseLimit => s.repoReleaseLimit,
+    releaseInvalid => s.repoReleaseInvalid,
+    repositoryBusy => s.safeRepoBusy,
     unsupported => SourceIssue.unsupportedFormat.label(s),
   };
 }
@@ -101,8 +127,26 @@ Future<bool> confirmSourceInstall(
   BuildContext context,
   WasmRepoEntry entry, {
   String? title,
+  SourceRegistry? registry,
+  Object? backend,
+  bool canInstall = true,
+  Future<void> Function()? settings,
 }) {
   final s = context.l10n;
+  if (entry.release != null) {
+    if (registry == null) return Future.value(false);
+    return reviewRepositoryRelease(
+      context,
+      entry,
+      registry: registry,
+      store: backend is RepositoryPolicyStore ? backend : null,
+      details: _approvalDetails(s, entry),
+      title: title ?? s.sourceInstallConfirm(entry.name),
+      canInstall: canInstall,
+      settings: settings,
+    );
+  }
+  if (!canInstall) return Future.value(false);
   return confirmReaderAction(
     context,
     title ?? s.sourceInstallConfirm(entry.name),

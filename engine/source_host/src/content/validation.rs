@@ -158,6 +158,7 @@ pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) 
         {
             return Err(INVALID.into());
         }
+        let _ = crate::broadcast::programme(work, part)?;
         let mut keys = HashSet::new();
         let mut resolved = req.asset_key.is_none();
         for segment in &part.segments {

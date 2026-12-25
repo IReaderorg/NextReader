@@ -20,6 +20,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::preferences::ID, crate::preferences::VERSION),
     (crate::content::ID, crate::content::VERSION),
     ("source.filters", 1),
+    (crate::broadcast::ID, crate::broadcast::VERSION),
     (crate::discovery::ID, crate::discovery::VERSION),
     ("source.metadata", 1),
     ("source.extractor", 1),
@@ -82,7 +83,7 @@ pub fn negotiate(
     }
     if !report.enabled.iter().any(|e| e.id == crate::content::ID) {
         for feature in std::mem::take(&mut report.enabled) {
-            if matches!(feature.id.as_str(), "source.extractor" | "source.metadata") {
+            if matches!(feature.id.as_str(), "source.extractor" | "source.metadata" | crate::broadcast::ID) {
                 if feature.required {
                     return Err(INCOMPATIBLE.into());
                 }
@@ -93,4 +94,25 @@ pub fn negotiate(
         }
     }
     Ok(report)
+}
+
+/// A guest may ask whether an operation/version is understood, never whether
+/// a particular account, installation, grant or origin exists on this device.
+pub(crate) fn probe(input: &[u8]) -> Result<bool, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Probe<'a> {
+        op: &'a str,
+        version: u32,
+        id: Option<&'a str>,
+        revision: Option<u32>,
+    }
+    if input.len() > 256 { return Err(INVALID.into()); }
+    let probe: Probe<'_> = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    match (probe.op, probe.version, probe.id, probe.revision) {
+        ("contract", 1, None, None) => Ok(true),
+        ("contract", 1, Some(id), Some(revision)) =>
+            Ok(SUPPORTED.contains(&(id, revision))),
+        _ => Err(INVALID.into()),
+    }
 }

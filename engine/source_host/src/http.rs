@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
-use url::Url;
+pub use url::Url;
 
 mod extended;
 mod request;

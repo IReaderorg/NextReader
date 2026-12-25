@@ -15,15 +15,30 @@ typedef PlaybackEdition = ({
   bool deferred,
   bool adaptive,
   bool seekable,
+  bool live,
+  bool replay,
+  DateTime? expiresAt,
   bool castAllowed,
   bool downloadAllowed,
   List<String> subtitles,
+});
+
+typedef BroadcastProgramme = ({
+  String kind,
+  String channel,
+  DateTime? startsAt,
+  DateTime? endsAt,
+  DateTime? replayUntil,
+  String state,
+  bool liveAllowed,
+  bool seekAllowed,
 });
 
 typedef PlaybackEpisode = ({
   String key,
   String title,
   int? season,
+  BroadcastProgramme? broadcast,
   int? episode,
   List<PlaybackEdition> choices,
 });

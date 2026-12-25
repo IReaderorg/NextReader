@@ -1,3 +1,5 @@
+import 'repositories/releases.dart';
+
 /// A presentation-safe reason. Never retain provider text in the UI.
 enum SourceIssue {
   unavailable,
@@ -46,6 +48,13 @@ enum SourceIssue {
   settingsRead,
   settingsSave,
   repoFetch,
+  releaseInvalid,
+  releaseSignature,
+  releaseIntegrity,
+  releaseExpired,
+  releaseLimit,
+  releaseIncompatible,
+  releaseUnavailable,
   originReplacement,
   catalogLimit,
   catalogInvalid,
@@ -159,7 +168,7 @@ class Source {
       origins.isNotEmpty ? origins : [base.origin];
 }
 
-/// Entry advertised by an external repository `index.json` (schema v1).
+/// A catalog entry from a legacy preview or a reviewed repository.
 class WasmRepoEntry {
   const WasmRepoEntry({
     required this.id,
@@ -172,6 +181,7 @@ class WasmRepoEntry {
     required this.coverOrigins,
     required this.wasmUrl,
     required this.sha256,
+    this.release,
     this.iconUrl,
     this.description = '',
   });
@@ -185,6 +195,11 @@ class WasmRepoEntry {
   final List<String> origins;
   final List<String> coverOrigins;
   final String wasmUrl;
+  final RepositoryRelease? release;
+  bool get installable =>
+      abi == supportedWasmAbi &&
+      release?.compatible != false &&
+      release?.held != true;
   final String sha256;
   final String? iconUrl;
   final String description;
@@ -195,11 +210,15 @@ class WasmRepoIndex {
     required this.repoVersion,
     required this.name,
     required this.sources,
+    this.review,
   });
 
   final int repoVersion;
+  final RepositoryReview? review;
   final String name;
   final List<WasmRepoEntry> sources;
+  Iterable<WasmRepoEntry> get current =>
+      sources.where((entry) => entry.release?.previous != true);
 }
 
 class LocalWasmPreview {

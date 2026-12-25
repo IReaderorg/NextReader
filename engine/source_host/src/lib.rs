@@ -9,6 +9,7 @@ pub mod page;
 pub mod policy;
 pub mod repository;
 pub mod runtime;
+pub mod broadcast;
 pub mod discovery;
 pub mod utilities;
 pub mod preferences;

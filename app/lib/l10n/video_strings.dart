@@ -155,4 +155,58 @@ extension VideoStrings on AppStrings {
       _text('video.offlineFailed', 'Couldn’t save or read this file. Check storage and try again.');
   String videoOfflineProgress(String v0, String v1) =>
       _text('video.offlineProgress', '{0} of {1} MiB', [v0, v1]);
+  String get videoGuide =>
+      _text('video.guide', 'Programme guide');
+  String get videoRadio =>
+      _text('video.radio', 'Radio');
+  String get videoTelevision =>
+      _text('video.television', 'TV');
+  String get videoUpcoming =>
+      _text('video.upcoming', 'Upcoming');
+  String get videoEnded =>
+      _text('video.ended', 'Ended');
+  String get videoReplay =>
+      _text('video.replay', 'Replay');
+  String videoReplayUntil(String v0) =>
+      _text('video.replayUntil', 'Replay until {0}', [v0]);
+  String get videoNoSeek =>
+      _text('video.noSeek', 'Seeking unavailable');
+  String get videoDestinations =>
+      _text('video.destinations', 'Play on another device or app');
+  String get videoExternal =>
+      _text('video.external', 'Open in another player');
+  String get videoExternalWindows =>
+      _text('video.externalWindows', 'Open in VLC');
+  String get videoExternalHint =>
+      _text('video.externalHint', 'Share this track for up to 15 minutes. Keep this page open. Your subtitle and translation settings stay here.');
+  String get videoExternalError =>
+      _text('video.externalError', 'No compatible player opened.');
+  String get videoExternalWindowsError =>
+      _text('video.externalWindowsError', 'Could not open VLC. Install VLC in the standard Windows location and try again.');
+  String get videoCast =>
+      _text('video.cast', 'Cast to a DLNA device');
+  String get videoCastAddress =>
+      _text('video.castAddress', 'Device description URL');
+  String get videoCastHint =>
+      _text('video.castHint', 'Enter your device’s HTTP address on this network, including the port and XML path. Only use a device you trust.');
+  String get videoCastConfirm =>
+      _text('video.castConfirm', 'Allow this device to play the selected track over your local network? Keep this page open. Access ends when you stop or after two hours.');
+  String get videoCastInvalid =>
+      _text('video.castInvalid', 'Enter a local IPv4 device address with a path ending in .xml.');
+  String get videoCastError =>
+      _text('video.castError', 'Could not reach this device. Check the address and whether it supports DLNA playback.');
+  String get videoStopSharing =>
+      _text('video.stopSharing', 'Stop sharing');
+  String get videoRemoteControls =>
+      _text('video.remoteControls', 'Playback controls');
+  String get videoRemoteNotice =>
+      _text('video.remoteNotice', 'This player is sharing the current track.');
+  String get videoResumeHere =>
+      _text('video.resumeHere', 'Return to this player');
+  String get videoRenew =>
+      _text('video.renew', 'Refresh playback link');
+  String get videoExpiresSoon =>
+      _text('video.expiresSoon', 'This link expires soon. Refresh to keep watching.');
+  String get videoNowPlaying =>
+      _text('video.nowPlaying', 'Now playing');
 }

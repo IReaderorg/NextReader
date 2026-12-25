@@ -19,6 +19,16 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
 }
 
 SourceIssue? _hostIssue(String code) => switch (code) {
+  'repository.invalid' => SourceIssue.releaseInvalid,
+  'repository.permission' => SourceIssue.permissionDenied,
+  'repository.storage' => SourceIssue.releaseUnavailable,
+  'repository.signature' => SourceIssue.releaseSignature,
+  'repository.stale' => SourceIssue.releaseExpired,
+  'repository.network' => SourceIssue.network,
+  'repository.limit' => SourceIssue.releaseLimit,
+  'repository.incompatible' => SourceIssue.releaseIncompatible,
+  'repository.integrity' => SourceIssue.releaseIntegrity,
+  'repository.busy' => SourceIssue.repoBusy,
   'source.network' => SourceIssue.network,
   'source.authentication' => SourceIssue.authentication,
   'source.verification' => SourceIssue.verificationRequired,

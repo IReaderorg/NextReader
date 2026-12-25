@@ -7,14 +7,14 @@ use std::collections::{BTreeMap, HashSet};
 pub const ID: &str = "source.preferences";
 pub const VERSION: u32 = 1;
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(serde::Serialize, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Schema {
     pub version: u32,
     pub items: Vec<Field>,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(serde::Serialize, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Field {
     pub key: String,
@@ -33,14 +33,14 @@ pub struct Field {
     pub aliases: Vec<String>,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(serde::Serialize, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     pub key: String,
     pub label: String,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(serde::Serialize, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
     pub key: String,

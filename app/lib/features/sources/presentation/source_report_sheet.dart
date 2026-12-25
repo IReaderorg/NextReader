@@ -290,14 +290,14 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     try {
       final index = await backend.fetchRepositoryIndex(repo);
       if (!mounted || !_active) return;
-      final entry = index.sources.where((item) => item.id == _id).singleOrNull;
+      final entry = index.current.where((item) => item.id == _id).singleOrNull;
       if (entry == null) {
         notice = _Notice.unlisted;
         return;
       }
       bool available() =>
           identical(registry.find(_id), before) &&
-          entry.abi == supportedWasmAbi &&
+          (entry.installable || entry.release != null) &&
           entry.adult == _item.source.adult &&
           registry.allows(entry.adult);
       if (!available()) {
@@ -312,9 +312,11 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
         context,
         entry,
         title: context.l10n.sourceReportRecover,
+        registry: registry,
+        backend: backend,
       );
       if (!mounted || !_active || !approved) return;
-      if (!available()) {
+      if (!entry.installable || !available()) {
         notice = _Notice.unavailable;
         return;
       }

@@ -12,11 +12,26 @@ pub struct VideoCue {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VideoBroadcast {
+    pub kind: String,
+    pub channel: String,
+    pub starts_at: Option<i64>,
+    pub ends_at: Option<i64>,
+    pub replay_until: Option<i64>,
+    pub live_allowed: bool,
+    pub seek_allowed: bool,
+    pub state: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VideoEpisode {
     pub key: String,
     pub title: String,
     pub season: Option<u32>,
     pub episode: Option<u32>,
+    #[serde(default)]
+    pub broadcast: Option<VideoBroadcast>,
     pub choices: Vec<VideoQuality>,
 }
 
@@ -39,6 +54,10 @@ pub struct VideoQuality {
     pub deferred: bool,
     pub adaptive: bool,
     pub seekable: bool,
+    #[serde(default)]
+    pub live: bool,
+    #[serde(default)]
+    pub replay: bool,
     pub cast_allowed: bool,
     pub download_allowed: bool,
 }

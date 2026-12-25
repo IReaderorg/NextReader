@@ -13,7 +13,7 @@ final class RepositoryPin {
     this.checkedAt,
     this.count,
   }) : name = name.trim(),
-       url = _index(url.trim()) {
+       url = indexUrl(url.trim()) {
     if (this.name.isEmpty ||
         this.name.length > 80 ||
         RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]')
@@ -32,7 +32,7 @@ final class RepositoryPin {
   final DateTime? checkedAt;
   final int? count;
 
-  static Uri _index(String input) {
+  static Uri indexUrl(String input) {
     const problem = SourceFailure(SourceIssue.invalidLink);
     if (RegExp(r'[\s#\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]')
         .hasMatch(input)) {
@@ -66,9 +66,10 @@ abstract interface class RepositoryStore {
 }
 
 final class RepositoryDirectory {
-  RepositoryDirectory(this._store, {required this.fetchIndex});
+  RepositoryDirectory(this._store, {required this.fetchIndex, this.onForget});
   final RepositoryStore _store;
   final Future<WasmRepoIndex> Function(Uri) fetchIndex;
+  final Future<void> Function(Uri)? onForget;
   static const maxPins = 64;
   List<RepositoryPin> _pins = const [];
   List<RepositoryPin> get pins => _pins;
@@ -105,7 +106,7 @@ final class RepositoryDirectory {
     return index;
   }
 
-  Future<void> _commit(List<RepositoryPin> next) async {
+  Future<void> _commit(List<RepositoryPin> next, {Uri? removed}) async {
     if (_writing) {
       throw const SourceFailure(SourceIssue.repoBusy);
     }
@@ -113,6 +114,7 @@ final class RepositoryDirectory {
     final snapshot = List<RepositoryPin>.unmodifiable(next);
     _writing = true;
     try {
+      if (removed != null && !removed.hasQuery) await onForget?.call(removed);
       await _store.save(snapshot);
       _pins = snapshot;
     } finally {
@@ -134,11 +136,14 @@ final class RepositoryDirectory {
           ? previous._change(name: name)
           : entry;
     }
-    await _commit(next);
+    await _commit(
+      next,
+      removed: previous?.url == entry.url ? null : previous?.url,
+    );
   }
 
   Future<void> remove(RepositoryPin pin) async {
-    await _commit(List.of(_pins)..removeAt(_index(pin)));
+    await _commit(List.of(_pins)..removeAt(_index(pin)), removed: pin.url);
   }
 
   Future<void> move(RepositoryPin pin, int index) async {
@@ -167,7 +172,7 @@ final class RepositoryDirectory {
       if (!active(pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
       }
-      final updated = pin._change(count: index.sources.length);
+      final updated = pin._change(count: index.current.length);
       await _replace(pin, updated);
       return (pin: updated, index: index);
     } finally {

@@ -357,6 +357,99 @@ pub enum WasmVerification<'a> {
     },
 }
 
+/// Apply the same byte, identity, ABI, permission and capability rules used by
+/// the installer to a candidate. No registry, file, grant or network changes.
+pub fn verify_release(
+    host: &WasmSourceHost,
+    wasm_bytes: &[u8],
+    entry: &RepoSourceEntry,
+) -> Result<(), String> {
+    validate_entry(entry, false)?;
+    let selection = WasmVerification::Repository {
+        source_id: &entry.id,
+        sha256: &entry.sha256,
+        version: entry.version,
+        abi: entry.abi,
+        nsfw: entry.nsfw,
+        lang: &entry.lang,
+    };
+    preflight(host, wasm_bytes, Some(selection), &entry.origins, &entry.cover_origins, false)?;
+    Ok(())
+}
+
+fn preflight(
+    host: &WasmSourceHost,
+    wasm_bytes: &[u8],
+    verification: Option<WasmVerification<'_>>,
+    approved_origins: &[String],
+    cover_origins: &[String],
+    allow_loopback: bool,
+) -> Result<(nextreader_source_sdk::protocol::SourceManifest, String), String> {
+    if wasm_bytes.is_empty() || wasm_bytes.len() as u64 > WASM_LIMIT {
+        return Err("registry.limit".into());
+    }
+    if approved_origins.is_empty() {
+        return Err("at least one approved origin is required".into());
+    }
+    for origin in approved_origins {
+        validate_origin_str(origin, allow_loopback)?;
+    }
+    for origin in cover_origins {
+        validate_origin_str(origin, allow_loopback)?;
+    }
+
+    let expected_sha256 = verification.map(|check| match check {
+        WasmVerification::Repository { sha256, .. } | WasmVerification::Digest(sha256) => {
+            sha256
+        }
+    });
+    let actual_sha = sha256_hex(wasm_bytes);
+    if let Some(expected) = expected_sha256
+        && expected != actual_sha
+    {
+        return Err(format!(
+            "SHA-256 verification failed (expected {expected}, got {actual_sha})"
+        ));
+    }
+
+    // A repository choice is one ID, even if several rows share a module.
+    // Local bundle installs must supply a pinned host after explicit review.
+    let selected = match verification {
+        Some(WasmVerification::Repository { source_id, .. }) => Some(host.for_source(source_id)?),
+        _ => None,
+    };
+    let host = selected.as_ref().unwrap_or(host);
+    let (manifest, bundled) = host.installation_manifest(wasm_bytes)?;
+    if bundled {
+        check_bundle_grants(&manifest.base_urls, approved_origins, allow_loopback)?;
+    }
+    if let Some(WasmVerification::Repository {
+        source_id,
+        version,
+        abi,
+        nsfw,
+        lang,
+        ..
+    }) = verification
+    {
+        if source_id != manifest.id {
+            return Err(SOURCE_ID_MISMATCH.into());
+        }
+        if version != manifest.version
+            || abi != ABI_VERSION
+            || nsfw != manifest.nsfw
+            || !lang.eq_ignore_ascii_case(&manifest.lang)
+        {
+            return Err("source.metadata_mismatch".into());
+        }
+    }
+    if !is_valid_source_id(&manifest.id) {
+        return Err(format!("invalid manifest source ID '{}'", manifest.id));
+    }
+
+    Ok((manifest, actual_sha))
+}
+
 /// Manages externally installed `.wasm` sources, user-added repositories, per-source
 /// settings, and per-source cookie jars inside a single app data directory.
 pub struct SourceInstaller {
@@ -549,65 +642,9 @@ impl SourceInstaller {
         cover_origins: Vec<String>,
         repository_url: Option<String>,
     ) -> Result<InstalledWasmSource, String> {
-        if approved_origins.is_empty() {
-            return Err("at least one approved origin is required".into());
-        }
-        for origin in &approved_origins {
-            validate_origin_str(origin, self.allow_loopback)?;
-        }
-        for origin in &cover_origins {
-            validate_origin_str(origin, self.allow_loopback)?;
-        }
-
-        let expected_sha256 = verification.map(|check| match check {
-            WasmVerification::Repository { sha256, .. } | WasmVerification::Digest(sha256) => {
-                sha256
-            }
-        });
-        let actual_sha = sha256_hex(wasm_bytes);
-        if let Some(expected) = expected_sha256
-            && expected != actual_sha
-        {
-            return Err(format!(
-                "SHA-256 verification failed (expected {expected}, got {actual_sha})"
-            ));
-        }
-
-        // A repository choice is one ID, even if several rows share a module.
-        // Local bundle installs must supply a pinned host after explicit review.
-        let selected = match verification {
-            Some(WasmVerification::Repository { source_id, .. }) => Some(host.for_source(source_id)?),
-            _ => None,
-        };
-        let host = selected.as_ref().unwrap_or(host);
-        let (manifest, bundled) = host.installation_manifest(wasm_bytes)?;
-        if bundled {
-            check_bundle_grants(&manifest.base_urls, &approved_origins, self.allow_loopback)?;
-        }
-        if let Some(WasmVerification::Repository {
-            source_id,
-            version,
-            abi,
-            nsfw,
-            lang,
-            ..
-        }) = verification
-        {
-            if source_id != manifest.id {
-                return Err(SOURCE_ID_MISMATCH.into());
-            }
-            if version != manifest.version
-                || abi != ABI_VERSION
-                || nsfw != manifest.nsfw
-                || !lang.eq_ignore_ascii_case(&manifest.lang)
-            {
-                return Err("source.metadata_mismatch".into());
-            }
-        }
-        if !is_valid_source_id(&manifest.id) {
-            return Err(format!("invalid manifest source ID '{}'", manifest.id));
-        }
-
+        let (manifest, actual_sha) = preflight(
+            host, wasm_bytes, verification, &approved_origins, &cover_origins, self.allow_loopback,
+        )?;
         let mut reg = self.load_registry()?;
         // State and binary paths are keyed by ID, including on filesystems
         // with case-insensitive names. Never let a sibling alias those files.

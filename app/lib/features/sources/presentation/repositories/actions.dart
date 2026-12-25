@@ -6,13 +6,14 @@ import '../../../../l10n/app_strings.dart';
 import '../../../plugins/plugin_scope.dart';
 import '../../domain/repositories/directory.dart';
 
-enum RepositoryAction { open, plugins, edit, toggle, earlier, later, remove }
+enum RepositoryAction { open, policy, plugins, edit, toggle, earlier, later, remove }
 
 Future<RepositoryAction?> repositoryActions(
   BuildContext context,
   RepositoryPin pin,
-  List<RepositoryPin> pins,
-) => sheet<RepositoryAction>(
+  List<RepositoryPin> pins, {
+  bool policies = false,
+}) => sheet<RepositoryAction>(
   context,
   Builder(
     builder: (dialog) {
@@ -47,6 +48,12 @@ Future<RepositoryAction?> repositoryActions(
                 RepositoryAction.open,
                 Icons.extension_outlined,
                 s.repositoryOpen,
+              ),
+            if (policies && !pin.url.hasQuery)
+              option(
+                RepositoryAction.policy,
+                Icons.verified_user_outlined,
+                s.repoReleasePolicy,
               ),
             if (pin.enabled &&
                 !pin.url.hasQuery &&

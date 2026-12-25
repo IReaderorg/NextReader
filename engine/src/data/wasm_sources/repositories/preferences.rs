@@ -1,7 +1,7 @@
 use super::{
     DENIED, Deserialize, INVALID, LIMIT, NetworkPolicy, RepositoryPolicy, STALE, STORAGE,
     Serialize, SourceContext, SourceInstaller, WasmSourceHost, WasmVerification,
-    channel_level, fetch, hex, icons, is_valid_source_id, primary, random, source_guard,
+    address, channel_level, fetch, hex, icons, is_valid_source_id, primary, random, source_guard,
     source_write_guard,
 };
 use crate::data::ownership;
@@ -147,7 +147,9 @@ fn registered(dir: &str, url: &str) -> Result<(), String> {
 
 pub(super) fn load(dir: &str, url: &str) -> Result<Saved, String> {
     let profiles = Profiles::read(dir)?;
-    if profiles.rows.iter().any(|row| row.policy.mirror_url.as_deref() == Some(url)) {
+    let endpoint = url.split_once('?').map_or(url, |(path, _)| path);
+    if profiles.rows.iter().any(|row| row.policy.mirror_url.as_deref() == Some(endpoint)
+        || (row.managed() && row.url == endpoint && url != endpoint)) {
         return Err(DENIED.into());
     }
     if let Some(saved) = profiles.rows.into_iter().find(|row| row.url == url) {
@@ -162,7 +164,9 @@ pub(super) fn load(dir: &str, url: &str) -> Result<Saved, String> {
 
 pub fn policy(dir: &str, url: &str) -> Result<RepositoryPolicy, String> {
     let _guard = source_guard();
-    Ok(load(dir, &primary(url)?)?.policy)
+    let primary = primary(url)?;
+    let rows = Profiles::read(dir)?.rows;
+    Ok(rows.into_iter().find(|row| row.url == primary).unwrap_or_else(|| Saved::new(&primary)).policy)
 }
 
 pub fn configure(
@@ -173,7 +177,8 @@ pub fn configure(
     }
     let url = primary(url)?;
     let _guard = source_write_guard();
-    registered(dir, &url)?;
+    let installer = SourceInstaller::new(dir);
+    let saved_urls = installer.list_repositories().map_err(|_| STORAGE)?;
     let mut profiles = Profiles::read(dir)?;
     let mut saved = profiles.rows.iter().find(|s| s.url == url)
         .cloned().unwrap_or_else(|| Saved::new(&url));
@@ -182,7 +187,7 @@ pub fn configure(
     }
     if let Some(mirror) = &mut policy.mirror_url {
         *mirror = primary(mirror)?;
-        if SourceInstaller::new(dir).list_repositories().map_err(|_| STORAGE)?.contains(mirror) {
+        if saved_urls.contains(mirror) {
             return Err(DENIED.into());
         }
     }
@@ -195,7 +200,19 @@ pub fn configure(
     saved.policy = policy.clone();
     profiles.rows.retain(|row| row.url != url);
     profiles.rows.push(saved);
-    profiles.write(dir)?;
+    profiles.validate()?;
+    // Approving a profile policy is also an explicit local registration.
+    // Never edit a pre-existing registration when persistence fails.
+    let new = !saved_urls.contains(&url);
+    if new {
+        installer.add_repository(&url).map_err(|_| STORAGE)?;
+    }
+    if let Err(error) = profiles.write(dir) {
+        if new {
+            let _ = installer.remove_repository(&url);
+        }
+        return Err(error);
+    }
     fetch::revoke(dir, &url);
     icons::revoke(dir, &url);
     Ok(policy)
@@ -204,7 +221,7 @@ pub fn configure(
 /// Called under the source write guard. Removing and re-adding a repository
 /// cannot silently unpin it, forget its signed sequence or revive a receipt.
 pub fn removed(dir: &str, url: &str) -> Result<(), String> {
-    let url = primary(url)?;
+    let url = address(url)?;
     fetch::revoke(dir, &url);
     let mut profiles = Profiles::read(dir)?;
     if let Some(saved) = profiles.rows.iter_mut().find(|s| s.url == url) {
@@ -243,13 +260,15 @@ pub(super) fn check_owner(dir: &str, requested: Option<&str>, id: &str) -> Resul
     if other.is_empty() {
         return Ok(());
     }
-    if other.iter().any(|s| s.covers(id)) {
-        return Err(DENIED.into());
-    }
     let installed = SourceInstaller::new(dir).list_sources().map_err(|_| STORAGE)?;
     if installed.iter().any(|row| row.id.eq_ignore_ascii_case(id)
         && other.iter().any(|s| row.repository_url.as_ref() == Some(&s.url)))
     {
+        return Err(DENIED.into());
+    }
+    let trusted = profiles.rows.iter().any(|s| Some(s.url.as_str()) == requested
+        && s.policy.public_key.is_some() && s.covers(id));
+    if !trusted && other.iter().any(|s| s.covers(id)) {
         return Err(DENIED.into());
     }
     Ok(())
@@ -262,24 +281,22 @@ pub fn allow_legacy(
     if !profiles.rows.iter().any(Saved::managed) {
         return Ok(());
     }
-    let repo = repo.map(primary).transpose()?;
-    let wasm = validate_origin(wasm_url)?;
+    let repo = repo.map(address).transpose()?;
+    let endpoint = repo.as_deref().map(|s| s.split_once('?').map_or(s, |(path, _)| path));
+    let _ = address(wasm_url)?;
     for saved in profiles.rows.iter().filter(|s| s.managed()) {
-        if repo.as_ref() == Some(&saved.url)
-            || (repo.is_some() && repo == saved.policy.mirror_url)
-            || (repo.is_none() && validate_origin(&saved.url)? == wasm)
+        if endpoint == Some(saved.url.as_str())
+            || (endpoint.is_some() && endpoint == saved.policy.mirror_url.as_deref())
         {
             return Err(DENIED.into());
         }
     }
     match verification {
         WasmVerification::Repository { source_id, .. } => check_owner(dir, None, source_id),
-        WasmVerification::Digest(_) => Err(DENIED.into()),
+        // The manifest ID is available only after reading verified bytes.
+        // The install owner calls allow_local under its write guard.
+        WasmVerification::Digest(_) => Ok(()),
     }
-}
-
-fn validate_origin(raw: &str) -> Result<url::Origin, String> {
-    super::validate_public_https_url(raw).map(|u| u.origin()).map_err(|_| INVALID.into())
 }
 
 pub fn allow_local(dir: &str, runtime: &WasmSourceHost, wasm: &[u8]) -> Result<(), String> {

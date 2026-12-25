@@ -6,10 +6,14 @@ import 'package:nextreader/design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
+import '../domain/repositories/directory.dart';
+import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import '../repositories.dart';
 import '../source_services.dart';
+import 'repositories/release_policy.dart';
+import 'repositories/release_review.dart';
 import 'shared.dart';
 import 'source_badge.dart';
 import 'source_install_controls.dart';
@@ -68,6 +72,39 @@ class _AddSourcePageState extends State<AddSourcePage> {
     super.dispose();
   }
 
+  Uri _address() => RepositoryPin.indexUrl(_url.text.trim());
+
+  Future<void> _policy([WasmRepoEntry? entry]) async {
+    final Object store = _backend;
+    if (_busy || store is! RepositoryPolicyStore) return;
+    FocusScope.of(context).unfocus();
+    Uri url;
+    try {
+      url = _address();
+      if (url.hasQuery) throw const FormatException();
+    } catch (_) {
+      setState(() => _error = (s) => s.repoReleaseInvalid);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
+    final changed = await editReleasePolicy(
+      context,
+      store: store,
+      directory: sourceRepositories,
+      registry: _registry,
+      url: url,
+      entry: entry,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (changed) _index = null;
+    });
+  }
+
   Future<void> _loadRepository() async {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -77,8 +114,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
       _local = null;
     });
     try {
-      final uri = sourceUrl(_url.text.trim());
+      final uri = _address();
       await _registry.load();
+      if (!mounted) return;
       final idx = await _backend.fetchRepositoryIndex(uri);
       if (!mounted) return;
       setState(() {
@@ -162,7 +200,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   Future<void> _installEntry(WasmRepoEntry entry) async {
-    if (entry.abi != supportedWasmAbi) {
+    if (_busy || !_registry.allows(entry.adult)) return;
+    if (entry.abi != supportedWasmAbi && entry.release == null) {
       setState(
         () => _error = (s) => _registry.allows(entry.adult)
             ? s.sourceInstallAbi(entry.name, entry.abi, supportedWasmAbi)
@@ -170,8 +209,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
       );
       return;
     }
-    final approved = await confirmSourceInstall(context, entry);
-    if (!approved || !mounted) return;
+    final index = _index;
+    final approved = await confirmSourceInstall(
+      context,
+      entry,
+      backend: _backend,
+      registry: _registry,
+      settings: _backend is RepositoryPolicyStore ? () => _policy(entry) : null,
+    );
+    if (!approved || !mounted || index != _index || !entry.installable) return;
     await _install(
       adult: entry.adult,
       apply: () async {
@@ -253,6 +299,38 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Widget build(BuildContext context) =>
       StreamBuilder<void>(stream: _registry.changes, builder: _content);
 
+  Widget _row(WasmRepoEntry entry) {
+    final s = context.l10n;
+    final release = entry.release;
+    final summary = entry.adult ? s.sourceInstallAdultSummary : s.sourceInstallSummary;
+    final reviewOnly = release != null && !entry.installable;
+    void review() => _installEntry(entry);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: SourceBadge.repository(_registry, _backend, _origin, entry),
+      title: Text(entry.name),
+      subtitle: Text([
+        summary(entry.origins.join(', '), entry.language, entry.version),
+        if (release != null) releaseSummary(s, release),
+      ].join('\n')),
+      onTap: _busy ? null : review,
+      trailing: reviewOnly
+          ? IconButton(
+              tooltip: s.repoReleasePackage,
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed: _busy ? null : review,
+            )
+          : FilledButton.tonal(
+              onPressed: _busy ? null : review,
+              child: Text(
+                release?.previous == true
+                    ? s.restore
+                    : _registry.find(entry.id) == null ? s.install : s.update,
+              ),
+            ),
+    );
+  }
+
   Widget _content(BuildContext context, AsyncSnapshot<void> _) {
     final theme = Theme.of(context);
     final s = context.l10n;
@@ -268,8 +346,13 @@ class _AddSourcePageState extends State<AddSourcePage> {
     return Scaffold(
       appBar: AppBar(title: Text(s.sourceInstallTitle)),
       body: SourceBody(
-        child: ListView(
+        child: ListView.builder(
           padding: Space.sheet,
+          itemCount: visible.length + 1,
+          itemBuilder: (context, position) {
+            if (position > 0) return _row(visible[position - 1]);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               s.sourceInstallIntro,
@@ -291,6 +374,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 border: const OutlineInputBorder(),
               ),
               onSubmitted: (_) => _loadRepository(),
+              onChanged: (_) {
+                if (_origin != null || _index != null || _error != null) {
+                  setState(() {
+                    _index = null;
+                    _origin = null;
+                    _error = null;
+                  });
+                }
+              },
             ),
             const SizedBox(height: Space.sm),
             Wrap(
@@ -302,6 +394,12 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   icon: const Icon(Icons.cloud_download_outlined),
                   label: Text(s.sourceInstallReview),
                 ),
+                if (_backend is RepositoryPolicyStore)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _policy,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: Text(s.repoReleasePolicy),
+                  ),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _pickLocalWasm,
                   icon: const Icon(Icons.folder_open_rounded),
@@ -378,6 +476,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     : s.sourceInstallNamedCount(index.name, visible.length),
                 style: theme.textTheme.titleMedium,
               ),
+              if (index.review case final review?)
+                Text(indexSummary(s, review), style: theme.textTheme.bodySmall),
               if (hiddenAdult > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),
@@ -387,38 +487,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   ),
                 ),
               const SizedBox(height: Space.sm),
-              for (final entry in visible)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: SourceBadge.repository(
-                    _registry,
-                    _backend,
-                    _origin,
-                    entry,
-                  ),
-                  title: Text(entry.name),
-                  subtitle: Text(
-                    entry.adult
-                        ? s.sourceInstallAdultSummary(
-                            entry.origins.join(', '),
-                            entry.language,
-                            entry.version,
-                          )
-                        : s.sourceInstallSummary(
-                            entry.origins.join(', '),
-                            entry.language,
-                            entry.version,
-                          ),
-                  ),
-                  trailing: FilledButton.tonal(
-                    onPressed: _busy ? null : () => _installEntry(entry),
-                    child: Text(
-                      _registry.find(entry.id) == null ? s.install : s.update,
-                    ),
-                  ),
-                ),
             ],
           ],
+            );
+          },
         ),
       ),
     );

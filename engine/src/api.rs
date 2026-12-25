@@ -1386,6 +1386,28 @@ pub fn video_source_subtitles(ticket: String, index: u32) -> Result<Vec<VideoCue
 }
 
 /// Revoke a playback URL. Safe to repeat during player teardown.
+/// Native-only handoff. A remote browser must never start a connection
+/// to the server's LAN or learn a second playback capability.
+pub fn video_external(ticket: String, position_ms: u32, approved: bool) -> Result<String, String> {
+    crate::data::video_playback::destinations::external(&ticket, position_ms, approved)
+}
+
+pub fn video_cast(
+    ticket: String, device_url: String, position_ms: u32, approved: bool,
+) -> Result<String, String> {
+    crate::data::video_playback::destinations::cast(&ticket, &device_url, position_ms, approved)
+}
+
+pub fn video_destination_control(
+    handle: String, action: String, position_ms: u32,
+) -> Result<(), String> {
+    crate::data::video_playback::destinations::control(&handle, &action, position_ms)
+}
+
+pub fn video_destination_revoke(handle: String) -> Result<(), String> {
+    crate::data::video_playback::destinations::revoke_destination(&handle)
+}
+
 pub fn close_video(ticket: String) -> Result<(), String> {
     crate::data::video_playback::close(&ticket)
 }

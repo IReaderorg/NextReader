@@ -1,13 +1,14 @@
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/platform_paths.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/registry.dart';
+import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
 import '../domain/source_discovery.dart';
@@ -19,6 +20,8 @@ import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
 import 'chapter_preview.dart';
 import 'source_errors.dart';
+
+part 'repository_releases.dart';
 
 /// Binds the active source session before the browser opens. The operation
 /// returned to the caller owns the receipt and can publish one result.
@@ -33,6 +36,7 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
+    with _RepositoryReleases
     implements
         WasmSourceBackend,
         VariantInstaller,
@@ -387,6 +391,7 @@ final class NativeWasmBackend
         );
   }
 
+  @override
   Future<String> _dir() async {
     try {
       return await (_root ??= _open());
@@ -425,6 +430,7 @@ final class NativeWasmBackend
         row.enabled,
       );
 
+  @override
   Never _fail(SourceOperation operation, Object error, StackTrace stack) =>
       Error.throwWithStackTrace(sourceAdapterFailure(operation, error), stack);
 
@@ -537,8 +543,29 @@ final class NativeWasmBackend
   @override
   Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
     try {
+      final session = _accessGeneration;
+      final dir = await _dir();
+      if (session != _accessGeneration) {
+        throw const SourceFailure(SourceIssue.locked);
+      }
+      if (!url.hasQuery) {
+        try {
+          final review = await api.wasmRepositoryReview(
+            dir: dir,
+            url: url.toString(),
+            consent: true,
+          );
+          return _reviewedIndex(url, review);
+        } catch (error) {
+          // Only the engine can classify a canonical URL as legacy.
+          if (error.toString() != 'repository.legacy') rethrow;
+        }
+      }
+      if (session != _accessGeneration) {
+        throw const SourceFailure(SourceIssue.locked);
+      }
       final idx = await api.wasmFetchRepositoryIndexForPreview(
-        dir: await _dir(),
+        dir: dir,
         url: url.toString(),
       );
       return WasmRepoIndex(
@@ -633,6 +660,25 @@ final class NativeWasmBackend
     Uri? repository,
   }) async {
     try {
+      if (entry.release case final release?) {
+        if (release.repository != repository ||
+            !entry.installable ||
+            !listEquals(approvedOrigins, entry.origins) ||
+            !listEquals(coverOrigins, entry.coverOrigins)) {
+          throw const SourceFailure(SourceIssue.releaseExpired);
+        }
+        final session = _accessGeneration;
+        final dir = await _dir();
+        if (session != _accessGeneration) {
+          throw const SourceFailure(SourceIssue.locked);
+        }
+        return _mapSource(await api.wasmRepositoryInstall(
+          dir: dir,
+          url: release.repository.toString(),
+          release: release.receipt,
+          approved: true,
+        ));
+      }
       final installed = await api.wasmInstallFromUrlForSource(
         dir: await _dir(),
         entry: wire.WasmRepoEntry(
@@ -978,6 +1024,7 @@ final class NativeWasmBackend
             key: row.key,
             title: row.title,
             season: row.season,
+            broadcast: _programme(row.broadcast),
             episode: row.episode,
             choices: [
               for (final choice in row.choices) _edition(choice),
@@ -988,6 +1035,24 @@ final class NativeWasmBackend
       _videoFailure(error, stack);
     }
   }
+
+  DateTime? _unixSecond(int? value) =>
+      value == null || value < 0 || value > 253402300799
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(value * 1000, isUtc: true);
+
+  BroadcastProgramme? _programme(wire.VideoBroadcast? item) => item == null
+      ? null
+      : (
+          kind: item.kind,
+          channel: item.channel,
+          startsAt: _unixSecond(item.startsAt?.toInt()),
+          endsAt: _unixSecond(item.endsAt?.toInt()),
+          replayUntil: _unixSecond(item.replayUntil?.toInt()),
+          state: item.state,
+          liveAllowed: item.liveAllowed,
+          seekAllowed: item.seekAllowed,
+        );
 
   PlaybackEdition _edition(wire.VideoQuality choice) => (
     id: choice.id,
@@ -1003,6 +1068,9 @@ final class NativeWasmBackend
     deferred: choice.deferred,
     adaptive: choice.adaptive,
     seekable: choice.seekable,
+    live: choice.live,
+    replay: choice.replay,
+    expiresAt: _unixSecond(choice.expiresAt?.toInt()),
     castAllowed: choice.castAllowed,
     downloadAllowed: choice.downloadAllowed,
     subtitles: List<String>.unmodifiable(choice.subtitles),

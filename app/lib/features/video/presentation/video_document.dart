@@ -283,6 +283,11 @@ const _mediaScript = r'''
     const rev = generation;
     const list = textTracks();
     const publish = body => notify('text', id + ':' + body);
+    if (slot === -2) {
+      publish(String(Math.max(0, Math.round((video.currentTime || 0) * 1000))));
+      publish('end');
+      return;
+    }
     if (slot === -1) {
       publish(JSON.stringify(list.map(t => (t.label || t.language || '').slice(0, 128))));
       publish('end');

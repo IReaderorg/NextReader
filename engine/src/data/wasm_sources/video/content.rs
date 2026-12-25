@@ -1,6 +1,6 @@
 //! Projection from the optional work graph to the decoder's small catalog.
 //! Selection is by stable keys. Only the selected deferred track is resolved.
-use super::{Grant, INVALID, LIMIT, STALE, UNSUPPORTED, extension, host, sha256_hex};
+use super::{Grant, INVALID, LIMIT, STALE, UNSUPPORTED, broadcast::{self, Guide}, extension, host};
 use super::super::resolution::Extraction;
 use crate::domain::video::{VideoQualityPage, VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoTimeline};
 use nextreader_source_host::{
@@ -64,11 +64,13 @@ fn describe(
     segment: &Segment,
     track: &Track,
     url: Option<&Url>,
-) -> VideoQuality {
+    guide: Option<&Guide>,
+) -> Result<VideoQuality, String> {
     let format = url.and_then(|url| {
         super::stream::format(url, track.format.as_deref(), track.kind == "audio")
     });
-    VideoQuality {
+    let adaptive = matches!(format, Some("hls" | "dash")) || track.adaptive;
+    let mut quality = VideoQuality {
         id,
         format: format.map(String::from),
         label: track.label.clone(),
@@ -83,26 +85,36 @@ fn describe(
         resolution: track.height,
         audio_only: track.kind == "audio",
         deferred: url.is_none(),
-        adaptive: matches!(format, Some("hls" | "dash")) || (url.is_none() && track.adaptive),
+        adaptive,
         seekable: track.seekable,
-        cast_allowed: track.cast,
+        live: false,
+        replay: false,
+        cast_allowed: track.cast && !adaptive
+            && url.is_some_and(|u| u.query().is_none() && u.fragment().is_none()),
         download_allowed: track.download,
+    };
+    if let Some(guide) = guide {
+        guide.restrict(&mut quality)?;
     }
+    Ok(quality)
 }
 
 fn playable(
     id: String,
     segment: &Segment,
     track: &Track,
+    guide: Option<&Guide>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
-    let choice = VideoChoice {
+    let mut choice = VideoChoice {
         quality: track.label.clone(),
         url: url.as_str().to_owned(),
         expires_at: track.expires_at,
         subtitles: subtitles(segment, &url),
     };
-    Ok((choice, describe(id, segment, track, Some(&url)), timeline(segment)?))
+    let quality = describe(id, segment, track, Some(&url), guide)?;
+    broadcast::apply(&mut choice, &quality)?;
+    Ok((choice, quality, timeline(segment)?))
 }
 
 pub(super) struct Query<'a> {
@@ -118,16 +130,19 @@ pub(super) struct Query<'a> {
 
 type Picked = (Selected, Option<Grant>);
 
-fn restrict(quality: &mut VideoQuality, original: &VideoQuality) {
+fn restrict(quality: &mut VideoQuality, original: &VideoQuality) -> Result<(), String> {
     quality.download_allowed &= original.download_allowed;
     quality.cast_allowed &= original.cast_allowed;
     quality.seekable &= original.seekable;
+    quality.expires_at = quality.expires_at.into_iter().chain(original.expires_at).min();
+    broadcast::valid(quality)
 }
 
 fn extracted(
     owner: &Grant,
     extractor: Extraction,
     entry: &VideoQuality,
+    reviewed: Option<&Guide>,
     selected: &str,
     mut previews: Option<(u32, &mut VideoQualityPage)>,
 ) -> Result<Picked, String> {
@@ -142,6 +157,10 @@ fn extracted(
         let addressed = previews.as_ref().is_none_or(|(requested, _)| *requested == page);
         if addressed {
             for part in &response.work.parts {
+                let guide = Guide::read(&response.work, part)?;
+                if !broadcast::same(reviewed, guide.as_ref()) {
+                    continue;
+                }
                 for segment in &part.segments {
                     if !matches!(segment.kind.as_str(), "audio" | "video") {
                         continue;
@@ -158,7 +177,7 @@ fn extracted(
                             &extractor.grant.revision, &part.key, &segment.key, &track.key,
                             &track.kind, &track.label, &track.language, &track.edition, &track.server,
                         );
-                        let suffix = sha256_hex(&serde_json::to_vec(&binding).map_err(|_| INVALID)?);
+                        let suffix = broadcast::selection(&binding, guide.as_ref(), track)?;
                         let id = format!("{}{suffix}", entry.id);
                         if !keys.insert(id.clone()) {
                             return Err(INVALID.into());
@@ -167,13 +186,14 @@ fn extracted(
                         let Some(url) = direct(track).ok().flatten() else { continue };
                         if let Some((_, out)) = &mut previews {
                             if out.choices.len() >= 128 { return Err(LIMIT.into()); }
-                            let mut value = describe(id.clone(), segment, track, Some(&url));
-                            restrict(&mut value, entry);
+                            let mut value = describe(id.clone(), segment, track, Some(&url), guide.as_ref())?;
+                            restrict(&mut value, entry)?;
                             out.choices.push(value);
                         }
                         if first.is_none() {
-                            let (choice, mut quality, info) = playable(id, segment, track)?;
-                            restrict(&mut quality, entry);
+                            let (mut choice, mut quality, info) = playable(id, segment, track, guide.as_ref())?;
+                            restrict(&mut quality, entry)?;
+                            broadcast::apply(&mut choice, &quality)?;
                             first = Some((choice, quality, info));
                         }
                     }
@@ -217,8 +237,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
             if !seen_parts.insert(part.key.as_str().to_owned()) {
                 return Err(INVALID.into());
             }
+            let guide = Guide::read(&work, part)?;
             let mut choices = Vec::new();
-            for segment in &part.segments {
+            for segment in part.segments.iter().filter(|_| guide.as_ref().is_none_or(Guide::playable)) {
                 if !matches!(segment.kind.as_str(), "video" | "audio") {
                     continue;
                 }
@@ -241,17 +262,24 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                         &track.deferred_key, &track.kind,
                         &track.label, &track.language, &track.edition, &track.server,
                     );
-                    let id = sha256_hex(&serde_json::to_vec(&binding).map_err(|_| INVALID)?);
-                    let entry = describe(id.clone(), segment, track, url.as_ref());
+                    let id = broadcast::selection(&binding, guide.as_ref(), track)?;
+                    let entry = describe(id.clone(), segment, track, url.as_ref(), guide.as_ref())?;
                     if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
                         if picked.is_some() { return Err(INVALID.into()); }
+                        // A deferred locator cannot be handed off. Retain the
+                        // original source's upper bound for a reviewed direct
+                        // result, separately from the visible placeholder.
+                        let mut rights = entry.clone();
+                        rights.cast_allowed = track.cast && !track.adaptive;
                         if url.is_some() {
                             if target != id { return Err(STALE.into()); }
-                            picked = Some((playable(id, segment, track)?, None));
+                            picked = Some((playable(id, segment, track, guide.as_ref())?, None));
                         } else if let Some(extractor) = Extraction::from_reference(
                             dir, grant, track.deferred_key.as_deref(),
                         )? {
-                            picked = Some(extracted(grant, extractor, &entry, target, previews.take())?);
+                            picked = Some(extracted(
+                                grant, extractor, &rights, guide.as_ref(), target, previews.take(),
+                            )?);
                         } else {
                             if target != id { return Err(STALE.into()); }
                             let resolved = runtime.content(wasm, &Request {
@@ -260,34 +288,49 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                                 asset_key: Some(track.key.clone()),
                                 cursor: None,
                             }, ctx)?;
-                            let resolved_segment = resolved.work.parts.iter()
-                                .find(|it| it.key == part.key)
-                                .and_then(|it| it.segments.iter().find(|it| it.key == segment.key))
+                            let resolved_part = resolved.work.parts.iter()
+                                .find(|it| it.key == part.key).ok_or(STALE)?;
+                            let resolved_guide = Guide::read(&resolved.work, resolved_part)?;
+                            if !broadcast::same(guide.as_ref(), resolved_guide.as_ref()) {
+                                return Err(STALE.into());
+                            }
+                            let resolved_segment = resolved_part.segments.iter()
+                                .find(|it| it.key == segment.key && it.kind == segment.kind)
                                 .ok_or(STALE)?;
                             let actual = resolved_segment.tracks.iter().find(|it| {
                                 it.key == track.key && it.kind == track.kind
                                     && it.language == track.language && it.edition == track.edition
                                     && it.server == track.server && it.label == track.label
                             }).ok_or(STALE)?;
-                            let (choice, mut quality, info) = playable(id, resolved_segment, actual)?;
+                            let (mut choice, mut quality, info) = playable(
+                                id, resolved_segment, actual, resolved_guide.as_ref(),
+                            )?;
                             // A successful resolve cannot add playback destinations.
-                            restrict(&mut quality, &entry);
+                            restrict(&mut quality, &rights)?;
+                            broadcast::apply(&mut choice, &quality)?;
                             picked = Some(((choice, quality, info), None));
                         }
                     }
                     choices.push(entry);
                 }
             }
-            if choices.is_empty() { continue; }
+            if choices.is_empty() && guide.is_none() { continue; }
             if episodes.len() == MAX_EPISODES { return Err(LIMIT.into()); }
             let season = part.collection_key.as_ref()
                 .and_then(|k| work.collections.iter().find(|c| c.key == *k && c.kind == "season"))
                 .and_then(|c| c.number);
+            let mut broadcast = guide.map(Guide::public);
+            if choices.is_empty() && let Some(info) = &mut broadcast
+                && matches!(info.state.as_str(), "live" | "replay")
+            {
+                info.state = "unavailable".into();
+            }
             episodes.push(VideoEpisode {
                 key: part.key.clone(),
                 title: part.title.clone(),
                 season,
                 episode: part.number.as_deref().and_then(|v| v.parse().ok()),
+                broadcast,
                 choices,
             });
         }

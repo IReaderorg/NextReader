@@ -11,6 +11,10 @@ final class RepositoryPreferences implements RepositoryStore {
   const RepositoryPreferences();
   static const key = 'sourceRepositories.v1';
 
+  /// An explicitly empty list must survive removal of the final repository.
+  Future<bool> hasSavedList() async =>
+      (await SharedPreferences.getInstance()).containsKey(key);
+
   @override
   Future<List<RepositoryPin>> load() async {
     try {

@@ -7,6 +7,19 @@ typedef RepositoryUpdate = ({InstalledSource installed, WasmRepoEntry entry});
 final class FindRepositoryUpdates {
   const FindRepositoryUpdates();
 
+  static bool eligible(
+    Uri repository,
+    WasmRepoEntry entry,
+    InstalledSource? installed,
+  ) =>
+      installed != null &&
+      installed.repository == repository &&
+      installed.source.id == entry.id &&
+      installed.source.adult == entry.adult &&
+      entry.release?.previous != true &&
+      entry.installable &&
+      entry.version > installed.source.version;
+
   List<RepositoryUpdate> call(
     Uri repository,
     WasmRepoIndex index,
@@ -17,14 +30,10 @@ final class FindRepositoryUpdates {
         if (item.repository == repository) item.source.id: item,
     };
     final updates = <RepositoryUpdate>[];
-    for (final entry in index.sources) {
+    for (final entry in index.current) {
       final current = pinned[entry.id];
       if (current == null) continue;
-      if (entry.abi != supportedWasmAbi ||
-          entry.version <= current.source.version ||
-          entry.adult != current.source.adult) {
-        continue;
-      }
+      if (!eligible(repository, entry, current)) continue;
       updates.add((installed: current, entry: entry));
     }
     return updates;

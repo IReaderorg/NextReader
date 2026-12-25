@@ -73,6 +73,7 @@ part 'plugin_strings.dart';
 part 'source_install_strings.dart';
 part 'source_preference_strings.dart';
 part 'source_discover_strings.dart';
+part 'repo_release_strings.dart';
 part 'source_relation_strings.dart';
 part 'source_health_strings.dart';
 part 'book_update_strings.dart';

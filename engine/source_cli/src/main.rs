@@ -1,14 +1,32 @@
 use nextreader_source_host::policy::NetworkPolicy;
 use nextreader_source_host::repository::read_module;
-use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
+use nextreader_source_host::runtime::{SourceContext, WasmSourceHost};
 use std::env;
 use std::path::Path;
 use std::process::ExitCode;
 
+mod author;
+
 fn usage() {
     eprintln!(
         "Usage:
+  nextreader-source --version [--json]
+  nextreader-source new <lang> <slug> <name> <origin> [--template direct|simple_html] [--nsfw]
+  nextreader-source build <cargo-package> [--watch] [--cases FILE [--source ID] [--case NAME] [--trace]]
   nextreader-source inspect <file.wasm> [--source ID]
+  nextreader-source docs <file.wasm> [--source ID]
+  nextreader-source test|run <file.wasm> [--source ID] [--cases FILE [--case NAME]] [--trace] [--watch]
+  nextreader-source package <file.wasm> --out FILE [--source ID]
+  nextreader-source validate <file.wasm> [--source ID] [--index FILE --repo-url HTTPS_URL]
+  nextreader-source validate <index.json> --repo-url HTTPS_URL
+  nextreader-source selector <page.html> [CSS] [--attr NAME] [--preview]
+
+Run new and build at the root of a trusted source workspace. Build uses Cargo offline and locked.
+Test and run are offline. Without cases they exercise the manifest, listings and filters.
+Selector reads CSS from standard input when omitted. Enter :quit to leave.
+Use --preview only with synthetic local input to print short text samples.
+
+Live operations require an explicit origin. Add --source ID to select a bundle variant.
   nextreader-source popular <file.wasm> <origin> [page]
   nextreader-source search  <file.wasm> <origin> <query> [page]
   nextreader-source details <file.wasm> <origin> <book_key>
@@ -32,8 +50,7 @@ fn is_loopback(origin: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost")
 }
 
-fn run() -> Result<(), String> {
-    let mut args: Vec<String> = env::args().skip(1).collect();
+fn run(mut args: Vec<String>) -> Result<(), String> {
     let source = if args.len() >= 4 && args[args.len() - 2] == "--source" {
         let id = args.pop();
         args.pop();
@@ -53,34 +70,6 @@ fn run() -> Result<(), String> {
         Some(id) => host.for_source(id)?,
         None => host,
     };
-
-    if cmd == "inspect" {
-        let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        if source.is_none() {
-            let variants = host.inspect_variants(&wasm_bytes, &ctx)?;
-            if !variants.is_empty() {
-                let out = serde_json::json!({
-                    "variants": variants,
-                    "sha256": sha256_hex(&wasm_bytes),
-                    "bytes": wasm_bytes.len(),
-                });
-                println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
-                return Ok(());
-            }
-        }
-        let (review, features) = host.inspect_contract(&wasm_bytes, &ctx)?;
-        let mut out = serde_json::json!(review);
-        if !features.enabled.is_empty() || !features.skipped.is_empty() {
-            out["negotiation"] = serde_json::json!(features);
-        }
-        out["sha256"] = sha256_hex(&wasm_bytes).into();
-        out["bytes"] = wasm_bytes.len().into();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
-        );
-        return Ok(());
-    }
 
     if args.len() < 3 {
         usage();
@@ -143,7 +132,17 @@ fn run() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let Some(result) = author::dispatch(&args) {
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(reason) => {
+                eprintln!("error: {reason}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             let reason = match err.as_str() {

@@ -34,9 +34,10 @@ const INVALID_RESPONSE: &str = "source.invalid_response";
 
 // A guest may echo an entire provider response. Only forward stable codes to
 // the app, never arbitrary guest text or the details of a JSON decoder error.
-pub(crate) fn guest_code(message: &str) -> &'static str {
+/// Convert a guest error to a host-owned code safe for UI and CLI reporting.
+pub fn guest_code(message: &str) -> &'static str {
     const CODES: &[&str] = &[
-        "source.authentication", "source.verification", "source.rate_limited", "source.removed",
+        "source.network", "source.authentication", "source.verification", "source.rate_limited", "source.removed",
         "source.unavailable", "source.subscription", "source.region", "source.stale",
         "source.expired", "source.unsupported", "source.permission", "source.incompatible",
         "source.capabilities", "source.limit", "source.cancelled", "source.timeout",
@@ -448,6 +449,7 @@ impl WasmSourceHost {
         ctx: &mut SourceContext,
     ) -> Result<crate::discovery::Response, String> {
         use crate::discovery::{self, ID, VERSION, MAX_REPLY_BYTES};
+        request.validate(&ctx.policy)?;
         let command = discovery::command(request)?;
         let (digest, module) = self.compile_cached(wasm)?;
         let (review, features) = self.review(&module, ctx, Some(&digest))?;
@@ -557,7 +559,11 @@ impl WasmSourceHost {
                 error
             }
         })?;
-        content::checked_response(&bytes, request, &ctx.policy)
+        let response = content::checked_response(&bytes, request, &ctx.policy)?;
+        crate::broadcast::require(&response.work, contract.enabled.iter().any(|entry| {
+            entry.id == crate::broadcast::ID && entry.version == crate::broadcast::VERSION
+        }))?;
+        Ok(response)
     }
 
     /// Descriptors only. Re-negotiate against this same module at every call.
@@ -1022,6 +1028,12 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                     return http_error(&mut caller, INVALID_RESPONSE);
                 };
                 match (route.op.as_str(), route.version) {
+                    ("contract", Some(1)) => {
+                        // Pure compatibility probe, including while manifest IO is
+                        // disabled. This never consults permissions or credentials.
+                        let answer = crate::capabilities::probe(&req_bytes);
+                        return encode_json_to_guest(&mut caller, &answer);
+                    }
                     ("utility", Some(1)) => {
                         return match crate::utilities::dispatch(&req_bytes, &mut caller.data_mut().html) {
                             Ok(bytes) => write_caller_bytes(&mut caller, &bytes),

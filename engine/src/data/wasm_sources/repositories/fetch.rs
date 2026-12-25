@@ -1,6 +1,6 @@
 use super::{
     Deserialize, HttpTransport, INVALID, LIMIT, NETWORK, NetworkPolicy, SIGNATURE, STALE,
-    STORAGE, hex, icons, is_valid_source_id, preferences::{self, Saved}, primary, random,
+    STORAGE, address, hex, icons, is_valid_source_id, preferences::{self, Saved}, random,
     sha256_hex, source_guard, source_write_guard, validate_public_https_url,
 };
 use super::super::{MAX_REPO_INDEX_BYTES, download_package};
@@ -60,7 +60,7 @@ fn cached(dir: &str, saved: &Saved) -> Result<Option<Arc<Index>>, String> {
 // The caller takes the installation read or write guard. Never fetch over
 // the network while committing packages or validating a release receipt.
 pub(super) fn current(dir: &str, url: &str) -> Result<Arc<Index>, String> {
-    let saved = preferences::load(dir, &primary(url)?)?;
+    let saved = preferences::load(dir, &address(url)?)?;
     let index = cached(dir, &saved)?.ok_or(STALE)?;
     let timestamp = now()?;
     if index.issued.elapsed() > TTL || index.expires.is_some_and(|expiry| expiry <= timestamp) {
@@ -164,7 +164,7 @@ fn request(address: &str, validator: Option<&(String, String)>) -> Result<RawHtt
 }
 
 pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
-    let url = primary(url)?;
+    let url = address(url)?;
     let scope = scope(dir, &url);
     let slot = hex::<32>(&scope).ok_or(INVALID)?[0] as usize % FETCHES.len();
     let _slot = FETCHES[slot].try_lock().map_err(|_| "repository.busy")?;

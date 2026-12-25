@@ -26,7 +26,7 @@ const INVALID_REPLY: &str = "source.invalid_response";
 const OPERATION: &str = "source_discovery";
 
 fn check(dir: &str, selection: &WasmSourceSelection) -> Result<(), String> {
-    if dir.is_empty() || !is_valid_source_id(&selection.source_id)
+    if dir.is_empty() || dir.len() > 32768 || !is_valid_source_id(&selection.source_id)
         || selection.expected_sha256.len() != 64
         || !selection.expected_sha256.bytes().all(|c| c.is_ascii_hexdigit())
         || selection.expected_origins.is_empty() || selection.expected_origins.len() > 128

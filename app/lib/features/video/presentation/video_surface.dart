@@ -67,6 +67,14 @@ class VideoControls {
     }
   }
 
+  /// Only sample when handing an eligible stream to a different player.
+  Future<int> positionMs() async {
+    final chunks = await embedded(-2);
+    if (chunks.length != 1 || chunks.first.length > 10) return 0;
+    final value = int.tryParse(chunks.first);
+    return value != null && value >= 0 && value <= 0xffffffff ? value : 0;
+  }
+
   Future<List<String>> trackNames() async {
     try {
       final result = await embedded(-1);

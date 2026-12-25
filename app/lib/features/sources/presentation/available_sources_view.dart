@@ -3,13 +3,18 @@ import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/repositories/directory.dart';
+import '../domain/repositories/releases.dart';
+import '../domain/repositories/updates.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import '../repositories.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
+import 'repositories/release_policy.dart';
+import 'repositories/release_review.dart';
 import 'shared.dart';
 import 'source_badge.dart';
 import 'source_install_controls.dart';
@@ -59,7 +64,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   late final WasmSourceBackend _backend = widget.backend ?? wasmBackend;
 
   List<AvailableSourceItem> _items = const [];
-  List<String> _warnings = const [];
+  List<({String name, SourceIssue issue})> _warnings = const [];
+  int _generation = 0;
+  bool _reviewed = false;
   bool _directoryFailed = false;
   SourceInstallIssue? _updateIssue;
   bool _loading = true;
@@ -79,10 +86,76 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     }
   }
 
+  Future<void> _refresh() async {
+    if (_loading || _busyId != null) return;
+    final pins = _directory.pins.where((pin) => pin.enabled).toList();
+    if (pins.isEmpty) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final generation = _generation;
+    bool active() =>
+        mounted &&
+        generation == _generation &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+    final s = context.l10n;
+    final confirmed = await confirmReaderAction(
+      context,
+      s.sourceInstallRefresh,
+      [
+        s.repoReleaseContact,
+        for (final pin in pins) [pin.name, pin.url.origin].join(' · '),
+      ].join('\n'),
+      action: s.refresh,
+    );
+    if (!confirmed || !active()) return;
+    setState(() {
+      _loading = true;
+      _warnings = const [];
+      _updateIssue = null;
+      _items = const [];
+    });
+    final collected = <AvailableSourceItem>[];
+    final warnings = <({String name, SourceIssue issue})>[];
+    try {
+      for (final pin in pins) {
+        if (!active()) return;
+        if (!_directory.active(pin)) continue;
+        try {
+          final report = await _directory.refresh(pin);
+          if (!active()) return;
+          for (final entry in report.index.current) {
+            collected.add(AvailableSourceItem(
+              entry: entry,
+              repository: report.pin,
+              index: report.index,
+            ));
+          }
+        } catch (error) {
+          warnings.add((name: pin.name, issue: SourceFailure.reason(error)));
+        }
+      }
+      if (!active()) return;
+      setState(() {
+        _items = collected;
+        _warnings = warnings;
+        _reviewed = true;
+      });
+      widget.onCountChanged?.call(
+        collected.where((item) => _registry.allows(item.entry.adult)).length,
+      );
+    } finally {
+      if (mounted && generation == _generation) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _load() async {
+    final generation = ++_generation;
     if (mounted) {
       setState(() {
         _loading = true;
+        _items = const [];
+        _reviewed = false;
         _warnings = const [];
         _directoryFailed = false;
         _updateIssue = null;
@@ -95,39 +168,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       } else {
         await _directory.load();
       }
-      final pins = _directory.pins.where((p) => p.enabled).toList();
-      final seen = <String>{};
-      final collected = <AvailableSourceItem>[];
-      final warnings = <String>[];
-      for (final pin in pins) {
-        try {
-          final report = await _directory.refresh(pin);
-          for (final entry in report.index.sources) {
-            if (seen.add(entry.id)) {
-              collected.add(
-                AvailableSourceItem(
-                  entry: entry,
-                  repository: report.pin,
-                  index: report.index,
-                ),
-              );
-            }
-          }
-        } catch (_) {
-          warnings.add(pin.name);
-        }
-      }
-      if (!mounted) return;
-      setState(() {
-        _items = collected;
-        _warnings = warnings;
-        _loading = false;
-      });
-      widget.onCountChanged?.call(
-        collected.where((item) => _registry.allows(item.entry.adult)).length,
-      );
+      if (!mounted || generation != _generation) return;
+      setState(() => _loading = false);
+      widget.onCountChanged?.call(0);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _directoryFailed = true;
         _loading = false;
@@ -135,38 +180,96 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     }
   }
 
-  Future<void> _install(AvailableSourceItem item) async {
+  Future<void> _policy(AvailableSourceItem item) async {
+    final Object store = _backend;
+    if (store is! RepositoryPolicyStore || !_directory.active(item.repository)) return;
+    final changed = await editReleasePolicy(
+      context,
+      store: store,
+      directory: _directory,
+      registry: _registry,
+      url: item.repository.url,
+      entry: item.entry,
+    );
+    if (changed && mounted) await _load();
+  }
+
+  Future<void> _install(AvailableSourceItem item, {bool canInstall = true}) async {
     final entry = item.entry;
-    if (_busyId != null) return;
-    if (entry.abi != supportedWasmAbi) {
+    if (_busyId != null || _loading || !_directory.active(item.repository)) return;
+    if (entry.abi != supportedWasmAbi && entry.release == null) {
       notify(
         context,
         context.l10n.sourceInstallAbi(entry.name, entry.abi, supportedWasmAbi),
       );
       return;
     }
-    final approved = await confirmSourceInstall(context, entry);
-    if (!approved || !mounted) return;
-    await _apply([item]);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final generation = _generation;
+    final before = _registry.find(entry.id);
+    bool active() =>
+        mounted &&
+        generation == _generation &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        identical(before, _registry.find(entry.id));
+    final approved = await confirmSourceInstall(
+      context,
+      entry,
+      registry: _registry,
+      backend: _backend,
+      canInstall: canInstall,
+      settings: _backend is RepositoryPolicyStore ? () => _policy(item) : null,
+    );
+    if (!approved || !active()) return;
+    await _apply([item], active);
   }
 
   Future<void> _updateAll(List<AvailableSourceItem> updates) async {
     if (updates.isEmpty || _busyId != null) return;
-    final approved = await confirmSourceUpdates(context, [
-      for (final item in updates) item.entry,
-    ]);
-    if (!approved || !mounted) return;
-    await _apply(updates);
+    final generation = _generation;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final previous = {
+      for (final item in updates) item.entry.id: _registry.find(item.entry.id),
+    };
+    bool active() =>
+        mounted &&
+        generation == _generation &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        previous.entries.every((e) => identical(e.value, _registry.find(e.key)));
+    final legacy = [
+      for (final item in updates)
+        if (item.entry.release == null) item.entry,
+    ];
+    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy)) return;
+    for (final item in updates) {
+      if (!mounted || !active()) return;
+      if (item.entry.release == null) continue;
+      final approved = await confirmSourceInstall(
+        context,
+        item.entry,
+        registry: _registry,
+        backend: _backend,
+      );
+      if (!approved) return;
+    }
+    if (active()) await _apply(updates, active);
   }
 
-  Future<void> _apply(List<AvailableSourceItem> items) async {
+  Future<void> _apply(List<AvailableSourceItem> items, bool Function() active) async {
     final batch = items.length > 1;
     var updated = 0;
     SourceInstallIssue? issue;
     setState(() => _updateIssue = null);
     try {
       for (final item in items) {
-        if (!mounted) break;
+        if (!active()) {
+          issue ??= SourceInstallIssue.changed;
+          break;
+        }
         final entry = item.entry;
         // A privacy lock or repository refresh can occur while approval is
         // open, or while another package in this batch is being installed.
@@ -174,8 +277,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           issue ??= SourceInstallIssue.locked;
           continue;
         }
-        if (!_directory.active(item.repository) ||
-            entry.abi != supportedWasmAbi) {
+        if (!_directory.active(item.repository) || !entry.installable) {
           issue ??= SourceInstallIssue.changed;
           continue;
         }
@@ -260,8 +362,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         ];
         final updates = [
           for (final item in filtered)
-            if (installedById[item.entry.id] case final current?
-                when item.entry.version > current.source.version)
+            if (FindRepositoryUpdates.eligible(
+              item.repository.url,
+              item.entry,
+              installedById[item.entry.id],
+            ))
               item,
         ];
         final byLanguage = <String, List<AvailableSourceItem>>{};
@@ -278,9 +383,18 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         Widget row(AvailableSourceItem item) {
           final entry = item.entry;
           final current = installedById[entry.id];
-          final hasUpdate =
-              current != null && entry.version > current.source.version;
-          final isInstalled = current != null && !hasUpdate;
+          final hasUpdate = FindRepositoryUpdates.eligible(
+            item.repository.url,
+            entry,
+            current,
+          );
+          final isInstalled = current != null &&
+              current.repository == item.repository.url &&
+              !hasUpdate;
+          final otherRepository = current != null &&
+              current.repository != item.repository.url;
+          final reviewOnly = entry.release != null &&
+              (isInstalled || otherRepository || !entry.installable);
           final busy = _busyId == entry.id;
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
@@ -311,10 +425,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ),
                 if (isInstalled) ...[
                   const SizedBox(width: 6),
-                  const Icon(
+                  Icon(
                     Icons.check_circle_rounded,
                     size: 16,
-                    color: Color(0xFF2E7D32),
+                    color: colors.primary,
                   ),
                 ],
               ],
@@ -326,6 +440,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  Text(item.repository.name, style: theme.textTheme.labelSmall),
+                  if (entry.release case final release?)
+                    Text(releaseSummary(s, release), style: theme.textTheme.labelSmall),
                   Text(
                     entry.language.toUpperCase(),
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -367,11 +484,21 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     height: 24,
                     child: CircularProgressIndicator(strokeWidth: 2.2),
                   )
+                : reviewOnly
+                ? IconButton(
+                    tooltip: s.repoReleasePackage,
+                    icon: const Icon(Icons.info_outline_rounded),
+                    onPressed: _busyId == null
+                        ? () => _install(item, canInstall: false)
+                        : null,
+                  )
+                : otherRepository
+                ? null
                 : isInstalled
                 ? Text(
                     s.installed,
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: const Color(0xFF2E7D32),
+                      color: colors.primary,
                       fontWeight: FontWeight.w600,
                     ),
                   )
@@ -383,8 +510,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ),
                     child: Text(hasUpdate ? s.update : s.install),
                   ),
-            onTap: _busyId == null && !isInstalled
-                ? () => _install(item)
+            onTap: _busyId == null && ((!isInstalled && !otherRepository) || reviewOnly)
+                ? () => _install(item, canInstall: !reviewOnly)
                 : null,
           );
         }
@@ -394,12 +521,12 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           runSpacing: Space.sm,
           children: [
             FilledButton.tonalIcon(
-              onPressed: _openAddSource,
+              onPressed: _loading || _busyId != null ? null : _openAddSource,
               icon: const Icon(Icons.add_rounded, size: 18),
               label: Text(s.sourceInstallAdd),
             ),
             OutlinedButton.icon(
-              onPressed: _openRepositories,
+              onPressed: _loading || _busyId != null ? null : _openRepositories,
               icon: const Icon(Icons.dns_outlined, size: 18),
               label: Text(
                 s.sourceInstallRepositoryCount(_directory.pins.length),
@@ -407,7 +534,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ),
             IconButton(
               tooltip: s.sourceInstallRefresh,
-              onPressed: _loading ? null : _load,
+              onPressed: _loading || _busyId != null ||
+                      !_directoryFailed && !_directory.pins.any((pin) => pin.enabled)
+                  ? null
+                  : _directoryFailed ? _load : _refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
@@ -448,7 +578,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           for (final warning in [
             if (_directoryFailed) s.sourceInstallDirectoryFailed,
             if (_updateIssue case final issue?) issue.label(s),
-            for (final name in _warnings) s.sourceInstallWarning(name),
+            for (final warning in _warnings)
+              [s.sourceInstallWarning(warning.name), warning.issue.label(s)].join('\n'),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: Space.sm),
@@ -490,7 +621,18 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ...updates,
             const SizedBox(height: Space.sm),
           ],
-          if (filtered.isEmpty &&
+          if (!_reviewed && !_directoryFailed && !_loading) ...[
+            Text(s.repositoryRefreshHint),
+            for (final pin in _directory.pins)
+              ListTile(
+                leading: Icon(pin.enabled ? Icons.dns_outlined : Icons.pause_circle_outline),
+                title: Text(pin.name),
+                subtitle: Text(pin.enabled ? pin.url.origin : s.disabled),
+                onTap: _openRepositories,
+              ),
+          ],
+          if (_reviewed &&
+              filtered.isEmpty &&
               !_loading &&
               !_directoryFailed &&
               _warnings.isEmpty)
@@ -522,7 +664,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           ],
         ];
         return RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: _directoryFailed ? _load : _refresh,
           child: ListView.builder(
             key: const PageStorageKey('available-sources'),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, Space.section),

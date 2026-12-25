@@ -7,11 +7,14 @@ import '../../../plugins/plugin_scope.dart';
 import '../../../plugins/presentation/plugins_page.dart';
 import '../../domain/registry.dart';
 import '../../domain/repositories/directory.dart';
+import '../../domain/repositories/releases.dart';
 import '../../domain/repositories/updates.dart';
 import '../../domain/source.dart';
 import '../shared.dart';
 import 'actions.dart';
 import 'editor.dart';
+import 'release_policy.dart';
+import 'release_review.dart';
 
 typedef ReviewRepository = Future<bool?> Function(
   BuildContext,
@@ -79,18 +82,41 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   Future<void> _open(RepositoryPin pin, [WasmRepoIndex? index]) async {
     if (!directory.active(pin)) return;
     final result = await widget.review(context, pin.url, index);
+    if (mounted && _report?.pin == pin && _report?.index.review != null) {
+      setState(() => _report = null);
+    }
     if (result == true && mounted) {
       notify(context, context.l10n.repositoryInstalled);
     }
   }
 
   Future<void> _options(RepositoryPin pin) async {
-    final action = await repositoryActions(context, pin, directory.pins);
+    final Object store = widget.registry.repository;
+    final action = await repositoryActions(
+      context,
+      pin,
+      directory.pins,
+      policies: store is RepositoryPolicyStore,
+    );
     if (!mounted || action == null || !directory.pins.contains(pin)) return;
     try {
       switch (action) {
         case RepositoryAction.open:
           await _open(pin, _report?.pin == pin ? _report?.index : null);
+        case RepositoryAction.policy:
+          if (store is RepositoryPolicyStore && !pin.url.hasQuery) {
+            final changed = await editReleasePolicy(
+              context,
+              store: store,
+              directory: directory,
+              registry: widget.registry,
+              url: pin.url,
+            );
+            if (changed) {
+              _report = null;
+              _failure = null;
+            }
+          }
         case RepositoryAction.plugins:
           final controller = PluginScope.controllerOf(context);
           if (controller != null && pin.enabled && !pin.url.hasQuery) {
@@ -206,7 +232,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                     onPressed: _checking == null ? () => _refresh(pin) : null,
                   )
                 : const Icon(Icons.pause_circle_outline),
-            onTap: () => _options(pin),
+            onTap: _checking == null ? () => _options(pin) : null,
           ),
           if (_checking == pin) const LinearProgressIndicator(),
           if (_failure?.pin == pin)
@@ -235,6 +261,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     final s = context.l10n;
     final visible = WasmRepoIndex(
       repoVersion: report.index.repoVersion,
+      review: report.index.review,
       name: report.index.name,
       sources: widget.registry.visibleEntries(report.index.sources),
     );
@@ -245,6 +272,8 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     );
     return [
       const SizedBox(height: Space.sm),
+      if (report.index.review case final review?)
+        Text(indexSummary(s, review)),
       Text(
         updates.isEmpty
             ? s.repositoryCurrent
@@ -266,6 +295,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 report.pin,
                 WasmRepoIndex(
                   repoVersion: report.index.repoVersion,
+                  review: report.index.review,
                   name: report.index.name,
                   sources: [update.entry],
                 ),

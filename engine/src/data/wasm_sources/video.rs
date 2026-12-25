@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::{Position, Url};
 
+mod broadcast;
 mod content;
 mod adaptive;
 mod stream;
@@ -88,6 +89,15 @@ impl VideoAsset {
 
     fn policy(&self) -> &super::NetworkPolicy {
         &self.extractor.as_ref().unwrap_or(&self.grant).policy
+    }
+
+    pub(crate) fn destination_allowed(&self) -> bool {
+        self.quality.cast_allowed && !self.quality.adaptive && !self.quality.deferred
+            && validate_public_https_url(&self.choice.url).is_ok_and(|url| {
+                url.query().is_none() && url.fragment().is_none()
+            })
+            && self.policy().validate_cached_response(&self.choice.url, "").is_ok()
+            && self.still_allowed()
     }
 
     pub fn still_allowed(&self) -> bool {
@@ -202,6 +212,7 @@ fn resolve(
     if features.enabled.iter().any(|entry| entry.id == "source.content" && entry.version == 1) {
         let key = work_key(book_url, &grant.policy.approved_origins)?;
         let metadata_only = features.enabled.iter().any(|e| e.id == "source.metadata");
+        let broadcast = features.enabled.iter().any(|e| e.id == nextreader_source_host::broadcast::ID);
         match content::resolve(content::Query {
             dir, grant: &grant, wasm: &wasm, ctx: &ctx, key,
             selected: choice_id, previews, metadata_only,
@@ -212,11 +223,11 @@ fn resolve(
                     VideoAsset { grant, choice, quality, timeline, extractor }
                 })));
             }
-            Err(error) if error != "source.unsupported" => return Err(error),
+            Err(error) if broadcast || error != "source.unsupported" => return Err(error),
             _ => {}
         }
         // A non-video work never marks the whole module as video-free.
-        if review.media.is_none() || metadata_only {
+        if review.media.is_none() || metadata_only || broadcast {
             return Ok((Vec::new(), None));
         }
     }
@@ -318,6 +329,8 @@ fn project(
                 deferred: false,
                 adaptive: matches!(format, "hls" | "dash"),
                 seekable: true,
+                live: false,
+                replay: false,
                 cast_allowed: false,
                 download_allowed: false,
                 expires_at: choice.expires_at.map(i64::try_from).transpose().map_err(|_| INVALID)?,
@@ -332,6 +345,7 @@ fn project(
                 title: item.title,
                 season: item.season,
                 episode: item.episode,
+                broadcast: None,
                 choices: qualities,
             });
         }

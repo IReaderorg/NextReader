@@ -9,11 +9,13 @@ use super::super::{
     map_installed, source_changed,
 };
 use crate::data::cover;
-use nextreader_source_host::repository::RepoSourceEntry;
+use nextreader_source_host::repository::{RepoSourceEntry, parse_repository_index};
 use nextreader_source_sdk::protocol::ABI_VERSION;
 use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 const INTEGRITY: &str = "repository.integrity";
+static IMAGES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
 
 struct Offer<'a> {
     token: String,
@@ -112,6 +114,19 @@ fn offers<'a>(
 fn preview(
     dir: &str, index: &fetch::Index, legacy: bool,
 ) -> Result<(RepositoryReview, Vec<u8>), String> {
+    if !index.policy.managed() {
+        let primary = super::validate_public_https_url(&index.policy.url).map_err(|_| INVALID)?;
+        let v1 = parse_repository_index(&index.bytes, false).map_err(|_| INVALID)?;
+        if primary.query().is_some() || v1.sources.iter().any(|entry| {
+            super::validate_public_https_url(&entry.wasm_url).is_ok_and(|url| {
+                url.origin() != primary.origin() || url.query().is_some()
+            })
+        }) {
+            // Only v1 previews expose cross-origin module locations for the
+            // user's explicit approval. Managed indexes may never fall back.
+            return Err("repository.legacy".into());
+        }
+    }
     let catalog = releases::parse(&index.bytes, &index.policy.url)?;
     let (active, retained) = SourceInstaller::new(dir).release_history().map_err(|_| STORAGE)?;
     let offers = offers(index, &catalog.rows, &active, &retained)?;
@@ -177,6 +192,7 @@ fn selected<T>(
 }
 
 pub fn screenshot(dir: &str, url: &str, release: &str, index: u32) -> Result<Vec<u8>, String> {
+    let _slot = IMAGES.iter().find_map(|slot| slot.try_lock().ok()).ok_or("repository.busy")?;
     let (address, digest, size) = {
         let _guard = source_guard();
         selected(dir, url, release, |offer, _| {

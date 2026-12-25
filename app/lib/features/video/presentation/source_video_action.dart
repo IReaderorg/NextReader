@@ -126,7 +126,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         return const SizedBox.shrink();
       }
       final s = context.l10n;
-      final label = selection.episodes.length == 1
+      final label = selection.episodes.any((item) => item.broadcast != null)
+          ? s.videoGuide
+          : selection.episodes.length == 1
           ? s.videoWatch
           : s.videoEpisodes;
       void open() {
@@ -176,6 +178,43 @@ class _VideoChoicesState extends State<_VideoChoices> {
   StreamSubscription<List<PlaybackEdition>>? _pending;
   String? _resolving;
   int _revision = 0;
+  Timer? _schedule;
+  bool _scheduleChanged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleBoundary();
+  }
+
+  /// Guide data is an offline projection. Wake once at the next programme
+  /// boundary and avoid disturbing a picker, a running lease or a locked app.
+  void _scheduleBoundary() {
+    _schedule?.cancel();
+    _scheduleChanged = false;
+    DateTime? next;
+    final now = DateTime.now();
+    for (final item in _episodes) {
+      final guide = item.broadcast;
+      if (guide == null) continue;
+      for (final at in [guide.startsAt, guide.endsAt, guide.replayUntil]) {
+        if (at == null || !at.isAfter(now)) continue;
+        if (next == null || at.isBefore(next)) next = at;
+      }
+    }
+    if (next == null) return;
+    final delay = next.difference(now) + const Duration(seconds: 1);
+    _schedule = Timer(
+      delay > const Duration(days: 1) ? const Duration(days: 1) : delay,
+      () {
+        if (!mounted) return;
+        _scheduleChanged = true;
+        if (!_busy && _canOpen && _authorized && _resolving == null) {
+          unawaited(_refresh());
+        }
+      },
+    );
+  }
 
   void _cancelResolution() {
     _revision++;
@@ -194,6 +233,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
 
   @override
   void dispose() {
+    _schedule?.cancel();
     _cancelResolution();
     super.dispose();
   }
@@ -232,6 +272,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                   key: episode.key,
                   title: episode.title,
                   season: episode.season,
+                  broadcast: episode.broadcast,
                   episode: episode.episode,
                   choices: [
                     for (final item in episode.choices)
@@ -302,6 +343,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
         _issue = _authorized ? null : PlaybackIssue.permission;
         _episodes = episodes;
       });
+      _scheduleBoundary();
     } catch (error) {
       _failed(error);
     } finally {
@@ -398,7 +440,10 @@ class _VideoChoicesState extends State<_VideoChoices> {
       } catch (error) {
         _failed(error);
       }
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_scheduleChanged && _canOpen && _authorized) unawaited(_refresh());
+      }
     }
   }
 
@@ -518,7 +563,9 @@ class _VideoChoicesState extends State<_VideoChoices> {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: Space.lg),
                             child: Text(
-                              _episodes.length == 1
+                              _episodes.any((item) => item.broadcast != null)
+                                  ? s.videoGuide
+                                  : _episodes.length == 1
                                   ? s.videoQuality
                                   : s.videoEpisodes,
                               style: theme.textTheme.titleLarge,
@@ -531,7 +578,17 @@ class _VideoChoicesState extends State<_VideoChoices> {
                           padding: const EdgeInsets.only(bottom: Space.sm),
                           child: SettingsGroup(
                             children: [
-                              if (_episodes.length > 1)
+                              if (row.broadcast case final guide?)
+                                _ProgrammeTile(
+                                  key: PageStorageKey((row.key, guide.state)),
+                                  title: row.title,
+                                  programme: guide,
+                                  children: [
+                                    for (final item in row.choices)
+                                      _edition(row, item),
+                                  ],
+                                )
+                              else if (_episodes.length > 1)
                                 ExpansionTile(
                                   key: PageStorageKey(row.key),
                                   initiallyExpanded: index == 1,
@@ -563,6 +620,77 @@ class _VideoChoicesState extends State<_VideoChoices> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProgrammeTile extends StatelessWidget {
+  const _ProgrammeTile({
+    super.key,
+    required this.title,
+    required this.programme,
+    required this.children,
+  });
+
+  final String title;
+  final BroadcastProgramme programme;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final labels = MaterialLocalizations.of(context);
+    final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
+    String date(DateTime instant, {bool timeOnly = false}) {
+      final time = instant.toLocal();
+      final clock = labels.formatTimeOfDay(
+        TimeOfDay.fromDateTime(time),
+        alwaysUse24HourFormat: use24h,
+      );
+      return timeOnly ? clock : '${labels.formatMediumDate(time)} · $clock';
+    }
+
+    final from = programme.startsAt;
+    final until = programme.endsAt;
+    final radio = programme.kind == 'radio';
+    final state = switch (programme.state) {
+      'upcoming' => s.videoUpcoming,
+      'live' => s.videoLive,
+      'replay' => s.videoReplay,
+      'ended' => s.videoEnded,
+      _ => s.videoUnavailable,
+    };
+    final details = [
+      [if (radio) s.videoRadio else s.videoTelevision, programme.channel, state]
+          .where((text) => text.isNotEmpty).join(' · '),
+      if (from != null)
+        [
+          date(from),
+          if (until != null)
+            date(until, timeOnly: DateUtils.isSameDay(from.toLocal(), until.toLocal())),
+        ].join(' – '),
+      if (programme.state == 'replay' && programme.replayUntil != null)
+        s.videoReplayUntil(date(programme.replayUntil!)),
+      if (!programme.seekAllowed && children.isNotEmpty) s.videoNoSeek,
+    ];
+    final leading = Icon(
+      radio ? Icons.radio_rounded : Icons.live_tv_rounded,
+      color: programme.state == 'live' && programme.liveAllowed
+          ? Theme.of(context).colorScheme.primary
+          : null,
+    );
+    final heading = Text(title.isEmpty ? programme.channel : title);
+    final caption = Text(details.join('\n'));
+    if (children.isEmpty) {
+      return ListTile(leading: leading, title: heading, subtitle: caption);
+    }
+    return ExpansionTile(
+      leading: leading,
+      title: heading,
+      subtitle: caption,
+      shape: const Border(),
+      initiallyExpanded: programme.state == 'live',
+      children: children,
     );
   }
 }

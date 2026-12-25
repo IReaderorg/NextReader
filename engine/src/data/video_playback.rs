@@ -1,8 +1,9 @@
-//! A short-lived loopback capability for the platform media decoder.
+//! A short-lived capability for the platform media decoder or one approved peer.
 //! Only the engine knows the upstream URL. No generic proxy, credential
 //! forwarding, directory access or on-disk media cache is exposed.
 use super::wasm_sources::video::{AdaptiveSession, VideoAsset};
 pub mod offline;
+pub mod destinations;
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
@@ -38,6 +39,7 @@ struct Player {
     stopped: AtomicBool,
     connections: AtomicUsize,
     used: AtomicBool,
+    destination: Option<destinations::Scope>,
 }
 
 pub fn open(asset: VideoAsset) -> Result<String, String> {
@@ -45,16 +47,29 @@ pub fn open(asset: VideoAsset) -> Result<String, String> {
 }
 
 fn register(asset: Asset) -> Result<String, String> {
+    let mut players = PLAYERS.lock().map_err(|_| UNAVAILABLE)?;
+    players.retain(|_, entry| entry.strong_count() > 0);
+    if players.len() >= MAX_PLAYERS {
+        return Err("video.limit".into());
+    }
+    let (ticket, player) = start_listener(asset, Ipv4Addr::LOCALHOST, None)?;
+    players.insert(ticket.clone(), Arc::downgrade(&player));
+    Ok(ticket)
+}
+
+fn start_listener(
+    asset: Asset, local: Ipv4Addr, destination: Option<destinations::Scope>,
+) -> Result<(String, Arc<Player>), String> {
     let mut random = [0; 32];
     getrandom::fill(&mut random).map_err(|_| UNAVAILABLE)?;
     let path = format!("/{}", nextreader_source_host::runtime::sha256_hex(&random));
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| UNAVAILABLE)?;
+    let listener = TcpListener::bind((local, 0)).map_err(|_| UNAVAILABLE)?;
     listener.set_nonblocking(true).map_err(|_| UNAVAILABLE)?;
     let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
     let ticket = format!("http://{host}{path}");
     let adaptive = match &asset {
-        Asset::Remote(remote) => AdaptiveSession::new(remote, &ticket)?,
-        Asset::Local(_) => None,
+        Asset::Remote(remote) if destination.is_none() => AdaptiveSession::new(remote, &ticket)?,
+        _ => None,
     };
     let player = Arc::new(Player {
         asset,
@@ -65,6 +80,7 @@ fn register(asset: Asset) -> Result<String, String> {
         stopped: AtomicBool::new(false),
         connections: AtomicUsize::new(0),
         used: AtomicBool::new(false),
+        destination,
     });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
@@ -74,20 +90,18 @@ fn register(asset: Asset) -> Result<String, String> {
     let _guard = runtime.enter();
     let socket = tokio::net::TcpListener::from_std(listener).map_err(|_| UNAVAILABLE)?;
     drop(_guard);
-    let mut players = PLAYERS.lock().map_err(|_| UNAVAILABLE)?;
-    players.retain(|_, entry| entry.strong_count() > 0);
-    if players.len() >= MAX_PLAYERS {
-        return Err("video.limit".into());
-    }
-    players.insert(ticket.clone(), Arc::downgrade(&player));
+    let worker = Arc::clone(&player);
     thread::Builder::new()
         .name("media-listener".into())
         .spawn(move || {
-            runtime.block_on(player.listen(socket));
-            player.stopped.store(true, Ordering::Release);
+            runtime.block_on(worker.listen(socket));
+            worker.stopped.store(true, Ordering::Release);
+            if let Some(scope) = &worker.destination {
+                let _ = scope.stop(&worker);
+            }
         })
         .map_err(|_| UNAVAILABLE)?;
-    Ok(ticket)
+    Ok((ticket, player))
 }
 
 fn current(ticket: &str) -> Result<Arc<Player>, String> {
@@ -145,10 +159,18 @@ impl Player {
     fn active(&self) -> bool {
         !self.stopped.load(Ordering::Acquire) && self.created.elapsed() < MAX_AGE
             && !matches!(&self.asset, Asset::Local(saved) if !saved.active())
+            && self.destination.as_ref().is_none_or(|scope| scope.active(self))
     }
 
     async fn listen(self: &Arc<Self>, socket: tokio::net::TcpListener) {
+        let mut rechecked = Instant::now();
         while self.active() {
+            if self.destination.is_some() && rechecked.elapsed() >= RECHECK {
+                if matches!(&self.asset, Asset::Remote(asset) if !asset.destination_allowed()) {
+                    break;
+                }
+                rechecked = Instant::now();
+            }
             // Recover abandoned requests, including a tab closed during launch.
             if !self.used.load(Ordering::Acquire) && self.created.elapsed() > Duration::from_secs(120) {
                 break;
@@ -158,7 +180,11 @@ impl Player {
                 Ok(Err(_)) => break,
                 Ok(Ok(connection)) => connection,
             };
-            if !peer.ip().is_loopback() || self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS {
+            let accepted = match &self.destination {
+                Some(scope) => peer.ip() == scope.peer,
+                None => peer.ip().is_loopback(),
+            };
+            if !accepted || !self.active() || self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS {
                 continue;
             }
             let Ok(socket) = socket.into_std() else { continue };
@@ -232,7 +258,8 @@ impl Player {
             return empty(&mut socket, "410 Gone");
         }
         let status = if stream.content_range.is_some() { "206 Partial Content" } else { "200 OK" };
-        write!(socket, "HTTP/1.1 {status}\r\n{HEADERS}Content-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.mime, stream.length)?;
+        let headers = if self.destination.is_some() { HANDOFF_HEADERS } else { HEADERS };
+        write!(socket, "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.mime, stream.length)?;
         if let Some(range) = &stream.content_range {
             write!(socket, "Content-Range: {range}\r\n")?;
         }
@@ -266,12 +293,17 @@ impl Player {
         let method = match message.method? {
             "GET" => "GET",
             "HEAD" => "HEAD",
-            "OPTIONS" => "OPTIONS",
+            "OPTIONS" if self.destination.is_none() => "OPTIONS",
             _ => return None,
         };
         let mut host = false;
         let mut range = None;
         for header in message.headers.iter() {
+            if self.destination.is_some() && ["origin", "cookie", "authorization", "proxy-authorization"]
+                .iter().any(|name| header.name.eq_ignore_ascii_case(name))
+            {
+                return None;
+            }
             if header.name.eq_ignore_ascii_case("host") {
                 if host || header.value != self.host.as_bytes() {
                     return None;
@@ -310,6 +342,9 @@ struct MediaRequest {
 const HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\n\
     Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
     Access-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Accept-Ranges\r\n\
+    Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n";
+
+const HANDOFF_HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\n\
     Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n";
 
 fn empty(socket: &mut TcpStream, status: &str) -> io::Result<()> {

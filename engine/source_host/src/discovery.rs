@@ -64,6 +64,16 @@ impl Request {
             schema.sections.iter().any(|s| s.key == q.section && s.kind == "suggest")
         })
     }
+
+    /// The caller constructing a request and the runtime invoking it can
+    /// hold different policies. Check the actual session before disclosure.
+    pub(crate) fn validate(&self, policy: &NetworkPolicy) -> Result<(), String> {
+        match (&self.schema, &self.query) {
+            (Some(schema), Some(query)) => validation::query(schema, query, policy),
+            (None, None) => Ok(()),
+            _ => Err(INPUT.into()),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -88,7 +98,7 @@ pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
     })
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(serde::Serialize, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     pub key: String,
@@ -96,7 +106,7 @@ pub struct Choice {
     pub label: String,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(serde::Serialize, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Schema {
     #[serde(deserialize_with = "rows::<_, _, 32>")]
@@ -111,7 +121,7 @@ pub struct Schema {
     pub editions: Vec<Choice>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(serde::Serialize, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Relation {
     Adaptation,
@@ -143,21 +153,21 @@ impl Relation {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Evidence {
     Publisher,
     SourceCatalog,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EpisodeMapping {
     pub episode_key: String,
     pub evidence: Evidence,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub key: String,
@@ -176,7 +186,7 @@ pub struct Item {
     pub position: Option<u32>,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Action {
     pub section: String,
@@ -185,7 +195,7 @@ pub struct Action {
     pub book_url: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(serde::Serialize, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
     #[serde(default, deserialize_with = "rows::<_, _, 128>")]

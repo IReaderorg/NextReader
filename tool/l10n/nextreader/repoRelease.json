@@ -1,0 +1,260 @@
+{
+  "repoRelease.policy": {
+    "en": "Repository trust and updates",
+    "es": "Confianza y actualizaciones del repositorio",
+    "fa": "اعتماد و به‌روزرسانی مخزن",
+    "ar": "الثقة بالمستودع وتحديثاته"
+  },
+  "repoRelease.policyHint": {
+    "en": "Confirm the public key with the publisher first. A mirror must use the same signing key.",
+    "es": "Confirma la clave pública con el editor. La réplica debe usar la misma clave de firma.",
+    "fa": "ابتدا کلید عمومی را با ناشر بررسی کنید. آینه باید همان کلید امضا را داشته باشد.",
+    "ar": "أكّد المفتاح العام مع الناشر أولًا. يجب أن تستخدم المرآة مفتاح التوقيع نفسه."
+  },
+  "repoRelease.primary": {
+    "en": "Primary index",
+    "es": "Índice principal",
+    "fa": "فهرست اصلی",
+    "ar": "الفهرس الأساسي"
+  },
+  "repoRelease.mirror": {
+    "en": "Mirror index (optional)",
+    "es": "Índice de la réplica (opcional)",
+    "fa": "فهرست آینه (اختیاری)",
+    "ar": "فهرس المرآة (اختياري)"
+  },
+  "repoRelease.key": {
+    "en": "Ed25519 public key (64 hex characters)",
+    "es": "Clave pública Ed25519 (64 caracteres hexadecimales)",
+    "fa": "کلید عمومی Ed25519 (۶۴ نویسهٔ هگزادسیمال)",
+    "ar": "مفتاح Ed25519 العام (٦٤ رمزًا سداسيًا عشريًا)"
+  },
+  "repoRelease.unpin": {
+    "en": "Removing the key allows unsigned releases. Remove the mirror too.",
+    "es": "Quitar la clave permite versiones sin firma. Quita también la réplica.",
+    "fa": "با حذف کلید، انتشارهای بدون امضا هم پذیرفته می‌شوند. آینه را نیز حذف کنید.",
+    "ar": "تسمح إزالة المفتاح بالإصدارات غير الموقّعة. أزل المرآة أيضًا."
+  },
+  "repoRelease.channel": {
+    "en": "Release channel",
+    "es": "Canal de versiones",
+    "fa": "کانال انتشار",
+    "ar": "قناة الإصدار"
+  },
+  "repoRelease.stable": {
+    "en": "Stable",
+    "es": "Estable",
+    "fa": "پایدار",
+    "ar": "مستقر"
+  },
+  "repoRelease.beta": {
+    "en": "Beta",
+    "es": "Beta",
+    "fa": "آزمایشی",
+    "ar": "تجريبي"
+  },
+  "repoRelease.development": {
+    "en": "Development",
+    "es": "Desarrollo",
+    "fa": "در حال توسعه",
+    "ar": "قيد التطوير"
+  },
+  "repoRelease.inherit": {
+    "en": "Repository default",
+    "es": "Predeterminado del repositorio",
+    "fa": "پیش‌فرض مخزن",
+    "ar": "الإعداد الافتراضي للمستودع"
+  },
+  "repoRelease.package": {
+    "en": "Package settings",
+    "es": "Ajustes del paquete",
+    "fa": "تنظیمات بسته",
+    "ar": "إعدادات الحزمة"
+  },
+  "repoRelease.review": {
+    "en": "Review updates",
+    "es": "Revisar actualizaciones",
+    "fa": "بررسی به‌روزرسانی‌ها",
+    "ar": "مراجعة التحديثات"
+  },
+  "repoRelease.hold": {
+    "en": "Hold installed version",
+    "es": "Conservar versión instalada",
+    "fa": "نگه‌داشتن نسخهٔ نصب‌شده",
+    "ar": "الاحتفاظ بالإصدار المثبّت"
+  },
+  "repoRelease.held": {
+    "en": "Updates paused for this package.",
+    "es": "Actualizaciones en pausa para este paquete.",
+    "fa": "به‌روزرسانی این بسته متوقف شده است.",
+    "ar": "تحديثات هذه الحزمة متوقفة مؤقتًا."
+  },
+  "repoRelease.apply": {
+    "en": "Review repository settings",
+    "es": "Revisar ajustes del repositorio",
+    "fa": "بررسی تنظیمات مخزن",
+    "ar": "مراجعة إعدادات المستودع"
+  },
+  "repoRelease.saved": {
+    "en": "Repository settings saved.",
+    "es": "Ajustes del repositorio guardados.",
+    "fa": "تنظیمات مخزن ذخیره شد.",
+    "ar": "حُفظت إعدادات المستودع."
+  },
+  "repoRelease.signed": {
+    "en": "Signature verified",
+    "es": "Firma verificada",
+    "fa": "امضا تأیید شد",
+    "ar": "تم التحقق من التوقيع"
+  },
+  "repoRelease.unsigned": {
+    "en": "No signing key pinned",
+    "es": "Sin clave de firma fijada",
+    "fa": "کلید امضایی ثبت نشده است",
+    "ar": "لم يُثبّت مفتاح توقيع"
+  },
+  "repoRelease.unchanged": {
+    "en": "Index unchanged",
+    "es": "Índice sin cambios",
+    "fa": "فهرست تغییری نکرده است",
+    "ar": "لم يتغير الفهرس"
+  },
+  "repoRelease.previous": {
+    "en": "Previous version",
+    "es": "Versión anterior",
+    "fa": "نسخهٔ قبلی",
+    "ar": "الإصدار السابق"
+  },
+  "repoRelease.compatible": {
+    "en": "Compatible",
+    "es": "Compatible",
+    "fa": "سازگار",
+    "ar": "متوافق"
+  },
+  "repoRelease.incompatible": {
+    "en": "This version can’t be installed. Check the app version, required packages and rollback availability.",
+    "es": "No se puede instalar esta versión. Revisa la versión de la app, los paquetes requeridos y si es posible revertir.",
+    "fa": "نصب این نسخه ممکن نیست. نسخهٔ برنامه، بسته‌های لازم و امکان بازگشت را بررسی کنید.",
+    "ar": "يتعذّر تثبيت هذا الإصدار. تحقّق من إصدار التطبيق والحزم المطلوبة وإمكانية التراجع."
+  },
+  "repoRelease.dependencies": {
+    "en": "Required packages",
+    "es": "Paquetes necesarios",
+    "fa": "بسته‌های لازم",
+    "ar": "الحزم المطلوبة"
+  },
+  "repoRelease.replacements": {
+    "en": "Suggested replacements",
+    "es": "Reemplazos sugeridos",
+    "fa": "جایگزین‌های پیشنهادی",
+    "ar": "البدائل المقترحة"
+  },
+  "repoRelease.maintenance": {
+    "en": "Maintenance",
+    "es": "Mantenimiento",
+    "fa": "نگهداری",
+    "ar": "الصيانة"
+  },
+  "repoRelease.changes": {
+    "en": "Changelog",
+    "es": "Historial de cambios",
+    "fa": "تغییرات",
+    "ar": "سجل التغييرات"
+  },
+  "repoRelease.screenshots": {
+    "en": "Screenshots",
+    "es": "Capturas de pantalla",
+    "fa": "تصاویر صفحه",
+    "ar": "لقطات الشاشة"
+  },
+  "repoRelease.screenshot": {
+    "en": "Load screenshot",
+    "es": "Cargar captura",
+    "fa": "بارگیری تصویر",
+    "ar": "تحميل لقطة الشاشة"
+  },
+  "repoRelease.screenshotHint": {
+    "en": "Contact this repository to load the selected screenshot?",
+    "es": "¿Contactar con el repositorio para cargar esta captura?",
+    "fa": "برای دریافت تصویر انتخاب‌شده به مخزن متصل شوید؟",
+    "ar": "هل تريد الاتصال بالمستودع لتحميل اللقطة المحدّدة؟"
+  },
+  "repoRelease.expired": {
+    "en": "This review expired. Refresh the repository and review the release again.",
+    "es": "La revisión caducó. Actualiza el repositorio y vuelve a revisar la versión.",
+    "fa": "مهلت بررسی به پایان رسید. مخزن را تازه‌سازی و نسخه را دوباره بررسی کنید.",
+    "ar": "انتهت صلاحية المراجعة. حدّث المستودع ثم راجع الإصدار مجددًا."
+  },
+  "repoRelease.invalid": {
+    "en": "Check the repository, public key and channel settings.",
+    "es": "Comprueba el repositorio, la clave pública y el canal.",
+    "fa": "مخزن، کلید عمومی و کانال را بررسی کنید.",
+    "ar": "تحقّق من المستودع والمفتاح العام وإعدادات القناة."
+  },
+  "repoRelease.signature": {
+    "en": "Signature verification failed. Check the publisher’s signing key.",
+    "es": "No se pudo verificar la firma. Comprueba la clave de firma del editor.",
+    "fa": "امضا تأیید نشد. کلید امضای ناشر را بررسی کنید.",
+    "ar": "تعذّر التحقق من التوقيع. تحقّق من مفتاح توقيع الناشر."
+  },
+  "repoRelease.integrity": {
+    "en": "The package failed its integrity check.",
+    "es": "No se pudo comprobar la integridad del paquete.",
+    "fa": "صحت بسته تأیید نشد.",
+    "ar": "تعذّر التحقق من سلامة الحزمة."
+  },
+  "repoRelease.limit": {
+    "en": "The repository exceeded the supported limits.",
+    "es": "El repositorio superó los límites admitidos.",
+    "fa": "مخزن از محدودیت‌های مجاز فراتر رفت.",
+    "ar": "تجاوز المستودع الحدود المدعومة."
+  },
+  "repoRelease.unavailable": {
+    "en": "Could not read repository settings.",
+    "es": "No se pudieron leer los ajustes del repositorio.",
+    "fa": "خواندن تنظیمات مخزن ممکن نیست.",
+    "ar": "تعذّرت قراءة إعدادات المستودع."
+  },
+  "repoRelease.sequence": {
+    "en": "Index revision · {0}",
+    "es": "Revisión del índice · {0}",
+    "fa": "نسخهٔ فهرست · {0}",
+    "ar": "مراجعة الفهرس · {0}"
+  },
+  "repoRelease.active": {
+    "en": "Active",
+    "es": "Activo",
+    "fa": "فعال",
+    "ar": "نشط"
+  },
+  "repoRelease.maintained": {
+    "en": "Maintenance only",
+    "es": "Solo mantenimiento",
+    "fa": "فقط نگهداری",
+    "ar": "صيانة فقط"
+  },
+  "repoRelease.archived": {
+    "en": "Archived",
+    "es": "Archivado",
+    "fa": "بایگانی‌شده",
+    "ar": "مؤرشف"
+  },
+  "repoRelease.pinHint": {
+    "en": "Saving settings will also save this repository.",
+    "es": "Guardar los ajustes también guardará este repositorio.",
+    "fa": "با ذخیرهٔ تنظیمات، این مخزن نیز ذخیره می‌شود.",
+    "ar": "سيؤدي حفظ الإعدادات إلى حفظ هذا المستودع أيضًا."
+  },
+  "repoRelease.contact": {
+    "en": "Check these enabled repositories for available sources?",
+    "es": "¿Consultar las fuentes disponibles en estos repositorios activos?",
+    "fa": "مخزن‌های فعال برای یافتن منابع موجود بررسی شوند؟",
+    "ar": "هل تريد البحث عن المصادر المتاحة في هذه المستودعات المفعّلة؟"
+  },
+  "repoRelease.heldHint": {
+    "en": "Held packages keep their installed version until you resume reviews.",
+    "es": "Los paquetes en pausa conservarán su versión hasta que reanudes las revisiones.",
+    "fa": "تا ازسرگیری بررسی، نسخهٔ فعلی بسته حفظ می‌شود.",
+    "ar": "تحتفظ الحزم الموقوفة بإصدارها المثبّت حتى تستأنف المراجعة."
+  }
+}

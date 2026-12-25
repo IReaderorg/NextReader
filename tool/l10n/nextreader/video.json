@@ -460,5 +460,167 @@
     "es": "{0} de {1} MiB",
     "fa": "{0} از {1} مگابایت",
     "ar": "{0} من {1} ميبيبايت"
+  },
+  "video.guide": {
+    "en": "Programme guide",
+    "es": "Guía de programación",
+    "fa": "راهنمای برنامه‌ها",
+    "ar": "دليل البرامج"
+  },
+  "video.radio": {
+    "en": "Radio",
+    "es": "Radio",
+    "fa": "رادیو",
+    "ar": "راديو"
+  },
+  "video.television": {
+    "en": "TV",
+    "es": "TV",
+    "fa": "تلویزیون",
+    "ar": "تلفاز"
+  },
+  "video.upcoming": {
+    "en": "Upcoming",
+    "es": "Próximamente",
+    "fa": "به‌زودی",
+    "ar": "قريبًا"
+  },
+  "video.ended": {
+    "en": "Ended",
+    "es": "Finalizado",
+    "fa": "پایان‌یافته",
+    "ar": "انتهى"
+  },
+  "video.replay": {
+    "en": "Replay",
+    "es": "Repetición",
+    "fa": "بازپخش",
+    "ar": "إعادة"
+  },
+  "video.replayUntil": {
+    "en": "Replay until {0}",
+    "es": "Repetición hasta {0}",
+    "fa": "بازپخش تا {0}",
+    "ar": "الإعادة حتى {0}"
+  },
+  "video.noSeek": {
+    "en": "Seeking unavailable",
+    "es": "No se puede adelantar ni retroceder",
+    "fa": "جلو و عقب رفتن مجاز نیست",
+    "ar": "لا يمكن التقديم أو الترجيع"
+  },
+  "video.destinations": {
+    "en": "Play on another device or app",
+    "es": "Reproducir en otro dispositivo o aplicación",
+    "fa": "پخش با دستگاه یا برنامه‌ای دیگر",
+    "ar": "التشغيل على جهاز آخر أو في تطبيق آخر"
+  },
+  "video.external": {
+    "en": "Open in another player",
+    "es": "Abrir en otro reproductor",
+    "fa": "باز کردن در پخش‌کنندهٔ دیگر",
+    "ar": "فتح في مشغّل آخر"
+  },
+  "video.externalWindows": {
+    "en": "Open in VLC",
+    "es": "Abrir en VLC",
+    "fa": "باز کردن در VLC",
+    "ar": "فتح في VLC"
+  },
+  "video.externalHint": {
+    "en": "Share this track for up to 15 minutes. Keep this page open. Your subtitle and translation settings stay here.",
+    "es": "Comparte la pista hasta 15 minutos. Deja esta página abierta. Los ajustes de subtítulos y traducción se quedan aquí.",
+    "fa": "این محتوا تا ۱۵ دقیقه به اشتراک گذاشته می‌شود. صفحه را باز نگه دارید. تنظیمات زیرنویس و ترجمه در همین برنامه می‌ماند.",
+    "ar": "شارك هذا المسار لمدة تصل إلى ١٥ دقيقة. أبقِ الصفحة مفتوحة. تبقى إعدادات الترجمة والنصوص هنا."
+  },
+  "video.externalError": {
+    "en": "No compatible player opened.",
+    "es": "No se abrió ningún reproductor compatible.",
+    "fa": "پخش‌کنندهٔ سازگاری باز نشد.",
+    "ar": "لم يفتح أي مشغّل متوافق."
+  },
+  "video.externalWindowsError": {
+    "en": "Could not open VLC. Install VLC in the standard Windows location and try again.",
+    "es": "No se pudo abrir VLC. Instálalo en la ubicación predeterminada de Windows y vuelve a intentarlo.",
+    "fa": "VLC باز نشد. آن را در مسیر پیش‌فرض ویندوز نصب و دوباره تلاش کنید.",
+    "ar": "تعذّر فتح VLC. ثبّته في موقع Windows الافتراضي وأعِد المحاولة."
+  },
+  "video.cast": {
+    "en": "Cast to a DLNA device",
+    "es": "Enviar a un dispositivo DLNA",
+    "fa": "پخش روی دستگاه DLNA",
+    "ar": "البث إلى جهاز DLNA"
+  },
+  "video.castAddress": {
+    "en": "Device description URL",
+    "es": "URL de descripción del dispositivo",
+    "fa": "نشانی توضیحات دستگاه",
+    "ar": "رابط وصف الجهاز"
+  },
+  "video.castHint": {
+    "en": "Enter your device’s HTTP address on this network, including the port and XML path. Only use a device you trust.",
+    "es": "Introduce la dirección HTTP de tu dispositivo en esta red con el puerto y la ruta XML. Usa un dispositivo de confianza.",
+    "fa": "نشانی HTTP دستگاه خود در این شبکه را با پورت و مسیر XML وارد کنید. فقط از دستگاه مورد اعتماد استفاده کنید.",
+    "ar": "أدخل عنوان HTTP لجهازك على هذه الشبكة، بما في ذلك المنفذ ومسار XML. استخدم جهازًا موثوقًا فقط."
+  },
+  "video.castConfirm": {
+    "en": "Allow this device to play the selected track over your local network? Keep this page open. Access ends when you stop or after two hours.",
+    "es": "¿Permitir que este dispositivo reproduzca la pista en tu red local? Mantén esta página abierta. El acceso termina al detener la reproducción o al cabo de dos horas.",
+    "fa": "به دستگاه اجازهٔ پخش این محتوا در شبکهٔ محلی داده شود؟ صفحه را باز نگه دارید. دسترسی با توقف پخش یا پس از دو ساعت پایان می‌یابد.",
+    "ar": "هل تسمح لهذا الجهاز بتشغيل المسار عبر شبكتك المحلية؟ أبقِ الصفحة مفتوحة. ينتهي الوصول عند الإيقاف أو بعد ساعتين."
+  },
+  "video.castInvalid": {
+    "en": "Enter a local IPv4 device address with a path ending in .xml.",
+    "es": "Introduce una dirección IPv4 local con una ruta que termine en .xml.",
+    "fa": "نشانی IPv4 محلی دستگاه را با مسیری که به ‎.xml ختم می‌شود وارد کنید.",
+    "ar": "أدخل عنوان IPv4 محليًا للجهاز مع مسار ينتهي بـ ‎.xml."
+  },
+  "video.castError": {
+    "en": "Could not reach this device. Check the address and whether it supports DLNA playback.",
+    "es": "No se pudo conectar. Verifica la dirección y si el dispositivo admite DLNA.",
+    "fa": "اتصال برقرار نشد. نشانی و پشتیبانی دستگاه از DLNA را بررسی کنید.",
+    "ar": "تعذّر الاتصال بالجهاز. تأكّد من العنوان ودعم تشغيل DLNA."
+  },
+  "video.stopSharing": {
+    "en": "Stop sharing",
+    "es": "Dejar de compartir",
+    "fa": "توقف اشتراک",
+    "ar": "إيقاف المشاركة"
+  },
+  "video.remoteControls": {
+    "en": "Playback controls",
+    "es": "Controles de reproducción",
+    "fa": "کنترل پخش",
+    "ar": "عناصر التحكم بالتشغيل"
+  },
+  "video.remoteNotice": {
+    "en": "This player is sharing the current track.",
+    "es": "El reproductor está compartiendo esta pista.",
+    "fa": "این پخش‌کننده در حال اشتراک محتوای فعلی است.",
+    "ar": "يشارك المشغّل المسار الحالي."
+  },
+  "video.resumeHere": {
+    "en": "Return to this player",
+    "es": "Volver a este reproductor",
+    "fa": "بازگشت به این پخش‌کننده",
+    "ar": "العودة إلى هذا المشغّل"
+  },
+  "video.renew": {
+    "en": "Refresh playback link",
+    "es": "Actualizar enlace de reproducción",
+    "fa": "تازه‌سازی پیوند پخش",
+    "ar": "تحديث رابط التشغيل"
+  },
+  "video.expiresSoon": {
+    "en": "This link expires soon. Refresh to keep watching.",
+    "es": "Este enlace caducará pronto. Actualízalo para continuar.",
+    "fa": "این پیوند به‌زودی منقضی می‌شود. برای ادامه آن را تازه کنید.",
+    "ar": "تنتهي صلاحية الرابط قريبًا. حدّثه لمتابعة المشاهدة."
+  },
+  "video.nowPlaying": {
+    "en": "Now playing",
+    "es": "En reproducción",
+    "fa": "در حال پخش",
+    "ar": "قيد التشغيل"
   }
 }
