@@ -242,7 +242,7 @@ pub(super) fn render(
     if tracks.is_empty() || (!build.asset.quality.audio_only && !tracks.iter().any(|t| t.kind == "video")) {
         return Err(UNSUPPORTED.into());
     }
-    if mse { return index(tracks, spec.live, spec.refresh_ms); }
+    if mse { return index(tracks, spec.live, spec.refresh_ms, false, build.asset.quality.seekable); }
     native(&tracks, &spec)
 }
 

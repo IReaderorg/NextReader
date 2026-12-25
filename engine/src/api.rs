@@ -547,7 +547,9 @@ pub fn refresh_linked_book_counted(
     let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
     migration::refresh_linked_book_counted(&mut repo, book_id, revision, details)
 }
-use crate::domain::migration::{ProviderRecoveryDraft, ProviderRecoveryPlan};
+use crate::domain::migration::{
+    ProviderRecoveryDraft, ProviderRecoveryPlan, ProviderOnlineApproval, ProviderOnlinePlan,
+};
 
 pub fn preview_provider_recovery(
     db: String, draft: ProviderRecoveryDraft,
@@ -757,14 +759,16 @@ use crate::data::wasm_sources::{
 
 use crate::data::plugins;
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
-use crate::domain::illustrated::{IllustratedChapter, IllustratedPlan};
+use crate::domain::illustrated::{IllustratedChapter, IllustratedPlan, IllustratedProgress, IllustratedEdit};
 use crate::domain::source_preferences::SourcePreferences;
 use crate::domain::source_health::SourceHealth;
 use crate::domain::update_policy::BookUpdatePolicy;
 use crate::domain::offline_media::OfflineMedia;
 use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
 use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
-use crate::domain::video::{VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoTimeline};
+use crate::domain::attachments::AttachmentCatalog;
+use crate::domain::source_accounts::{SourceAccountPrompt, SourceAccountResult};
+use crate::domain::video::{VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoResolutionReview, VideoTimeline};
 
 pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
     plugins::list(&dir)
@@ -1232,6 +1236,179 @@ pub fn plugin_catalog_for_profile(
 ) -> Result<Vec<PluginOffer>, String> {
     plugin_consent(consent)?;
     plugins::catalog_for_profile(&dir, &url)
+}
+
+pub fn wasm_illustrated_progress(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    book_id: Option<u32>,
+) -> Result<Option<IllustratedProgress>, String> {
+    wasm_sources::illustrated::progress::load(&db, &dir, &selection, &book_url, book_id)
+}
+
+pub fn wasm_illustrated_save(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    edit: IllustratedEdit,
+) -> Result<u32, String> {
+    wasm_sources::illustrated::progress::save(&db, &dir, &selection, &book_url, &edit)
+}
+
+pub fn video_storyboard_frame(
+    ticket: String,
+    position_ms: u32,
+) -> Result<Vec<u8>, String> {
+    crate::data::video_playback::preview(&ticket, position_ms)
+}
+
+pub fn wasm_attachment_catalog(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    operation_id: String,
+) -> Result<AttachmentCatalog, String> {
+    wasm_sources::attachments::catalog(&dir, &selection, &book_url, &operation_id)
+}
+
+pub fn wasm_attachment_fetch(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    id: String,
+    approved_origins: Vec<String>,
+    operation_id: String,
+    consent: bool,
+) -> Result<Vec<u8>, String> {
+    wasm_sources::attachments::fetch(&dir, &selection, &book_url, &id, approved_origins, &operation_id, consent)
+}
+
+pub fn wasm_attachment_cancel(
+    dir: String,
+    selection: WasmSourceSelection,
+    operation_id: String,
+) -> Result<(), String> {
+    wasm_sources::attachments::cancel(&dir, &selection, &operation_id)
+}
+
+pub fn wasm_video_resolution_plan(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    choice_id: String,
+) -> Result<Option<VideoResolutionReview>, String> {
+    wasm_sources::video::resolver::review(&dir, &selection, &book_url, &choice_id)
+}
+
+pub fn wasm_video_resolve(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    choice_id: String,
+    page: u32,
+    token: String,
+    operation_id: String,
+    consent: bool,
+) -> Result<VideoQualityPage, String> {
+    wasm_sources::video::resolver::fetch(&dir, &selection, &book_url, &choice_id, page, &token, &operation_id, consent)
+}
+
+pub fn wasm_video_resolve_cancel(
+    dir: String,
+    selection: WasmSourceSelection,
+    operation_id: String,
+) -> Result<(), String> {
+    wasm_sources::video::resolver::cancel(&dir, &selection, &operation_id)
+}
+
+pub fn wasm_source_begin_sign_in(
+    dir: String,
+    selection: WasmSourceSelection,
+    origin: String,
+    review: String,
+    allow_renewal: bool,
+    consent: bool,
+) -> Result<SourceAccountPrompt, String> {
+    wasm_sources::access::accounts::begin(&dir, &selection, &origin, &review, allow_renewal, consent)
+}
+
+pub fn wasm_source_finish_sign_in(
+    dir: String,
+    selection: WasmSourceSelection,
+    origin: String,
+    review: String,
+    attempt: String,
+    consent: bool,
+) -> Result<SourceAccountResult, String> {
+    wasm_sources::access::accounts::finish(&dir, &selection, &origin, &review, &attempt, consent)
+}
+
+pub fn wasm_source_cancel_sign_in(
+    dir: String,
+    selection: WasmSourceSelection,
+    attempt: String,
+) -> Result<(), String> {
+    wasm_sources::access::accounts::cancel(&dir, &selection, &attempt)
+}
+
+pub fn wasm_source_renew_sign_in(
+    dir: String,
+    selection: WasmSourceSelection,
+    origin: String,
+    review: String,
+    consent: bool,
+) -> Result<(), String> {
+    wasm_sources::access::accounts::renew(&dir, &selection, &origin, &review, consent)
+}
+
+pub fn wasm_source_forget_sign_in(
+    dir: String,
+    selection: WasmSourceSelection,
+    origin: String,
+    review: String,
+    consent: bool,
+) -> Result<(), String> {
+    wasm_sources::access::accounts::forget(&dir, &selection, &origin, &review, consent)
+}
+
+pub fn wasm_pause_access(
+    dir: String,
+) -> Result<(), String> {
+    wasm_sources::access::pause(&dir);
+    Ok(())
+}
+
+pub fn provider_online_preview(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    draft: ProviderRecoveryDraft,
+    operation_id: String,
+    consent: bool,
+) -> Result<ProviderOnlinePlan, String> {
+    crate::data::migration::online::preview(&db, &dir, &selection, draft, &operation_id, consent)
+}
+
+pub fn provider_online_apply(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    draft: ProviderRecoveryDraft,
+    operation_id: String,
+    approval: ProviderOnlineApproval,
+) -> Result<BookSummary, String> {
+    crate::data::migration::online::apply(&db, &dir, &selection, draft, &operation_id, approval)
+}
+
+pub fn provider_online_cancel(
+    dir: String,
+    selection: WasmSourceSelection,
+    operation_id: String,
+) -> Result<(), String> {
+    crate::data::migration::online::cancel(&dir, &selection, &operation_id)
 }
 
 pub fn wasm_inspect_bytes(wasm_bytes: Vec<u8>) -> Result<WasmSourceInspect, String> {

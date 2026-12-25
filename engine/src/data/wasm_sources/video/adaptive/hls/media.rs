@@ -24,12 +24,23 @@ impl Media {
                 let i = (clock.sequence - self.sequence) as usize;
                 clock.start.checked_sub(self.segments.get(i).ok_or(INVALID)?.start_ms).ok_or(STALE)?
             }
-            Some(clock) => clock.end,
+            Some(clock) => {
+                // A backgrounded tab or an unselected quality can miss an
+                // entire window. Keep elapsed time instead of replaying the
+                // new tail immediately after the previous visible fragment.
+                let gap = self.sequence - clock.sequence - 1;
+                let step = self.segments.first().ok_or(INVALID)?.duration_ms;
+                let skipped = gap.checked_mul(step).ok_or(LIMIT)?;
+                clock.end.checked_add(skipped).ok_or(LIMIT)?
+            }
             None if clocks.len() >= MAX_TRACKS => return Err(LIMIT.into()),
             None => 0,
         };
         for piece in &mut self.segments {
             piece.start_ms = piece.start_ms.checked_add(offset).ok_or(LIMIT)?;
+            if piece.start_ms > 48 * 60 * 60 * 1000 {
+                return Err(LIMIT.into());
+            }
         }
         let tail = self.segments.last().ok_or(INVALID)?;
         clocks.insert(id.to_owned(), Clock {

@@ -2,6 +2,7 @@ use super::{Options, Result, USAGE, module, read};
 use nextreader_source_host::capabilities::{Capability, Negotiation, SUPPORTED};
 use nextreader_source_host::media::ManifestReview;
 use nextreader_source_host::policy::NetworkPolicy;
+use nextreader_source_host::preferences::Schema;
 use nextreader_source_host::protocol::ABI_VERSION;
 use nextreader_source_host::repository::{
     WASM_LIMIT, is_valid_source_id, manifest_origins, releases, verify_release,
@@ -12,6 +13,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 
 const CONTRACT: &str = "cannot read a compatible source manifest. Check the ABI, capabilities and --source ID";
 const INDEX: &str = "invalid release index. Check the schema, channels, assets and --repo-url";
@@ -21,7 +23,9 @@ const UTILITIES: &str = "Prefer host.utilities v1 for JSON paths, XML, regex, en
 pub(super) struct Contract {
     pub review: ManifestReview,
     pub origins: Vec<String>,
-    features: Negotiation,
+    pub features: Negotiation,
+    pub settings: Option<Arc<Schema>>,
+    pub account_origins: Vec<String>,
 }
 
 pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
@@ -36,38 +40,65 @@ pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
     if !is_valid_source_id(&review.manifest.id) {
         return Err(CONTRACT);
     }
-    if features.enabled.iter().any(|entry| entry.id == nextreader_source_host::preferences::ID) {
-        host.preferences(bytes, &closed).map_err(|_| "invalid guest preferences schema")?;
-    }
+    let settings = if features.enabled.iter().any(|entry| entry.id == nextreader_source_host::preferences::ID) {
+        host.preferences(bytes, &closed).map_err(|_| "invalid guest preferences schema")?
+    } else {
+        None
+    };
+    let account_origins = if features.enabled.iter().any(|entry| entry.id == nextreader_source_host::accounts::ID) {
+        host.accounts(bytes, &closed).map_err(|_| "invalid public device-account configuration")?
+            .into_iter().map(|account| account.origin).collect()
+    } else {
+        Vec::new()
+    };
     let origins = manifest_origins(&review.manifest.base_urls).map_err(|_| "invalid public source origin")?;
-    Ok(Contract { review, origins, features })
+    Ok(Contract { review, origins, features, settings, account_origins })
 }
 
-fn catalog(path: &str, url: &str) -> Result<releases::Catalog> {
+struct Index {
+    catalog: releases::Catalog,
+    signed: Option<(i64, i64)>,
+}
+
+fn catalog(path: &str, url: &str, options: &Options<'_>) -> Result<Index> {
     let raw = read(Path::new(path), 2 * 1024 * 1024)?;
-    releases::parse(&raw, url).map_err(|_| INDEX)
+    let signed = match (options.get("--public-key"), options.get("--signature")) {
+        (None, None) => None,
+        (Some(key), Some(file)) => {
+            let signature = read(Path::new(file), 130)?;
+            let metadata = releases::verify_signature(url, key, &raw, &signature)
+                .map_err(|_| "invalid or expired signed index. Check the trusted key, signature and repository URL")?;
+            Some((metadata.sequence, metadata.expires_at))
+        }
+        _ => return Err("supply both --public-key KEY and --signature FILE"),
+    };
+    Ok(Index { catalog: releases::parse(&raw, url).map_err(|_| INDEX)?, signed })
 }
 
-fn release_summary(index: &releases::Catalog) -> Value {
+fn release_summary(index: &Index, output: &mut Value) {
     let mut channels = BTreeMap::new();
-    for row in &index.rows {
+    for row in &index.catalog.rows {
         *channels.entry(&row.channel).or_insert(0usize) += 1;
     }
-    json!({
-        "releases":index.rows.len(), "channels":channels,
-        "supportedAbiRows":index.rows.iter().filter(|row| row.entry.abi == ABI_VERSION).count(),
-    })
+    output["releases"] = index.catalog.rows.len().into();
+    output["channels"] = json!(channels);
+    output["supportedAbiRows"] = index.catalog.rows.iter().filter(|row| row.entry.abi == ABI_VERSION).count().into();
+    output["signatureVerified"] = index.signed.is_some().into();
+    if let Some((sequence, expiry)) = index.signed {
+        output["sequence"] = sequence.into();
+        output["expiresAt"] = expiry.into();
+    }
 }
 
 pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
     let input = options.single()?;
     let selected = options.get("--source");
     let index = match (options.get("--index"), options.get("--repo-url")) {
-        (None, None) => None,
-        (Some(path), Some(url)) => Some(catalog(path, url)?),
+        (None, None) if options.get("--public-key").is_none() && options.get("--signature").is_none() => None,
+        (Some(path), Some(url)) => Some(catalog(path, url, options)?),
         (None, Some(url)) if selected.is_none() && input.to_ascii_lowercase().ends_with(".json") => {
-            let mut out = release_summary(&catalog(input, url)?);
-            out["moduleVerified"] = false.into();
+            let mut out = json!({"moduleVerified":false, "digestVerified":false});
+            release_summary(&catalog(input, url, options)?, &mut out);
             println!("{out:#}");
             return Ok(());
         }
@@ -111,12 +142,17 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
     out["compatible"] = true.into();
     out["supportedCapabilities"] = json!(SUPPORTED);
     out["guidance"] = UTILITIES.into();
+    if command == "validate" {
+        out["signatureVerified"] = false.into();
+        out["moduleVerified"] = false.into();
+        out["digestVerified"] = false.into();
+    }
     if let Some(index) = index {
         let mut verified = Vec::new();
         for contract in &contracts {
             let manifest = &contract.review.manifest;
             let mut found = false;
-            for row in index.rows.iter().filter(|row| {
+            for row in index.catalog.rows.iter().filter(|row| {
                 row.entry.id == manifest.id && row.entry.version == manifest.version
                     && row.entry.sha256 == digest
             }) {
@@ -131,9 +167,10 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
                 return Err(MISMATCH);
             }
         }
-        out["index"] = release_summary(&index);
+        release_summary(&index, &mut out);
         out["verifiedReleases"] = Value::Array(verified);
         out["moduleVerified"] = true.into();
+        out["digestVerified"] = true.into();
     }
     if command == "package" {
         let output = options.get("--out").ok_or(USAGE)?;
@@ -147,6 +184,10 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
 fn report(contract: &Contract) -> Value {
     let mut result = json!(contract.review);
     result["origins"] = json!(contract.origins);
+    if !contract.account_origins.is_empty() {
+        result["accountCount"] = contract.account_origins.len().into();
+        result["accountOrigins"] = json!(contract.account_origins);
+    }
     if !contract.features.enabled.is_empty() || !contract.features.skipped.is_empty() {
         result["negotiation"] = json!(contract.features);
     }
@@ -205,6 +246,9 @@ fn docs(contracts: &[Contract], digest: &str, size: usize) {
         println!("- Adult content {}", m.nsfw);
         println!("- Latest listing {}", m.supports_latest);
         println!("- Page actions {}", contract.review.page_actions.len());
+        if !contract.account_origins.is_empty() {
+            println!("- Device account origins {}", contract.account_origins.len());
+        }
         println!("- Enabled capabilities {}", features(&contract.features.enabled));
         println!("- Skipped optional capabilities {}", features(&contract.features.skipped));
         for origin in &contract.origins {

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const ID: &str = "source.content";
+pub const RESOLVE_ID: &str = "source.resolve";
 pub const VERSION: u32 = 1;
 pub(crate) const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const LIMIT: &str = "source.limit";
@@ -167,6 +168,11 @@ pub struct MetadataValue {
 pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
     validation::request(request)?;
     Ok(Command { op: "content", version: VERSION, request })
+}
+
+pub(crate) fn resolve_command(request: &Request) -> Result<Command<'_>, String> {
+    validation::request(request)?;
+    Ok(Command { op: "resolve", version: VERSION, request })
 }
 
 pub(crate) fn checked_response(

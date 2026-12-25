@@ -100,7 +100,7 @@ class _PreferenceFields extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (origin != null) Text(origin, textDirection: TextDirection.ltr),
-            Text(unavailable ?? (secret ? s.sourcePreferenceSecret : s.sourcePreferenceLogin)),
+            Text(unavailable ?? (secret ? s.sourcePreferenceSecret : s.sourceAccountPreference)),
             if (item.hint case final text?) Text(text),
           ],
         ),

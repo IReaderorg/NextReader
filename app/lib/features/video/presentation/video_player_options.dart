@@ -1,0 +1,284 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../design/controls.dart';
+import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
+import '../../sources/domain/source_video.dart';
+import '../../security/security_controller.dart';
+
+enum PlayerAction { quality, timeline, storyboard, share, reload, autoRefresh, backup, save }
+
+class PlayerActions extends StatelessWidget {
+  const PlayerActions({
+    super.key,
+    required this.edition,
+    required this.backup,
+    required this.multiple,
+    required this.renew,
+    required this.share,
+    required this.hasChapters,
+    required this.hasPreview,
+    required this.hasTranscript,
+  });
+
+  final PlaybackEdition? edition;
+  final PlaybackEdition? backup;
+  final bool multiple;
+  final bool renew;
+  final bool share;
+  final bool hasChapters;
+  final bool hasPreview;
+  final bool hasTranscript;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final edition = this.edition;
+    Widget tile(PlayerAction action, IconData icon, String label, {Widget? subtitle}) =>
+        ListTile(
+          leading: Icon(icon),
+          title: Text(label),
+          subtitle: subtitle,
+          onTap: () => Navigator.pop(context, action),
+        );
+    return ListView(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      children: [
+        Text(s.videoRemoteControls, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: Space.lg),
+        SettingsGroup(
+          children: [
+            if (edition != null && multiple)
+              tile(PlayerAction.quality, Icons.high_quality_outlined, s.videoQuality,
+                  subtitle: EditionInfo(edition)),
+            if (hasPreview)
+              tile(PlayerAction.storyboard, Icons.movie_filter_outlined, s.videoStoryboard),
+            if (hasChapters || hasTranscript)
+              tile(
+                PlayerAction.timeline, Icons.list_alt_rounded,
+                hasTranscript
+                    ? s.videoTranscript
+                    : s.videoChapters,
+              ),
+            if (edition != null) ...[
+              tile(PlayerAction.reload, Icons.refresh_rounded, s.videoReload,
+                  subtitle: multiple ? null : EditionInfo(edition)),
+              if (edition.expiresAt != null && !edition.live && !edition.replay)
+                SwitchListTile(
+                  title: Text(s.videoAutoRefresh),
+                  subtitle: Text(s.videoAutoRefreshHint),
+                  value: renew,
+                  onChanged: (_) => Navigator.pop(context, PlayerAction.autoRefresh),
+                ),
+              if (multiple && !edition.live)
+                tile(PlayerAction.backup, Icons.alt_route_rounded, s.videoFallback,
+                    subtitle: backup == null
+                        ? Text(s.videoFallbackHint)
+                        : EditionInfo(backup!)),
+              if (edition.downloadAllowed && !edition.adaptive && !edition.live && !edition.replay)
+                tile(PlayerAction.save, Icons.download_outlined, s.videoSaveOffline),
+              if (share)
+                tile(PlayerAction.share, Icons.cast_rounded, s.videoDestinations),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class PlayerEditionPicker extends StatelessWidget {
+  const PlayerEditionPicker({
+    super.key,
+    required this.candidates,
+    required this.backup,
+    required this.selectedId,
+    required this.backupId,
+    this.onPicked,
+  });
+
+  final List<PlaybackEdition> candidates;
+  final bool backup;
+  final String? selectedId;
+  final String? backupId;
+  final ValueChanged<PlaybackEdition>? onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final remove = backup && backupId != null;
+    return ListView.builder(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      itemCount: 1 + (remove ? 1 : 0) + candidates.length,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: Space.lg),
+            child: Text(
+              backup ? s.videoFallback : s.videoQuality,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          );
+        }
+        if (remove && index == 1) {
+          return ListTile(
+            leading: const Icon(Icons.link_off_rounded),
+            title: Text(s.videoStopFallback),
+            onTap: () => Navigator.pop(context, -1),
+          );
+        }
+        final slot = index - (remove ? 2 : 1);
+        final item = candidates[slot];
+        final current = item.id == selectedId;
+        final active = backup ? item.id == backupId : current;
+        final enabled = !current && (!backup || !item.live);
+        return ListTile(
+          selected: active,
+          enabled: enabled,
+          leading: Icon(item.audioOnly ? Icons.headphones_rounded : Icons.high_quality_outlined),
+          title: Text(item.label.isEmpty ? item.host : item.label),
+          subtitle: EditionInfo(item),
+          trailing: active
+              ? const Icon(Icons.check_rounded)
+              : item.deferred
+              ? const Icon(Icons.chevron_right_rounded)
+              : null,
+          onTap: !enabled ? null : () {
+            if (onPicked case final pick?) {
+              pick(item);
+            } else {
+              Navigator.pop(context, slot);
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+class EditionInfo extends StatelessWidget {
+  const EditionInfo(this.item, {super.key});
+  final PlaybackEdition item;
+
+  @override
+  Widget build(BuildContext context) {
+    final metadata = [
+      item.server,
+      item.language,
+      item.edition,
+      item.codec,
+      if (item.format case final format?) format.toUpperCase(),
+      if (item.resolution case final pixels?) '${pixels}p',
+      if (!item.deferred) item.host,
+    ].whereType<String>().where((entry) => entry.isNotEmpty).toSet();
+    if (metadata.isEmpty) return const SizedBox.shrink();
+    return Text(metadata.join(' · '), overflow: TextOverflow.ellipsis, maxLines: 3);
+  }
+}
+
+
+/// A server can yield multiple independent editions. Display rows as they
+/// arrive, and keep the usable ones if a later page fails.
+class PlayerServerPicker extends StatefulWidget {
+  const PlayerServerPicker({
+    super.key,
+    required this.load,
+    required this.selectedId,
+    required this.backup,
+  });
+
+  final Stream<List<PlaybackEdition>> Function(BuildContext) load;
+  final String? selectedId;
+  final bool backup;
+
+  @override
+  State<PlayerServerPicker> createState() => _PlayerServerPickerState();
+}
+
+class _PlayerServerPickerState extends State<PlayerServerPicker> {
+  final _items = <String, PlaybackEdition>{};
+  StreamSubscription<List<PlaybackEdition>>? _stream;
+  bool _done = false;
+  bool _failed = false;
+  bool _sealed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _sealed) return;
+      _stream = widget.load(context).listen(
+        (batch) {
+          if (!mounted || _sealed) return;
+          setState(() {
+            for (final item in batch) {
+              _items[item.id] = item;
+            }
+          });
+        },
+        onError: (Object _, StackTrace _) {
+          if (mounted && !_sealed) {
+            setState(() {
+              _failed = true;
+              _done = true;
+            });
+          }
+        },
+        onDone: () {
+          if (!mounted || _sealed) return;
+          if (_items.isEmpty) {
+            Navigator.maybePop(context);
+          } else {
+            setState(() => _done = true);
+          }
+        },
+        cancelOnError: true,
+      );
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_sealed && SecurityScope.maybeOf(context)?.sealed == true) {
+      _sealed = true;
+      _items.clear();
+      unawaited(_stream?.cancel());
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_stream?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (!_done && !_sealed) const LinearProgressIndicator(),
+      if (_failed || _sealed)
+        Padding(
+          padding: Space.sheet,
+          child: Text(_sealed ? context.l10n.videoLocked : context.l10n.videoUnavailable),
+        ),
+      if (!_sealed && _items.isNotEmpty)
+        Flexible(
+          child: PlayerEditionPicker(
+            candidates: _items.values.toList(growable: false),
+            backup: widget.backup,
+            selectedId: widget.selectedId,
+            backupId: null,
+            onPicked: (item) => Navigator.pop(context, item),
+          ),
+        )
+      else if (!_done && !_sealed)
+        Padding(padding: Space.sheet, child: Text(context.l10n.videoResolve)),
+    ],
+  );
+}

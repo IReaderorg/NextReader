@@ -2409,6 +2409,268 @@ Future<List<PluginOffer>> pluginCatalogForProfile({
   return _many(value, PluginOffer.fromJson);
 }
 
+Future<IllustratedProgress?> wasmIllustratedProgress({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  int? bookId,
+}) async {
+  final value = await httpApiClient.call('wasm_illustrated_progress', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'bookId': bookId,
+  });
+  return value == null ? null : _one(value, IllustratedProgress.fromJson);
+}
+
+Future<int> wasmIllustratedSave({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required IllustratedEdit edit,
+}) async {
+  final value = await httpApiClient.call('wasm_illustrated_save', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'edit': edit.toJson(),
+  });
+  return value as int;
+}
+
+Future<Uint8List> videoStoryboardFrame({
+  required String ticket,
+  required int positionMs,
+}) async {
+  final value = await httpApiClient.call('video_storyboard_frame', {
+    'ticket': ticket,
+    'positionMs': positionMs,
+  });
+  return _unb64(value);
+}
+
+Future<AttachmentCatalog> wasmAttachmentCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String operationId,
+}) async {
+  final value = await httpApiClient.call('wasm_attachment_catalog', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'operationId': operationId,
+  });
+  return _one(value, AttachmentCatalog.fromJson);
+}
+
+Future<Uint8List> wasmAttachmentFetch({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_attachment_fetch', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'id': id,
+    'approvedOrigins': approvedOrigins,
+    'operationId': operationId,
+    'consent': consent,
+  });
+  return _unb64(value);
+}
+
+Future<void> wasmAttachmentCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) async {
+  await httpApiClient.call('wasm_attachment_cancel', {
+    'selection': selection.toJson(),
+    'operationId': operationId,
+  });
+}
+
+Future<VideoResolutionReview?> wasmVideoResolutionPlan({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+}) async {
+  final value = await httpApiClient.call('wasm_video_resolution_plan', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'choiceId': choiceId,
+  });
+  return value == null ? null : _one(value, VideoResolutionReview.fromJson);
+}
+
+Future<VideoQualityPage> wasmVideoResolve({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+  required int page,
+  required String token,
+  required String operationId,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_video_resolve', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'choiceId': choiceId,
+    'page': page,
+    'token': token,
+    'operationId': operationId,
+    'consent': consent,
+  });
+  return _one(value, VideoQualityPage.fromJson);
+}
+
+Future<void> wasmVideoResolveCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) async {
+  await httpApiClient.call('wasm_video_resolve_cancel', {
+    'selection': selection.toJson(),
+    'operationId': operationId,
+  });
+}
+
+Future<SourceAccountPrompt> wasmSourceBeginSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool allowRenewal,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_source_begin_sign_in', {
+    'selection': selection.toJson(),
+    'origin': origin,
+    'review': review,
+    'allowRenewal': allowRenewal,
+    'consent': consent,
+  });
+  return _one(value, SourceAccountPrompt.fromJson);
+}
+
+Future<SourceAccountResult> wasmSourceFinishSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required String attempt,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_source_finish_sign_in', {
+    'selection': selection.toJson(),
+    'origin': origin,
+    'review': review,
+    'attempt': attempt,
+    'consent': consent,
+  });
+  return _one(value, SourceAccountResult.fromJson);
+}
+
+Future<void> wasmSourceCancelSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String attempt,
+}) async {
+  await httpApiClient.call('wasm_source_cancel_sign_in', {
+    'selection': selection.toJson(),
+    'attempt': attempt,
+  });
+}
+
+Future<void> wasmSourceRenewSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool consent,
+}) async {
+  await httpApiClient.call('wasm_source_renew_sign_in', {
+    'selection': selection.toJson(),
+    'origin': origin,
+    'review': review,
+    'consent': consent,
+  });
+}
+
+Future<void> wasmSourceForgetSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool consent,
+}) async {
+  await httpApiClient.call('wasm_source_forget_sign_in', {
+    'selection': selection.toJson(),
+    'origin': origin,
+    'review': review,
+    'consent': consent,
+  });
+}
+
+Future<void> wasmPauseAccess({
+  required String dir,
+}) async {
+  await httpApiClient.call('wasm_pause_access', {
+  });
+}
+
+Future<ProviderOnlinePlan> providerOnlinePreview({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required ProviderRecoveryDraft draft,
+  required String operationId,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('provider_online_preview', {
+    'selection': selection.toJson(),
+    'draft': draft.toJson(),
+    'operationId': operationId,
+    'consent': consent,
+  });
+  return _one(value, ProviderOnlinePlan.fromJson);
+}
+
+Future<BookSummary> providerOnlineApply({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required ProviderRecoveryDraft draft,
+  required String operationId,
+  required ProviderOnlineApproval approval,
+}) async {
+  final value = await httpApiClient.call('provider_online_apply', {
+    'selection': selection.toJson(),
+    'draft': draft.toJson(),
+    'operationId': operationId,
+    'approval': approval.toJson(),
+  });
+  return _one(value, BookSummary.fromJson);
+}
+
+Future<void> providerOnlineCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) async {
+  await httpApiClient.call('provider_online_cancel', {
+    'selection': selection.toJson(),
+    'operationId': operationId,
+  });
+}
+
 Future<WasmSourceInspect> wasmInspectBytes({
   required List<int> wasmBytes,
 }) async => _one(

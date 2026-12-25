@@ -74,6 +74,8 @@ pub struct VideoQualityPage {
 pub struct VideoTimeline {
     pub markers: Vec<VideoMarker>,
     pub transcript: Vec<VideoCue>,
+    #[serde(default)]
+    pub preview_interval_ms: Option<u32>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -82,4 +84,12 @@ pub struct VideoMarker {
     pub kind: String,
     pub start_ms: u32,
     pub end_ms: u32,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoResolutionReview {
+    pub source_id: String,
+    pub origins: Vec<String>,
+    pub token: String,
 }

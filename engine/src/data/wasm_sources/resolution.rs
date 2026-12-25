@@ -5,6 +5,8 @@ use super::{NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection,
 use nextreader_source_host::{content, repository::approve_manifest_origins};
 use nextreader_source_sdk::protocol::ABI_VERSION;
 
+use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
+
 const DENIED: &str = "source.permission";
 const STALE: &str = "source.stale";
 const INVALID: &str = "source.invalid_response";
@@ -20,8 +22,19 @@ pub(super) struct Grant {
 
 impl Grant {
     pub fn snapshot(dir: &str, selected: &WasmSourceSelection) -> Result<(Self, Vec<u8>), String> {
-        let installer = SourceInstaller::new(dir);
         let _guard = source_guard();
+        let grant = Self::approved(dir, selected)?;
+        let bytes = grant.installer.read_wasm(&grant.source_id).map_err(|_| STALE)?;
+        Ok((grant, bytes))
+    }
+
+    pub fn authority(dir: &str, selected: &WasmSourceSelection) -> Result<Self, String> {
+        let _guard = source_guard();
+        Self::approved(dir, selected)
+    }
+
+    fn approved(dir: &str, selected: &WasmSourceSelection) -> Result<Self, String> {
+        let installer = SourceInstaller::new(dir);
         let row = installer
             .installed_source_bounded(&selected.source_id, 8 * 1024 * 1024)
             .map_err(|_| STALE)?
@@ -41,15 +54,44 @@ impl Grant {
         // Reuse the read-only request fingerprint. It binds profile, grants,
         // binary digest and session generation without making a network call.
         let revision = installer.webview_revision(&row.id, primary).map_err(|_| STALE)?;
-        let bytes = installer.read_wasm(&row.id).map_err(|_| STALE)?;
-        let grant = Self {
+        Ok(Self {
             installer,
             profile: dir.to_owned(),
             source_id: row.id,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
-        };
-        Ok((grant, bytes))
+        })
+    }
+
+    /// Only call after a user has approved all origins on this exact grant.
+    /// Resolvers are anonymous. No catalog credentials or settings flow from
+    /// a metadata provider to an extractor, or back into the playback session.
+    pub fn selected_page(
+        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+    ) -> Result<content::Response, String> {
+        self.current()?;
+        let runtime = host().for_source(&self.source_id)?;
+        let mut ctx = SourceContext::new(self.policy.clone());
+        ctx.limits.deadline = Duration::from_secs(12);
+        ctx.limits.max_requests = 4;
+        ctx.limits.max_response_bytes = ctx.limits.max_response_bytes.min(2 * 1024 * 1024);
+        ctx.cancelled = cancelled;
+        let (review, features) = runtime.inspect_contract(wasm, &ctx)?;
+        if review.manifest.id != self.source_id || review.manifest.nsfw {
+            return Err(DENIED.into());
+        }
+        let result = if features.enabled.iter().any(|entry| {
+            entry.id == content::RESOLVE_ID && entry.version == content::VERSION
+        }) {
+            runtime.resolve_content(wasm, request, &mut ctx)
+        } else {
+            runtime.content(wasm, request, &ctx)
+        }?;
+        if ctx.cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
+        self.current()?;
+        Ok(result)
     }
 
     pub fn current(&self) -> Result<(), String> {
@@ -67,6 +109,7 @@ impl Grant {
 pub(super) struct Extraction {
     pub grant: Grant,
     wasm: Vec<u8>,
+    pub network: bool,
     key: String,
 }
 
@@ -114,16 +157,25 @@ impl Extraction {
             .map_err(|_| DENIED)?;
         owner.current()?;
         grant.current()?;
-        Ok(Some(Self { grant, wasm, key }))
+        let network = features.enabled.iter().any(|entry| {
+            entry.id == content::RESOLVE_ID && entry.version == content::VERSION
+        });
+        Ok(Some(Self { grant, wasm, key, network }))
     }
 
     /// The caller can stop between pages, or retain previously emitted pages
     /// after a partial failure. Only this extractor's host can validate its URLs.
     pub fn page(&self, cursor: Option<String>) -> Result<content::Response, String> {
-        self.grant.current()?;
-        let result = host().for_source(&self.grant.source_id)?.content(&self.wasm, &content::Request {
+        if self.network { return Err(DENIED.into()); }
+        self.selected_page(cursor, Arc::new(AtomicBool::new(false)))
+    }
+
+    pub fn selected_page(
+        &self, cursor: Option<String>, cancelled: Arc<AtomicBool>,
+    ) -> Result<content::Response, String> {
+        let result = self.grant.selected_page(&self.wasm, &content::Request {
             work_key: self.key.clone(), cursor, ..Default::default()
-        }, &SourceContext::new(self.grant.policy.clone()))?;
+        }, cancelled)?;
         for track in result.work.parts.iter().flat_map(|p| &p.segments).flat_map(|s| &s.tracks) {
             if track.deferred_key.is_some() {
                 // A selected extension may not silently chain another installation.

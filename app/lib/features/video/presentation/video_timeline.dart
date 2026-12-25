@@ -6,7 +6,7 @@ import '../../../l10n/app_strings.dart';
 import '../domain/subtitles.dart';
 import 'subtitle_controls.dart';
 
-String _time(AppStrings s, int millis) {
+String playbackTime(AppStrings s, int millis) {
   final seconds = Duration(milliseconds: millis).inSeconds;
   String two(int value) => s.formatNumber(value).padLeft(2, s.formatNumber(0));
   return [
@@ -79,7 +79,7 @@ class VideoTimelineSheet extends StatelessWidget {
                         ListTile(
                           leading: const Icon(Icons.flag_outlined),
                           title: Text(_name(s, marker.kind)),
-                          subtitle: Text(_time(s, marker.startMs)),
+                          subtitle: Text(playbackTime(s, marker.startMs)),
                           onTap: seekable
                               ? () => Navigator.pop(context, marker.startMs)
                               : null,
@@ -105,7 +105,7 @@ class VideoTimelineSheet extends StatelessWidget {
                   selectedColor: theme.colorScheme.onSecondaryContainer,
                   shape: const RoundedRectangleBorder(borderRadius: Space.control),
                   leading: Text(
-                    _time(s, time < 0 ? 0 : time),
+                    playbackTime(s, time < 0 ? 0 : time),
                     style: theme.textTheme.labelLarge,
                     textDirection: TextDirection.ltr,
                   ),

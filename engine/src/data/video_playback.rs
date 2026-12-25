@@ -13,7 +13,7 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const MAX_PLAYERS: usize = 3;
@@ -36,6 +36,8 @@ struct Player {
     host: String,
     path: String,
     created: Instant,
+    lifetime: Duration,
+    live_reader: Mutex<()>,
     stopped: AtomicBool,
     connections: AtomicUsize,
     used: AtomicBool,
@@ -71,12 +73,25 @@ fn start_listener(
         Asset::Remote(remote) if destination.is_none() => AdaptiveSession::new(remote, &ticket)?,
         _ => None,
     };
+    let lifetime = match &asset {
+        Asset::Remote(remote) => match remote.quality().expires_at {
+            Some(end) => {
+                let until = Duration::from_secs(u64::try_from(end).map_err(|_| "video.expired")?);
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "video.expired")?;
+                until.checked_sub(now).ok_or("video.expired")?.min(MAX_AGE)
+            }
+            None => MAX_AGE,
+        },
+        Asset::Local(_) => MAX_AGE,
+    };
     let player = Arc::new(Player {
         asset,
         adaptive,
         host,
         path,
         created: Instant::now(),
+        lifetime,
+        live_reader: Mutex::new(()),
         stopped: AtomicBool::new(false),
         connections: AtomicUsize::new(0),
         used: AtomicBool::new(false),
@@ -117,10 +132,25 @@ fn current(ticket: &str) -> Result<Arc<Player>, String> {
 pub fn timeline(ticket: &str) -> Result<crate::domain::video::VideoTimeline, String> {
     let player = current(ticket)?;
     match &player.asset {
-        Asset::Remote(asset) if asset.still_allowed() => Ok(asset.timeline().clone()),
+        Asset::Remote(asset) if asset.still_allowed() => {
+            let mut timeline = asset.timeline().clone();
+            timeline.preview_interval_ms = asset.preview_interval_ms();
+            Ok(timeline)
+        }
         Asset::Remote(_) => Err("video.stale".into()),
         Asset::Local(_) => Ok(Default::default()),
     }
+}
+
+/// A single, cropped frame belonging to this player. No separate image
+/// fetcher or reusable upstream sprite address is exposed to the UI.
+pub fn preview(ticket: &str, position_ms: u32) -> Result<Vec<u8>, String> {
+    let player = current(ticket)?;
+    let Asset::Remote(asset) = &player.asset else { return Err("video.unsupported".into()) };
+    if !asset.still_allowed() { return Err("video.stale".into()); }
+    let bytes = asset.preview(position_ms)?;
+    if !player.active() || !asset.still_allowed() { return Err("video.stale".into()); }
+    Ok(bytes)
 }
 
 /// Read a reviewed track through the same grant and limits as playback.
@@ -157,7 +187,7 @@ pub fn close(ticket: &str) -> Result<(), String> {
 
 impl Player {
     fn active(&self) -> bool {
-        !self.stopped.load(Ordering::Acquire) && self.created.elapsed() < MAX_AGE
+        !self.stopped.load(Ordering::Acquire) && self.created.elapsed() < self.lifetime
             && !matches!(&self.asset, Asset::Local(saved) if !saved.active())
             && self.destination.as_ref().is_none_or(|scope| scope.active(self))
     }
@@ -235,6 +265,18 @@ impl Player {
         if !self.active() {
             return empty(&mut socket, "410 Gone");
         }
+        let direct_live = self.adaptive.is_none() && matches!(&self.asset,
+            Asset::Remote(asset) if asset.quality().live && !asset.quality().seekable);
+        // A station must not multiply a reader's long-lived upstream socket
+        // for parallel decoder probes or a second local client.
+        let _reader = if direct_live {
+            let Ok(guard) = self.live_reader.try_lock() else {
+                return empty(&mut socket, "409 Conflict");
+            };
+            Some(guard)
+        } else {
+            None
+        };
         self.used.store(true, Ordering::Release);
         let range = request.range.as_deref();
         let opened = match &self.asset {
@@ -259,7 +301,12 @@ impl Player {
         }
         let status = if stream.content_range.is_some() { "206 Partial Content" } else { "200 OK" };
         let headers = if self.destination.is_some() { HANDOFF_HEADERS } else { HEADERS };
-        write!(socket, "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.mime, stream.length)?;
+        write!(socket, "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\n", stream.mime)?;
+        if stream.live {
+            socket.write_all(b"Accept-Ranges: none\r\n")?;
+        } else {
+            write!(socket, "Content-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.length)?;
+        }
         if let Some(range) = &stream.content_range {
             write!(socket, "Content-Range: {range}\r\n")?;
         }

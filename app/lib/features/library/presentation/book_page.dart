@@ -16,6 +16,7 @@ import 'book_update_sheet.dart';
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../reader/presentation/reader_page.dart';
 import '../../reader/presentation/source_illustrated_action.dart';
+import '../../sources/presentation/source_attachments.dart';
 import '../../reader/presentation/notebook/notebook.dart';
 import '../../tracking/tracking.dart';
 import '../../security/security_controller.dart';
@@ -869,7 +870,17 @@ class _BookPageState extends State<BookPage> {
                 if (current != null && current.link != null)
                   SourceVideoAction(link: current.link!, bookContext: context),
                 if (current != null && current.link != null)
-                  SourceIllustratedAction(link: current.link!, bookContext: context),
+                  SourceIllustratedAction(
+                    link: current.link!,
+                    bookId: id,
+                    bookContext: context,
+                  ),
+                if (current != null && current.link != null)
+                  SourceAttachmentAction(
+                    link: current.link!,
+                    bookId: id,
+                    bookContext: context,
+                  ),
                 if (canOpenWindow)
                   item('new_window', Icons.open_in_new_rounded, strings.bookNewWindow),
                 const Divider(),

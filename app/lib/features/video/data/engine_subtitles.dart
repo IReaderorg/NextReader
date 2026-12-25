@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/picked_file.dart';
@@ -15,12 +17,19 @@ class EngineSubtitles implements SubtitleReader {
     await ensureEngine();
     final data = await api.videoTimeline(ticket: ticket);
     return (
+      previewIntervalMs: data.previewIntervalMs,
       transcript: _cues(data.transcript),
       markers: [
         for (final item in data.markers)
           (startMs: item.startMs, endMs: item.endMs, kind: item.kind),
       ],
     );
+  }
+
+  @override
+  Future<Uint8List> storyboardFrame(String ticket, int positionMs) async {
+    await ensureEngine();
+    return api.videoStoryboardFrame(ticket: ticket, positionMs: positionMs);
   }
 
   @override

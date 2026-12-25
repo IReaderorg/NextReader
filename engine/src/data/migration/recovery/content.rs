@@ -4,7 +4,7 @@ use super::{DAMAGED, STALE, db_error};
 use crate::{
     data::{
         chapter_images, translations,
-        wasm_sources::parts::{ChapterImage, MAX_STORED},
+        wasm_sources::parts::{ChapterImage, ChapterParts, MAX_STORED},
     },
     domain::{
         hex_digest,
@@ -79,6 +79,35 @@ pub(super) enum Candidate {
     PageFull,
 }
 
+fn conflicts(
+    conn: &Connection, id: u32, index: u32, body: &str, digest: &[u8],
+) -> Result<bool, String> {
+    let conflict: bool = conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM annotations
+                       WHERE book_id=? AND ordinal=? AND body_hash<>?)",
+    ).map_err(db_error)?.query_row(params![id, index, digest], |r| r.get(0))
+        .map_err(db_error)?;
+    Ok(conflict || translations::get_in(conn, id, index, false)?
+        .is_some_and(|t| t.source_hash.is_empty() || !t.matches(body)))
+}
+
+pub(in crate::data::migration) fn save_online(
+    conn: &Connection, id: u32, index: u32, parts: ChapterParts,
+) -> Result<(), String> {
+    let body = parts.text;
+    let digest = Sha256::digest(body.as_bytes());
+    if conflicts(conn, id, index, &body, &digest)? {
+        return Err(STALE.into());
+    }
+    CopyChapter {
+        index,
+        body,
+        images: parts.images,
+        text_hash: hex_digest(&digest),
+        image_revision: None,
+    }.save(conn, id)
+}
+
 pub(super) fn load(
     conn: &Connection,
     id: u32,
@@ -112,14 +141,7 @@ pub(super) fn load(
         return Ok(Candidate::Protected);
     }
     let digest = Sha256::digest(body.as_bytes());
-    let conflict: bool = conn.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM annotations
-                       WHERE book_id=? AND ordinal=? AND body_hash<>?)",
-    ).map_err(db_error)?.query_row(params![id, local_index, &digest[..]], |r| r.get(0))
-        .map_err(db_error)?;
-    if conflict || translations::get_in(conn, id, local_index, false)?
-        .is_some_and(|t| t.source_hash.is_empty() || !t.matches(&body))
-    {
+    if conflicts(conn, id, local_index, &body, &digest)? {
         return Ok(Candidate::Protected);
     }
 

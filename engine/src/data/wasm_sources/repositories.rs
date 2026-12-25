@@ -53,13 +53,4 @@ fn random() -> Result<String, String> {
     Ok(sha256_hex(&nonce))
 }
 
-fn hex<const N: usize>(value: &str) -> Option<[u8; N]> {
-    if value.len() != N * 2 || !value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-        return None;
-    }
-    let mut bytes = [0; N];
-    for (out, pair) in bytes.iter_mut().zip(value.as_bytes().chunks_exact(2)) {
-        *out = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    Some(bytes)
-}
+use nextreader_source_host::repository::releases::hex;

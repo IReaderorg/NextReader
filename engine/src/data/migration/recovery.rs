@@ -1,6 +1,6 @@
 //! Fill reviewed gaps from one stored edition. The catalog and update owner
 //! stay unchanged. A remote identifier may only resolve a book already here.
-mod content;
+pub(super) mod content;
 
 use super::{
     by_digest, db_error, linked_digest, origin,
@@ -46,21 +46,28 @@ pub fn apply_recovery(
         if batch.copies.is_empty() || batch.copies.len() != batch.plan.matched as usize {
             return Err(INVALID.into());
         }
-        // Invalidate outstanding fetches. The existing mixed-edition marker
-        // also excludes these chapters from global replaceable-file cleanup.
-        let changed = conn.execute(
-            "UPDATE books SET link_revision=link_revision+1
-             WHERE id=? AND link_revision=? AND digest=?",
-            params![draft.book_id, batch.revision, &batch.digest],
-        ).map_err(db_error)?;
-        if changed != 1 {
-            return Err(STALE.into());
-        }
+        invalidate(conn, draft.book_id, batch.revision, &batch.digest)?;
         for chapter in batch.copies {
             chapter.save(conn, draft.book_id)?;
         }
         by_digest(conn, &batch.digest).map_err(db_error)
     })
+}
+
+// Invalidate outstanding fetches. The mixed-edition marker also excludes
+// these chapters from global replaceable-file cleanup.
+pub(super) fn invalidate(
+    conn: &Connection, id: u32, revision: u32, digest: &[u8],
+) -> Result<(), String> {
+    let changed = conn.execute(
+        "UPDATE books SET link_revision=link_revision+1
+         WHERE id=? AND link_revision=? AND digest=?",
+        params![id, revision, digest],
+    ).map_err(db_error)?;
+    if changed != 1 {
+        return Err(STALE.into());
+    }
+    Ok(())
 }
 
 struct Batch {
@@ -70,7 +77,9 @@ struct Batch {
     copies: Vec<content::CopyChapter>,
 }
 
-fn provider_id(conn: &Connection, edition: &ProviderEdition) -> Result<u32, String> {
+pub(super) fn provider_id(
+    conn: &Connection, edition: &ProviderEdition,
+) -> Result<Option<u32>, String> {
     let mut resolved = edition.local_book_id;
     if let Some(source) = &edition.source_id {
         let mut lookup = conn.prepare_cached(
@@ -87,12 +96,12 @@ fn provider_id(conn: &Connection, edition: &ProviderEdition) -> Result<u32, Stri
             }
         }
     }
-    resolved.ok_or_else(|| STALE.into())
+    Ok(resolved)
 }
 
 // Only a linked or historical identity survives a content change. A local
 // import binds all chapter bytes into its digest and cannot be a recipient.
-fn recipient_digest(active: &MigrationOrigin) -> Result<[u8; 32], String> {
+pub(super) fn recipient_digest(active: &MigrationOrigin) -> Result<[u8; 32], String> {
     if let (Some(source), Some(url)) = (&active.source_id, &active.book_url) {
         return Ok(linked_digest(source, url));
     }
@@ -101,7 +110,7 @@ fn recipient_digest(active: &MigrationOrigin) -> Result<[u8; 32], String> {
     Ok(legacy_digest(source, active.legacy_book_key.as_deref().ok_or(DAMAGED)?))
 }
 
-fn headings(
+pub(super) fn headings(
     conn: &Connection,
     id: u32,
     same_source: bool,
@@ -138,6 +147,23 @@ fn headings(
     Ok((title, headings))
 }
 
+pub(super) fn protect_missing(
+    conn: &Connection,
+    id: u32,
+    rows: &mut [crate::domain::migration::MigrationRow],
+) -> Result<(), String> {
+    // Paused jobs also depend on this link revision. Never invalidate them.
+    let pending: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM download_pending WHERE book_id=?)", [id], |r| r.get(0),
+    ).map_err(db_error)?;
+    for row in rows {
+        if content::metadata(conn, id, row)? || pending {
+            content::protect(row);
+        }
+    }
+    Ok(())
+}
+
 fn prepare(
     conn: &Connection,
     draft: &ProviderRecoveryDraft,
@@ -160,7 +186,7 @@ fn prepare(
     }
     let state = stored(conn, id)?.ok_or(STALE)?;
     let edition = state.editions.iter().find(|e| e.key == draft.edition_key).ok_or(STALE)?;
-    let provider_book_id = provider_id(conn, edition)?;
+    let provider_book_id = provider_id(conn, edition)?.ok_or(STALE)?;
     if id == provider_book_id || !same_kind(&state, Some(&owner), &edition.kind) {
         return Err(INVALID.into());
     }
@@ -178,20 +204,12 @@ fn prepare(
     let (mut rows, mut next_start) = candidates(draft, &local, &provider)?;
     drop(local);
 
-    // Every download for the book shares the same link revision, including
-    // paused jobs. Never silently invalidate such work to complete a merge.
-    let pending: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM download_pending WHERE book_id=?)", [id], |r| r.get(0),
-    ).map_err(db_error)?;
+    protect_missing(conn, id, &mut rows)?;
     let mut remaining = content::BUDGET;
     let mut evidence = Vec::new();
     let mut copies = Vec::new();
     let mut included = 0;
     for row in &mut rows {
-        let protected = content::metadata(conn, id, row)?;
-        if pending || protected {
-            content::protect(row);
-        }
         if let Some(index) = row.target_index {
             match content::load(
                 conn, id, row.index, provider_book_id, index, &mut remaining,

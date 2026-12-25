@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -37,6 +38,32 @@ open class MainActivity : FlutterFragmentActivity() {
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
     private var readerResumed = false
     private var previousBarsBehavior: Int? = null
+
+    private val videoDestination = Regex(
+        """http://127[.]0[.]0[.]1:([1-9][0-9]{3,4})/[0-9a-f]{64}/video(?:#t=(0|[1-9][0-9]{0,5})[.][0-9]{3})?"""
+    )
+
+    private fun openMediaPlayer(address: String?, audioOnly: Boolean): Boolean {
+        if (address == null || address.length > 128 || !readerResumed ||
+            !hasWindowFocus() || isFinishing || isDestroyed) return false
+        val match = videoDestination.matchEntire(address) ?: return false
+        if (match.groupValues[1].toInt() !in 1024..65535) return false
+        if ((match.groupValues[2].toIntOrNull() ?: 0) >= 360000) return false
+        val flags = Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+        return try {
+            val view = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(Uri.parse(address), if (audioOnly) "audio/*" else "video/*")
+                .addFlags(flags)
+            startActivity(Intent.createChooser(view, null).addFlags(flags))
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
 
     private fun readerImmersive(enabled: Boolean) {
         if (enabled && (!readerResumed || !hasWindowFocus())) return
@@ -100,6 +127,8 @@ open class MainActivity : FlutterFragmentActivity() {
                 val on = call.arguments as? Boolean
                 when {
                     call.method == "systemAccents" -> result.success(systemAccents())
+                    call.method == "openAudioPlayer" || call.method == "openVideoPlayer" ->
+                        result.success(openMediaPlayer(call.arguments as? String, call.method == "openAudioPlayer"))
                     call.method == "readerImmersive" && on != null -> {
                         readerImmersive(on)
                         result.success(null)

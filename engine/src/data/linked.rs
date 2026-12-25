@@ -1,4 +1,6 @@
 //! Linked source keys live beside the existing shelf and chapter data.
+pub(crate) mod updates;
+
 use super::restore::INSERT_CHAPTER;
 use super::sqlite::{SqliteLibrary, by_digest, db_error};
 use crate::domain::{

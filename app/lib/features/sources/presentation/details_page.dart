@@ -24,6 +24,7 @@ import '../domain/use_cases.dart';
 import 'browse_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
+import 'source_attachments.dart';
 import 'source_comparison_page.dart';
 import 'source_discovery.dart';
 import 'source_recovery.dart';
@@ -306,6 +307,7 @@ class _DetailsPageState extends State<DetailsPage> {
               children: [
                 SourceVideoAction.forSource(match: widget.match),
                 SourceIllustratedAction.forSource(match: widget.match),
+                SourceAttachmentAction.forSource(match: widget.match),
                 SourceDiscoveryEntry(
                   source: widget.match.source,
                   book: widget.match.book,
@@ -409,6 +411,8 @@ class _DetailsPageState extends State<DetailsPage> {
                       SourceVideoAction.forSource(match: widget.match),
                     if (!_selecting)
                       SourceIllustratedAction.forSource(match: widget.match),
+                    if (!_selecting)
+                      SourceAttachmentAction.forSource(match: widget.match),
                     if (!_selecting && widget.chapterUrl != null)
                       if (view.selectedChapter case final selected?)
                         ListTile(

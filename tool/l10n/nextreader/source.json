@@ -208,5 +208,17 @@
     "es": "Comprueba el token y vuelve a intentarlo.",
     "fa": "توکن را بررسی کنید و دوباره تلاش کنید.",
     "ar": "تحقّق من الرمز ثم أعد المحاولة."
+  },
+  "source.accessEvents": {
+    "en": "Receive website events",
+    "es": "Recibir eventos del sitio",
+    "fa": "دریافت رویدادهای وب‌سایت",
+    "ar": "استقبال أحداث الموقع"
+  },
+  "source.accessEventsHint": {
+    "en": "Allow short, anonymous event streams while using this source.",
+    "es": "Permite flujos breves de eventos anónimos al usar esta fuente.",
+    "fa": "هنگام استفاده از این منبع، دریافت کوتاه‌مدت و ناشناس رویدادها را مجاز می‌کند.",
+    "ar": "السماح بتدفقات قصيرة ومجهولة لأحداث الموقع أثناء استخدام هذا المصدر."
   }
 }

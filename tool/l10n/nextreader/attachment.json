@@ -1,0 +1,128 @@
+{
+  "attachment.limit": {
+    "en": "This file exceeds the 2 MiB export limit.",
+    "es": "Este archivo supera el límite de exportación de 2 MiB.",
+    "fa": "حجم این فایل از حد مجاز ۲ مِبی‌بایت برای خروجی بیشتر است.",
+    "ar": "يتجاوز هذا الملف الحد الأقصى للتصدير وهو ٢ ميبيبايت."
+  },
+  "attachment.browse": {
+    "en": "Export source files",
+    "es": "Exportar archivos de la fuente",
+    "fa": "خروجی گرفتن از فایل‌های منبع",
+    "ar": "تصدير ملفات المصدر"
+  },
+  "attachment.intro": {
+    "en": "Choose a file to review. Each export is limited to 2 MiB.",
+    "es": "Elige un archivo para revisarlo. Cada exportación se limita a 2 MiB.",
+    "fa": "یک فایل را برای بررسی انتخاب کنید. حجم هر خروجی حداکثر ۲ مِبی‌بایت است.",
+    "ar": "اختر ملفًا لمراجعته. الحد الأقصى لكل ملف مُصدّر هو ٢ ميبيبايت."
+  },
+  "attachment.truncated": {
+    "en": "Only some of the available files are shown.",
+    "es": "Solo se muestran algunos de los archivos disponibles.",
+    "fa": "فقط برخی از فایل‌های موجود نمایش داده می‌شوند.",
+    "ar": "تظهر بعض الملفات المتاحة فقط."
+  },
+  "attachment.chapter": {
+    "en": "Chapter text",
+    "es": "Texto del capítulo",
+    "fa": "متن فصل",
+    "ar": "نص الفصل"
+  },
+  "attachment.document": {
+    "en": "Extracted document text",
+    "es": "Texto extraído del documento",
+    "fa": "متن استخراج‌شده از سند",
+    "ar": "النص المستخرج من المستند"
+  },
+  "attachment.documentHint": {
+    "en": "The export contains plain text only. Images and original PDF or EPUB files are excluded.",
+    "es": "La exportación solo contiene texto sin formato. Se excluyen las imágenes y los archivos PDF o EPUB originales.",
+    "fa": "خروجی فقط شامل متن ساده است. تصاویر و فایل‌های اصلی PDF یا EPUB در آن نیستند.",
+    "ar": "يتضمن التصدير نصًا عاديًا فقط. لا يشمل الصور أو ملفات PDF أو EPUB الأصلية."
+  },
+  "attachment.metadata": {
+    "en": "Bibliographic metadata",
+    "es": "Datos bibliográficos",
+    "fa": "اطلاعات کتاب‌شناختی",
+    "ar": "البيانات الببليوغرافية"
+  },
+  "attachment.metadataHint": {
+    "en": "The JSON file contains selected publication details with private fields removed.",
+    "es": "El archivo JSON contiene datos seleccionados de la publicación sin campos privados.",
+    "fa": "فایل JSON شامل اطلاعات منتخب نشر است و فیلدهای خصوصی از آن حذف شده‌اند.",
+    "ar": "يحتوي ملف JSON على تفاصيل نشر مختارة بعد إزالة الحقول الخاصة."
+  },
+  "attachment.subtitle": {
+    "en": "Subtitles",
+    "es": "Subtítulos",
+    "fa": "زیرنویس",
+    "ar": "الترجمة النصية"
+  },
+  "attachment.transcript": {
+    "en": "Transcript",
+    "es": "Transcripción",
+    "fa": "رونویسی",
+    "ar": "النص المفرّغ"
+  },
+  "attachment.size": {
+    "en": "Source size · {0} bytes",
+    "es": "Tamaño de origen · {0} bytes",
+    "fa": "حجم فایل منبع · {0} بایت",
+    "ar": "حجم المصدر · {0} بايت"
+  },
+  "attachment.unknownSize": {
+    "en": "Source size unknown",
+    "es": "Tamaño de origen desconocido",
+    "fa": "حجم فایل منبع نامشخص است",
+    "ar": "حجم المصدر غير معروف"
+  },
+  "attachment.review": {
+    "en": "Review file export",
+    "es": "Revisar exportación del archivo",
+    "fa": "بررسی خروجی فایل",
+    "ar": "مراجعة تصدير الملف"
+  },
+  "attachment.filename": {
+    "en": "Output file",
+    "es": "Archivo de salida",
+    "fa": "فایل خروجی",
+    "ar": "ملف الإخراج"
+  },
+  "attachment.origins": {
+    "en": "Allow requests to the following websites for this file?",
+    "es": "¿Permitir solicitudes a estos sitios web para obtener este archivo?",
+    "fa": "برای دریافت این فایل، اجازهٔ ارسال درخواست به سایت‌های زیر را می‌دهید؟",
+    "ar": "هل تسمح بإرسال طلبات إلى المواقع التالية للحصول على هذا الملف؟"
+  },
+  "attachment.local": {
+    "en": "This export uses local data and requires no network requests.",
+    "es": "Esta exportación usa datos locales y no necesita conectarse a la red.",
+    "fa": "این خروجی از داده‌های محلی استفاده می‌کند و نیازی به درخواست شبکه ندارد.",
+    "ar": "يعتمد هذا التصدير على البيانات المحلية ولا يتطلب طلبات عبر الشبكة."
+  },
+  "attachment.extractor": {
+    "en": "This file also uses the following installed extractor.",
+    "es": "Este archivo también utiliza el siguiente extractor instalado.",
+    "fa": "این فایل از استخراج‌کنندهٔ نصب‌شدهٔ زیر نیز استفاده می‌کند.",
+    "ar": "يستخدم هذا الملف أيضًا أداة الاستخراج المثبتة التالية."
+  },
+  "attachment.saved": {
+    "en": "File exported.",
+    "es": "Archivo exportado.",
+    "fa": "خروجی فایل آماده شد.",
+    "ar": "تم تصدير الملف."
+  },
+  "attachment.failed": {
+    "en": "Could not export this file. Check the source and your save location.",
+    "es": "No se pudo exportar el archivo. Comprueba la fuente y el destino.",
+    "fa": "خروجی گرفتن از فایل انجام نشد. منبع و محل ذخیره را بررسی کنید.",
+    "ar": "تعذر تصدير الملف. تحقق من المصدر وموقع الحفظ."
+  },
+  "attachment.expired": {
+    "en": "File access has changed. Reopen this book and choose the file again.",
+    "es": "El acceso al archivo ha cambiado. Vuelve a abrir el libro y elige de nuevo el archivo.",
+    "fa": "دسترسی به فایل تغییر کرده است. کتاب را دوباره باز کنید و فایل را انتخاب کنید.",
+    "ar": "تغيّر الوصول إلى الملف. أعد فتح الكتاب واختر الملف من جديد."
+  }
+}

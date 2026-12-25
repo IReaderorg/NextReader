@@ -2,15 +2,15 @@
 //! GUI can display the result without saving. The CLI commits the same result
 //! under the final installation guard using the normal revision-checked write.
 use super::{
-    WasmBookDetails, WasmInstalledSource, WasmSourceCatalog, host, source_guard,
+    WasmBookDetails, WasmInstalledSource, WasmSourceCatalog, WasmSourceSelection, host, source_guard,
     source_write_guard, verified_marker,
 };
-use crate::data::{telemetry::Layer, trace_scope};
+use crate::data::{linked::updates, telemetry::Layer, trace_scope};
 use crate::domain::{
     linked::{LinkedChapter, LinkedDetails, MAX_CHAPTERS, parse_url},
     migration::{self, MigrationRepository, RefreshResult, RefreshTarget},
 };
-use nextreader_source_host::repository::SourceInstaller;
+use nextreader_source_host::repository::{CatalogSession, SourceInstaller};
 use nextreader_source_sdk::protocol::{BookDetails, ChapterPage, SourceRequest, SourceResponse};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -115,6 +115,14 @@ fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
 
 pub(in crate::data) fn fetch(
     book_key: &str,
+    execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
+) -> Result<WasmSourceCatalog, String> {
+    fetch_with_changes(book_key, None, execute)
+}
+
+pub(in crate::data) fn fetch_with_changes(
+    book_key: &str,
+    changes: Option<Vec<LinkedChapter>>,
     mut execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
 ) -> Result<WasmSourceCatalog, String> {
     let SourceResponse::BookDetails { details } = execute(SourceRequest::BookDetails {
@@ -137,15 +145,18 @@ pub(in crate::data) fn fetch(
     {
         return Err(LIMIT.into());
     }
-    let chapters = collect_pages(|page| {
-        match execute(SourceRequest::Chapters {
-            book_key: details.key.clone(),
-            page: Some(page),
-        })? {
-            SourceResponse::ChapterPage { page } => Ok(page),
-            _ => Err(INVALID.into()),
-        }
-    })?;
+    let chapters = match changes {
+        Some(chapters) => chapters,
+        None => collect_pages(|page| {
+            match execute(SourceRequest::Chapters {
+                book_key: details.key.clone(),
+                page: Some(page),
+            })? {
+                SourceResponse::ChapterPage { page } => Ok(page),
+                _ => Err(INVALID.into()),
+            }
+        })?,
+    };
     Ok(WasmSourceCatalog {
         publication_status: publication_status(details.status.as_deref()),
         info: details.into(),
@@ -168,6 +179,8 @@ pub(in crate::data) fn check_linked_origin(
 enum Access<'a> {
     Interactive(Option<&'a WasmInstalledSource>),
     Linked(Option<&'a [String]>),
+    Refresh(&'a str, &'a RefreshTarget, Option<&'a [String]>),
+    Recovery(&'a WasmSourceSelection, &'a super::jobs::Job),
 }
 
 fn with_catalog<R>(
@@ -177,7 +190,7 @@ fn with_catalog<R>(
     book_key: &str,
     access: Access<'_>,
     cancelled: &dyn Fn() -> bool,
-    publish: impl FnOnce(WasmSourceCatalog) -> Result<R, String>,
+    publish: impl FnOnce(WasmSourceCatalog, Option<updates::Checkpoint>, CatalogSession) -> Result<R, String>,
 ) -> Result<R, String> {
     let started = Instant::now();
     let checkpoint = || -> Result<Duration, String> {
@@ -205,13 +218,22 @@ fn with_catalog<R>(
     };
     // A linked book is bound to the installation's primary origin. Interactive
     // browsing also supports opaque guest keys and uses the host's HTTP policy.
-    if let Access::Linked(expected) = access {
+    if let Access::Linked(expected) | Access::Refresh(_, _, expected) = access {
         // Reinstalling the same module may change its network permissions.
         // Match the exact set and order reviewed by terminal plan + apply.
         if expected.is_some_and(|origins| origins != session.origins()) {
             return Err(STALE.into());
         }
         check_linked_origin(book_key, session.origins())?;
+    }
+    if let Access::Recovery(selection, job) = access {
+        if selection.expected_origins != session.origins()
+            || selection.expected_cover_origins != context.policy.cover_origins
+        {
+            return Err(STALE.into());
+        }
+        check_linked_origin(book_key, session.origins())?;
+        context.cancelled = job.0.clone();
     }
     let module = host().prepare(&bytes).map_err(|_| INVALID)?;
     let digest = module.sha256();
@@ -225,16 +247,66 @@ fn with_catalog<R>(
     };
     let per_call = context.limits.deadline;
     let result = trace_scope::measure(dir, Layer::Source, "source_catalog", || {
-        fetch(book_key, |request| {
+        let before = || -> Result<Duration, String> {
             let remaining = checkpoint()?;
-            {
-                let _guard = source_guard();
-                session.verify(&installer, false)?;
+            let _guard = source_guard();
+            session.verify(&installer, false)?;
+            Ok(per_call.min(remaining))
+        };
+        let mut browsing_cache = None;
+        let batch = match access {
+            Access::Refresh(db, target, _) => {
+                checkpoint()?;
+                updates::load(
+                    updates::Target {
+                        id: target.book_id,
+                        revision: target.revision,
+                        book_url: book_key,
+                        mode: updates::Mode::Manual(db),
+                    },
+                    &session,
+                    &runtime,
+                    &bytes,
+                    |request| {
+                        context.limits.deadline = before()?;
+                        // Never advance beyond chapters hidden by a cached
+                        // listing from before the provider's watermark.
+                        browsing_cache.get_or_insert_with(|| std::mem::take(&mut context.http_cache));
+                        context.http_cache.clear();
+                        runtime.updates(&bytes, request, &mut context)
+                    },
+                ).map_err(|error| match error.as_str() {
+                    "source.verification" => VERIFICATION.into(),
+                    "source.permission" | "source.stale" => STALE.into(),
+                    "source.invalid" | "source.invalid_response" => INVALID.into(),
+                    "source.limit" => LIMIT.into(),
+                    "source.timeout" => "catalog.timeout".into(),
+                    "source.cancelled" => "catalog.cancelled".into(),
+                    code if code.starts_with("source.") => execution_error(code, session.origins(), false),
+                    _ => error,
+                })?
             }
-            context.limits.deadline = per_call.min(remaining);
+            _ => updates::Batch::default(),
+        };
+        if batch.checkpoint.as_ref().is_some_and(updates::Checkpoint::has_cursor) {
+            context.http_cache.clear();
+        } else if let Some(cache) = browsing_cache.take() {
+            // An unsupported callback still uses normal legacy cache rules.
+            context.http_cache = cache;
+        }
+        let execute = |request| {
+            context.limits.deadline = before()?;
             let reply = runtime.execute_prepared(&module, &request, &mut context);
             reply.map_err(|error| execution_error(&error, session.origins(), allow_adult))
-        })
+        };
+        let catalog = match batch.changes {
+            Some(rows) => fetch_with_changes(book_key, Some(rows), execute)?,
+            None => fetch(book_key, execute)?,
+        };
+        if let Some(cache) = browsing_cache {
+            context.http_cache = cache;
+        }
+        Ok((catalog, batch.checkpoint))
     });
     checkpoint()?;
     // No installation lock is held during guest execution or callbacks. Once
@@ -245,9 +317,14 @@ fn with_catalog<R>(
             result.as_ref().err().map(String::as_str), started.elapsed());
     }
     match result {
-        Ok(catalog) => {
-            session.finish(&installer, &context)?;
-            publish(catalog)
+        Ok((catalog, cursor)) => {
+            if matches!(access, Access::Recovery(..)) {
+                // A review must not edit the alternate provider's session.
+                session.verify(&installer, true)?;
+            } else {
+                session.finish(&installer, &context)?;
+            }
+            publish(catalog, cursor, session)
         }
         Err(error) => {
             if error.starts_with(nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER) {
@@ -256,6 +333,23 @@ fn with_catalog<R>(
             Err(error)
         }
     }
+}
+
+pub(in crate::data) fn recovery_catalog(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book_key: &str,
+    job: &super::jobs::Job,
+) -> Result<(WasmSourceCatalog, CatalogSession), String> {
+    with_catalog(
+        dir,
+        &selection.source_id,
+        &selection.expected_sha256,
+        book_key,
+        Access::Recovery(selection, job),
+        &|| job.current().is_err(),
+        |catalog, _, session| Ok((catalog, session)),
+    )
 }
 
 pub fn source_catalog_checked(
@@ -277,7 +371,7 @@ pub fn source_catalog_checked(
             Access::Linked(None)
         },
         cancelled,
-        Ok,
+        |catalog, _, _| Ok(catalog),
     )
 }
 
@@ -295,7 +389,7 @@ pub fn source_catalog_reviewed(
         book_key,
         Access::Interactive(Some(selected)),
         &|| false,
-        Ok,
+        |catalog, _, _| Ok(catalog),
     )
 }
 
@@ -340,9 +434,9 @@ pub(in crate::data) fn refresh_target_checked(
         &target.source_id,
         expected_sha256,
         &target.book_url,
-        Access::Linked(expected_origins),
+        Access::Refresh(db, &target, expected_origins),
         cancelled,
-        |catalog| {
+        |catalog, cursor, _| {
             let stored = current(&mut repo, &target)?;
             let info = catalog.info;
             let details = LinkedDetails {
@@ -359,6 +453,9 @@ pub(in crate::data) fn refresh_target_checked(
                 synopsis: info.description.unwrap_or_default(),
                 chapters: catalog.chapters,
             };
+            if let Some(checkpoint) = cursor {
+                return crate::data::migration::save_incremental(db, checkpoint, details);
+            }
             migration::refresh_linked_book_counted(
                 &mut repo,
                 stored.book_id,

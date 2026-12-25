@@ -74,6 +74,7 @@ impl Session {
 
     pub(crate) fn accepts(&self, path: &str) -> bool {
         matches!(path, "/video" | "/stream.json")
+            || (self.hls && hls::selection(path).is_some())
             || (self.hls && path == "/video.m3u8") || (!self.hls && path == "/video.mpd")
             || path.strip_prefix("/r/").and_then(|s| s.split_once('.')).is_some_and(|(key, ext)| {
                 key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit())
@@ -100,8 +101,15 @@ impl Session {
         }
         asset.check()?;
         let (url, audio, depth) = if path.starts_with("/r/") {
-            let resource = self.files.lock().map_err(|_| STALE)?
-                .get(path).filter(|r| r.valid(Instant::now())).cloned().ok_or(STALE)?;
+            let resource = {
+                let mut files = self.files.lock().map_err(|_| STALE)?;
+                let now = Instant::now();
+                let row = files.get_mut(path).filter(|r| r.valid(now)).ok_or(STALE)?;
+                if matches!(row.kind, Kind::Playlist(_)) && row.expires.is_some() {
+                    row.expires = Some(now + Duration::from_secs(300));
+                }
+                row.clone()
+            };
             self.authorize(asset, &resource.url)?;
             match resource.kind {
                 Kind::Playlist(depth) => (resource.url, resource.audio, depth),
@@ -121,13 +129,18 @@ impl Session {
             session: self, asset, active, files: HashMap::new(), bytes: 0,
             deadline: Instant::now() + Duration::from_secs(20), documents: 0, input_bytes: 0,
         };
-        let index = path == "/stream.json";
+        let selected = hls::selection(path);
+        if selected.is_some() && !asset.quality.live {
+            return Err(DENIED.into());
+        }
+        let index = path == "/stream.json" || selected.is_some();
         let source = build.load(&url)?;
         let output = if self.hls {
-            hls::render(&mut build, &url, &source, audio, depth, index)?
+            hls::render(&mut build, &url, &source, audio, depth, index, selected)?
         } else {
             dash::render(&mut build, &url, &source, index)?
         };
+        if output.live && !asset.quality.live { return Err(DENIED.into()); }
         if output.data.len() > MAX_OUTPUT { return Err(LIMIT.into()); }
         if !active() { return Err(STALE.into()); }
         asset.check()?;
@@ -238,8 +251,12 @@ impl Build<'_> {
         }
         if count > MAX_FILES || bytes > MAX_URL_BYTES { return Err(LIMIT.into()); }
         for (path, mut resource) in self.files {
-            if live && matches!(resource.kind, Kind::Fragment(_)) {
-                resource.expires = Some(now + Duration::from_secs(90));
+            if live {
+                let seconds = match resource.kind {
+                    Kind::Fragment(_) => 90,
+                    Kind::Playlist(_) => 300,
+                };
+                resource.expires = Some(now + Duration::from_secs(seconds));
             }
             active.insert(path, resource);
         }
@@ -309,15 +326,21 @@ struct Piece {
     duration_ms: u64,
 }
 
-fn index(tracks: Vec<Track>, live: bool, refresh_ms: u32) -> Result<Output, String> {
+fn index(
+    tracks: Vec<Track>, live: bool, refresh_ms: u32, selective_hls: bool, seekable: bool,
+) -> Result<Output, String> {
     #[derive(Serialize)]
     struct Index {
         live: bool,
         refresh_ms: u32,
+        selective_hls: bool,
+        seekable: bool,
         tracks: Vec<Track>,
     }
     if tracks.is_empty() { return Err(UNSUPPORTED.into()); }
     let refresh_ms = if live { refresh_ms.clamp(1_000, 30_000) } else { 0 };
-    let data = serde_json::to_vec(&Index { live, refresh_ms, tracks }).map_err(|_| INVALID)?;
+    let data = serde_json::to_vec(&Index {
+        live, refresh_ms, selective_hls, seekable, tracks,
+    }).map_err(|_| INVALID)?;
     Ok(Output { data, mime: "application/json", live })
 }

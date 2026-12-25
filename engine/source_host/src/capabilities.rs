@@ -14,13 +14,18 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     ("host.http.write", 1),
     ("host.http.cookies", 1),
     ("host.http.bearer", 1),
+    (crate::accounts::ID, crate::accounts::VERSION),
+    ("host.http.sse", 1),
     ("host.utilities", 1),
     ("host.html", 1),
     ("host.settings", 1),
     (crate::preferences::ID, crate::preferences::VERSION),
     (crate::content::ID, crate::content::VERSION),
+    (crate::content::RESOLVE_ID, crate::content::VERSION),
+    (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
+    (crate::updates::ID, crate::updates::VERSION),
     (crate::discovery::ID, crate::discovery::VERSION),
     ("source.metadata", 1),
     ("source.extractor", 1),
@@ -71,7 +76,7 @@ pub fn negotiate(
     }
     if !report.enabled.iter().any(|e| e.id == "host.http" && e.version == 2) {
         for feature in std::mem::take(&mut report.enabled) {
-            if matches!(feature.id.as_str(), "host.http.write" | "host.http.cookies" | "host.http.bearer") {
+            if matches!(feature.id.as_str(), "host.http.write" | "host.http.cookies" | "host.http.bearer" | "host.http.sse") {
                 if feature.required {
                     return Err(INCOMPATIBLE.into());
                 }
@@ -81,9 +86,17 @@ pub fn negotiate(
             }
         }
     }
+    if !report.enabled.iter().any(|e| e.id == "host.http.bearer" && e.version == 1)
+        && let Some(index) = report.enabled.iter().position(|e| e.id == crate::accounts::ID)
+    {
+        let entry = report.enabled.remove(index);
+        if entry.required { return Err(INCOMPATIBLE.into()); }
+        report.skipped.push(entry);
+    }
     if !report.enabled.iter().any(|e| e.id == crate::content::ID) {
         for feature in std::mem::take(&mut report.enabled) {
-            if matches!(feature.id.as_str(), "source.extractor" | "source.metadata" | crate::broadcast::ID) {
+            if matches!(feature.id.as_str(), "source.extractor" | "source.metadata" | crate::broadcast::ID
+                | crate::content::RESOLVE_ID | crate::storyboard::ID) {
                 if feature.required {
                     return Err(INCOMPATIBLE.into());
                 }

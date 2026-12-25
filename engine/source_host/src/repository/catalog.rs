@@ -256,6 +256,17 @@ impl SourceInstaller {
 }
 
 impl CatalogSession {
+    /// Separate anonymous scheduled refreshes from interactive cursors.
+    /// No response body or account token is persisted in the binding.
+    pub fn update_binding(&self, background: bool) -> Result<String, String> {
+        let binding = (
+            &self.source, self.binary, self.generation, background,
+            (!background).then_some(&self.settings),
+            (!background).then_some(&self.cookies),
+        );
+        Ok(sha256_hex(&serde_json::to_vec(&binding).map_err(|_| STORAGE)?))
+    }
+
     pub fn sha256(&self) -> &str {
         &self.source.sha256
     }

@@ -2305,6 +2305,7 @@ dependencies = [
  "nextreader_source_sdk",
  "regex",
  "reqwest",
+ "ring",
  "roxmltree",
  "rustls",
  "scraper",

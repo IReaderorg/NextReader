@@ -13,7 +13,15 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod reply;
+mod events;
 pub(crate) use reply::Response;
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum Reply {
+    Http(Response),
+    Events(Vec<events::Event>),
+}
 
 pub(super) const INVALID: &str = "source.invalid_response";
 pub(super) const LIMIT: &str = "source.limit";
@@ -29,6 +37,11 @@ const AUTH: &str = "source.authentication";
 /// exact reviewed origin and explicit grant in each callback. Never put
 /// these values into guest-readable settings, cache files or diagnostics.
 pub trait Access: Send + Sync {
+    /// Dedicated reader consent for a short anonymous foreground SSE window.
+    fn allow_sse(&self, _source_id: &str, _sha256: &str, _origin: &str) -> bool {
+        false
+    }
+
     fn allow_write(&self, _source_id: &str, _sha256: &str, _origin: &str, _method: &str) -> bool {
         false
     }
@@ -56,6 +69,7 @@ pub(crate) struct Contract {
     writes: bool,
     cookies: bool,
     bearer: bool,
+    sse: bool,
     source: String,
     digest: Option<String>,
 }
@@ -70,6 +84,7 @@ impl Contract {
             writes: supports("host.http.write", 1),
             cookies: supports("host.http.cookies", 1),
             bearer: supports("host.http.bearer", 1),
+            sse: supports("host.http.sse", 1),
             source,
             digest: digest.map(str::to_owned),
         }
@@ -94,6 +109,19 @@ struct Approved {
 }
 
 impl Execution<'_> {
+    pub(crate) fn dispatch(&mut self, bytes: &[u8]) -> Result<Reply, String> {
+        #[derive(serde::Deserialize)]
+        struct Route {
+            op: String,
+        }
+        let route: Route = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+        match route.op.as_str() {
+            "request" => self.execute(bytes).map(Reply::Http),
+            "events" => self.events(bytes).map(Reply::Events),
+            _ => Err(UNSUPPORTED.into()),
+        }
+    }
+
     fn approve(&self, req: &Request, url: &Url, origin: &str, refresh: bool) -> Result<Approved, String> {
         let mut headers = req.headers.clone();
         if !req.write() && !req.cookies && !req.bearer {

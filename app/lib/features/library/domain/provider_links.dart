@@ -1,3 +1,4 @@
+import '../../sources/domain/source.dart' show Source;
 import '../../migration/domain/migration.dart' show MigrationRow;
 
 typedef ProviderIdentifier = ({String scheme, String value});
@@ -137,5 +138,32 @@ abstract interface class ProviderRecoveryRepository {
     required String editionKey,
     required int start,
     required Map<int, int?> choices,
+  });
+}
+
+typedef ProviderOnlineRequest<T> = ({
+  Future<T> result,
+  Future<void> Function() cancel,
+});
+
+typedef ProviderOnlinePlan = ({
+  String providerTitle,
+  List<MigrationRow> rows,
+  List<String> targetTitles,
+  int targetCount,
+  int matched,
+  int unmatched,
+  int? nextStart,
+  ProviderOnlineRequest<void> Function(List<int> indices, bool Function() approved) apply,
+});
+
+abstract interface class ProviderOnlineRepository {
+  ProviderOnlineRequest<ProviderOnlinePlan> previewOnline({
+    required Source source,
+    required int bookId,
+    required String editionKey,
+    required int start,
+    required Map<int, int?> choices,
+    required bool Function() approved,
   });
 }

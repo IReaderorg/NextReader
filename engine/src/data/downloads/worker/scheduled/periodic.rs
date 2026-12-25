@@ -263,7 +263,7 @@ pub(super) fn step(
     let fetched = if mature_genres(&target.genres) {
         None
     } else {
-        refresh::load(dir, &target, host, stop, &mut current).ok()
+        refresh::load(dir, reader, &target, host, stop, &mut current).ok()
     };
     if !current() {
         return Ok(Step::Deferred);

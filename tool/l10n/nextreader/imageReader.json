@@ -82,5 +82,29 @@
     "es": "Elige un capítulo para leer en línea.",
     "fa": "فصلی برای مطالعهٔ آنلاین انتخاب کنید.",
     "ar": "اختر فصلاً لقراءته عبر الإنترنت."
+  },
+  "imageReader.progressError": {
+    "en": "Could not save your place. Reopen this book and try again.",
+    "es": "No se pudo guardar tu posición. Vuelve a abrir el libro e inténtalo de nuevo.",
+    "fa": "موقعیت مطالعه ذخیره نشد. کتاب را دوباره باز کنید و دوباره تلاش کنید.",
+    "ar": "تعذر حفظ موضعك. أعد فتح الكتاب وحاول مرة أخرى."
+  },
+  "imageReader.progressLoadError": {
+    "en": "Saved positions are unavailable. You can still read without saving.",
+    "es": "Las posiciones guardadas no están disponibles. Puedes seguir leyendo sin guardar.",
+    "fa": "موقعیت‌های ذخیره‌شده در دسترس نیستند. می‌توانید بدون ذخیره کردن مطالعه کنید.",
+    "ar": "المواضع المحفوظة غير متاحة. يمكنك متابعة القراءة من دون حفظ."
+  },
+  "imageReader.positionMoved": {
+    "en": "The saved page is no longer available. This chapter will open at the beginning.",
+    "es": "La página guardada ya no está disponible. Este capítulo se abrirá desde el principio.",
+    "fa": "صفحهٔ ذخیره‌شده دیگر در دسترس نیست. این فصل از ابتدا باز خواهد شد.",
+    "ar": "الصفحة المحفوظة لم تعد متاحة. سيُفتح هذا الفصل من البداية."
+  },
+  "imageReader.originsLinkedHint": {
+    "en": "Only the websites below can load images during this session. They can see your network address and which pages you request. Illustrated progress and bookmarks stay on this device, separate from text reading.",
+    "es": "Solo los sitios indicados pueden cargar imágenes en esta sesión. Pueden ver tu dirección de red y las páginas que solicitas. El progreso y los marcadores de las páginas ilustradas permanecen en este dispositivo, separados de la lectura de texto.",
+    "fa": "فقط وب‌سایت‌های زیر می‌توانند در این نشست تصویر بارگیری کنند. آن‌ها نشانی شبکه و صفحه‌های درخواستی شما را می‌بینند. پیشرفت و نشانک‌های صفحه‌های مصور جدا از مطالعهٔ متن در این دستگاه می‌مانند.",
+    "ar": "يمكن للمواقع أدناه فقط تحميل الصور أثناء هذه الجلسة. يمكنها معرفة عنوان شبكتك والصفحات التي تطلبها. يبقى تقدم القراءة المصورة والإشارات المرجعية على هذا الجهاز، بمعزل عن قراءة النص."
   }
 }

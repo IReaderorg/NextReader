@@ -284,7 +284,9 @@ const _mediaScript = r'''
     const list = textTracks();
     const publish = body => notify('text', id + ':' + body);
     if (slot === -2) {
-      publish(String(Math.max(0, Math.round((video.currentTime || 0) * 1000))));
+        const millis = seconds => Number.isFinite(seconds) && seconds > 0 &&
+          seconds <= 0xffffffff / 1000 ? Math.round(seconds * 1000) : 0;
+        publish(JSON.stringify([millis(video.currentTime), millis(video.duration)]));
       publish('end');
       return;
     }
@@ -332,6 +334,9 @@ const _mediaScript = r'''
   function command(message) {
     const value = message.value;
     switch (message.action) {
+      case 'play':
+        if (playback && !pending) play();
+        break;
       case 'pause':
         video.pause();
         if (resume) resume.play = false;
@@ -349,7 +354,7 @@ const _mediaScript = r'''
           const position = video.currentTime || 0;
           pending = {sequence:value.sequence, restore:{...playback, position, play:!video.paused}};
           deadline = setTimeout(() => status(false), 20000);
-          openStream(value, position, !video.paused);
+          openStream(value, value.seekable === false ? 0 : position, !video.paused);
         }
         break;
       case 'embedded':
@@ -435,7 +440,10 @@ const _mediaScript = r'''
 
   function failure() {
     if (pending) status(false);
-    else alertUser(false);
+    else {
+      alertUser(false);
+      if (playback) notify('status', 0);
+    }
   }
 
   function openStream(source, position, shouldPlay) {
@@ -511,7 +519,7 @@ const _mediaScript = r'''
     nativeTracks();
     video.playbackRate = rate;
     if (!adaptive) {
-      if (resume.position > 0) {
+      if (playback?.seekable !== false && resume.position > 0) {
         video.currentTime = Number.isFinite(video.duration)
           ? Math.min(resume.position, video.duration) : resume.position;
       }

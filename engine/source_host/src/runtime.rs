@@ -442,6 +442,23 @@ impl WasmSourceHost {
         result
     }
 
+    /// Only obtain public client metadata. Credentials, codes and tokens are
+    /// handled outside WASM and never included in a source's input or output.
+    pub fn accounts(
+        &self, wasm: &[u8], ctx: &SourceContext,
+    ) -> Result<Vec<crate::accounts::DeviceAccount>, String> {
+        use crate::accounts::{self, ID, VERSION, MAX_REPLY_BYTES};
+        let (digest, module) = self.compile_cached(wasm)?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        if !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION) {
+            return Ok(Vec::new());
+        }
+        let bytes = self.invoke(
+            &module, &accounts::command(), &mut ctx.without_session(), MAX_REPLY_BYTES, Some(&digest),
+        )?;
+        accounts::checked_response(&bytes, &review.manifest.base_urls)
+    }
+
     /// The schema runs without a session. Only a submitted discovery request
     /// can use the current source's approved interactive HTTP operations.
     pub fn discovery(
@@ -465,6 +482,26 @@ impl WasmSourceHost {
             self.invoke_active(&module, Some(&digest), &command, ctx, MAX_REPLY_BYTES)?
         };
         discovery::checked_response(&bytes, request, &ctx.policy)
+    }
+
+    /// One explicitly selected delta. The caller commits the resulting cursor
+    /// together with the local chapter rows after checking the session again.
+    pub fn updates(
+        &self, wasm: &[u8], request: &crate::updates::Request, ctx: &mut SourceContext,
+    ) -> Result<crate::updates::Response, String> {
+        use crate::updates::{self, ID, VERSION, MAX_REPLY_BYTES};
+        request.validate(&ctx.policy)?;
+        let command = updates::command(request)?;
+        let id = self.source_id.as_deref().ok_or("source.selection_required")?;
+        let (digest, module) = self.compile_cached(wasm)?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        if review.manifest.id != id { return Err("source.stale".into()); }
+        if !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION) {
+            return Err("source.unsupported".into());
+        }
+        ctx.http_cache.bind_owner(id, &digest)?;
+        let bytes = self.invoke_active(&module, Some(&digest), &command, ctx, MAX_REPLY_BYTES)?;
+        updates::checked_response(&bytes, request, &ctx.policy)
     }
 
     fn execute_bound(
@@ -559,10 +596,46 @@ impl WasmSourceHost {
                 error
             }
         })?;
-        let response = content::checked_response(&bytes, request, &ctx.policy)?;
+        let mut response = content::checked_response(&bytes, request, &ctx.policy)?;
         crate::broadcast::require(&response.work, contract.enabled.iter().any(|entry| {
             entry.id == crate::broadcast::ID && entry.version == crate::broadcast::VERSION
         }))?;
+        crate::storyboard::apply(&mut response.work, contract.enabled.iter().any(|entry| {
+            entry.id == crate::storyboard::ID && entry.version == crate::storyboard::VERSION
+        }), &ctx.policy);
+        Ok(response)
+    }
+
+    /// The caller must pin a single approved source or extractor and supply
+    /// its own policy. Listing, inspection and ordinary content stay offline.
+    pub fn resolve_content(
+        &self, wasm: &[u8], request: &content::Request, ctx: &mut SourceContext,
+    ) -> Result<content::Response, String> {
+        let command = content::resolve_command(request)?;
+        let id = self.source_id.as_deref().ok_or("source.selection_required")?;
+        let (digest, module) = self.compile_cached(wasm)?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        let enabled = |name: &str| features.enabled.iter().any(|entry| {
+            entry.id == name && entry.version == content::VERSION
+        });
+        if review.manifest.id != id || ctx.policy.approved_origins.is_empty() {
+            return Err("source.permission".into());
+        }
+        if !enabled(content::ID) || !enabled(content::RESOLVE_ID) {
+            return Err("source.unsupported".into());
+        }
+        if request.asset_key.is_none() && !enabled("source.extractor") {
+            return Err("source.permission".into());
+        }
+        ctx.http_cache.bind_owner(id, &digest)?;
+        let bytes = self.invoke_active(
+            &module, Some(&digest), &command, ctx, content::MAX_REPLY_BYTES,
+        ).map_err(|error| {
+            if error == media::LIMIT { content::LIMIT.to_owned() } else { error }
+        })?;
+        let mut response = content::checked_response(&bytes, request, &ctx.policy)?;
+        crate::broadcast::require(&response.work, enabled(crate::broadcast::ID))?;
+        crate::storyboard::apply(&mut response.work, enabled(crate::storyboard::ID), &ctx.policy);
         Ok(response)
     }
 
@@ -987,7 +1060,7 @@ fn http_error(caller: &mut Caller<'_, CallState<'_>>, message: &str) -> i64 {
 fn extended_request(
     state: &mut CallState<'_>,
     bytes: &[u8],
-) -> Result<http::Response, String> {
+) -> Result<http::Reply, String> {
     let contract = state.http_contract()?.clone();
     let mut execution = http::Execution {
         contract: &contract,
@@ -1000,7 +1073,7 @@ fn extended_request(
         cancelled: &state.ctx.cancelled,
         requests: &mut state.requests_made,
     };
-    execution.execute(bytes)
+    execution.dispatch(bytes)
 }
 
 fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), String> {
@@ -1040,7 +1113,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             Err(error) => http_error(&mut caller, &error),
                         };
                     }
-                    ("request", Some(2)) => {
+                    ("request", Some(2)) | ("events", Some(1)) => {
                         let reply = extended_request(caller.data_mut(), &req_bytes);
                         return encode_json_to_guest(&mut caller, &reply);
                     }

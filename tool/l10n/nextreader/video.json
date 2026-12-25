@@ -622,5 +622,101 @@
     "es": "En reproducción",
     "fa": "در حال پخش",
     "ar": "قيد التشغيل"
+  },
+  "video.destinationLockHint": {
+    "en": "Sharing stops if the app locks or you switch to private browsing.",
+    "es": "Se dejará de compartir si la aplicación se bloquea o activas la navegación privada.",
+    "fa": "با قفل شدن برنامه یا تغییر به مرور خصوصی، اشتراک متوقف می‌شود.",
+    "ar": "تتوقّف المشاركة إذا قُفل التطبيق أو انتقلت إلى التصفح الخاص."
+  },
+  "video.fallback": {
+    "en": "Backup server",
+    "es": "Servidor de respaldo",
+    "fa": "سرور پشتیبان",
+    "ar": "خادم احتياطي"
+  },
+  "video.fallbackHint": {
+    "en": "Choose a backup stream to try once if this track fails.",
+    "es": "Elige otra transmisión para probar una vez si falla la actual.",
+    "fa": "اگر پخش قطع شد، این پخش جایگزین یک بار امتحان می‌شود.",
+    "ar": "اختر بثًا احتياطيًا لتجربته مرة واحدة عند تعذّر تشغيل المسار الحالي."
+  },
+  "video.fallbackConsent": {
+    "en": "If this track fails, allow this player to connect to {0} once?",
+    "es": "Si esta pista falla, ¿permitir una conexión a {0}?",
+    "fa": "اگر پخش قطع شد، یک بار به {0} متصل شود؟",
+    "ar": "إذا تعذّر تشغيل المسار، هل تسمح باتصال واحد بـ {0}؟"
+  },
+  "video.fallbackStarted": {
+    "en": "Switched to the approved backup stream.",
+    "es": "Se ha cambiado a la transmisión de respaldo autorizada.",
+    "fa": "پخش به سرور پشتیبان تأییدشده منتقل شد.",
+    "ar": "تم التبديل إلى البث الاحتياطي المعتمد."
+  },
+  "video.autoRefresh": {
+    "en": "Refresh expiring links",
+    "es": "Actualizar enlaces a punto de caducar",
+    "fa": "تازه‌سازی پیوندهای در حال انقضا",
+    "ar": "تحديث الروابط قبل انتهاء صلاحيتها"
+  },
+  "video.autoRefreshHint": {
+    "en": "Refresh this track automatically on the same host during playback.",
+    "es": "Actualizar automáticamente esta pista en el mismo servidor durante la reproducción.",
+    "fa": "هنگام پخش، پیوند این محتوا را روی همان میزبان تازه کنید.",
+    "ar": "تحديث هذا المسار تلقائيًا من المضيف نفسه أثناء التشغيل."
+  },
+  "video.stopFallback": {
+    "en": "Remove backup server",
+    "es": "Quitar servidor de respaldo",
+    "fa": "حذف سرور پشتیبان",
+    "ar": "إزالة الخادم الاحتياطي"
+  },
+  "video.destinationEnded": {
+    "en": "Sharing has ended. You can try another player or return here.",
+    "es": "Se ha dejado de compartir. Puedes probar otro reproductor o volver aquí.",
+    "fa": "اشتراک‌گذاری پایان یافت. پخش‌کنندهٔ دیگری را امتحان کنید یا به اینجا برگردید.",
+    "ar": "انتهت المشاركة. يمكنك تجربة مشغل آخر أو العودة إلى هنا."
+  },
+  "video.resolve": {
+    "en": "Find streams",
+    "es": "Buscar transmisiones",
+    "fa": "یافتن پخش‌ها",
+    "ar": "البحث عن تدفقات"
+  },
+  "video.resolveSites": {
+    "en": "Allow {0} to look up this selection on these websites? They can see your network address and request. Playback requires separate approval.\n\n{1}",
+    "es": "¿Permites que {0} consulte esta selección en estos sitios? Pueden ver tu dirección de red y la solicitud. La reproducción requiere otro permiso.\n\n{1}",
+    "fa": "به {0} اجازه می‌دهید این گزینه را در این وب‌سایت‌ها جست‌وجو کند؟ آن‌ها نشانی شبکه و درخواست شما را می‌بینند. پخش به تأیید جداگانه نیاز دارد.\n\n{1}",
+    "ar": "هل تسمح لـ {0} بالبحث عن هذا الخيار على المواقع التالية؟ يمكنها الاطلاع على عنوان شبكتك وطلبك. يتطلب التشغيل موافقة منفصلة.\n\n{1}"
+  },
+  "video.storyboard": {
+    "en": "Frame preview",
+    "es": "Vista previa de fotogramas",
+    "fa": "پیش‌نمایش فریم",
+    "ar": "معاينة الإطار"
+  },
+  "video.seekHere": {
+    "en": "Seek here",
+    "es": "Ir aquí",
+    "fa": "رفتن به اینجا",
+    "ar": "انتقل إلى هنا"
+  },
+  "video.previewUnavailable": {
+    "en": "This preview is unavailable.",
+    "es": "Esta vista previa no está disponible.",
+    "fa": "این پیش‌نمایش در دسترس نیست.",
+    "ar": "هذه المعاينة غير متاحة."
+  },
+  "video.loadPreview": {
+    "en": "Load preview",
+    "es": "Cargar vista previa",
+    "fa": "بارگیری پیش‌نمایش",
+    "ar": "تحميل المعاينة"
+  },
+  "video.previewPosition": {
+    "en": "Preview position",
+    "es": "Posición de la vista previa",
+    "fa": "موقعیت پیش‌نمایش",
+    "ar": "موضع المعاينة"
   }
 }

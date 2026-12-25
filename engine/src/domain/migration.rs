@@ -632,3 +632,29 @@ pub struct ProviderRecoveryPlan {
     pub unmatched: u32,
     pub next_start: Option<u32>,
 }
+
+/// One page of missing chapters. Only labels cross the review boundary,
+/// never provider URLs or temporary source session credentials.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderOnlinePlan {
+    pub provider_title: String,
+    pub token: String,
+    pub rows: Vec<MigrationRow>,
+    /// Corresponding catalog title per row, empty if there is no mapping.
+    pub target_titles: Vec<String>,
+    /// Full donor catalog size for explicit, zero-based manual assignments.
+    pub target_count: u32,
+    pub matched: u32,
+    pub unmatched: u32,
+    pub next_start: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderOnlineApproval {
+    pub token: String,
+    /// One to eight distinct recipient ordinals from the reviewed page.
+    pub indices: Vec<u32>,
+    pub consent: bool,
+}

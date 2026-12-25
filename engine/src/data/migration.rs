@@ -7,6 +7,7 @@ pub use provider_links::{
     apply_provider_links, preview_provider_links, provider_links, resolve_external_id,
 };
 mod recovery;
+pub mod online;
 pub use recovery::{apply_recovery, preview_recovery};
 pub mod update;
 
@@ -33,6 +34,17 @@ pub fn open(db: &str) -> Result<impl MigrationRepository + use<>, String> {
 }
 
 struct MigrationStore(String);
+
+pub(super) fn save_incremental(
+    db: &str,
+    checkpoint: super::linked::updates::Checkpoint,
+    details: LinkedDetails,
+) -> Result<RefreshResult, String> {
+    let details = checkpoint.canonical(details)?;
+    MigrationStore(db.to_owned())
+        .write(|conn| checkpoint.save(conn, &details))
+        .map_err(|issue| if issue == "refresh.stale" { issue } else { "refresh.storage".into() })
+}
 
 const STALE: &str = "The source or book changed. Review it again.";
 const CONFLICT: &str = "Another book already uses this source and book URL.";

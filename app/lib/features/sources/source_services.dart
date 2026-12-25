@@ -36,9 +36,11 @@ final sourceRegistry = SourceRegistry(
 
 final OrderedCatalog catalog = wasmBackend;
 
-Future<void> revokeTemporarySourceAccess() async {
+Future<void> revokeTemporarySourceAccess({bool preservePrompt = false}) async {
   final Object backend = wasmBackend;
-  if (backend is SourceRequestControls) await backend.revokeWebsiteAccess();
+  if (backend is SourceRequestControls) {
+    await backend.revokeWebsiteAccess(preservePrompt: preservePrompt);
+  }
 }
 
 Future<Uint8List?> pickWasmFile() async {

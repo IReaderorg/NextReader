@@ -141,19 +141,26 @@ class _NextReaderState extends State<NextReader> {
 
   bool _private = false;
   bool _adultRestricted = false;
+  bool _sourceLocked = false;
 
   void _sourcePrivacyChanged() {
     final restricted = settings.incognito || widget.security?.sealed == true;
     final adult = widget.security?.session.adultLocked == true;
-    if ((restricted && !_private) || (adult && !_adultRestricted)) {
-      _revokeAccess();
+    final locked = settings.incognito ||
+        widget.security?.ready == false || widget.security?.session.locked == true;
+    if ((restricted && !_private) || (adult && !_adultRestricted) || (locked && !_sourceLocked)) {
+      _revokeAccess(
+        preservePrompt: !locked && widget.security?.obscured == true &&
+            !(adult && !_adultRestricted),
+      );
     }
+    _sourceLocked = locked;
     _private = restricted;
     _adultRestricted = adult;
   }
 
-  void _revokeAccess() {
-    unawaited(revokeTemporarySourceAccess().catchError((Object _) {}));
+  void _revokeAccess({bool preservePrompt = false}) {
+    unawaited(revokeTemporarySourceAccess(preservePrompt: preservePrompt).catchError((Object _) {}));
     unawaited(mediaDownloads.suspend().catchError((Object _) {}));
   }
 

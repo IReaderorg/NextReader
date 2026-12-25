@@ -134,6 +134,12 @@ impl WasmSourceHost {
         if contract.enabled.iter().any(|c| c.id == crate::preferences::ID) {
             self.schema(&module, &digest, &closed)?;
         }
+        if contract.enabled.iter().any(|entry| entry.id == crate::accounts::ID) {
+            self.accounts(wasm_bytes, &closed)?;
+        }
+        if contract.enabled.iter().any(|entry| entry.id == crate::discovery::ID) {
+            self.discovery(wasm_bytes, &crate::discovery::Request::schema(), &mut closed.without_session())?;
+        }
         let bundled = self.source_id.is_some()
             && matches!(&*self.directory(&module, Some(&digest), &closed)?, Directory::Bundle(_));
         Ok((review.manifest, bundled))

@@ -3,7 +3,7 @@
 mod media;
 
 use super::{
-    Build, HLS_MIME, INVALID, Info, Kind, LIMIT, MAX_DEPTH, MAX_FILES, MAX_TRACKS, Output, STALE, Track,
+    Build, DENIED, HLS_MIME, INVALID, Info, Kind, LIMIT, MAX_DEPTH, MAX_FILES, MAX_TRACKS, Output, STALE, Track,
     UNSUPPORTED, Url, index, sha256_hex, token,
 };
 use nextreader_source_host::utilities::hls_attributes;
@@ -11,6 +11,25 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 type Fields<'a> = HashMap<String, &'a str>;
+
+// Only local track IDs, never a caller-selected URL. Each refresh is
+// resolved against a newly authorized master. Two active lanes plus at most
+// one pending rendition per lane bound the requests on a quality change.
+pub(super) fn selection(path: &str) -> Option<&str> {
+    let ids = path.strip_prefix("/stream/")?.strip_suffix(".json")?;
+    if ids.len() > 15 || ids.split(',').count() > 4 {
+        return None;
+    }
+    for id in ids.split(',') {
+        let number = id.strip_prefix('a').or_else(|| id.strip_prefix('v'))?;
+        if !(1..=2).contains(&number.len()) || !number.bytes().all(|b| b.is_ascii_digit())
+            || number.parse::<usize>().ok()? >= MAX_TRACKS
+        {
+            return None;
+        }
+    }
+    Some(ids)
+}
 
 pub(super) struct Clock {
     sequence: u64,
@@ -159,7 +178,7 @@ fn native_master(build: &mut Build<'_>, choices: &[Rendition], depth: u8) -> Res
         }
         let _ = writeln!(out, "\n{url}");
     }
-    Ok(Output { data: out.into_bytes(), mime: HLS_MIME, live: false })
+    Ok(Output { data: out.into_bytes(), mime: HLS_MIME, live: build.asset.quality.live })
 }
 
 fn audio_codec(codec: &str) -> bool {
@@ -188,6 +207,7 @@ pub(super) fn render(
     audio: bool,
     depth: u8,
     mse: bool,
+    selection: Option<&str>,
 ) -> Result<Output, String> {
     let master = validate(text)?;
     let choices = if master {
@@ -209,6 +229,10 @@ pub(super) fn render(
     let mut live = false;
     let mut refresh = 30_000;
     for (i, row) in choices.iter().enumerate() {
+        let id = format!("{}{}", if row.audio { 'a' } else { 'v' }, i);
+        if selection.is_some_and(|ids| !ids.split(',').any(|value| value == id)) {
+            continue;
+        }
         let nested;
         let playlist = if master {
             nested = build.load(&row.url)?;
@@ -218,16 +242,19 @@ pub(super) fn render(
             text
         };
         let mut media = media::parse(build, &row.url, playlist, row.audio)?;
+        if media.live && !build.asset.quality.live { return Err(DENIED.into()); }
         if !mse {
             return Ok(Output { data: media.native.into_bytes(), mime: HLS_MIME, live: media.live });
         }
         if !media.fragmented { continue; }
         total += media.segments.len() + 1;
         if total > MAX_FILES { return Err(LIMIT.into()); }
-        let id = format!("{}{}", if row.audio { 'a' } else { 'v' }, i);
         if media.live {
             live = true;
             refresh = refresh.min(media.refresh);
+        }
+        // Keep the offset on the final sliding update carrying ENDLIST.
+        if build.asset.quality.live {
             media.align(build, &id)?;
         }
         tracks.push(Track::new(id, row.audio, mse_info(row, &choices), media.init, media.segments)?);
@@ -235,5 +262,8 @@ pub(super) fn render(
     if !audio && !tracks.iter().any(|t| t.kind == "video") {
         return Err(UNSUPPORTED.into());
     }
-    index(tracks, live, refresh)
+    if selection.is_some_and(|ids| ids.split(',').count() != tracks.len()) {
+        return Err(STALE.into());
+    }
+    index(tracks, live, refresh, live, build.asset.quality.seekable)
 }

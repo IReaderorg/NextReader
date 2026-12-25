@@ -12,7 +12,7 @@ use nextreader_source_sdk::media::{Subtitle, VideoChoice};
 use std::collections::HashSet;
 use url::{Position, Url};
 
-type Selected = (VideoChoice, VideoQuality, VideoTimeline);
+type Selected = (VideoChoice, VideoQuality, VideoTimeline, Option<super::storyboard::Storyboard>);
 const MAX_EPISODES: usize = 512;
 const MAX_CHOICES: usize = 1024;
 
@@ -114,7 +114,7 @@ fn playable(
     };
     let quality = describe(id, segment, track, Some(&url), guide)?;
     broadcast::apply(&mut choice, &quality)?;
-    Ok((choice, quality, timeline(segment)?))
+    Ok((choice, quality, timeline(segment)?, super::storyboard::select(segment, track)))
 }
 
 pub(super) struct Query<'a> {
@@ -126,6 +126,8 @@ pub(super) struct Query<'a> {
     pub selected: Option<&'a str>,
     pub previews: Option<(u32, &'a mut VideoQualityPage)>,
     pub metadata_only: bool,
+    pub network: bool,
+    pub lookup: &'a mut super::Lookup,
 }
 
 type Picked = (Selected, Option<Grant>);
@@ -145,6 +147,7 @@ fn extracted(
     reviewed: Option<&Guide>,
     selected: &str,
     mut previews: Option<(u32, &mut VideoQualityPage)>,
+    lookup: &super::Lookup,
 ) -> Result<Picked, String> {
     let mut cursor = None;
     let mut seen = HashSet::new();
@@ -152,7 +155,12 @@ fn extracted(
     let mut count = 0;
     for page in 0..8 {
         owner.current()?;
-        let response = extractor.page(cursor)?;
+        let response = if extractor.network {
+            lookup.load(owner, &extractor.grant, &entry.id, page, cursor.as_deref(),
+                |cancelled| extractor.selected_page(cursor.clone(), cancelled))?
+        } else {
+            extractor.page(cursor)?
+        };
         let mut first = None;
         let addressed = previews.as_ref().is_none_or(|(requested, _)| *requested == page);
         if addressed {
@@ -191,10 +199,10 @@ fn extracted(
                             out.choices.push(value);
                         }
                         if first.is_none() {
-                            let (mut choice, mut quality, info) = playable(id, segment, track, guide.as_ref())?;
+                            let (mut choice, mut quality, info, preview) = playable(id, segment, track, guide.as_ref())?;
                             restrict(&mut quality, entry)?;
                             broadcast::apply(&mut choice, &quality)?;
-                            first = Some((choice, quality, info));
+                            first = Some((choice, quality, info, preview));
                         }
                     }
                 }
@@ -217,7 +225,7 @@ fn extracted(
 }
 
 pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Picked>), String> {
-    let Query { dir, grant, wasm, ctx, key, selected, mut previews, metadata_only } = query;
+    let Query { dir, grant, wasm, ctx, key, selected, mut previews, metadata_only, network, lookup } = query;
     let runtime = host().for_source(&grant.source_id)?;
     let mut query = Request {
         work_key: key,
@@ -277,17 +285,29 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                         } else if let Some(extractor) = Extraction::from_reference(
                             dir, grant, track.deferred_key.as_deref(),
                         )? {
-                            picked = Some(extracted(
-                                grant, extractor, &rights, guide.as_ref(), target, previews.take(),
-                            )?);
+                            if !lookup.inspect(grant, &extractor.grant, &id, extractor.network)? {
+                                picked = Some(extracted(
+                                    grant, extractor, &rights, guide.as_ref(), target, previews.take(), lookup,
+                                )?);
+                            }
                         } else {
                             if target != id { return Err(STALE.into()); }
-                            let resolved = runtime.content(wasm, &Request {
+                            if lookup.inspect(grant, grant, &id, network)? {
+                                choices.push(entry);
+                                continue;
+                            }
+                            let request = Request {
                                 work_key: work.key.clone(),
                                 part_key: Some(part.key.clone()),
                                 asset_key: Some(track.key.clone()),
                                 cursor: None,
-                            }, ctx)?;
+                            };
+                            let resolved = if network {
+                                lookup.load(grant, grant, &id, 0, None,
+                                    |cancelled| grant.selected_page(wasm, &request, cancelled))?
+                            } else {
+                                runtime.content(wasm, &request, ctx)?
+                            };
                             let resolved_part = resolved.work.parts.iter()
                                 .find(|it| it.key == part.key).ok_or(STALE)?;
                             let resolved_guide = Guide::read(&resolved.work, resolved_part)?;
@@ -302,13 +322,13 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                                     && it.language == track.language && it.edition == track.edition
                                     && it.server == track.server && it.label == track.label
                             }).ok_or(STALE)?;
-                            let (mut choice, mut quality, info) = playable(
+                            let (mut choice, mut quality, info, preview) = playable(
                                 id, resolved_segment, actual, resolved_guide.as_ref(),
                             )?;
                             // A successful resolve cannot add playback destinations.
                             restrict(&mut quality, &rights)?;
                             broadcast::apply(&mut choice, &quality)?;
-                            picked = Some(((choice, quality, info), None));
+                            picked = Some(((choice, quality, info, preview), None));
                         }
                     }
                     choices.push(entry);

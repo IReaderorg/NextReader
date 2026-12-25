@@ -2,6 +2,7 @@
 //! the network, after an exact origin review. No raw asset URL crosses the API.
 mod cache;
 mod fetch;
+pub mod progress;
 
 use super::{
     NetworkPolicy, SourceContext, WasmSourceSelection, host, resolution::{Extraction, Grant},
@@ -36,6 +37,8 @@ struct Source {
 
 struct Page {
     segment: String,
+    ordinal: u32,
+    key: String,
     track: Track,
     extractor: Option<String>,
 }
@@ -50,7 +53,7 @@ struct Session {
     pages: HashMap<String, Page>,
     origins: Vec<String>,
     extractors: HashMap<String, Grant>,
-    cancelled: AtomicBool,
+    cancelled: std::sync::Arc<AtomicBool>,
     images: cache::Images,
 }
 
@@ -64,6 +67,11 @@ fn binding(
     if chapter_key.len() != 64 || !chapter_key.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(INVALID.into());
     }
+    check_selection(selection, book_url)?;
+    id(&(dir, selection, book_url, chapter_key))
+}
+
+fn check_selection(selection: &WasmSourceSelection, book_url: &str) -> Result<(), String> {
     if book_url.len() > 4096 || selection.source_id.len() > 512
         || selection.expected_sha256.len() != 64
         || selection.expected_origins.len() > 128 || selection.expected_cover_origins.len() > 128
@@ -72,7 +80,7 @@ fn binding(
     {
         return Err(LIMIT.into());
     }
-    id(&(dir, selection, book_url, chapter_key))
+    Ok(())
 }
 
 impl Source {
@@ -324,8 +332,11 @@ pub fn plan(
         )).map_err(|_| INVALID)?;
         budget = budget.checked_sub(encoded.len()).ok_or(LIMIT)?;
         let page_id = sha256_hex(&encoded);
+        let key = id(&("illustrated-position/v1", chapter_key, &segment.key))?;
         descriptors.insert(page_id.clone(), Page {
             segment: segment.key.clone(),
+            ordinal: pages.len() as u32,
+            key: key.clone(),
             track: track.clone(),
             extractor: other.map(|g| g.source_id.clone()),
         });
@@ -334,7 +345,7 @@ pub fn plan(
             _ => (0, 0),
         };
         pages.push(IllustratedPage {
-            id: page_id, width, height,
+            id: page_id, key, width, height,
             alt: segment.alt.as_ref().filter(|s| !s.contains("://")).cloned(),
         });
         Ok(())
@@ -349,7 +360,7 @@ pub fn plan(
     let origins: Vec<_> = origins.into_iter().collect();
     cache::remember(Session {
         binding, grant: source.grant, work: source.work, part: part.key, pages: descriptors,
-        origins: origins.clone(), extractors, cancelled: AtomicBool::new(false),
+        origins: origins.clone(), extractors, cancelled: std::sync::Arc::new(AtomicBool::new(false)),
         images: cache::Images::default(),
     })?;
     Ok(IllustratedPlan { chapter, pages, origins })

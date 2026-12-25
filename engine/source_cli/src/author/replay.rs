@@ -114,22 +114,34 @@ pub(super) fn run(bytes: &[u8], options: &Options<'_>, test: bool) -> Result<()>
     let host = host.for_source(id).map_err(|_| "invalid source selection")?;
     let compiled = host.prepare(bytes).map_err(|_| "cannot prepare this WASM module")?;
     let origins = contract.origins;
-    if cases.iter().flat_map(|case| &case.replies).any(|reply| !origins.contains(&reply.origin)) {
-        return Err("offline response origin is absent from the selected manifest");
+    if cases.iter().any(|case| {
+        case.replies.iter().any(|reply| !origins.contains(&reply.origin))
+            || case.grants.iter().any(|grant| !origins.contains(grant))
+    }) {
+        return Err("offline response or synthetic grant origin is absent from the selected manifest");
     }
     let mut results = Vec::new();
     let mut failures = 0usize;
     for case in cases {
         const LOCK: &str = "offline replay interrupted";
+        // A resolver may return assets on a different provider origin. Limit
+        // those descriptors to this case, even if the manifest declares more.
+        let approved = if matches!(&case.request, operations::Command::Resolve(_)) {
+            origins.iter().filter(|origin| {
+                case.grants.contains(origin) || case.replies.iter().any(|r| &r.origin == *origin)
+            }).cloned().collect()
+        } else {
+            origins.clone()
+        };
         *offline.0.lock().map_err(|_| LOCK)? = State {
             replies: case.replies,
             ..State::default()
         };
         // Bypass DNS solely for this in-memory transport. The manifest limits
         // the synthetic response set and cannot grant a real network origin.
-        let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(origins.clone()));
+        let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(approved));
         ctx.limits.max_requests = ctx.limits.max_requests.min(32);
-        if let Some(primary) = origins.first() {
+        if let Some(primary) = ctx.policy.approved_origins.first() {
             ctx.settings.insert("base_url".into(), primary.clone());
         }
         let result = case.request.execute(&host, &compiled, bytes, &mut ctx);

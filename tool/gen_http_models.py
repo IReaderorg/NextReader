@@ -55,6 +55,8 @@ SOURCES = [
     GENERATED / "domain" / "offline_media.dart",
     GENERATED / "domain" / "discovery.dart",
     GENERATED / "domain" / "repositories.dart",
+    GENERATED / "domain" / "attachments.dart",
+    GENERATED / "domain" / "source_accounts.dart",
     GENERATED / "domain" / "plugins.dart",
     GENERATED / "domain" / "plugin_tools.dart",
     GENERATED / "domain" / "video.dart",

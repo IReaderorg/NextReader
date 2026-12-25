@@ -1654,6 +1654,162 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "consent")?,
             )?)
         }
+        "wasm_illustrated_progress" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::wasm_illustrated_progress(
+                db(),
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                opt_u32(params, "bookId")?,
+            )?)
+        }
+        "wasm_illustrated_save" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::wasm_illustrated_save(
+                db(),
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                typed(params, "edit")?,
+            )?)
+        }
+        "video_storyboard_frame" => {
+            encode(b64(api::video_storyboard_frame(
+                string(params, "ticket")?,
+                u32_of(params, "positionMs")?,
+            )?))
+        }
+        "wasm_attachment_catalog" => {
+            encode(api::wasm_attachment_catalog(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "operationId")?,
+            )?)
+        }
+        "wasm_attachment_fetch" => {
+            encode(b64(api::wasm_attachment_fetch(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "id")?,
+                string_list(params, "approvedOrigins")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?))
+        }
+        "wasm_attachment_cancel" => {
+            encode(api::wasm_attachment_cancel(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "operationId")?,
+            )?)
+        }
+        "wasm_video_resolution_plan" => {
+            encode(api::wasm_video_resolution_plan(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "choiceId")?,
+            )?)
+        }
+        "wasm_video_resolve" => {
+            encode(api::wasm_video_resolve(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "choiceId")?,
+                u32_of(params, "page")?,
+                string(params, "token")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_video_resolve_cancel" => {
+            encode(api::wasm_video_resolve_cancel(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "operationId")?,
+            )?)
+        }
+        "wasm_source_begin_sign_in" => {
+            encode(api::wasm_source_begin_sign_in(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "origin")?,
+                string(params, "review")?,
+                bool_of(params, "allowRenewal")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_source_finish_sign_in" => {
+            encode(api::wasm_source_finish_sign_in(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "origin")?,
+                string(params, "review")?,
+                string(params, "attempt")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_source_cancel_sign_in" => {
+            encode(api::wasm_source_cancel_sign_in(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "attempt")?,
+            )?)
+        }
+        "wasm_source_renew_sign_in" => {
+            encode(api::wasm_source_renew_sign_in(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "origin")?,
+                string(params, "review")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_source_forget_sign_in" => {
+            encode(api::wasm_source_forget_sign_in(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "origin")?,
+                string(params, "review")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_pause_access" => {
+            encode(api::wasm_pause_access(
+                dir(),
+            )?)
+        }
+        "provider_online_preview" => {
+            encode(api::provider_online_preview(
+                db(),
+                dir(),
+                typed(params, "selection")?,
+                typed(params, "draft")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "provider_online_apply" => {
+            encode(api::provider_online_apply(
+                db(),
+                dir(),
+                typed(params, "selection")?,
+                typed(params, "draft")?,
+                string(params, "operationId")?,
+                typed(params, "approval")?,
+            )?)
+        }
+        "provider_online_cancel" => {
+            encode(api::provider_online_cancel(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "operationId")?,
+            )?)
+        }
         "wasm_inspect_bytes" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_inspect_bytes(bytes(params, "wasmBytes")?)?)

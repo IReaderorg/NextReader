@@ -1,3 +1,10 @@
+import 'dart:math' show Random;
+import 'dart:typed_data';
+
+import '../../../bridge/platform_paths.dart' show wasmSourcesDirectory;
+import '../../sources/data/source_errors.dart' show sourceAdapterFailure;
+import '../../sources/data/source_selection.dart';
+import '../../sources/domain/source.dart';
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
@@ -5,16 +12,21 @@ import '../../migration/domain/migration.dart' show MigrationRow;
 import '../domain/provider_links.dart';
 
 final class EngineProviderLinks
-    implements ProviderLinksRepository, ProviderRecoveryRepository {
+    implements ProviderLinksRepository, ProviderRecoveryRepository, ProviderOnlineRepository {
   EngineProviderLinks(String? database) : _database = EngineDatabase(database);
   final EngineDatabase _database;
 
   Future<T> _run<T>(String operation, Future<T> Function(String) call) async {
     try {
       return await call(await _database.path);
+    } on SourceFailure {
+      rethrow;
     } on ProviderLinkFailure {
       rethrow;
     } catch (error, stack) {
+      if (operation.startsWith('providerOnline') && error.toString().startsWith('source.')) {
+        Error.throwWithStackTrace(sourceAdapterFailure(SourceOperation.read, error), stack);
+      }
       final issue = switch (error.toString()) {
         'migration.invalid' => ProviderLinkIssue.invalid,
         'migration.limit' => ProviderLinkIssue.limit,
@@ -131,15 +143,7 @@ final class EngineProviderLinks
     required int start,
     required Map<int, int?> choices,
   }) => _run('previewProviderRecovery', (db) async {
-    final draft = wire.ProviderRecoveryDraft(
-      bookId: bookId,
-      editionKey: editionKey,
-      start: start,
-      choices: [
-        for (final entry in choices.entries)
-          wire.MigrationChoice(index: entry.key, targetIndex: entry.value),
-      ],
-    );
+    final draft = _recoveryDraft(bookId, editionKey, start, choices);
     final review = await api.previewProviderRecovery(db: db, draft: draft);
     if (review.providerBookId == bookId ||
         (review.nextStart != null && review.nextStart! <= start)) {
@@ -148,19 +152,7 @@ final class EngineProviderLinks
     return (
       providerBookId: review.providerBookId,
       providerTitle: review.providerTitle,
-      rows: List<MigrationRow>.unmodifiable([
-        for (final row in review.rows)
-          (
-            index: row.index,
-            title: row.title,
-            available: row.available,
-            bookmarked: row.bookmarked,
-            wasRead: row.wasRead,
-            notes: row.notes,
-            targetIndex: row.targetIndex,
-            reason: row.reason,
-          ),
-      ]),
+      rows: _rows(review.rows),
       matched: review.matched,
       unmatched: review.unmatched,
       nextStart: review.nextStart,
@@ -176,4 +168,118 @@ final class EngineProviderLinks
       }),
     );
   });
+
+  wire.ProviderRecoveryDraft _recoveryDraft(
+    int bookId, String editionKey, int start, Map<int, int?> choices,
+  ) => wire.ProviderRecoveryDraft(
+      bookId: bookId,
+      editionKey: editionKey,
+      start: start,
+      choices: [
+        for (final entry in choices.entries)
+          wire.MigrationChoice(index: entry.key, targetIndex: entry.value),
+      ],
+  );
+
+  List<MigrationRow> _rows(List<wire.MigrationRow> rows) =>
+      List<MigrationRow>.unmodifiable([
+        for (final row in rows)
+          (
+            index: row.index,
+            title: row.title,
+            available: row.available,
+            bookmarked: row.bookmarked,
+            wasRead: row.wasRead,
+            notes: row.notes,
+            targetIndex: row.targetIndex,
+            reason: row.reason,
+          ),
+      ]);
+
+  static final _session = Random.secure().nextInt(0x7fffffff);
+  static int _sequence = 0;
+
+  ProviderOnlineRequest<T> _online<T>(
+    String operation,
+    Source source,
+    bool Function() approved,
+    Future<T> Function(String db, String dir, wire.WasmSourceSelection selection, String id) load,
+  ) {
+    final selection = wasmSelection(source);
+    final id = 'recover.$_session.${++_sequence}';
+    var cancelled = false;
+    String? pending;
+    final result = _run<T>(operation, (db) async {
+      final dir = await wasmSourcesDirectory();
+      if (cancelled || !approved()) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      pending = dir;
+      try {
+        return await load(db, dir, selection, id);
+      } finally {
+        pending = null;
+      }
+    });
+    Future<void> cancel() async {
+      if (cancelled) return;
+      cancelled = true;
+      final dir = pending;
+      if (dir == null) return;
+      try {
+        await api.providerOnlineCancel(dir: dir, selection: selection, operationId: id);
+      } catch (_) {
+        // The engine also checks the receipt and operation before commit.
+      }
+    }
+    return (result: result, cancel: cancel);
+  }
+
+  @override
+  ProviderOnlineRequest<ProviderOnlinePlan> previewOnline({
+    required Source source,
+    required int bookId,
+    required String editionKey,
+    required int start,
+    required Map<int, int?> choices,
+    required bool Function() approved,
+  }) {
+    final draft = _recoveryDraft(bookId, editionKey, start, choices);
+    return _online<ProviderOnlinePlan>(
+      'providerOnlinePreview', source, approved, (db, dir, selection, id) async {
+        final preview = await api.providerOnlinePreview(
+          db: db, dir: dir, selection: selection, draft: draft,
+          operationId: id, consent: true,
+        );
+        if (preview.rows.length != preview.targetTitles.length ||
+            (preview.nextStart != null && preview.nextStart! <= start)) {
+          throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+        }
+        return (
+          providerTitle: preview.providerTitle,
+          rows: _rows(preview.rows),
+          targetTitles: List<String>.unmodifiable(preview.targetTitles),
+          targetCount: preview.targetCount,
+          matched: preview.matched,
+          unmatched: preview.unmatched,
+          nextStart: preview.nextStart,
+          apply: (List<int> indices, bool Function() confirmed) {
+            final chosen = Uint32List.fromList(indices);
+            return _online<void>('providerOnlineApply', source, confirmed, (db, dir, selection, id) async {
+              final saved = await api.providerOnlineApply(
+                db: db, dir: dir, selection: selection, draft: draft,
+                operationId: id,
+                approval: wire.ProviderOnlineApproval(
+                  token: preview.token, indices: chosen, consent: true,
+                ),
+              );
+              if (saved.id != bookId) {
+                throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+              }
+            });
+          },
+        );
+      },
+    );
+  }
 }

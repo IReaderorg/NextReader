@@ -178,3 +178,87 @@ pub fn parse(raw: &[u8], primary: &str) -> Result<Catalog, String> {
     }
     Ok(catalog)
 }
+
+
+const SIGNATURE: &str = "repository.signature";
+const STALE: &str = "repository.stale";
+
+fn signed_now() -> Result<i64, String> {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map(|time| time.as_secs() as i64).map_err(|_| STALE.into())
+}
+
+pub fn hex<const N: usize>(value: &str) -> Option<[u8; N]> {
+    if value.len() != N * 2 || !value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    let mut bytes = [0; N];
+    for (out, pair) in bytes.iter_mut().zip(value.as_bytes().chunks_exact(2)) {
+        *out = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+    }
+    Some(bytes)
+}
+
+#[derive(Deserialize)]
+struct Package {
+    id: String,
+}
+
+#[derive(Deserialize)]
+pub struct SignedIndex {
+    repository_url: String,
+    repo_version: u32,
+    pub sequence: i64,
+    pub expires_at: i64,
+    #[serde(default)]
+    sources: Vec<Package>,
+    #[serde(default)]
+    releases: Vec<Package>,
+}
+
+impl SignedIndex {
+    pub fn check(&self, primary: &str) -> Result<Vec<String>, String> {
+        if self.repository_url != primary || self.repo_version != 1 || self.sequence <= 0
+            || self.sources.len() + self.releases.len() > MAX_SOURCES_PER_REPO
+        {
+            return Err(INVALID.into());
+        }
+        if self.expires_at <= signed_now()? {
+            return Err(STALE.into());
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        for package in self.sources.iter().chain(&self.releases) {
+            if !is_valid_source_id(&package.id) {
+                return Err(INVALID.into());
+            }
+            ids.insert(package.id.clone());
+        }
+        Ok(ids.into_iter().collect())
+    }
+}
+
+/// Validate an already supplied detached signature. Network fetches and the
+/// profile's monotonic sequence floor belong to the caller, never the guest.
+pub fn verify_signature(
+    primary: &str, key: &str, bytes: &[u8], signature: &[u8],
+) -> Result<SignedIndex, String> {
+    use ring::signature::{ED25519, UnparsedPublicKey};
+    if signature.len() > 130 || bytes.is_empty() || bytes.len() > MAX_INDEX_BYTES {
+        return Err("repository.limit".into());
+    }
+    let url = validate_public_https_url(primary).map_err(|_| INVALID)?;
+    if primary.len() > 2048 || url.as_str() != primary || url.query().is_some() || url.fragment().is_some() {
+        return Err(INVALID.into());
+    }
+    let text = std::str::from_utf8(signature).map_err(|_| SIGNATURE)?;
+    let text = text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n')).unwrap_or(text);
+    let signature = hex::<64>(text).ok_or(SIGNATURE)?;
+    let public = hex::<32>(key).ok_or(SIGNATURE)?;
+    UnparsedPublicKey::new(&ED25519, public).verify(bytes, &signature).map_err(|_| SIGNATURE)?;
+    let envelope: SignedIndex = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    envelope.check(primary)?;
+    if !envelope.sources.is_empty() || !envelope.releases.is_empty() {
+        parse(bytes, primary)?;
+    }
+    Ok(envelope)
+}

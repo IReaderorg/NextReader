@@ -209,4 +209,36 @@ extension VideoStrings on AppStrings {
       _text('video.expiresSoon', 'This link expires soon. Refresh to keep watching.');
   String get videoNowPlaying =>
       _text('video.nowPlaying', 'Now playing');
+  String get videoDestinationLockHint =>
+      _text('video.destinationLockHint', 'Sharing stops if the app locks or you switch to private browsing.');
+  String get videoFallback =>
+      _text('video.fallback', 'Backup server');
+  String get videoFallbackHint =>
+      _text('video.fallbackHint', 'Choose a backup stream to try once if this track fails.');
+  String videoFallbackConsent(String v0) =>
+      _text('video.fallbackConsent', 'If this track fails, allow this player to connect to {0} once?', [v0]);
+  String get videoFallbackStarted =>
+      _text('video.fallbackStarted', 'Switched to the approved backup stream.');
+  String get videoAutoRefresh =>
+      _text('video.autoRefresh', 'Refresh expiring links');
+  String get videoAutoRefreshHint =>
+      _text('video.autoRefreshHint', 'Refresh this track automatically on the same host during playback.');
+  String get videoStopFallback =>
+      _text('video.stopFallback', 'Remove backup server');
+  String get videoDestinationEnded =>
+      _text('video.destinationEnded', 'Sharing has ended. You can try another player or return here.');
+  String get videoResolve =>
+      _text('video.resolve', 'Find streams');
+  String videoResolveSites(String v0, String v1) =>
+      _text('video.resolveSites', 'Allow {0} to look up this selection on these websites? They can see your network address and request. Playback requires separate approval.\n\n{1}', [v0, v1]);
+  String get videoStoryboard =>
+      _text('video.storyboard', 'Frame preview');
+  String get videoSeekHere =>
+      _text('video.seekHere', 'Seek here');
+  String get videoPreviewUnavailable =>
+      _text('video.previewUnavailable', 'This preview is unavailable.');
+  String get videoLoadPreview =>
+      _text('video.loadPreview', 'Load preview');
+  String get videoPreviewPosition =>
+      _text('video.previewPosition', 'Preview position');
 }

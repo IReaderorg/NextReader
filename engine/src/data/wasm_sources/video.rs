@@ -18,6 +18,10 @@ mod broadcast;
 mod content;
 mod adaptive;
 mod stream;
+mod storyboard;
+pub mod resolver;
+use resolver::Lookup;
+pub(super) fn clear_lookups(dir: &str) { resolver::clear(dir); }
 pub(crate) use adaptive::Session as AdaptiveSession;
 pub use stream::VideoStream;
 
@@ -39,6 +43,7 @@ pub struct VideoAsset {
     choice: VideoChoice,
     quality: VideoQuality,
     timeline: VideoTimeline,
+    storyboard: Option<storyboard::Storyboard>,
 }
 
 impl VideoAsset {
@@ -47,7 +52,7 @@ impl VideoAsset {
     }
 
     pub(crate) fn offline_identity(&self, dir: &str) -> Result<String, String> {
-        if self.grant.profile != dir || !self.quality.download_allowed
+        if self.grant.profile != dir || !self.quality.download_allowed || self.quality.live
             || self.quality.adaptive || self.quality.deferred
         {
             return Err(DENIED.into());
@@ -92,7 +97,7 @@ impl VideoAsset {
     }
 
     pub(crate) fn destination_allowed(&self) -> bool {
-        self.quality.cast_allowed && !self.quality.adaptive && !self.quality.deferred
+        self.quality.cast_allowed && !self.quality.live && !self.quality.adaptive && !self.quality.deferred
             && validate_public_https_url(&self.choice.url).is_ok_and(|url| {
                 url.query().is_none() && url.fragment().is_none()
             })
@@ -114,6 +119,7 @@ impl VideoAsset {
         self.check()?;
         let stream = stream::open(
             url, range, subtitle.is_some(), self.quality.format.as_deref(), self.quality.audio_only,
+            self.quality.live && !self.quality.seekable && subtitle.is_none(),
         )?;
         // Recheck before releasing any bytes. No install lock spans network I/O.
         self.check()?;
@@ -129,7 +135,7 @@ pub fn catalog(
     if NO_VIDEO.lock().is_ok_and(|known| known.contains(&format!("{}:{}", selection.source_id, selection.expected_sha256))) {
         return Ok(Vec::new());
     }
-    resolve(dir, selection, book_url, None, None).map(|(episodes, _)| episodes)
+    resolve(dir, selection, book_url, None, None, &mut Lookup::Passive).map(|(episodes, _)| episodes)
 }
 
 /// Expand one explicitly selected server at a time. Return public labels only.
@@ -144,7 +150,7 @@ pub fn options(
         return Err(INVALID.into());
     }
     let mut result = VideoQualityPage::default();
-    let (_, asset) = resolve(dir, selection, book_url, Some(choice_id), Some((page, &mut result)))?;
+    let (_, asset) = resolve(dir, selection, book_url, Some(choice_id), Some((page, &mut result)), &mut Lookup::Passive)?;
     if result.choices.is_empty() {
         let asset = asset.filter(|_| page == 0).ok_or(STALE)?;
         result.choices.push(asset.quality);
@@ -161,7 +167,7 @@ pub fn select(
     if !matches!(choice_id.len(), 64 | 128) || !choice_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(INVALID.into());
     }
-    let (_, asset) = resolve(dir, selection, book_url, Some(choice_id), None)?;
+    let (_, asset) = resolve(dir, selection, book_url, Some(choice_id), None, &mut Lookup::Passive)?;
     asset.ok_or_else(|| STALE.into())
 }
 
@@ -198,6 +204,7 @@ fn resolve(
     book_url: &str,
     choice_id: Option<&str>,
     previews: Option<(u32, &mut VideoQualityPage)>,
+    lookup: &mut Lookup,
 ) -> Result<(Vec<VideoEpisode>, Option<VideoAsset>), String> {
     let (grant, wasm) = Grant::snapshot(dir, selected)?;
     let ctx = SourceContext::new(grant.policy.clone());
@@ -215,22 +222,25 @@ fn resolve(
         let broadcast = features.enabled.iter().any(|e| e.id == nextreader_source_host::broadcast::ID);
         match content::resolve(content::Query {
             dir, grant: &grant, wasm: &wasm, ctx: &ctx, key,
-            selected: choice_id, previews, metadata_only,
+            selected: choice_id, previews, metadata_only, lookup,
+            network: features.enabled.iter().any(|e| e.id == nextreader_source_host::content::RESOLVE_ID),
         }) {
             Ok((episodes, chosen)) if !episodes.is_empty() => {
                 grant.current()?;
-                return Ok((episodes, chosen.map(|((choice, quality, timeline), extractor)| {
-                    VideoAsset { grant, choice, quality, timeline, extractor }
+                return Ok((episodes, chosen.map(|((choice, quality, timeline, storyboard), extractor)| {
+                    VideoAsset { grant, choice, quality, timeline, storyboard, extractor }
                 })));
             }
             Err(error) if broadcast || error != "source.unsupported" => return Err(error),
             _ => {}
         }
+        if !matches!(lookup, Lookup::Passive) { return Err(STALE.into()); }
         // A non-video work never marks the whole module as video-free.
         if review.media.is_none() || metadata_only || broadcast {
             return Ok((Vec::new(), None));
         }
     }
+    if matches!(lookup, Lookup::Approved { .. }) { return Err(STALE.into()); }
     let Some(ad) = review.media.filter(|ad| supports(ad, "movie") || supports(ad, "serial")) else {
         let digest = format!("{}:{}", grant.source_id, sha256_hex(&wasm));
         if let Ok(mut known) = NO_VIDEO.lock()
@@ -275,7 +285,7 @@ fn resolve(
                     .find(|row| choice_id == Some(row.id.as_str()))
                     .cloned()
                     .ok_or(STALE)?;
-                Some(VideoAsset { grant, choice, quality, timeline: VideoTimeline::default(), extractor: None })
+                Some(VideoAsset { grant, choice, quality, timeline: VideoTimeline::default(), storyboard: None, extractor: None })
             }
             None => None,
         };

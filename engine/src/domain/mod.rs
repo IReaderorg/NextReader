@@ -32,6 +32,8 @@ pub mod update_policy;
 pub mod offline_media;
 pub mod discovery;
 pub mod repositories;
+pub mod attachments;
+pub mod source_accounts;
 pub mod plugins;
 pub mod similar_titles;
 pub mod source_comparison;

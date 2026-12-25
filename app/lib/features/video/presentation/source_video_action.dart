@@ -252,7 +252,10 @@ class _VideoChoicesState extends State<_VideoChoices> {
       _issue = null;
     });
     final results = <String, PlaybackEdition>{};
-    _pending = backend.videoOptions(target.source, target.book.url, choice).listen(
+    _pending = backend.videoOptions(
+      target.source, target.book.url, choice,
+      approve: (source, origins) => _approveLookup(context, source, origins, current),
+    ).listen(
       (batch) {
         if (!current()) {
           if (mounted && rev == _revision) setState(_cancelResolution);
@@ -303,6 +306,18 @@ class _VideoChoicesState extends State<_VideoChoices> {
     );
   }
 
+
+  Future<bool> _approveLookup(
+    BuildContext owner, String source, List<String> origins, bool Function() current,
+  ) async {
+    if (!mounted || !owner.mounted || !current() || !_authorized || origins.isEmpty) return false;
+    final s = owner.l10n;
+    final result = await confirmReaderAction(
+      owner, s.videoResolve, s.videoResolveSites(source, origins.join('\n')),
+      action: s.videoResolve,
+    );
+    return result && mounted && owner.mounted && current() && _authorized;
+  }
 
   bool get _authorized {
     final source = widget.selection.source;
@@ -413,11 +428,24 @@ class _VideoChoicesState extends State<_VideoChoices> {
             edition: choice,
             editions: episode.choices,
             lease: current,
-            previewEdition: (edition) => selection.backend.previewVideo(
-              selection.source,
-              selection.book.url,
-              edition,
-            ),
+            previewEdition: (edition, {bool refresh = false}) {
+              if (!mounted || !_authorized) {
+                throw const PlaybackFailure(PlaybackIssue.permission, null);
+              }
+              return selection.backend.previewVideo(
+                selection.source, selection.book.url, edition, refresh: refresh,
+              );
+            },
+            expandServer: backend is VideoOptionSource
+                ? (owner, server) => backend.videoOptions(
+                    selection.source, selection.book.url, server,
+                    approve: (source, origins) => _approveLookup(
+                      owner, source, origins, () => owner.mounted &&
+                          ModalRoute.of(owner)?.isCurrent == true &&
+                          SecurityScope.maybeOf(owner)?.sealed != true,
+                    ),
+                  )
+                : null,
             switchEdition: (edition) {
               if (!mounted || !_authorized) {
                 throw const PlaybackFailure(PlaybackIssue.permission, null);

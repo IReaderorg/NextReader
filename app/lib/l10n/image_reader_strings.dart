@@ -29,4 +29,12 @@ extension ImageReaderStrings on AppStrings {
       _text('imageReader.accessExpired', 'Access has ended. Reopen this book to review access again.');
   String get imageReaderChoose =>
       _text('imageReader.choose', 'Choose a chapter to read online.');
+  String get imageReaderProgressError =>
+      _text('imageReader.progressError', 'Could not save your place. Reopen this book and try again.');
+  String get imageReaderProgressLoadError =>
+      _text('imageReader.progressLoadError', 'Saved positions are unavailable. You can still read without saving.');
+  String get imageReaderPositionMoved =>
+      _text('imageReader.positionMoved', 'The saved page is no longer available. This chapter will open at the beginning.');
+  String get imageReaderOriginsLinkedHint =>
+      _text('imageReader.originsLinkedHint', 'Only the websites below can load images during this session. They can see your network address and which pages you request. Illustrated progress and bookmarks stay on this device, separate from text reading.');
 }

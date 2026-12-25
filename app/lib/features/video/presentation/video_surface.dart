@@ -67,13 +67,24 @@ class VideoControls {
     }
   }
 
-  /// Only sample when handing an eligible stream to a different player.
-  Future<int> positionMs() async {
+  /// One decoder sample on a preview or handoff action, never on a timer.
+  Future<({int positionMs, int durationMs})> playbackWindow() async {
     final chunks = await embedded(-2);
-    if (chunks.length != 1 || chunks.first.length > 10) return 0;
-    final value = int.tryParse(chunks.first);
-    return value != null && value >= 0 && value <= 0xffffffff ? value : 0;
+    if (chunks.length == 1 && chunks.single.length <= 24) {
+      try {
+        if (jsonDecode(chunks.single) case [int position, int duration]
+            when position >= 0 && position <= 0xffffffff &&
+                duration >= 0 && duration <= 0xffffffff) {
+          return (positionMs: position, durationMs: duration);
+        }
+      } on FormatException {
+        // The decoder has no usable timing sample.
+      }
+    }
+    return (positionMs: 0, durationMs: 0);
   }
+
+  Future<int> positionMs() async => (await playbackWindow()).positionMs;
 
   Future<List<String>> trackNames() async {
     try {
@@ -117,6 +128,7 @@ class VideoControls {
     }
   }
 
+  Future<void> play() => _command('play');
   Future<void> pause() => _command('pause');
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
 
@@ -151,6 +163,7 @@ class VideoSurface extends StatefulWidget {
     required this.controls,
     required this.onItem,
     required this.onSeek,
+    required this.onFailedStream,
     required this.onUnavailable,
   });
 
@@ -160,6 +173,7 @@ class VideoSurface extends StatefulWidget {
   final VideoControls controls;
   final VoidCallback onItem;
   final ValueChanged<int> onSeek;
+  final VoidCallback onFailedStream;
   final VoidCallback onUnavailable;
 
   @override
@@ -214,7 +228,13 @@ class _VideoSurfaceState extends State<VideoSurface>
     onItem: widget.onItem,
     onSeek: widget.onSeek,
     onText: widget.controls._readChunk,
-    onStatus: widget.controls._acknowledge,
+    onStatus: (code) {
+      if (code == 0) {
+        widget.onFailedStream();
+      } else {
+        widget.controls._acknowledge(code);
+      }
+    },
     onUnavailable: widget.onUnavailable,
   );
 }

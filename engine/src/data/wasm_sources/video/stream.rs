@@ -11,7 +11,7 @@ use reqwest::{
 };
 use std::io::{self, Cursor, Read};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use url::Url;
 
 const NETWORK: &str = "video.network";
@@ -27,6 +27,9 @@ pub struct VideoStream {
     pub mime: String,
     pub length: u64,
     pub content_range: Option<String>,
+    /// For an unseekable broadcast length is only a safety ceiling. Never
+    /// advertise it to a decoder as the actual size of a seekable file.
+    pub(crate) live: bool,
     /// Opaque equality check for the same selected resource. A weak ETag or
     /// timestamp alone cannot authorize an append to a partial local copy.
     pub(crate) validator: Option<String>,
@@ -46,6 +49,34 @@ impl Read for Body {
             Ok(count) => Ok(count),
             Err(error) => Err(io::Error::new(error.kind(), NETWORK)),
         }
+    }
+}
+
+// Unlike a file transfer, a live endpoint may finish without a declared
+// length. Bound the total transfer and each short interval independently.
+struct Broadcast {
+    body: io::Take<Response>,
+    started: Instant,
+    budget: usize,
+    received: usize,
+}
+
+impl Read for Broadcast {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        if bytes.is_empty() || self.body.limit() == 0 {
+            return Ok(0);
+        }
+        if self.started.elapsed() >= Duration::from_secs(10) {
+            self.started = Instant::now();
+            self.received = 0;
+        }
+        let count = bytes.len().min(self.budget - self.received);
+        if count == 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, LIMIT));
+        }
+        let n = self.body.read(&mut bytes[..count]).map_err(|e| io::Error::new(e.kind(), NETWORK))?;
+        self.received += n;
+        Ok(n)
     }
 }
 
@@ -129,9 +160,9 @@ pub(super) fn format(url: &Url, hint: Option<&str>, audio: bool) -> Option<&'sta
         "mp4" | "video/mp4" if !audio => Some("mp4"),
         "m4v" if !audio => Some("m4v"),
         "webm" | "video/webm" if !audio => Some("webm"),
-        "mp3" | "audio/mpeg" if audio => Some("mp3"),
+        "mp3" | "audio/mpeg" | "audio/mp3" if audio => Some("mp3"),
         "m4a" | "audio/mp4" if audio => Some("m4a"),
-        "aac" | "audio/aac" if audio => Some("aac"),
+        "aac" | "audio/aac" | "audio/aacp" if audio => Some("aac"),
         "ogg" | "audio/ogg" if audio => Some("ogg"),
         "opus" if audio => Some("opus"),
         "wav" | "audio/wav" if audio => Some("wav"),
@@ -150,6 +181,7 @@ pub(super) fn open(
     subtitle: bool,
     hint: Option<&str>,
     audio: bool,
+    live: bool,
 ) -> Result<VideoStream, String> {
     let suffix = extension(&url);
     let kind = if subtitle { suffix.as_str() } else { format(&url, hint, audio).ok_or(UNSUPPORTED)? };
@@ -164,6 +196,9 @@ pub(super) fn open(
     } else {
         (VideoStream::progressive_mime(kind).ok_or(UNSUPPORTED)?, VIDEO_BYTES)
     };
+    if live && !subtitle {
+        return broadcast(url, mime, range);
+    }
     let accept = if subtitle {
         "text/vtt, application/x-subrip, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
     } else {
@@ -173,7 +208,7 @@ pub(super) fn open(
         Requested::parse(value, limit)?;
     }
     let client = client()?;
-    let response = get(&client, url, accept, range, Duration::from_secs(45))?;
+    let response = get(&client, url, accept, range, Some(Duration::from_secs(45)))?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
@@ -186,9 +221,56 @@ pub(super) fn open(
     bounded_stream(response, mime, limit, range)
 }
 
+fn broadcast(url: Url, mime: &str, range: Option<&str>) -> Result<VideoStream, String> {
+    // Some HTML media decoders probe a stream with bytes=0-. A 200 reply
+    // without Accept-Ranges never expands this into arbitrary upstream seeks.
+    if !matches!(range, None | Some("bytes=0-")) {
+        return Err(BAD_RANGE.into());
+    }
+    let accept = match mime {
+        "audio/mpeg" => "audio/mpeg, audio/mp3",
+        "audio/aac" => "audio/aac, audio/aacp",
+        "audio/ogg" | "video/webm" | "video/mp4" => mime,
+        _ => return Err(UNSUPPORTED.into()),
+    };
+    // The blocking transport's timeout bounds connection and individual
+    // reads. A whole-request deadline would cut every healthy station short.
+    let client = transport(Duration::from_secs(12))?;
+    let response = get(&client, url, accept, None, None)?;
+    let headers = response.headers();
+    let supplied = content_type(headers)?;
+    if !accept.split(", ").any(|s| s == supplied)
+        || headers.contains_key("icy-metaint")
+        || (headers.contains_key(TRANSFER_ENCODING)
+            && (headers.contains_key(CONTENT_LENGTH)
+                || !single(headers, TRANSFER_ENCODING)?.eq_ignore_ascii_case("chunked")))
+    {
+        return Err(UNSUPPORTED.into());
+    }
+    let length = if headers.contains_key(CONTENT_LENGTH) {
+        number(single(headers, CONTENT_LENGTH)?).map_err(|_| INVALID)?
+    } else {
+        VIDEO_BYTES
+    };
+    if length == 0 || length > VIDEO_BYTES {
+        return Err(LIMIT.into());
+    }
+    let budget = if mime.starts_with("audio/") { 4 } else { 48 } * 1024 * 1024;
+    Ok(VideoStream {
+        body: Box::new(Broadcast {
+            body: response.take(length), started: Instant::now(), budget, received: 0,
+        }),
+        mime: mime.into(), length, content_range: None, live: true, validator: None,
+    })
+}
+
 // Keep one pool per adaptive session. The connector checks the actual
 // addresses it uses, including after a reconnect or DNS change.
 pub(super) fn client() -> Result<Client, String> {
+    transport(Duration::from_secs(45))
+}
+
+fn transport(timeout: Duration) -> Result<Client, String> {
     Client::builder()
         .https_only(true)
         .no_proxy()
@@ -202,16 +284,19 @@ pub(super) fn client() -> Result<Client, String> {
         .pool_max_idle_per_host(3)
         .pool_idle_timeout(Duration::from_secs(30))
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(45))
+        .timeout(timeout)
         .build()
         .map_err(|_| NETWORK.into())
 }
 
-fn get(client: &Client, url: Url, accept: &str, range: Option<&str>, timeout: Duration) -> Result<Response, String> {
+fn get(client: &Client, url: Url, accept: &str, range: Option<&str>, timeout: Option<Duration>) -> Result<Response, String> {
     if let Some(value) = range {
         Requested::parse(value, VIDEO_BYTES)?;
     }
-    let mut request = client.get(url).header(ACCEPT, accept).header(ACCEPT_ENCODING, "identity").timeout(timeout);
+    let mut request = client.get(url).header(ACCEPT, accept).header(ACCEPT_ENCODING, "identity");
+    if let Some(timeout) = timeout {
+        request = request.timeout(timeout);
+    }
     if let Some(value) = range {
         request = request.header(RANGE, value);
     }
@@ -259,6 +344,7 @@ fn bounded_stream(response: Response, mime: &str, limit: u64, range: Option<&str
         mime: mime.into(),
         length,
         content_range,
+        live: false,
         validator,
     })
 }
@@ -299,7 +385,7 @@ pub(super) fn manifest(
     } else {
         "application/dash+xml, application/xml, text/xml"
     };
-    let response = get(client, url, accept, None, timeout)?;
+    let response = get(client, url, accept, None, Some(timeout))?;
     let mime = content_type(response.headers())?;
     let supported = match mime.as_str() {
         "application/vnd.apple.mpegurl" | "application/x-mpegurl" | "audio/mpegurl" | "audio/x-mpegurl" => hls,
@@ -328,7 +414,7 @@ pub(super) fn memory(data: Vec<u8>, mime: &str, range: Option<&str>) -> Result<V
     let length = last - first + 1;
     Ok(VideoStream {
         body: Box::new(cursor.take(length)), length, mime: mime.to_owned(), content_range,
-        validator: None,
+        live: false, validator: None,
     })
 }
 
@@ -364,7 +450,7 @@ impl VideoStream {
         let length = last - first + 1;
         Ok(Self {
             body: Box::new(file.take(length)), length, mime: mime.into(), content_range,
-            validator: None,
+            live: false, validator: None,
         })
     }
 }
@@ -404,7 +490,7 @@ pub(super) fn fragment(
         (range.map(str::to_owned), None)
     };
     let extension = extension(&url);
-    let response = get(client, url, "*/*", upstream.as_deref(), Duration::from_secs(30))?;
+    let response = get(client, url, "*/*", upstream.as_deref(), Some(Duration::from_secs(30)))?;
     let mime = match content_type(response.headers())?.as_str() {
         "video/mp2t" => "video/mp2t",
         "audio/aac" | "audio/aacp" => "audio/aac",

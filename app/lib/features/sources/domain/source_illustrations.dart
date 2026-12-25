@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'source.dart';
 
 typedef IllustratedChapter = ({String key, String title, String? direction});
-typedef IllustratedPage = ({String id, int width, int height, String? alt});
+typedef IllustratedPage = ({String id, String key, int width, int height, String? alt});
 typedef IllustratedPlan = ({
   IllustratedChapter chapter,
   List<IllustratedPage> pages,
@@ -26,4 +26,93 @@ abstract interface class IllustratedSource {
 
   /// One page ID identifies this exact plan, including all of its requests.
   Future<void> closeIllustratedPlan(Source source, Uri book, IllustratedPlan plan);
+}
+
+typedef IllustratedPosition = ({
+  String chapterKey,
+  String pageKey,
+  int page,
+  int offset,
+});
+
+enum IllustratedChange { resume, bookmark, remove }
+
+abstract interface class IllustratedProgressStore {
+  /// Unlinked source previews have no progress owner.
+  Future<IllustratedProgress?> illustratedProgress(
+    Source source,
+    Uri book, {
+    int? bookId,
+  });
+}
+
+typedef SaveIllustratedPosition = Future<int> Function(
+  int revision,
+  IllustratedChange change,
+  String chapter,
+  String pageId,
+  int offset,
+);
+
+/// Sequence explicit bookmarks and checkpoints for one reader. A conflict
+/// retires this snapshot rather than overwriting another reader's position.
+final class IllustratedProgress {
+  IllustratedProgress({
+    required int revision,
+    required this.resume,
+    required List<IllustratedPosition> bookmarks,
+    required SaveIllustratedPosition save,
+  }) : _revision = revision,
+       _bookmarks = {for (final item in bookmarks) item.chapterKey: item},
+       _save = save;
+
+  final SaveIllustratedPosition _save;
+  final Map<String, IllustratedPosition> _bookmarks;
+  int _revision;
+  bool _failed = false;
+  Future<bool>? _pending;
+  IllustratedPosition? resume;
+
+  bool get writable => !_failed;
+  Future<bool>? get pending => _pending;
+  IllustratedPosition? bookmark(String chapter) => _bookmarks[chapter];
+
+  Future<bool> write(
+    IllustratedPosition position,
+    String pageId,
+    IllustratedChange change, {
+    required bool Function() allowed,
+  }) {
+    final previous = _pending;
+    Future<bool> commit() async {
+      if (previous != null) await previous;
+      if (_failed || !allowed()) return false;
+      if (change == IllustratedChange.resume && resume == position) return true;
+      try {
+        final next = await _save(
+          _revision, change, position.chapterKey, pageId, position.offset,
+        );
+        if (next != _revision + 1) {
+          throw const SourceFailure(SourceIssue.staleModule);
+        }
+        _revision = next;
+        resume = position;
+        if (change == IllustratedChange.bookmark) {
+          _bookmarks[position.chapterKey] = position;
+        } else if (change == IllustratedChange.remove) {
+          _bookmarks.remove(position.chapterKey);
+        }
+        return true;
+      } catch (_) {
+        _failed = true;
+        return false;
+      }
+    }
+
+    final pending = commit();
+    _pending = pending;
+    return pending.whenComplete(() {
+      if (identical(_pending, pending)) _pending = null;
+    });
+  }
 }

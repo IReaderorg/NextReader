@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
@@ -6,11 +7,14 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/platform_paths.dart';
+import '../../../bridge/picked_file.dart' show DocumentSaver;
 import '../../../bridge/wire.dart' as wire;
 import '../domain/registry.dart';
 import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
+import '../domain/source_attachments.dart';
+import '../domain/source_accounts.dart';
 import '../domain/source_discovery.dart';
 import '../domain/source_illustrations.dart';
 import '../domain/source_preferences.dart';
@@ -19,9 +23,12 @@ import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
 import 'chapter_preview.dart';
+import 'source_selection.dart';
 import 'source_errors.dart';
 
 part 'repository_releases.dart';
+part 'source_attachments.dart';
+part 'source_accounts.dart';
 
 /// Binds the active source session before the browser opens. The operation
 /// returned to the caller owns the receipt and can publish one result.
@@ -36,7 +43,7 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
-    with _RepositoryReleases
+    with _RepositoryReleases, _AttachmentOperations, _DeviceAccounts
     implements
         WasmSourceBackend,
         VariantInstaller,
@@ -47,6 +54,7 @@ final class NativeWasmBackend
         SourceHealthReader,
         SourceDiscovery,
         IllustratedSource,
+        IllustratedProgressStore,
         VideoSource,
         VideoOptionSource,
         FilteredCatalog,
@@ -113,12 +121,16 @@ final class NativeWasmBackend
   }
 
   @override
-  Future<void> revokeWebsiteAccess() {
+  Future<void> revokeWebsiteAccess({bool preservePrompt = false}) {
     _accessGeneration++;
     if (_root == null) return Future<void>.value();
     return _sessionWrite(() async {
       try {
-        await api.wasmRevokeAccess(dir: await _dir());
+        if (preservePrompt) {
+          await api.wasmPauseAccess(dir: await _dir());
+        } else {
+          await api.wasmRevokeAccess(dir: await _dir());
+        }
       } catch (error, stack) {
         _fail(SourceOperation.access, error, stack);
       }
@@ -134,20 +146,24 @@ final class NativeWasmBackend
     for (final row in rows) {
       if (!source.effectiveOrigins.contains(row.origin) ||
           !origins.add(row.origin) ||
+          (row.events && !row.canReadEvents) ||
           (row.writes && !row.canWrite) ||
           (row.cookies && !row.canUseCookies) ||
-          (row.hasToken && !row.canUseToken)) {
+          ((row.hasToken || row.account != null) && !row.canUseToken)) {
         throw const SourceFailure(
           SourceIssue.permissionDenied,
           operation: SourceOperation.access,
         );
       }
-      if (!row.canWrite && !row.canUseCookies && !row.canUseToken) continue;
+      if (!row.canWrite && !row.canUseCookies && !row.canUseToken && !row.canReadEvents) continue;
       result.add((
         origin: row.origin,
         canWrite: row.canWrite,
         canUseCookies: row.canUseCookies,
         canUseToken: row.canUseToken,
+        account: _accountInfo(row.account),
+        canReadEvents: row.canReadEvents,
+        events: row.events,
         writes: row.writes,
         cookies: row.cookies,
         hasToken: row.hasToken,
@@ -167,7 +183,7 @@ final class NativeWasmBackend
     try {
       final rows = await api.wasmSourceAccess(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
       );
       return _requestRows(source, rows);
     } catch (error, stack) {
@@ -179,6 +195,7 @@ final class NativeWasmBackend
   Future<List<SourceRequestAccess>> setRequestAccess(
     Source source, {
     required SourceRequestAccess reviewed,
+    required bool events,
     required bool writes,
     required bool cookies,
     required String bearer,
@@ -187,13 +204,16 @@ final class NativeWasmBackend
     required bool consent,
     required bool Function() approved,
   }) async {
+    final keepAccount = !removeToken && bearer.isEmpty &&
+        (reviewed.account?.connected == true || reviewed.account?.canRenew == true);
     if (!consent ||
+        (events && !reviewed.canReadEvents) ||
         (writes && !reviewed.canWrite) ||
         (cookies && !reviewed.canUseCookies) ||
         ((bearer.isNotEmpty || refreshBearer.isNotEmpty) &&
             (kIsWeb || !reviewed.canUseToken)) ||
         (bearer.isEmpty && refreshBearer.isNotEmpty) ||
-        (reviewed.hasToken && bearer.isEmpty && !removeToken) ||
+        (reviewed.hasToken && bearer.isEmpty && !removeToken && !keepAccount) ||
         (removeToken && bearer.isNotEmpty)) {
       throw const SourceFailure(
         SourceIssue.permissionDenied,
@@ -209,7 +229,7 @@ final class NativeWasmBackend
       if (generation != _accessGeneration || !approved()) throw stale;
       final dir = await _dir();
       final current = await _readRequestAccess(source);
-      if (!current.contains(reviewed) ||
+      if (!current.any((entry) => sameSourceRequest(entry, reviewed)) ||
           generation != _accessGeneration ||
           !approved()) {
         throw stale;
@@ -217,9 +237,11 @@ final class NativeWasmBackend
       try {
         final rows = await api.wasmSourceSetAccess(
           dir: dir,
-          selection: _selection(source),
+          selection: wasmSelection(source),
           approval: wire.WasmRequestApproval(
             origin: reviewed.origin,
+            keepAccount: keepAccount,
+            events: events,
             writes: writes,
             cookies: cookies,
             bearer: bearer,
@@ -246,7 +268,7 @@ final class NativeWasmBackend
     try {
       final rows = await api.wasmSourceHealth(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
       );
       return [
         for (final row in rows)
@@ -448,7 +470,7 @@ final class NativeWasmBackend
   Future<SourceRollbackCandidate?> rollbackCandidate(Source current) async {
     try {
       final dir = await _dir();
-      final selection = _selection(current);
+      final selection = wasmSelection(current);
       final reviewed = await api.wasmSourceRollbackCandidate(
         dir: dir,
         selection: selection,
@@ -748,14 +770,6 @@ final class NativeWasmBackend
       ),
   ];
 
-  wire.WasmSourceSelection _selection(Source source) =>
-      wire.WasmSourceSelection(
-        sourceId: source.id,
-        expectedSha256: source.sha256,
-        expectedOrigins: source.effectiveOrigins,
-        expectedCoverOrigins: source.coverOrigins,
-      );
-
   List<DiscoveryOption> _discoveryOptions(List<wire.DiscoveryOption> values) =>
       List<DiscoveryOption>.unmodifiable(
         values.map((value) => (key: value.key, label: value.label, kind: value.kind)),
@@ -766,7 +780,7 @@ final class NativeWasmBackend
     try {
       final schema = await api.wasmDiscoverySchema(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
       );
       return (
         sections: _discoveryOptions(schema.sections),
@@ -811,7 +825,7 @@ final class NativeWasmBackend
     required bool Function() approved,
   }) {
     final id = 'discovery.$_discoverySession.${++_discoverySequence}';
-    final selected = _selection(source);
+    final selected = wasmSelection(source);
     final filters = request.selection;
     var stopped = false;
     String? started;
@@ -898,6 +912,60 @@ final class NativeWasmBackend
       (key: item.key, title: item.title, direction: item.direction);
 
   @override
+  Future<IllustratedProgress?> illustratedProgress(
+    Source source,
+    Uri book, {
+    int? bookId,
+  }) async {
+    try {
+      final dir = await _dir();
+      final db = await EngineDatabase().path;
+      final selection = wasmSelection(source);
+      final url = book.toString();
+      final state = await api.wasmIllustratedProgress(
+        db: db, dir: dir, selection: selection, bookUrl: url, bookId: bookId,
+      );
+      if (state == null) return null;
+      if (bookId != null && bookId != state.bookId) {
+        throw const SourceFailure(SourceIssue.staleModule);
+      }
+      IllustratedPosition position(wire.IllustratedPosition row) => (
+        chapterKey: row.chapterKey,
+        pageKey: row.pageKey,
+        page: row.page,
+        offset: row.offset,
+      );
+      return IllustratedProgress(
+        revision: state.revision,
+        resume: state.resume == null ? null : position(state.resume!),
+        bookmarks: state.bookmarks.map(position).toList(growable: false),
+        save: (revision, change, chapter, pageId, offset) async {
+          try {
+            return await api.wasmIllustratedSave(
+              db: db,
+              dir: dir,
+              selection: selection,
+              bookUrl: url,
+              edit: wire.IllustratedEdit(
+                bookId: state.bookId,
+                revision: revision,
+                chapterKey: chapter,
+                pageId: pageId,
+                offset: offset,
+                action: change.name,
+              ),
+            );
+          } catch (error, stack) {
+            _fail(SourceOperation.read, error, stack);
+          }
+        },
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.read, error, stack);
+    }
+  }
+
+  @override
   Future<List<IllustratedChapter>> illustratedChapters(
     Source source,
     Uri book,
@@ -905,7 +973,7 @@ final class NativeWasmBackend
     try {
       final rows = await api.wasmIllustratedCatalog(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
       );
       return List<IllustratedChapter>.unmodifiable(rows.map(_illustratedChapter));
@@ -923,7 +991,7 @@ final class NativeWasmBackend
     try {
       final plan = await api.wasmIllustratedPlan(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
         chapterKey: chapter,
       );
@@ -940,7 +1008,13 @@ final class NativeWasmBackend
         origins: List<String>.unmodifiable(plan.origins),
         pages: List<IllustratedPage>.unmodifiable([
           for (final page in plan.pages)
-            (id: page.id, width: page.width, height: page.height, alt: page.alt),
+            (
+              id: page.id,
+              key: page.key,
+              width: page.width,
+              height: page.height,
+              alt: page.alt,
+            ),
         ]),
       );
     } catch (error, stack) {
@@ -967,7 +1041,7 @@ final class NativeWasmBackend
       }
       return await api.wasmIllustratedImage(
         dir: directory,
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
         chapterKey: chapter,
         pageId: page,
@@ -989,7 +1063,7 @@ final class NativeWasmBackend
     try {
       await api.wasmIllustratedClose(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
         chapterKey: plan.chapter.key,
         pageId: plan.pages.first.id,
@@ -1015,7 +1089,7 @@ final class NativeWasmBackend
     try {
       final rows = await api.wasmSourceVideos(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
       );
       return [
@@ -1054,8 +1128,12 @@ final class NativeWasmBackend
           seekAllowed: item.seekAllowed,
         );
 
-  PlaybackEdition _edition(wire.VideoQuality choice) => (
+  PlaybackEdition _edition(
+    wire.VideoQuality choice, {
+    ({String token, int page})? lookup,
+  }) => (
     id: choice.id,
+    lookup: lookup,
     label: choice.label,
     host: choice.host,
     server: choice.server,
@@ -1078,45 +1156,104 @@ final class NativeWasmBackend
 
   @override
   Stream<List<PlaybackEdition>> videoOptions(
-    Source source, Uri book, PlaybackEdition server,
-  ) async* {
-    if (!server.deferred) {
-      yield [server];
-      return;
-    }
-    try {
-      final dir = await _dir();
-      final selected = _selection(source);
-      for (var index = 0; index < 8; index++) {
-        final page = await api.wasmSourceVideoOptions(
-          dir: dir,
-          selection: selected,
-          bookUrl: book.toString(),
-          choiceId: server.id,
-          page: index,
+    Source source, Uri book, PlaybackEdition server, {
+    required Future<bool> Function(String sourceId, List<String> origins) approve,
+  }) {
+    if (!server.deferred) return Stream.value([server]);
+    late final StreamController<List<PlaybackEdition>> batches;
+    final selected = wasmSelection(source);
+    var stopped = false;
+    String? pending;
+    String? directory;
+
+    Future<void> read() async {
+      try {
+        final dir = directory = await _dir();
+        if (stopped) return;
+        final review = await api.wasmVideoResolutionPlan(
+          dir: dir, selection: selected, bookUrl: book.toString(), choiceId: server.id,
         );
-        yield page.choices.map(_edition).toList(growable: false);
-        if (!page.hasNextPage) return;
+        if (stopped) return;
+        if (review != null &&
+            !await approve(review.sourceId, List.unmodifiable(review.origins))) return;
+        for (var index = 0; index < 8 && !stopped; index++) {
+          final id = 'video.$_discoverySession.${++_discoverySequence}';
+          if (review != null) pending = id;
+          final page = review == null
+              ? await api.wasmSourceVideoOptions(
+                  dir: dir, selection: selected, bookUrl: book.toString(),
+                  choiceId: server.id, page: index,
+                )
+              : await api.wasmVideoResolve(
+                  dir: dir, selection: selected, bookUrl: book.toString(),
+                  choiceId: server.id, page: index, token: review.token,
+                  operationId: id, consent: true,
+                );
+          pending = null;
+          if (stopped) return;
+          final resolution = review == null ? null : (token: review.token, page: index);
+          batches.add([
+            for (final option in page.choices) _edition(option, lookup: resolution),
+          ]);
+          if (!page.hasNextPage) return;
+        }
+      } catch (error, stack) {
+        if (stopped) return;
+        try {
+          _videoFailure(error, stack);
+        } on PlaybackFailure catch (failure) {
+          batches.addError(failure, stack);
+        }
+      } finally {
+        pending = null;
+        unawaited(batches.close());
       }
-    } catch (error, stack) {
-      _videoFailure(error, stack);
     }
+
+    batches = StreamController(
+      onListen: () => unawaited(read()),
+      onCancel: () async {
+        stopped = true;
+        final dir = directory;
+        final id = pending;
+        if (dir == null || id == null) return;
+        try {
+          await api.wasmVideoResolveCancel(dir: dir, selection: selected, operationId: id);
+        } catch (_) {
+          // Local delivery is already stopped. The host enforces its own deadline.
+        }
+      },
+    );
+    return batches.stream;
   }
 
   @override
   Future<PlaybackEdition> previewVideo(
     Source source,
     Uri book,
-    PlaybackEdition choice,
-  ) async {
-    if (!choice.deferred) return choice;
+    PlaybackEdition choice, {
+    bool refresh = false,
+  }) async {
     try {
+      final dir = await _dir();
+      final selected = wasmSelection(source);
+      final lookup = choice.lookup;
+      if (refresh && lookup != null) {
+        final result = await api.wasmVideoResolve(
+          dir: dir, selection: selected, bookUrl: book.toString(),
+          choiceId: choice.id, page: lookup.page, token: lookup.token,
+          operationId: 'renew.$_discoverySession.${++_discoverySequence}',
+          consent: true,
+        );
+        final option = result.choices.singleWhere((value) => value.id == choice.id);
+        return _edition(option, lookup: lookup);
+      }
       return _edition(await api.wasmSourceVideoPreview(
-        dir: await _dir(),
-        selection: _selection(source),
+        dir: dir,
+        selection: selected,
         bookUrl: book.toString(),
         choiceId: choice.id,
-      ));
+      ), lookup: lookup);
     } catch (error, stack) {
       _videoFailure(error, stack);
     }
@@ -1132,7 +1269,7 @@ final class NativeWasmBackend
     try {
       final ticket = await api.wasmSourcePlayVideo(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
         bookUrl: book.toString(),
         choiceId: choice.id,
         approvedHost: choice.host,
@@ -1160,7 +1297,7 @@ final class NativeWasmBackend
     try {
       final offered = await api.wasmSourceFilters(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
       );
       return [
         for (final choice in offered)
@@ -1190,7 +1327,7 @@ final class NativeWasmBackend
     if (choices.isNotEmpty) {
       result = await api.wasmSourceFilteredBooks(
         dir: dir,
-        selection: _selection(source),
+        selection: wasmSelection(source),
         listingId: search.isEmpty ? listing : null,
         query: search.isEmpty ? null : search,
         page: page,
@@ -1400,7 +1537,7 @@ final class NativeWasmBackend
     try {
       final result = await api.wasmSourcePreferences(
         dir: await _dir(),
-        selection: _selection(source),
+        selection: wasmSelection(source),
       );
       return result == null ? null : _preferences(result);
     } catch (error, stack) {
@@ -1423,7 +1560,7 @@ final class NativeWasmBackend
       }
       final result = await api.wasmSourceEditPreference(
         dir: directory,
-        selection: _selection(source),
+        selection: wasmSelection(source),
         revision: revision,
         key: key,
         values: values,

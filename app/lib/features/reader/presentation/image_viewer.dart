@@ -274,6 +274,19 @@ class ImageChapterViewerState extends State<ImageChapterViewer> {
     widget.onAction(options.tap(_rtl ? 1 - x : x));
   }
 
+  /// Restore a semantic page location, including the offset inside a tall
+  /// page. The slider intentionally seeks to page boundaries instead.
+  void restore(double fraction) {
+    if (!_scroll.hasClients) return;
+    final strip = _strip;
+    if (strip == null) {
+      seek(fraction);
+    } else {
+      _resetZoom();
+      _scroll.jumpTo(strip.resume(fraction.clamp(0.0, 1.0)));
+    }
+  }
+
   void seek(double value, {bool startOfPage = false}) {
     if (!_scroll.hasClients) return;
     _resetZoom();

@@ -11,7 +11,10 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
   const audio = document.getElementById('language');
   const low = (navigator.deviceMemory || 4) <= 2 || (navigator.hardwareConcurrency || 4) <= 2;
   const ahead = low ? 10 : 24;
+  const capacity = (low ? 3 : 8) * 1024 * 1024 * 8;
   let plan, lanes = [], timer, refreshTimer, epoch = 0, pending = false;
+  let variants = [], refreshing = false, missed = 0, retries = 0;
+  let liveStart = 0, liveEdge = 0, hiddenPause = false;
   let target = resumeAt, selected = preferred.quality, spoken = preferred.audio, estimate = 0;
   let stopped = false, fault = false, seekRevision = 0;
   function failed() {
@@ -25,26 +28,36 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
   async function get(url, json) {
     if (typeof url !== 'string' || !url.startsWith(base + '/') ||
         !new URL(url).href.startsWith(base + '/')) throw Error();
-    const response = await fetch(url, {
-      signal: stop, cache: 'no-store', credentials: 'omit',
-      redirect: 'error', referrerPolicy: 'no-referrer'
-    });
-    if (!response.ok) throw Error();
-    return json ? response.json() : response.arrayBuffer();
+    try {
+      const response = await fetch(url, {
+        signal: stop, cache: 'no-store', credentials: 'omit',
+        redirect: 'error', referrerPolicy: 'no-referrer'
+      });
+      if (!response.ok) {
+        const error = Error();
+        error.temporary = response.status >= 500;
+        error.expiredFragment = !json && (response.status === 404 || response.status === 410);
+        throw error;
+      }
+      return await (json ? response.json() : response.arrayBuffer());
+    } catch (error) {
+      if (error instanceof TypeError) error.temporary = true;
+      throw error;
+    }
   }
   function change(sb, action) {
     if (stop.aborted) return Promise.reject(Error());
     return new Promise((resolve, reject) => {
-      function finish(event) {
+      function finish(event, error) {
         sb.removeEventListener('updateend', finish);
         sb.removeEventListener('error', finish);
         stop.removeEventListener('abort', finish);
-        if (event && event.type === 'updateend') resolve(); else reject(Error());
+        if (event && event.type === 'updateend') resolve(); else reject(error || Error());
       }
       sb.addEventListener('error', finish);
       sb.addEventListener('updateend', finish);
       stop.addEventListener('abort', finish);
-      try { action(); } catch (_) { finish(); }
+      try { action(); } catch (error) { finish(null, error); }
     });
   }
   function label(track) {
@@ -57,7 +70,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     selector.hidden = choices.length <= 1;
   }
   function select(kind) {
-    const rows = plan.tracks.filter(t => t.kind === kind);
+    const rows = variants.filter(t => t.kind === kind);
     if (!rows.length) return null;
     if (kind === 'audio') {
       return rows.find(t => t.id === spoken) ||
@@ -81,18 +94,48 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
   }
   function start(item) { return item.start_ms / 1000; }
   function end(item) { return (item.start_ms + item.duration_ms) / 1000; }
+  function nextPiece(segments, after) {
+    let left = 0, right = segments.length;
+    while (left < right) {
+      const middle = (left + right) >> 1;
+      if (end(segments[middle]) <= after + .055) left = middle + 1;
+      else right = middle;
+    }
+    return segments[left];
+  }
+  async function append(sb, payload) {
+    try {
+      await change(sb, () => sb.appendBuffer(payload));
+    } catch (error) {
+      const before = video.currentTime - 1;
+      if (error.name !== 'QuotaExceededError' || !sb.buffered.length ||
+          before <= sb.buffered.start(0)) throw error;
+      await change(sb, () => sb.remove(0, before));
+      await change(sb, () => sb.appendBuffer(payload));
+    }
+  }
+  function ready() {
+    if (stop.aborted || target == null || !lanes.length || video.readyState < 1 ||
+        !lanes.every(l => covers(l.buffer.buffered, target) > target)) return;
+    const position = target;
+    target = null;
+    if (Math.abs(video.currentTime - position) > .15) video.currentTime = position;
+    if (autoplay && !document.hidden) video.play().catch(() => {});
+  }
   async function fill(lane, version) {
     const sb = lane.buffer;
     const time = target == null ? video.currentTime : target;
-    let through = covers(sb.buffered, time);
-    if (sb.buffered.length && sb.buffered.start(0) < time - ahead * 2) {
-      await change(sb, () => sb.remove(0, time - ahead));
+    const through = covers(sb.buffered, time);
+    const horizon = Math.min(ahead, Math.max(4, capacity / (lane.track.bandwidth || 1)));
+    if (sb.buffered.length && sb.buffered.start(0) < time - horizon * 2) {
+      await change(sb, () => sb.remove(0, time - horizon));
     }
-    if (through - time > ahead) return false;
-    const wanted = select(lane.track.kind);
+    if (through - time > horizon) return false;
+    const desired = select(lane.track.kind);
+    const wanted = desired && plan.tracks.find(track => track.id === desired.id);
     // Only switch at aligned fragment boundaries with the same decoder.
-    if (wanted && wanted.id !== lane.track.id && wanted.mime === lane.track.mime &&
-        wanted.segments.some(seg => Math.abs(start(seg) - through) < .05)) {
+    if (!refreshing && wanted && wanted.id !== lane.track.id && wanted.mime === lane.track.mime &&
+        Math.abs((nextPiece(wanted.segments, through)?.start_ms ?? -1000) / 1000 - through) < .05) {
       lane.track = wanted;
       lane.initial = false;
       lane.last = null;
@@ -102,37 +145,38 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
       sb.timestampOffset = (row.timestamp_offset_ms || 0) / 1000;
       const bytes = await get(row.init, false);
       if (version !== epoch) return false;
-      await change(sb, () => sb.appendBuffer(bytes));
+      await append(sb, bytes);
       lane.initial = true;
     }
-    const seg = row.segments.find(it => end(it) > through + .055);
+    const seg = nextPiece(row.segments, through);
     if (!seg) {
       lane.done = true;
       return false;
     }
-    if (lane.last === seg.id && lane.seek === seekRevision && through > time) {
+    if (lane.last === seg.id && lane.seek === seekRevision) {
+      // The decoder may round an end timestamp down. Wait for a seek or
+      // window change rather than downloading that same fragment in a loop.
+      if (through === time && !plan.live) throw Error();
       return false;
     }
     const request = seekRevision;
     const begin = performance.now();
     const payload = await get(seg.url, false);
-    if (version !== epoch || request !== seekRevision) return false;
+    if (version !== epoch || request !== seekRevision || stop.aborted) return false;
+    if (row !== lane.track && !lane.track.segments.some(part => part.id === seg.id)) {
+      return false;
+    }
     const elapsed = performance.now() - begin;
     if (row.kind === 'video' && elapsed > 25) {
       const speed = payload.byteLength * 8000 / elapsed;
       estimate = estimate ? estimate * .7 + speed * .3 : speed;
     }
-    await change(sb, () => sb.appendBuffer(payload));
+    if (lane.sequence) sb.timestampOffset = start(seg);
+    await append(sb, payload);
     lane.last = seg.id;
     lane.seek = request;
     lane.done = false;
-    if (target != null && video.readyState >= 1 && lanes.every(l =>
-        covers(l.buffer.buffered, target) > target)) {
-      const position = target;
-      target = null;
-      if (Math.abs(video.currentTime - position) > .15) video.currentTime = position;
-      if (autoplay && !document.hidden) video.play().catch(() => {});
-    }
+    ready();
     return true;
   }
   function schedule(delay) {
@@ -145,25 +189,80 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     pending = true;
     const version = epoch;
     try {
-      const progress = await Promise.all(lanes.map(lane => fill(lane, version)));
+      const progress = await Promise.all(lanes.map(lane =>
+        fill(lane, version).catch(error => ({error}))));
       if (version !== epoch || stop.aborted) return;
+      const problem = progress.find(result => result && result.error);
+      if (problem) throw problem.error;
+      if (progress.some(Boolean)) retries = 0;
+      ready();
       if (!plan.live && lanes.every(l => l.done) && ms.readyState === 'open' &&
           lanes.every(l => !l.buffer.updating)) {
         ms.endOfStream();
       }
-      if (!lanes.every(l => l.done)) schedule(progress.some(Boolean) ? 0 : 550);
-    } catch (_) {
-      if (version === epoch) failed();
+      if (!lanes.every(l => l.done) && (!video.paused || target != null)) {
+        schedule(progress.some(Boolean) ? 0 : 550);
+      }
+    } catch (error) {
+      if (version !== epoch || stop.aborted) return;
+      if (plan.live && (error.temporary || error.expiredFragment) && ++retries <= 2) {
+        scheduleRefresh(500 * retries);
+      } else failed();
     } finally { pending = false; }
+  }
+  function scheduleRefresh(delay) {
+    clearTimeout(refreshTimer);
+    if (!stop.aborted) refreshTimer = setTimeout(refresh, delay);
+  }
+  async function refresh() {
+    if (stop.aborted || refreshing || !plan.live) return;
+    if (video.paused && document.hidden && target == null) {
+      hiddenPause = true;
+      clearTimeout(timer);
+      return;
+    }
+    refreshing = true;
+    try {
+      await readPlan(false);
+      missed = 0;
+    } catch (error) {
+      if (!stop.aborted && error.temporary && ++missed <= 2) {
+        scheduleRefresh(missed * 1000);
+      } else failed();
+    } finally { refreshing = false; }
+  }
+  function wake() {
+    if (hiddenPause) {
+      hiddenPause = false;
+      seekRevision++;
+      scheduleRefresh(0);
+    } else schedule(0);
+  }
+  function visibility() {
+    if (!document.hidden && hiddenPause) wake();
   }
   function seek() {
     seekRevision++;
     for (const lane of lanes) lane.done = false;
-    if (target != null && video.currentTime > 0) target = video.currentTime;
+    if (plan?.live && (video.currentTime < liveStart ||
+        (!plan.seekable && Math.abs(video.currentTime - liveEdge) > .25))) {
+      target = liveEdge;
+    } else if (target != null && video.currentTime > 0) target = video.currentTime;
     schedule(0);
   }
   async function readPlan(initial) {
-    const next = await get(base + '/stream.json', true);
+    let path = '/stream.json';
+    if (!initial && plan.selective_hls) {
+      // The first plan contains every rendition. Refresh only the current
+      // lanes and a pending switch, retaining the device's decoder decisions.
+      const ids = new Set(lanes.map(lane => lane.track.id));
+      for (const lane of lanes) {
+        const desired = select(lane.track.kind);
+        if (desired && desired.mime === lane.track.mime) ids.add(desired.id);
+      }
+      path = '/stream/' + Array.from(ids).join(',') + '.json';
+    }
+    const next = await get(base + path, true);
     if (stop.aborted) return;
     next.tracks = next.tracks.filter(t => t.init && t.segments.length &&
       MediaSource.isTypeSupported(t.mime));
@@ -173,7 +272,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     if (initial) {
       const videoTracks = next.tracks.filter(t => t.kind === 'video');
       if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
-        await Promise.all(videoTracks.slice(0, 12).map(async t => {
+        await Promise.all(videoTracks.slice(0, low ? 4 : 12).map(async t => {
           if (!t.width || !t.height || !t.bandwidth) return;
           try {
             const info = await navigator.mediaCapabilities.decodingInfo({
@@ -194,9 +293,17 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
       options(audio, sound, false);
       quality.value = selected;
       plan = next;
-      lanes = ['video', 'audio'].map(select).filter(Boolean).map(track => ({
-        track, initial: false, done: false, buffer: ms.addSourceBuffer(track.mime)
-      }));
+      // Keep selection metadata independent of rotating segment URLs.
+      variants = next.tracks.map(({segments, init, ...choice}) => choice);
+      lanes = ['video', 'audio'].map(select).filter(Boolean).map(choice => {
+        const track = next.tracks.find(row => row.id === choice.id);
+        const buffer = ms.addSourceBuffer(track.mime);
+        // A live fMP4 feed can begin at a nonzero decoder timestamp. Use
+        // the host's monotonic window start for each complete HLS fragment.
+        const sequence = !!next.selective_hls;
+        if (sequence) buffer.mode = 'sequence';
+        return {track, initial: false, done: false, buffer, sequence};
+      });
       if (!lanes.length) throw Error();
       const soundLane = lanes.find(l => l.track.kind === 'audio');
       if (soundLane) audio.value = soundLane.track.id;
@@ -211,21 +318,32 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     }
     const first = Math.max(...lanes.map(l => start(l.track.segments[0])));
     const last = Math.min(...lanes.map(l => end(l.track.segments[l.track.segments.length - 1])));
+    if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) throw Error();
+    liveStart = first;
+    liveEdge = Math.max(first, last - 8);
     if (initial) {
       ms.duration = plan.live ? Infinity : last;
-      if (plan.live && !target) target = Math.max(first, last - 8);
+      if (plan.live && (!target || !plan.seekable)) target = liveEdge;
       else target = Math.max(first, Math.min(target, Math.max(first, last - .2)));
     }
     if (plan.live) {
-      if (ms.setLiveSeekableRange) ms.setLiveSeekableRange(first, last);
-      if (video.currentTime < first && target == null) target = Math.max(first, last - 8);
-      refreshTimer = setTimeout(() => readPlan(false).catch(failed),
-        Math.min(30000, Math.max(2000, plan.refresh_ms || 5000)));
+      if (plan.seekable && ms.setLiveSeekableRange) ms.setLiveSeekableRange(first, last);
+      const cursor = target == null ? video.currentTime : target;
+      if (cursor < first || cursor >= last) {
+        target = liveEdge;
+        seekRevision++;
+      }
+      scheduleRefresh(Math.min(30000, Math.max(1000, plan.refresh_ms || 5000)));
+    } else if (!initial && ms.clearLiveSeekableRange) {
+      ms.clearLiveSeekableRange();
     }
     schedule(0);
   }
   ms.addEventListener('sourceopen', () => readPlan(true).catch(failed), {once:true});
   video.addEventListener('seeking', seek);
+  video.addEventListener('loadedmetadata', ready);
+  video.addEventListener('play', wake);
+  document.addEventListener('visibilitychange', visibility);
   return {
     address,
     pause() { autoplay = false; },
@@ -236,6 +354,9 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
       clearTimeout(refreshTimer);
       scope.abort();
       video.removeEventListener('seeking', seek);
+      video.removeEventListener('loadedmetadata', ready);
+      video.removeEventListener('play', wake);
+      document.removeEventListener('visibilitychange', visibility);
       URL.revokeObjectURL(address);
     }
   };

@@ -14,6 +14,7 @@ const RESPONSE: &str = "invalid offline response. Supply an exact public HTTPS U
 pub(super) struct Case {
     pub name: String,
     pub request: Command,
+    pub grants: Vec<String>,
     pub replies: VecDeque<Reply>,
     pub expect: Option<Value>,
     pub error: Option<String>,
@@ -78,13 +79,29 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
     let mut parsed = Vec::with_capacity(cases.len());
     for row in cases {
         let name = row["name"].as_str().ok_or(BAD)?;
-        if !fields(row, &["name", "request", "responses", "expect", "expectError"])
+        if !fields(row, &["name", "request", "responses", "expect", "expectError", "grants"])
             || !(1..=64).contains(&name.len()) || !names.insert(name)
             || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(BAD);
         }
         let request = Command::parse(&row["request"])?;
+        let mut grants = Vec::new();
+        if let Some(value) = row.get("grants") {
+            let list = value.as_array().ok_or(BAD)?;
+            if list.len() > 32 || !matches!(&request, Command::Resolve(_)) {
+                return Err("only a resolve case may include up to 32 synthetic grants");
+            }
+            for entry in list {
+                let raw = entry.as_str().ok_or(BAD)?;
+                let url = validate_public_https_url(raw).map_err(|_| BAD)?;
+                let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| BAD)?;
+                if origin != raw || grants.contains(&origin) {
+                    return Err("provide distinct canonical HTTPS origins for synthetic grants");
+                }
+                grants.push(origin);
+            }
+        }
         let mut replies = VecDeque::new();
         if let Some(responses) = row.get("responses") {
             let array = responses.as_array().ok_or(RESPONSE)?;
@@ -114,6 +131,7 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         };
         parsed.push(Case {
             name: name.to_owned(),
+            grants,
             request,
             replies,
             expect: expect.cloned(),
@@ -130,6 +148,7 @@ pub(super) fn smoke() -> Vec<Case> {
         ("filters", SourceRequest::Filters),
     ].into_iter().map(|(name, request)| Case {
         name: name.to_owned(),
+        grants: Vec::new(),
         request: Command::Basic(request),
         replies: VecDeque::new(),
         expect: Some(json!({"kind":name})),

@@ -71,4 +71,8 @@ extension SourceStrings on AppStrings {
       _text('source.accessSaved', 'Website permissions updated.');
   String get sourceAccessInvalid =>
       _text('source.accessInvalid', 'Check the token and try again.');
+  String get sourceAccessEvents =>
+      _text('source.accessEvents', 'Receive website events');
+  String get sourceAccessEventsHint =>
+      _text('source.accessEventsHint', 'Allow short, anonymous event streams while using this source.');
 }

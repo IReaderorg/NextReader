@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'registry.dart';
 import 'source.dart';
+import 'source_accounts.dart' show SourceAccountInfo;
 import 'webview_handoff.dart';
 
 typedef SourceSetting = ({String key, String value});
@@ -18,16 +19,35 @@ typedef SourceRequestAccess = ({
   bool canWrite,
   bool canUseCookies,
   bool canUseToken,
+  SourceAccountInfo? account,
+  bool canReadEvents,
+  bool events,
   bool writes,
   bool cookies,
   bool hasToken,
 });
+
+/// The opaque review covers all declared account fields, including scopes.
+bool sameSourceRequest(SourceRequestAccess a, SourceRequestAccess b) =>
+    a.origin == b.origin &&
+    a.canWrite == b.canWrite &&
+    a.canUseCookies == b.canUseCookies &&
+    a.canUseToken == b.canUseToken &&
+    a.canReadEvents == b.canReadEvents &&
+    a.account?.review == b.account?.review &&
+    a.account?.connected == b.account?.connected &&
+    a.account?.canRenew == b.account?.canRenew &&
+    a.events == b.events &&
+    a.writes == b.writes &&
+    a.cookies == b.cookies &&
+    a.hasToken == b.hasToken;
 
 abstract interface class SourceRequestControls implements SourceSessionControls {
   Future<List<SourceRequestAccess>> requestAccess(Source source);
   Future<List<SourceRequestAccess>> setRequestAccess(
     Source source, {
     required SourceRequestAccess reviewed,
+    required bool events,
     required bool writes,
     required bool cookies,
     required String bearer,
@@ -36,7 +56,7 @@ abstract interface class SourceRequestControls implements SourceSessionControls 
     required bool consent,
     required bool Function() approved,
   });
-  Future<void> revokeWebsiteAccess();
+  Future<void> revokeWebsiteAccess({bool preservePrompt = false});
 }
 
 /// Optional, bounded artwork from the Rust host. Installed icons are local.

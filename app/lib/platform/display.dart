@@ -78,6 +78,30 @@ abstract final class DeviceDisplay {
 
   static Future<bool> secureScreen(bool enabled) =>
       _flag('secureScreen', enabled);
+
+  /// Only the short-lived loopback address created by the playback engine
+  /// reaches the native chooser. Never pass a source or reader URL here.
+  static Future<bool> openMediaPlayer(
+    String address, {
+    required bool audioOnly,
+  }) async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.windows)) {
+      return false;
+    }
+    try {
+      return await channel.invokeMethod<bool>(
+        audioOnly ? 'openAudioPlayer' : 'openVideoPlayer',
+        address,
+      ) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   static ScreenWakeSupport get screenSupport =>
       browserWakeLock?.support ??
       switch (defaultTargetPlatform) {

@@ -16,7 +16,8 @@ use nextreader_source_host::{
     discovery::{Query, Request, Response, Schema},
     webview::WEBVIEW_REQUIRED_MARKER,
 };
-use pending::{Continuation, Job};
+use pending::Continuation;
+use super::jobs::{self, Job};
 use std::{sync::{Arc, atomic::AtomicBool}, time::{Duration, Instant}};
 
 const INVALID: &str = "source.invalid";
@@ -87,7 +88,7 @@ pub fn cancel(
     operation_id: &str,
 ) -> Result<(), String> {
     check(dir, selection)?;
-    pending::cancel(dir, selection, operation_id)
+    jobs::cancel(dir, selection, operation_id)
 }
 
 pub fn query(

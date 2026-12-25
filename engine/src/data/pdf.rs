@@ -230,7 +230,7 @@ pub fn extract_page_images(bytes: &[u8], page_number: u32) -> Result<Vec<Vec<u8>
     Ok(images)
 }
 
-fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String> {
+pub(super) fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String> {
     let start = Instant::now();
     let (doc, count) = document(bytes)?;
     // Match IReader's desktop chapter boundaries, with one-based page labels.

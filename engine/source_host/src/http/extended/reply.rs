@@ -34,7 +34,7 @@ fn range(req: &Request, response: &RawHttpResponse) -> Result<(), String> {
 
 // Host-managed login responses must not become a way for a guest to read
 // secrets via an echo endpoint. Check incoming cookies as well as sent ones.
-fn sensitive(text: &str, approved: &Approved, cookies: &[&str]) -> bool {
+pub(super) fn sensitive(text: &str, approved: &Approved, cookies: &[&str]) -> bool {
     if text.is_empty() {
         return false;
     }

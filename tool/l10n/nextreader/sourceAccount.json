@@ -1,0 +1,152 @@
+{
+  "sourceAccount.title": {
+    "en": "Website sign-in",
+    "es": "Inicio de sesión en el sitio web",
+    "fa": "ورود به وب‌سایت",
+    "ar": "تسجيل الدخول إلى الموقع"
+  },
+  "sourceAccount.connected": {
+    "en": "Signed in on this device",
+    "es": "Sesión iniciada en este dispositivo",
+    "fa": "در این دستگاه وارد شده‌اید",
+    "ar": "تم تسجيل الدخول على هذا الجهاز"
+  },
+  "sourceAccount.expired": {
+    "en": "Session expired. You can renew access.",
+    "es": "La sesión ha caducado. Puedes renovar el acceso.",
+    "fa": "نشست منقضی شده است. می‌توانید دسترسی را تمدید کنید.",
+    "ar": "انتهت صلاحية الجلسة. يمكنك تجديد الوصول."
+  },
+  "sourceAccount.review": {
+    "en": "Review the website and permissions before signing in.",
+    "es": "Revisa el sitio web y los permisos antes de iniciar sesión.",
+    "fa": "پیش از ورود، وب‌سایت و مجوزها را بررسی کنید.",
+    "ar": "راجع الموقع والأذونات قبل تسجيل الدخول."
+  },
+  "sourceAccount.client": {
+    "en": "Client ID",
+    "es": "ID del cliente",
+    "fa": "شناسهٔ برنامهٔ درخواست‌کننده",
+    "ar": "معرّف التطبيق العميل"
+  },
+  "sourceAccount.scopes": {
+    "en": "Requested permissions",
+    "es": "Permisos solicitados",
+    "fa": "مجوزهای درخواستی",
+    "ar": "الأذونات المطلوبة"
+  },
+  "sourceAccount.noScopes": {
+    "en": "No permissions were listed. Check the website before approving.",
+    "es": "No se indicaron permisos. Compruébalos en el sitio web antes de aprobar.",
+    "fa": "مجوزی فهرست نشده است. پیش از تأیید، مجوزها را در وب‌سایت بررسی کنید.",
+    "ar": "لم تُدرج أي أذونات. راجع الموقع قبل الموافقة."
+  },
+  "sourceAccount.renewal": {
+    "en": "Allow manual renewal",
+    "es": "Permitir la renovación manual",
+    "fa": "اجازهٔ تمدید دستی",
+    "ar": "السماح بالتجديد اليدوي"
+  },
+  "sourceAccount.renewalHint": {
+    "en": "If the website allows renewal, keep that permission in memory. Renewal only happens when you ask.",
+    "es": "Si el sitio web permite la renovación, el permiso se conservará en memoria. Solo se renovará cuando lo solicites.",
+    "fa": "اگر وب‌سایت اجازه دهد، مجوز تمدید در حافظه نگهداری می‌شود. تمدید فقط با درخواست شما انجام می‌شود.",
+    "ar": "إذا سمح الموقع بالتجديد، يُحفظ الإذن في الذاكرة. لا يحدث التجديد إلا بطلب منك."
+  },
+  "sourceAccount.renew": {
+    "en": "Renew access",
+    "es": "Renovar acceso",
+    "fa": "تمدید دسترسی",
+    "ar": "تجديد الوصول"
+  },
+  "sourceAccount.renewConfirm": {
+    "en": "Contact this website to renew access for the current source?",
+    "es": "¿Contactar con este sitio web para renovar el acceso de la fuente actual?",
+    "fa": "برای تمدید دسترسی منبع فعلی با این وب‌سایت ارتباط برقرار شود؟",
+    "ar": "هل تريد الاتصال بهذا الموقع لتجديد وصول المصدر الحالي؟"
+  },
+  "sourceAccount.renewed": {
+    "en": "Website access renewed.",
+    "es": "Se ha renovado el acceso al sitio web.",
+    "fa": "دسترسی به وب‌سایت تمدید شد.",
+    "ar": "تم تجديد الوصول إلى الموقع."
+  },
+  "sourceAccount.disconnectHint": {
+    "en": "NextReader will forget this sign-in on this device. To revoke access on the website, use its account settings.",
+    "es": "NextReader olvidará esta sesión en este dispositivo. Para revocar el acceso en el sitio web, usa los ajustes de tu cuenta allí.",
+    "fa": "اطلاعات ورود از نکست‌ریدر در این دستگاه پاک می‌شود. برای لغو دسترسی در وب‌سایت، از تنظیمات حساب خود در آن سایت استفاده کنید.",
+    "ar": "سينسى NextReader تسجيل الدخول هذا على هذا الجهاز. لإلغاء الوصول على الموقع، استخدم إعدادات حسابك هناك."
+  },
+  "sourceAccount.disconnected": {
+    "en": "Sign-in removed from this device.",
+    "es": "Sesión eliminada de este dispositivo.",
+    "fa": "اطلاعات ورود از این دستگاه پاک شد.",
+    "ar": "أُزيل تسجيل الدخول من هذا الجهاز."
+  },
+  "sourceAccount.replace": {
+    "en": "Signing in replaces the manual token only after the website approves your request.",
+    "es": "El inicio de sesión sustituirá el token manual solo cuando el sitio web apruebe tu solicitud.",
+    "fa": "توکن دستی تنها پس از تأیید درخواست ورود در وب‌سایت جایگزین می‌شود.",
+    "ar": "لن يُستبدل الرمز اليدوي إلا بعد موافقة الموقع على طلب تسجيل الدخول."
+  },
+  "sourceAccount.codeHint": {
+    "en": "Enter this temporary code only on the website shown below. Return here after approving access.",
+    "es": "Introduce este código temporal solo en el sitio web que aparece debajo. Vuelve aquí tras aprobar el acceso.",
+    "fa": "این کد موقت را فقط در وب‌سایت زیر وارد کنید. پس از تأیید دسترسی به اینجا برگردید.",
+    "ar": "أدخل هذا الرمز المؤقت على الموقع الموضح أدناه فقط. ارجع إلى هنا بعد الموافقة على الوصول."
+  },
+  "sourceAccount.codeExpired": {
+    "en": "This code expired. Sign in again to get a new code.",
+    "es": "El código ha caducado. Vuelve a iniciar sesión para obtener otro.",
+    "fa": "این کد منقضی شده است. برای دریافت کد تازه، دوباره وارد شوید.",
+    "ar": "انتهت صلاحية هذا الرمز. سجّل الدخول مجددًا للحصول على رمز جديد."
+  },
+  "sourceAccount.approved": {
+    "en": "I approved",
+    "es": "Ya lo he aprobado",
+    "fa": "تأیید کردم",
+    "ar": "وافقت على الطلب"
+  },
+  "sourceAccount.pending": {
+    "en": "Approval is still pending. After approving on the website, tap again.",
+    "es": "La aprobación sigue pendiente. Una vez que apruebes el acceso en el sitio web, vuelve a pulsar.",
+    "fa": "تأیید هنوز انجام نشده است. پس از تأیید در وب‌سایت، دوباره دکمه را بزنید.",
+    "ar": "لا تزال الموافقة معلّقة. بعد الموافقة على الموقع، اضغط مجددًا."
+  },
+  "sourceAccount.expires": {
+    "en": "Code expires in {0} s",
+    "es": "El código caduca en {0} s",
+    "fa": "کد تا {0} ثانیهٔ دیگر منقضی می‌شود",
+    "ar": "تنتهي صلاحية الرمز خلال {0} ث"
+  },
+  "sourceAccount.wait": {
+    "en": "You can check again in {0} s",
+    "es": "Puedes volver a comprobarlo en {0} s",
+    "fa": "تا {0} ثانیهٔ دیگر می‌توانید دوباره بررسی کنید",
+    "ar": "يمكنك التحقق مجددًا بعد {0} ث"
+  },
+  "sourceAccount.denied": {
+    "en": "The website did not approve sign-in. Review the permissions and try again.",
+    "es": "El sitio web no ha aprobado el inicio de sesión. Revisa los permisos e inténtalo de nuevo.",
+    "fa": "وب‌سایت ورود را تأیید نکرد. مجوزها را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "لم يوافق الموقع على تسجيل الدخول. راجع الأذونات وحاول مجددًا."
+  },
+  "sourceAccount.native": {
+    "en": "You can enter a token manually in the installed app.",
+    "es": "Puedes introducir un token manualmente en la aplicación instalada.",
+    "fa": "در برنامهٔ نصب‌شده می‌توانید توکن را دستی وارد کنید.",
+    "ar": "يمكنك إدخال رمز يدويًا في التطبيق المثبّت."
+  },
+  "sourceAccount.unsaved": {
+    "en": "Apply or undo your permission changes before managing sign-in.",
+    "es": "Aplica o deshaz los cambios de permisos antes de gestionar el inicio de sesión.",
+    "fa": "پیش از مدیریت ورود، تغییرات مجوزها را اعمال کنید یا برگردانید.",
+    "ar": "طبّق تغييرات الأذونات أو تراجع عنها قبل إدارة تسجيل الدخول."
+  },
+  "sourceAccount.preference": {
+    "en": "Manage website permissions and sign in when supported.",
+    "es": "Gestiona los permisos del sitio web e inicia sesión si es posible.",
+    "fa": "مجوزهای وب‌سایت را مدیریت کنید و در صورت پشتیبانی وارد شوید.",
+    "ar": "إدارة أذونات الموقع وتسجيل الدخول عند توفره."
+  }
+}

@@ -4,6 +4,27 @@ The [source platform plan](universal-sources.md) keeps these modules as compatib
 
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
+## Extension lifecycle
+
+The [standalone author workflow](source-cli.md#standalone-source-authoring) and the expanded host are unverified. The ABI 1 envelope and imports stay fixed. Preserve existing Rust literals, source and item keys, installed versions and grants. Legacy guests omit the new declaration. Typed `extensions.capabilities` accepts up to 32 unique IDs with a positive exact version and an optional required flag. Unknown optional declarations are skipped and unsupported requirements block activation. A host compatibility probe on the existing import is offline and discloses no profile state. Updated extended exports refuse to advertise mandatory features to a pre-negotiation host.
+
+| Contract | Version | Minimum behavior and fallback |
+| --- | --- | --- |
+| HTTP, HTML, settings and filters | 1 | Original ABI 1 calls remain available to legacy guests. No access is acquired from a declaration. |
+| HTTP envelope | 2 | Writes, cookie use and bearer use each require a matching v1 subfeature plus explicit session permission. No fallback from a denied request to the legacy transport. |
+| `host.http.sse` | 1 | Requires HTTP v2 plus a temporary foreground event grant for each origin. Short anonymous event reads only. An unavailable WebSocket transport must remain unadvertised. |
+| Incremental chapter updates | 1 | Optional, revision-bound cursor for public chapter keys. Retain the full refresh path for unrecognized or stale deltas. Only upsert results. |
+| Utilities, preferences and discovery | 1 | Independent contracts. Preferences and discovery schemas are bounded and evaluated offline. Keep legacy settings and ordinary listings available to older readers when optional. |
+| Content, metadata, extractors and broadcast | 1 | The last three depend on content v1. Keep fetch URLs out of durable keys. Enforce both grants and the strictest applicable playback rights. A broadcast cannot fall back to an unrestricted movie. |
+| `source.resolve` | 1 | Requires content v1. Plain content requests stay offline. Explicit selection permits a limited anonymous lookup with the reviewed provider and origins. Repeat the approval after a grant or package change. Keep keys stable across renewed links. |
+| `source.storyboard` | 1 | Requires content v1. Ignore unavailable preview metadata. Only an authorized same-origin image can supply an on-demand frame. |
+| Legacy media and supplied pages | 1 | Existing advertisements remain authoritative. Unsupported optional actions are hidden. User-approved page parsing has no network or session. |
+| Bundle routing and repository index | 1 | Each variant must be selected by ID. Old clients cannot silently select a variant. Keep one stable head per source and put other channels in optional release rows. |
+
+Use an additive field or optional capability for compatible additions. For a changed meaning, allocate a new version, keep the old decoder, document the minimum client and sunset window, and retain an explicit recovery path. No supported host release has been established for the new contracts. Keep migration to the [pinned upstream SDK](universal-sources.md#sdk-and-factory-migration) separate from the ABI.
+
+Acceptance remains open for all current changes. Exercise old and current compiled versions of both existing guests, direct SDK and optional factory paths, missing, unknown, duplicated and malformed declarations, failed activation, saved settings and grants, reopen, rollback, package size, signature and downgrade handling. Include saved reader progress, local content, notes, history, source variants, permissions, a clean single-checkout CLI workflow and affected platform and performance gates. The historical results below apply to earlier revisions.
+
 ## What the host supports
 
 ABI v1 exchanges UTF-8 JSON through exported memory. The host checks `nextreader_abi_version() -> i32` for 1, writes the request with `nextreader_alloc(i32) -> i32` and reads the pointer and length returned by `nextreader_call(i32, i32) -> i64`. It calls `nextreader_dealloc(i32, i32)` when the guest exports it. All three guests below export these functions.

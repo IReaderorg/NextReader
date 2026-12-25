@@ -13,7 +13,7 @@ mod request;
 mod schedule;
 
 pub use extended::Access;
-pub(crate) use extended::{Contract, Execution, Response};
+pub(crate) use extended::{Contract, Execution, Reply};
 pub(crate) use schedule::Schedule;
 
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
@@ -46,7 +46,33 @@ pub trait HttpTransport: Send + Sync {
     fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
         self.send_once(req.url, req.method, req.headers, req.body, req.timeout, req.max_bytes)
     }
+
+    /// One anonymous foreground event window. Return only HTTP metadata,
+    /// delivering body chunks until the reader has enough complete events.
+    /// Finite offline transports can replay their existing exact responses.
+    fn event_window(
+        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+    ) -> Result<RawHttpResponse, String> {
+        let mut reply = self.send_controlled(req)?;
+        if reply.body.len() > req.max_bytes {
+            return Err("source.limit".into());
+        }
+        if reply.status == 200 {
+            consume(&reply.body)?;
+        }
+        reply.body.clear();
+        Ok(reply)
+    }
 }
+
+pub type EventConsumer<'a> = dyn FnMut(&[u8]) -> Result<bool, String> + 'a;
+
+const EVENT_HEADERS: [(&str, &str); 4] = [
+    ("accept", "text/event-stream"),
+    ("accept-encoding", "identity"),
+    ("cache-control", "no-cache"),
+    ("user-agent", "NextReader"),
+];
 
 pub struct ControlledRequest<'a> {
     pub url: &'a Url,
@@ -214,6 +240,71 @@ impl HttpTransport for BrowserTransport {
             body: body_bytes,
         })
     }
+
+    fn event_window(
+        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+    ) -> Result<RawHttpResponse, String> {
+        use extended::{CANCELLED, INVALID, LIMIT, PERMISSION, TIMEOUT, UNAVAILABLE, UNSUPPORTED};
+        use std::{sync::atomic::Ordering, time::Instant};
+
+        if req.cancelled.load(Ordering::Acquire) {
+            return Err(CANCELLED.into());
+        }
+        if req.method != "GET" || req.body.is_some() || req.url.scheme() != "https" {
+            return Err(PERMISSION.into());
+        }
+        // Use the same no-proxy, no-redirect TLS pool and connector resolver
+        // as ordinary v2 reads, without an ambient cookie or login header.
+        let deadline = Instant::now() + req.timeout;
+        let mut request = self.client.as_ref().ok_or(UNAVAILABLE)?
+            .get(req.url.clone()).timeout(req.timeout);
+        for (name, value) in EVENT_HEADERS {
+            request = request.header(name, value);
+        }
+        let mut response = request.send().map_err(|e| if e.is_timeout() { TIMEOUT } else { UNAVAILABLE })?;
+        if response.headers().len() > 96 {
+            return Err(LIMIT.into());
+        }
+        let mut reply = RawHttpResponse {
+            status: response.status().as_u16(), headers: Vec::new(), body: Vec::new(),
+        };
+        for (name, value) in response.headers() {
+            let value = value.to_str().map_err(|_| INVALID)?;
+            if value.len() > 4096 {
+                return Err(LIMIT.into());
+            }
+            reply.headers.push((name.as_str().into(), value.into()));
+        }
+        if reply.status != 200 {
+            return Ok(reply);
+        }
+        if !response.headers().get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()).is_some_and(is_event_stream)
+        {
+            return Err(UNSUPPORTED.into());
+        }
+        let mut left = req.max_bytes;
+        let mut chunk = [0; 4096];
+        loop {
+            if req.cancelled.load(Ordering::Acquire) {
+                return Err(CANCELLED.into());
+            }
+            if Instant::now() >= deadline {
+                return Err(TIMEOUT.into());
+            }
+            let cap = chunk.len().min(left.saturating_add(1));
+            let n = response.read(&mut chunk[..cap]).map_err(|_| {
+                if Instant::now() >= deadline { TIMEOUT } else { UNAVAILABLE }
+            })?;
+            if n > left {
+                return Err(LIMIT.into());
+            }
+            if n == 0 || consume(&chunk[..n])? {
+                return Ok(reply);
+            }
+            left -= n;
+        }
+    }
 }
 
 /// Pure-Rust `ureq` transport using `rustls` (ring) + gzip/brotli + bounded streaming read.
@@ -249,6 +340,12 @@ impl UreqTransport {
 }
 
 impl HttpTransport for UreqTransport {
+    fn event_window(
+        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+    ) -> Result<RawHttpResponse, String> {
+        self.controlled.get_or_init(BrowserTransport::new).event_window(req, consume)
+    }
+
     fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
         // The v2 lane uses the same connector resolver and cancellation path
         // regardless of the transport chosen for legacy requests.

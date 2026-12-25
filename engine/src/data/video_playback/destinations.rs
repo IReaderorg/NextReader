@@ -188,6 +188,9 @@ pub fn control(handle: &str, action: &str, position_ms: u32) -> Result<(), Strin
     let player = OUTPUTS.lock().map_err(|_| UNAVAILABLE)?
         .get(handle).and_then(Weak::upgrade).ok_or(EXPIRED)?;
     let scope = player.destination.as_ref().ok_or(EXPIRED)?;
+    if action == "active" {
+        return scope.allowed(&player);
+    }
     let device = scope.renderer.as_ref().ok_or(UNSUPPORTED)?;
     if action == "stop" {
         return scope.stop(&player);

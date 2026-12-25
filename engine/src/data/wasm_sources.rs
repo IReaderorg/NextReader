@@ -21,6 +21,7 @@ pub(super) mod catalog;
 mod cover_preview;
 pub use cover_preview::cover_cache_size;
 mod filters;
+pub mod attachments;
 pub mod illustrated;
 mod icons;
 pub mod health;
@@ -28,6 +29,7 @@ pub mod discovery;
 pub mod repositories;
 pub mod preferences;
 mod resolution;
+pub(in crate::data) mod jobs;
 pub(crate) mod parts;
 pub mod video;
 
@@ -144,6 +146,12 @@ pub struct WasmRequestAccess {
     pub can_write: bool,
     pub can_use_cookies: bool,
     pub can_use_token: bool,
+    #[serde(default)]
+    pub account: Option<crate::domain::source_accounts::SourceAccountInfo>,
+    #[serde(default)]
+    pub can_read_events: bool,
+    #[serde(default)]
+    pub events: bool,
     pub writes: bool,
     pub cookies: bool,
     pub has_token: bool,
@@ -155,8 +163,12 @@ pub struct WasmRequestApproval {
     pub origin: String,
     pub writes: bool,
     pub cookies: bool,
+    #[serde(default)]
+    pub events: bool,
     pub bearer: String,
     pub refresh_bearer: String,
+    #[serde(default)]
+    pub keep_account: bool,
     pub consent: bool,
 }
 

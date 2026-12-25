@@ -1,5 +1,7 @@
 //! In-memory source account grants. Neither the registry, guest settings,
 //! backup, catalog requests nor diagnostics contain any account credentials.
+pub mod accounts;
+
 use super::{SourceContext, SourceInstaller, WasmRequestAccess, WasmRequestApproval,
     WasmSourceHost, WasmSourceSelection, host, source_guard};
 use nextreader_source_host::{cookies::CookieJar, http::Access, policy::NetworkPolicy};
@@ -14,7 +16,7 @@ const LIFETIME: Duration = Duration::from_secs(30 * 60);
 const DENIED: &str = "source.permission";
 const STALE: &str = "source.conflict";
 
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct Website {
     profile: String,
     id: String,
@@ -25,9 +27,11 @@ struct Website {
 struct Grant {
     since: Instant,
     writes: bool,
+    events: bool,
     jar: Option<Arc<Mutex<CookieJar>>>,
     bearer: Zeroizing<String>,
     replacement: Zeroizing<String>,
+    account: Option<accounts::Session>,
 }
 
 static GRANTS: LazyLock<Mutex<HashMap<Website, Grant>>> =
@@ -40,6 +44,19 @@ fn grants() -> std::sync::MutexGuard<'static, HashMap<Website, Grant>> {
 }
 
 pub fn revoke(dir: &str, id: Option<&str>) {
+    accounts::cancel_for(dir, id, false);
+    clear(dir, id);
+}
+
+/// While a protected app is covered by its external browser, discard active
+/// grants. Only an unclaimed, short-lived device prompt may survive.
+pub fn pause(dir: &str) {
+    accounts::cancel_for(dir, None, true);
+    clear(dir, None);
+}
+
+fn clear(dir: &str, id: Option<&str>) {
+    super::video::clear_lookups(dir);
     grants().retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
 }
 
@@ -86,16 +103,33 @@ pub fn review(
     let can_write = supports("host.http.write", 1);
     let can_use_cookies = supports("host.http.cookies", 1);
     let can_use_token = supports("host.http.bearer", 1);
-    if !supports("host.http", 2) || !(can_write || can_use_cookies || can_use_token) {
+    let can_read_events = supports("host.http.sse", 1);
+    if !supports("host.http", 2) || !(can_write || can_use_cookies || can_use_token || can_read_events) {
         return if approval.is_none() { Ok(Vec::new()) } else { Err(DENIED.into()) };
     }
     let key = |origin: &str| website(dir, &row.id, &row.sha256, origin);
+    let mut account_options = HashMap::new();
+    if supports("source.accounts", 1) {
+        let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+        for site in host().for_source(&row.id)?.accounts(&wasm, &ctx)? {
+            if row.approved_origins.contains(&site.origin) {
+                let info = accounts::info(&installer, &row.id, &site)?;
+                account_options.insert(site.origin, info);
+            }
+        }
+    }
+    if let Some(input) = &approval
+        && input.consent && row.approved_origins.contains(&input.origin)
+    {
+        accounts::changed(&key(&input.origin));
+    }
     let mut grants = grants();
     if let Some(input) = approval {
         let bearer = Zeroizing::new(input.bearer);
         let replacement = Zeroizing::new(input.refresh_bearer);
         if !input.consent || !row.approved_origins.contains(&input.origin)
             || input.writes && !can_write || input.cookies && !can_use_cookies
+            || input.events && !can_read_events
             || !bearer.is_empty() && !can_use_token
             || !replacement.is_empty() && bearer.is_empty()
             || !valid_bearer(&bearer) || !valid_bearer(&replacement)
@@ -103,7 +137,13 @@ pub fn review(
             return Err(DENIED.into());
         }
         let target = key(&input.origin);
-        if input.writes || input.cookies || !bearer.is_empty() {
+        if input.keep_account && (!bearer.is_empty()
+            || !account_options.contains_key(&input.origin)
+            || !grants.get(&target).is_some_and(|entry| entry.account.is_some()))
+        {
+            return Err(DENIED.into());
+        }
+        if input.writes || input.cookies || input.events || input.keep_account || !bearer.is_empty() {
             if grants.len() >= 64 && !grants.contains_key(&target) {
                 return Err("source.limit".into());
             }
@@ -111,9 +151,14 @@ pub fn review(
                 grants.get(&target).and_then(|grant| grant.jar.clone())
                     .unwrap_or_else(|| Arc::new(Mutex::new(CookieJar::new())))
             });
+            let account = if input.keep_account {
+                grants.get_mut(&target).and_then(|entry| entry.account.take())
+            } else { None };
             grants.insert(target, Grant {
+                account,
                 since: Instant::now(),
                 writes: input.writes,
+                events: input.events,
                 jar,
                 bearer,
                 replacement,
@@ -124,14 +169,26 @@ pub fn review(
     }
     Ok(row.approved_origins.iter().map(|origin| {
         let approved = grants.get(&key(origin));
+        let session = approved.and_then(|entry| entry.account.as_ref());
+        let account = account_options.remove(origin).map(|mut info| {
+            if let Some(session) = session {
+                info.connected = session.valid();
+                info.can_renew = session.renewable();
+            }
+            info
+        });
         WasmRequestAccess {
+            account,
             origin: origin.clone(),
             can_write,
             can_use_cookies,
             can_use_token,
+            can_read_events,
+            events: approved.is_some_and(|entry| entry.events),
             writes: approved.is_some_and(|entry| entry.writes),
             cookies: approved.is_some_and(|entry| entry.jar.is_some()),
-            has_token: approved.is_some_and(|entry| !entry.bearer.is_empty()),
+            has_token: session.is_some_and(accounts::Session::valid)
+                || approved.is_some_and(|entry| !entry.bearer.is_empty()),
         }
     }).collect())
 }
@@ -140,6 +197,10 @@ struct Profile(String);
 
 impl Access for Profile {
     fn foreground(&self) -> bool { true }
+
+    fn allow_sse(&self, id: &str, sha: &str, origin: &str) -> bool {
+        grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.events)
+    }
 
     fn allow_write(&self, id: &str, sha: &str, origin: &str, method: &str) -> bool {
         matches!(method, "POST" | "PUT" | "PATCH" | "DELETE")
@@ -153,6 +214,11 @@ impl Access for Profile {
     fn bearer(&self, id: &str, sha: &str, origin: &str, refresh: bool) -> Option<String> {
         let mut grants = grants();
         let entry = grants.get_mut(&website(&self.0, id, sha, origin))?;
+        if let Some(account) = &entry.account {
+            // Renewal is a separate, explicit reader action. A guest cannot
+            // turn an unauthorized response into a refresh-token request.
+            return if refresh { None } else { account.bearer() };
+        }
         if refresh {
             if entry.replacement.is_empty() { return None; }
             entry.bearer = std::mem::take(&mut entry.replacement);

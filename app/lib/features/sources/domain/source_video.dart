@@ -3,6 +3,7 @@ import 'source.dart';
 /// Public display data only. Media addresses stay inside the source host.
 typedef PlaybackEdition = ({
   String id,
+  ({String token, int page})? lookup,
   String label,
   String host,
   String? server,
@@ -48,7 +49,7 @@ enum PlaybackIssue { expired, permission, unsupported, busy, unavailable }
 class PlaybackFailure implements Exception {
   const PlaybackFailure(this.issue, this.cause);
   final PlaybackIssue issue;
-  final Object cause;
+  final Object? cause;
 
   @override
   String toString() => 'video.${issue.name}';
@@ -62,6 +63,7 @@ class PlaybackLease {
   final Future<void> Function() _release;
   Future<void>? _closing;
 
+  bool get closing => _closing != null;
   Future<void> close() => _closing ??= _release();
 }
 
@@ -69,8 +71,9 @@ class PlaybackLease {
 /// subsequent resolution when a user leaves or chooses another episode.
 abstract interface class VideoOptionSource {
   Stream<List<PlaybackEdition>> videoOptions(
-    Source source, Uri book, PlaybackEdition server,
-  );
+    Source source, Uri book, PlaybackEdition server, {
+    required Future<bool> Function(String sourceId, List<String> origins) approve,
+  });
 }
 
 abstract interface class VideoSource {
@@ -79,8 +82,9 @@ abstract interface class VideoSource {
   Future<PlaybackEdition> previewVideo(
     Source source,
     Uri book,
-    PlaybackEdition choice,
-  );
+    PlaybackEdition choice, {
+    bool refresh = false,
+  });
 
   Future<PlaybackLease> playVideo(
     Source source,

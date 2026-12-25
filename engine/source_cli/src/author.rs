@@ -1,4 +1,5 @@
 //! Offline author commands. Only the original live commands accept network grants.
+mod compare;
 mod manifest;
 mod replay;
 mod selector;
@@ -15,7 +16,7 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, &'static str>;
 const USAGE: &str = "invalid arguments. See nextreader-source --help";
 const COMMANDS: &[&str] = &[
-    "new", "build", "test", "inspect", "run", "package", "validate", "selector", "docs",
+    "new", "build", "test", "inspect", "compare", "run", "package", "validate", "selector", "docs",
     "popular", "search", "details", "chapters", "chapter",
 ];
 
@@ -33,6 +34,9 @@ pub(super) fn dispatch(args: &[String]) -> Option<Result<()>> {
                 [flag] if flag == "--json" => println!("{}", json!({
                     "name":"nextreader-source","version":version,"protocol":1,
                     "abi":ABI_VERSION,"commands":COMMANDS,
+                    "hostContracts": nextreader_source_host::capabilities::SUPPORTED.iter()
+                        .map(|(id, version)| json!({"id": id, "version": version}))
+                        .collect::<Vec<_>>(),
                 })),
                 _ => return Some(Err(USAGE)),
             }
@@ -73,8 +77,10 @@ impl<'a> Options<'a> {
                 return Err(USAGE);
             }
         }
-        if flags.get("--source").is_some_and(|id| !is_valid_source_id(id)) {
-            return Err("invalid --source ID");
+        for key in ["--source", "--previous-source"] {
+            if flags.get(key).is_some_and(|id| !is_valid_source_id(id)) {
+                return Err("invalid source ID");
+            }
         }
         Ok(Self { args, flags })
     }
@@ -96,8 +102,9 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
         "new" => &["--template", "--nsfw"],
         "build" | "run" | "test" => &["--source", "--cases", "--case", "--trace", "--watch"],
         "docs" | "inspect" => &["--source"],
+        "compare" => &["--source", "--previous-source"],
         "selector" => &["--attr", "--preview"],
-        "validate" => &["--source", "--index", "--repo-url"],
+        "validate" => &["--source", "--index", "--repo-url", "--public-key", "--signature"],
         "package" => &["--source", "--out"],
         _ => return Err(USAGE),
     };
@@ -106,6 +113,7 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
         "new" => workspace::scaffold(&options),
         "build" => workspace::build(&options),
         "selector" => selector::run(&options),
+        "compare" => compare::run(&options),
         "test" | "run" => {
             let path = options.single()?;
             let cases = options.get("--cases");

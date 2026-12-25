@@ -2,7 +2,7 @@
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
     DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request,
-    STALE, Session, SourceContext, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, host,
+    STALE, Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen,
     origin, supported,
 };
 use crate::data::{cover, wasm_sources::transport};
@@ -56,7 +56,7 @@ fn resolve(
         if extractor.grant.revision != grant.revision || extractor.grant.source_id != grant.source_id {
             return Err(STALE.into());
         }
-        let response = extractor.page(None)?;
+        let response = extractor.selected_page(None, session.cancelled.clone())?;
         // An extractor handle represents one page. Multiple independent
         // images (or another cursor) cannot safely identify which to show.
         if response.next_cursor.is_some() {
@@ -75,12 +75,12 @@ fn resolve(
     if fresh.revision != grant.revision {
         return Err(STALE.into());
     }
-    let response = host().for_source(&grant.source_id)?.content(&wasm, &Request {
+    let response = fresh.selected_page(&wasm, &Request {
         work_key: session.work.clone(),
         part_key: Some(session.part.clone()),
         asset_key: Some(descriptor.key.clone()),
         cursor: None,
-    }, &SourceContext::new(grant.policy.clone()))?;
+    }, session.cancelled.clone())?;
     let segment = response.work.parts.first()
         .and_then(|part| part.segments.iter().find(|s| s.key == page.segment && s.kind == "image"))
         .ok_or(STALE)?;

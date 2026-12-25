@@ -33,6 +33,7 @@ class SourceIllustratedAction extends StatefulWidget {
     super.key,
     required LinkedBook link,
     required this.bookContext,
+    this.bookId,
   }) : id = link.sourceId,
        book = link.details.book,
        expected = null;
@@ -41,12 +42,14 @@ class SourceIllustratedAction extends StatefulWidget {
     : id = match.source.id,
       book = match.book,
       expected = match.source,
+      bookId = null,
       bookContext = null;
 
   final String id;
   final RemoteBook book;
   final Source? expected;
   final BuildContext? bookContext;
+  final int? bookId;
 
   @override
   State<SourceIllustratedAction> createState() => _SourceIllustratedActionState();
@@ -59,6 +62,7 @@ class _IllustratedBook {
     required this.source,
     required this.book,
     required this.chapters,
+    required this.bookId,
   });
 
   final SourceRegistry registry;
@@ -66,6 +70,7 @@ class _IllustratedBook {
   final Source source;
   final RemoteBook book;
   final List<IllustratedChapter> chapters;
+  final int? bookId;
 
   bool get authorized {
     final entry = registry.find(source.id);
@@ -97,6 +102,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   void didUpdateWidget(SourceIllustratedAction oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.id != oldWidget.id ||
+        widget.bookId != oldWidget.bookId ||
         widget.book != oldWidget.book ||
         !identical(widget.expected, oldWidget.expected) ||
         widget.bookContext != oldWidget.bookContext) {
@@ -146,6 +152,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
       source: entry.source,
       book: book,
       chapters: chapters,
+      bookId: widget.bookId,
     );
   }
 

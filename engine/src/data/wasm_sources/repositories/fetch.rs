@@ -1,13 +1,13 @@
 use super::{
-    Deserialize, HttpTransport, INVALID, LIMIT, NETWORK, NetworkPolicy, SIGNATURE, STALE,
-    STORAGE, address, hex, icons, is_valid_source_id, preferences::{self, Saved}, random,
+    HttpTransport, INVALID, LIMIT, NETWORK, NetworkPolicy, SIGNATURE, STALE,
+    STORAGE, address, hex, icons, preferences::{self, Saved}, random,
     sha256_hex, source_guard, source_write_guard, validate_public_https_url,
 };
 use super::super::{MAX_REPO_INDEX_BYTES, download_package};
 use nextreader_source_host::http::RawHttpResponse;
-use ring::signature::{ED25519, UnparsedPublicKey};
+use nextreader_source_host::repository::releases::{SignedIndex, verify_signature};
 use std::{
-    collections::{BTreeSet, VecDeque},
+    collections::VecDeque,
     sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -76,58 +76,9 @@ pub fn current_index(dir: &str, url: &str, digest: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Deserialize)]
-struct Package {
-    id: String,
-}
-
-#[derive(Deserialize)]
-struct Envelope {
-    repository_url: String,
-    repo_version: u32,
-    sequence: i64,
-    expires_at: i64,
-    #[serde(default)]
-    sources: Vec<Package>,
-    #[serde(default)]
-    releases: Vec<Package>,
-}
-
-impl Envelope {
-    fn check(&self, primary: &str) -> Result<Vec<String>, String> {
-        if self.repository_url != primary || self.repo_version != 1 || self.sequence <= 0
-            || self.sources.len() + self.releases.len() > 500
-        {
-            return Err(INVALID.into());
-        }
-        if self.expires_at <= now()? {
-            return Err(STALE.into());
-        }
-        let mut ids = BTreeSet::new();
-        for package in self.sources.iter().chain(&self.releases) {
-            if !is_valid_source_id(&package.id) {
-                return Err(INVALID.into());
-            }
-            ids.insert(package.id.clone());
-        }
-        Ok(ids.into_iter().collect())
-    }
-}
-
-fn signed(primary: &str, address: &str, key: &str, bytes: &[u8]) -> Result<Envelope, String> {
+fn signed(primary: &str, address: &str, key: &str, bytes: &[u8]) -> Result<SignedIndex, String> {
     let raw = download_package(&format!("{address}.sig"), 130).map_err(|_| SIGNATURE)?;
-    let text = std::str::from_utf8(&raw).map_err(|_| SIGNATURE)?;
-    let text = text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n')).unwrap_or(text);
-    let signature = hex::<64>(text).ok_or(SIGNATURE)?;
-    let public = hex::<32>(key).ok_or(SIGNATURE)?;
-    UnparsedPublicKey::new(&ED25519, public).verify(bytes, &signature).map_err(|_| SIGNATURE)?;
-    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    // Validate the signed source projection before advancing the replay floor.
-    // A plugins-only index need not supply source rows.
-    if !envelope.sources.is_empty() || !envelope.releases.is_empty() {
-        super::releases::parse(bytes, primary)?;
-    }
-    Ok(envelope)
+    verify_signature(primary, key, bytes, &raw)
 }
 
 fn conditional(response: &RawHttpResponse) -> Option<(String, String)> {
@@ -180,7 +131,7 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
     let (bytes, validator, signature) = match response.status {
         304 if validator.is_some() && response.body.is_empty() => {
             let old = previous.as_ref().ok_or(STALE)?;
-            let envelope = old.sequence.map(|_| serde_json::from_slice::<Envelope>(&old.bytes))
+            let envelope = old.sequence.map(|_| serde_json::from_slice::<SignedIndex>(&old.bytes))
                 .transpose().map_err(|_| INVALID)?;
             (Arc::clone(&old.bytes), old.validator.clone(), envelope)
         }

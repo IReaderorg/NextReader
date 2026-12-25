@@ -34,6 +34,8 @@ export 'generated/domain/update_policy.dart';
 export 'generated/domain/offline_media.dart';
 export 'generated/domain/discovery.dart';
 export 'generated/domain/repositories.dart';
+export 'generated/domain/attachments.dart';
+export 'generated/domain/source_accounts.dart';
 export 'generated/domain/plugins.dart';
 export 'generated/domain/plugin_tools.dart';
 export 'generated/domain/video.dart';
