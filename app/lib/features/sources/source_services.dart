@@ -11,6 +11,7 @@ import 'domain/registry.dart';
 import 'domain/source.dart';
 import 'domain/wasm_backend.dart';
 
+export '../../shared/data/external_browser.dart' show openExternalBrowser;
 export 'data/source_pins_store.dart' show SourcePinsStore, sourcePins;
 
 final SourceCovers sourceCovers = SourceCovers(
@@ -34,6 +35,11 @@ final sourceRegistry = SourceRegistry(
 );
 
 final OrderedCatalog catalog = wasmBackend;
+
+Future<void> revokeTemporarySourceAccess() async {
+  final Object backend = wasmBackend;
+  if (backend is SourceRequestControls) await backend.revokeWebsiteAccess();
+}
 
 Future<Uint8List?> pickWasmFile() async {
   final stream = await pickSourceStream();

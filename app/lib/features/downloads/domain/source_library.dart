@@ -273,27 +273,41 @@ class SourceLibrary {
     Iterable<int>? bookIds,
     bool Function()? cancelled,
     void Function(int current, int total)? progress,
+    void Function(int count)? skipped,
   }) async {
     bool stopped() => _disposed || cancelled?.call() == true;
     if (stopped()) return (added: 0, failed: 0, checked: 0);
-    final books = bookIds?.toList(growable: false) ?? await library.linkedIds();
+    final selected = bookIds ?? await library.linkedIds();
+    final books = selected.toSet().toList(growable: false);
+    final Object owner = library;
+    final bulk = owner is BulkRefreshLibrary ? owner : null;
     const pageSize = 128;
-    int added = 0, failed = 0, checked = 0;
+    int added = 0, failed = 0, checked = 0, omitted = 0;
     for (var start = 0; start < books.length; start += pageSize) {
       if (stopped()) break;
       final end = (start + pageSize).clamp(0, books.length);
-      final page = await library.refreshTargets(books.sublist(start, end));
-      // Local and recently unlinked books still advance selection progress.
+      final ids = books.sublist(start, end);
+      final page = await (bulk?.bulkRefreshTargets(ids) ?? library.refreshTargets(ids));
+      // Local, paused and recently unlinked books all advance selection progress.
       final targets = {for (final target in page) target.bookId: target};
       for (var index = start; index < end; index++) {
         if (stopped()) break;
-        if (targets[books[index]] case final target?) {
+        final target = targets[books[index]];
+        var excluded = target == null;
+        if (target != null) {
           try {
-            added += await _refresh(target, stopped);
+            final count = await _refresh(target, stopped, bulk: bulk);
+            excluded = count == null;
+            added += count ?? 0;
           } catch (_) {
             if (stopped()) break;
             failed++;
           }
+        }
+        if (excluded) {
+          omitted++;
+          skipped?.call(omitted);
+        } else {
           checked++;
         }
         progress?.call(index + 1, books.length);
@@ -308,10 +322,14 @@ class SourceLibrary {
     final target = (await library.refreshTargets([id])).firstOrNull;
     if (stopped()) return 0;
     if (target == null || target.bookId != id) throw _missingSource;
-    return _refresh(target, stopped);
+    return await _refresh(target, stopped) ?? 0;
   }
 
-  Future<int> _refresh(RefreshTarget target, bool Function() stopped) async {
+  Future<int?> _refresh(
+    RefreshTarget target,
+    bool Function() stopped, {
+    BulkRefreshLibrary? bulk,
+  }) async {
     await registry.load();
     if (stopped()) return 0;
     final book = target.book;
@@ -321,6 +339,14 @@ class SourceLibrary {
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {
       throw const SourceFailure(SourceIssue.changed);
+    }
+    if (bulk != null) {
+      // A pause, unlink or source change while the provider was responding
+      // must not publish that response or enqueue its new chapters.
+      final current = await bulk.bulkRefreshTargets([target.bookId]);
+      if (stopped()) return 0;
+      if (current.singleOrNull != target) return null;
+      _recheck(entry, book.url);
     }
     final repo = library;
     final enqueue =

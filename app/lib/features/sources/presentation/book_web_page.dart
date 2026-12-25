@@ -346,13 +346,9 @@ class _BookWebPageState extends State<_BookWebPage> {
                                       : _issue?.label(labels) ??
                                             labels.safeVerifyLoading,
                                   icon: Icons.language_rounded,
-                                  retry:
-                                      _closed ||
-                                          _issue == null ||
-                                          unsupported ||
-                                          _issue == SourceIssue.pageUnavailable
-                                      ? null
-                                      : _open,
+                                  retry: !_closed && _issue?.canRetry == true
+                                      ? _open
+                                      : null,
                                 ),
                               ),
                             ),

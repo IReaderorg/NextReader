@@ -42,7 +42,9 @@ pub(super) fn load(
         }
         (session, bytes, source.sha256.clone())
     };
-    let (digest, module) = host.compile_cached(&bytes)?;
+    let host = host.for_source(&target.source)?;
+    let module = host.prepare(&bytes)?;
+    let digest = module.sha256();
     drop(bytes);
     if digest != expected {
         return Err(STALE.into());
@@ -58,7 +60,7 @@ pub(super) fn load(
         // Never import stored cookies, cache entries or settings into background calls.
         let mut context = SourceContext::new(NetworkPolicy::strict(session.origins().to_vec()));
         context.cancelled = Arc::clone(&stop.cancelled);
-        host.execute_module(&module, &request, &mut context)
+        host.execute_prepared(&module, &request, &mut context)
     })?;
     let info = catalog.info;
     if !valid_genres(&info.genres) || mature_genres(&info.genres) {

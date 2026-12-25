@@ -23,6 +23,34 @@ abstract interface class RefreshDownloads {
 
 typedef RefreshReport = ({int added, int failed, int checked});
 
+/// Bulk selection is deliberately separate from explicit book access. A
+/// one-book selection made through "refresh all" still respects a pause.
+abstract interface class BulkRefreshLibrary {
+  Future<List<RefreshTarget>> bulkRefreshTargets(List<int> bookIds);
+}
+
+enum BookUpdateMode { inherit, manual, paused, interval }
+
+typedef BookUpdatePolicy = ({
+  int bookId,
+  int revision,
+  BookUpdateMode mode,
+  int intervalHours,
+});
+
+enum BookUpdateIssue { invalid, stale, limit, storage }
+
+final class BookUpdateFailure implements Exception {
+  const BookUpdateFailure(this.issue, [this.cause]);
+  final BookUpdateIssue issue;
+  final Object? cause;
+}
+
+abstract interface class BookUpdatePolicyStore {
+  Future<BookUpdatePolicy> bookUpdatePolicy(int bookId);
+  Future<BookUpdatePolicy> setBookUpdatePolicy(BookUpdatePolicy policy);
+}
+
 /// A single active library identity. A chapter ordinal is present only for
 /// a requested key that still maps to a local chapter, including sparse links.
 typedef CatalogLink = ({Book book, int revision, int read, int? ordinal});

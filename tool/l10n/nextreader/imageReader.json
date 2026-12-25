@@ -1,0 +1,86 @@
+{
+  "imageReader.open": {
+    "en": "View illustrated pages",
+    "es": "Ver páginas ilustradas",
+    "fa": "نمایش صفحه‌های تصویری",
+    "ar": "عرض الصفحات المصوّرة"
+  },
+  "imageReader.text": {
+    "en": "Return to text",
+    "es": "Volver al texto",
+    "fa": "بازگشت به متن",
+    "ar": "العودة إلى النص"
+  },
+  "imageReader.mode": {
+    "en": "Page layout",
+    "es": "Diseño de página",
+    "fa": "چیدمان صفحه",
+    "ar": "تخطيط الصفحة"
+  },
+  "imageReader.ltr": {
+    "en": "Left to right",
+    "es": "De izquierda a derecha",
+    "fa": "چپ به راست",
+    "ar": "من اليسار إلى اليمين"
+  },
+  "imageReader.rtl": {
+    "en": "Right to left",
+    "es": "De derecha a izquierda",
+    "fa": "راست به چپ",
+    "ar": "من اليمين إلى اليسار"
+  },
+  "imageReader.webtoon": {
+    "en": "Vertical strip",
+    "es": "Tira vertical",
+    "fa": "نوار عمودی",
+    "ar": "شريط عمودي"
+  },
+  "imageReader.previous": {
+    "en": "Previous page",
+    "es": "Página anterior",
+    "fa": "صفحهٔ قبل",
+    "ar": "الصفحة السابقة"
+  },
+  "imageReader.page": {
+    "en": "Page {0} of {1}",
+    "es": "Página {0} de {1}",
+    "fa": "صفحهٔ {0} از {1}",
+    "ar": "الصفحة {0} من {1}"
+  },
+  "imageReader.online": {
+    "en": "Read illustrated chapters online",
+    "es": "Leer capítulos ilustrados en línea",
+    "fa": "مطالعهٔ آنلاین فصل‌های تصویری",
+    "ar": "قراءة الفصول المصورة عبر الإنترنت"
+  },
+  "imageReader.origins": {
+    "en": "Allow image requests?",
+    "es": "¿Permitir solicitudes de imágenes?",
+    "fa": "درخواست تصاویر مجاز است؟",
+    "ar": "هل تسمح بطلب الصور؟"
+  },
+  "imageReader.originsHint": {
+    "en": "Only the websites below can load images during this reading session. They can see your network address and which pages you request. Saved progress stays unchanged.",
+    "es": "Solo los sitios indicados pueden cargar imágenes durante esta sesión. Pueden ver tu dirección de red y las páginas que solicitas. El progreso guardado se conserva.",
+    "fa": "در این نشست فقط وب‌سایت‌های زیر می‌توانند تصویر بارگیری کنند. آن‌ها نشانی شبکهٔ شما و صفحه‌های درخواستی را می‌بینند. پیشرفت ذخیره‌شده تغییر نمی‌کند.",
+    "ar": "يمكن فقط للمواقع أدناه تحميل الصور خلال جلسة القراءة هذه. يمكنها رؤية عنوان شبكتك والصفحات التي تطلبها. يبقى تقدم القراءة المحفوظ كما هو."
+  },
+  "imageReader.sourceLayout": {
+    "en": "Use chapter layout",
+    "es": "Usar diseño del capítulo",
+    "fa": "استفاده از چیدمان فصل",
+    "ar": "استخدام تخطيط الفصل"
+  },
+  "imageReader.accessExpired": {
+    "en": "Access has ended. Reopen this book to review access again.",
+    "es": "El acceso caducó. Vuelve a abrir el libro para revisarlo.",
+    "fa": "دسترسی پایان یافت. برای بررسی دوباره کتاب را باز کنید.",
+    "ar": "انتهى الوصول. أعد فتح الكتاب لمراجعة الأذونات."
+  },
+  "imageReader.choose": {
+    "en": "Choose a chapter to read online.",
+    "es": "Elige un capítulo para leer en línea.",
+    "fa": "فصلی برای مطالعهٔ آنلاین انتخاب کنید.",
+    "ar": "اختر فصلاً لقراءته عبر الإنترنت."
+  }
+}

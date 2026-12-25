@@ -24,10 +24,10 @@
     "ar": "مسح جلسة المصدر"
   },
   "networkAdvanced.clearHint": {
-    "en": "Remove stored cookies and cached HTTP and WebView responses for this source? You may need to sign in again. Your books, settings and permissions will stay unchanged.",
-    "es": "¿Borrar las cookies y las respuestas HTTP y WebView en caché de esta fuente? Quizás debas iniciar sesión de nuevo. Se conservarán tus libros, ajustes y permisos.",
-    "fa": "کوکی‌ها و پاسخ‌های ذخیره‌شده HTTP و WebView این منبع پاک شوند؟ شاید نیاز به ورود دوباره باشد. کتاب‌ها، تنظیمات و مجوزها تغییری نمی‌کنند.",
-    "ar": "هل تريد مسح ملفات تعريف الارتباط وردود HTTP وWebView المخزنة لهذا المصدر؟ قد تحتاج إلى تسجيل الدخول مجددًا. لن تتغير كتبك وإعداداتك وأذوناتك."
+    "en": "Remove cookies, cached HTTP and WebView responses, and temporary website permissions for this source? You may need to sign in again. Your books, settings and installation permissions stay unchanged.",
+    "es": "¿Borrar las cookies, las respuestas HTTP y WebView en caché y los permisos temporales de esta fuente? Quizá tengas que iniciar sesión otra vez. Se conservan tus libros, ajustes y permisos de instalación.",
+    "fa": "کوکی‌ها، پاسخ‌های HTTP و WebView ذخیره‌شده و مجوزهای موقت وب‌سایت حذف شوند؟ ممکن است به ورود دوباره نیاز داشته باشید. کتاب‌ها، تنظیمات و مجوزهای نصب تغییر نمی‌کنند.",
+    "ar": "هل تريد إزالة ملفات الارتباط وردود HTTP وWebView المحفوظة وأذونات الموقع المؤقتة لهذا المصدر؟ قد يلزم تسجيل الدخول مجددًا. تبقى الكتب والإعدادات وأذونات التثبيت دون تغيير."
   },
   "networkAdvanced.browser": {
     "en": "External browsers keep their own cookies. Clearing a source session leaves those cookies in place.",

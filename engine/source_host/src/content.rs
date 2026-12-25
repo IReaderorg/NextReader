@@ -1,0 +1,183 @@
+//! Content v1 describes one bounded page of a work. Keep signed URLs and
+//! untrusted content out of Debug output and out of durable identity fields.
+mod validation;
+mod wire;
+pub(crate) use validation::share_path;
+pub(crate) use wire::{rows, strings};
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const ID: &str = "source.content";
+pub const VERSION: u32 = 1;
+pub(crate) const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const LIMIT: &str = "source.limit";
+const INVALID: &str = "source.invalid_response";
+const EXPIRED: &str = "source.expired";
+const PERMISSION: &str = "source.permission";
+
+pub type Metadata = BTreeMap<String, MetadataValue>;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Request {
+    pub work_key: String,
+    pub cursor: Option<String>,
+    pub part_key: Option<String>,
+    pub asset_key: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Command<'a> {
+    op: &'static str,
+    version: u32,
+    #[serde(flatten)]
+    request: &'a Request,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Response {
+    pub kind: String,
+    pub version: u32,
+    #[serde(deserialize_with = "crate::media::object")]
+    pub work: Work,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Work {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub share_url: Option<String>,
+    pub language: Option<String>,
+    #[serde(default, deserialize_with = "wire::strings")]
+    pub aliases: Vec<String>,
+    #[serde(default, deserialize_with = "wire::strings")]
+    pub titles: Vec<String>,
+    #[serde(default, deserialize_with = "wire::entries")]
+    pub external_ids: BTreeMap<String, String>,
+    #[serde(default, deserialize_with = "wire::metadata")]
+    pub metadata: Metadata,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 128>")]
+    pub collections: Vec<Collection>,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 256>")]
+    pub parts: Vec<Part>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Collection {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub number: Option<u32>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Part {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub collection_key: Option<String>,
+    pub number: Option<String>,
+    pub language: Option<String>,
+    pub scanlator: Option<String>,
+    pub publisher: Option<String>,
+    pub uploader: Option<String>,
+    pub direction: Option<String>,
+    #[serde(default, deserialize_with = "wire::metadata")]
+    pub metadata: Metadata,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 2048>")]
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Segment {
+    pub key: String,
+    pub kind: String,
+    pub text: Option<String>,
+    pub format: Option<String>,
+    pub alt: Option<String>,
+    pub narrator: Option<String>,
+    pub start_ms: Option<u64>,
+    pub end_ms: Option<u64>,
+    #[serde(default, deserialize_with = "wire::metadata")]
+    pub metadata: Metadata,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 64>")]
+    pub tracks: Vec<Track>,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 6000>")]
+    pub transcript: Vec<Cue>,
+    #[serde(default, deserialize_with = "wire::rows::<_, _, 256>")]
+    pub markers: Vec<Marker>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Track {
+    pub key: String,
+    pub kind: String,
+    pub label: String,
+    pub url: Option<String>,
+    pub deferred_key: Option<String>,
+    pub language: Option<String>,
+    pub edition: Option<String>,
+    pub server: Option<String>,
+    pub format: Option<String>,
+    pub codec: Option<String>,
+    pub dynamic_range: Option<String>,
+    pub region: Option<String>,
+    pub bitrate: Option<u32>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub frame_rate_milli: Option<u32>,
+    pub channels: Option<u32>,
+    pub size: Option<u64>,
+    pub duration_ms: Option<u64>,
+    /// Unix time in seconds.
+    pub expires_at: Option<u64>,
+    #[serde(default)]
+    pub seekable: bool,
+    #[serde(default)]
+    pub adaptive: bool,
+    #[serde(default)]
+    pub cast: bool,
+    #[serde(default)]
+    pub download: bool,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Cue {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Marker {
+    pub kind: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct MetadataValue {
+    pub version: u32,
+    #[serde(default, deserialize_with = "wire::entries")]
+    pub values: BTreeMap<String, String>,
+}
+
+pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
+    validation::request(request)?;
+    Ok(Command { op: "content", version: VERSION, request })
+}
+
+pub(crate) fn checked_response(
+    bytes: &[u8],
+    request: &Request,
+    policy: &crate::policy::NetworkPolicy,
+) -> Result<Response, String> {
+    if bytes.len() > MAX_REPLY_BYTES {
+        return Err(LIMIT.into());
+    }
+    let response = wire::decode(bytes)?;
+    validation::response(&response, request, policy)?;
+    Ok(response)
+}

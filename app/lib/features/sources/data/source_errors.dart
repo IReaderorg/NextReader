@@ -6,23 +6,55 @@ import '../domain/source.dart';
 /// toString. Match only complete, known codes for the corresponding operation.
 SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
   if (error is SourceFailure) return error;
-  final issue = switch (operation) {
-    SourceOperation.install || SourceOperation.installLocal => switch (error
-        .toString()) {
+  final code = error.toString();
+  final issue = switch (code) {
+    'source.conflict' when operation == SourceOperation.rollback =>
+      SourceIssue.staleModule,
+    'source.invalid' when operation == SourceOperation.access =>
+      SourceIssue.accessInvalid,
+    _ when error is TimeoutException => SourceIssue.network,
+    _ => _hostIssue(code) ?? _operationIssue(operation, code),
+  };
+  return SourceFailure(issue, operation: operation, cause: error);
+}
+
+SourceIssue? _hostIssue(String code) => switch (code) {
+  'source.network' => SourceIssue.network,
+  'source.authentication' => SourceIssue.authentication,
+  'source.verification' => SourceIssue.verificationRequired,
+  'source.rate_limited' => SourceIssue.rateLimited,
+  'source.removed' => SourceIssue.removed,
+  'source.unavailable' => SourceIssue.contentUnavailable,
+  'source.subscription' => SourceIssue.subscription,
+  'source.region' => SourceIssue.region,
+  'source.stale' => SourceIssue.staleModule,
+  'source.invalid_response' => SourceIssue.invalidResponse,
+  'source.expired' => SourceIssue.expired,
+  'source.unsupported' => SourceIssue.unsupportedFormat,
+  'source.permission' => SourceIssue.permissionDenied,
+  'source.conflict' => SourceIssue.changed,
+  'source.incompatible' || 'source.capabilities' => SourceIssue.incompatible,
+  'source.rollback_unavailable' => SourceIssue.rollbackUnavailable,
+  'source.rollback_invalid' => SourceIssue.rollbackInvalid,
+  _ => null,
+};
+
+SourceIssue _operationIssue(
+  SourceOperation operation,
+  String code,
+) => switch (operation) {
+    SourceOperation.install || SourceOperation.installLocal => switch (code) {
       'source.id_mismatch' => SourceIssue.idMismatch,
       'source.metadata_mismatch' => SourceIssue.metadataMismatch,
       _ => SourceIssue.unavailable,
     },
-    SourceOperation.browse => switch (error.toString()) {
-      'source.conflict' || 'catalog.stale' => SourceIssue.changed,
+    SourceOperation.browse => switch (code) {
+      'catalog.stale' => SourceIssue.changed,
       'source.invalid' => SourceIssue.listUnavailable,
       'catalog.limit' => SourceIssue.catalogLimit,
-      _ =>
-        error is TimeoutException
-            ? SourceIssue.network
-            : SourceIssue.unavailable,
+      _ => SourceIssue.unavailable,
     },
-    SourceOperation.catalog => switch (error.toString()) {
+    SourceOperation.catalog => switch (code) {
       'page.permission' || 'page.unsupported' => SourceIssue.pageUnavailable,
       'catalog.limit' || 'page.limit' => SourceIssue.catalogLimit,
       'catalog.stale' || 'page.stale' || 'refresh.stale' => SourceIssue.changed,
@@ -34,17 +66,11 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
       'catalog.timeout' || 'page.network' => SourceIssue.network,
       _ => SourceIssue.unavailable,
     },
-    SourceOperation.diagnostics
-        when error.toString() == 'diagnostics.invalidSource' =>
+    SourceOperation.diagnostics when code == 'diagnostics.invalidSource' =>
       SourceIssue.invalidSource,
     SourceOperation.verify => SourceIssue.verification,
-    SourceOperation.cookies when error.toString() == 'source.conflict' =>
-      SourceIssue.changed,
     SourceOperation.repository => SourceIssue.repoFetch,
     SourceOperation.readSettings => SourceIssue.settingsRead,
     SourceOperation.writeSettings => SourceIssue.settingsSave,
-    _ =>
-      error is TimeoutException ? SourceIssue.network : SourceIssue.unavailable,
+    _ => SourceIssue.unavailable,
   };
-  return SourceFailure(issue, operation: operation, cause: error);
-}

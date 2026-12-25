@@ -1,11 +1,13 @@
 //! Explicitly installed data extensions, independent of source permissions.
 //! Checking the catalog is the only discovery operation that uses the network.
+pub mod dependencies;
 mod package;
+pub mod tools;
 mod registry;
 #[cfg(test)]
 mod tests;
 
-use super::wasm_sources::download_package;
+use super::wasm_sources::{download_package, repositories, source_guard};
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
 use nextreader_source_host::policy::validate_public_https_url;
 use nextreader_source_host::repository::is_valid_source_id;
@@ -13,6 +15,7 @@ use nextreader_source_host::runtime::sha256_hex;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
+pub use dependencies::preview_install;
 pub use package::inspect;
 pub use registry::{change, list};
 
@@ -42,10 +45,7 @@ pub fn digest(value: &str) -> bool {
 
 pub fn metadata(info: &PluginOffer) -> Result<(), String> {
     if info.abi != 1
-        || !matches!(
-            info.kind.as_str(),
-            "theme" | "translation" | "tts" | "timer"
-        )
+        || !tools::supported(&info.kind)
     {
         return Err(UNSUPPORTED.into());
     }
@@ -109,10 +109,7 @@ fn parse_catalog(url: &str, bytes: &[u8]) -> Result<Vec<PluginOffer>, String> {
         // A future capability in a mixed repository must not hide v1 packages.
         let header: Compatibility = serde_json::from_str(raw.get()).map_err(|_| INVALID)?;
         if header.abi != 1
-            || !matches!(
-                header.kind.as_str(),
-                "theme" | "tts" | "translation" | "timer"
-            )
+            || !tools::supported(&header.kind)
         {
             continue;
         }
@@ -131,6 +128,19 @@ pub fn catalog(url: &str) -> Result<Vec<PluginOffer>, String> {
     parse_catalog(url, &download_package(url, MAX_INDEX).map_err(|_| NETWORK)?)
 }
 
+// The repository stays the authority for package URLs. Bind approval to the
+// exact accepted index so a concurrent policy change cannot approve old bytes.
+fn profile_index(dir: &str, url: &str) -> Result<(Vec<PluginOffer>, String), String> {
+    repository(url)?;
+    let bytes = repositories::index_bytes(dir, url).map_err(|_| NETWORK)?;
+    if bytes.len() > MAX_INDEX { return Err(LIMIT.into()); }
+    Ok((parse_catalog(url, &bytes)?, sha256_hex(&bytes)))
+}
+
+pub fn catalog_for_profile(dir: &str, url: &str) -> Result<Vec<PluginOffer>, String> {
+    Ok(profile_index(dir, url)?.0)
+}
+
 pub fn install(
     dir: &str,
     url: &str,
@@ -143,11 +153,14 @@ pub fn install(
     }
     // Never trust a client-supplied download URL. Pin exactly the bytes reviewed
     // and finish both network operations before beginning the local write.
-    let offer = catalog(url)?
+    let (offers, index) = profile_index(dir, url)?;
+    let offer = offers
         .into_iter()
         .find(|row| row.id == id && row.sha256 == sha256)
         .ok_or(STALE)?;
     let raw = download_package(&offer.package_url, MAX_BYTES).map_err(|_| NETWORK)?;
+    let _guard = source_guard();
+    repositories::current_index(dir, url, &index).map_err(|_| STALE)?;
     install_reviewed(dir, url, &offer, &raw, revision)
 }
 
@@ -163,14 +176,22 @@ fn install_reviewed(
 }
 
 fn reviewed(url: &str, offer: &PluginOffer, bytes: &[u8]) -> Result<PluginItem, String> {
+    reviewed_package(url, offer, bytes).map(|(item, _)| item)
+}
+
+fn reviewed_package(
+    url: &str,
+    offer: &PluginOffer,
+    bytes: &[u8],
+) -> Result<(PluginItem, Vec<crate::domain::plugins::PluginDependency>), String> {
     if bytes.len() != offer.size as usize || sha256_hex(bytes) != offer.sha256 {
         return Err(MISMATCH.into());
     }
-    let item = package::decode(bytes, Some(url))?;
+    let (item, dependencies) = package::decode_with_dependencies(bytes, Some(url))?;
     if item.info != *offer {
         return Err(MISMATCH.into());
     }
-    Ok(item)
+    Ok((item, dependencies))
 }
 
 /// One catalog read, bounded sequential downloads, then a single commit.
@@ -194,7 +215,8 @@ pub fn upgrade(
         return Err(STALE.into());
     }
     let start = std::time::Instant::now();
-    let rows: Vec<_> = catalog(url)?
+    let (offers, index) = profile_index(dir, url)?;
+    let rows: Vec<_> = offers
         .into_iter()
         .filter(|row| approved.contains(&row.sha256))
         .collect();
@@ -217,6 +239,8 @@ pub fn upgrade(
         let bytes = download_package(&row.package_url, MAX_BYTES).map_err(|_| NETWORK)?;
         changes.push((reviewed(url, &row, &bytes)?, bytes));
     }
+    let _guard = source_guard();
+    repositories::current_index(dir, url, &index).map_err(|_| STALE)?;
     registry::upgrade(dir, &changes, revision)
 }
 

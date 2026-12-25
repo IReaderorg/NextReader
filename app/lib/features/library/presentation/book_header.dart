@@ -1,10 +1,12 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 
-/// IReader's ModernBookHeader and BookStatsCard for both local and online books.
+/// Shared title, artwork and status interactions for saved and online books.
 class BookHeader extends StatelessWidget {
   const BookHeader({
     super.key,
@@ -17,6 +19,10 @@ class BookHeader extends StatelessWidget {
     this.tracked = false,
     this.onTrack,
     this.inLibrary = false,
+    this.onOrganize,
+    this.offlineStatus,
+    this.updatedLabel,
+    this.showBackdrop = false,
     required this.chapters,
     this.chapterLabel,
     required this.read,
@@ -31,6 +37,10 @@ class BookHeader extends StatelessWidget {
   final bool tracked;
   final bool inLibrary;
   final VoidCallback? onTrack;
+  final VoidCallback? onOrganize;
+  final String? offlineStatus;
+  final String? updatedLabel;
+  final bool showBackdrop;
   final int chapters;
   final String? chapterLabel;
   final int read;
@@ -84,6 +94,226 @@ class BookHeader extends StatelessWidget {
     },
   );
 
+  Widget _artwork(BuildContext context, double width) => Semantics(
+    label: context.l10n.bookCover,
+    button: true,
+    child: InkWell(
+      onTap: () => _preview(context),
+      borderRadius: Space.control,
+      child: ClipRRect(
+        borderRadius: Space.control,
+        child: SizedBox(
+          width: width,
+          height: width * Space.compactCoverRatio,
+          child: FittedBox(fit: BoxFit.cover, child: cover(width)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _title(BuildContext context, TextStyle? style) => Semantics(
+    header: true,
+    button: true,
+    child: InkWell(
+      onLongPress: () => copyText(context, title),
+      onTap: () => _showTitle(context),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Space.target),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            title,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _savedBook(
+    BuildContext context,
+    String status,
+    IconData statusIcon,
+    double progress,
+  ) {
+    final theme = Theme.of(context);
+    final type = theme.textTheme;
+    final colors = theme.colorScheme;
+    final strings = context.l10n;
+    final readLabel = strings.bookReadCount(read, chapters);
+    final secondary = type.bodySmall?.copyWith(color: colors.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            if (showBackdrop)
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: ClipRRect(
+                        borderRadius: Space.card,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Blur the small thumbnail before scaling it up.
+                            FittedBox(
+                              fit: BoxFit.cover,
+                              child: ImageFiltered(
+                                imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                                child: cover(112),
+                              ),
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: AlignmentDirectional.topStart,
+                                  end: AlignmentDirectional.bottomEnd,
+                                  colors: [
+                                    colors.surface.withValues(alpha: .70),
+                                    colors.surface.withValues(alpha: .94),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: showBackdrop
+                  ? const EdgeInsets.all(Space.lg)
+                  : const EdgeInsets.symmetric(vertical: Space.sm),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final scale = MediaQuery.textScalerOf(context).scale(16);
+                  final stack = width < 236 || (width < 380 && scale > 23);
+                  final coverWidth = (width * (stack ? .42 : .32))
+                      .clamp(80.0, 144.0);
+                  final art = Material(
+                    color: colors.surfaceContainerHigh,
+                    borderRadius: Space.control,
+                    elevation: MediaQuery.highContrastOf(context) ? 0 : 2,
+                    child: _artwork(context, coverWidth),
+                  );
+                  final metadata = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (source?.isNotEmpty == true)
+                        Text(
+                          source!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.labelLarge?.copyWith(color: colors.primary),
+                        ),
+                      _title(
+                        context,
+                        (width < 340 ? type.titleLarge : type.headlineSmall)
+                            ?.copyWith(fontWeight: FontWeight.w700, height: 1.18),
+                      ),
+                      if (author.isNotEmpty)
+                        Text(
+                          author,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      const SizedBox(height: Space.md),
+                      Row(
+                        children: [
+                          Icon(statusIcon, size: 16, color: colors.primary),
+                          const SizedBox(width: Space.xs),
+                          Expanded(child: Text(status, style: type.labelLarge)),
+                        ],
+                      ),
+                      if (updatedLabel case final updated?) ...[
+                        const SizedBox(height: Space.xs),
+                        Text(updated, style: secondary),
+                      ],
+                    ],
+                  );
+                  if (stack) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: art),
+                        const SizedBox(height: Space.md),
+                        metadata,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      art,
+                      const SizedBox(width: Space.lg),
+                      Expanded(child: metadata),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.xs),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Tooltip(
+              message: strings.categoryRuleOrganize,
+              child: TextButton.icon(
+                onPressed: onOrganize,
+                icon: const Icon(Icons.library_add_check_outlined, size: 19),
+                label: Text(strings.inLibrary),
+              ),
+            ),
+            if (onTrack != null || tracked)
+              Tooltip(
+                message: strings.tracking,
+                child: TextButton.icon(
+                  onPressed: onTrack,
+                  icon: Icon(
+                    tracked ? Icons.sync_rounded : Icons.sync_disabled_rounded,
+                    size: 19,
+                  ),
+                  label: Text(tracked ? strings.tracked : strings.notTracked),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(readLabel, style: type.labelLarge),
+            if (offlineStatus case final offline?)
+              Text(offline, style: secondary),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        LinearProgressIndicator(
+          value: progress,
+          minHeight: 6,
+          borderRadius: Space.pill,
+          color: colors.primary,
+          backgroundColor: colors.surfaceContainerHighest,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -109,6 +339,7 @@ class BookHeader extends StatelessWidget {
       _ => local ? Icons.menu_book_rounded : Icons.info_rounded,
     };
     final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
+    if (inLibrary) return _savedBook(context, statusLabel, statusIcon, progress);
     Widget stat(
       String value,
       String label, {
@@ -129,9 +360,7 @@ class BookHeader extends StatelessWidget {
                 Icon(
                   icon,
                   size: 22,
-                  color: icon == Icons.favorite_rounded
-                      ? colors.error
-                      : colors.primary,
+                  color: colors.primary,
                 ),
                 const SizedBox(height: Space.xs),
               ],
@@ -161,25 +390,7 @@ class BookHeader extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Semantics(
-                    label: context.l10n.bookCover,
-                    button: true,
-                    child: InkWell(
-                      onTap: () => _preview(context),
-                      borderRadius: Space.control,
-                      child: ClipRRect(
-                        borderRadius: Space.control,
-                        child: SizedBox(
-                          width: width,
-                          height: width * 1.5,
-                          child: FittedBox(
-                            fit: BoxFit.cover,
-                            child: cover(width),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _artwork(context, width),
                   const SizedBox(width: Space.lg),
                   Expanded(
                     child: Column(
@@ -196,28 +407,7 @@ class BookHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                         ],
-                        Semantics(
-                          header: true,
-                          button: true,
-                          child: InkWell(
-                            onLongPress: () => copyText(context, title),
-                            onTap: () => _showTitle(context),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: Space.target,
-                              ),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text(
-                                  title,
-                                  maxLines: 4,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: titleStyle,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                        _title(context, titleStyle),
                         if (author.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Text(
@@ -278,18 +468,11 @@ class BookHeader extends StatelessWidget {
                       chapterLabel ?? context.l10n.chapters,
                       icon: Icons.menu_book_rounded,
                     ),
-                    if (inLibrary)
-                      stat(
-                        strings.inLibrary,
-                        strings.status,
-                        icon: Icons.favorite_rounded,
-                      )
-                    else
-                      stat(
-                        strings.formatNumber(read),
-                        strings.read,
-                        icon: Icons.done_all_rounded,
-                      ),
+                    stat(
+                      strings.formatNumber(read),
+                      strings.read,
+                      icon: Icons.done_all_rounded,
+                    ),
                     stat(
                       tracked ? context.l10n.tracked : context.l10n.notTracked,
                       context.l10n.tracking,
@@ -301,15 +484,6 @@ class BookHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: Space.sm),
-              if (inLibrary)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.xs),
-                  child: Text(
-                    strings.bookReadCount(read, chapters),
-                    textAlign: TextAlign.center,
-                    style: type.labelSmall,
-                  ),
-                ),
               LinearProgressIndicator(
                 value: progress,
                 minHeight: 5,

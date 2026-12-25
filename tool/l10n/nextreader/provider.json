@@ -1,0 +1,356 @@
+{
+  "provider.links": {
+    "en": "Provider links",
+    "es": "Enlaces a proveedores",
+    "fa": "پیوندهای ارائه‌دهنده",
+    "ar": "روابط المزوّدين"
+  },
+  "provider.linksHint": {
+    "en": "Link editions of this book. Switching the active source or changing chapters requires a separate migration review.",
+    "es": "Relaciona ediciones de este libro. Para cambiar la fuente activa o los capítulos debes revisar una migración aparte.",
+    "fa": "نسخه‌های این کتاب را پیوند دهید. تغییر منبع فعال یا فصل‌ها به بررسی جداگانهٔ انتقال نیاز دارد.",
+    "ar": "اربط إصدارات هذا الكتاب. يتطلب تغيير المصدر النشط أو الفصول مراجعة نقل منفصلة."
+  },
+  "provider.linksEmpty": {
+    "en": "No editions linked yet.",
+    "es": "Aún no se ha enlazado ninguna edición.",
+    "fa": "هنوز نسخه‌ای پیوند نخورده است.",
+    "ar": "لم تُربط أي إصدارات بعد."
+  },
+  "provider.addEdition": {
+    "en": "Link an edition",
+    "es": "Enlazar una edición",
+    "fa": "پیوند نسخه",
+    "ar": "ربط إصدار"
+  },
+  "provider.editEdition": {
+    "en": "Edit edition",
+    "es": "Editar edición",
+    "fa": "ویرایش نسخه",
+    "ar": "تعديل الإصدار"
+  },
+  "provider.removeEdition": {
+    "en": "Unlink edition",
+    "es": "Desvincular edición",
+    "fa": "حذف پیوند نسخه",
+    "ar": "إلغاء ربط الإصدار"
+  },
+  "provider.removeHint": {
+    "en": "Only this link will be removed. The book, downloads and reading progress stay in your library.",
+    "es": "Solo se eliminará el enlace. El libro, las descargas y el progreso seguirán en tu biblioteca.",
+    "fa": "فقط این پیوند حذف می‌شود. کتاب، دانلودها و پیشرفت مطالعه در کتابخانه می‌مانند.",
+    "ar": "ستتم إزالة هذا الرابط فقط. يبقى الكتاب والتنزيلات وتقدّم القراءة في مكتبتك."
+  },
+  "provider.localBook": {
+    "en": "Library book",
+    "es": "Libro de la biblioteca",
+    "fa": "کتاب کتابخانه",
+    "ar": "كتاب من المكتبة"
+  },
+  "provider.bookUrl": {
+    "en": "Book URL",
+    "es": "URL del libro",
+    "fa": "نشانی کتاب",
+    "ar": "رابط الكتاب"
+  },
+  "provider.aliases": {
+    "en": "Other URLs",
+    "es": "Otras URL",
+    "fa": "نشانی‌های دیگر",
+    "ar": "روابط أخرى"
+  },
+  "provider.kind": {
+    "en": "Edition type",
+    "es": "Tipo de edición",
+    "fa": "نوع نسخه",
+    "ar": "نوع الإصدار"
+  },
+  "provider.group": {
+    "en": "Translation group",
+    "es": "Grupo de traducción",
+    "fa": "گروه ترجمه",
+    "ar": "فريق الترجمة"
+  },
+  "provider.preferred": {
+    "en": "Preferred edition",
+    "es": "Edición preferida",
+    "fa": "نسخهٔ ترجیحی",
+    "ar": "الإصدار المفضّل"
+  },
+  "provider.preferredHint": {
+    "en": "Prefer this edition for the same type, language and translation group.",
+    "es": "Preferir esta edición para el mismo tipo, idioma y grupo de traducción.",
+    "fa": "این نسخه را برای نوع، زبان و گروه ترجمهٔ یکسان ترجیح بده.",
+    "ar": "فضّل هذا الإصدار لنفس النوع واللغة وفريق الترجمة."
+  },
+  "provider.identifiers": {
+    "en": "External identifiers",
+    "es": "Identificadores externos",
+    "fa": "شناسه‌های خارجی",
+    "ar": "المعرّفات الخارجية"
+  },
+  "provider.identifier": {
+    "en": "Identifier",
+    "es": "Identificador",
+    "fa": "شناسه",
+    "ar": "المعرّف"
+  },
+  "provider.review": {
+    "en": "Review changes",
+    "es": "Revisar cambios",
+    "fa": "بررسی تغییرات",
+    "ar": "مراجعة التغييرات"
+  },
+  "provider.matches": {
+    "en": "Possible duplicates",
+    "es": "Posibles duplicados",
+    "fa": "موارد تکراری احتمالی",
+    "ar": "تكرارات محتملة"
+  },
+  "provider.matchesHint": {
+    "en": "These books share an identifier or URL. Saving these links leaves their reading progress separate.",
+    "es": "Estos libros comparten un identificador o URL. El progreso seguirá siendo independiente.",
+    "fa": "این کتاب‌ها شناسه یا نشانی مشترک دارند. با ذخیرهٔ این پیوندها پیشرفت مطالعه جدا می‌ماند.",
+    "ar": "تشترك هذه الكتب في معرّف أو عنوان. يبقى تقدّم القراءة منفصلًا عند حفظ الروابط."
+  },
+  "provider.invalid": {
+    "en": "Check the edition details, URLs and identifiers.",
+    "es": "Revisa los datos de la edición, las URL y los identificadores.",
+    "fa": "مشخصات نسخه، نشانی‌ها و شناسه‌ها را بررسی کنید.",
+    "ar": "راجع تفاصيل الإصدار والروابط والمعرّفات."
+  },
+  "provider.limit": {
+    "en": "This change exceeds the limit for provider links.",
+    "es": "El cambio supera el límite de enlaces a proveedores.",
+    "fa": "این تغییر از حد مجاز پیوندهای ارائه‌دهنده فراتر می‌رود.",
+    "ar": "يتجاوز هذا التغيير حد روابط المزوّدين."
+  },
+  "provider.stale": {
+    "en": "These links changed. Refresh before editing them again.",
+    "es": "Los enlaces han cambiado. Actualiza antes de volver a editarlos.",
+    "fa": "پیوندها تغییر کرده‌اند. پیش از ویرایش دوباره آن‌ها را تازه‌سازی کنید.",
+    "ar": "تغيّرت الروابط. حدّثها قبل تعديلها مجددًا."
+  },
+  "provider.failed": {
+    "en": "Could not load or update provider links.",
+    "es": "No se pudieron cargar o actualizar los enlaces.",
+    "fa": "بارگیری یا به‌روزرسانی پیوندهای ارائه‌دهنده ممکن نبود.",
+    "ar": "تعذّر تحميل روابط المزوّدين أو تحديثها."
+  },
+  "provider.missing": {
+    "en": "This provider is no longer available.",
+    "es": "Este proveedor ya no está disponible.",
+    "fa": "این ارائه‌دهنده دیگر در دسترس نیست.",
+    "ar": "لم يعد هذا المزوّد متاحًا."
+  },
+  "provider.saved": {
+    "en": "Provider links saved.",
+    "es": "Enlaces a proveedores guardados.",
+    "fa": "پیوندهای ارائه‌دهنده ذخیره شد.",
+    "ar": "تم حفظ روابط المزوّدين."
+  },
+  "provider.lookup": {
+    "en": "Find by identifier",
+    "es": "Buscar por identificador",
+    "fa": "یافتن با شناسه",
+    "ar": "البحث بالمعرّف"
+  },
+  "provider.current": {
+    "en": "Active source",
+    "es": "Fuente activa",
+    "fa": "منبع فعال",
+    "ar": "المصدر النشط"
+  },
+  "provider.kindHint": {
+    "en": "Use a lowercase code for other formats.",
+    "es": "Usa un código en minúsculas para otros formatos.",
+    "fa": "برای قالب‌های دیگر از کد با حروف کوچک استفاده کنید.",
+    "ar": "استخدم رمزًا بأحرف صغيرة للتنسيقات الأخرى."
+  },
+  "provider.aliasHint": {
+    "en": "Use public HTTPS links only. Leave out access tokens and private URLs.",
+    "es": "Usa solo enlaces HTTPS públicos. Omite los tokens y las direcciones privadas.",
+    "fa": "فقط از پیوندهای عمومی HTTPS بدون نشانی خصوصی و توکن دسترسی استفاده کنید.",
+    "ar": "استخدم روابط HTTPS العامة فقط. لا تُدرج رموز الوصول أو الروابط الخاصة."
+  },
+  "provider.movie": {
+    "en": "Movie",
+    "es": "Película",
+    "fa": "فیلم",
+    "ar": "فيلم"
+  },
+  "provider.series": {
+    "en": "Series",
+    "es": "Serie",
+    "fa": "مجموعه",
+    "ar": "مسلسل"
+  },
+  "provider.manhwa": {
+    "en": "Manhwa",
+    "es": "Manhwa",
+    "fa": "مانهوا",
+    "ar": "مانهوا"
+  },
+  "provider.manhua": {
+    "en": "Manhua",
+    "es": "Manhua",
+    "fa": "مان‌هوا",
+    "ar": "مانهوا صينية"
+  },
+  "provider.identifierScheme": {
+    "en": "Identifier type",
+    "es": "Tipo de identificador",
+    "fa": "نوع شناسه",
+    "ar": "نوع المعرّف"
+  },
+  "provider.keepEditing": {
+    "en": "Keep editing",
+    "es": "Seguir editando",
+    "fa": "ادامهٔ ویرایش",
+    "ar": "مواصلة التعديل"
+  },
+  "provider.discard": {
+    "en": "Discard these changes?",
+    "es": "¿Descartar estos cambios?",
+    "fa": "این تغییرات نادیده گرفته شوند؟",
+    "ar": "هل تتجاهل هذه التغييرات؟"
+  },
+  "provider.preferredReplace": {
+    "en": "The current preference for this type, language and group will be replaced.",
+    "es": "Se sustituirá la preferencia actual para este tipo, idioma y grupo.",
+    "fa": "اولویت فعلی این نوع، زبان و گروه جایگزین می‌شود.",
+    "ar": "سيتم استبدال التفضيل الحالي لهذا النوع واللغة والمجموعة."
+  },
+  "provider.restore": {
+    "en": "Provider links in this backup · {0}",
+    "es": "Enlaces a proveedores en esta copia · {0}",
+    "fa": "پیوندهای ارائه‌دهنده در این نسخهٔ پشتیبان · {0}",
+    "ar": "روابط المزوّدين في النسخة الاحتياطية · {0}"
+  },
+  "provider.damaged": {
+    "en": "The saved provider links could not be read. Restore a known good backup before changing them.",
+    "es": "No se pudieron leer los enlaces guardados. Restaura una copia válida antes de cambiarlos.",
+    "fa": "خواندن پیوندهای ذخیره‌شده ممکن نبود. پیش از تغییر، یک نسخهٔ پشتیبان سالم را بازیابی کنید.",
+    "ar": "تعذّرت قراءة الروابط المحفوظة. استعد نسخة احتياطية سليمة قبل تعديلها."
+  },
+  "provider.isbn": {
+    "en": "ISBN",
+    "es": "ISBN",
+    "fa": "شابک",
+    "ar": "ISBN"
+  },
+  "provider.tmdb": {
+    "en": "TMDB",
+    "es": "TMDB",
+    "fa": "TMDB",
+    "ar": "TMDB"
+  },
+  "provider.imdb": {
+    "en": "IMDb",
+    "es": "IMDb",
+    "fa": "IMDb",
+    "ar": "IMDb"
+  },
+  "provider.recover": {
+    "en": "Recover missing chapters",
+    "es": "Recuperar capítulos que faltan",
+    "fa": "بازیابی فصل‌های گمشده",
+    "ar": "استعادة الفصول المفقودة"
+  },
+  "provider.recoverHint": {
+    "en": "Review each match. Only missing chapters will be copied from this library edition. Your source and reading progress stay the same.",
+    "es": "Revisa las coincidencias. Solo se copiarán los capítulos que falten de esta edición. Se conservan la fuente y el progreso.",
+    "fa": "تطبیق‌ها را بررسی کنید. فقط فصل‌های گمشده از این نسخه کپی می‌شوند. منبع و پیشرفت مطالعه تغییر نمی‌کنند.",
+    "ar": "راجع المطابقات. تُنسخ الفصول المفقودة فقط من هذه النسخة. يبقى المصدر وتقدم القراءة كما هما."
+  },
+  "provider.recoverUnavailable": {
+    "en": "Choose another edition saved in your library. If this book has several formats, link this book itself with the matching format first.",
+    "es": "Elige otra edición guardada en la biblioteca. Si el libro tiene varios formatos, primero vincúlalo con el formato correspondiente.",
+    "fa": "نسخهٔ دیگری از کتابخانه را انتخاب کنید. اگر کتاب چند قالب دارد، ابتدا خود کتاب را با قالب متناظر پیوند دهید.",
+    "ar": "اختر نسخة أخرى محفوظة في مكتبتك. إذا كان للكتاب عدة تنسيقات، اربط الكتاب نفسه بالتنسيق المطابق أولاً."
+  },
+  "provider.recoverEmpty": {
+    "en": "No missing chapters to review.",
+    "es": "No faltan capítulos por revisar.",
+    "fa": "فصل گمشده‌ای برای بررسی نیست.",
+    "ar": "لا توجد فصول مفقودة للمراجعة."
+  },
+  "provider.recoverStale": {
+    "en": "The books or their chapters changed. Review the matches again.",
+    "es": "Los libros o sus capítulos han cambiado. Revisa las coincidencias de nuevo.",
+    "fa": "کتاب‌ها یا فصل‌هایشان تغییر کرده‌اند. تطبیق‌ها را دوباره بررسی کنید.",
+    "ar": "تغيّرت الكتب أو فصولها. راجع المطابقات مجدداً."
+  },
+  "provider.recoverLimit": {
+    "en": "This chapter batch is too large to recover.",
+    "es": "El lote de capítulos es demasiado grande para recuperarlo.",
+    "fa": "این گروه فصل‌ها برای بازیابی بیش از حد بزرگ است.",
+    "ar": "مجموعة الفصول هذه كبيرة جداً لاستعادتها."
+  },
+  "provider.recoverSkip": {
+    "en": "Skip this batch",
+    "es": "Omitir este lote",
+    "fa": "رد کردن این گروه",
+    "ar": "تخطي هذه المجموعة"
+  },
+  "provider.recoverProtected": {
+    "en": "Protected by edits, saved positions or a pending task",
+    "es": "Protegido por cambios, posiciones guardadas o una tarea pendiente",
+    "fa": "محافظت‌شده به‌دلیل ویرایش، موقعیت ذخیره‌شده یا کار در انتظار",
+    "ar": "محمي بسبب تعديلات أو مواضع محفوظة أو مهمة معلقة"
+  },
+  "provider.recoverMissing": {
+    "en": "Not downloaded in this edition",
+    "es": "Sin descargar en esta edición",
+    "fa": "در این نسخه دریافت نشده",
+    "ar": "لم يُنزّل في هذه النسخة"
+  },
+  "provider.recoverAmbiguous": {
+    "en": "Several chapters could match",
+    "es": "Hay varias coincidencias posibles",
+    "fa": "چند فصل می‌تواند منطبق باشد",
+    "ar": "قد تتطابق عدة فصول"
+  },
+  "provider.recoverManual": {
+    "en": "Selected manually",
+    "es": "Selección manual",
+    "fa": "انتخاب دستی",
+    "ar": "اختيار يدوي"
+  },
+  "provider.recoverUrl": {
+    "en": "Matched by URL",
+    "es": "Coincide la URL",
+    "fa": "نشانی یکسان",
+    "ar": "تطابق الرابط"
+  },
+  "provider.recoverTitle": {
+    "en": "Matched by title",
+    "es": "Coincide el título",
+    "fa": "عنوان یکسان",
+    "ar": "تطابق العنوان"
+  },
+  "provider.recoverSkipped": {
+    "en": "Skipped",
+    "es": "Omitido",
+    "fa": "رد شد",
+    "ar": "تم التخطي"
+  },
+  "provider.recoverCount": {
+    "en": "Ready to copy · {0}    Left unchanged · {1}",
+    "es": "Listos para copiar · {0}    Sin cambios · {1}",
+    "fa": "آمادهٔ کپی · {0}    بدون تغییر · {1}",
+    "ar": "جاهزة للنسخ · {0}    بلا تغيير · {1}"
+  },
+  "provider.recoverDone": {
+    "en": "Chapters recovered · {0}",
+    "es": "Capítulos recuperados · {0}",
+    "fa": "فصل‌های بازیابی‌شده · {0}",
+    "ar": "الفصول المستعادة · {0}"
+  },
+  "provider.recoverMixed": {
+    "en": "Restore any original archive chapters first. Copying from another edition marks this book as a mixed edition. Tap a chapter to change or skip a match.",
+    "es": "Restaura antes los capítulos del archivo original. Copiar de otra edición marca este libro como edición mixta. Toca un capítulo para cambiar u omitir una coincidencia.",
+    "fa": "ابتدا فصل‌های بایگانی اصلی را برگردانید. کپی از نسخه‌ای دیگر این کتاب را به نسخه‌ای ترکیبی تبدیل می‌کند. برای تغییر یا رد تطبیق روی فصل بزنید.",
+    "ar": "استعد فصول الأرشيف الأصلي أولاً. يؤدي النسخ من نسخة أخرى إلى تصنيف الكتاب كنسخة مختلطة. اضغط على الفصل لتغيير المطابقة أو تخطيها."
+  }
+}

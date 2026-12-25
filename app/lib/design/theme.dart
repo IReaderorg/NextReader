@@ -167,7 +167,7 @@ abstract final class Space {
   static const BorderRadius pill = BorderRadius.all(Radius.circular(96));
 }
 
-/// IReader's AppTypography and the default light/dark Tachiyomi schemes.
+/// Material typography and semantic color roles shared by all reader themes.
 /// The platform text scaler remains in control of accessibility sizing.
 abstract final class ReaderDesign {
   static const _family = 'Roboto';
@@ -485,6 +485,7 @@ abstract final class ReaderDesign {
         ? Colors.black
         : Colors.white;
     final base = ThemeData(
+      useMaterial3: true,
       colorScheme: scheme,
       fontFamily: appFamily,
       fontFamilyFallback: fontFallback,
@@ -506,27 +507,60 @@ abstract final class ReaderDesign {
         actionsIconTheme: toolbar == null
             ? null
             : IconThemeData(color: onToolbar),
-        scrolledUnderElevation: 0,
+        elevation: 0,
+        scrolledUnderElevation: ink || toolbar != null ? 0 : 2,
+        surfaceTintColor: ink || toolbar != null ? Colors.transparent : scheme.surfaceTint,
         toolbarHeight: 64,
         centerTitle: false,
-        titleTextStyle: type.headlineSmall?.copyWith(
+        titleTextStyle: type.titleLarge?.copyWith(
           color: onToolbar,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
+        indicatorColor: scheme.secondaryContainer,
+        elevation: 0,
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: spec.background,
-        indicatorColor: spec.fill,
+        indicatorColor: scheme.secondaryContainer,
+        useIndicator: true,
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainerLow,
+        elevation: ink ? 0 : 1,
+        surfaceTintColor: Colors.transparent,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surfaceContainerHigh,
+        elevation: ink ? 0 : 3,
+        shape: const RoundedRectangleBorder(borderRadius: Space.control),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: ink ? spec.background : scheme.surfaceContainerHigh,
+        elevation: ink ? 0 : 3,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(28)),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: spec.background,
+        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
+        modalBackgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
+        elevation: 0,
+        modalElevation: ink ? 0 : 1,
         showDragHandle: true,
+        dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: ink ? 1 : .4),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       listTileTheme: base.listTileTheme.copyWith(
         enableFeedback: !disableFeedback,
+        iconColor: scheme.onSurfaceVariant,
+        selectedColor: scheme.primary,
+        titleTextStyle: type.bodyLarge,
+        subtitleTextStyle: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(enableFeedback: !disableFeedback),
@@ -565,6 +599,18 @@ abstract final class ReaderDesign {
         border: OutlineInputBorder(
           borderRadius: Space.control,
           borderSide: ink ? const BorderSide() : BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: Space.control,
+          borderSide: BorderSide(color: scheme.primary, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: Space.control,
+          borderSide: BorderSide(color: scheme.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: Space.control,
+          borderSide: BorderSide(color: scheme.error, width: 2),
         ),
       ),
       dividerTheme: DividerThemeData(

@@ -24,6 +24,16 @@ abstract interface class WasmSourceActions {
   Future<void> uninstall(String id);
 }
 
+/// The adapter owns the exact host receipt reviewed by the user.
+typedef SourceRollbackCandidate = ({
+  InstalledSource previous,
+  Future<InstalledSource> Function({required bool consent}) restore,
+});
+
+abstract interface class SourceRollback {
+  Future<SourceRollbackCandidate?> rollbackCandidate(Source current);
+}
+
 /// Share one snapshot between discovery, downloads, migration and management.
 class SourceRegistry {
   SourceRegistry(this.repository, {this.visibility, this.actions});
@@ -116,6 +126,90 @@ class SourceRegistry {
 
   InstalledSource? find(String id) =>
       entries.where((e) => e.source.id == id).firstOrNull;
+
+  bool _current(InstalledSource item) =>
+      identical(find(item.source.id), item) && allows(item.source.adult);
+
+  Future<SourceRollbackCandidate?> previousVersion(InstalledSource item) async {
+    final backend = repository;
+    if (backend is! SourceRollback ||
+        item.source.sha256.isEmpty ||
+        !_current(item)) {
+      return null;
+    }
+    final review = await (backend as SourceRollback).rollbackCandidate(
+      item.source,
+    );
+    if (review == null || !_current(item)) return null;
+    final previous = review.previous.source;
+    if (previous.id != item.source.id ||
+        previous.adult != item.source.adult ||
+        !allows(previous.adult) ||
+        previous.sha256.isEmpty ||
+        previous.sha256 == item.source.sha256) {
+      throw const SourceFailure(
+        SourceIssue.rollbackInvalid,
+        operation: SourceOperation.rollback,
+      );
+    }
+    return review;
+  }
+
+  Future<void> rollback(
+    InstalledSource item,
+    SourceRollbackCandidate review, {
+    required bool consent,
+  }) async {
+    if (_writing) throw const SourceFailure(SourceIssue.busy);
+    final previous = review.previous.source;
+    if (!consent ||
+        !_current(item) ||
+        previous.id != item.source.id ||
+        previous.adult != item.source.adult ||
+        !allows(previous.adult)) {
+      throw const SourceFailure(
+        SourceIssue.staleModule,
+        operation: SourceOperation.rollback,
+      );
+    }
+    _writing = true;
+    try {
+      final restored = await review.restore(consent: consent);
+      try {
+        await reload();
+      } catch (error, stack) {
+        Error.throwWithStackTrace(
+          SourceFailure(
+            SourceIssue.rollbackUnverified,
+            operation: SourceOperation.rollback,
+            cause: error,
+          ),
+          stack,
+        );
+      }
+      bool sameGrants(List<String> first, List<String> second) =>
+          first.length == second.length &&
+          first.indexed.every((entry) => second[entry.$1] == entry.$2);
+      bool matches(InstalledSource? live) =>
+          live != null &&
+          live.enabled == item.enabled &&
+          live.source.id == previous.id &&
+          live.source.version == previous.version &&
+          live.source.sha256 == previous.sha256 &&
+          live.source.adult == previous.adult &&
+          sameGrants(live.source.effectiveOrigins, previous.effectiveOrigins) &&
+          sameGrants(live.source.coverOrigins, previous.coverOrigins) &&
+          live.repository == review.previous.repository;
+      if (!matches(restored) || !matches(find(previous.id))) {
+        throw const SourceFailure(
+          SourceIssue.rollbackUnverified,
+          operation: SourceOperation.rollback,
+        );
+      }
+    } finally {
+      _writing = false;
+    }
+  }
 
   Future<void> install(List<Source> sources, Uri? origin) async {
     await load();

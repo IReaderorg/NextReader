@@ -1,5 +1,5 @@
-//! Session-only permission for public catalog fields. No book, chapter,
-//! source identifier, search text or credential is stored with this grant.
+//! Separate, revocable permissions for public catalog fields and subtitles.
+//! Tokens, credentials, inputs and outputs remain in memory only.
 use super::{Issue, access, checked_id, provider, queue, secret, session};
 use crate::domain::reading_preferences::ReadingServer;
 use std::{
@@ -16,12 +16,22 @@ const MAX_GRANTS: usize = 4;
 const MAX_TITLES: usize = 24;
 const MAX_INPUT: usize = 16 * 1024;
 
+enum Purpose {
+    Catalog { titles: bool, descriptions: bool },
+    Subtitles,
+}
+
+enum Field {
+    Title,
+    Description,
+    Subtitle,
+}
+
 pub(super) struct Grant {
     revision: i64,
     server: ReadingServer,
     key: Arc<Zeroizing<String>>,
-    titles: bool,
-    descriptions: bool,
+    purpose: Purpose,
     started: Instant,
     cancelled: AtomicBool,
     active: Mutex<()>,
@@ -51,9 +61,17 @@ pub fn approve(
     descriptions: bool,
     api_key: String,
 ) -> Result<String, String> {
+    issue(db, revision, Purpose::Catalog { titles, descriptions }, api_key)
+}
+
+pub fn approve_subtitles(db: &str, revision: i64, api_key: String) -> Result<String, String> {
+    issue(db, revision, Purpose::Subtitles, api_key)
+}
+
+fn issue(db: &str, revision: i64, purpose: Purpose, api_key: String) -> Result<String, String> {
     let key = secret(api_key).map_err(Issue::public)?;
     access(db, |conn, _, local| {
-        if !titles && !descriptions {
+        if matches!(purpose, Purpose::Catalog { titles: false, descriptions: false }) {
             return Err(Issue::Rejected);
         }
         if local.catalog.len() >= MAX_GRANTS {
@@ -71,8 +89,7 @@ pub fn approve(
                 revision,
                 server,
                 key,
-                titles,
-                descriptions,
+                purpose,
                 started: Instant::now(),
                 cancelled: AtomicBool::new(false),
                 active: Mutex::new(()),
@@ -98,7 +115,26 @@ pub fn translate(
     description: bool,
     texts: Vec<String>,
 ) -> Result<Vec<String>, String> {
+    let field = if description { Field::Description } else { Field::Title };
+    translate_field(db, token, field, texts)
+}
+
+pub fn translate_subtitles(
+    db: &str,
+    token: &str,
+    texts: Vec<String>,
+) -> Result<Vec<String>, String> {
+    translate_field(db, token, Field::Subtitle, texts)
+}
+
+fn translate_field(
+    db: &str,
+    token: &str,
+    field: Field,
+    texts: Vec<String>,
+) -> Result<Vec<String>, String> {
     checked_id(Some(token)).map_err(Issue::public)?;
+    let description = matches!(field, Field::Description);
     if texts.is_empty()
         || texts.len() > MAX_TITLES
         || (description && texts.len() != 1)
@@ -108,20 +144,25 @@ pub fn translate(
     {
         return Err(Issue::Rejected.public());
     }
-    if texts
-        .iter()
-        .any(|text| text.len() > if description { MAX_INPUT } else { 1024 })
+    let item_limit = match field {
+        Field::Title => 1024,
+        Field::Description => MAX_INPUT,
+        Field::Subtitle => crate::domain::video::subtitles::MAX_CUE_BYTES,
+    };
+    if texts.iter().any(|text| text.len() > item_limit)
         || texts.iter().map(String::len).sum::<usize>() > MAX_INPUT
     {
         return Err(Issue::TooLarge.public());
     }
     let grant = access(db, |conn, _, local| {
         let grant = local.catalog.get(token).ok_or(Issue::Stale)?;
-        if !(if description {
-            grant.descriptions
-        } else {
-            grant.titles
-        }) {
+        let allowed = match (&grant.purpose, field) {
+            (Purpose::Catalog { titles, .. }, Field::Title) => *titles,
+            (Purpose::Catalog { descriptions, .. }, Field::Description) => *descriptions,
+            (Purpose::Subtitles, Field::Subtitle) => true,
+            _ => false,
+        };
+        if !allowed {
             return Err(Issue::Rejected);
         }
         let tx = conn.transaction()?;

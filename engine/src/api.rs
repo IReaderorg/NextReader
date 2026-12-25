@@ -492,7 +492,8 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
 
 use crate::domain::migration::{
     self, CatalogLink, LinkedState, MigrationCandidates, MigrationDraft, MigrationOrigin,
-    MigrationPlan, RefreshResult, RefreshTarget,
+    MigrationPlan, ProviderDraft, ProviderMatch, ProviderReview, ProviderState, RefreshResult,
+    RefreshTarget,
 };
 
 pub fn migration_candidates(
@@ -546,6 +547,44 @@ pub fn refresh_linked_book_counted(
     let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
     migration::refresh_linked_book_counted(&mut repo, book_id, revision, details)
 }
+use crate::domain::migration::{ProviderRecoveryDraft, ProviderRecoveryPlan};
+
+pub fn preview_provider_recovery(
+    db: String, draft: ProviderRecoveryDraft,
+) -> Result<ProviderRecoveryPlan, String> {
+    crate::data::migration::preview_recovery(&db, draft)
+}
+
+pub fn apply_provider_recovery(
+    db: String, draft: ProviderRecoveryDraft, token: String,
+) -> Result<BookSummary, String> {
+    crate::data::migration::apply_recovery(&db, draft, &token)
+}
+
+pub fn provider_links(db: String, book_id: u32) -> Result<ProviderState, String> {
+    crate::data::migration::provider_links(&db, book_id)
+}
+
+pub fn preview_provider_links(db: String, draft: ProviderDraft) -> Result<ProviderReview, String> {
+    crate::data::migration::preview_provider_links(&db, draft)
+}
+
+pub fn apply_provider_links(
+    db: String,
+    draft: ProviderDraft,
+    token: String,
+) -> Result<ProviderState, String> {
+    crate::data::migration::apply_provider_links(&db, draft, &token)
+}
+
+pub fn resolve_external_id(
+    db: String,
+    scheme: String,
+    value: String,
+) -> Result<Vec<ProviderMatch>, String> {
+    crate::data::migration::resolve_external_id(&db, &scheme, &value)
+}
+
 pub fn preview_migration(db: String, draft: MigrationDraft) -> Result<MigrationPlan, String> {
     migration::preview_migration(&mut crate::data::migration::open(&db)?, draft)
 }
@@ -712,12 +751,20 @@ use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
     WasmChapterPageContent, WasmCookie, WasmFilterValue, WasmInstalledSource, WasmListing,
-    WasmRepoEntry, WasmRepoIndex, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter,
+    WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter,
     WasmSourceInspect, WasmSourceSelection, approved,
 };
 
 use crate::data::plugins;
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
+use crate::domain::illustrated::{IllustratedChapter, IllustratedPlan};
+use crate::domain::source_preferences::SourcePreferences;
+use crate::domain::source_health::SourceHealth;
+use crate::domain::update_policy::BookUpdatePolicy;
+use crate::domain::offline_media::OfflineMedia;
+use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
+use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
+use crate::domain::video::{VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoTimeline};
 
 pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
     plugins::list(&dir)
@@ -749,6 +796,41 @@ pub fn plugin_import(
 ) -> Result<PluginLibrary, String> {
     plugin_consent(consent)?;
     plugins::import(&dir, &bytes, &sha256, revision)
+}
+
+use crate::domain::{
+    plugin_tools::{PluginToolInfo, PluginToolResult},
+    plugins::PluginInstallReview,
+};
+
+pub fn plugin_preview_install(
+    dir: String, url: String, id: String, sha256: String, revision: u32, consent: bool,
+) -> Result<PluginInstallReview, String> {
+    plugin_consent(consent)?;
+    plugins::preview_install(&dir, &url, &id, &sha256, revision)
+}
+
+pub fn plugin_install_reviewed(
+    dir: String, url: String, id: String, sha256: String, revision: u32,
+    token: String, consent: bool,
+) -> Result<PluginLibrary, String> {
+    plugin_consent(consent)?;
+    plugins::dependencies::install_reviewed(&dir, &url, &id, &sha256, revision, &token)
+}
+
+pub fn plugin_tool_info(
+    dir: String, id: String, revision: u32,
+) -> Result<PluginToolInfo, String> {
+    plugins::tools::info(&dir, &id, revision)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn plugin_run_tool(
+    dir: String, id: String, revision: u32, sha256: String,
+    text: String, bytes: Vec<u8>, approved_origin: Option<String>, consent: bool,
+) -> Result<PluginToolResult, String> {
+    plugin_consent(consent)?;
+    plugins::tools::run(&dir, &id, revision, &sha256, text, &bytes, approved_origin.as_deref())
 }
 
 pub fn plugin_install(
@@ -882,6 +964,276 @@ pub fn wasm_list_sources(dir: String) -> Result<Vec<WasmInstalledSource>, String
     wasm_sources::list_sources(&dir)
 }
 
+pub fn wasm_inspect_variants(
+    wasm_bytes: Vec<u8>,
+) -> Result<Vec<WasmSourceInspect>, String> {
+    wasm_sources::inspect_variants(&wasm_bytes)
+}
+
+pub fn wasm_install_variant(
+    dir: String,
+    wasm_bytes: Vec<u8>,
+    source_id: String,
+    sha256: String,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+    consent: bool,
+) -> Result<WasmInstalledSource, String> {
+    if !consent {
+        return Err("source.permission".into());
+    }
+    wasm_sources::install_variant(
+        &dir, &wasm_bytes, &source_id, &sha256, approved_origins, cover_origins,
+    )
+}
+
+pub fn wasm_source_video_options(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    choice_id: String,
+    page: u32,
+) -> Result<VideoQualityPage, String> {
+    wasm_sources::video::options(&dir, &selection, &book_url, &choice_id, page)
+}
+
+pub fn wasm_illustrated_catalog(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+) -> Result<Vec<IllustratedChapter>, String> {
+    wasm_sources::illustrated::catalog(&dir, &selection, &book_url)
+}
+
+pub fn wasm_illustrated_plan(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    chapter_key: String,
+) -> Result<IllustratedPlan, String> {
+    wasm_sources::illustrated::plan(&dir, &selection, &book_url, &chapter_key)
+}
+
+pub fn wasm_illustrated_image(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    chapter_key: String,
+    page_id: String,
+    approved_origins: Vec<String>,
+    consent: bool,
+) -> Result<Vec<u8>, String> {
+    let started = std::time::Instant::now();
+    let result = wasm_sources::illustrated::image(
+        &dir, &selection, &book_url, &chapter_key, &page_id, approved_origins, consent,
+    );
+    if consent {
+        wasm_sources::health::record(&dir, &selection.source_id, &selection.expected_sha256,
+            "source_image", result.as_ref().err().map(String::as_str), started.elapsed());
+    }
+    result
+}
+
+pub fn wasm_illustrated_close(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    chapter_key: String,
+    page_id: String,
+) -> Result<(), String> {
+    wasm_sources::illustrated::close(&dir, &selection, &book_url, &chapter_key, &page_id)
+}
+
+pub fn video_embedded_subtitles(
+    chunks: Vec<String>,
+) -> Result<Vec<VideoCue>, String> {
+    crate::domain::video::subtitles::embedded(chunks)
+}
+
+pub fn wasm_source_preferences(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<Option<SourcePreferences>, String> {
+    wasm_sources::preferences::read(&dir, &selection)
+}
+
+pub fn wasm_source_edit_preference(
+    dir: String,
+    selection: WasmSourceSelection,
+    revision: String,
+    key: String,
+    values: Vec<String>,
+) -> Result<SourcePreferences, String> {
+    wasm_sources::preferences::edit(&dir, &selection, &revision, &key, values)
+}
+
+pub fn wasm_source_health(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<Vec<SourceHealth>, String> {
+    wasm_sources::health::history(&dir, &selection)
+}
+
+pub fn book_update_policy(
+    db: String,
+    book_id: u32,
+) -> Result<BookUpdatePolicy, String> {
+    crate::data::update_policy::get(&db, book_id)
+}
+
+pub fn set_book_update_policy(
+    db: String,
+    policy: BookUpdatePolicy,
+) -> Result<BookUpdatePolicy, String> {
+    crate::data::update_policy::set(&db, policy)
+}
+
+pub fn bulk_refresh_targets(
+    db: String,
+    book_ids: Vec<u32>,
+) -> Result<Vec<RefreshTarget>, String> {
+    crate::data::migration::update::bulk_targets(&db, &book_ids)
+}
+
+pub fn offline_media_list(
+    dir: String,
+) -> Result<Vec<OfflineMedia>, String> {
+    crate::data::video_playback::offline::list(&dir)
+}
+
+pub fn offline_media_start(
+    dir: String,
+    ticket: String,
+    title: String,
+    approved: bool,
+    incognito: bool,
+) -> Result<OfflineMedia, String> {
+    crate::data::video_playback::offline::start(&dir, &ticket, &title, approved, incognito)
+}
+
+pub fn offline_media_resume(
+    dir: String,
+    id: String,
+    ticket: String,
+    approved: bool,
+    incognito: bool,
+) -> Result<OfflineMedia, String> {
+    crate::data::video_playback::offline::resume(&dir, &id, &ticket, approved, incognito)
+}
+
+pub fn offline_media_matching(
+    dir: String,
+    ticket: String,
+) -> Result<Option<OfflineMedia>, String> {
+    crate::data::video_playback::offline::matching(&dir, &ticket)
+}
+
+pub fn offline_media_pause(
+    dir: String,
+    id: String,
+) -> Result<(), String> {
+    crate::data::video_playback::offline::pause(&dir, &id)
+}
+
+pub fn offline_media_remove(
+    dir: String,
+    id: String,
+) -> Result<(), String> {
+    crate::data::video_playback::offline::remove(&dir, &id)
+}
+
+pub fn offline_media_suspend(
+    dir: String,
+) -> Result<(), String> {
+    crate::data::video_playback::offline::suspend(&dir)
+}
+
+pub fn offline_media_play(
+    dir: String,
+    id: String,
+) -> Result<String, String> {
+    crate::data::video_playback::offline::play(&dir, &id)
+}
+
+pub fn wasm_discovery_schema(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<DiscoverySchema, String> {
+    wasm_sources::discovery::schema(&dir, &selection)
+}
+
+pub fn wasm_discovery_query(
+    dir: String,
+    selection: WasmSourceSelection,
+    request: DiscoveryRequest,
+    operation_id: String,
+    consent: bool,
+) -> Result<DiscoveryPage, String> {
+    wasm_sources::discovery::query(&dir, &selection, request, &operation_id, consent)
+}
+
+pub fn wasm_discovery_cancel(
+    dir: String,
+    selection: WasmSourceSelection,
+    operation_id: String,
+) -> Result<(), String> {
+    wasm_sources::discovery::cancel(&dir, &selection, &operation_id)
+}
+
+pub fn wasm_repository_policy(
+    dir: String,
+    url: String,
+) -> Result<RepositoryPolicy, String> {
+    wasm_sources::repositories::policy(&dir, &url)
+}
+
+pub fn wasm_repository_configure(
+    dir: String,
+    url: String,
+    policy: RepositoryPolicy,
+    approved: bool,
+) -> Result<RepositoryPolicy, String> {
+    wasm_sources::repositories::configure(&dir, &url, policy, approved)
+}
+
+pub fn wasm_repository_review(
+    dir: String,
+    url: String,
+    consent: bool,
+) -> Result<RepositoryReview, String> {
+    if !consent { return Err("source.permission".into()); }
+    wasm_sources::repositories::review(&dir, &url)
+}
+
+pub fn wasm_repository_install(
+    dir: String,
+    url: String,
+    release: String,
+    approved: bool,
+) -> Result<WasmInstalledSource, String> {
+    wasm_sources::repositories::install(&dir, &url, &release, approved)
+}
+
+pub fn wasm_repository_screenshot(
+    dir: String,
+    url: String,
+    release: String,
+    index: u32,
+    consent: bool,
+) -> Result<Vec<u8>, String> {
+    if !consent { return Err("source.permission".into()); }
+    wasm_sources::repositories::screenshot(&dir, &url, &release, index)
+}
+
+pub fn plugin_catalog_for_profile(
+    dir: String,
+    url: String,
+    consent: bool,
+) -> Result<Vec<PluginOffer>, String> {
+    plugin_consent(consent)?;
+    plugins::catalog_for_profile(&dir, &url)
+}
+
 pub fn wasm_inspect_bytes(wasm_bytes: Vec<u8>) -> Result<WasmSourceInspect, String> {
     wasm_sources::inspect_bytes(&wasm_bytes)
 }
@@ -930,12 +1282,112 @@ pub fn wasm_set_source_enabled(
     wasm_sources::set_source_enabled(&dir, &source_id, enabled)
 }
 
+pub fn wasm_source_access(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<Vec<WasmRequestAccess>, String> {
+    wasm_sources::access::review(&dir, &selection, None)
+}
+
+pub fn wasm_source_set_access(
+    dir: String,
+    selection: WasmSourceSelection,
+    approval: WasmRequestApproval,
+) -> Result<Vec<WasmRequestAccess>, String> {
+    wasm_sources::access::review(&dir, &selection, Some(approval))
+}
+
+pub fn wasm_revoke_access(dir: String) -> Result<(), String> {
+    wasm_sources::access::revoke(&dir, None);
+    Ok(())
+}
+
+pub fn wasm_source_rollback_candidate(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<Option<WasmInstalledSource>, String> {
+    wasm_sources::rollback_candidate(&dir, &selection)
+}
+
+pub fn wasm_source_rollback(
+    dir: String,
+    selection: WasmSourceSelection,
+    reviewed: WasmInstalledSource,
+    consent: bool,
+) -> Result<WasmInstalledSource, String> {
+    wasm_sources::rollback_source(&dir, &selection, reviewed, consent)
+}
+
 pub fn wasm_uninstall_source(dir: String, source_id: String) -> Result<(), String> {
     wasm_sources::uninstall_source(&dir, &source_id)
 }
 
 pub fn wasm_source_listings(dir: String, source_id: String) -> Result<Vec<WasmListing>, String> {
     wasm_sources::source_listings(&dir, &source_id)
+}
+
+/// Read playback choices from the installed guest without a network grant.
+pub fn wasm_source_videos(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+) -> Result<Vec<VideoEpisode>, String> {
+    wasm_sources::video::catalog(&dir, &selection, &book_url)
+}
+
+/// Resolve the selected descriptor before asking for the actual host's consent.
+pub fn wasm_source_video_preview(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    choice_id: String,
+) -> Result<VideoQuality, String> {
+    let asset = wasm_sources::video::select(&dir, &selection, &book_url, &choice_id)?;
+    Ok(asset.quality().clone())
+}
+
+pub fn video_timeline(ticket: String) -> Result<VideoTimeline, String> {
+    crate::data::video_playback::timeline(&ticket)
+}
+
+/// Issue a local, temporary player URL for one reviewed media choice.
+pub fn wasm_source_play_video(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    choice_id: String,
+    approved_host: String,
+    consent: bool,
+) -> Result<String, String> {
+    if !consent {
+        return Err("video.permission".into());
+    }
+    let started = std::time::Instant::now();
+    let result = wasm_sources::video::select(&dir, &selection, &book_url, &choice_id)
+        .and_then(|asset| {
+            if approved_host.is_empty() || asset.quality().host != approved_host {
+                return Err("video.stale".into());
+            }
+            crate::data::video_playback::open(asset)
+        });
+    wasm_sources::health::record(&dir, &selection.source_id, &selection.expected_sha256,
+        "source_playback", result.as_ref().err().map(String::as_str), started.elapsed());
+    result
+}
+
+/// Parse a user-selected caption file in memory. No library entry is created.
+pub fn video_local_subtitles(bytes: Vec<u8>) -> Result<Vec<VideoCue>, String> {
+    crate::domain::video::subtitles::parse(&bytes)
+}
+
+/// Load one explicitly selected subtitle track from the active video.
+pub fn video_source_subtitles(ticket: String, index: u32) -> Result<Vec<VideoCue>, String> {
+    crate::data::video_playback::subtitles(&ticket, index as usize)
+}
+
+/// Revoke a playback URL. Safe to repeat during player teardown.
+pub fn close_video(ticket: String) -> Result<(), String> {
+    crate::data::video_playback::close(&ticket)
 }
 
 /// Discover guest-owned choices without granting network or account access.
@@ -1975,6 +2427,31 @@ pub fn translation_models(
     api_key: String,
 ) -> Result<Vec<TranslationModel>, String> {
     translation_service::models::available(&db, provider, endpoint, api_key)
+}
+
+/// Approve only the current track's subtitle text at this settings revision.
+pub fn translation_subtitle_approve(
+    db: String,
+    revision: i64,
+    api_key: String,
+    consent: bool,
+) -> Result<String, String> {
+    if !consent {
+        return Err("translation.rejected".into());
+    }
+    crate::data::translation_service::catalog::approve_subtitles(&db, revision, api_key)
+}
+
+pub fn translation_subtitle_revoke(db: String, token: String) -> Result<(), String> {
+    crate::data::translation_service::catalog::revoke(&db, &token)
+}
+
+pub fn translation_subtitle_text(
+    db: String,
+    token: String,
+    texts: Vec<String>,
+) -> Result<Vec<String>, String> {
+    crate::data::translation_service::catalog::translate_subtitles(&db, &token, texts)
 }
 
 pub fn translation_catalog_approve(

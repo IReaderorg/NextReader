@@ -1,21 +1,32 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
-import '../../../bridge/picked_file.dart' show pickPluginStream;
+import '../../../bridge/picked_file.dart'
+    show
+        DocumentSaver,
+        pickPluginInputStream,
+        pickPluginStream,
+        pickReaderBackdropStream,
+        pickSubtitleStream;
 import '../../../bridge/platform_paths.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../../../shared/data/bounded_bytes.dart';
+import '../../reader/domain/reader_backdrop.dart';
 import '../../sources/data/repositories/preferences.dart';
 import '../../speech/data/speech_bridge.dart' show decodeSpeechServer;
 import '../../translation/domain/translation_settings.dart';
 import '../domain/plugins.dart';
 
-final class EnginePluginStore implements PluginStore {
+final class EnginePluginStore implements ReviewedPluginStore, PluginToolStore {
   EnginePluginStore({this.directory});
   final String? directory;
 
-  Future<T> _run<T>(Future<T> Function(String) call) async {
+  Future<T> _run<T>(
+    Future<T> Function(String) call, {
+    bool tool = false,
+  }) async {
     try {
       await ensureEngine();
       return await call(directory ?? await wasmSourcesDirectory());
@@ -27,6 +38,16 @@ final class EnginePluginStore implements PluginStore {
         (issue) => code == 'plugin.${issue.name}',
         orElse: () => PluginIssue.storage,
       );
+      if (tool) {
+        final safe = switch (issue) {
+          PluginIssue.limit => PluginIssue.inputLimit,
+          PluginIssue.invalid ||
+          PluginIssue.network ||
+          PluginIssue.storage => PluginIssue.toolFailed,
+          _ => issue,
+        };
+        Error.throwWithStackTrace(PluginFailure(safe), stack);
+      }
       Error.throwWithStackTrace(PluginFailure(issue, error), stack);
     }
   }
@@ -45,8 +66,8 @@ final class EnginePluginStore implements PluginStore {
 
   @override
   Future<List<PluginOffer>> catalog(String url) => _run(
-    (_) async => List.unmodifiable(
-      (await api.pluginCatalog(consent: true, url: url)).map(_offer),
+    (dir) async => List.unmodifiable(
+      (await api.pluginCatalogForProfile(dir: dir, consent: true, url: url)).map(_offer),
     ),
   );
 
@@ -115,6 +136,159 @@ final class EnginePluginStore implements PluginStore {
   );
 
   @override
+  Future<PluginInstallReview> previewInstall(
+    String url,
+    PluginOffer offer,
+    int revision, {
+    required bool Function() approved,
+  }) => _run((dir) async {
+    if (!approved()) throw const PluginFailure(PluginIssue.stale);
+    final review = await api.pluginPreviewInstall(
+      dir: dir,
+      url: url,
+      id: offer.id,
+      sha256: offer.sha256,
+      revision: revision,
+      consent: true,
+    );
+    final packages = List<PluginInstallEntry>.unmodifiable(
+      review.packages.map(_entry),
+    );
+    final root = packages
+        .where((entry) => entry.offer.id == offer.id)
+        .singleOrNull;
+    if (review.revision != revision ||
+        review.rootId != offer.id ||
+        review.token.isEmpty ||
+        root == null ||
+        root.offer.sha256 != offer.sha256 ||
+        root.offer.version != offer.version ||
+        !root.offer.sameKind(offer)) {
+      throw const PluginFailure(PluginIssue.mismatch);
+    }
+    return (
+      revision: review.revision,
+      rootId: review.rootId,
+      packages: packages,
+      apply: (bool Function() approved) async {
+        if (!approved()) throw const PluginFailure(PluginIssue.stale);
+        return _run((current) async {
+          if (current != dir || !approved()) {
+            throw const PluginFailure(PluginIssue.stale);
+          }
+          return _library(
+            await api.pluginInstallReviewed(
+              dir: current,
+              url: url,
+              id: offer.id,
+              sha256: offer.sha256,
+              revision: revision,
+              consent: true,
+              token: review.token,
+            ),
+          );
+        });
+      },
+    );
+  });
+
+  @override
+  Future<PluginToolInfo> toolInfo(PluginOffer offer, int revision) =>
+      _run((dir) async {
+        final info = await api.pluginToolInfo(
+          dir: dir,
+          id: offer.id,
+          revision: revision,
+        );
+        if (info.id != offer.id ||
+            info.sha256 != offer.sha256 ||
+            info.kind != offer.toolKind ||
+            info.limit < 0 ||
+            (info.fileInput && info.imageInput)) {
+          throw const PluginFailure(PluginIssue.mismatch);
+        }
+        return (
+          id: info.id,
+          kind: info.kind,
+          sha256: info.sha256,
+          revision: revision,
+          origin: info.origin,
+          sourceId: info.sourceId,
+          fileInput: info.fileInput,
+          imageInput: info.imageInput,
+          suggestedExtension: info.suggestedExtension,
+          limit: info.limit,
+        );
+      }, tool: true);
+
+  @override
+  Future<Uint8List?> pickInput(PluginToolInfo info) => _run((_) async {
+    if (!info.fileInput && !info.imageInput) {
+      throw const PluginFailure(PluginIssue.unsupported);
+    }
+    try {
+      final stream = await (info.imageInput
+          ? pickReaderBackdropStream(artwork: true)
+          : info.kind == 'subtitles'
+          ? pickSubtitleStream()
+          : pickPluginInputStream());
+      if (stream == null) return null;
+      return readBoundedBytes(
+        stream,
+        maxBytes: info.limit,
+        overflow: const PluginFailure(PluginIssue.inputLimit),
+      );
+    } on BackdropFailure catch (error) {
+      throw PluginFailure(
+        error.issue == BackdropIssue.tooLarge
+            ? PluginIssue.inputLimit
+            : PluginIssue.toolFailed,
+      );
+    }
+  }, tool: true);
+
+  @override
+  Future<PluginToolResult> runTool(
+    PluginToolInfo info, {
+    required String text,
+    required Uint8List bytes,
+    required String? approvedOrigin,
+    required bool consent,
+    required bool Function() approved,
+  }) => _run((dir) async {
+    if (!consent || approvedOrigin != info.origin || !approved()) {
+      throw const PluginFailure(PluginIssue.consent);
+    }
+    if (bytes.length > info.limit || text.length > info.limit) {
+      throw const PluginFailure(PluginIssue.inputLimit);
+    }
+    final result = await api.pluginRunTool(
+      dir: dir,
+      id: info.id,
+      revision: info.revision,
+      sha256: info.sha256,
+      text: text,
+      bytes: bytes,
+      approvedOrigin: approvedOrigin,
+      consent: consent,
+    );
+    return (text: result.text, filename: result.filename);
+  }, tool: true);
+
+  @override
+  Future<bool> saveResult(
+    PluginToolResult result, {
+    required bool Function() approved,
+  }) => _run((_) {
+    if (!approved()) throw const PluginFailure(PluginIssue.consent);
+    final name = result.filename;
+    if (name == null || name.isEmpty) {
+      throw const PluginFailure(PluginIssue.unsupported);
+    }
+    return const DocumentSaver().pluginResult(name, utf8.encode(result.text));
+  }, tool: true);
+
+  @override
   Future<PluginLibrary> change(String id, PluginAction action, int revision) =>
       _run(
         (dir) async => _library(
@@ -134,13 +308,50 @@ PluginLibrary _library(wire.PluginLibrary value) => (
   revision: value.revision,
 );
 
+PluginInstallEntry _entry(wire.PluginInstallEntry value) => (
+  offer: _offer(value.offer),
+  action: switch (value.action) {
+    'install' => PluginInstallAction.install,
+    'upgrade' => PluginInstallAction.upgrade,
+    'reuse' => PluginInstallAction.reuse,
+    _ => throw const PluginFailure(PluginIssue.unsupported),
+  },
+  priorVersion: value.priorVersion,
+  origin: value.origin,
+  dependencies: List<PluginDependency>.unmodifiable(
+    value.dependencies.map(
+      (item) => (
+        id: item.id,
+        minVersion: item.minVersion,
+        maxVersion: item.maxVersion,
+        sha256: item.sha256,
+      ),
+    ),
+  ),
+);
+
+const _tools = {
+  'source', 'dictionary', 'tracking', 'metadata', 'subtitles', 'textProcessing',
+  'imports', 'exports', 'cloud', 'recommendations', 'ocr', 'imageTranslation',
+  'ai',
+};
+
 PluginOffer _offer(wire.PluginOffer value) => PluginOffer(
   id: value.id,
   name: value.name,
   author: value.author,
   description: value.description,
   version: value.version,
-  kind: PluginKind.values.byName(value.kind),
+  kind: _tools.contains(value.kind)
+      ? PluginKind.tool
+      : switch (value.kind) {
+          'theme' => PluginKind.theme,
+          'tts' => PluginKind.tts,
+          'translation' => PluginKind.translation,
+          'timer' => PluginKind.timer,
+          _ => throw const PluginFailure(PluginIssue.unsupported),
+        },
+  toolKind: _tools.contains(value.kind) ? value.kind : null,
   size: value.size,
   sha256: value.sha256,
 );

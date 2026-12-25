@@ -24,7 +24,7 @@ class ReaderNavigationControls extends StatelessWidget {
   static List<Widget> sections(
     BuildContext context,
     ReadingPreferences settings, {
-    // The quick sheet already has one photo editor on the Colors tab.
+    // The quick sheet has its own Colors tab. Full settings show it inline.
     bool showBackdrop = false,
   }) {
     final strings = context.l10n;
@@ -68,11 +68,7 @@ class ReaderNavigationControls extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.lg),
-          ReaderAppearanceControls(
-            settings: settings,
-            showBackdrop: showBackdrop,
-          ),
-          const SizedBox(height: Space.lg),
+          if (showBackdrop) ReaderAppearanceControls(settings: settings),
         ],
       ),
       _LayoutOptions(settings: settings),
@@ -290,6 +286,8 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ReaderAlignmentControl(options: options, onChanged: _save),
+        const SizedBox(height: Space.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,

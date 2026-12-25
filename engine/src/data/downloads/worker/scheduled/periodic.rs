@@ -41,6 +41,8 @@ fn grants(
             "SELECT l.book_url,l.genres_json FROM linked_books l JOIN books b ON b.id=l.book_id
          WHERE b.favorite=1 AND l.source_id=?1
            AND NOT EXISTS(SELECT 1 FROM book_organization o WHERE o.book_id=b.id AND o.archived)
+           AND NOT EXISTS(SELECT 1 FROM book_update_policy u WHERE u.book_id=b.id
+                          AND u.mode IN ('manual','paused'))
            AND (?2=0 OR b.publication_status=3-?2)
            AND (?3=0 OR EXISTS(SELECT 1 FROM linked_chapters c WHERE c.book_id=b.id))",
         )
@@ -168,6 +170,7 @@ struct Target {
     url: String,
     token: String,
     revision: u32,
+    policy_revision: u32,
     updated: f64,
     title: String,
     author: String,
@@ -179,11 +182,15 @@ struct Target {
 fn next(conn: &Connection, epoch: i64) -> Result<Option<Target>, String> {
     conn.query_row(
         "SELECT p.cursor,p.upper_id,b.id,l.source_id,l.book_url,s.fingerprint,b.link_revision,
-                b.last_updated,b.title,b.author,l.synopsis,l.genres_json,p.queue_new
+                b.last_updated,b.title,b.author,l.synopsis,l.genres_json,p.queue_new,
+                coalesce(u.revision,0)
          FROM periodic_library p JOIN periodic_library_sources s USING(epoch)
          JOIN linked_books l ON s.source_id=l.source_id JOIN books b ON b.id=l.book_id
+         LEFT JOIN book_update_policy u ON u.book_id=b.id
          WHERE p.epoch=?1 AND b.favorite=1 AND b.id>p.cursor AND b.id<=p.upper_id
            AND NOT EXISTS(SELECT 1 FROM book_organization o WHERE o.book_id=b.id AND o.archived)
+           AND (u.book_id IS NULL OR u.mode='inherit' OR
+                (u.mode='interval' AND b.last_updated+3600*u.interval_hours<=unixepoch('subsec')))
            AND (p.completion=0 OR b.publication_status=3-p.completion)
            AND (p.skip_empty=0 OR EXISTS(SELECT 1 FROM linked_chapters c WHERE c.book_id=b.id))
          ORDER BY b.id LIMIT 1",
@@ -204,6 +211,7 @@ fn next(conn: &Connection, epoch: i64) -> Result<Option<Target>, String> {
                 synopsis: row.get(10)?,
                 genres: crate::data::similar_titles::decode(row.get(11)?)?.unwrap_or_default(),
                 queue: row.get(12)?,
+                policy_revision: row.get(13)?,
             })
         },
     )

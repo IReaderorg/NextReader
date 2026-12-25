@@ -1,0 +1,317 @@
+//! A short-lived loopback capability for the platform media decoder.
+//! Only the engine knows the upstream URL. No generic proxy, credential
+//! forwarding, directory access or on-disk media cache is exposed.
+use super::wasm_sources::video::{AdaptiveSession, VideoAsset};
+pub mod offline;
+use std::{
+    collections::HashMap,
+    io::{self, Read, Write},
+    net::{Ipv4Addr, TcpListener, TcpStream},
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+const MAX_PLAYERS: usize = 3;
+const MAX_CONNECTIONS: usize = 5;
+const MAX_AGE: Duration = Duration::from_secs(6 * 60 * 60);
+const RECHECK: Duration = Duration::from_secs(10);
+const UNAVAILABLE: &str = "video.unavailable";
+
+static PLAYERS: LazyLock<Mutex<HashMap<String, Weak<Player>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+enum Asset {
+    Remote(Arc<VideoAsset>),
+    Local(offline::Saved),
+}
+
+struct Player {
+    asset: Asset,
+    adaptive: Option<AdaptiveSession>,
+    host: String,
+    path: String,
+    created: Instant,
+    stopped: AtomicBool,
+    connections: AtomicUsize,
+    used: AtomicBool,
+}
+
+pub fn open(asset: VideoAsset) -> Result<String, String> {
+    register(Asset::Remote(Arc::new(asset)))
+}
+
+fn register(asset: Asset) -> Result<String, String> {
+    let mut random = [0; 32];
+    getrandom::fill(&mut random).map_err(|_| UNAVAILABLE)?;
+    let path = format!("/{}", nextreader_source_host::runtime::sha256_hex(&random));
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| UNAVAILABLE)?;
+    listener.set_nonblocking(true).map_err(|_| UNAVAILABLE)?;
+    let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
+    let ticket = format!("http://{host}{path}");
+    let adaptive = match &asset {
+        Asset::Remote(remote) => AdaptiveSession::new(remote, &ticket)?,
+        Asset::Local(_) => None,
+    };
+    let player = Arc::new(Player {
+        asset,
+        adaptive,
+        host,
+        path,
+        created: Instant::now(),
+        stopped: AtomicBool::new(false),
+        connections: AtomicUsize::new(0),
+        used: AtomicBool::new(false),
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|_| UNAVAILABLE)?;
+    let _guard = runtime.enter();
+    let socket = tokio::net::TcpListener::from_std(listener).map_err(|_| UNAVAILABLE)?;
+    drop(_guard);
+    let mut players = PLAYERS.lock().map_err(|_| UNAVAILABLE)?;
+    players.retain(|_, entry| entry.strong_count() > 0);
+    if players.len() >= MAX_PLAYERS {
+        return Err("video.limit".into());
+    }
+    players.insert(ticket.clone(), Arc::downgrade(&player));
+    thread::Builder::new()
+        .name("media-listener".into())
+        .spawn(move || {
+            runtime.block_on(player.listen(socket));
+            player.stopped.store(true, Ordering::Release);
+        })
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(ticket)
+}
+
+fn current(ticket: &str) -> Result<Arc<Player>, String> {
+    PLAYERS
+        .lock()
+        .map_err(|_| UNAVAILABLE)?
+        .get(ticket)
+        .and_then(Weak::upgrade)
+        .filter(|player| player.active())
+        .ok_or_else(|| "video.expired".into())
+}
+
+pub fn timeline(ticket: &str) -> Result<crate::domain::video::VideoTimeline, String> {
+    let player = current(ticket)?;
+    match &player.asset {
+        Asset::Remote(asset) if asset.still_allowed() => Ok(asset.timeline().clone()),
+        Asset::Remote(_) => Err("video.stale".into()),
+        Asset::Local(_) => Ok(Default::default()),
+    }
+}
+
+/// Read a reviewed track through the same grant and limits as playback.
+/// No subtitle URL or raw HTTP response is returned to the player.
+pub fn subtitles(ticket: &str, index: usize) -> Result<Vec<crate::domain::video::VideoCue>, String> {
+    let player = current(ticket)?;
+    let Asset::Remote(asset) = &player.asset else { return Err("video.caption".into()) };
+    if index >= asset.subtitles() {
+        return Err("video.caption".into());
+    }
+    let stream = asset.open(None, Some(index))?;
+    if stream.length > 2 * 1024 * 1024 {
+        return Err("video.limit".into());
+    }
+    let mut buffer = Vec::with_capacity(stream.length as usize);
+    stream.body.take(stream.length).read_to_end(&mut buffer).map_err(|_| "video.network")?;
+    if buffer.len() as u64 != stream.length || !player.active() || !asset.still_allowed() {
+        return Err("video.stale".into());
+    }
+    crate::domain::video::subtitles::parse(&buffer)
+}
+
+pub fn close(ticket: &str) -> Result<(), String> {
+    if let Some(player) = PLAYERS
+        .lock()
+        .map_err(|_| UNAVAILABLE)?
+        .remove(ticket)
+        .and_then(|entry| entry.upgrade())
+    {
+        player.stopped.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
+impl Player {
+    fn active(&self) -> bool {
+        !self.stopped.load(Ordering::Acquire) && self.created.elapsed() < MAX_AGE
+            && !matches!(&self.asset, Asset::Local(saved) if !saved.active())
+    }
+
+    async fn listen(self: &Arc<Self>, socket: tokio::net::TcpListener) {
+        while self.active() {
+            // Recover abandoned requests, including a tab closed during launch.
+            if !self.used.load(Ordering::Acquire) && self.created.elapsed() > Duration::from_secs(120) {
+                break;
+            }
+            let (socket, peer) = match tokio::time::timeout(Duration::from_secs(2), socket.accept()).await {
+                Err(_) => continue,
+                Ok(Err(_)) => break,
+                Ok(Ok(connection)) => connection,
+            };
+            if !peer.ip().is_loopback() || self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS {
+                continue;
+            }
+            let Ok(socket) = socket.into_std() else { continue };
+            self.connections.fetch_add(1, Ordering::AcqRel);
+            let player = Arc::clone(self);
+            let worker = thread::Builder::new().name("media-read".into()).spawn(move || {
+                let _ = player.serve(socket);
+                player.connections.fetch_sub(1, Ordering::AcqRel);
+            });
+            if worker.is_err() {
+                self.connections.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    fn serve(&self, mut socket: TcpStream) -> io::Result<()> {
+        socket.set_nonblocking(false)?;
+        socket.set_read_timeout(Some(Duration::from_secs(4)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(15)))?;
+        let mut bytes = [0; 16 * 1024];
+        let mut count = 0;
+        let started = Instant::now();
+        let request = loop {
+            if !self.active() || started.elapsed() > Duration::from_secs(6) || count == bytes.len() {
+                return empty(&mut socket, "400 Bad Request");
+            }
+            let read = socket.read(&mut bytes[count..])?;
+            if read == 0 {
+                return Ok(());
+            }
+            count += read;
+            let mut headers = [httparse::EMPTY_HEADER; 64];
+            let mut message = httparse::Request::new(&mut headers);
+            match message.parse(&bytes[..count]) {
+                Ok(httparse::Status::Partial) => continue,
+                Ok(httparse::Status::Complete(n)) if n == count => {
+                    break self.request(&message);
+                }
+                _ => return empty(&mut socket, "400 Bad Request"),
+            }
+        };
+        let Some(request) = request else {
+            return empty(&mut socket, "404 Not Found");
+        };
+        if request.method == "OPTIONS" {
+            return empty(&mut socket, "204 No Content");
+        }
+        if !self.active() {
+            return empty(&mut socket, "410 Gone");
+        }
+        self.used.store(true, Ordering::Release);
+        let range = request.range.as_deref();
+        let opened = match &self.asset {
+            Asset::Remote(asset) => match &self.adaptive {
+                Some(session) => session.open(asset, &request.path, range, &|| self.active()),
+                None => asset.open(range, None),
+            },
+            Asset::Local(saved) => saved.open(range),
+        };
+        let mut stream = match opened {
+            Ok(stream) => stream,
+            Err(error) => return empty(&mut socket, match error.as_str() {
+                "video.range" => "416 Range Not Satisfiable",
+                "video.expired" | "video.permission" | "video.stale" => "410 Gone",
+                "video.unsupported" => "415 Unsupported Media Type",
+                "video.limit" => "413 Content Too Large",
+                _ => "502 Bad Gateway",
+            }),
+        };
+        if !self.active() {
+            return empty(&mut socket, "410 Gone");
+        }
+        let status = if stream.content_range.is_some() { "206 Partial Content" } else { "200 OK" };
+        write!(socket, "HTTP/1.1 {status}\r\n{HEADERS}Content-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.mime, stream.length)?;
+        if let Some(range) = &stream.content_range {
+            write!(socket, "Content-Range: {range}\r\n")?;
+        }
+        socket.write_all(b"\r\n")?;
+        if request.method == "HEAD" {
+            return Ok(());
+        }
+        let mut remaining = stream.length;
+        let mut rechecked = Instant::now();
+        let mut buf = [0; 64 * 1024];
+        while remaining != 0 && self.active() {
+            let limit = remaining.min(buf.len() as u64) as usize;
+            let size = stream.body.read(&mut buf[..limit])?;
+            if size == 0 || !self.active() {
+                break;
+            }
+            if rechecked.elapsed() >= RECHECK {
+                if matches!(&self.asset, Asset::Remote(asset) if !asset.still_allowed()) {
+                    self.stopped.store(true, Ordering::Release);
+                    break;
+                }
+                rechecked = Instant::now();
+            }
+            socket.write_all(&buf[..size])?;
+            remaining -= size as u64;
+        }
+        Ok(())
+    }
+
+    fn request(&self, message: &httparse::Request<'_, '_>) -> Option<MediaRequest> {
+        let method = match message.method? {
+            "GET" => "GET",
+            "HEAD" => "HEAD",
+            "OPTIONS" => "OPTIONS",
+            _ => return None,
+        };
+        let mut host = false;
+        let mut range = None;
+        for header in message.headers.iter() {
+            if header.name.eq_ignore_ascii_case("host") {
+                if host || header.value != self.host.as_bytes() {
+                    return None;
+                }
+                host = true;
+            } else if header.name.eq_ignore_ascii_case("range") {
+                if range.is_some() || header.value.len() > 96 {
+                    return None;
+                }
+                range = Some(std::str::from_utf8(header.value).ok()?.to_owned());
+            } else if header.name.eq_ignore_ascii_case("transfer-encoding")
+                || header.name.eq_ignore_ascii_case("content-length") && header.value != b"0"
+            {
+                return None;
+            }
+        }
+        if !host {
+            return None;
+        }
+        let path = message.path?.strip_prefix(&self.path)?;
+        if path != "/video" && !self.adaptive.as_ref().is_some_and(|session| session.accepts(path)) {
+            return None;
+        }
+        Some(MediaRequest { method, range, path: path.to_owned() })
+    }
+}
+
+struct MediaRequest {
+    method: &'static str,
+    range: Option<String>,
+    path: String,
+}
+
+// Anonymous media embeds can come from an opaque webview origin. Access
+// requires the per-player random path. No cookies or credentials are used.
+const HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\n\
+    Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
+    Access-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Accept-Ranges\r\n\
+    Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n";
+
+fn empty(socket: &mut TcpStream, status: &str) -> io::Result<()> {
+    write!(socket, "HTTP/1.1 {status}\r\n{HEADERS}Content-Length: 0\r\n\r\n")
+}

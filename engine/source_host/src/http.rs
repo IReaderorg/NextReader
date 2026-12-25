@@ -8,6 +8,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
 
+mod extended;
+mod request;
+mod schedule;
+
+pub use extended::Access;
+pub(crate) use extended::{Contract, Execution, Response};
+pub(crate) use schedule::Schedule;
+
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_REDIRECTS: usize = 5;
@@ -32,6 +40,22 @@ pub trait HttpTransport: Send + Sync {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String>;
+
+    /// One approved hop. Existing offline transports keep their single-hop
+    /// implementation. The production client also checks cancellation per read.
+    fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
+        self.send_once(req.url, req.method, req.headers, req.body, req.timeout, req.max_bytes)
+    }
+}
+
+pub struct ControlledRequest<'a> {
+    pub url: &'a Url,
+    pub method: &'a str,
+    pub headers: &'a [(String, String)],
+    pub body: Option<&'a [u8]>,
+    pub timeout: Duration,
+    pub max_bytes: usize,
+    pub cancelled: &'a std::sync::atomic::AtomicBool,
 }
 
 /// Shared choice for the native HTTP adapters and the headless HTTPS listener.
@@ -50,7 +74,7 @@ pub fn tls_provider() -> rustls::crypto::CryptoProvider {
 /// Redirects are disabled so `HttpBroker` validates every hop against `NetworkPolicy`
 /// and updates the per-source `CookieJar`.
 pub struct BrowserTransport {
-    client: reqwest::blocking::Client,
+    client: Option<reqwest::blocking::Client>,
 }
 
 impl Default for BrowserTransport {
@@ -61,10 +85,8 @@ impl Default for BrowserTransport {
 
 impl BrowserTransport {
     pub fn new() -> Self {
-        let client = Self::builder()
-            .build()
-            .unwrap_or_else(|_| reqwest::blocking::Client::new());
-        Self { client }
+        // A fallback to a default client would enable redirects and proxies.
+        Self { client: Self::builder().build().ok() }
     }
 
     /// Keep a separate pool for the worker. A restricted client must never
@@ -85,7 +107,7 @@ impl BrowserTransport {
         }
         builder
             .build()
-            .map(|client| Self { client })
+            .map(|client| Self { client: Some(client) })
             .map_err(|_| "downloads.network".into())
     }
 
@@ -95,6 +117,9 @@ impl BrowserTransport {
         let _ = tls_provider().install_default();
         reqwest::blocking::Client::builder()
             .use_rustls_tls()
+            .no_proxy()
+            .retry(reqwest::retry::never())
+            .dns_resolver(Arc::new(crate::policy::PublicResolver))
             .redirect(reqwest::redirect::Policy::none())
             .pool_max_idle_per_host(8)
             .pool_idle_timeout(Duration::from_secs(90))
@@ -113,6 +138,18 @@ impl HttpTransport for BrowserTransport {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
+        let cancelled = std::sync::atomic::AtomicBool::new(false);
+        self.send_controlled(&ControlledRequest {
+            url, method, headers, body, timeout, max_bytes, cancelled: &cancelled,
+        })
+    }
+
+    fn send_controlled(&self, hop: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
+        use std::sync::atomic::Ordering;
+        if hop.cancelled.load(Ordering::Relaxed) {
+            return Err("source.cancelled".into());
+        }
+        let method = hop.method;
         let http_method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
             .map_err(|_| format!("unsupported HTTP method '{method}'"))?;
         if !matches!(
@@ -120,25 +157,34 @@ impl HttpTransport for BrowserTransport {
             reqwest::Method::GET
                 | reqwest::Method::POST
                 | reqwest::Method::PUT
+                | reqwest::Method::PATCH
+                | reqwest::Method::DELETE
                 | reqwest::Method::HEAD
         ) {
             return Err(format!("unsupported HTTP method '{method}'"));
         }
         let mut req = self
             .client
-            .request(http_method.clone(), url.as_str())
-            .timeout(timeout);
-        for (k, v) in headers {
+            .as_ref()
+            .ok_or("source.unavailable")?
+            .request(http_method.clone(), hop.url.as_str())
+            .timeout(hop.timeout);
+        for (k, v) in hop.headers {
             req = req.header(k.as_str(), v.as_str());
         }
-        if matches!(http_method, reqwest::Method::POST | reqwest::Method::PUT) {
-            req = req.body(body.unwrap_or(&[]).to_vec());
+        if let Some(body) = hop.body
+            && !matches!(http_method, reqwest::Method::HEAD | reqwest::Method::GET)
+        {
+            req = req.body(body.to_vec());
         }
 
-        let resp = req
-            .send()
-            .map_err(|e| format!("HTTP {} failed: {e}", method.to_ascii_uppercase()))?;
+        let mut resp = req.send().map_err(|_| "source.unavailable")?;
         let status = resp.status().as_u16();
+        if status == 101 || resp.headers().get_all(reqwest::header::CONTENT_TYPE).iter()
+            .filter_map(|v| v.to_str().ok()).any(is_event_stream)
+        {
+            return Err("source.unsupported".into());
+        }
         let mut resp_headers = Vec::new();
         for (name, value) in resp.headers() {
             if let Ok(val) = value.to_str() {
@@ -147,12 +193,19 @@ impl HttpTransport for BrowserTransport {
         }
 
         let mut body_bytes = Vec::new();
-        let limit = max_bytes.saturating_add(1) as u64;
-        resp.take(limit)
-            .read_to_end(&mut body_bytes)
-            .map_err(|e| format!("failed reading HTTP body: {e}"))?;
-        if body_bytes.len() > max_bytes {
-            return Err(format!("response exceeded {max_bytes}-byte limit"));
+        let mut chunk = [0; 16 * 1024];
+        loop {
+            if hop.cancelled.load(Ordering::Relaxed) {
+                return Err("source.cancelled".into());
+            }
+            let n = resp.read(&mut chunk).map_err(|_| "source.unavailable")?;
+            if n == 0 {
+                break;
+            }
+            if n > hop.max_bytes.saturating_sub(body_bytes.len()) {
+                return Err("source.limit".into());
+            }
+            body_bytes.extend_from_slice(&chunk[..n]);
         }
 
         Ok(RawHttpResponse {
@@ -166,6 +219,7 @@ impl HttpTransport for BrowserTransport {
 /// Pure-Rust `ureq` transport using `rustls` (ring) + gzip/brotli + bounded streaming read.
 pub struct UreqTransport {
     agent: ureq::Agent,
+    controlled: std::sync::OnceLock<BrowserTransport>,
 }
 
 impl Default for UreqTransport {
@@ -189,11 +243,18 @@ impl UreqTransport {
             .build();
         Self {
             agent: config.into(),
+            controlled: std::sync::OnceLock::new(),
         }
     }
 }
 
 impl HttpTransport for UreqTransport {
+    fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
+        // The v2 lane uses the same connector resolver and cancellation path
+        // regardless of the transport chosen for legacy requests.
+        self.controlled.get_or_init(BrowserTransport::new).send_controlled(req)
+    }
+
     fn send_once(
         &self,
         url: &Url,
@@ -324,8 +385,17 @@ impl<'a> HttpBroker<'a> {
     }
 
     pub fn execute(&mut self, req: &HostHttpRequest) -> Result<HostHttpResponse, String> {
-        let mut current_url = self.policy.validate_request_url(&req.url, false)?;
         let mut current_method = req.method.to_ascii_uppercase();
+        if !matches!(current_method.as_str(), "GET" | "POST" | "PUT" | "HEAD")
+            || req.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("upgrade")
+                    || name.to_ascii_lowercase().starts_with("sec-websocket-")
+                    || (name.eq_ignore_ascii_case("accept") && value.split(',').any(is_event_stream))
+            })
+        {
+            return Err("source.permission".into());
+        }
+        let mut current_url = self.policy.validate_request_url(&req.url, false)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
 
         for hop in 0..=self.max_redirects {
@@ -479,6 +549,10 @@ impl<'a> HttpBroker<'a> {
         }
         Err("cover redirect loop terminated unexpectedly".into())
     }
+}
+
+fn is_event_stream(content_type: &str) -> bool {
+    content_type.split(';').next().is_some_and(|s| s.trim().eq_ignore_ascii_case("text/event-stream"))
 }
 
 fn decode_text(bytes: &[u8], content_type: Option<&str>) -> String {

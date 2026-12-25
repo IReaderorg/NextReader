@@ -135,21 +135,21 @@ mixin _NativeSources
 
   Future<List<int>> linkedIds() async => api.linkedIds(db: await _db);
 
+  RefreshTarget _refreshTarget(wire.RefreshTarget item) => (
+    bookId: item.bookId,
+    revision: item.revision,
+    sourceId: item.sourceId,
+    book: (title: item.title, author: item.author, url: Uri.parse(item.bookUrl)),
+  );
+
   Future<List<RefreshTarget>> refreshTargets(List<int> bookIds) async => [
-    for (final item in await api.refreshTargets(
-      db: await _db,
-      bookIds: bookIds,
-    ))
-      (
-        bookId: item.bookId,
-        revision: item.revision,
-        sourceId: item.sourceId,
-        book: (
-          title: item.title,
-          author: item.author,
-          url: Uri.parse(item.bookUrl),
-        ),
-      ),
+    for (final item in await api.refreshTargets(db: await _db, bookIds: bookIds))
+      _refreshTarget(item),
+  ];
+
+  Future<List<RefreshTarget>> bulkRefreshTargets(List<int> bookIds) async => [
+    for (final item in await api.bulkRefreshTargets(db: await _db, bookIds: bookIds))
+      _refreshTarget(item),
   ];
 
   Future<void> storeLinked(

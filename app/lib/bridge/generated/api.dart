@@ -43,6 +43,7 @@ import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
+import 'domain/video.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -1051,6 +1052,49 @@ Future<List<WasmListing>> wasmSourceListings({
   dir: dir,
   sourceId: sourceId,
 );
+
+/// Read playback choices from the installed guest without a network grant.
+Future<List<VideoEpisode>> wasmSourceVideos({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceVideos(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+/// Issue a local, temporary player URL for one reviewed media choice.
+Future<String> wasmSourcePlayVideo({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourcePlayVideo(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  choiceId: choiceId,
+  consent: consent,
+);
+
+/// Parse a user-selected caption file in memory. No library entry is created.
+Future<List<VideoCue>> videoLocalSubtitles({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiVideoLocalSubtitles(bytes: bytes);
+
+/// Load one explicitly selected subtitle track from the active video.
+Future<List<VideoCue>> videoSourceSubtitles({
+  required String ticket,
+  required int index,
+}) => RustLib.instance.api.crateApiVideoSourceSubtitles(
+  ticket: ticket,
+  index: index,
+);
+
+/// Revoke a playback URL. Safe to repeat during player teardown.
+Future<void> closeVideo({required String ticket}) =>
+    RustLib.instance.api.crateApiCloseVideo(ticket: ticket);
 
 /// Discover guest-owned choices without granting network or account access.
 Future<List<WasmSourceFilter>> wasmSourceFilters({
@@ -2269,6 +2313,37 @@ Future<List<TranslationModel>> translationModels({
   provider: provider,
   endpoint: endpoint,
   apiKey: apiKey,
+);
+
+/// Approve only the current track's subtitle text at this settings revision.
+Future<String> translationSubtitleApprove({
+  required String db,
+  required PlatformInt64 revision,
+  required String apiKey,
+  required bool consent,
+}) => RustLib.instance.api.crateApiTranslationSubtitleApprove(
+  db: db,
+  revision: revision,
+  apiKey: apiKey,
+  consent: consent,
+);
+
+Future<void> translationSubtitleRevoke({
+  required String db,
+  required String token,
+}) => RustLib.instance.api.crateApiTranslationSubtitleRevoke(
+  db: db,
+  token: token,
+);
+
+Future<List<String>> translationSubtitleText({
+  required String db,
+  required String token,
+  required List<String> texts,
+}) => RustLib.instance.api.crateApiTranslationSubtitleText(
+  db: db,
+  token: token,
+  texts: texts,
 );
 
 Future<String> translationCatalogApprove({

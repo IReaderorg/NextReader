@@ -53,6 +53,7 @@ fn read_browser_state(
     let cookies = context.cookies.identity()?;
     let cache = revision(&installer.http_cache_path(id), CACHE_LIMIT)?;
     context.http_cache = read_state::<HttpCache>(&installer.http_cache_path(id), CACHE_LIMIT)?;
+    context.http_cache.bind_owner(id, &source.sha256)?;
     let binding = serde_json::to_vec(&(source, binary, &context.settings)).map_err(|_| STORAGE)?;
     context.http_cache.bind_installation(sha256_hex(&binding));
     context.http_cache.bind_cookies(&mut context.cookies)?;
@@ -201,6 +202,14 @@ impl SourceInstaller {
         Ok(())
     }
 
+    /// A damaged settings file must never be treated as an empty map on edit.
+    pub fn checked_settings(&self, id: &str) -> Result<BTreeMap<String, String>, String> {
+        if !super::is_valid_source_id(id) {
+            return Err(STORAGE.into());
+        }
+        read_state(&self.settings_path(id), SETTINGS_LIMIT)
+    }
+
     pub fn catalog_session(
         &self,
         id: &str,
@@ -247,6 +256,14 @@ impl SourceInstaller {
 }
 
 impl CatalogSession {
+    pub fn sha256(&self) -> &str {
+        &self.source.sha256
+    }
+
+    pub fn source_id(&self) -> &str {
+        &self.source.id
+    }
+
     pub fn origins(&self) -> &[String] {
         &self.source.approved_origins
     }
@@ -293,6 +310,7 @@ impl CatalogSession {
         context: &mut SourceContext,
     ) -> Result<(), String> {
         self.verify_selection(installer, false)?;
+        context.http_cache.bind_owner(&self.source.id, &self.source.sha256)?;
         (self.cookies, self.cache) =
             read_browser_state(installer, &self.source, self.binary, context)?;
         Ok(())
@@ -306,6 +324,9 @@ impl CatalogSession {
         context: &SourceContext,
     ) -> Result<(), String> {
         self.verify(installer, true)?;
+        if context.http_cache.owner() != Some((self.source.id.as_str(), self.source.sha256.as_str())) {
+            return Err(STALE.into());
+        }
         let id = &self.source.id;
         let cookies = context.cookies.identity()?;
         if context.settings != self.settings {

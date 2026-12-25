@@ -45,6 +45,26 @@ pub(super) fn dispatch(
                 .map_err(|_| REJECTED)?
                 .unwrap_or_default(),
         )?),
+        "translation_subtitle_approve" | "translation_subtitle_revoke" | "translation_subtitle_text"
+            if state.lan_tls.is_some() =>
+        {
+            Err(REJECTED.into())
+        }
+        "translation_subtitle_approve" => encode(api::translation_subtitle_approve(
+            db,
+            typed(params, "revision").map_err(|_| REJECTED)?,
+            String::new(),
+            typed(params, "consent").map_err(|_| REJECTED)?,
+        )?),
+        "translation_subtitle_revoke" => encode(api::translation_subtitle_revoke(
+            db,
+            string(params, "token").map_err(|_| REJECTED)?,
+        )?),
+        "translation_subtitle_text" => encode(api::translation_subtitle_text(
+            db,
+            string(params, "token").map_err(|_| REJECTED)?,
+            typed(params, "texts").map_err(|_| REJECTED)?,
+        )?),
         "translation_catalog_approve" => encode(api::translation_catalog_approve(
             db,
             typed(params, "revision").map_err(|_| REJECTED)?,

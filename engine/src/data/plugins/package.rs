@@ -1,7 +1,7 @@
 use super::*;
 use crate::data::{reading_rules, speech_service};
 use crate::domain::{
-    plugins::{PluginColors, PluginInterval, PluginTranslation},
+    plugins::{PluginColors, PluginDependency, PluginInterval, PluginTranslation},
     reading_preferences::ReadingServer,
     speech_service::{SpeechProvider, SpeechServer},
 };
@@ -17,6 +17,8 @@ struct Manifest<'a> {
     version: u32,
     abi: u32,
     kind: String,
+    #[serde(default)]
+    dependencies: Vec<PluginDependency>,
     #[serde(borrow)]
     config: &'a RawValue,
 }
@@ -147,10 +149,18 @@ pub fn inspect(bytes: &[u8]) -> Result<PluginItem, String> {
 }
 
 pub(super) fn decode(bytes: &[u8], channel: Option<&str>) -> Result<PluginItem, String> {
+    decode_with_dependencies(bytes, channel).map(|(item, _)| item)
+}
+
+pub(super) fn decode_with_dependencies(
+    bytes: &[u8],
+    channel: Option<&str>,
+) -> Result<(PluginItem, Vec<PluginDependency>), String> {
     if bytes.len() > MAX_BYTES {
         return Err(LIMIT.into());
     }
     let raw: Manifest<'_> = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    dependencies::validate(&raw.id, &raw.dependencies)?;
     let mut info = PluginOffer {
         id: raw.id,
         name: raw.name,
@@ -190,7 +200,8 @@ pub(super) fn decode(bytes: &[u8], channel: Option<&str>) -> Result<PluginItem, 
         "timer" => item.timer = timer(raw.config)?,
         "tts" => item.speech = Some(speech(raw.config)?),
         "translation" => item.translation = Some(translation(raw.config)?),
-        _ => return Err(UNSUPPORTED.into()),
+        kind => tools::validate(kind, raw.config)?,
+
     }
-    Ok(item)
+    Ok((item, raw.dependencies))
 }

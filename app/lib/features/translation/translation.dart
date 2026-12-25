@@ -18,10 +18,12 @@ import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
 import 'presentation/reader_translation_controls.dart';
 import 'presentation/shared_chapter.dart';
+import 'presentation/subtitle_translation.dart';
 
 export 'data/translation_service.dart' show translationService;
 export 'presentation/catalog_translation.dart'
     show catalogSession, CatalogTranslationStatus;
+export 'presentation/subtitle_translation.dart' show SubtitleTranslationSession;
 
 final _revision = ValueNotifier<int>(0);
 final _settings = createReadingSettings(() {
@@ -32,6 +34,16 @@ final SavedTranslationRepository savedTranslations =
     createSavedTranslationRepository();
 
 Listenable get readingRulesChanged => _revision;
+
+Future<SubtitleTranslationSession?> approveSubtitleTranslation(
+  BuildContext context,
+) => reviewSubtitleTranslation(
+  context,
+  service: translationService,
+  repository: _settings,
+  changes: _revision,
+  configure: () => showTranslationSettings(context),
+);
 
 Widget readerTranslationControls() =>
     ReaderTranslationControls(repository: _settings, changes: _revision);

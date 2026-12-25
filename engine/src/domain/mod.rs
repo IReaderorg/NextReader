@@ -24,6 +24,14 @@ use shelf_query::ShelfInfo;
 pub mod app_updates;
 pub mod art_generation;
 pub mod community_translations;
+pub mod plugin_tools;
+pub mod illustrated;
+pub mod source_preferences;
+pub mod source_health;
+pub mod update_policy;
+pub mod offline_media;
+pub mod discovery;
+pub mod repositories;
 pub mod plugins;
 pub mod similar_titles;
 pub mod source_comparison;
@@ -35,6 +43,7 @@ pub mod sync_config;
 pub mod tracking;
 pub mod translation_service;
 pub mod translations;
+pub mod video;
 pub mod waveform;
 
 /// Lowercase hexadecimal representation used by persisted and review identifiers.

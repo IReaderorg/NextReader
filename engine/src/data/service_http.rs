@@ -28,7 +28,7 @@ pub(crate) struct Response {
 
 /// Check the addresses actually returned to the connector. Validating a
 /// separate DNS lookup leaves a gap if a name changes between lookups.
-struct PublicResolver;
+pub(super) struct PublicResolver;
 impl Resolve for PublicResolver {
     fn resolve(&self, name: Name) -> Resolving {
         Box::pin(async move {

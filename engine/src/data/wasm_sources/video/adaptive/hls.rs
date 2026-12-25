@@ -1,0 +1,239 @@
+//! Rebuild HLS from understood tags only. No comments, remote locations,
+//! key references, embedded metadata or provider-supplied names are emitted.
+mod media;
+
+use super::{
+    Build, HLS_MIME, INVALID, Info, Kind, LIMIT, MAX_DEPTH, MAX_FILES, MAX_TRACKS, Output, STALE, Track,
+    UNSUPPORTED, Url, index, sha256_hex, token,
+};
+use nextreader_source_host::utilities::hls_attributes;
+use std::collections::HashMap;
+use std::fmt::Write;
+
+type Fields<'a> = HashMap<String, &'a str>;
+
+pub(super) struct Clock {
+    sequence: u64,
+    start: u64,
+    end: u64,
+}
+
+struct Rendition {
+    url: Url,
+    info: Info,
+    audio: bool,
+    group: Option<String>,
+    primary: bool,
+}
+
+fn validate(text: &str) -> Result<bool, String> {
+    let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
+    if lines.next() != Some("#EXTM3U") { return Err(INVALID.into()); }
+    let mut master = false;
+    for (i, line) in lines.enumerate() {
+        if i >= 8192 || line.len() > 8192 {
+            return Err(LIMIT.into());
+        }
+        if line.contains('\r') { return Err(INVALID.into()); }
+        let (tag, body) = line.split_once(':').unwrap_or((line, ""));
+        match tag {
+            "#EXT-X-STREAM-INF" => master = true,
+            "#EXT-X-KEY" => {
+                let fields = hls_attributes(body).map_err(|_| INVALID)?;
+                if fields.len() != 1 || fields.get("METHOD") != Some(&"NONE") {
+                    return Err(UNSUPPORTED.into());
+                }
+            }
+            "#EXT-X-SESSION-KEY" | "#EXT-X-DEFINE" | "#EXT-X-CONTENT-STEERING"
+            | "#EXT-X-SKIP" | "#EXT-X-I-FRAMES-ONLY" | "#KODIPROP" | "#EXTVLCOPT" => {
+                return Err(UNSUPPORTED.into());
+            }
+            _ => {}
+        }
+    }
+    Ok(master)
+}
+
+fn positive(s: &str) -> Result<u32, String> {
+    s.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| INVALID.into())
+}
+
+fn codecs(value: &str) -> Result<String, String> {
+    if value.len() > 128 || !value.split(',').all(|c| token(c.trim())) {
+        return Err(INVALID.into());
+    }
+    Ok(value.split(',').map(str::trim).collect::<Vec<_>>().join(","))
+}
+
+fn info(fields: &Fields<'_>) -> Result<Info, String> {
+    let mut result = Info::default();
+    if let Some(value) = fields.get("RESOLUTION") {
+        let (w, h) = value.split_once(['x', 'X']).ok_or(INVALID)?;
+        result.width = Some(positive(w)?);
+        result.height = Some(positive(h)?);
+    }
+    if let Some(value) = fields.get("BANDWIDTH") {
+        result.bandwidth = Some(positive(value)?);
+    }
+    if let Some(value) = fields.get("LANGUAGE") {
+        if !token(value) { return Err(INVALID.into()); }
+        result.language = Some((*value).into());
+    }
+    if let Some(value) = fields.get("CODECS") {
+        result.codecs = codecs(value)?;
+    }
+    Ok(result)
+}
+
+fn group(value: &str) -> String {
+    format!("g{}", &sha256_hex(value.as_bytes())[..16])
+}
+
+fn master(build: &Build<'_>, base: &Url, text: &str, audio: bool) -> Result<Vec<Rendition>, String> {
+    let mut pending = None;
+    let mut choices = Vec::new();
+    for line in text.lines().skip(1).map(str::trim).filter(|s| !s.is_empty()) {
+        let (tag, value) = line.split_once(':').unwrap_or((line, ""));
+        match tag {
+            "#EXT-X-STREAM-INF" => {
+                if pending.is_some() { return Err(INVALID.into()); }
+                let fields = hls_attributes(value).map_err(|_| INVALID)?;
+                let metadata = info(&fields)?;
+                if metadata.bandwidth.is_none() { return Err(INVALID.into()); }
+                pending = Some((metadata, fields.get("AUDIO").map(|name| group(name))));
+            }
+            "#EXT-X-MEDIA" => {
+                let fields = hls_attributes(value).map_err(|_| INVALID)?;
+                if fields.get("TYPE") != Some(&"AUDIO") { continue; }
+                let Some(uri) = fields.get("URI") else { continue };
+                let url = build.resolve(base, uri)?;
+                if url == *base { return Err(INVALID.into()); }
+                choices.push(Rendition {
+                    url, info: info(&fields)?, audio: true,
+                    group: Some(group(fields.get("GROUP-ID").ok_or(INVALID)?)),
+                    primary: fields.get("DEFAULT") == Some(&"YES"),
+                });
+            }
+            "#EXTINF" | "#EXT-X-MAP" | "#EXT-X-BYTERANGE" => return Err(INVALID.into()),
+            _ if line.starts_with('#') => {}
+            _ => {
+                let (info, group) = pending.take().ok_or(INVALID)?;
+                let url = build.resolve(base, line)?;
+                if url == *base { return Err(INVALID.into()); }
+                choices.push(Rendition { url, info, audio, group, primary: false });
+            }
+        }
+        if choices.len() > MAX_TRACKS { return Err(LIMIT.into()); }
+    }
+    if choices.is_empty() || pending.is_some() { return Err(INVALID.into()); }
+    Ok(choices)
+}
+
+fn native_master(build: &mut Build<'_>, choices: &[Rendition], depth: u8) -> Result<Output, String> {
+    if depth >= MAX_DEPTH { return Err(LIMIT.into()); }
+    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
+    for (i, row) in choices.iter().enumerate() {
+        let url = build.register(row.url.clone(), row.audio, Kind::Playlist(depth + 1))?;
+        if row.audio && row.info.bandwidth.is_none() {
+            let group = row.group.as_ref().ok_or(INVALID)?;
+            let default = if row.primary { "YES" } else { "NO" };
+            let name = row.info.language.as_deref().unwrap_or("audio");
+            let _ = write!(out, "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{group}\",NAME=\"{name}-{i}\",DEFAULT={default},AUTOSELECT=YES");
+            if let Some(language) = &row.info.language {
+                let _ = write!(out, ",LANGUAGE=\"{language}\"");
+            }
+            let _ = writeln!(out, ",URI=\"{url}\"");
+            continue;
+        }
+        let _ = write!(out, "#EXT-X-STREAM-INF:BANDWIDTH={}", row.info.bandwidth.ok_or(INVALID)?);
+        if let (Some(width), Some(height)) = (row.info.width, row.info.height) {
+            let _ = write!(out, ",RESOLUTION={width}x{height}");
+        }
+        if !row.info.codecs.is_empty() {
+            let _ = write!(out, ",CODECS=\"{}\"", row.info.codecs);
+        }
+        if let Some(group) = &row.group
+            && choices.iter().any(|a| a.audio && a.info.bandwidth.is_none() && a.group == row.group)
+        {
+            let _ = write!(out, ",AUDIO=\"{group}\"");
+        }
+        let _ = writeln!(out, "\n{url}");
+    }
+    Ok(Output { data: out.into_bytes(), mime: HLS_MIME, live: false })
+}
+
+fn audio_codec(codec: &str) -> bool {
+    matches!(codec.split('.').next(), Some("mp4a" | "opus" | "ac-3" | "ec-3" | "flac"))
+}
+
+fn mse_info(row: &Rendition, choices: &[Rendition]) -> Info {
+    let mut info = row.info.clone();
+    if row.group.is_none() { return info; }
+    if row.audio && info.codecs.is_empty() {
+        if let Some(codec) = choices.iter().filter(|c| c.group == row.group && !c.audio)
+            .flat_map(|c| c.info.codecs.split(',')).find(|s| audio_codec(s))
+        {
+            info.codecs = codec.into();
+        }
+    } else if !row.audio && choices.iter().any(|c| c.audio && c.group == row.group) {
+        info.codecs = info.codecs.split(',').filter(|s| !audio_codec(s)).collect::<Vec<_>>().join(",");
+    }
+    info
+}
+
+pub(super) fn render(
+    build: &mut Build<'_>,
+    base: &Url,
+    text: &str,
+    audio: bool,
+    depth: u8,
+    mse: bool,
+) -> Result<Output, String> {
+    let master = validate(text)?;
+    let choices = if master {
+        let choices = self::master(build, base, text, audio)?;
+        if !mse { return native_master(build, &choices, depth); }
+        choices
+    } else {
+        let quality = &build.asset.quality;
+        let info = Info {
+            height: quality.resolution,
+            language: quality.language.clone().filter(|s| token(s)),
+            codecs: quality.codec.as_deref().and_then(|s| codecs(s).ok()).unwrap_or_default(),
+            ..Info::default()
+        };
+        vec![Rendition { url: base.clone(), info, audio, group: None, primary: true }]
+    };
+    let mut tracks = Vec::new();
+    let mut total = 0;
+    let mut live = false;
+    let mut refresh = 30_000;
+    for (i, row) in choices.iter().enumerate() {
+        let nested;
+        let playlist = if master {
+            nested = build.load(&row.url)?;
+            if validate(&nested)? { return Err(UNSUPPORTED.into()); }
+            &nested
+        } else {
+            text
+        };
+        let mut media = media::parse(build, &row.url, playlist, row.audio)?;
+        if !mse {
+            return Ok(Output { data: media.native.into_bytes(), mime: HLS_MIME, live: media.live });
+        }
+        if !media.fragmented { continue; }
+        total += media.segments.len() + 1;
+        if total > MAX_FILES { return Err(LIMIT.into()); }
+        let id = format!("{}{}", if row.audio { 'a' } else { 'v' }, i);
+        if media.live {
+            live = true;
+            refresh = refresh.min(media.refresh);
+            media.align(build, &id)?;
+        }
+        tracks.push(Track::new(id, row.audio, mse_info(row, &choices), media.init, media.segments)?);
+    }
+    if !audio && !tracks.iter().any(|t| t.kind == "video") {
+        return Err(UNSUPPORTED.into());
+    }
+    index(tracks, live, refresh)
+}

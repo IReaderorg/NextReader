@@ -1,17 +1,25 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart' show ReadingPreferences;
+import '../../downloads/download_services.dart' show DownloadScope;
 import '../../security/security_controller.dart';
+import '../../sources/domain/registry.dart' show SourceRegistry;
 import '../domain/plugins.dart';
 import '../plugin_scope.dart';
 
 part 'plugin_details.dart';
 part 'plugin_repository.dart';
+part 'plugin_review.dart';
+part 'plugin_tool.dart';
 
 Future<void> showPlugins(BuildContext context, PluginController controller) =>
     Navigator.push<void>(
@@ -119,11 +127,19 @@ class _PluginsPageState extends State<PluginsPage> {
           final remove = action == PluginAction.remove;
           final title = remove
               ? s.pluginRemove(item.info.name)
+              : item.rollbackVersion == 0
+              ? s.pluginGroupRollback
               : s.pluginRollback(item.rollbackVersion.toString());
           final ok = await confirmReaderAction(
             context,
             title,
-            remove ? s.pluginRemoveHint : s.pluginRollbackHint(item.info.name),
+            remove
+                ? s.pluginRemoveHint
+                : [
+                    if (item.rollbackVersion != 0)
+                      s.pluginRollbackHint(item.info.name),
+                    s.pluginGroupHint,
+                  ].join('\n\n'),
             action: remove ? s.uninstall : title,
           );
           if (!ok || !mounted || _sealed) return;
@@ -136,9 +152,15 @@ class _PluginsPageState extends State<PluginsPage> {
   Future<void> _details(PluginPackage item) async {
     final revision = controller.library?.revision;
     final configure = PluginScope.maybeOf(context)?.configure;
+    final tool = item.info.kind == PluginKind.tool;
+    final store = controller.store;
     final command = await sheet<_Command>(
       context,
-      _Details(plugin: item, canConfigure: item.enabled && configure != null),
+      _Details(
+        plugin: item,
+        canConfigure: item.enabled && !tool && configure != null,
+        canRun: item.enabled && tool && store is PluginToolStore,
+      ),
     );
     if (command == null || !mounted || _sealed) return;
     if (revision != controller.library?.revision) {
@@ -146,6 +168,19 @@ class _PluginsPageState extends State<PluginsPage> {
       return;
     }
     switch (command) {
+      case _Command.run:
+        if (revision == null || !item.enabled || store is! PluginToolStore) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => _ToolPage(
+              controller: controller,
+              store: store,
+              plugin: item,
+              revision: revision,
+            ),
+          ),
+        );
+        if (mounted) setState(() {});
       case _Command.configure:
         await configure?.call(context, item.info.kind);
       case _Command.check:
@@ -277,6 +312,12 @@ extension _IssueText on PluginIssue {
     PluginIssue.storage => s.pluginStorage,
     PluginIssue.network => s.pluginNetwork,
     PluginIssue.limit => s.pluginLimit,
+    PluginIssue.noMatch => s.pluginNoMatch,
+    PluginIssue.disabledDependency => s.pluginEnableFirst,
+    PluginIssue.consent => s.pluginConsentDenied,
+    PluginIssue.inputLimit => s.pluginTooLarge,
+    PluginIssue.individualRequired => s.pluginIndividual,
+    PluginIssue.toolFailed => s.pluginToolFailed,
     PluginIssue.mismatch => s.pluginMismatch,
     PluginIssue.conflict => s.pluginConflict,
     PluginIssue.stale => s.pluginStale,
@@ -289,22 +330,42 @@ extension _KindLabels on PluginKind {
     PluginKind.theme => s.theme,
     PluginKind.tts => s.textToSpeech,
     PluginKind.translation => s.translation,
+    PluginKind.tool => s.pluginTool,
   };
   String hint(AppStrings s) => switch (this) {
     PluginKind.timer => s.pluginTimerHint,
     PluginKind.theme => s.pluginThemeHint,
     PluginKind.tts => s.pluginSpeechHint,
     PluginKind.translation => s.pluginTranslationHint,
+    PluginKind.tool => s.pluginToolHint,
   };
   IconData get icon => switch (this) {
     PluginKind.timer => Icons.timer_outlined,
     PluginKind.theme => Icons.palette_outlined,
     PluginKind.tts => Icons.graphic_eq_rounded,
     PluginKind.translation => Icons.translate_rounded,
+    PluginKind.tool => Icons.handyman_outlined,
   };
 }
 
 extension _OfferText on PluginOffer {
+  String type(AppStrings s) => switch (toolKind) {
+    'source' => s.source,
+    'dictionary' => s.pluginDictionary,
+    'tracking' => s.tracking,
+    'metadata' => s.pluginMetadata,
+    'subtitles' => s.videoCaptions,
+    'textProcessing' => s.pluginTextProcessing,
+    'imports' => s.importAction,
+    'exports' => s.exportAction,
+    'cloud' => s.cloudSync,
+    'recommendations' => s.pluginRecommendations,
+    'ocr' => s.pluginOcr,
+    'imageTranslation' => s.pluginImageTranslation,
+    'ai' => s.pluginAi,
+    _ => kind.label(s),
+  };
+
   String subtitle(AppStrings s) =>
-      s.communityPluginDetails(version.toString(), author, kind.label(s));
+      s.communityPluginDetails(version.toString(), author, type(s));
 }

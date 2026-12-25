@@ -134,7 +134,7 @@ impl Session {
         };
         let target = &self.target;
         let ctx = SourceContext::new(NetworkPolicy::strict(vec![self.origin.clone()]));
-        let result = host()
+        let result = host().for_source(&target.source_id)?
             .parse_book_page(&wasm, &target.book_url, &self.document, action, &ctx)
             .map_err(|e| match e.as_str() {
                 "page.unsupported" | "page.permission" | "page.limit" => e,
@@ -326,7 +326,7 @@ fn begin(
         (revision(dir, &target)?, read(dir, &target)?)
     };
     let ctx = SourceContext::new(NetworkPolicy::strict(vec![origin.clone()]));
-    let declared = host().inspect_media(&wasm, &ctx).map_err(|_| INVALID)?;
+    let declared = host().for_source(&target.source_id)?.inspect_media(&wasm, &ctx).map_err(|_| INVALID)?;
     if declared.page_actions.is_empty() {
         return Err(UNSUPPORTED.into());
     }

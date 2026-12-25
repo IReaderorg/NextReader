@@ -8,7 +8,7 @@ use std::process::ExitCode;
 fn usage() {
     eprintln!(
         "Usage:
-  nextreader-source inspect <file.wasm>
+  nextreader-source inspect <file.wasm> [--source ID]
   nextreader-source popular <file.wasm> <origin> [page]
   nextreader-source search  <file.wasm> <origin> <query> [page]
   nextreader-source details <file.wasm> <origin> <book_key>
@@ -33,7 +33,14 @@ fn is_loopback(origin: &str) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    let source = if args.len() >= 4 && args[args.len() - 2] == "--source" {
+        let id = args.pop();
+        args.pop();
+        id
+    } else {
+        None
+    };
     if args.len() < 2 {
         usage();
         return Err("missing command or .wasm path".into());
@@ -42,11 +49,30 @@ fn run() -> Result<(), String> {
     let wasm_path = &args[1];
     let wasm_bytes = read_module(Path::new(wasm_path))?;
     let host = WasmSourceHost::default();
+    let host = match source.as_deref() {
+        Some(id) => host.for_source(id)?,
+        None => host,
+    };
 
     if cmd == "inspect" {
         let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let review = host.inspect_media(&wasm_bytes, &ctx)?;
+        if source.is_none() {
+            let variants = host.inspect_variants(&wasm_bytes, &ctx)?;
+            if !variants.is_empty() {
+                let out = serde_json::json!({
+                    "variants": variants,
+                    "sha256": sha256_hex(&wasm_bytes),
+                    "bytes": wasm_bytes.len(),
+                });
+                println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+                return Ok(());
+            }
+        }
+        let (review, features) = host.inspect_contract(&wasm_bytes, &ctx)?;
         let mut out = serde_json::json!(review);
+        if !features.enabled.is_empty() || !features.skipped.is_empty() {
+            out["negotiation"] = serde_json::json!(features);
+        }
         out["sha256"] = sha256_hex(&wasm_bytes).into();
         out["bytes"] = wasm_bytes.len().into();
         println!(

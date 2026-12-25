@@ -1,0 +1,136 @@
+//! Authority for an offline publication description. A provider and any
+//! selected extractor keep different grants, revisions and settings.
+use super::{NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection,
+    host, source_guard, is_valid_source_id, map_installed};
+use nextreader_source_host::{content, repository::approve_manifest_origins};
+use nextreader_source_sdk::protocol::ABI_VERSION;
+
+const DENIED: &str = "source.permission";
+const STALE: &str = "source.stale";
+const INVALID: &str = "source.invalid_response";
+
+/// Retain the approved installation fingerprint, never its cookie jar or settings.
+pub(super) struct Grant {
+    installer: SourceInstaller,
+    pub profile: String,
+    pub source_id: String,
+    pub policy: NetworkPolicy,
+    pub revision: String,
+}
+
+impl Grant {
+    pub fn snapshot(dir: &str, selected: &WasmSourceSelection) -> Result<(Self, Vec<u8>), String> {
+        let installer = SourceInstaller::new(dir);
+        let _guard = source_guard();
+        let row = installer
+            .installed_source_bounded(&selected.source_id, 8 * 1024 * 1024)
+            .map_err(|_| STALE)?
+            .filter(|row| {
+                row.enabled
+                    && row.abi == ABI_VERSION
+                    && row.sha256 == selected.expected_sha256
+                    && row.approved_origins == selected.expected_origins
+                    && row.cover_origins == selected.expected_cover_origins
+            })
+            .ok_or(STALE)?;
+        // A catalog selection has no independent adult-content approval.
+        if row.nsfw {
+            return Err(DENIED.into());
+        }
+        let primary = row.approved_origins.first().ok_or(DENIED)?;
+        // Reuse the read-only request fingerprint. It binds profile, grants,
+        // binary digest and session generation without making a network call.
+        let revision = installer.webview_revision(&row.id, primary).map_err(|_| STALE)?;
+        let bytes = installer.read_wasm(&row.id).map_err(|_| STALE)?;
+        let grant = Self {
+            installer,
+            profile: dir.to_owned(),
+            source_id: row.id,
+            policy: NetworkPolicy::strict(row.approved_origins),
+            revision,
+        };
+        Ok((grant, bytes))
+    }
+
+    pub fn current(&self) -> Result<(), String> {
+        let _guard = source_guard();
+        let primary = self.policy.approved_origins.first().ok_or(DENIED)?;
+        let now = self.installer.webview_revision(&self.source_id, primary).map_err(|_| STALE)?;
+        if now != self.revision {
+            return Err(STALE.into());
+        }
+        Ok(())
+    }
+}
+
+
+pub(super) struct Extraction {
+    pub grant: Grant,
+    wasm: Vec<u8>,
+    key: String,
+}
+
+impl Extraction {
+    /// References carry an opaque asset key only. They are never interpreted
+    /// as a URL and cannot provide headers, settings or credentials.
+    pub fn grant_for_reference(
+        dir: &str, owner: &Grant, reference: Option<&str>,
+    ) -> Result<Option<(Grant, Vec<u8>, String)>, String> {
+        let Some(reference) = reference.and_then(|s| s.strip_prefix("extract/")) else {
+            return Ok(None);
+        };
+        let (id, key) = reference.split_once('/').ok_or(INVALID)?;
+        if id == owner.source_id || !is_valid_source_id(id) || key.is_empty()
+            || matches!(key, "." | "..")
+            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        {
+            return Err(INVALID.into());
+        }
+        let current = {
+            let _guard = source_guard();
+            SourceInstaller::new(dir).installed_source_bounded(id, 8 * 1024 * 1024)
+                .map_err(|_| STALE)?.filter(|m| m.enabled && !m.nsfw)
+                .map(map_installed).ok_or("source.unavailable")?
+        };
+        let (grant, wasm) = Grant::snapshot(dir, &WasmSourceSelection::from(&current))?;
+        Ok(Some((grant, wasm, key.to_owned())))
+    }
+
+    pub fn from_reference(
+        dir: &str, owner: &Grant, reference: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        let Some((grant, wasm, key)) = Self::grant_for_reference(dir, owner, reference)? else {
+            return Ok(None);
+        };
+        let id = grant.source_id.as_str();
+        let ctx = SourceContext::new(grant.policy.clone());
+        let (review, features) = host().for_source(id)?.inspect_contract(&wasm, &ctx)?;
+        if review.manifest.id != id || review.manifest.nsfw
+            || !features.enabled.iter().any(|e| e.id == "source.extractor" && e.version == 1)
+        {
+            return Err(DENIED.into());
+        }
+        approve_manifest_origins(&review.manifest.base_urls, &grant.policy.approved_origins[..1])
+            .map_err(|_| DENIED)?;
+        owner.current()?;
+        grant.current()?;
+        Ok(Some(Self { grant, wasm, key }))
+    }
+
+    /// The caller can stop between pages, or retain previously emitted pages
+    /// after a partial failure. Only this extractor's host can validate its URLs.
+    pub fn page(&self, cursor: Option<String>) -> Result<content::Response, String> {
+        self.grant.current()?;
+        let result = host().for_source(&self.grant.source_id)?.content(&self.wasm, &content::Request {
+            work_key: self.key.clone(), cursor, ..Default::default()
+        }, &SourceContext::new(self.grant.policy.clone()))?;
+        for track in result.work.parts.iter().flat_map(|p| &p.segments).flat_map(|s| &s.tracks) {
+            if track.deferred_key.is_some() {
+                // A selected extension may not silently chain another installation.
+                return Err(DENIED.into());
+            }
+        }
+        self.grant.current()?;
+        Ok(result)
+    }
+}

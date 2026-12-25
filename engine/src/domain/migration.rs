@@ -1,5 +1,8 @@
 //! Explicitly reviewed changes to a book's active source. Source keys from
 //! a backup are inert hints and never confer permission to fetch a URL.
+pub(crate) mod provider_links;
+pub(crate) mod recovery;
+
 use super::{
     BookSummary,
     linked::{self, LinkedDetails},
@@ -542,4 +545,90 @@ pub struct MigrationCandidates {
 pub struct MigrationGroup {
     pub source_id: String,
     pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderExternalId {
+    pub scheme: String,
+    pub value: String,
+}
+
+/// One optional edition. It points at a local library row or an inert source
+/// identity. Neither this model nor the preferred flag activates a source.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderEdition {
+    /// Leave empty when adding. Keep this key when a provider moves domains.
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub language: String,
+    pub translation_group: String,
+    pub preferred: bool,
+    pub source_id: Option<String>,
+    pub book_url: Option<String>,
+    pub local_book_id: Option<u32>,
+    pub aliases: Vec<String>,
+    pub external_ids: Vec<ProviderExternalId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderState {
+    pub book_id: u32,
+    pub work_key: String,
+    pub revision: u32,
+    pub editions: Vec<ProviderEdition>,
+}
+
+/// Review the entire proposed set, including removals and preference swaps.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderDraft {
+    pub book_id: u32,
+    pub revision: u32,
+    pub editions: Vec<ProviderEdition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderMatch {
+    pub book_id: u32,
+    /// Empty for a match to a library book without an explicit edition.
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderReview {
+    pub token: String,
+    pub state: ProviderState,
+    pub matches: Vec<ProviderMatch>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderRecoveryDraft {
+    pub book_id: u32,
+    pub edition_key: String,
+    /// Inclusive library ordinal. Use the previous plan's nextStart.
+    #[serde(default)]
+    pub start: u32,
+    pub choices: Vec<MigrationChoice>,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderRecoveryPlan {
+    pub provider_book_id: u32,
+    pub provider_title: String,
+    pub token: String,
+    /// Only missing local chapters. targetIndex addresses providerBookId.
+    pub rows: Vec<MigrationRow>,
+    pub matched: u32,
+    pub unmatched: u32,
+    pub next_start: Option<u32>,
 }

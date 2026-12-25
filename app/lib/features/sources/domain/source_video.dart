@@ -1,0 +1,76 @@
+import 'source.dart';
+
+/// Public display data only. Media addresses stay inside the source host.
+typedef PlaybackEdition = ({
+  String id,
+  String label,
+  String host,
+  String? server,
+  String? language,
+  String? edition,
+  String? codec,
+  String? format,
+  int? resolution,
+  bool audioOnly,
+  bool deferred,
+  bool adaptive,
+  bool seekable,
+  bool castAllowed,
+  bool downloadAllowed,
+  List<String> subtitles,
+});
+
+typedef PlaybackEpisode = ({
+  String key,
+  String title,
+  int? season,
+  int? episode,
+  List<PlaybackEdition> choices,
+});
+
+enum PlaybackIssue { expired, permission, unsupported, busy, unavailable }
+
+class PlaybackFailure implements Exception {
+  const PlaybackFailure(this.issue, this.cause);
+  final PlaybackIssue issue;
+  final Object cause;
+
+  @override
+  String toString() => 'video.${issue.name}';
+}
+
+/// A single in-memory decoder lease. Do not persist or log its address.
+class PlaybackLease {
+  PlaybackLease(this.address, this._release);
+
+  final String address;
+  final Future<void> Function() _release;
+  Future<void>? _closing;
+
+  Future<void> close() => _closing ??= _release();
+}
+
+/// Each batch can be displayed immediately. Dropping the subscription prevents
+/// subsequent resolution when a user leaves or chooses another episode.
+abstract interface class VideoOptionSource {
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source, Uri book, PlaybackEdition server,
+  );
+}
+
+abstract interface class VideoSource {
+  Future<List<PlaybackEpisode>> videos(Source source, Uri book);
+
+  Future<PlaybackEdition> previewVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice,
+  );
+
+  Future<PlaybackLease> playVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice, {
+    required bool consent,
+  });
+}

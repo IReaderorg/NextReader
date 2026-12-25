@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart' show MetadataLabel;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
 import 'shared.dart';
+import 'source_recovery.dart';
 
 typedef BrowseSelection = ({SourceOrder? order, Map<String, String> filters});
 
@@ -24,10 +26,12 @@ class BrowseFilterSheet extends StatefulWidget {
     required this.selection,
     required this.changes,
     required this.authorized,
+    this.registry,
   });
 
   final Source source;
   final Catalog catalog;
+  final SourceRegistry? registry;
   final BrowseSelection selection;
   final Stream<void> changes;
   final bool Function() authorized;
@@ -136,8 +140,10 @@ class _BrowseFilterSheetState extends State<BrowseFilterSheet> {
               else if (stale)
                 SourceMessage(s.catalogChanged)
               else if (snapshot.hasError)
-                SourceMessage(
-                  sourceMessage(s, snapshot.error),
+                SourceRecovery(
+                  issue: SourceFailure.reason(snapshot.error),
+                  source: widget.source,
+                  registry: widget.registry,
                   retry: () => setState(() {
                     _offered = _choices();
                   }),

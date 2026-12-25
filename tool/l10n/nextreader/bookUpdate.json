@@ -1,0 +1,80 @@
+{
+  "bookUpdate.policy": {
+    "en": "Book updates",
+    "es": "Actualizaciones del libro",
+    "fa": "به‌روزرسانی کتاب",
+    "ar": "تحديثات الكتاب"
+  },
+  "bookUpdate.inherit": {
+    "en": "Follow library settings",
+    "es": "Usar ajustes de biblioteca",
+    "fa": "پیروی از تنظیمات کتابخانه",
+    "ar": "اتباع إعدادات المكتبة"
+  },
+  "bookUpdate.manual": {
+    "en": "Manual updates",
+    "es": "Actualizaciones manuales",
+    "fa": "به‌روزرسانی دستی",
+    "ar": "تحديثات يدوية"
+  },
+  "bookUpdate.manualHint": {
+    "en": "Skip scheduled checks. Bulk and individual refreshes still work.",
+    "es": "Omite las revisiones programadas. Puedes actualizar en grupo o de forma individual.",
+    "fa": "بررسی‌های زمان‌بندی‌شده انجام نمی‌شوند. به‌روزرسانی گروهی و تکی در دسترس است.",
+    "ar": "تخطّ عمليات التحقق المجدولة. يمكنك التحديث الجماعي والفردي."
+  },
+  "bookUpdate.paused": {
+    "en": "Pause updates",
+    "es": "Pausar actualizaciones",
+    "fa": "توقف به‌روزرسانی‌ها",
+    "ar": "إيقاف التحديثات مؤقتاً"
+  },
+  "bookUpdate.pausedHint": {
+    "en": "Skip scheduled checks and bulk refreshes. You can still refresh this book directly.",
+    "es": "Omite las revisiones programadas y en grupo. Podrás actualizar este libro directamente.",
+    "fa": "بررسی‌های زمان‌بندی‌شده و گروهی انجام نمی‌شوند. همچنان می‌توانید این کتاب را به‌تنهایی به‌روز کنید.",
+    "ar": "تخطّ التحديثات المجدولة والجماعية. يبقى تحديث هذا الكتاب مباشرةً متاحاً."
+  },
+  "bookUpdate.interval": {
+    "en": "Minimum interval",
+    "es": "Intervalo mínimo",
+    "fa": "حداقل فاصله",
+    "ar": "أدنى فترة"
+  },
+  "bookUpdate.intervalHint": {
+    "en": "Wait this long after the last update before another scheduled check. You can still refresh manually.",
+    "es": "Espera este tiempo desde la última actualización antes de otra revisión programada. Puedes actualizar manualmente.",
+    "fa": "پیش از بررسی زمان‌بندی‌شدهٔ بعدی این مدت از آخرین به‌روزرسانی بگذرد. به‌روزرسانی دستی همچنان فعال است.",
+    "ar": "انتظر هذه المدة بعد آخر تحديث قبل التحقق المجدول التالي. يمكنك التحديث يدوياً."
+  },
+  "bookUpdate.invalid": {
+    "en": "Enter an interval from 1 to 8,760 hours.",
+    "es": "Escribe un intervalo de 1 a 8760 horas.",
+    "fa": "فاصله‌ای بین ۱ تا ۸۷۶۰ ساعت وارد کنید.",
+    "ar": "أدخل فترة بين ساعة واحدة و٨٧٦٠ ساعة."
+  },
+  "bookUpdate.stale": {
+    "en": "The book link or its update settings changed. Refresh and try again.",
+    "es": "El vínculo o los ajustes del libro cambiaron. Actualiza la página e inténtalo de nuevo.",
+    "fa": "پیوند یا تنظیمات به‌روزرسانی کتاب تغییر کرد. تازه‌سازی و دوباره تلاش کنید.",
+    "ar": "تغيّر رابط الكتاب أو إعداد التحديث. حدّث الصفحة وحاول مجدداً."
+  },
+  "bookUpdate.failed": {
+    "en": "Couldn’t load or save update settings.",
+    "es": "No se pudieron cargar o guardar los ajustes de actualización.",
+    "fa": "بارگیری یا ذخیرهٔ تنظیمات به‌روزرسانی ممکن نشد.",
+    "ar": "تعذّر تحميل إعدادات التحديث أو حفظها."
+  },
+  "bookUpdate.saved": {
+    "en": "Book update settings saved.",
+    "es": "Ajustes de actualización guardados.",
+    "fa": "تنظیمات به‌روزرسانی کتاب ذخیره شد.",
+    "ar": "حُفظت إعدادات تحديث الكتاب."
+  },
+  "bookUpdate.skipped": {
+    "en": "Skipped · {0}",
+    "es": "Omitidos · {0}",
+    "fa": "رد شده · {0}",
+    "ar": "تم تخطيها · {0}"
+  }
+}

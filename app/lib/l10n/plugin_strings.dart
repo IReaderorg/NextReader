@@ -4,7 +4,7 @@ extension PluginStrings on AppStrings {
   String get pluginTitle => _text('plugin.title', 'Plugins');
   String get pluginSubtitle => _text(
     'plugin.subtitle',
-    'Optional themes, voices, translators and reading timers',
+    'Optional themes, voices, translators, reading timers and tools',
   );
   String get pluginPresets => _text('plugin.presets', 'Installed plugins');
   String get pluginThemes => _text('plugin.themes', 'Installed themes');
@@ -121,4 +121,78 @@ extension PluginStrings on AppStrings {
   );
   String get pluginBrowsePlugins =>
       _text('plugin.browsePlugins', 'Browse plugins');
+  String get pluginReview =>
+      _text('plugin.review', 'Review installation');
+  String get pluginReviewHint =>
+      _text('plugin.reviewHint', 'Review each package and website. Installing a tool doesn’t give it permission to send data.');
+  String get pluginDependencies =>
+      _text('plugin.dependencies', 'Dependencies');
+  String get pluginReuse =>
+      _text('plugin.reuse', 'Reuse installed version');
+  String get pluginEnableFirst =>
+      _text('plugin.enableFirst', 'Enable the required plugin before continuing.');
+  String get pluginGroupRollback =>
+      _text('plugin.groupRollback', 'Undo group installation');
+  String get pluginGroupHint =>
+      _text('plugin.groupHint', 'Rolling back can restore the whole group and remove packages added with it. Your library stays intact.');
+  String get pluginTool =>
+      _text('plugin.tool', 'Tool');
+  String get pluginRun =>
+      _text('plugin.run', 'Run tool');
+  String get pluginToolHint =>
+      _text('plugin.toolHint', 'Review input and permissions before each run.');
+  String get pluginLocalRun =>
+      _text('plugin.localRun', 'This runs on your device.');
+  String get pluginRunConsent =>
+      _text('plugin.runConsent', 'Send the selected input to the website shown above for this run?');
+  String get pluginInput =>
+      _text('plugin.input', 'Input text');
+  String get pluginPrompt =>
+      _text('plugin.prompt', 'Instructions (optional)');
+  String get pluginPickFile =>
+      _text('plugin.pickFile', 'Choose file');
+  String get pluginPickImage =>
+      _text('plugin.pickImage', 'Choose image');
+  String get pluginSelected =>
+      _text('plugin.selected', 'Selected input');
+  String get pluginOutput =>
+      _text('plugin.output', 'Result');
+  String get pluginSave =>
+      _text('plugin.save', 'Save result');
+  String get pluginSaved =>
+      _text('plugin.saved', 'Result saved.');
+  String get pluginToolFailed =>
+      _text('plugin.toolFailed', 'The tool couldn’t finish this request.');
+  String get pluginPrivacy =>
+      _text('plugin.privacy', 'Unlock the app and turn off incognito mode to use this tool.');
+  String get pluginTooLarge =>
+      _text('plugin.tooLarge', 'The input exceeds the limit for this tool.');
+  String get pluginOpenSource =>
+      _text('plugin.openSource', 'Open source');
+  String get pluginDictionary =>
+      _text('plugin.dictionary', 'Dictionary');
+  String get pluginMetadata =>
+      _text('plugin.metadata', 'Metadata');
+  String get pluginTextProcessing =>
+      _text('plugin.textProcessing', 'Text processing');
+  String get pluginRecommendations =>
+      _text('plugin.recommendations', 'Recommendations');
+  String get pluginOcr =>
+      _text('plugin.ocr', 'Text recognition');
+  String get pluginImageTranslation =>
+      _text('plugin.imageTranslation', 'Image translation');
+  String get pluginAi =>
+      _text('plugin.ai', 'AI');
+  String get pluginPreviewFetch =>
+      _text('plugin.previewFetch', 'Download these packages and their dependency details for review? You can decide what to install afterward.');
+  String get pluginIndividual =>
+      _text('plugin.individual', 'Review this update separately to approve its dependencies.');
+  String get pluginConsentDenied =>
+      _text('plugin.consentDenied', 'Permission for this operation wasn’t granted.');
+  String get pluginInputLimit =>
+      _text('plugin.inputLimit', 'Maximum input size');
+  String get pluginWebsite =>
+      _text('plugin.website', 'Website access');
+  String get pluginNoMatch =>
+      _text('plugin.noMatch', 'No entry matches this word. Try another spelling.');
 }

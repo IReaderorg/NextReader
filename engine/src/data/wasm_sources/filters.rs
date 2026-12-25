@@ -160,13 +160,16 @@ pub fn source_filters(
             .read_wasm(&selection.source_id)
             .map_err(|_| STALE)?
     };
+    let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, "source_filters", || {
         let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let offered = host().filters(&bytes, &mut isolated).map_err(|_| INVALID)?;
+        let offered = host().for_source(&selection.source_id)?.filters(&bytes, &mut isolated).map_err(|_| INVALID)?;
         choices(offered)
     });
     let _guard = source_guard();
     review(&installer, selection)?;
+    super::health::record(dir, &selection.source_id, &selection.expected_sha256, "source_filters",
+        result.as_ref().err().map(String::as_str), started.elapsed());
     result
 }
 
@@ -261,24 +264,25 @@ pub fn source_filtered_books(
         review(&installer, selection)?;
         installer.catalog_session(&selection.source_id, Some(&selection.expected_sha256), true)?
     };
-    let (digest, module) = host().compile_cached(&bytes).map_err(|_| INVALID)?;
+    let module = host().prepare(&bytes).map_err(|_| INVALID)?;
+    let digest = module.sha256();
     if digest != selection.expected_sha256 {
         return Err(STALE.into());
     }
-    drop(bytes);
     let request = request(listing_id, query, page, filters, |input| {
         let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        host()
-            .execute_module(&module, &input, &mut isolated)
+        host().for_source(&selection.source_id)?
+            .execute_prepared(&module, &input, &mut isolated)
             .map_err(|_| INVALID.into())
     })?;
     {
         let _guard = source_guard();
         session.verify(&installer, false)?;
     }
+    let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, "source_filtered_books", || {
-        host()
-            .execute_module(&module, &request, &mut context)
+        super::access::foreground(dir).for_source(&selection.source_id)?
+            .execute_prepared(&module, &request, &mut context)
             .map_err(|error| {
                 verified_marker(&error, session.origins().iter().map(String::as_str))
                     .unwrap_or_else(|| "source.unavailable".to_owned())
@@ -292,6 +296,10 @@ pub fn source_filtered_books(
             .is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER))
     {
         session.finish(&installer, &context)?;
+    } else {
+        session.verify(&installer, false)?;
     }
+    super::health::record(dir, &selection.source_id, &selection.expected_sha256,
+        "source_filtered_books", result.as_ref().err().map(String::as_str), started.elapsed());
     result
 }

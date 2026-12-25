@@ -63,6 +63,8 @@ class NativeLibrary
         HistorySelectionRepository,
         CoverAccentReader,
         RefreshDownloads,
+        BulkRefreshLibrary,
+        BookUpdatePolicyStore,
         OpdsCatalog,
         LibraryDiagnosticsReader,
         ChapterImageReader,
@@ -85,6 +87,53 @@ class NativeLibrary
 
   @override
   Future<String> get _db => _location.path;
+
+  Future<BookUpdatePolicy> _updatePolicy(
+    int id,
+    Future<wire.BookUpdatePolicy> Function(String db) request,
+  ) async {
+    try {
+      final policy = await request(await _db);
+      if (policy.bookId != id) throw const BookUpdateFailure(BookUpdateIssue.stale);
+      return (
+        bookId: policy.bookId,
+        revision: policy.revision,
+        mode: BookUpdateMode.values.byName(policy.mode),
+        intervalHours: policy.intervalHours,
+      );
+    } on BookUpdateFailure {
+      rethrow;
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'update.invalid' => BookUpdateIssue.invalid,
+        'update.stale' => BookUpdateIssue.stale,
+        'update.limit' => BookUpdateIssue.limit,
+        _ => BookUpdateIssue.storage,
+      };
+      Error.throwWithStackTrace(BookUpdateFailure(issue, error), stack);
+    }
+  }
+
+  @override
+  Future<BookUpdatePolicy> bookUpdatePolicy(int bookId) => _updatePolicy(
+    bookId,
+    (db) => api.bookUpdatePolicy(db: db, bookId: bookId),
+  );
+
+  @override
+  Future<BookUpdatePolicy> setBookUpdatePolicy(BookUpdatePolicy policy) =>
+      _updatePolicy(
+        policy.bookId,
+        (db) => api.setBookUpdatePolicy(
+          db: db,
+          policy: wire.BookUpdatePolicy(
+            bookId: policy.bookId,
+            revision: policy.revision,
+            mode: policy.mode.name,
+            intervalHours: policy.intervalHours,
+          ),
+        ),
+      );
 
   @override
   Future<LibraryDiagnostics> libraryDiagnostics({

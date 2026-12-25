@@ -6705,6 +6705,97 @@ class PluginTranslation {
   };
 }
 
+class VideoCue {
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  const VideoCue({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  factory VideoCue.fromJson(Map<String, dynamic> json) => VideoCue(
+    startMs: (json['startMs'] as num).toInt(),
+    endMs: (json['endMs'] as num).toInt(),
+    text: json['text'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'startMs': startMs,
+    'endMs': endMs,
+    'text': text,
+  };
+}
+
+class VideoEpisode {
+  final String key;
+  final String title;
+  final int? season;
+  final int? episode;
+  final List<VideoQuality> choices;
+
+  const VideoEpisode({
+    required this.key,
+    required this.title,
+    this.season,
+    this.episode,
+    required this.choices,
+  });
+
+  factory VideoEpisode.fromJson(Map<String, dynamic> json) => VideoEpisode(
+    key: json['key'] as String,
+    title: json['title'] as String,
+    season: (json['season'] as num?)?.toInt(),
+    episode: (json['episode'] as num?)?.toInt(),
+    choices: [
+      for (final e in json['choices'] as List)
+        VideoQuality.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'title': title,
+    'season': season,
+    'episode': episode,
+    'choices': [for (final e in choices) e.toJson()],
+  };
+}
+
+class VideoQuality {
+  final String id;
+  final String label;
+  final String host;
+  final List<String> subtitles;
+  final int? expiresAt;
+
+  const VideoQuality({
+    required this.id,
+    required this.label,
+    required this.host,
+    required this.subtitles,
+    this.expiresAt,
+  });
+
+  factory VideoQuality.fromJson(Map<String, dynamic> json) => VideoQuality(
+    id: json['id'] as String,
+    label: json['label'] as String,
+    host: json['host'] as String,
+    subtitles: List<String>.from(json['subtitles'] as List),
+    expiresAt: (json['expiresAt'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'host': host,
+    'subtitles': List<String>.from(subtitles),
+    'expiresAt': expiresAt,
+  };
+}
+
 class ArtModel {
   final String provider;
   final String address;

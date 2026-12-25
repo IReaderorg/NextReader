@@ -1,0 +1,323 @@
+//! A single selected origin and a private table of playlist-authorized objects.
+//! Decoder requests contain only an opaque ticket and a local resource ID.
+//! Rebuild playlists from typed fields, never proxy upstream markup.
+mod dash;
+mod hls;
+
+use super::{DENIED, INVALID, LIMIT, STALE, UNSUPPORTED, VideoAsset, VideoStream, sha256_hex, stream};
+use nextreader_source_host::policy::validate_public_https_url;
+use reqwest::blocking::Client;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use stream::Window;
+use url::Url;
+
+const MAX_FILES: usize = 4096;
+const MAX_URL_BYTES: usize = 2 * 1024 * 1024;
+const MAX_OUTPUT: usize = 2 * 1024 * 1024;
+const MAX_TRACKS: usize = 16;
+const MAX_SEGMENTS: usize = 2048;
+const MAX_DEPTH: u8 = 3;
+const HLS_MIME: &str = "application/vnd.apple.mpegurl";
+const DASH_MIME: &str = "application/dash+xml";
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Playlist(u8),
+    Fragment(Option<Window>),
+}
+
+#[derive(Clone)]
+struct Resource {
+    url: Url,
+    audio: bool,
+    kind: Kind,
+    expires: Option<Instant>,
+}
+
+impl Resource {
+    fn valid(&self, now: Instant) -> bool {
+        self.expires.is_none_or(|deadline| deadline > now)
+    }
+}
+
+pub(crate) struct Session {
+    root: Url,
+    hls: bool,
+    ticket: String,
+    client: OnceLock<Result<Client, String>>,
+    files: Mutex<HashMap<String, Resource>>,
+    clocks: Mutex<HashMap<String, hls::Clock>>,
+}
+
+impl Session {
+    pub(crate) fn new(asset: &VideoAsset, ticket: &str) -> Result<Option<Self>, String> {
+        let root = validate_public_https_url(&asset.choice.url).map_err(|_| DENIED)?;
+        let hls = match stream::format(&root, asset.quality.format.as_deref(), asset.quality.audio_only) {
+            Some("hls") => true,
+            Some("dash") => false,
+            _ => return Ok(None),
+        };
+        asset.check()?;
+        asset.policy().validate_cached_response(root.as_str(), "").map_err(|_| DENIED)?;
+        Ok(Some(Self {
+            root, hls, ticket: ticket.into(), client: OnceLock::new(),
+            files: Mutex::new(HashMap::new()), clocks: Mutex::new(HashMap::new()),
+        }))
+    }
+
+    fn client(&self) -> Result<&Client, String> {
+        self.client.get_or_init(stream::client).as_ref().map_err(Clone::clone)
+    }
+
+    pub(crate) fn accepts(&self, path: &str) -> bool {
+        matches!(path, "/video" | "/stream.json")
+            || (self.hls && path == "/video.m3u8") || (!self.hls && path == "/video.mpd")
+            || path.strip_prefix("/r/").and_then(|s| s.split_once('.')).is_some_and(|(key, ext)| {
+                key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit())
+                    && matches!(ext, "m3u8" | "m4s" | "ts" | "aac" | "mp3")
+            })
+    }
+
+    fn authorize(&self, asset: &VideoAsset, url: &Url) -> Result<(), String> {
+        if self.root.origin() != url.origin() {
+            return Err(DENIED.into());
+        }
+        asset.policy().validate_cached_response(url.as_str(), "").map_err(|_| DENIED.into())
+    }
+
+    pub(crate) fn open(
+        &self,
+        asset: &VideoAsset,
+        path: &str,
+        range: Option<&str>,
+        active: &dyn Fn() -> bool,
+    ) -> Result<VideoStream, String> {
+        if !active() || !self.accepts(path) {
+            return Err(STALE.into());
+        }
+        asset.check()?;
+        let (url, audio, depth) = if path.starts_with("/r/") {
+            let resource = self.files.lock().map_err(|_| STALE)?
+                .get(path).filter(|r| r.valid(Instant::now())).cloned().ok_or(STALE)?;
+            self.authorize(asset, &resource.url)?;
+            match resource.kind {
+                Kind::Playlist(depth) => (resource.url, resource.audio, depth),
+                Kind::Fragment(window) => {
+                    let result = stream::fragment(
+                        self.client()?, resource.url, resource.audio, window, range, active,
+                    )?;
+                    if !active() { return Err(STALE.into()); }
+                    asset.check()?;
+                    return Ok(result);
+                }
+            }
+        } else {
+            (self.root.clone(), asset.quality.audio_only, 0)
+        };
+        let mut build = Build {
+            session: self, asset, active, files: HashMap::new(), bytes: 0,
+            deadline: Instant::now() + Duration::from_secs(20), documents: 0, input_bytes: 0,
+        };
+        let index = path == "/stream.json";
+        let source = build.load(&url)?;
+        let output = if self.hls {
+            hls::render(&mut build, &url, &source, audio, depth, index)?
+        } else {
+            dash::render(&mut build, &url, &source, index)?
+        };
+        if output.data.len() > MAX_OUTPUT { return Err(LIMIT.into()); }
+        if !active() { return Err(STALE.into()); }
+        asset.check()?;
+        build.publish(output.live)?;
+        stream::memory(output.data, output.mime, range)
+    }
+}
+
+struct Build<'a> {
+    session: &'a Session,
+    asset: &'a VideoAsset,
+    active: &'a dyn Fn() -> bool,
+    files: HashMap<String, Resource>,
+    bytes: usize,
+    deadline: Instant,
+    documents: usize,
+    input_bytes: usize,
+}
+
+impl Build<'_> {
+    fn load(&mut self, url: &Url) -> Result<String, String> {
+        if !(self.active)() { return Err(STALE.into()); }
+        if self.documents > MAX_TRACKS { return Err(LIMIT.into()); }
+        self.documents += 1;
+        self.asset.check()?;
+        self.session.authorize(self.asset, url)?;
+        let timeout = self.deadline.saturating_duration_since(Instant::now());
+        if timeout.is_zero() { return Err("video.network".into()); }
+        let text = stream::manifest(
+            self.session.client()?, url.clone(), self.session.hls,
+            timeout.min(Duration::from_secs(10)), self.active,
+        )?;
+        self.input_bytes += text.len();
+        if self.input_bytes > MAX_OUTPUT { return Err(LIMIT.into()); }
+        if text.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+            return Err(INVALID.into());
+        }
+        Ok(text)
+    }
+
+    fn resolve(&self, base: &Url, reference: &str) -> Result<Url, String> {
+        if reference.is_empty() || reference.len() > 4096 || reference.contains(['\\', '#'])
+            || reference.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Err(DENIED.into());
+        }
+        let url = base.join(reference).map_err(|_| INVALID)?;
+        let url = validate_public_https_url(url.as_str()).map_err(|_| DENIED)?;
+        self.session.authorize(self.asset, &url)?;
+        Ok(url)
+    }
+
+    fn register(&mut self, url: Url, audio: bool, kind: Kind) -> Result<String, String> {
+        if !(self.active)() { return Err(STALE.into()); }
+        let (tag, start, length, suffix) = match kind {
+            Kind::Playlist(depth) if depth <= MAX_DEPTH => (depth, 0, 0, "m3u8"),
+            Kind::Playlist(_) => return Err(LIMIT.into()),
+            Kind::Fragment(window) => {
+                let suffix = match super::extension(&url).as_str() {
+                    "ts" => "ts", "aac" => "aac", "mp3" => "mp3", _ => "m4s",
+                };
+                let (offset, len) = window.map_or((0, 0), |w| (w.offset, w.length));
+                (0, offset, len, suffix)
+            }
+        };
+        let binding = format!("{}|{tag}|{audio}|{start}|{length}|{url}", self.session.ticket);
+        let path = format!("/r/{}.{suffix}", sha256_hex(binding.as_bytes()));
+        if !self.files.contains_key(&path) {
+            self.bytes += url.as_str().len();
+            if self.files.len() >= MAX_FILES || self.bytes > MAX_URL_BYTES {
+                return Err(LIMIT.into());
+            }
+            self.files.insert(path.clone(), Resource { url, audio, kind, expires: None });
+        }
+        Ok(format!("{}{path}", self.session.ticket))
+    }
+
+    fn publish(self, live: bool) -> Result<(), String> {
+        let now = Instant::now();
+        let mut active = self.session.files.lock().map_err(|_| STALE)?;
+        active.retain(|_, entry| entry.valid(now));
+        let (mut count, mut bytes) = (self.files.len(), self.bytes);
+        for (path, entry) in active.iter() {
+            if !self.files.contains_key(path) {
+                count += 1;
+                bytes += entry.url.as_str().len();
+            }
+        }
+        // A live provider may rotate signatures on every refresh. Keep the
+        // new window and discard the oldest unreferenced live spans first.
+        if live && (count > MAX_FILES || bytes > MAX_URL_BYTES) {
+            let mut older: Vec<_> = active.iter().filter_map(|(path, entry)| {
+                let expires = entry.expires?;
+                (!self.files.contains_key(path)).then(|| (expires, path.clone(), entry.url.as_str().len()))
+            }).collect();
+            older.sort_unstable_by_key(|(expires, _, _)| *expires);
+            let mut retired = 0;
+            for (_, _, size) in &older {
+                if count <= MAX_FILES && bytes <= MAX_URL_BYTES { break; }
+                count -= 1;
+                bytes -= size;
+                retired += 1;
+            }
+            if count > MAX_FILES || bytes > MAX_URL_BYTES { return Err(LIMIT.into()); }
+            for (_, path, _) in older.into_iter().take(retired) {
+                active.remove(&path);
+            }
+        }
+        if count > MAX_FILES || bytes > MAX_URL_BYTES { return Err(LIMIT.into()); }
+        for (path, mut resource) in self.files {
+            if live && matches!(resource.kind, Kind::Fragment(_)) {
+                resource.expires = Some(now + Duration::from_secs(90));
+            }
+            active.insert(path, resource);
+        }
+        Ok(())
+    }
+}
+
+struct Output {
+    data: Vec<u8>,
+    mime: &'static str,
+    live: bool,
+}
+
+#[derive(Default, Clone, Serialize)]
+struct Info {
+    language: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    bandwidth: Option<u32>,
+    #[serde(skip)]
+    codecs: String,
+}
+
+fn token(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+#[derive(Serialize)]
+struct Track {
+    id: String,
+    kind: &'static str,
+    label: String,
+    mime: String,
+    init: String,
+    timestamp_offset_ms: i64,
+    #[serde(flatten)]
+    info: Info,
+    segments: Vec<Piece>,
+}
+
+impl Track {
+    fn new(id: String, audio: bool, info: Info, init: String, segments: Vec<Piece>) -> Result<Self, String> {
+        if info.language.as_deref().is_some_and(|s| !token(s))
+            || !info.codecs.is_empty() && (info.codecs.len() > 128 || !info.codecs.split(',').all(|c| token(c.trim())))
+            || segments.is_empty() || init.is_empty()
+        {
+            return Err(INVALID.into());
+        }
+        let kind = if audio { "audio" } else { "video" };
+        let mut mime = format!("{kind}/mp4");
+        if !info.codecs.is_empty() {
+            mime.push_str(&format!("; codecs=\"{}\"", info.codecs));
+        }
+        let label = info.height.map(|n| format!("{n}p"))
+            .or_else(|| info.language.clone())
+            .or_else(|| info.bandwidth.map(|n| format!("{} kbps", n / 1000)))
+            .unwrap_or_else(|| id.clone());
+        Ok(Self { id, kind, label, mime, init, timestamp_offset_ms: 0, info, segments })
+    }
+}
+
+#[derive(Serialize)]
+struct Piece {
+    id: String,
+    url: String,
+    start_ms: u64,
+    duration_ms: u64,
+}
+
+fn index(tracks: Vec<Track>, live: bool, refresh_ms: u32) -> Result<Output, String> {
+    #[derive(Serialize)]
+    struct Index {
+        live: bool,
+        refresh_ms: u32,
+        tracks: Vec<Track>,
+    }
+    if tracks.is_empty() { return Err(UNSUPPORTED.into()); }
+    let refresh_ms = if live { refresh_ms.clamp(1_000, 30_000) } else { 0 };
+    let data = serde_json::to_vec(&Index { live, refresh_ms, tracks }).map_err(|_| INVALID)?;
+    Ok(Output { data, mime: "application/json", live })
+}

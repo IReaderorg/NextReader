@@ -136,19 +136,8 @@ class AutomaticScrollBar extends StatelessWidget {
         start();
       }
 
-      if (!controller.running) {
-        return Row(
-          children: [
-            Expanded(child: progress),
-            if (controller.available)
-              IconButton(
-                tooltip: strings.autoScroll,
-                onPressed: start,
-                icon: const Icon(Icons.slow_motion_video_rounded),
-              ),
-          ],
-        );
-      }
+      // Start and pause share one stable place in the bottom shortcut row.
+      if (!controller.running) return progress;
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -174,12 +163,6 @@ class AutomaticScrollBar extends StatelessWidget {
                 ? () => change(speed + 1)
                 : null,
             icon: const Icon(Icons.add_rounded),
-          ),
-          IconButton.filledTonal(
-            key: const Key('reader-stop-scroll'),
-            tooltip: strings.pause,
-            onPressed: controller.stop,
-            icon: const Icon(Icons.pause_rounded),
           ),
         ],
       );

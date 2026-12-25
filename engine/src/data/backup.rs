@@ -8,6 +8,7 @@ mod consent;
 mod downloads;
 mod folder;
 mod images;
+mod providers;
 #[cfg(test)]
 mod organization_tests;
 mod quotes;
@@ -31,6 +32,7 @@ use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
 use crate::domain::cloud_sync::CloudStrategy;
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
+use crate::domain::migration::ProviderState;
 use crate::domain::quotes::{MAX_QUOTES, QuoteRecord};
 use crate::domain::reading_rules::{MAX_RULES as MAX_TEXT_RULES, TextRule};
 use crate::domain::reviews::ReviewRecord;
@@ -62,6 +64,8 @@ const PUBLICATION_MAGIC: &[u8] = b"NextReader\x1a\x0f";
 // Older clients reject v16 rather than losing organization on restore.
 // Libraries with default organization still use the oldest applicable version.
 const ORGANIZATION_MAGIC: &[u8] = b"NextReader\x1a\x10";
+// Only archives with explicit provider links need the book-ID mapping footer.
+const PROVIDERS_MAGIC: &[u8] = b"NextReader\x1a\x11";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE: usize = 128 * MIB;
@@ -603,6 +607,7 @@ fn version(
 }
 pub(super) struct Snapshot {
     shelf: Shelf,
+    providers: Vec<ProviderState>,
     log: statistics::Log,
     quotes: Vec<QuoteRecord>,
     rules: Vec<CategoryRuleRecord>,
@@ -817,7 +822,9 @@ fn write_snapshot_in<W: Write>(
              OR EXISTS(SELECT 1 FROM category_display WHERE singleton=1 AND show_empty=0)",
         [], |r| r.get::<_, bool>(0),
     ).map_err(db_error)?;
-    let magic = if organized || category_layout {
+    let magic = if providers::present(txn)? {
+        PROVIDERS_MAGIC
+    } else if organized || category_layout {
         ORGANIZATION_MAGIC
     } else if publication {
         PUBLICATION_MAGIC
@@ -876,6 +883,9 @@ fn write_snapshot_in<W: Write>(
     }
     if selection.cloud {
         cloud_sync::write(txn, &mut out, counts.cloud)?;
+    }
+    if magic == PROVIDERS_MAGIC {
+        providers::write(txn, &mut out)?;
     }
     let data = out.stream.finish().map_err(backup_write_error)?;
     Ok(data.inner)
@@ -1198,6 +1208,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         && magic != IMAGES_MAGIC
         && magic != PUBLICATION_MAGIC
         && magic != ORGANIZATION_MAGIC
+        && magic != PROVIDERS_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -1261,7 +1272,8 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
             if chapter.image_count > 0 {
                 if (magic != IMAGES_MAGIC
                     && magic != PUBLICATION_MAGIC
-                    && magic != ORGANIZATION_MAGIC)
+                    && magic != ORGANIZATION_MAGIC
+                    && magic != PROVIDERS_MAGIC)
                     || !book.migrated && book.source.is_some()
                 {
                     return Err(INVALID.into());
@@ -1295,7 +1307,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
             saved,
         });
     }
-    if header.text_rules > 0 || header.downloads > 0 {
+    if header.text_rules > 0 || header.downloads > 0 || magic == PROVIDERS_MAGIC {
         // Each portable rule or job must resolve to one distinct book frame.
         // A normal export is unique by digest. Reject ambiguous scopes before
         // either a read-only preview or an apply can allocate destination IDs.
@@ -1349,7 +1361,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
             counts,
         )
     };
-    if magic != expected {
+    if magic != expected && magic != PROVIDERS_MAGIC {
         return Err(INVALID.into());
     }
     let quotes = quotes::read(&mut frames, counts.quotes)?;
@@ -1357,6 +1369,11 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let text_rules = reading_rules::read(&mut frames, counts.text_rules, books.len())?;
     let downloads = downloads::read(&mut frames, counts.downloads, &books)?;
     let strategy = cloud_sync::read(&mut frames, counts.cloud)?;
+    let providers = if magic == PROVIDERS_MAGIC {
+        providers::read(&mut frames, &books)?
+    } else {
+        Vec::new()
+    };
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || !frames
@@ -1370,6 +1387,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         return Err(INVALID.into());
     }
     Ok(Snapshot {
+        providers,
         shelf: Shelf {
             books,
             collections,
@@ -1839,6 +1857,7 @@ pub(super) fn merge_snapshot(
 ) -> Result<RestoreReport, String> {
     let Snapshot {
         shelf,
+        providers,
         mut log,
         quotes,
         mut rules,
@@ -1846,9 +1865,11 @@ pub(super) fn merge_snapshot(
         downloads,
         strategy,
     } = snapshot;
+    let providers = providers::plan(conn, &shelf.books, providers)?;
     log.remap(conn, &shelf.books).map_err(db_error)?;
     let mut resolved_books = Vec::with_capacity(shelf.books.len());
     let (mut report, saved) = merge(conn, shelf, apply, &mut rules, &mut resolved_books)?;
+    providers::merge(conn, providers, &resolved_books, apply, &mut report)?;
     if apply {
         for translation in saved.translations {
             super::translations::upsert_if_newer(conn, &translation)?;

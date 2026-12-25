@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
@@ -17,6 +18,14 @@ enum ReaderTab {
 
   const ReaderTab(this.icon);
   final IconData icon;
+
+  IconData get _outline => switch (this) {
+    ReaderTab.library => Icons.book_outlined,
+    ReaderTab.updates => Icons.new_releases_outlined,
+    ReaderTab.sources => Icons.inventory_2_outlined,
+    ReaderTab.history || ReaderTab.more => icon,
+  };
+
   String title(AppStrings strings) => switch (this) {
     ReaderTab.library => strings.library,
     ReaderTab.updates => strings.updates,
@@ -34,7 +43,7 @@ enum ReaderTab {
   };
 }
 
-/// The original five IReader destinations, shared by the tablet rail and phone bar.
+/// Share one accessible destination and shortcut handler across bar and rail.
 /// Adapted from IrisBottomNavPill. See assets/licenses/iris.
 class ReaderNavigation extends StatefulWidget {
   const ReaderNavigation({
@@ -97,28 +106,66 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
 
   @override
   Widget build(BuildContext context) {
-    final showHistory = ReadingScope.maybeOf(context)?.showHistoryTab ?? true;
-    final destinations = showHistory
-        ? ReaderTab.values
-        : ReaderTab.values.where((item) => item != ReaderTab.history);
+    final settings = ReadingScope.maybeOf(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final size = MediaQuery.sizeOf(context);
+    final small = size.height < 460;
+    final labelSize = MediaQuery.textScalerOf(context).scale(12);
+    final showLabels = widget.rail
+        ? !small || (size.height >= 340 && labelSize <= 18)
+        : labelSize <= 18 && size.height >= 360;
+    final reduced = MediaQuery.disableAnimationsOf(context) ||
+        settings?.reduceMotion == true;
+    final contrast = MediaQuery.highContrastOf(context) ||
+        colors.surface == colors.surfaceContainerHighest;
+    final destinations = [
+      for (final item in ReaderTab.values)
+        if (item != ReaderTab.history || (settings?.showHistoryTab ?? true))
+          _destination(
+            context,
+            item,
+            showLabels: showLabels,
+            compact: small,
+            reduced: reduced,
+            contrast: contrast,
+            feedback: settings?.hapticsDisabled != true,
+          ),
+    ];
     if (widget.rail) {
-      // Only the visible rail buttons participate. Grow for translated labels
-      // in fixed steps so a change of selection does not shift the shelf.
-      return ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 96, maxWidth: 144),
-        child: IntrinsicWidth(
-          stepWidth: 24,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(Space.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in destinations)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _destination(context, item),
+      // Keep the shelf stable when labels or selected weights change. A short
+      // landscape window can scroll the rail independently of the book list.
+      final width = !showLabels || size.width < Space.rail
+          ? 80.0
+          : labelSize > 15
+          ? 120.0
+          : 96.0;
+      return RepaintBoundary(
+        child: SizedBox(
+          width: width,
+          child: Material(
+            color: theme.navigationRailTheme.backgroundColor ?? colors.surface,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                primary: false,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.hasBoundedHeight
+                        ? constraints.maxHeight
+                        : 0,
                   ),
-              ],
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Space.xs,
+                      vertical: small ? Space.xs : Space.lg,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: destinations,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -126,14 +173,13 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     }
     return RepaintBoundary(
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        color: theme.navigationBarTheme.backgroundColor ?? colors.surfaceContainer,
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          minimum: const EdgeInsets.all(Space.xs),
           child: Row(
             children: [
-              for (final item in destinations)
-                Expanded(child: _destination(context, item)),
+              for (final destination in destinations) Expanded(child: destination),
             ],
           ),
         ),
@@ -141,21 +187,27 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     );
   }
 
-  Widget _destination(BuildContext context, ReaderTab item) {
+  Widget _destination(
+    BuildContext context,
+    ReaderTab item, {
+    required bool showLabels,
+    required bool compact,
+    required bool reduced,
+    required bool contrast,
+    required bool feedback,
+  }) {
     final active = widget.selected == item;
     final name = item.title(context.l10n);
-    final palette = Theme.of(context).colorScheme;
-    final color = active
-        ? widget.rail
-              ? palette.onPrimary
-              : palette.onSurface
-        : palette.onSurfaceVariant;
-    final radius = widget.rail ? Space.pill : BorderRadius.circular(20);
-    final label = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: color,
-      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final indicator = contrast ? colors.primary : colors.secondaryContainer;
+    final selectedIcon = contrast ? colors.onPrimary : colors.onSecondaryContainer;
+    final label = theme.textTheme.labelMedium?.copyWith(
+      color: active ? colors.onSurface : colors.onSurfaceVariant,
+      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
     );
     return Semantics(
+      key: ValueKey(item),
       selected: active,
       button: true,
       label: name,
@@ -164,76 +216,56 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
           : {
               semantics.CustomSemanticsAction(
                 label: item.shortcutTitle(context.l10n),
-              ): () =>
-                  _shortcut(item),
+              ): () => _shortcut(item),
             },
       child: Tooltip(
         message: name,
         excludeFromSemantics: true,
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 160),
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            color: !active
-                ? Colors.transparent
-                : widget.rail
-                ? palette.primary
-                : palette.primary.withValues(alpha: .09),
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: () => _activate(item),
-              child: ExcludeSemantics(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 5,
-                      horizontal: widget.rail ? Space.sm : 0,
+        child: InkWell(
+          onTap: () => _activate(item),
+          enableFeedback: feedback,
+          borderRadius: Space.control,
+          child: ExcludeSemantics(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: compact || !showLabels ? 56 : 72,
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: compact ? Space.xs : Space.sm,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedContainer(
+                      width: widget.rail ? 56 : 64,
+                      height: 32,
+                      duration: reduced
+                          ? Duration.zero
+                          : const Duration(milliseconds: 150),
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        color: active ? indicator : indicator.withValues(alpha: 0),
+                        borderRadius: Space.pill,
+                      ),
+                      child: Icon(
+                        active ? item.icon : item._outline,
+                        size: 24,
+                        color: active ? selectedIcon : colors.onSurfaceVariant,
+                      ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (widget.rail)
-                          Icon(item.icon, color: color, size: 24)
-                        else
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? palette.primary.withValues(alpha: .14)
-                                  : Colors.transparent,
-                              borderRadius: Space.pill,
-                            ),
-                            child: SizedBox(
-                              width: 40,
-                              height: 34,
-                              child: Icon(
-                                item.icon,
-                                color:
-                                    active &&
-                                        !MediaQuery.highContrastOf(context)
-                                    ? palette.primary
-                                    : color,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 2),
-                        if (MediaQuery.textScalerOf(context).scale(12) <= 18)
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: label,
-                          ),
-                      ],
-                    ),
-                  ),
+                    if (showLabels) ...[
+                      const SizedBox(height: Space.xs),
+                      Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        maxLines: widget.rail && !compact ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: label,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -270,66 +302,102 @@ class HomeToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final searching = onClose != null;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
-      child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: searching || leading != null ? 4 : 16,
-          end: 4,
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleSize = theme.appBarTheme.titleTextStyle?.fontSize ??
+        theme.textTheme.titleLarge?.fontSize ??
+        22.0;
+    final contentHeight = searching
+        ? scaler.scale(theme.textTheme.bodyLarge?.fontSize ?? 16) * 1.5 + Space.section
+        : scaler.scale(titleSize) * 1.4 + Space.lg;
+    final barHeight = math.max(theme.appBarTheme.toolbarHeight ?? 64.0, contentHeight);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep full-size targets on a narrow phone, even when the library
+        // exposes category, privacy, search and filter controls together.
+        final actionWidth = actions.fold<double>(
+          0,
+          (width, child) => width + (child is Tooltip ? Space.xl : Space.target),
+        );
+        final reserve = (leading == null ? Space.lg : kToolbarHeight) +
+            scaler.scale(titleSize) * 3 +
+            Space.md;
+        final wrap = !searching &&
+            actions.isNotEmpty &&
+            actionWidth + reserve > constraints.maxWidth;
+        final footer = wrap
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(Space.target),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                  ),
+                ),
+              )
+            : null;
+        return SizedBox(
+          height: barHeight + (footer?.preferredSize.height ?? 0),
+          child: AppBar(
+            primary: false,
+            automaticallyImplyLeading: false,
+            centerTitle: false,
+            toolbarHeight: barHeight,
+            excludeHeaderSemantics: searching,
+            leading: searching
+                ? IconButton(
+                    tooltip: context.l10n.shelfCloseSearch,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: onClose,
+                  )
+                : leading,
+            titleSpacing: searching || leading != null ? Space.xs : Space.lg,
+            title: searching
+                ? Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                    child: _searchField(context),
+                  )
+                : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            actions: searching || wrap ? const [] : actions,
+            bottom: footer,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _searchField(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return TextField(
+      autofocus: true,
+      controller: controller,
+      onChanged: onSearch,
+      onSubmitted: onSubmit,
+      maxLength: onSubmit == null ? null : maxSearchLength,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: hint ?? context.l10n.search,
+        counterText: '',
+        filled: true,
+        fillColor: colors.surfaceContainerHigh,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: Space.page,
+          vertical: Space.md,
         ),
-        child: Row(
-          children: [
-            if (searching) ...[
-              IconButton(
-                tooltip: context.l10n.shelfCloseSearch,
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: onClose,
+        suffixIcon: onClear == null
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.clear_rounded),
+                tooltip: context.l10n.clear,
+                color: colors.onSurfaceVariant,
+                onPressed: onClear,
               ),
-              Expanded(
-                child: TextField(
-                  autofocus: true,
-                  controller: controller,
-                  onChanged: onSearch,
-                  onSubmitted: onSubmit,
-                  maxLength: onSubmit == null ? null : maxSearchLength,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: hint ?? context.l10n.search,
-                    counterText: '',
-                    suffixIcon: onClear == null
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.clear_rounded),
-                            tooltip: context.l10n.clear,
-                            onPressed: onClear,
-                          ),
-                    isDense: true,
-                    border: const OutlineInputBorder(
-                      borderRadius: Space.pill,
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: Space.md),
-            ] else ...[
-              ?leading,
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              ...actions,
-            ],
-          ],
+        border: const OutlineInputBorder(
+          borderRadius: Space.pill,
+          borderSide: BorderSide.none,
         ),
       ),
     );

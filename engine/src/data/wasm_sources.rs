@@ -12,6 +12,7 @@ use nextreader_source_sdk::protocol::ChapterPageContent;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
+pub mod access;
 pub mod approved;
 mod browser;
 #[cfg(test)]
@@ -20,8 +21,15 @@ pub(super) mod catalog;
 mod cover_preview;
 pub use cover_preview::cover_cache_size;
 mod filters;
+pub mod illustrated;
 mod icons;
+pub mod health;
+pub mod discovery;
+pub mod repositories;
+pub mod preferences;
+mod resolution;
 pub(crate) mod parts;
+pub mod video;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
@@ -127,6 +135,29 @@ pub struct WasmSourceSelection {
     pub expected_sha256: String,
     pub expected_origins: Vec<String>,
     pub expected_cover_origins: Vec<String>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmRequestAccess {
+    pub origin: String,
+    pub can_write: bool,
+    pub can_use_cookies: bool,
+    pub can_use_token: bool,
+    pub writes: bool,
+    pub cookies: bool,
+    pub has_token: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmRequestApproval {
+    pub origin: String,
+    pub writes: bool,
+    pub cookies: bool,
+    pub bearer: String,
+    pub refresh_bearer: String,
+    pub consent: bool,
 }
 
 impl From<&WasmInstalledSource> for WasmSourceSelection {
@@ -351,12 +382,15 @@ fn with_source<T>(
         }
         load_source_runtime(dir, source_id)?
     };
+    let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, operation, || run(&wasm, &mut ctx));
     let _guard = source_write_guard();
     if !valid() {
         return Err("downloads.stale".into());
     }
     session.finish(&SourceInstaller::new(dir), &ctx)?;
+    health::record(dir, source_id, session.sha256(), operation,
+        result.as_ref().err().map(String::as_str), started.elapsed());
     result
 }
 
@@ -397,6 +431,7 @@ pub fn add_repository(dir: &str, url: &str) -> Result<(), String> {
 pub fn remove_repository(dir: &str, url: &str) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).remove_repository(url)?;
+    repositories::removed(dir, url)?;
     icons::revoke(dir, url);
     Ok(())
 }
@@ -414,7 +449,7 @@ pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
 
 /// Only this explicit, profile-scoped browse grants short-lived icon previews.
 pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
-    icons::review(dir, url, || download_package(url, MAX_REPO_INDEX_BYTES)).map(map_index)
+    repositories::catalog(dir, url)
 }
 
 fn map_index(parsed: RepositoryIndex) -> WasmRepoIndex {
@@ -445,7 +480,24 @@ pub fn review_module(
 
 pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
     let manifest = review_module(wasm_bytes)?.manifest;
-    Ok(WasmSourceInspect {
+    Ok(inspection(manifest, sha256_hex(wasm_bytes)))
+}
+
+pub fn inspect_variants(wasm_bytes: &[u8]) -> Result<Vec<WasmSourceInspect>, String> {
+    let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    let variants = host().inspect_variants(wasm_bytes, &ctx)?;
+    if variants.is_empty() {
+        return inspect_bytes(wasm_bytes).map(|preview| vec![preview]);
+    }
+    let digest = sha256_hex(wasm_bytes);
+    Ok(variants.into_iter().map(|m| inspection(m, digest.clone())).collect())
+}
+
+fn inspection(
+    manifest: nextreader_source_sdk::protocol::SourceManifest,
+    sha256: String,
+) -> WasmSourceInspect {
+    WasmSourceInspect {
         id: manifest.id,
         name: manifest.name,
         lang: manifest.lang,
@@ -454,11 +506,13 @@ pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
         base_urls: manifest.base_urls,
         supports_latest: manifest.supports_latest,
         description: manifest.description,
-        sha256: sha256_hex(wasm_bytes),
-    })
+        sha256,
+    }
 }
 
 fn source_changed(dir: &str, id: &str) {
+    access::revoke(dir, Some(id));
+    health::clear(dir, id);
     super::downloads::source_changed(dir, id);
     cover_preview::invalidate(dir, id);
 }
@@ -517,6 +571,7 @@ fn install_repository_module(
     cover_origins: Vec<String>,
     repository_url: Option<String>,
 ) -> Result<WasmInstalledSource, String> {
+    repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
     let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES, transport())?;
     // Only an explicitly selected, digest-matching package can use the
     // current review. All network and decoding complete outside the guard.
@@ -533,6 +588,7 @@ fn install_repository_module(
         _ => None,
     };
     let _guard = source_write_guard();
+    repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
     let installed = SourceInstaller::new(dir).install_wasm_verified(
         host(),
         &bytes,
@@ -552,11 +608,35 @@ pub fn install_from_bytes(
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
 ) -> Result<WasmInstalledSource, String> {
+    install_local(host(), dir, wasm_bytes, None, approved_origins, cover_origins)
+}
+
+pub fn install_variant(
+    dir: &str,
+    wasm_bytes: &[u8],
+    source_id: &str,
+    digest: &str,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+) -> Result<WasmInstalledSource, String> {
+    let source = host().for_source(source_id)?;
+    install_local(&source, dir, wasm_bytes, Some(digest), approved_origins, cover_origins)
+}
+
+fn install_local(
+    runtime: &WasmSourceHost,
+    dir: &str,
+    wasm_bytes: &[u8],
+    digest: Option<&str>,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+) -> Result<WasmInstalledSource, String> {
     let _guard = source_write_guard();
+    repositories::allow_local(dir, runtime, wasm_bytes)?;
     let installed = SourceInstaller::new(dir).install_wasm(
-        host(),
+        runtime,
         wasm_bytes,
-        None,
+        digest,
         approved_origins,
         cover_origins,
         None,
@@ -573,6 +653,60 @@ pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(
     Ok(())
 }
 
+fn rollback_pair(
+    installer: &SourceInstaller,
+    selected: &WasmSourceSelection,
+) -> Result<(InstalledWasmSource, Option<InstalledWasmSource>), String> {
+    let current = installer
+        .installed_source_bounded(&selected.source_id, 8 * 1024 * 1024)?
+        .filter(|row| {
+            row.abi == 1
+                && row.sha256 == selected.expected_sha256
+                && row.approved_origins == selected.expected_origins
+                && row.cover_origins == selected.expected_cover_origins
+        })
+        .ok_or("source.conflict")?;
+    let previous = installer.rollback_candidate(&current.id)?;
+    if let Some(old) = &previous
+        && (old.id != current.id || old.nsfw != current.nsfw || old.sha256 == current.sha256)
+    {
+        return Err("source.rollback_invalid".into());
+    }
+    Ok((current, previous))
+}
+
+/// Read the exact permissions/version to review. Never reactivate on lookup.
+pub fn rollback_candidate(
+    dir: &str,
+    selected: &WasmSourceSelection,
+) -> Result<Option<WasmInstalledSource>, String> {
+    let _guard = source_guard();
+    let (_, previous) = rollback_pair(&SourceInstaller::new(dir), selected)?;
+    Ok(previous.map(map_installed))
+}
+
+pub fn rollback_source(
+    dir: &str,
+    selected: &WasmSourceSelection,
+    reviewed: WasmInstalledSource,
+    consent: bool,
+) -> Result<WasmInstalledSource, String> {
+    if !consent {
+        return Err("source.permission".into());
+    }
+    let _guard = source_write_guard();
+    let installer = SourceInstaller::new(dir);
+    let (current, previous) = rollback_pair(&installer, selected)?;
+    let previous = previous.ok_or("source.rollback_unavailable")?;
+    if map_installed(previous.clone()) != reviewed {
+        return Err("source.conflict".into());
+    }
+    let installed = installer.rollback(&host().for_source(&current.id)?, &current, &previous)?;
+    icons::remove(dir, &installed.id);
+    source_changed(dir, &installed.id);
+    Ok(map_installed(installed))
+}
+
 pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).uninstall(source_id)?;
@@ -587,7 +721,7 @@ pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, S
         source_id,
         "source_listings",
         || true,
-        |wasm, ctx| host().listings(wasm, ctx),
+        |wasm, ctx| access::foreground(dir).for_source(source_id)?.listings(wasm, ctx),
     )?;
     Ok(listings
         .into_iter()
@@ -609,7 +743,7 @@ pub fn source_book_list(
         source_id,
         "source_book_list",
         || true,
-        |wasm, ctx| host().book_list(wasm, listing_id, page, Vec::new(), ctx),
+        |wasm, ctx| access::foreground(dir).for_source(source_id)?.book_list(wasm, listing_id, page, Vec::new(), ctx),
     )
     .map(map_book_page)
 }
@@ -625,7 +759,7 @@ pub fn source_search(
         source_id,
         "source_search",
         || true,
-        |wasm, ctx| host().search(wasm, query, page, Vec::new(), ctx),
+        |wasm, ctx| access::foreground(dir).for_source(source_id)?.search(wasm, query, page, Vec::new(), ctx),
     )
     .map(map_book_page)
 }
@@ -640,7 +774,7 @@ pub fn source_book_details(
         source_id,
         "source_book_details",
         || true,
-        |wasm, ctx| host().book_details(wasm, book_key, ctx),
+        |wasm, ctx| access::foreground(dir).for_source(source_id)?.book_details(wasm, book_key, ctx),
     )
     .map(Into::into)
 }
@@ -656,7 +790,7 @@ pub fn source_chapters(
         source_id,
         "source_chapters",
         || true,
-        |wasm, ctx| host().chapters(wasm, book_key, page, ctx),
+        |wasm, ctx| access::foreground(dir).for_source(source_id)?.chapters(wasm, book_key, page, ctx),
     )?;
     Ok(WasmChapterPage {
         chapters: result
@@ -678,7 +812,7 @@ pub fn source_chapter_content(
     source_id: &str,
     chapter_key: &str,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
-    source_chapter_content_checked(host(), dir, source_id, chapter_key, None, || true)
+    source_chapter_content_checked(&access::foreground(dir), dir, source_id, chapter_key, None, || true)
 }
 
 pub(super) fn source_chapter_content_checked(
@@ -698,7 +832,7 @@ pub(super) fn source_chapter_content_checked(
             if let Some(token) = cancellation {
                 ctx.cancelled = token;
             }
-            runtime.chapter_content(wasm, chapter_key, ctx)
+            runtime.for_source(source_id)?.chapter_content(wasm, chapter_key, ctx)
         },
     )
     .map(chapter_pages)
@@ -748,9 +882,11 @@ pub fn source_cover_preview(
 }
 
 pub fn source_get_settings(dir: &str, source_id: &str) -> Result<Vec<WasmSettingEntry>, String> {
-    let map = SourceInstaller::new(dir).load_settings(source_id);
+    let _guard = source_guard();
+    let map = preferences::legacy(&SourceInstaller::new(dir), source_id)?;
     Ok(map
         .into_iter()
+        .filter(|(key, _)| !nextreader_source_host::preferences::reserved(key))
         .map(|(key, value)| WasmSettingEntry { key, value })
         .collect())
 }
@@ -763,9 +899,15 @@ pub fn source_set_setting(
 ) -> Result<(), String> {
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
-    let mut map = installer.load_settings(source_id);
+    if key.is_empty() || key.len() > 128 || value.len() > 4096
+        || nextreader_source_host::preferences::reserved(&key) {
+        return Err("source.preference.invalid".into());
+    }
+    let mut map = preferences::legacy(&installer, source_id)?;
+    if map.len() >= 128 && !map.contains_key(&key) { return Err("source.limit".into()); }
     map.insert(key, value);
     installer.save_settings(source_id, &map)?;
+    access::revoke(dir, Some(source_id));
     cover_preview::invalidate(dir, source_id);
     Ok(())
 }

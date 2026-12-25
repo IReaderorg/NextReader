@@ -1,0 +1,146 @@
+{
+  "sourceDiscover.title": {
+    "en": "Discover",
+    "es": "Descubrir",
+    "fa": "کاوش",
+    "ar": "استكشاف"
+  },
+  "sourceDiscover.sections": {
+    "en": "Explore sections",
+    "es": "Explorar secciones",
+    "fa": "کاوش بخش‌ها",
+    "ar": "تصفح الأقسام"
+  },
+  "sourceDiscover.quick": {
+    "en": "Quick search",
+    "es": "Búsqueda rápida",
+    "fa": "جست‌وجوی سریع",
+    "ar": "بحث سريع"
+  },
+  "sourceDiscover.suggest": {
+    "en": "Get suggestions",
+    "es": "Obtener sugerencias",
+    "fa": "دریافت پیشنهادها",
+    "ar": "الحصول على اقتراحات"
+  },
+  "sourceDiscover.suggestions": {
+    "en": "Suggestions",
+    "es": "Sugerencias",
+    "fa": "پیشنهادها",
+    "ar": "اقتراحات"
+  },
+  "sourceDiscover.include": {
+    "en": "Include",
+    "es": "Incluir",
+    "fa": "شامل شود",
+    "ar": "تضمين"
+  },
+  "sourceDiscover.exclude": {
+    "en": "Exclude",
+    "es": "Excluir",
+    "fa": "حذف شود",
+    "ar": "استبعاد"
+  },
+  "sourceDiscover.ignore": {
+    "en": "Ignore",
+    "es": "Ignorar",
+    "fa": "نادیده گرفتن",
+    "ar": "تجاهل"
+  },
+  "sourceDiscover.edition": {
+    "en": "Preferred edition",
+    "es": "Edición preferida",
+    "fa": "نسخهٔ ترجیحی",
+    "ar": "النسخة المفضلة"
+  },
+  "sourceDiscover.related": {
+    "en": "Related works",
+    "es": "Obras relacionadas",
+    "fa": "آثار مرتبط",
+    "ar": "أعمال مرتبطة"
+  },
+  "sourceDiscover.actions": {
+    "en": "Source actions",
+    "es": "Acciones de la fuente",
+    "fa": "عملیات منبع",
+    "ar": "إجراءات المصدر"
+  },
+  "sourceDiscover.link": {
+    "en": "Open a link",
+    "es": "Abrir un enlace",
+    "fa": "باز کردن پیوند",
+    "ar": "فتح رابط"
+  },
+  "sourceDiscover.hint": {
+    "en": "Choose a section or submit a search to request results from this source.",
+    "es": "Elige una sección o haz una búsqueda para obtener resultados de esta fuente.",
+    "fa": "برای دریافت نتیجه از این منبع بخشی را انتخاب کنید یا جست‌وجو کنید.",
+    "ar": "اختر قسماً أو ابحث لطلب نتائج من هذا المصدر."
+  },
+  "sourceDiscover.empty": {
+    "en": "No results for this selection.",
+    "es": "Sin resultados para esta selección.",
+    "fa": "نتیجه‌ای برای این انتخاب نیست.",
+    "ar": "لا توجد نتائج لهذا الاختيار."
+  },
+  "sourceDiscover.invalid": {
+    "en": "Check the search or filters and try again.",
+    "es": "Revisa la búsqueda o los filtros e inténtalo de nuevo.",
+    "fa": "جست‌وجو یا پالایه‌ها را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقق من البحث أو عوامل التصفية وحاول مجدداً."
+  },
+  "sourceDiscover.variant": {
+    "en": "Chapter variant",
+    "es": "Variante del capítulo",
+    "fa": "نسخهٔ فصل",
+    "ar": "نسخة الفصل"
+  },
+  "sourceDiscover.id": {
+    "en": "External ID",
+    "es": "ID externo",
+    "fa": "شناسهٔ خارجی",
+    "ar": "معرّف خارجي"
+  },
+  "sourceDiscover.idHint": {
+    "en": "Enter a service and identifier, such as isbn:9780141439518.",
+    "es": "Escribe un servicio y un identificador, como isbn:9780141439518.",
+    "fa": "نام سرویس و شناسه را وارد کنید، مانند isbn:9780141439518.",
+    "ar": "أدخل الخدمة والمعرّف مثل isbn:9780141439518."
+  },
+  "sourceDiscover.linkHint": {
+    "en": "Use a public HTTPS link on this source without a query or fragment.",
+    "es": "Usa un enlace HTTPS público de la fuente sin parámetros ni fragmentos.",
+    "fa": "از پیوند عمومی HTTPS این منبع بدون پارامتر یا بخش پایانی استفاده کنید.",
+    "ar": "استخدم رابط HTTPS عاماً لهذا المصدر بلا معاملات بحث أو جزء فرعي."
+  },
+  "sourceDiscover.facets": {
+    "en": "Choose up to 32 filters to include or exclude.",
+    "es": "Selecciona hasta 32 filtros para incluir o excluir.",
+    "fa": "تا ۳۲ پالایه برای افزودن یا حذف انتخاب کنید.",
+    "ar": "اختر حتى ٣٢ مرشحاً للتضمين أو الاستبعاد."
+  },
+  "sourceDiscover.more": {
+    "en": "Next results",
+    "es": "Resultados siguientes",
+    "fa": "نتایج بعدی",
+    "ar": "النتائج التالية"
+  },
+  "sourceDiscover.previous": {
+    "en": "Previous results",
+    "es": "Resultados anteriores",
+    "fa": "نتایج قبلی",
+    "ar": "النتائج السابقة"
+  },
+  "sourceDiscover.mapping": {
+    "en": "This source no longer offers the selected chapter.",
+    "es": "La fuente ya no ofrece el capítulo seleccionado.",
+    "fa": "منبع دیگر فصل انتخاب‌شده را ارائه نمی‌دهد.",
+    "ar": "لم يعد الفصل المحدد متاحاً في هذا المصدر."
+  },
+  "sourceDiscover.selected": {
+    "en": "Open selected chapter",
+    "es": "Abrir capítulo seleccionado",
+    "fa": "باز کردن فصل انتخاب‌شده",
+    "ar": "فتح الفصل المحدد"
+  }
+}

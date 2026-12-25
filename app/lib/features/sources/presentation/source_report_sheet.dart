@@ -4,13 +4,16 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/project_links.dart';
+import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart';
-import 'shared.dart' show sourceAccess;
+import 'shared.dart' show SourceIssueLabel, sourceAccess;
+import 'source_access.dart';
 import 'source_badge.dart';
+import 'source_health_section.dart';
 import 'source_install_controls.dart';
 import 'source_settings_page.dart';
 
@@ -82,6 +85,7 @@ enum _Notice {
   fetching,
   unlisted,
   installed,
+  restored,
   unavailable,
   unverified,
   recoveryFailed;
@@ -93,15 +97,21 @@ enum _Notice {
     fetching => s.sourceReportFetching,
     unlisted => s.sourceReportUnlisted,
     installed => s.sourceReportInstalled,
+    restored => s.sourceRollbackDone,
     unavailable => s.sourceRecoveryUnavailable,
     unverified => s.sourceRecoveryUnverified,
     recoveryFailed => s.sourceReportRecoveryFailed,
   };
 }
 
+typedef _Previous = ({SourceRollbackCandidate? review, SourceIssue? issue});
+
 class _SourceReportSheetState extends State<_SourceReportSheet> {
   SourceDiagnostics? _report;
   _Notice? _notice;
+  SourceIssue? _sourceIssue;
+  late InstalledSource _reviewed;
+  late Future<_Previous> _previous;
   bool _busy = false;
 
   String get _id => widget.item.source.id;
@@ -130,6 +140,8 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
       _busy = true;
       _report = null;
       _notice = null;
+      _sourceIssue = null;
+      _loadPrevious();
     });
     final updated = await _read();
     if (!mounted) return;
@@ -139,6 +151,83 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     });
   }
 
+  void _loadPrevious() {
+    _reviewed = _item;
+    _previous = _readPrevious(_reviewed);
+  }
+
+  Future<_Previous> _readPrevious(InstalledSource current) async {
+    try {
+      final review = await widget.registry.previousVersion(current);
+      return (review: review, issue: null);
+    } catch (error) {
+      return (review: null, issue: SourceFailure.reason(error));
+    }
+  }
+
+  Future<void> _restore(SourceRollbackCandidate candidate) async {
+    final before = _reviewed;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() =>
+        mounted &&
+        _active &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        identical(widget.registry.find(_id), before) &&
+        widget.registry.allows(candidate.previous.source.adult);
+    if (_busy || !current()) return;
+    final registry = widget.registry;
+    setState(() {
+      _busy = true;
+      _notice = null;
+      _sourceIssue = null;
+    });
+    _Notice? notice;
+    var report = _report;
+    var submitted = false;
+    try {
+      final approved = await confirmSourceRollback(
+        context,
+        before,
+        candidate.previous,
+      );
+      if (!approved || !mounted) return;
+      if (!current()) {
+        notice = _Notice.changed;
+        return;
+      }
+      submitted = true;
+      await registry.rollback(before, candidate, consent: approved);
+      if (!mounted) return;
+      report = await _read();
+      if (!mounted) return;
+      final previous = candidate.previous.source;
+      notice = report != null &&
+              report.sha256 == previous.sha256 &&
+              report.version == previous.version &&
+              report.enabled == before.enabled
+          ? _Notice.restored
+          : _Notice.unverified;
+    } on SourceFailure catch (failure) {
+      _sourceIssue = failure.issue;
+      if (mounted && submitted) report = await _read();
+    } catch (_) {
+      notice = _Notice.unverified;
+      if (mounted && submitted) report = await _read();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _notice = notice;
+          _report = report;
+          if (submitted) _loadPrevious();
+        });
+      }
+    }
+  }
+
   Future<void> _copyReport() async {
     final report = _report;
     if (_busy || report == null) return;
@@ -146,6 +235,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     setState(() {
       _busy = true;
       _notice = null;
+      _sourceIssue = null;
     });
     final latest = await _read();
     if (!mounted || !_active) return;
@@ -192,6 +282,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     setState(() {
       _busy = true;
       _notice = _Notice.fetching;
+      _sourceIssue = null;
     });
     _Notice? notice;
     var installing = false;
@@ -254,8 +345,13 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
           report.version == entry.version &&
           report.sha256 == entry.sha256;
       notice = verified ? _Notice.installed : _Notice.unverified;
-    } catch (_) {
-      notice = installing ? _Notice.unverified : _Notice.recoveryFailed;
+    } catch (error) {
+      final issue = SourceFailure.reason(error);
+      if (issue == SourceIssue.unavailable || issue == SourceIssue.repoFetch) {
+        notice = installing ? _Notice.unverified : _Notice.recoveryFailed;
+      } else {
+        _sourceIssue = issue;
+      }
       if (installing && mounted) report = await _read();
     } finally {
       if (mounted) {
@@ -263,6 +359,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
           _busy = false;
           _notice = notice;
           _report = report;
+          if (installing) _loadPrevious();
         });
       }
     }
@@ -353,6 +450,21 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
           ),
           const SizedBox(height: Space.md),
           if (_busy) LinearProgressIndicator(semanticsLabel: s.loading),
+          if (widget.registry.repository case final SourceHealthReader health)
+            SourceHealthSection(
+              key: ValueKey<InstalledSource>(_item),
+              reader: health,
+              entry: _item,
+              registry: widget.registry,
+            ),
+          if (widget.registry.repository case final SourceRequestControls controls)
+            SourceAccessSection(
+              key: ObjectKey(_item),
+              registry: widget.registry,
+              entry: _item,
+              backend: controls,
+              busy: _busy,
+            ),
           if (report != null) ...[
             SettingsGroup(
               children: [
@@ -411,7 +523,16 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                 ),
               ),
             ),
-          if (notice != null) ...[
+          if (_sourceIssue case final issue?) ...[
+            const SizedBox(height: Space.sm),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                issue.label(s),
+                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+              ),
+            ),
+          ] else if (notice != null) ...[
             const SizedBox(height: Space.sm),
             Semantics(
               liveRegion: true,
@@ -453,6 +574,35 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                   onPressed: _busy ? null : _recoverFromRepository,
                   icon: const Icon(Icons.healing_rounded, size: 18),
                   label: Text(s.sourceReportRecover),
+                ),
+              if (widget.registry.repository is SourceRollback)
+                FutureBuilder<_Previous>(
+                  future: _previous,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done ||
+                        !identical(widget.registry.find(_id), _reviewed)) {
+                      return const SizedBox.shrink();
+                    }
+                    final review = snapshot.data?.review;
+                    if (review == null) {
+                      final issue = snapshot.data?.issue;
+                      if (issue == SourceIssue.rollbackInvalid &&
+                          _sourceIssue == null) {
+                        return Text(
+                          s.sourceRollbackInvalid,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.error,
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    }
+                    return OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _restore(review),
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: Text(s.sourceRollback),
+                    );
+                  },
                 ),
             ],
           ),

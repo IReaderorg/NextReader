@@ -159,14 +159,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     final contrast =
         MediaQuery.highContrastOf(context) ||
         colors.surface == colors.surfaceContainerHighest;
-    final gold = ReaderDesign.swatch(
-      theme.brightness == Brightness.dark ? Palette.goldDark : Palette.gold,
-      theme.brightness,
-    );
-    final accent = contrast ? colors.onSurface : gold.primary;
-    final paper = contrast
-        ? colors.surface
-        : Color.alphaBlend(gold.primary.withValues(alpha: .025), gold.surface);
+    final accent = contrast ? colors.onSurface : colors.primary;
     final count = _matches?.length ?? widget.chapters.length;
     int position(int i) => _reverse ? count - 1 - i : i;
     final current = _anchor
@@ -176,7 +169,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     return Drawer(
       width: (MediaQuery.sizeOf(context).width * .825).clamp(0.0, 420.0),
       shape: const RoundedRectangleBorder(),
-      backgroundColor: paper,
+      backgroundColor:
+          DrawerTheme.of(context).backgroundColor ?? colors.surface,
       semanticLabel: s.content,
       child: SafeArea(
         child: Column(
@@ -270,7 +264,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                         final titleColor = active
                             ? accent
                             : muted && !contrast
-                            ? colors.onSurface.withValues(alpha: .60)
+                            ? colors.onSurfaceVariant
                             : colors.onSurface;
                         return Material(
                           key: ValueKey(i),

@@ -6,10 +6,10 @@
     "ar": "الإضافات"
   },
   "plugin.subtitle": {
-    "en": "Optional themes, voices, translators and reading timers",
-    "es": "Temas, voces, traductores y temporizadores de lectura opcionales",
-    "fa": "پوسته‌ها، صداها، مترجم‌ها و زمان‌سنج‌های اختیاری",
-    "ar": "سمات وأصوات ومترجمات ومؤقتات قراءة اختيارية"
+    "en": "Optional themes, voices, translators, reading timers and tools",
+    "es": "Temas, voces, traductores, temporizadores y herramientas opcionales",
+    "fa": "پوسته‌ها، صداها، مترجم‌ها، زمان‌سنج‌ها و ابزارهای اختیاری",
+    "ar": "سمات وأصوات ومترجمات ومؤقتات وأدوات اختيارية"
   },
   "plugin.presets": {
     "en": "Installed plugins",
@@ -244,5 +244,227 @@
     "es": "Explorar complementos",
     "fa": "مرور افزونه‌ها",
     "ar": "تصفح الإضافات"
+  },
+  "plugin.review": {
+    "en": "Review installation",
+    "es": "Revisar instalación",
+    "fa": "بررسی نصب",
+    "ar": "مراجعة التثبيت"
+  },
+  "plugin.reviewHint": {
+    "en": "Review each package and website. Installing a tool doesn’t give it permission to send data.",
+    "es": "Revisa cada paquete y sitio. Instalar una herramienta no le da permiso para enviar datos.",
+    "fa": "هر بسته و وب‌سایت را بررسی کنید. نصب ابزار به آن اجازهٔ ارسال داده نمی‌دهد.",
+    "ar": "راجع كل حزمة وموقع. تثبيت الأداة لا يمنحها إذناً بإرسال البيانات."
+  },
+  "plugin.dependencies": {
+    "en": "Dependencies",
+    "es": "Dependencias",
+    "fa": "وابستگی‌ها",
+    "ar": "التبعيات"
+  },
+  "plugin.reuse": {
+    "en": "Reuse installed version",
+    "es": "Usar versión instalada",
+    "fa": "استفاده از نسخهٔ نصب‌شده",
+    "ar": "استخدام الإصدار المثبت"
+  },
+  "plugin.enableFirst": {
+    "en": "Enable the required plugin before continuing.",
+    "es": "Activa el complemento necesario para continuar.",
+    "fa": "ابتدا افزونهٔ مورد نیاز را فعال کنید.",
+    "ar": "فعّل الإضافة المطلوبة قبل المتابعة."
+  },
+  "plugin.groupRollback": {
+    "en": "Undo group installation",
+    "es": "Deshacer instalación del grupo",
+    "fa": "لغو نصب گروهی",
+    "ar": "التراجع عن تثبيت المجموعة"
+  },
+  "plugin.groupHint": {
+    "en": "Rolling back can restore the whole group and remove packages added with it. Your library stays intact.",
+    "es": "Revertir puede restaurar el grupo y eliminar los paquetes añadidos con él. Tu biblioteca se conserva.",
+    "fa": "بازگردانی ممکن است کل گروه را به حالت قبل برگرداند و بسته‌های همراهش را حذف کند. کتابخانه دست‌نخورده می‌ماند.",
+    "ar": "قد يعيد التراجع المجموعة بكاملها ويحذف الحزم المضافة معها. تبقى مكتبتك كما هي."
+  },
+  "plugin.tool": {
+    "en": "Tool",
+    "es": "Herramienta",
+    "fa": "ابزار",
+    "ar": "أداة"
+  },
+  "plugin.run": {
+    "en": "Run tool",
+    "es": "Ejecutar herramienta",
+    "fa": "اجرای ابزار",
+    "ar": "تشغيل الأداة"
+  },
+  "plugin.toolHint": {
+    "en": "Review input and permissions before each run.",
+    "es": "Revisa los datos y permisos antes de cada ejecución.",
+    "fa": "پیش از هر اجرا ورودی و مجوزها را بررسی کنید.",
+    "ar": "راجع المدخلات والأذونات قبل كل تشغيل."
+  },
+  "plugin.localRun": {
+    "en": "This runs on your device.",
+    "es": "Se ejecuta en tu dispositivo.",
+    "fa": "روی دستگاه شما اجرا می‌شود.",
+    "ar": "تعمل هذه الأداة على جهازك."
+  },
+  "plugin.runConsent": {
+    "en": "Send the selected input to the website shown above for this run?",
+    "es": "¿Enviar los datos seleccionados al sitio indicado para esta ejecución?",
+    "fa": "ورودی انتخاب‌شده برای این اجرا به وب‌سایت بالا فرستاده شود؟",
+    "ar": "هل تريد إرسال المدخلات المحددة إلى الموقع أعلاه لهذه المرة؟"
+  },
+  "plugin.input": {
+    "en": "Input text",
+    "es": "Texto de entrada",
+    "fa": "متن ورودی",
+    "ar": "نص الإدخال"
+  },
+  "plugin.prompt": {
+    "en": "Instructions (optional)",
+    "es": "Instrucciones (opcional)",
+    "fa": "دستورها (اختیاری)",
+    "ar": "التعليمات (اختياري)"
+  },
+  "plugin.pickFile": {
+    "en": "Choose file",
+    "es": "Elegir archivo",
+    "fa": "انتخاب پرونده",
+    "ar": "اختيار ملف"
+  },
+  "plugin.pickImage": {
+    "en": "Choose image",
+    "es": "Elegir imagen",
+    "fa": "انتخاب تصویر",
+    "ar": "اختيار صورة"
+  },
+  "plugin.selected": {
+    "en": "Selected input",
+    "es": "Entrada seleccionada",
+    "fa": "ورودی انتخاب‌شده",
+    "ar": "المدخلات المحددة"
+  },
+  "plugin.output": {
+    "en": "Result",
+    "es": "Resultado",
+    "fa": "نتیجه",
+    "ar": "النتيجة"
+  },
+  "plugin.save": {
+    "en": "Save result",
+    "es": "Guardar resultado",
+    "fa": "ذخیرهٔ نتیجه",
+    "ar": "حفظ النتيجة"
+  },
+  "plugin.saved": {
+    "en": "Result saved.",
+    "es": "Resultado guardado.",
+    "fa": "نتیجه ذخیره شد.",
+    "ar": "حُفظت النتيجة."
+  },
+  "plugin.toolFailed": {
+    "en": "The tool couldn’t finish this request.",
+    "es": "La herramienta no pudo completar la solicitud.",
+    "fa": "ابزار نتوانست این درخواست را تکمیل کند.",
+    "ar": "تعذر على الأداة إكمال الطلب."
+  },
+  "plugin.privacy": {
+    "en": "Unlock the app and turn off incognito mode to use this tool.",
+    "es": "Desbloquea la aplicación y desactiva el modo incógnito para usar esta herramienta.",
+    "fa": "برای استفاده از این ابزار قفل برنامه را باز کنید و حالت ناشناس را خاموش کنید.",
+    "ar": "افتح قفل التطبيق وأوقف التصفح الخفي لاستخدام هذه الأداة."
+  },
+  "plugin.tooLarge": {
+    "en": "The input exceeds the limit for this tool.",
+    "es": "Los datos superan el límite de esta herramienta.",
+    "fa": "حجم ورودی از حد مجاز ابزار بیشتر است.",
+    "ar": "تجاوز حجم المدخلات الحد المسموح به لهذه الأداة."
+  },
+  "plugin.openSource": {
+    "en": "Open source",
+    "es": "Abrir fuente",
+    "fa": "باز کردن منبع",
+    "ar": "فتح المصدر"
+  },
+  "plugin.dictionary": {
+    "en": "Dictionary",
+    "es": "Diccionario",
+    "fa": "واژه‌نامه",
+    "ar": "قاموس"
+  },
+  "plugin.metadata": {
+    "en": "Metadata",
+    "es": "Metadatos",
+    "fa": "فراداده",
+    "ar": "البيانات الوصفية"
+  },
+  "plugin.textProcessing": {
+    "en": "Text processing",
+    "es": "Procesamiento de texto",
+    "fa": "پردازش متن",
+    "ar": "معالجة النص"
+  },
+  "plugin.recommendations": {
+    "en": "Recommendations",
+    "es": "Recomendaciones",
+    "fa": "پیشنهادها",
+    "ar": "التوصيات"
+  },
+  "plugin.ocr": {
+    "en": "Text recognition",
+    "es": "Reconocimiento de texto",
+    "fa": "تشخیص متن",
+    "ar": "التعرف على النص"
+  },
+  "plugin.imageTranslation": {
+    "en": "Image translation",
+    "es": "Traducción de imágenes",
+    "fa": "ترجمهٔ تصویر",
+    "ar": "ترجمة الصور"
+  },
+  "plugin.ai": {
+    "en": "AI",
+    "es": "IA",
+    "fa": "هوش مصنوعی",
+    "ar": "الذكاء الاصطناعي"
+  },
+  "plugin.previewFetch": {
+    "en": "Download these packages and their dependency details for review? You can decide what to install afterward.",
+    "es": "¿Descargar estos paquetes y sus dependencias para revisarlos? Después podrás decidir qué instalar.",
+    "fa": "بسته‌ها و جزئیات وابستگی‌ها برای بررسی دریافت شوند؟ سپس می‌توانید دربارهٔ نصب تصمیم بگیرید.",
+    "ar": "هل تريد تنزيل هذه الحزم وتفاصيل تبعياتها للمراجعة؟ يمكنك اختيار ما تريد تثبيته لاحقاً."
+  },
+  "plugin.individual": {
+    "en": "Review this update separately to approve its dependencies.",
+    "es": "Revisa esta actualización por separado para aprobar sus dependencias.",
+    "fa": "برای تأیید وابستگی‌ها این به‌روزرسانی را جداگانه بررسی کنید.",
+    "ar": "راجع هذا التحديث على حدة للموافقة على تبعياته."
+  },
+  "plugin.consentDenied": {
+    "en": "Permission for this operation wasn’t granted.",
+    "es": "No se concedió permiso para esta operación.",
+    "fa": "مجوز این عملیات داده نشد.",
+    "ar": "لم يُمنح الإذن لهذه العملية."
+  },
+  "plugin.inputLimit": {
+    "en": "Maximum input size",
+    "es": "Tamaño máximo de entrada",
+    "fa": "حداکثر حجم ورودی",
+    "ar": "الحجم الأقصى للمدخلات"
+  },
+  "plugin.website": {
+    "en": "Website access",
+    "es": "Acceso al sitio web",
+    "fa": "دسترسی به وب‌سایت",
+    "ar": "الوصول إلى الموقع"
+  },
+  "plugin.noMatch": {
+    "en": "No entry matches this word. Try another spelling.",
+    "es": "No se encontró la palabra. Prueba otra ortografía.",
+    "fa": "این واژه پیدا نشد. املای دیگری را امتحان کنید.",
+    "ar": "لم يُعثر على الكلمة. جرّب تهجئة أخرى."
   }
 }

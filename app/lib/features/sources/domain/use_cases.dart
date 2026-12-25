@@ -3,7 +3,13 @@ import 'dart:convert';
 import 'source.dart';
 
 typedef BookMatch = ({Source source, RemoteBook book});
-typedef SourceProblem = ({String? name, SourceIssue issue});
+/// Display names are not unique. Recovery must use the exact source that
+/// failed and drop its identity if the active permission changed.
+typedef SourceProblem = ({Source? source, SourceIssue issue});
+
+extension SourceProblemLabel on SourceProblem {
+  String? get name => source?.name;
+}
 typedef Results = ({
   List<BookMatch> matches,
   List<SourceProblem> errors,
@@ -81,8 +87,8 @@ class FindBooks {
           if (cancelled?.call() == true) return;
           errors.add(
             authorized?.call(source) == false
-                ? (name: null, issue: SourceIssue.changed)
-                : (name: source.name, issue: SourceFailure.reason(error)),
+                ? (source: null, issue: SourceIssue.changed)
+                : (source: source, issue: SourceFailure.reason(error)),
           );
         }
       }

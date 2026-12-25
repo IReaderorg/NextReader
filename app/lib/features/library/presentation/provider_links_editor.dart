@@ -1,0 +1,641 @@
+part of 'provider_links_page.dart';
+
+class _EditionEditor extends StatefulWidget {
+  const _EditionEditor({
+    required this.owner,
+    required this.state,
+    required this.original,
+    required this.active,
+    required this.books,
+  });
+
+  final ProviderLinksPage owner;
+  final ProviderState state;
+  final ProviderEdition? original;
+  final LinkedBook? active;
+  final Map<int, Book> books;
+
+  @override
+  State<_EditionEditor> createState() => _EditionEditorState();
+}
+
+class _EditionEditorState extends State<_EditionEditor> {
+  late final _books = Map.of(widget.books);
+  late final _title = TextEditingController(
+    text: widget.original?.title ?? _owner.title,
+  );
+  late final _url = TextEditingController(
+    text: widget.original?.bookUrl ?? widget.active?.details.book.url.toString(),
+  );
+  late final _language = TextEditingController(
+    text: widget.original?.language ?? _owner.sourceLanguage,
+  );
+  late final _group = TextEditingController(text: widget.original?.translationGroup);
+  late final _kind = TextEditingController(text: widget.original?.kind ?? 'novel');
+  late final _aliases = <String>[...?widget.original?.aliases];
+  late final _ids = <ProviderIdentifier>[...?widget.original?.externalIds];
+  late bool _preferred = widget.original?.preferred ?? false;
+  late bool _local = widget.original == null
+      ? widget.active == null
+      : widget.original!.localBookId != null;
+  late int _localId = widget.original?.localBookId ?? _owner.id;
+  late String? _sourceId = widget.original?.sourceId ?? widget.active?.sourceId;
+  bool _dirty = false;
+  bool _busy = false;
+  bool _stale = false;
+  bool? _customKind;
+
+  Book get _owner => _books[widget.owner.book.id] ?? widget.owner.book;
+  SourceRegistry get _registry => widget.owner.registry;
+
+  @override
+  void dispose() {
+    for (final field in [_title, _url, _language, _group, _kind]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  void _edit(VoidCallback change) {
+    if (_busy) return;
+    setState(() {
+      _dirty = true;
+      change();
+    });
+  }
+
+  Future<void> _leave() async {
+    if (_busy) return;
+    if (_dirty) {
+      final close = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n.providerDiscard),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.providerKeepEditing),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.close),
+            ),
+          ],
+        ),
+      );
+      if (close != true || !mounted) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _chooseBook() async {
+    final chosen = await sheet<Book>(
+      context,
+      _BookPicker(library: widget.owner.library),
+    );
+    if (chosen == null || !mounted) return;
+    _edit(() {
+      if (_title.text == _books[_localId]?.title || _title.text.isEmpty) {
+        _title.text = chosen.title;
+      }
+      if (_language.text.isEmpty ||
+          _language.text == _books[_localId]?.sourceLanguage) {
+        _language.text = chosen.sourceLanguage ?? '';
+      }
+      _books[chosen.id] = chosen;
+      _localId = chosen.id;
+    });
+  }
+
+  void _chooseSource(String? id) {
+    if (id == null || id == _sourceId || _registry.find(id)?.enabled != true) {
+      return;
+    }
+    _edit(() {
+      if (_language.text.isEmpty ||
+          _language.text == _registry.find(_sourceId ?? '')?.source.language) {
+        _language.text = _registry.find(id)?.source.language ?? '';
+      }
+      _sourceId = id;
+      _aliases.clear();
+      if (id == widget.original?.sourceId) {
+        _url.text = widget.original!.bookUrl ?? '';
+        _aliases.addAll(widget.original!.aliases);
+      } else {
+        _url.text = id == widget.active?.sourceId
+            ? widget.active!.details.book.url.toString()
+            : '';
+      }
+    });
+  }
+
+  Future<void> _alias([int? index]) async {
+    var url = index == null ? '' : _aliases[index];
+    final next = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final s = context.l10n;
+        return AlertDialog(
+          scrollable: true,
+          title: Text(s.providerAliases),
+          content: TextFormField(
+            initialValue: url,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: 4096,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              labelText: s.providerBookUrl,
+              helperText: s.providerAliasHint,
+              helperMaxLines: 5,
+              counterText: '',
+            ),
+            onChanged: (value) => url = value,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, url.trim()),
+              child: Text(s.done),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || next == null || next.isEmpty) return;
+    _edit(() {
+      if (index == null) {
+        _aliases.add(next);
+      } else {
+        _aliases[index] = next;
+      }
+    });
+  }
+
+  Future<void> _external([int? index]) async {
+    final id = await _askIdentifier(
+      context,
+      initial: index == null ? null : _ids[index],
+    );
+    if (!mounted || id == null) return;
+    _edit(() {
+      if (index == null) {
+        _ids.add(id);
+      } else {
+        _ids[index] = id;
+      }
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_stale) return _leave();
+    if (_title.text.trim().isEmpty ||
+        _kind.text.trim().isEmpty ||
+        (!_local && (_sourceId == null || _url.text.trim().isEmpty))) {
+      notify(context, context.l10n.providerInvalid);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      final draft = ProviderEdition(
+        key: widget.original?.key ?? '',
+        kind: _kind.text.trim(),
+        title: _title.text.trim(),
+        language: _language.text.trim(),
+        translationGroup: _group.text.trim(),
+        preferred: _preferred,
+        sourceId: _local ? null : _sourceId,
+        bookUrl: _local ? null : _url.text.trim(),
+        localBookId: _local ? _localId : null,
+        aliases: _local ? const [] : List.unmodifiable(_aliases),
+        externalIds: List.unmodifiable(_ids),
+      );
+      final saved = await _review(
+        context,
+        widget.owner,
+        widget.state,
+        widget.original,
+        draft,
+        _books,
+      );
+      if (mounted && saved != null) Navigator.pop(context, saved);
+    } catch (error) {
+      if (!mounted) return;
+      _stale = ProviderLinkFailure.reason(error) == ProviderLinkIssue.stale;
+      notify(context, _issue(context.l10n, error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _field(
+    TextEditingController field,
+    String label,
+    int limit, {
+    String? hint,
+    bool url = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: Space.md),
+    child: TextField(
+      key: ObjectKey(field),
+      controller: field,
+      maxLength: limit,
+      keyboardType: url ? TextInputType.url : TextInputType.text,
+      textDirection: url ? TextDirection.ltr : null,
+      textInputAction: TextInputAction.next,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: hint,
+        helperMaxLines: 5,
+        counterText: '',
+      ),
+      onChanged: (_) {
+        if (!_dirty) setState(() => _dirty = true);
+      },
+    ),
+  );
+
+  Widget _source(BuildContext context) => StreamBuilder<void>(
+    stream: _registry.changes,
+    builder: (context, _) {
+      final s = context.l10n;
+      final installed = _registry.entries.where((row) => row.enabled).toList();
+      final selected = installed.where((row) => row.source.id == _sourceId);
+      return DropdownButtonFormField<String>(
+        key: ValueKey((_sourceId, selected.isNotEmpty)),
+        initialValue: selected.isEmpty ? null : _sourceId,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: s.source,
+          helperText: selected.isEmpty && _sourceId != null
+              ? s.providerMissing
+              : installed.isEmpty
+              ? s.noSources
+              : null,
+          helperMaxLines: 3,
+        ),
+        items: [
+          for (final row in installed)
+            DropdownMenuItem(
+              value: row.source.id,
+              child: Text(
+                [row.source.name, row.source.base.host].join(' · '),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: _chooseSource,
+      );
+    },
+  );
+
+  Widget _list(
+    String title,
+    List<String> values,
+    Future<void> Function([int?]) edit,
+    void Function(int) remove,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        trailing: values.length < 8
+            ? IconButton(
+                tooltip: context.l10n.add,
+                icon: const Icon(Icons.add_rounded),
+                onPressed: () => edit(),
+              )
+            : null,
+      ),
+      for (final (index, value) in values.indexed)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(value, maxLines: 3, overflow: TextOverflow.ellipsis),
+          onTap: () => edit(index),
+          trailing: IconButton(
+            tooltip: context.l10n.remove,
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => _edit(() => remove(index)),
+          ),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final kinds = _kinds(s);
+    final custom = _customKind ?? !kinds.containsKey(_kind.text);
+    return PopScope<ProviderState>(
+      canPop: !_busy && !_dirty,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.original == null ? s.providerAddEdition : s.providerEditEdition,
+          ),
+        ),
+        body: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: AbsorbPointer(
+                absorbing: _busy,
+                child: ListView(
+                  padding: Space.sheet,
+                  children: [
+                    SegmentedButton<bool>(
+                      segments: [
+                        ButtonSegment(value: true, label: Text(s.providerLocalBook)),
+                        ButtonSegment(value: false, label: Text(s.source)),
+                      ],
+                      selected: {_local},
+                      onSelectionChanged: (values) =>
+                          _edit(() => _local = values.single),
+                    ),
+                    const SizedBox(height: Space.md),
+                    if (_local)
+                      ActionTile(
+                        icon: Icons.library_books_outlined,
+                        title: _books[_localId]?.title ?? s.shelfBookMissing(_localId),
+                        subtitle: _books[_localId]?.author,
+                        onTap: _chooseBook,
+                      )
+                    else ...[
+                      _source(context),
+                      _field(
+                        _url,
+                        s.providerBookUrl,
+                        4096,
+                        hint: s.providerAliasHint,
+                        url: true,
+                      ),
+                      _list(s.providerAliases, _aliases, _alias, _aliases.removeAt),
+                    ],
+                    _field(_title, s.title, 512),
+                    const SizedBox(height: Space.md),
+                    DropdownButtonFormField<String>(
+                      initialValue: custom ? '' : _kind.text,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: s.providerKind),
+                      items: [
+                        for (final entry in kinds.entries)
+                          DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                        DropdownMenuItem(value: '', child: Text(s.readingRuleCustom)),
+                      ],
+                      onChanged: (kind) {
+                        if (kind == null) return;
+                        _edit(() {
+                          _customKind = kind.isEmpty;
+                          _kind.text = kind;
+                        });
+                      },
+                    ),
+                    if (custom)
+                      _field(_kind, s.providerKind, 32, hint: s.providerKindHint),
+                    _field(_language, s.language, 35),
+                    _field(_group, s.providerGroup, 128),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.providerPreferred),
+                      subtitle: Text(s.providerPreferredHint),
+                      value: _preferred,
+                      onChanged: (value) => _edit(() => _preferred = value),
+                    ),
+                    _list(
+                      s.providerIdentifiers,
+                      _ids.map((id) => _identifier(s, id)).toList(),
+                      _external,
+                      _ids.removeAt,
+                    ),
+                    const SizedBox(height: Space.md),
+                    if (_busy) const LinearProgressIndicator(),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(_stale ? s.refresh : s.providerReview),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<ProviderIdentifier?> _askIdentifier(
+  BuildContext context, {
+  ProviderIdentifier? initial,
+  bool lookup = false,
+}) {
+  var scheme = initial?.scheme ?? 'isbn';
+  var value = initial?.value ?? '';
+  return showDialog<ProviderIdentifier>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        final s = context.l10n;
+        void confirm() {
+          if (value.trim().isEmpty) return;
+          Navigator.pop(context, (scheme: scheme, value: value.trim()));
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(lookup ? s.providerLookup : s.providerIdentifier),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: scheme,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: s.providerIdentifierScheme),
+                items: [
+                  for (final entry in _schemes(s).entries)
+                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                ],
+                onChanged: (next) {
+                  if (next != null) update(() => scheme = next);
+                },
+              ),
+              const SizedBox(height: Space.md),
+              TextFormField(
+                autofocus: true,
+                initialValue: initial?.value ?? '',
+                maxLength: 64,
+                autocorrect: false,
+                enableSuggestions: false,
+                textDirection: TextDirection.ltr,
+                textInputAction: lookup ? TextInputAction.search : TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: s.providerIdentifier,
+                  counterText: '',
+                ),
+                onChanged: (next) => update(() => value = next),
+                onFieldSubmitted: (_) => confirm(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: value.trim().isEmpty ? null : confirm,
+              child: Text(lookup ? s.search : s.done),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+typedef _Window = ({List<int> ids, List<Book> rows, int offset});
+
+class _BookPicker extends StatefulWidget {
+  const _BookPicker({required this.library});
+  final ShelfQueries library;
+
+  @override
+  State<_BookPicker> createState() => _BookPickerState();
+}
+
+class _BookPickerState extends State<_BookPicker> {
+  static const _pageSize = 32;
+  final _query = TextEditingController();
+  final _scroll = ScrollController();
+  bool _archived = false;
+  late Future<_Window> _window = _search();
+
+  Future<_Window> _search() async {
+    final view = ShelfView();
+    final snapshot = await widget.library.queryShelf(
+      _archived ? view.archive : view,
+      search: _query.text.trim(),
+      limit: _pageSize,
+    );
+    return (ids: snapshot.ids, rows: snapshot.items, offset: 0);
+  }
+
+  Future<_Window> _page(List<int> ids, int start) async {
+    final page = ids.skip(start).take(_pageSize).toList();
+    final books = await widget.library.shelfPage(page);
+    return (ids: ids, rows: books, offset: start);
+  }
+
+  void _load([List<int>? ids, int start = 0]) {
+    FocusScope.of(context).unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _window = ids == null ? _search() : _page(ids, start));
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<_Window>(
+    future: _window,
+    builder: (context, snapshot) {
+      final s = context.l10n;
+      final data = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data
+          : null;
+      final rows = data?.rows ?? const <Book>[];
+      return ListView.builder(
+        controller: _scroll,
+        padding: Space.sheet,
+        itemCount: rows.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _query,
+                  maxLength: 128,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _load(),
+                  decoration: InputDecoration(
+                    labelText: s.shelfSearch,
+                    counterText: '',
+                    suffixIcon: IconButton(
+                      tooltip: s.search,
+                      icon: const Icon(Icons.search_rounded),
+                      onPressed: () => _load(),
+                    ),
+                  ),
+                ),
+                FilterChip(
+                  selected: _archived,
+                  label: Text(s.organizeArchived),
+                  onSelected: (value) {
+                    _archived = value;
+                    _load();
+                  },
+                ),
+                if (snapshot.hasError)
+                  TextButton(
+                    onPressed: () => _load(),
+                    child: Text(s.retry),
+                  )
+                else if (data == null)
+                  const LinearProgressIndicator()
+                else if (rows.isEmpty)
+                  Text(s.noResultsFound),
+              ],
+            );
+          }
+          if (index > rows.length) {
+            if (data == null) return const SizedBox.shrink();
+            final start = data.offset;
+            return Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                if (start > 0)
+                  TextButton(
+                    onPressed: () => _load(data.ids, start - _pageSize),
+                    child: Text(s.migrationPickerPrevious),
+                  ),
+                if (start + _pageSize < data.ids.length)
+                  TextButton(
+                    onPressed: () => _load(data.ids, start + _pageSize),
+                    child: Text(s.nextPage),
+                  ),
+              ],
+            );
+          }
+          final book = rows[index - 1];
+          return ListTile(
+            title: Text(book.title),
+            subtitle: Text([
+              if (book.author.isNotEmpty) book.author,
+              '#${book.id}',
+            ].join(' · ')),
+            onTap: () => Navigator.pop(context, book),
+          );
+        },
+      );
+    },
+  );
+}

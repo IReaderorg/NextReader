@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_list.dart';
+import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_drawer.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -65,6 +66,57 @@ Future<({AppStrings labels, List<int?> results})> _open(
 }
 
 void main() {
+  testWidgets('the open chapter drawer follows the global theme', (
+    tester,
+  ) async {
+    final drawer = ChapterDrawer(
+      chapters: const [
+        (
+          title: 'The Western Buoy',
+          available: true,
+          wasRead: false,
+          bookmarked: true,
+          addedAt: 0,
+          uploadedAtMs: null,
+        ),
+      ],
+      current: 0,
+      onSelect: (_) {},
+    );
+    for (final theme in [
+      ReaderDesign.theme(Palette.paper, Brightness.light),
+      ReaderDesign.theme(
+        Palette.system,
+        Brightness.dark,
+        pluginScheme: ColorScheme.fromSeed(
+          seedColor: Colors.blue,
+          brightness: Brightness.dark,
+        ),
+      ),
+      ReaderDesign.theme(Palette.ink, Brightness.light),
+    ]) {
+      await tester.pumpWidget(
+        localizedFeature(Theme(data: theme, child: drawer)),
+      );
+      await tester.pumpAndSettle();
+      final colors = theme.colorScheme;
+      final accent = colors.surface == colors.surfaceContainerHighest
+          ? colors.onSurface
+          : colors.primary;
+      expect(
+        tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
+        colors.surface,
+      );
+      expect(
+        tester.widget<Text>(find.text('The Western Buoy')).style?.color,
+        accent,
+      );
+      for (final icon in [Icons.bookmark_rounded, Icons.check_circle_rounded]) {
+        expect(tester.widget<Icon>(find.byIcon(icon)).color, accent);
+      }
+    }
+  });
+
   testWidgets('a short chapter drawer fills the screen and starts at the top', (
     tester,
   ) async {

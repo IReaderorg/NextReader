@@ -1,3 +1,5 @@
+import 'source.dart';
+
 /// Safe-to-display installation metadata. The engine omits private paths,
 /// request parameters, credentials and free-form source text.
 final class SourceDiagnostics {
@@ -28,4 +30,19 @@ final class SourceDiagnostics {
 
 abstract interface class SourceDiagnosticsReader {
   Future<SourceDiagnostics> sourceDiagnostics(String sourceId);
+}
+
+/// Local observations for the selected module. These are separate from the
+/// installation metadata that may be copied into an external issue report.
+typedef SourceHealth = ({
+  String operation,
+  String state,
+  int attempts,
+  int failures,
+  int lastMs,
+  DateTime updatedAt,
+});
+
+abstract interface class SourceHealthReader {
+  Future<List<SourceHealth>> sourceHealth(Source source);
 }

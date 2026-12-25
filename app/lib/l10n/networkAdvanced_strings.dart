@@ -12,7 +12,7 @@ extension NetworkAdvancedStrings on AppStrings {
       _text('networkAdvanced.clear', 'Clear source session');
   String get networkClearHint => _text(
     'networkAdvanced.clearHint',
-    'Remove stored cookies and cached HTTP and WebView responses for this source? You may need to sign in again. Your books, settings and permissions will stay unchanged.',
+    'Remove cookies, cached HTTP and WebView responses, and temporary website permissions for this source? You may need to sign in again. Your books, settings and installation permissions stay unchanged.',
   );
   String get networkBrowser => _text(
     'networkAdvanced.browser',

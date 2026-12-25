@@ -1,0 +1,212 @@
+{
+  "source.authentication": {
+    "en": "Sign in on the source website to access this content.",
+    "es": "Inicia sesión en el sitio de la fuente para acceder al contenido.",
+    "fa": "برای دسترسی به این محتوا در سایت منبع وارد شوید.",
+    "ar": "سجّل الدخول على موقع المصدر للوصول إلى هذا المحتوى."
+  },
+  "source.verificationRequired": {
+    "en": "Complete verification on the source website to continue.",
+    "es": "Completa la verificación en el sitio de la fuente para continuar.",
+    "fa": "برای ادامه، تأیید را در سایت منبع تکمیل کنید.",
+    "ar": "أكمل التحقق على موقع المصدر للمتابعة."
+  },
+  "source.rateLimited": {
+    "en": "The source is limiting requests. Wait a while before trying again.",
+    "es": "La fuente limita las solicitudes. Espera antes de volver a intentarlo.",
+    "fa": "تعداد درخواست‌ها محدود شده است. کمی بعد دوباره تلاش کنید.",
+    "ar": "يحدّ المصدر من عدد الطلبات. انتظر قليلًا قبل إعادة المحاولة."
+  },
+  "source.removed": {
+    "en": "The source has removed this content.",
+    "es": "La fuente ha eliminado este contenido.",
+    "fa": "منبع این محتوا را حذف کرده است.",
+    "ar": "أزال المصدر هذا المحتوى."
+  },
+  "source.contentUnavailable": {
+    "en": "This content is currently unavailable from the source.",
+    "es": "La fuente no ofrece este contenido en este momento.",
+    "fa": "این محتوا در حال حاضر از منبع در دسترس نیست.",
+    "ar": "هذا المحتوى غير متاح حاليًا من المصدر."
+  },
+  "source.subscription": {
+    "en": "A subscription on the source website is required for this content.",
+    "es": "Para acceder a este contenido necesitas una suscripción en el sitio de la fuente.",
+    "fa": "برای این محتوا به اشتراک سایت منبع نیاز دارید.",
+    "ar": "يتطلّب هذا المحتوى اشتراكًا في موقع المصدر."
+  },
+  "source.region": {
+    "en": "The source does not offer this content in your region.",
+    "es": "La fuente no ofrece este contenido en tu región.",
+    "fa": "منبع این محتوا را در منطقهٔ شما ارائه نمی‌کند.",
+    "ar": "لا يوفّر المصدر هذا المحتوى في منطقتك."
+  },
+  "source.staleModule": {
+    "en": "The installed source has changed. Reopen it before continuing.",
+    "es": "La fuente instalada ha cambiado. Vuelve a abrirla para continuar.",
+    "fa": "منبع نصب‌شده تغییر کرده است. برای ادامه آن را دوباره باز کنید.",
+    "ar": "تغيّر المصدر المثبّت. أعد فتحه قبل المتابعة."
+  },
+  "source.invalidResponse": {
+    "en": "The source returned an invalid response. Check for a source update.",
+    "es": "La fuente devolvió una respuesta no válida. Busca una actualización.",
+    "fa": "پاسخ منبع نامعتبر بود. به‌روزرسانی منبع را بررسی کنید.",
+    "ar": "أعاد المصدر استجابة غير صالحة. تحقّق من وجود تحديث للمصدر."
+  },
+  "source.unsupportedFormat": {
+    "en": "This content format is not supported.",
+    "es": "Este formato de contenido no es compatible.",
+    "fa": "این قالب محتوا پشتیبانی نمی‌شود.",
+    "ar": "تنسيق المحتوى هذا غير مدعوم."
+  },
+  "source.permissionDenied": {
+    "en": "The source does not have permission for this action.",
+    "es": "La fuente no tiene permiso para esta acción.",
+    "fa": "منبع مجوز این کار را ندارد.",
+    "ar": "لا يملك المصدر إذنًا لهذا الإجراء."
+  },
+  "source.openSite": {
+    "en": "Open source website",
+    "es": "Abrir el sitio de la fuente",
+    "fa": "باز کردن سایت منبع",
+    "ar": "فتح موقع المصدر"
+  },
+  "source.incompatible": {
+    "en": "This source requires a newer app or a different version of the source.",
+    "es": "Esta fuente requiere una aplicación más reciente u otra versión de la fuente.",
+    "fa": "این منبع به برنامه‌ای جدیدتر یا نسخه‌ای دیگر از منبع نیاز دارد.",
+    "ar": "يتطلب المصدر تطبيقًا أحدث أو إصدارًا مختلفًا من المصدر."
+  },
+  "source.rollbackUnavailable": {
+    "en": "No previous version is available for this source.",
+    "es": "No hay una versión anterior de esta fuente.",
+    "fa": "نسخهٔ قبلی برای این منبع موجود نیست.",
+    "ar": "لا يوجد إصدار سابق لهذا المصدر."
+  },
+  "source.rollbackInvalid": {
+    "en": "The previous version could not be restored. Your installed version is unchanged.",
+    "es": "No se pudo restaurar la versión anterior. Se mantiene la instalada.",
+    "fa": "بازیابی نسخهٔ قبلی ممکن نبود. نسخهٔ نصب‌شده تغییر نکرد.",
+    "ar": "تعذّرت استعادة الإصدار السابق. لم يتغيّر الإصدار المثبّت."
+  },
+  "source.rollback": {
+    "en": "Restore previous version",
+    "es": "Restaurar versión anterior",
+    "fa": "بازیابی نسخهٔ قبلی",
+    "ar": "استعادة الإصدار السابق"
+  },
+  "source.rollbackReview": {
+    "en": "Review this version and its permissions before restoring it. Saved books and reading progress stay on this device.",
+    "es": "Revisa esta versión y sus permisos antes de restaurarla. Los libros y el progreso de lectura se conservan en este dispositivo.",
+    "fa": "نسخه و مجوزهای آن را پیش از بازیابی بررسی کنید. کتاب‌ها و پیشرفت مطالعه روی دستگاه می‌مانند.",
+    "ar": "راجع هذا الإصدار وأذوناته قبل استعادته. تبقى الكتب المحفوظة وتقدّم القراءة على هذا الجهاز."
+  },
+  "source.rollbackDone": {
+    "en": "Previous source version restored.",
+    "es": "Versión anterior de la fuente restaurada.",
+    "fa": "نسخهٔ قبلی منبع بازیابی شد.",
+    "ar": "تمت استعادة إصدار المصدر السابق."
+  },
+  "source.access": {
+    "en": "Website permissions",
+    "es": "Permisos del sitio",
+    "fa": "مجوزهای وب‌سایت",
+    "ar": "أذونات الموقع"
+  },
+  "source.accessHint": {
+    "en": "Approve access for this source version and website for up to 30 minutes. Locking, incognito mode, changing or disabling the source, or closing the app clears access.",
+    "es": "El acceso se concede a esta versión y este sitio por un máximo de 30 minutos. Se revoca al bloquear, usar el modo incógnito, cambiar o desactivar la fuente o cerrar la aplicación.",
+    "fa": "دسترسی این نسخه و وب‌سایت را تا ۳۰ دقیقه مجاز کنید. با قفل، حالت ناشناس، تغییر یا غیرفعال‌سازی منبع یا بستن برنامه، دسترسی قطع می‌شود.",
+    "ar": "امنح هذا الإصدار والموقع حق الوصول لمدة ٣٠ دقيقة كحد أقصى. ينتهي عند القفل أو التصفّح المتخفّي أو تغيير المصدر أو تعطيله أو إغلاق التطبيق."
+  },
+  "source.accessWrites": {
+    "en": "Allow changes on this website",
+    "es": "Permitir cambios en este sitio",
+    "fa": "اجازهٔ تغییر در این وب‌سایت",
+    "ar": "السماح بإجراء تغييرات على الموقع"
+  },
+  "source.accessWritesHint": {
+    "en": "Allow POST, PUT, PATCH and DELETE requests. These can change or remove information on your account.",
+    "es": "Permite solicitudes POST, PUT, PATCH y DELETE. Pueden modificar o eliminar datos de tu cuenta.",
+    "fa": "درخواست‌های POST، PUT، PATCH و DELETE مجاز می‌شوند و می‌توانند اطلاعات حسابتان را تغییر دهند یا حذف کنند.",
+    "ar": "اسمح بطلبات POST وPUT وPATCH وDELETE. بإمكانها تعديل بيانات حسابك أو حذفها."
+  },
+  "source.accessCookies": {
+    "en": "Use session cookies",
+    "es": "Usar cookies de sesión",
+    "fa": "استفاده از کوکی‌های نشست",
+    "ar": "استخدام ملفات تعريف ارتباط الجلسة"
+  },
+  "source.accessCookiesHint": {
+    "en": "Keep cookies in memory for this source only.",
+    "es": "Guarda las cookies en memoria solo para esta fuente.",
+    "fa": "کوکی‌ها فقط برای این منبع در حافظه می‌مانند.",
+    "ar": "احفظ ملفات تعريف الارتباط في الذاكرة لهذا المصدر فقط."
+  },
+  "source.accessToken": {
+    "en": "Use a bearer token",
+    "es": "Usar un token de acceso",
+    "fa": "استفاده از توکن حامل",
+    "ar": "استخدام رمز وصول لحامله"
+  },
+  "source.accessReplacement": {
+    "en": "Replacement token (optional)",
+    "es": "Token de recambio (opcional)",
+    "fa": "توکن جایگزین (اختیاری)",
+    "ar": "رمز بديل (اختياري)"
+  },
+  "source.accessReplacementHint": {
+    "en": "Used only if the website rejects the first token with HTTP 401.",
+    "es": "Se usa solo si el sitio rechaza el primer token con HTTP 401.",
+    "fa": "فقط در صورت رد توکن اول با خطای HTTP 401 استفاده می‌شود.",
+    "ar": "يُستخدم فقط إذا رفض الموقع الرمز الأول بخطأ HTTP 401."
+  },
+  "source.accessTokenPresent": {
+    "en": "A token is active. Enter it again or provide a new one to keep token access when saving.",
+    "es": "Hay un token activo. Introdúcelo de nuevo o proporciona otro para conservar el acceso.",
+    "fa": "توکن فعال است. برای حفظ دسترسی آن را دوباره وارد کنید یا توکن جدید بدهید.",
+    "ar": "يوجد رمز نشط. أدخله مجددًا أو قدّم رمزًا جديدًا للإبقاء على الوصول عند الحفظ."
+  },
+  "source.accessClearToken": {
+    "en": "Remove the current token",
+    "es": "Eliminar el token actual",
+    "fa": "حذف توکن کنونی",
+    "ar": "إزالة الرمز الحالي"
+  },
+  "source.accessNative": {
+    "en": "Token access is available only in the installed app.",
+    "es": "El acceso con token solo está disponible en la aplicación instalada.",
+    "fa": "دسترسی با توکن فقط در برنامهٔ نصب‌شده موجود است.",
+    "ar": "الوصول بالرمز متاح في التطبيق المثبّت فقط."
+  },
+  "source.accessReview": {
+    "en": "Review website permissions",
+    "es": "Revisar permisos del sitio",
+    "fa": "بررسی مجوزهای وب‌سایت",
+    "ar": "مراجعة أذونات الموقع"
+  },
+  "source.accessRevoke": {
+    "en": "Revoke access to this website",
+    "es": "Revocar acceso a este sitio",
+    "fa": "لغو دسترسی این وب‌سایت",
+    "ar": "إلغاء الوصول إلى هذا الموقع"
+  },
+  "source.accessPrivate": {
+    "en": "Unlock the app and leave incognito mode to change website permissions.",
+    "es": "Desbloquea la aplicación y sal del modo incógnito para cambiar los permisos.",
+    "fa": "برای تغییر مجوزهای وب‌سایت، قفل برنامه را باز کنید و از حالت ناشناس خارج شوید.",
+    "ar": "افتح قفل التطبيق وأوقف التصفّح المتخفّي لتغيير أذونات الموقع."
+  },
+  "source.accessSaved": {
+    "en": "Website permissions updated.",
+    "es": "Permisos del sitio actualizados.",
+    "fa": "مجوزهای وب‌سایت به‌روز شد.",
+    "ar": "تم تحديث أذونات الموقع."
+  },
+  "source.accessInvalid": {
+    "en": "Check the token and try again.",
+    "es": "Comprueba el token y vuelve a intentarlo.",
+    "fa": "توکن را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقّق من الرمز ثم أعد المحاولة."
+  }
+}

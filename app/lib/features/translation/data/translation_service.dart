@@ -21,7 +21,11 @@ TranslationService get translationService =>
 
 /// The same typed calls serve native Flutter and the local web server.
 final class EngineTranslationService
-    implements TranslationService, CatalogTranslator, FollowingTranslation {
+    implements
+        TranslationService,
+        CatalogTranslator,
+        SubtitleTranslator,
+        FollowingTranslation {
   EngineTranslationService({String? database})
     : _location = EngineDatabase(database);
 
@@ -64,6 +68,39 @@ final class EngineTranslationService
     'catalogRevoke',
     () async =>
         api.translationCatalogRevoke(db: await _location.path, token: token),
+  );
+
+  @override
+  Future<String> approveSubtitles({
+    required int revision,
+    required String apiKey,
+    required bool consent,
+  }) => translationCall(
+    'subtitleApprove',
+    () async => api.translationSubtitleApprove(
+      db: await _location.path,
+      revision: revision,
+      apiKey: translationKey(apiKey),
+      consent: consent,
+    ),
+  );
+
+  @override
+  Future<List<String>> translateSubtitles(String token, List<String> texts) =>
+      translationCall(
+        'subtitleText',
+        () async => api.translationSubtitleText(
+          db: await _location.path,
+          token: token,
+          texts: texts,
+        ),
+      );
+
+  @override
+  Future<void> revokeSubtitles(String token) => translationCall(
+    'subtitleRevoke',
+    () async =>
+        api.translationSubtitleRevoke(db: await _location.path, token: token),
   );
 
   TranslationSnapshot _map(wire.TranslationState state) => TranslationSnapshot(

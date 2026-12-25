@@ -12,9 +12,7 @@ import 'reader_appearance_controls.dart';
 import 'reader_font_choice.dart';
 import 'font_browser.dart';
 
-/// IReader 4-tab Reader Settings bottom sheet (`Reader | General | Colors | Fonts`)
-/// with horizontal Reading Presets, Bilingual translation toggles, circular
-/// background color swatches, and searchable live-preview Fonts list.
+/// Persistent reading choices. Chapter commands live in the reader action sheet.
 class PreferencesSheet extends StatefulWidget {
   const PreferencesSheet({
     super.key,
@@ -22,21 +20,13 @@ class PreferencesSheet extends StatefulWidget {
     this.navigation,
     this.bookId,
     this.bookTitle,
-    this.copyQuote,
-    this.translateNext,
-    this.translateNow,
     this.isTranslationVisible,
     this.displayTranslation,
-    this.openBookWebsite,
   });
   final int? bookId;
   final String? bookTitle;
-  final VoidCallback? copyQuote;
-  final VoidCallback? translateNext;
-  final VoidCallback? translateNow;
   final bool Function()? isTranslationVisible;
   final ValueChanged<bool>? displayTranslation;
-  final VoidCallback? openBookWebsite;
   final ReadingPreferences settings;
   final List<Widget> Function(BuildContext, ReadingPreferences)? navigation;
 
@@ -359,57 +349,28 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           () => settings.update(queueNextTranslation: enabled),
         ),
       ),
-      if (widget.translateNow != null)
-        FilledButton.tonalIcon(
-          icon: const Icon(Icons.translate),
-          label: Text(strings.chapterLanguageNow),
-          onPressed: () {
-            final translate = widget.translateNow!;
-            Navigator.pop(context);
-            translate();
-          },
-        ),
-      if (widget.translateNext != null)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.translate_rounded),
-          title: Text(strings.readerTranslateNext),
-          onTap: () {
-            final translate = widget.translateNext!;
-            Navigator.pop(context);
-            translate();
-          },
-        ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
-          onPressed: () => showTranslationSettings(
-            context,
-            bookId: widget.bookId,
-            bookTitle: widget.bookTitle,
-          ),
-          icon: const Icon(Icons.translate_rounded, size: 18),
-          label: Text(strings.translationManage),
+      SwitchListTile.adaptive(
+        key: const Key('reader-read-translated'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.readTranslatedText),
+        subtitle: Text(strings.useTranslatedTextForText),
+        value: settings.readTranslatedAloud,
+        onChanged: (enabled) => savePreference(
+          context,
+          () => settings.update(readTranslatedAloud: enabled),
         ),
       ),
-      const Divider(height: 28),
-      Text(
-        strings.displaySettings,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: colors.primary,
-          fontWeight: FontWeight.w600,
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.translate_rounded),
+        title: Text(strings.translationManage),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => showTranslationSettings(
+          context,
+          bookId: widget.bookId,
+          bookTitle: widget.bookTitle,
         ),
       ),
-      const SizedBox(height: Space.xs),
-      if (widget.openBookWebsite != null)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.public_rounded),
-          title: Text(strings.bookWebsite),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: widget.openBookWebsite,
-        ),
-      ...settings.displayControls(context, padding: EdgeInsets.zero),
       if (widget.bookId != null && widget.bookTitle != null)
         for (final glossary in [true, false])
           ListTile(
@@ -426,25 +387,18 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               bookTitle: widget.bookTitle!,
               glossary: glossary,
             ),
+            trailing: const Icon(Icons.chevron_right_rounded),
           ),
-      SwitchListTile.adaptive(
-        key: const Key('reader-read-translated'),
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.readTranslatedText),
-        subtitle: Text(strings.useTranslatedTextForText),
-        value: settings.readTranslatedAloud,
-        onChanged: (enabled) => savePreference(
-          context,
-          () => settings.update(readTranslatedAloud: enabled),
+      const Divider(height: 28),
+      Text(
+        strings.displaySettings,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w600,
         ),
       ),
-      if (widget.copyQuote != null)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.copy_rounded),
-          title: Text(strings.quoteCopy),
-          onTap: widget.copyQuote,
-        ),
+      const SizedBox(height: Space.xs),
+      ...settings.displayControls(context, padding: EdgeInsets.zero),
     ];
   }
 
@@ -601,11 +555,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           2 => _colorsTab(context),
           _ => _fontsTab(context, refresh),
         },
-        const SizedBox(height: Space.lg),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.done),
-        ),
       ],
     );
     if (tab == 3 && fonts != null && fonts.catalog != null) {
@@ -635,7 +584,12 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             : const Duration(milliseconds: 140),
         child: Column(
           children: [
-            Builder(builder: _tabBar),
+            Row(
+              children: [
+                Expanded(child: Builder(builder: _tabBar)),
+                const CloseButton(),
+              ],
+            ),
             Expanded(
               child: TabBarView(
                 physics: reduced ? const NeverScrollableScrollPhysics() : null,

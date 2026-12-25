@@ -12,11 +12,48 @@ abstract interface class SourceSessionControls {
   Future<void> clearSession(Source source, {required bool Function() approved});
 }
 
+/// Readback never carries a cookie, token or replacement credential.
+typedef SourceRequestAccess = ({
+  String origin,
+  bool canWrite,
+  bool canUseCookies,
+  bool canUseToken,
+  bool writes,
+  bool cookies,
+  bool hasToken,
+});
+
+abstract interface class SourceRequestControls implements SourceSessionControls {
+  Future<List<SourceRequestAccess>> requestAccess(Source source);
+  Future<List<SourceRequestAccess>> setRequestAccess(
+    Source source, {
+    required SourceRequestAccess reviewed,
+    required bool writes,
+    required bool cookies,
+    required String bearer,
+    required String refreshBearer,
+    required bool removeToken,
+    required bool consent,
+    required bool Function() approved,
+  });
+  Future<void> revokeWebsiteAccess();
+}
+
 /// Optional, bounded artwork from the Rust host. Installed icons are local.
 /// Missing, stale or unavailable artwork keeps the source monogram.
 abstract interface class SourceArtwork {
   Future<Uint8List?> sourceIcon(Source source);
   Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry);
+}
+
+/// Package selection is explicit. Never infer a variant from origin or language.
+abstract interface class VariantInstaller {
+  Future<List<LocalWasmPreview>> inspectVariants(Uint8List bytes);
+  Future<Source> installVariant(
+    LocalWasmPreview preview, {
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+  });
 }
 
 /// Unified contract for external Rust WebAssembly source management and execution.

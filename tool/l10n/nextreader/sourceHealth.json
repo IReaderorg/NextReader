@@ -1,0 +1,134 @@
+{
+  "sourceHealth.title": {
+    "en": "Source health",
+    "es": "Estado de la fuente",
+    "fa": "سلامت منبع",
+    "ar": "حالة المصدر"
+  },
+  "sourceHealth.hint": {
+    "en": "Based on this device’s activity in the last 24 hours.",
+    "es": "Según la actividad de este dispositivo en las últimas 24 horas.",
+    "fa": "بر اساس فعالیت این دستگاه در ۲۴ ساعت گذشته.",
+    "ar": "استناداً إلى نشاط هذا الجهاز في آخر ٢٤ ساعة."
+  },
+  "sourceHealth.empty": {
+    "en": "No recent activity recorded.",
+    "es": "No hay actividad reciente.",
+    "fa": "فعالیت تازه‌ای ثبت نشده است.",
+    "ar": "لم يُسجَّل نشاط حديث."
+  },
+  "sourceHealth.failed": {
+    "en": "Couldn’t load recent source activity.",
+    "es": "No se pudo cargar la actividad reciente de la fuente.",
+    "fa": "بارگیری فعالیت اخیر منبع ممکن نشد.",
+    "ar": "تعذّر تحميل نشاط المصدر الأخير."
+  },
+  "sourceHealth.healthy": {
+    "en": "Healthy",
+    "es": "Correcto",
+    "fa": "سالم",
+    "ar": "يعمل جيداً"
+  },
+  "sourceHealth.degraded": {
+    "en": "Degraded",
+    "es": "Con problemas",
+    "fa": "افت عملکرد",
+    "ar": "أداء متراجع"
+  },
+  "sourceHealth.auth": {
+    "en": "Sign-in required",
+    "es": "Se requiere iniciar sesión",
+    "fa": "نیاز به ورود",
+    "ar": "تسجيل الدخول مطلوب"
+  },
+  "sourceHealth.verify": {
+    "en": "Verification required",
+    "es": "Verificación necesaria",
+    "fa": "نیاز به تأیید",
+    "ar": "التحقق مطلوب"
+  },
+  "sourceHealth.limited": {
+    "en": "Rate limited",
+    "es": "Límite de solicitudes",
+    "fa": "محدودیت درخواست",
+    "ar": "تم تقييد عدد الطلبات"
+  },
+  "sourceHealth.outdated": {
+    "en": "Outdated",
+    "es": "Desactualizada",
+    "fa": "قدیمی",
+    "ar": "قديم"
+  },
+  "sourceHealth.unavailable": {
+    "en": "Unavailable",
+    "es": "No disponible",
+    "fa": "در دسترس نیست",
+    "ar": "غير متاح"
+  },
+  "sourceHealth.deprecated": {
+    "en": "Deprecated",
+    "es": "En desuso",
+    "fa": "منسوخ",
+    "ar": "متوقف الدعم"
+  },
+  "sourceHealth.incompatible": {
+    "en": "Incompatible",
+    "es": "Incompatible",
+    "fa": "ناسازگار",
+    "ar": "غير متوافق"
+  },
+  "sourceHealth.listings": {
+    "en": "Listings",
+    "es": "Listados",
+    "fa": "فهرست‌ها",
+    "ar": "القوائم"
+  },
+  "sourceHealth.bookList": {
+    "en": "Book list",
+    "es": "Lista de libros",
+    "fa": "فهرست کتاب‌ها",
+    "ar": "قائمة الكتب"
+  },
+  "sourceHealth.content": {
+    "en": "Chapter content",
+    "es": "Contenido del capítulo",
+    "fa": "محتوای فصل",
+    "ar": "محتوى الفصل"
+  },
+  "sourceHealth.filtered": {
+    "en": "Filtered results",
+    "es": "Resultados filtrados",
+    "fa": "نتایج پالایش‌شده",
+    "ar": "النتائج المصفاة"
+  },
+  "sourceHealth.playback": {
+    "en": "Playback",
+    "es": "Reproducción",
+    "fa": "پخش",
+    "ar": "التشغيل"
+  },
+  "sourceHealth.discovery": {
+    "en": "Discovery",
+    "es": "Explorar",
+    "fa": "کاوش",
+    "ar": "استكشاف"
+  },
+  "sourceHealth.catalog": {
+    "en": "Catalog",
+    "es": "Catálogo",
+    "fa": "فهرست",
+    "ar": "الفهرس"
+  },
+  "sourceHealth.images": {
+    "en": "Images",
+    "es": "Imágenes",
+    "fa": "تصاویر",
+    "ar": "الصور"
+  },
+  "sourceHealth.stats": {
+    "en": "Requests · {0}    Failures · {1}    Last response · {2} ms",
+    "es": "Solicitudes · {0}    Errores · {1}    Última respuesta · {2} ms",
+    "fa": "درخواست‌ها · {0}    خطاها · {1}    آخرین پاسخ · {2} میلی‌ثانیه",
+    "ar": "الطلبات · {0}    الإخفاقات · {1}    آخر استجابة · {2} مللي ثانية"
+  }
+}

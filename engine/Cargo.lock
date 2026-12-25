@@ -2238,6 +2238,7 @@ dependencies = [
  "flate2",
  "flutter_rust_bridge",
  "getrandom 0.4.4",
+ "httparse",
  "image",
  "jni",
  "libc",
@@ -2300,17 +2301,22 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "image",
  "nextreader_source_sdk",
+ "regex",
  "reqwest",
+ "roxmltree",
  "rustls",
  "scraper",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
+ "time",
  "ureq",
  "url",
  "wasmi",
+ "zip",
 ]
 
 [[package]]

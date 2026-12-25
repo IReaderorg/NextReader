@@ -89,6 +89,8 @@ class _RepositoryPageState extends State<_RepositoryPage> {
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final store = controller.store;
+    final url = _source!;
     final approved = await sheet<bool>(
       context,
       Column(
@@ -105,7 +107,9 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.pluginBatch,
+                        store is ReviewedPluginStore
+                            ? s.pluginPreviewFetch
+                            : s.pluginBatch,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(_source!, textDirection: TextDirection.ltr),
@@ -120,6 +124,7 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(row.subtitle(s)),
+                      Text(s.pluginSize(row.size.toString())),
                       Text(
                         row.sha256,
                         textDirection: TextDirection.ltr,
@@ -141,7 +146,9 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: Text(s.updateAll),
+                  child: Text(
+                    store is ReviewedPluginStore ? s.pluginReview : s.updateAll,
+                  ),
                 ),
               ],
             ),
@@ -158,9 +165,55 @@ class _RepositoryPageState extends State<_RepositoryPage> {
     if (revision != controller.library?.revision) {
       throw const PluginFailure(PluginIssue.stale);
     }
-    final updated = await controller.store.upgrade(_source!, [
-      for (final item in offers) item.sha256,
-    ], revision);
+    bool current() =>
+        mounted &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        security?.sealed != true &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession &&
+        url == _source &&
+        revision == controller.library?.revision;
+    if (store is ReviewedPluginStore) {
+      final packages = <PluginInstallEntry>[];
+      for (final offer in offers) {
+        if (!current()) return;
+        final plan = await store.previewInstall(
+          url,
+          offer,
+          revision,
+          approved: current,
+        );
+        if (plan.packages.length != 1 ||
+            plan.packages.single.dependencies.isNotEmpty ||
+            plan.packages.single.action != PluginInstallAction.upgrade) {
+          throw const PluginFailure(PluginIssue.individualRequired);
+        }
+        packages.add(plan.packages.single);
+      }
+      if (!mounted || !current()) return;
+      final accepted = await _confirmPackages(
+        context,
+        controller,
+        url,
+        packages,
+        roots: offers.map((entry) => entry.id).toSet(),
+        action: s.updateAll,
+        bulk: true,
+      );
+      if (!accepted || !current()) return;
+    }
+    final PluginLibrary updated;
+    try {
+      updated = await store.upgrade(url, [
+        for (final item in offers) item.sha256,
+      ], revision);
+    } on PluginFailure catch (failure) {
+      if (store is ReviewedPluginStore &&
+          failure.issue == PluginIssue.conflict) {
+        throw const PluginFailure(PluginIssue.individualRequired);
+      }
+      rethrow;
+    }
     controller.accept(updated);
     if (mounted &&
         security?.sealed != true &&
@@ -195,7 +248,7 @@ class _RepositoryPageState extends State<_RepositoryPage> {
       for (final row in catalog ?? const <PluginOffer>[])
         if (installed[row.id] case final prior?
             when prior.repositoryUrl == _source &&
-                prior.info.kind == row.kind &&
+                prior.info.sameKind(row) &&
                 prior.info.version < row.version)
           row.id: row,
     };

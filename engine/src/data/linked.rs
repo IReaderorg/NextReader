@@ -5,10 +5,10 @@ use crate::domain::{
     BookSummary,
     linked::{LinkedChapter, LinkedDetails, LinkedRepository, check_count},
     migration::RefreshResult,
+    shelf_query::MAX_PAGE,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
 
 pub fn open(db: &str) -> Result<impl LinkedRepository + use<>, String> {
     SqliteLibrary::open(db)
@@ -32,22 +32,61 @@ pub(super) const INSERT_CHAPTER_LINK: &str =
 pub(super) const CHANGED_SOURCE: &str =
     "This book has changed sources. Reopen it before refreshing.";
 
+#[derive(Clone, Copy)]
+struct ExistingChapter {
+    ordinal: u32,
+    title_changed: bool,
+    date_changed: bool,
+}
+
+/// Inputs are canonical, first-occurrence-only chapter links. Join a small
+/// batch against the existing (book_id,chapter_url) index. Keep only ordinal
+/// and change flags, never a second full copy of every stored URL or title.
+fn changes(
+    conn: &Connection,
+    id: u32,
+    chapters: &[LinkedChapter],
+) -> Result<Vec<Option<ExistingChapter>>, String> {
+    let mut matches = vec![None; chapters.len()];
+    for (page, group) in chapters.chunks(MAX_PAGE).enumerate() {
+        let mut args: Vec<&dyn ToSql> = Vec::with_capacity(1 + group.len() * 3);
+        args.push(&id);
+        let mut values = String::new();
+        for (index, chapter) in group.iter().enumerate() {
+            if index != 0 {
+                values.push(',');
+            }
+            let first = args.len() + 1;
+            values.push_str(&format!("({index},?{first},?{},?{})", first + 1, first + 2));
+            args.push(&chapter.url);
+            args.push(&chapter.title);
+            args.push(&chapter.uploaded_at_ms);
+        }
+        let mut query = conn.prepare_cached(&format!(
+            "WITH incoming(position,url,title,stamp) AS (VALUES {values})
+             SELECT i.position,l.ordinal,c.title<>i.title,l.uploaded_at_ms IS NOT i.stamp
+             FROM incoming i JOIN linked_chapters l ON l.book_id=?1 AND l.chapter_url=i.url
+             JOIN chapters c ON c.book_id=l.book_id AND c.ordinal=l.ordinal"
+        )).map_err(db_error)?;
+        let mut rows = query.query(args.as_slice()).map_err(db_error)?;
+        while let Some(row) = rows.next().map_err(db_error)? {
+            let position: usize = row.get(0).map_err(db_error)?;
+            matches[page * MAX_PAGE + position] = Some(ExistingChapter {
+                ordinal: row.get(1).map_err(db_error)?,
+                title_changed: row.get(2).map_err(db_error)?,
+                date_changed: row.get(3).map_err(db_error)?,
+            });
+        }
+    }
+    Ok(matches)
+}
+
 pub(super) fn append_chapters(
     conn: &Connection,
     id: u32,
     chapters: &[LinkedChapter],
     refresh_titles: bool,
 ) -> Result<u32, String> {
-    let mut query = conn
-        .prepare("SELECT chapter_url,ordinal FROM linked_chapters WHERE book_id=?")
-        .map_err(db_error)?;
-    let existing = query
-        .query_map([id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
-        })
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<HashMap<_, _>>>()
-        .map_err(db_error)?;
     // Sparse mappings retain local-only chapters, so linked row count is
     // not the next available ordinal.
     let occupied: u32 = conn
@@ -55,11 +94,12 @@ pub(super) fn append_chapters(
             r.get(0)
         })
         .map_err(db_error)?;
-    let count = occupied as usize
-        + chapters
-            .iter()
-            .filter(|c| !existing.contains_key(&c.url))
-            .count();
+    let existing = if occupied == 0 {
+        vec![None; chapters.len()]
+    } else {
+        changes(conn, id, chapters)?
+    };
+    let count = occupied as usize + existing.iter().filter(|row| row.is_none()).count();
     check_count(count)?;
     let mut update = conn
         .prepare("UPDATE chapters SET title=?1 WHERE book_id=?2 AND ordinal=?3 AND title<>?1")
@@ -73,15 +113,15 @@ pub(super) fn append_chapters(
         )
         .map_err(db_error)?;
     let mut next = occupied;
-    for chapter in chapters {
+    for (chapter, known) in chapters.iter().zip(existing) {
         let uploaded = chapter.uploaded_at_ms.filter(|date| *date > 0);
-        if let Some(ordinal) = existing.get(&chapter.url) {
-            if let Some(ms) = uploaded {
-                date.execute(params![ms, id, ordinal]).map_err(db_error)?;
+        if let Some(known) = known {
+            if let Some(ms) = uploaded.filter(|_| known.date_changed) {
+                date.execute(params![ms, id, known.ordinal]).map_err(db_error)?;
             }
-            if refresh_titles {
+            if refresh_titles && known.title_changed {
                 update
-                    .execute(params![chapter.title, id, ordinal])
+                    .execute(params![chapter.title, id, known.ordinal])
                     .map_err(db_error)?;
             }
         } else {
@@ -95,7 +135,7 @@ pub(super) fn append_chapters(
     }
     if refresh_titles || occupied != next {
         conn.execute(
-            "UPDATE books SET chapter_count=? WHERE id=?",
+            "UPDATE books SET chapter_count=?1 WHERE id=?2 AND chapter_count<>?1",
             params![next, id],
         )
         .map_err(db_error)?;
@@ -132,14 +172,23 @@ fn write_link(
 ) -> Result<RefreshResult, String> {
     let digest = linked_digest(&details.source_id, &details.book_url);
     let id = if let Some(id) = existing {
+        // A successful no-change refresh advances the existing clock without
+        // firing personal sync's UPDATE OF title,author trigger.
+        let changed = tx.execute(
+            "UPDATE books SET title=?1,author=?2,publication_status=coalesce(?3,publication_status),
+                last_updated=unixepoch('subsec')
+             WHERE id=?4 AND (title<>?1 OR author<>?2)",
+            params![details.title, details.author, details.publication_status, id],
+        ).map_err(db_error)?;
+        if changed == 0 {
+            tx.execute(
+                "UPDATE books SET publication_status=coalesce(?,publication_status),
+                    last_updated=unixepoch('subsec') WHERE id=?",
+                params![details.publication_status, id],
+            ).map_err(db_error)?;
+        }
         tx.execute(
-                "UPDATE books SET title=?, author=?,
-                 publication_status=COALESCE(?,publication_status),last_updated=unixepoch('subsec') WHERE id=?",
-                params![details.title, details.author, details.publication_status, id],
-            )
-            .map_err(db_error)?;
-        tx.execute(
-            "UPDATE linked_books SET synopsis=? WHERE book_id=?",
+            "UPDATE linked_books SET synopsis=?1 WHERE book_id=?2 AND synopsis<>?1",
             params![details.synopsis, id],
         )
         .map_err(db_error)?;

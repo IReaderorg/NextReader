@@ -1,0 +1,263 @@
+use super::{EXPIRED, INVALID, LIMIT, Metadata, PERMISSION, Request, Response, Segment, Track, VERSION};
+use crate::media::{identity, label};
+use crate::policy::{NetworkPolicy, validate_public_https_url};
+use std::collections::HashSet;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_MS: u64 = u32::MAX as u64;
+const MAX_TEXT: usize = 1024 * 1024;
+const MAX_EXACT_JSON_INTEGER: u64 = (1 << 53) - 1;
+const LAST_UNIX_SECOND_9999: u64 = 253_402_300_799;
+const WORK_KINDS: &[&str] = &[
+    "novel", "comic", "manga", "manhwa", "manhua", "movie", "anime", "series",
+    "serial", "audiobook", "podcast", "article", "rich_article", "epub", "pdf",
+    "cbz", "mixed", "tv", "radio", "broadcast", "live",
+];
+const PART_KINDS: &[&str] = &[
+    "chapter", "episode", "special", "volume", "track", "article", "document", "movie", "programme",
+];
+
+fn key(value: &str) -> bool {
+    if !identity(value) || value.contains("//") || value.split('/').any(|p| matches!(p, "." | "..")) {
+        return false;
+    }
+    if !value.contains([':', '%']) {
+        return true;
+    }
+    let lower = value.to_ascii_lowercase();
+    !["http:", "https:", "file:", "javascript:", "data:", "blob:"]
+        .into_iter()
+        .any(|prefix| lower.starts_with(prefix))
+        && !["%3f", "%23", "%5c", "%2f%2f", "%25"].into_iter().any(|s| lower.contains(s))
+}
+
+fn cursor(value: &str) -> bool {
+    label(value, 512) && value == value.trim() && !value.contains("://")
+}
+
+pub(super) fn request(req: &Request) -> Result<(), String> {
+    if !key(&req.work_key)
+        || req.cursor.as_deref().is_some_and(|s| !cursor(s))
+        || req.part_key.as_deref().is_some_and(|s| !key(s))
+        || req.asset_key.as_deref().is_some_and(|s| !key(s) || req.part_key.is_none())
+    {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+fn language(tag: &Option<String>) -> bool {
+    tag.as_deref().is_none_or(|s| {
+        s.len() <= 64 && s.split(['-', '_']).all(|part| {
+            !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+    })
+}
+
+fn name(value: &str) -> bool {
+    value.len() <= 128 && value.split('.').all(|part| {
+        !part.is_empty()
+            && part.bytes().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
+            })
+    })
+}
+
+fn metadata(values: &Metadata) -> bool {
+    values.iter().all(|(namespace, item)| {
+        namespace.contains('.') && name(namespace) && item.version > 0
+            && item.values.iter().all(|(field, value)| name(field) && label(value, 1024))
+    })
+}
+
+fn body(value: &str, max: usize) -> bool {
+    value.len() <= max && !value.trim().is_empty()
+        && !value.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+}
+
+fn unique(values: &[String], primary: &str, valid: impl Fn(&str) -> bool) -> bool {
+    let mut keys = HashSet::new();
+    values.iter().all(|s| s != primary && valid(s) && keys.insert(s))
+}
+
+// Keep public links separate from temporary signed asset URLs. An encoded
+// separator must not smuggle a query, credentials or path parameters into a
+// public link. Unicode slugs and escaped spaces remain valid.
+pub(crate) fn share_path(path: &str) -> bool {
+    let mut bytes = path.bytes();
+    while let Some(c) = bytes.next() {
+        match c {
+            b'%' => {
+                let (Some(a), Some(b)) = (bytes.next(), bytes.next()) else {
+                    return false;
+                };
+                if (a, b) != (b'2', b'0') && !(matches!(a.to_ascii_lowercase(), b'8'..=b'9' | b'a'..=b'f')
+                    && b.is_ascii_hexdigit())
+                {
+                    return false;
+                }
+            }
+            b'/' | b'-' | b'_' | b'~' | b'.' => {}
+            _ if c.is_ascii_alphanumeric() => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn link(raw: &str, policy: &NetworkPolicy, share: bool) -> Result<(), String> {
+    let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
+    if raw.contains('\\') || raw.contains(char::is_control) || raw.contains(char::is_whitespace)
+        || policy.validate_cached_response(raw, "").is_err()
+        || share && (url.as_str() != raw || url.query().is_some() || !share_path(url.path()))
+    {
+        return Err(PERMISSION.into());
+    }
+    Ok(())
+}
+
+pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) -> Result<(), String> {
+    let work = &reply.work;
+    if reply.kind != "content" || reply.version != VERSION
+        || reply.next_cursor.as_deref().is_some_and(|s| !cursor(s) || Some(s) == req.cursor.as_deref())
+        || work.key != req.work_key || !WORK_KINDS.contains(&work.kind.as_str())
+        || !label(&work.title, 512) || !language(&work.language)
+        || !unique(&work.aliases, &work.key, key)
+        || !unique(&work.titles, &work.title, |s| label(s, 512))
+        || !work.external_ids.iter().all(|(id, value)| name(id) && key(value))
+        || !metadata(&work.metadata) || work.parts.is_empty()
+        || req.part_key.is_some() && work.parts.len() != 1
+    {
+        return Err(INVALID.into());
+    }
+    if let Some(url) = &work.share_url {
+        link(url, policy, true)?;
+    }
+    let mut groups = HashSet::new();
+    for group in &work.collections {
+        if !key(&group.key) || !groups.insert(group.key.as_str()) || !label(&group.title, 512)
+            || !matches!(group.kind.as_str(), "volume" | "season" | "collection")
+        {
+            return Err(INVALID.into());
+        }
+    }
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| EXPIRED)?.as_secs();
+    let mut parts = HashSet::new();
+    let (mut segment_count, mut cue_count, mut track_count) = (0, 0, 0);
+    for part in &work.parts {
+        if !key(&part.key) || !parts.insert(&part.key) || !PART_KINDS.contains(&part.kind.as_str())
+            || req.part_key.as_ref().is_some_and(|id| id != &part.key || part.segments.is_empty())
+            || part.collection_key.as_deref().is_some_and(|id| !groups.contains(id))
+            || !label(&part.title, 512) || !language(&part.language)
+            || part.number.as_deref().is_some_and(|s| !label(s, 64))
+            || [&part.scanlator, &part.publisher, &part.uploader]
+                .into_iter().flatten().any(|s| !label(s, 256))
+            || !matches!(part.direction.as_deref(), None | Some("ltr" | "rtl" | "vertical"))
+            || !metadata(&part.metadata)
+        {
+            return Err(INVALID.into());
+        }
+        let mut keys = HashSet::new();
+        let mut resolved = req.asset_key.is_none();
+        for segment in &part.segments {
+            segment_count += 1;
+            cue_count += segment.transcript.len();
+            track_count += segment.tracks.len();
+            if segment_count > 2048 || cue_count > 6000 || track_count > 4096 {
+                return Err(LIMIT.into());
+            }
+            if !keys.insert(&segment.key) || !valid_segment(segment) {
+                return Err(INVALID.into());
+            }
+            let selected = req.asset_key.as_ref() == Some(&segment.key);
+            resolved |= selected && (segment.text.is_some()
+                || segment.kind == "subtitle" && !segment.transcript.is_empty());
+            for track in &segment.tracks {
+                if !keys.insert(&track.key) || !compatible(&segment.kind, &track.kind) {
+                    return Err(INVALID.into());
+                }
+                check_track(track, policy, now)?;
+                resolved |= track.url.is_some() && (req.asset_key.as_ref() == Some(&track.key)
+                    || selected && track.kind == segment.kind);
+            }
+        }
+        if !resolved {
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
+}
+
+fn interval(start: u64, end: u64) -> bool {
+    start < end && end <= MAX_MS
+}
+
+fn valid_segment(segment: &Segment) -> bool {
+    if !key(&segment.key) || !metadata(&segment.metadata)
+        || segment.alt.as_deref().is_some_and(|s| !body(s, 1024))
+        || segment.narrator.as_deref().is_some_and(|s| !label(s, 256))
+        || segment.start_ms.is_some_and(|n| n >= MAX_MS)
+        || segment.end_ms.is_some_and(|n| !interval(segment.start_ms.unwrap_or(0), n))
+        || segment.text.as_deref().is_some_and(|text| !body(text, MAX_TEXT))
+    {
+        return false;
+    }
+
+    let format = segment.format.as_deref();
+    let primary = segment.tracks.iter().any(|t| t.kind == segment.kind);
+    let supported = match segment.kind.as_str() {
+        "text" => segment.text.is_some() && segment.tracks.is_empty()
+            && matches!(format, None | Some("plain" | "text" | "html" | "markdown")),
+        "subtitle" => (primary || segment.text.is_some() || !segment.transcript.is_empty())
+            && matches!(format, None | Some("plain" | "text" | "srt" | "vtt" | "webvtt" | "ass" | "ssa")),
+        "image" | "audio" | "video" | "document" => {
+            primary && segment.text.is_none() && format.is_none_or(|s| label(s, 64))
+        }
+        _ => false,
+    };
+    if !supported {
+        return false;
+    }
+    // Preserve overlapping captions and their order. Only exact duplicates
+    // are ambiguous when combining multiple tracks or a second page.
+    let mut cues = HashSet::new();
+    let mut markers = HashSet::new();
+    segment.transcript.iter().all(|cue| {
+        interval(cue.start_ms, cue.end_ms) && body(&cue.text, 1024)
+            && cues.insert((cue.start_ms, cue.end_ms, &cue.text))
+    }) && segment.markers.iter().all(|marker| {
+        interval(marker.start_ms, marker.end_ms)
+            && matches!(marker.kind.as_str(), "intro" | "outro" | "recap" | "preview" | "chapter" | "ad" | "highlight")
+            && markers.insert((marker.start_ms, marker.end_ms, &marker.kind))
+    })
+}
+
+fn compatible(segment: &str, track: &str) -> bool {
+    segment == track || matches!((segment, track), ("video", "audio" | "subtitle") | ("audio", "subtitle"))
+}
+
+fn check_track(track: &Track, policy: &NetworkPolicy, now: u64) -> Result<(), String> {
+    if !key(&track.key) || !label(&track.label, 256) || !language(&track.language)
+        || [&track.edition, &track.server].into_iter().flatten().any(|s| !label(s, 256))
+        || [&track.format, &track.codec, &track.region].into_iter().flatten().any(|s| !label(s, 64))
+        || !matches!(track.dynamic_range.as_deref(),
+            None | Some("sdr" | "hdr" | "hdr10" | "hdr10_plus" | "dolby_vision" | "hlg"))
+        || !matches!((track.width, track.height), (None, None) | (Some(1..=65536), Some(1..=65536)))
+        || track.bitrate == Some(0) || track.channels.is_some_and(|n| !(1..=64).contains(&n))
+        || track.frame_rate_milli.is_some_and(|n| !(1..=1_000_000).contains(&n))
+        || track.size.is_some_and(|n| !(1..=MAX_EXACT_JSON_INTEGER).contains(&n))
+        || track.duration_ms.is_some_and(|n| !interval(0, n))
+        || track.expires_at.is_some_and(|n| n > LAST_UNIX_SECOND_9999)
+    {
+        return Err(INVALID.into());
+    }
+    if track.expires_at.is_some_and(|n| n <= now) {
+        return Err(EXPIRED.into());
+    }
+    match (track.url.as_deref(), track.deferred_key.as_deref()) {
+        (Some(url), None) => link(url, policy, false),
+        (None, Some(handle)) if key(handle) => Ok(()),
+        _ => Err(INVALID.into()),
+    }
+}

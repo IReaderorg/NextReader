@@ -127,93 +127,141 @@ class ChapterTools extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final hasQuery = search?.text.isNotEmpty ?? false;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final customView = view.filters.isNotEmpty ||
+        view.order != ChapterOrder.source ||
+        view.descending ||
+        view.numbersOnly;
+    Widget tool(
+      String label,
+      IconData icon,
+      VoidCallback? action, {
+      bool? selected,
+    }) => IconButton(
+      tooltip: label,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(Space.target),
+        backgroundColor: selected == true ? colors.secondaryContainer : null,
+        foregroundColor: selected == true ? colors.onSecondaryContainer : null,
+      ),
+      icon: Icon(icon),
+      isSelected: selected,
+      onPressed: active ? action : null,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.sm,
+          runSpacing: Space.xs,
           children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  strings.chapters,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                if (visibleCount case final count?)
+            Semantics(
+              header: true,
+              child: Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   Text(
-                    totalCount != null && count != totalCount
-                        ? strings.chapterRatio(count, totalCount!)
-                        : strings.bookCount(count),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    strings.chapters,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-              ],
+                  if (visibleCount case final count?)
+                    Text(
+                      totalCount != null && count != totalCount
+                          ? strings.chapterRatio(count, totalCount!)
+                          : strings.bookTabCount(count),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
             Wrap(
               children: [
                 if (onDownload != null)
-                  IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: Space.control,
-                      ),
-                    ),
-                    tooltip: strings.downloadChapters,
-                    icon: const Icon(Icons.download_outlined),
-                    onPressed: active ? onDownload : null,
-                  ),
-                IconButton.filledTonal(
-                  tooltip: search == null
-                      ? strings.searchChapters
-                      : strings.closeSearch,
-                  isSelected: search != null,
-                  icon: const Icon(Icons.search),
-                  onPressed: active ? onSearch : null,
-                ),
+                  tool(strings.downloadChapters, Icons.download_outlined, onDownload),
                 if (onLocate != null)
-                  IconButton.filledTonal(
-                    tooltip: strings.findCurrentChapter,
-                    icon: const Icon(Icons.location_on_rounded),
-                    onPressed: active ? onLocate : null,
-                  ),
+                  tool(strings.findCurrentChapter, Icons.my_location_rounded, onLocate),
                 if (onFirstUnread != null)
-                  IconButton.filledTonal(
-                    tooltip: strings.bookJumpFirstUnread,
-                    icon: const Icon(Icons.mark_chat_unread_outlined),
-                    onPressed: active ? onFirstUnread : null,
-                  ),
-                IconButton.filledTonal(
-                  tooltip: strings.filterAndSort,
-                  isSelected: view.filters.isNotEmpty,
-                  icon: const Icon(Icons.sort_rounded),
-                  onPressed: !active
-                      ? null
-                      : () async {
-                          final change = await chapterOptions(context, view);
-                          if (context.mounted && change != null) onView(change);
-                        },
+                  tool(strings.bookJumpFirstUnread, Icons.mark_chat_unread_outlined, onFirstUnread),
+                tool(
+                  search == null ? strings.searchChapters : strings.closeSearch,
+                  search == null ? Icons.search_rounded : Icons.search_off_rounded,
+                  onSearch,
+                  selected: search != null,
+                ),
+                tool(
+                  strings.filterAndSort,
+                  Icons.tune_rounded,
+                  () async {
+                    final change = await chapterOptions(context, view);
+                    if (context.mounted && change != null) onView(change);
+                  },
+                  selected: customView,
                 ),
               ],
             ),
           ],
         ),
-        const Divider(),
+        if (search != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: TextField(
+              controller: search,
+              focusNode: searchFocus,
+              textInputAction: TextInputAction.search,
+              autofocus: true,
+              enabled: active,
+              onChanged: onQuery,
+              onSubmitted: onSubmit,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: colors.surfaceContainerHigh,
+                border: const OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: Space.control,
+                ),
+                prefixIcon: const Icon(Icons.search_rounded),
+                hintText: strings.searchChapters,
+                hintMaxLines: 4,
+                suffixIcon: IconButton(
+                  tooltip: hasQuery ? strings.clearSearch : strings.close,
+                  icon: const Icon(Icons.close),
+                  onPressed: !active
+                      ? null
+                      : !hasQuery
+                      ? onSearch
+                      : () {
+                          search!.clear();
+                          onQuery('');
+                          searchFocus.requestFocus();
+                        },
+                ),
+              ),
+            ),
+          ),
         if (view.filters.isNotEmpty)
           Wrap(
             spacing: Space.sm,
             children: [
               for (final filter in view.filters.entries)
                 InputChip(
+                  avatar: Icon(
+                    filter.value ? Icons.check_rounded : Icons.visibility_off_outlined,
+                    size: 18,
+                    semanticLabel: filter.value ? strings.chapterFilterOnly : strings.hide,
+                  ),
                   label: Text(
-                    [
-                      if (!filter.value) strings.hide,
-                      filterLabel(strings, filter.key),
-                    ].join(' '),
+                    filterLabel(strings, filter.key),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   onDeleted: active
                       ? () => onView(view.without(filter.key))
@@ -221,34 +269,7 @@ class ChapterTools extends StatelessWidget {
                 ),
             ],
           ),
-        if (search != null)
-          TextField(
-            controller: search,
-            focusNode: searchFocus,
-            textInputAction: TextInputAction.search,
-            autofocus: true,
-            enabled: active,
-            onChanged: onQuery,
-            onSubmitted: onSubmit,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: strings.searchChapters,
-              hintMaxLines: 4,
-              suffixIcon: IconButton(
-                tooltip: hasQuery ? strings.clearSearch : strings.close,
-                icon: const Icon(Icons.close),
-                onPressed: !active
-                    ? null
-                    : !hasQuery
-                    ? onSearch
-                    : () {
-                        search!.clear();
-                        onQuery('');
-                        searchFocus.requestFocus();
-                      },
-              ),
-            ),
-          ),
+        const Divider(height: Space.lg),
       ],
     );
   }

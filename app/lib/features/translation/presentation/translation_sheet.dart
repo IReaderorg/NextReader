@@ -15,6 +15,7 @@ import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
 import 'shared_settings.dart' show sharingError;
+import 'translation_credentials.dart';
 import 'translation_messages.dart';
 
 part 'approved_publication.dart';
@@ -614,37 +615,14 @@ class _TranslationSheetState extends State<TranslationSheet>
             }),
           ),
         const SizedBox(height: Space.md),
-        if (server.provider.onDevice)
-          Text(
-            server.provider == TranslationProviderKind.geminiNano
-                ? s.deviceNanoManage
-                : s.deviceManageHint,
-          )
-        else if (server.provider.showLocalNetworkWarning(server.endpoint))
-          Text(s.tuningOllamaHttp)
-        else if (server.provider == TranslationProviderKind.googleTranslate)
-          Text(s.providerGoogleHint)
-        else if (kIsWeb)
-          Text(s.providerNativeKeys)
-        else
-          TextField(
-            key: const ValueKey('translation-key'),
-            controller: _key,
-            obscureText: true,
-            enableIMEPersonalizedLearning: false,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofillHints: null,
-            maxLength: 512,
-            decoration: InputDecoration(
-              labelText: s.translationApiKey,
-              helperText: _batch
-                  ? s.translationBatchKeyHint
-                  : s.translationKeyHint,
-              helperMaxLines: 4,
-              counterText: '',
-            ),
-          ),
+        TranslationCredentials(
+          fieldKey: const ValueKey('translation-key'),
+          server: server,
+          controller: _key,
+          helperText: _batch
+              ? s.translationBatchKeyHint
+              : s.translationKeyHint,
+        ),
         if (_save && !_submitted && _canQueueNext) _followingChoice(data),
         if (_save &&
             !_submitted &&

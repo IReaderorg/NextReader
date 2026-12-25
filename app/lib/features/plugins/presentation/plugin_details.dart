@@ -1,12 +1,17 @@
 part of 'plugins_page.dart';
 
-enum _Command { configure, check, rollback, remove }
+enum _Command { configure, run, check, rollback, remove }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.plugin, required this.canConfigure});
+  const _Details({
+    required this.plugin,
+    required this.canConfigure,
+    required this.canRun,
+  });
 
   final PluginPackage plugin;
   final bool canConfigure;
+  final bool canRun;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +27,14 @@ class _Details extends StatelessWidget {
           const SizedBox(height: Space.lg),
           SettingsGroup(
             children: [
+              if (canRun)
+                ActionTile(
+                  icon: Icons.play_arrow_rounded,
+                  title: s.pluginRun,
+                  onTap: () => choose(_Command.run),
+                )
+              else if (plugin.enabled && kind == PluginKind.tool)
+                ListTile(title: Text(s.pluginUnsupported)),
               if (canConfigure)
                 ActionTile(
                   icon: Icons.tune_rounded,
@@ -30,6 +43,7 @@ class _Details extends StatelessWidget {
                     PluginKind.timer => s.readingBreakTitle,
                     PluginKind.tts => s.appHomeStudio,
                     PluginKind.translation => s.readingRuleTitle,
+                    PluginKind.tool => s.pluginRun,
                   },
                   onTap: () => choose(_Command.configure),
                 ),
@@ -42,7 +56,9 @@ class _Details extends StatelessWidget {
               if (plugin.rollbackVersion case final version?)
                 ActionTile(
                   icon: Icons.restore_rounded,
-                  title: s.pluginRollback(version.toString()),
+                  title: version == 0
+                      ? s.pluginGroupRollback
+                      : s.pluginRollback(version.toString()),
                   onTap: () => choose(_Command.rollback),
                 ),
               ActionTile(
@@ -129,7 +145,7 @@ Future<void> _review(
   final s = context.l10n;
   if (before != null) {
     if (before.repositoryUrl != url ||
-        before.info.kind != offer.kind ||
+        !before.info.sameKind(offer) ||
         offer.version < before.info.version) {
       throw const PluginFailure(PluginIssue.conflict);
     }
@@ -144,6 +160,8 @@ Future<void> _review(
 
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
+  final store = controller.store;
+  final reviewed = bytes == null && url != null && store is ReviewedPluginStore;
   final approved = await sheet<bool>(
     context,
     SingleChildScrollView(
@@ -154,11 +172,17 @@ Future<void> _review(
           _Identity(offer, url: url, preview: preview),
           const SizedBox(height: Space.lg),
           Text(s.pluginTrust),
+          if (reviewed) ...[
+            const SizedBox(height: Space.sm),
+            Text(s.pluginPreviewFetch),
+          ],
           const SizedBox(height: Space.lg),
           FilledButton.icon(
             onPressed: () => Navigator.pop(context, true),
             icon: const Icon(Icons.download_outlined),
-            label: Text(before == null ? s.install : s.update),
+            label: Text(
+              reviewed ? s.pluginReview : before == null ? s.install : s.update,
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -177,9 +201,37 @@ Future<void> _review(
   if (revision != controller.library?.revision) {
     throw const PluginFailure(PluginIssue.stale);
   }
-  final next = bytes == null
-      ? await controller.store.install(url!, offer, revision)
-      : await controller.store.importFile(bytes, offer.sha256, revision);
+  bool current() =>
+      context.mounted &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      identical(security, SecurityScope.maybeOf(context)) &&
+      security?.sealed != true &&
+      session == security?.coverSession &&
+      revision == controller.library?.revision;
+  final PluginLibrary next;
+  if (bytes != null) {
+    next = await store.importFile(bytes, offer.sha256, revision);
+  } else if (url != null && store is ReviewedPluginStore) {
+    final plan = await store.previewInstall(
+      url,
+      offer,
+      revision,
+      approved: current,
+    );
+    if (!context.mounted || !current()) return;
+    final accepted = await _confirmPackages(
+      context,
+      controller,
+      url,
+      plan.packages,
+      roots: {offer.id},
+      action: before == null ? s.install : s.update,
+    );
+    if (!accepted || !current()) return;
+    next = await plan.apply(current);
+  } else {
+    next = await store.install(url!, offer, revision);
+  }
   controller.accept(next);
   if (!context.mounted ||
       security?.sealed == true ||

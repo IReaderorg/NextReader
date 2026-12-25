@@ -87,9 +87,14 @@ class _AddSourcePageState extends State<AddSourcePage> {
       });
     } on FormatException {
       if (mounted) setState(() => _error = (s) => s.sourceInstallAddress);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _error = (s) => s.sourceInstallRepositoryFailed);
+        final issue = SourceFailure.reason(error);
+        setState(() {
+          _error = issue == SourceIssue.unavailable
+              ? (s) => s.sourceInstallRepositoryFailed
+              : issue.label;
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -107,15 +112,48 @@ class _AddSourcePageState extends State<AddSourcePage> {
       final bytes = await (widget.pickFile ?? pickWasmFile)();
       if (bytes == null || !mounted) return;
       await _registry.load();
-      final preview = await _backend.inspectLocalWasm(bytes);
+      final backend = _backend;
+      final options = backend is VariantInstaller
+          ? await backend.inspectVariants(bytes)
+          : [await backend.inspectLocalWasm(bytes)];
       if (!mounted) return;
-      _originsInput.text = preview.baseUrls.join('\n');
-      setState(() => _local = preview);
-    } catch (_) {
-      if (mounted) {
+      final visible = options.where((it) => _registry.allows(it.adult)).toList();
+      if (visible.isEmpty) {
         setState(() {
           _local = null;
-          _error = (s) => s.sourceInstallInspectFailed;
+          _error = (s) => s.sourceInstallLocked;
+        });
+        return;
+      }
+      final preview = options.length == 1
+          ? visible.single
+          : await showDialog<LocalWasmPreview>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: Text(context.l10n.sourceInstallVariant),
+                children: [
+                  for (final item in visible)
+                    ListTile(
+                      title: Text(item.name),
+                      subtitle: Text(item.id),
+                      trailing: Text(item.language),
+                      onTap: () => Navigator.pop(context, item),
+                    ),
+                ],
+              ),
+            );
+      if (!mounted || preview == null || !_registry.allows(preview.adult)) return;
+      _originsInput.text = preview.baseUrls.join('\n');
+      setState(() => _local = preview);
+    } catch (error) {
+      if (mounted) {
+        final issue = SourceFailure.reason(error);
+        setState(() {
+          _local = null;
+          _error = issue == SourceIssue.unavailable ||
+                  issue == SourceIssue.invalidSource
+              ? (s) => s.sourceInstallInspectFailed
+              : issue.label;
         });
       }
     } finally {
@@ -164,7 +202,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
       adult: preview.adult,
       localFile: true,
       apply: () async {
-        await _backend.installLocalWasm(
+        final backend = _backend;
+        if (backend is VariantInstaller) {
+          await backend.installVariant(
+            preview,
+            approvedOrigins: origins,
+            coverOrigins: const [],
+          );
+          return;
+        }
+        await backend.installLocalWasm(
           Uint8List.fromList(preview.bytes),
           approvedOrigins: origins,
           coverOrigins: const [],

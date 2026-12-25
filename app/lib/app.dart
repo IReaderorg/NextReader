@@ -28,6 +28,7 @@ import 'features/speech/speech_services.dart'
     show speechRepository, speechSupported;
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
+import 'features/video/video_services.dart' show mediaDownloads;
 import 'design/chapter_body.dart';
 import 'design/command_palette.dart';
 import 'design/controls.dart';
@@ -50,7 +51,9 @@ import 'features/library/presentation/epub_transfer_sheet.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/reader/fonts.dart' show ReaderFontRepository;
 import 'features/sources/domain/source.dart';
+import 'features/sources/source_services.dart' show revokeTemporarySourceAccess;
 import 'features/sources/webview_challenge.dart';
+import 'features/sources/presentation/browse_page.dart' show BrowsePage;
 import 'features/sources/presentation/add_source_page.dart';
 import 'features/sources/presentation/available_sources_view.dart';
 import 'features/sources/presentation/sources_page.dart';
@@ -129,8 +132,40 @@ class _NextReaderState extends State<NextReader> {
   @override
   void initState() {
     super.initState();
+    settings.addListener(_sourcePrivacyChanged);
+    widget.security?.addListener(_sourcePrivacyChanged);
+    _sourcePrivacyChanged();
     unawaited(DeviceDisplay.watchAccents(settings.setSystemAccents));
     unawaited(services.plugins?.restore());
+  }
+
+  bool _private = false;
+  bool _adultRestricted = false;
+
+  void _sourcePrivacyChanged() {
+    final restricted = settings.incognito || widget.security?.sealed == true;
+    final adult = widget.security?.session.adultLocked == true;
+    if ((restricted && !_private) || (adult && !_adultRestricted)) {
+      _revokeAccess();
+    }
+    _private = restricted;
+    _adultRestricted = adult;
+  }
+
+  void _revokeAccess() {
+    unawaited(revokeTemporarySourceAccess().catchError((Object _) {}));
+    unawaited(mediaDownloads.suspend().catchError((Object _) {}));
+  }
+
+  @override
+  void didUpdateWidget(NextReader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.security != oldWidget.security) {
+      oldWidget.security?.removeListener(_sourcePrivacyChanged);
+      widget.security?.addListener(_sourcePrivacyChanged);
+      _revokeAccess();
+      _sourcePrivacyChanged();
+    }
   }
 
   Future<void> _configurePlugin(BuildContext context, PluginKind kind) =>
@@ -139,10 +174,47 @@ class _NextReaderState extends State<NextReader> {
         PluginKind.tts => showAudioStudio(context),
         PluginKind.translation => showTranslationSettings(context),
         PluginKind.timer => showReaderPreferences(context, settings),
+        PluginKind.tool => Future<void>.value(),
       };
+
+  Future<void> _openPluginSource(BuildContext context, String sourceId) async {
+    final registry = downloads.registry;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final route = ModalRoute.of(context);
+    bool active() =>
+        context.mounted &&
+        mounted &&
+        route?.isCurrent == true &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        identical(security, SecurityScope.maybeOf(context));
+    try {
+      await registry.load();
+    } catch (_) {
+      if (active()) notify(context, context.l10n.sourceHubLoadFailed);
+      return;
+    }
+    if (!active()) return;
+    final home = _home.currentState;
+    final item = registry.find(sourceId);
+    if (item == null ||
+        !registry.allows(item.source.adult) ||
+        !item.enabled ||
+        home == null) {
+      notify(context, context.l10n.sourceRecoveryUnavailable);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BrowsePage(sources: [item.source], onSave: home._save),
+      ),
+    );
+  }
 
   void _libraryCleared() {
     if (!mounted) return;
+    _revokeAccess();
     downloads.forgetLibrary();
     activity?.forgetLibrary();
     if (speechSupported) {
@@ -164,6 +236,9 @@ class _NextReaderState extends State<NextReader> {
 
   @override
   void dispose() {
+    settings.removeListener(_sourcePrivacyChanged);
+    widget.security?.removeListener(_sourcePrivacyChanged);
+    _revokeAccess();
     unawaited(DeviceDisplay.watchAccents(null));
     if (widget.downloads == null) downloads.dispose();
     if (widget.services == null) services.dispose();
@@ -196,6 +271,7 @@ class _NextReaderState extends State<NextReader> {
                 return PluginScope(
                   controller: services.plugins,
                   configure: _configurePlugin,
+                  openSource: _openPluginSource,
                   enabled: services.plugins?.enabled ?? const [],
                   child: MaterialApp(
                     onGenerateTitle: (context) => context.l10n.appHomeTitle,
@@ -418,8 +494,10 @@ class _HomeState extends State<_Home> {
       _stopUpdate = false;
     });
     try {
+      var skipped = 0;
       final report = await DownloadScope.of(context).refreshAll(
         bookIds: bookIds,
+        skipped: (count) => skipped = count,
         cancelled: () => !mounted || _stopUpdate,
         progress: (current, total) {
           if (!mounted || !updating) return;
@@ -430,19 +508,18 @@ class _HomeState extends State<_Home> {
       );
       if (!mounted) return;
       _refresh();
-      if (report.checked > 0) {
+      if (report.checked > 0 || skipped > 0 || report.failed > 0 || _stopUpdate) {
         final s = context.l10n;
-        final result = _stopUpdate
-            ? s.appHomeUpdateStopped
-            : report.added == 0
-            ? s.noNewChapters
-            : s.shelfNewChapters(report.added);
-        notify(
-          context,
-          report.failed == 0
-              ? result
-              : '$result\n${s.shelfTransferFailures(report.failed)}',
-        );
+        notify(context, [
+          if (_stopUpdate)
+            s.appHomeUpdateStopped
+          else if (report.added > 0)
+            s.shelfNewChapters(report.added)
+          else if (report.checked > report.failed)
+            s.noNewChapters,
+          if (report.failed > 0) s.shelfTransferFailures(report.failed),
+          if (skipped > 0) s.bookUpdateSkipped(s.formatNumber(skipped)),
+        ].join('\n'));
       }
     } catch (_) {
       if (mounted) notify(context, context.l10n.appHomeUpdateFailed);

@@ -32,91 +32,9 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
 
   Future<void> _clear(InstalledSource entry) async {
     if (_busy) return;
-    final source = entry.source;
-    final owner = SecurityScope.maybeOf(context);
-    final session = owner?.coverSession;
-    final route = ModalRoute.of(context);
-    bool visible() =>
-        mounted &&
-        owner?.sealed != true &&
-        owner?.coverSession == session &&
-        (!source.adult || owner?.session.adultLocked != true) &&
-        identical(widget.registry.find(source.id), entry);
-    bool approved() =>
-        visible() &&
-        identical(owner, SecurityScope.maybeOf(context)) &&
-        route?.isCurrent == true &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (!approved()) return;
     setState(() => _busy = true);
     try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (_) => StreamBuilder<void>(
-          stream: widget.registry.changes,
-          builder: (_, _) => ListenableBuilder(
-            listenable: Listenable.merge([owner]),
-            builder: (dialog, _) {
-              final s = dialog.l10n;
-              final security = SecurityScope.maybeOf(dialog);
-              final valid = security?.sealed != true && visible();
-              return AlertDialog(
-                scrollable: true,
-                title: Text(s.networkClear),
-                content: !valid
-                    ? Text(s.catalogChanged)
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            source.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            s.sourceReportId(source.id),
-                            textDirection: TextDirection.ltr,
-                          ),
-                          Text(s.sourceReportVersion(source.version)),
-                          Text(s.sourceReportBase(source.base.origin)),
-                          Text(
-                            s.sourceReportFingerprint(source.sha256),
-                            textDirection: TextDirection.ltr,
-                          ),
-                          const Divider(),
-                          Text(s.networkClearHint),
-                          Text(s.networkBrowser),
-                        ],
-                      ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog, false),
-                    child: Text(s.cancel),
-                  ),
-                  if (valid)
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialog, true),
-                      child: Text(s.networkClear),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      );
-      if (confirmed != true || !approved()) return;
-      await widget.backend.clearSession(source, approved: approved);
-      if (mounted && approved()) notify(context, context.l10n.networkCleared);
-    } catch (error) {
-      if (mounted && approved()) {
-        final s = context.l10n;
-        notify(
-          context,
-          error is SourceFailure && error.issue == SourceIssue.changed
-              ? s.catalogChanged
-              : s.networkFailed,
-        );
-      }
+      await clearSourceSession(context, widget.registry, widget.backend, entry);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -228,5 +146,98 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
         ),
       ),
     );
+  }
+}
+
+Future<void> clearSourceSession(
+  BuildContext context,
+  SourceRegistry registry,
+  SourceSessionControls backend,
+  InstalledSource entry,
+) async {
+  final source = entry.source;
+  final owner = SecurityScope.maybeOf(context);
+  final session = owner?.coverSession;
+  final route = ModalRoute.of(context);
+  bool visible() =>
+      context.mounted &&
+      owner?.sealed != true &&
+      owner?.coverSession == session &&
+      (!source.adult || owner?.session.adultLocked != true) &&
+      identical(registry.find(source.id), entry);
+  bool approved() =>
+      visible() &&
+      identical(owner, SecurityScope.maybeOf(context)) &&
+      route?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  if (!approved()) return;
+  try {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => StreamBuilder<void>(
+        stream: registry.changes,
+        builder: (_, _) => ListenableBuilder(
+          listenable: Listenable.merge([owner]),
+          builder: (dialog, _) {
+            final s = dialog.l10n;
+            final security = SecurityScope.maybeOf(dialog);
+            final valid = security?.sealed != true && visible();
+            return AlertDialog(
+              scrollable: true,
+              title: Text(s.networkClear),
+              content: !valid
+                  ? Text(s.catalogChanged)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          source.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          s.sourceReportId(source.id),
+                          textDirection: TextDirection.ltr,
+                        ),
+                        Text(s.sourceReportVersion(source.version)),
+                        Text(s.sourceReportBase(source.base.origin)),
+                        Text(
+                          s.sourceReportFingerprint(source.sha256),
+                          textDirection: TextDirection.ltr,
+                        ),
+                        const Divider(),
+                        Text(s.networkClearHint),
+                        Text(s.networkBrowser),
+                      ],
+                    ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: Text(s.cancel),
+                ),
+                if (valid)
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: Text(s.networkClear),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (confirmed != true || !approved()) return;
+    await backend.clearSession(source, approved: approved);
+    if (context.mounted && approved()) notify(context, context.l10n.networkCleared);
+  } catch (error) {
+    if (context.mounted && approved()) {
+      final s = context.l10n;
+      notify(
+        context,
+        error is SourceFailure && error.issue == SourceIssue.changed
+            ? s.catalogChanged
+            : s.networkFailed,
+      );
+    }
   }
 }

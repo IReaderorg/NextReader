@@ -89,3 +89,35 @@ pub struct PluginLibrary {
     pub revision: u32,
     pub installed: Vec<PluginItem>,
 }
+
+/// An inclusive version range within the same repository. A digest pin
+/// further restricts compatible versions and never supplies a download URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginDependency {
+    pub id: String,
+    pub min_version: u32,
+    pub max_version: Option<u32>,
+    pub sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInstallEntry {
+    pub offer: PluginOffer,
+    pub dependencies: Vec<PluginDependency>,
+    /// install, upgrade, or reuse. A reused package is never reinstalled.
+    pub action: String,
+    pub prior_version: Option<u32>,
+    /// A destination to display. Installation never grants access to it.
+    pub origin: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInstallReview {
+    pub token: String,
+    pub revision: u32,
+    pub root_id: String,
+    pub packages: Vec<PluginInstallEntry>,
+}

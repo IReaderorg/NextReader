@@ -143,7 +143,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           child: snapshot.hasError
               ? SourceMessage(
                   sourceMessage(s, snapshot.error),
-                  retry: () => setState(() => _ready = _load()),
+                  retry: SourceFailure.reason(snapshot.error).canRetry
+                      ? () => setState(() => _ready = _load())
+                      : null,
                 )
               : !ready
               ? const Center(child: CircularProgressIndicator())

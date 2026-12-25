@@ -91,6 +91,12 @@ Future<Stream<List<int>>?> pickReaderBackdropStream({
   return bytes == null ? null : Stream.value(bytes);
 }
 
+Future<Stream<List<int>>?> pickSubtitleStream() =>
+    _pickStream(const ['vtt', 'srt', 'ass', 'ssa']);
+
+Future<Stream<List<int>>?> pickPluginInputStream() =>
+    _pickStream(const ['txt', 'md', 'json']);
+
 Future<Stream<List<int>>?> pickPluginStream() => _pickStream(const ['json']);
 
 Future<Stream<List<int>>?> pickSourceStream() => _pickStream(const ['wasm']);
@@ -113,6 +119,17 @@ final class DocumentSaver {
 
   final SaveFile _save;
   final bool _browser;
+
+  Future<bool> pluginResult(String filename, Uint8List bytes) {
+    final mime = switch (filename) {
+      'NextReader.txt' || 'NextReader.srt' => 'text/plain',
+      'NextReader.md' => 'text/markdown',
+      'NextReader.vtt' => 'text/vtt',
+      'NextReader.json' => 'application/json',
+      _ => throw ArgumentError.value(filename, 'filename'),
+    };
+    return _write(filename, mime, bytes);
+  }
 
   Future<bool> _write(String name, String mime, Uint8List bytes) async {
     final uri = await _save(fileName: name, bytes: bytes, mimeType: mime);

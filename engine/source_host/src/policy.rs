@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use url::Url;
 
 /// Network access policy enforced on every request and every redirect hop.
@@ -61,7 +61,7 @@ impl NetworkPolicy {
         Ok(())
     }
 
-    fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+    pub(crate) fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
         if raw.is_empty() || raw.len() > 4096 {
             return Err("invalid URL length".into());
         }
@@ -107,25 +107,43 @@ impl NetworkPolicy {
                 .ok_or("missing hostname")?
                 .to_ascii_lowercase();
             let port = url.port_or_known_default().unwrap_or(443);
-            let addrs = (host.as_str(), port)
-                .to_socket_addrs()
-                .map_err(|e| format!("DNS lookup failed for '{host}': {e}"))?;
-            let mut saw_any = false;
-            for addr in addrs {
-                saw_any = true;
-                if !is_public_ip(addr.ip()) {
-                    return Err(format!(
-                        "SSRF blocked: '{host}' resolved to non-public address {}",
-                        addr.ip()
-                    ));
-                }
-            }
-            if !saw_any {
-                return Err(format!("DNS returned no addresses for '{host}'"));
+            if matches!(url.host(), Some(url::Host::Domain(_))) {
+                public_addresses(&host, port, false).map_err(|_| "source.permission")?;
             }
         }
 
         Ok(url)
+    }
+}
+
+fn public_addresses(host: &str, port: u16, local_test: bool) -> std::io::Result<Vec<SocketAddr>> {
+    let mut addresses = Vec::new();
+    for address in (host, port).to_socket_addrs()? {
+        if addresses.len() >= 64
+            || !(is_public_ip(address.ip()) || local_test && address.ip().is_loopback())
+        {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        addresses.push(address);
+    }
+    if addresses.is_empty() {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    Ok(addresses)
+}
+
+/// Check the actual DNS answer handed to the connector. A second lookup
+/// after a successful preflight must not switch to a private address.
+pub(crate) struct PublicResolver;
+
+impl reqwest::dns::Resolve for PublicResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let host = name.as_str();
+            // Strict policy rejects localhost before calling the transport.
+            let addresses = public_addresses(host, 0, host.eq_ignore_ascii_case("localhost"))?;
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
     }
 }
 

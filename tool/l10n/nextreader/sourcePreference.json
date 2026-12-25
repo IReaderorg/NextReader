@@ -1,0 +1,56 @@
+{
+  "sourcePreference.hint": {
+    "en": "The source can read these settings. Never enter passwords or access tokens here.",
+    "es": "La fuente puede leer estos ajustes. No escribas contraseñas ni tokens de acceso aquí.",
+    "fa": "منبع می‌تواند این تنظیمات را بخواند. گذرواژه یا توکن دسترسی را اینجا وارد نکنید.",
+    "ar": "يمكن للمصدر قراءة هذه الإعدادات. لا تُدخل كلمات المرور أو رموز الوصول هنا."
+  },
+  "sourcePreference.required": {
+    "en": "Required",
+    "es": "Obligatorio",
+    "fa": "ضروری",
+    "ar": "مطلوب"
+  },
+  "sourcePreference.invalid": {
+    "en": "Check the value and try again.",
+    "es": "Revisa el valor e inténtalo de nuevo.",
+    "fa": "مقدار را بررسی و دوباره تلاش کنید.",
+    "ar": "تحقق من القيمة وحاول مجدداً."
+  },
+  "sourcePreference.none": {
+    "en": "No settings are available for this source.",
+    "es": "Esta fuente no tiene ajustes disponibles.",
+    "fa": "این منبع تنظیماتی ندارد.",
+    "ar": "لا تتوفر إعدادات لهذا المصدر."
+  },
+  "sourcePreference.stale": {
+    "en": "The source settings changed. Refresh and try again.",
+    "es": "Los ajustes han cambiado. Actualiza la página e inténtalo de nuevo.",
+    "fa": "تنظیمات منبع تغییر کرد. تازه‌سازی و دوباره تلاش کنید.",
+    "ar": "تغيّرت إعدادات المصدر. حدّث الصفحة وحاول مجدداً."
+  },
+  "sourcePreference.login": {
+    "en": "Manage temporary website cookies. This doesn’t sign you in.",
+    "es": "Gestiona las cookies temporales del sitio. Esto no inicia sesión.",
+    "fa": "کوکی‌های موقت وب‌سایت را مدیریت کنید. این کار شما را وارد حساب نمی‌کند.",
+    "ar": "يمكنك إدارة ملفات تعريف الارتباط المؤقتة للموقع. هذا لا يسجّل دخولك."
+  },
+  "sourcePreference.secret": {
+    "en": "Review a temporary access token. The source cannot read it.",
+    "es": "Revisa un token temporal. La fuente no puede leerlo.",
+    "fa": "توکن دسترسی موقت را بررسی کنید. منبع نمی‌تواند آن را بخواند.",
+    "ar": "راجع رمز وصول مؤقتاً. لا يستطيع المصدر قراءته."
+  },
+  "sourcePreference.accessUnavailable": {
+    "en": "Website access is unavailable for this source.",
+    "es": "El acceso al sitio no está disponible para esta fuente.",
+    "fa": "دسترسی به وب‌سایت برای این منبع در دسترس نیست.",
+    "ar": "الوصول إلى الموقع غير متاح لهذا المصدر."
+  },
+  "sourcePreference.choices": {
+    "en": "Maximum selections · {0}",
+    "es": "Máximo de selecciones · {0}",
+    "fa": "حداکثر انتخاب‌ها · {0}",
+    "ar": "الحد الأقصى للاختيارات · {0}"
+  }
+}

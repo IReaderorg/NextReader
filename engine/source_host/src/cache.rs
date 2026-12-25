@@ -34,6 +34,10 @@ impl CachedHttpEntry {
 /// listings, book details, TOCs, and WebView-verified pages survive restarts.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpCache {
+    // Live guard for a context recovered from an installation. Never accept
+    // this identity from a cache file or expose it to the guest.
+    #[serde(skip)]
+    owner: Option<(String, String)>,
     #[serde(default)]
     installation: String,
     #[serde(default)]
@@ -57,6 +61,21 @@ impl HttpCache {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+    }
+
+    pub(crate) fn owner(&self) -> Option<(&str, &str)> {
+        self.owner.as_ref().map(|(id, digest)| (id.as_str(), digest.as_str()))
+    }
+
+    pub(crate) fn bind_owner(&mut self, id: &str, digest: &str) -> Result<(), String> {
+        if let Some(owner) = self.owner() {
+            if owner != (id, digest) {
+                return Err("source.stale".into());
+            }
+        } else {
+            self.owner = Some((id.into(), digest.into()));
+        }
+        Ok(())
     }
 
     pub(crate) fn bind_installation(&mut self, fingerprint: String) {

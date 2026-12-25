@@ -370,5 +370,11 @@
     "es": "Multilingüe",
     "fa": "چندزبانه",
     "ar": "متعدد اللغات"
+  },
+  "sourceInstall.variant": {
+    "en": "Choose a source to install",
+    "es": "Elige la fuente que quieres instalar",
+    "fa": "یک منبع برای نصب انتخاب کنید",
+    "ar": "اختر مصدراً لتثبيته"
   }
 }

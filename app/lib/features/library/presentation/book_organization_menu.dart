@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/shelf/shelf_mutations.dart';
 
-/// Constructed only by the open overflow menu. Both rows share one read.
-class BookOrganizationMenu extends PopupMenuEntry<String> {
+/// Constructed only when the actions sheet opens. Both rows share one read.
+class BookOrganizationMenu extends StatefulWidget {
   const BookOrganizationMenu({
     super.key,
     required this.organizer,
@@ -13,13 +13,6 @@ class BookOrganizationMenu extends PopupMenuEntry<String> {
 
   final BookOrganizer organizer;
   final int bookId;
-
-  @override
-  double get height => 2 * kMinInteractiveDimension;
-
-  @override
-  bool represents(String? value) =>
-      const {'archive', 'unarchive', 'pin', 'unpin'}.contains(value);
 
   @override
   State<BookOrganizationMenu> createState() => _BookOrganizationMenuState();
@@ -36,24 +29,18 @@ class _BookOrganizationMenuState extends State<BookOrganizationMenu> {
       builder: (context, result) {
         final data = result.data;
         if (data == null) {
-          return SizedBox(
-            height: widget.height,
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 2 * kMinInteractiveDimension),
             child: Center(
               child: Text(result.hasError ? s.shelfLoadFailed : s.loading),
             ),
           );
         }
-        PopupMenuItem<String> item(String value, String title, IconData icon) =>
-            PopupMenuItem<String>(
-              value: value,
-              child: Row(
-                children: [
-                  Icon(icon, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(title)),
-                ],
-              ),
-            );
+        Widget item(String value, String title, IconData icon) => ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          onTap: () => Navigator.pop(context, value),
+        );
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [

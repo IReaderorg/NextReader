@@ -49,6 +49,7 @@ import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
+import 'domain/video.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
@@ -921,6 +922,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UserBadgeItem> dco_decode_list_user_badge_item(dynamic raw);
 
   @protected
+  List<VideoCue> dco_decode_list_video_cue(dynamic raw);
+
+  @protected
+  List<VideoEpisode> dco_decode_list_video_episode(dynamic raw);
+
+  @protected
+  List<VideoQuality> dco_decode_list_video_quality(dynamic raw);
+
+  @protected
   List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw);
 
   @protected
@@ -1517,6 +1527,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UserBadgeItem dco_decode_user_badge_item(dynamic raw);
+
+  @protected
+  VideoCue dco_decode_video_cue(dynamic raw);
+
+  @protected
+  VideoEpisode dco_decode_video_episode(dynamic raw);
+
+  @protected
+  VideoQuality dco_decode_video_quality(dynamic raw);
 
   @protected
   WasmBookDetails dco_decode_wasm_book_details(dynamic raw);
@@ -2703,6 +2722,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<VideoCue> sse_decode_list_video_cue(SseDeserializer deserializer);
+
+  @protected
+  List<VideoEpisode> sse_decode_list_video_episode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<VideoQuality> sse_decode_list_video_quality(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmBookItem> sse_decode_list_wasm_book_item(
     SseDeserializer deserializer,
   );
@@ -3425,6 +3457,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UserBadgeItem sse_decode_user_badge_item(SseDeserializer deserializer);
+
+  @protected
+  VideoCue sse_decode_video_cue(SseDeserializer deserializer);
+
+  @protected
+  VideoEpisode sse_decode_video_episode(SseDeserializer deserializer);
+
+  @protected
+  VideoQuality sse_decode_video_quality(SseDeserializer deserializer);
 
   @protected
   WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer);
@@ -4935,6 +4976,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_video_cue(List<VideoCue> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_video_episode(
+    List<VideoEpisode> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_video_quality(
+    List<VideoQuality> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_book_item(
     List<WasmBookItem> self,
     SseSerializer serializer,
@@ -5890,6 +5946,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_user_badge_item(UserBadgeItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_cue(VideoCue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_episode(VideoEpisode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_quality(VideoQuality self, SseSerializer serializer);
 
   @protected
   void sse_encode_wasm_book_details(

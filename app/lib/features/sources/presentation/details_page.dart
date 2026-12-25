@@ -15,6 +15,8 @@ import '../../downloads/domain/linked_library.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
+import '../../video/presentation/source_video_action.dart';
+import '../../reader/presentation/source_illustrated_action.dart';
 import '../../library/presentation/similar_titles.dart';
 import '../../library/presentation/open_library_book.dart';
 import '../domain/source.dart';
@@ -23,6 +25,8 @@ import 'browse_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
 import 'source_comparison_page.dart';
+import 'source_discovery.dart';
+import 'source_recovery.dart';
 import 'source_report_sheet.dart';
 
 class DetailsPage extends StatefulWidget {
@@ -32,9 +36,11 @@ class DetailsPage extends StatefulWidget {
     required this.onSave,
     this.onMembership,
     this.fromSearch = false,
+    this.chapterUrl,
   });
   final BookMatch match;
   final bool fromSearch;
+  final Uri? chapterUrl;
   final SaveSelection onSave;
   final ValueChanged<bool>? onMembership;
   @override
@@ -47,6 +53,7 @@ typedef _Snapshot = ({
   CatalogVisit visit,
   CatalogLink? link,
   BookDetails? details,
+  int? selectedChapter,
   Object? failure,
 });
 
@@ -142,13 +149,28 @@ class _DetailsPageState extends State<DetailsPage> {
       widget.onMembership?.call(link != null);
       if (details != null) unawaited(_translate(request, details));
     }
-    return (visit: visit, details: details, failure: failure, link: link);
+    final selected = widget.chapterUrl;
+    final chapter = selected == null
+        ? null
+        : details?.chapters.indexed
+              .where((entry) => entry.$2.url == selected)
+              .singleOrNull?.$1;
+    return (
+      visit: visit,
+      details: details,
+      selectedChapter: chapter,
+      failure: failure,
+      link: link,
+    );
   }
 
   @override
   void didUpdateWidget(DetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.match == oldWidget.match) return;
+    if (widget.match == oldWidget.match) {
+      if (widget.chapterUrl != oldWidget.chapterUrl) _snapshot = null;
+      return;
+    }
     _selected.clear();
     _translatedSummary = null;
     _translatedVisit = null;
@@ -282,8 +304,18 @@ class _DetailsPageState extends State<DetailsPage> {
           if (error != null) {
             return ListView(
               children: [
-                SourceMessage(
-                  sourceMessage(context.l10n, error),
+                SourceVideoAction.forSource(match: widget.match),
+                SourceIllustratedAction.forSource(match: widget.match),
+                SourceDiscoveryEntry(
+                  source: widget.match.source,
+                  book: widget.match.book,
+                  open: _browse,
+                  onSave: widget.onSave,
+                ),
+                SourceRecovery(
+                  issue: SourceFailure.reason(error),
+                  source: widget.match.source,
+                  registry: DownloadScope.of(context).registry,
                   retry: _busy
                       ? null
                       : () => setState(() {
@@ -373,6 +405,28 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ),
                     ),
+                    if (!_selecting)
+                      SourceVideoAction.forSource(match: widget.match),
+                    if (!_selecting)
+                      SourceIllustratedAction.forSource(match: widget.match),
+                    if (!_selecting && widget.chapterUrl != null)
+                      if (view.selectedChapter case final selected?)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.menu_book_rounded),
+                          title: Text(s.sourceDiscoverSelected),
+                          subtitle: Text(chapters[selected].title),
+                          onTap: _busy ? null : () => _act(view, chapter: selected),
+                        )
+                      else
+                        Text(s.sourceDiscoverMapping),
+                    if (!_selecting)
+                      SourceDiscoveryEntry(
+                        source: widget.match.source,
+                        book: book,
+                        open: _browse,
+                        onSave: widget.onSave,
+                      ),
                     Row(
                       children: [
                         Expanded(
@@ -664,9 +718,11 @@ class _LiveChapterState extends State<_LiveChapter> {
                   ),
                 ),
               ] else if (snapshot.hasError)
-                SourceMessage(
-                  sourceMessage(context.l10n, snapshot.error),
-                  retry: () => _jump(_index),
+                SourceRecovery(
+                  issue: SourceFailure.reason(snapshot.error),
+                  source: widget.visit.source,
+                  registry: DownloadScope.of(context).registry,
+                  retry: _checking ? null : () => _jump(_index),
                 )
               else
                 ChapterBody(text: snapshot.requireData),

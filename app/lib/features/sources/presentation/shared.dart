@@ -9,6 +9,22 @@ import '../domain/source.dart';
 export 'package:nextreader/design/controls.dart' show notify;
 
 extension SourceIssueLabel on SourceIssue {
+  /// A retry must be able to succeed without changing the source or its grants.
+  bool get canRetry => switch (this) {
+    SourceIssue.unavailable ||
+    SourceIssue.network ||
+    SourceIssue.contentUnavailable ||
+    SourceIssue.busy ||
+    SourceIssue.cancelled ||
+    SourceIssue.verification ||
+    SourceIssue.readChapter ||
+    SourceIssue.catalogLibrary ||
+    SourceIssue.settingsRead ||
+    SourceIssue.repoFetch ||
+    SourceIssue.repoRead => true,
+    _ => false,
+  };
+
   String label(AppStrings s) => switch (this) {
     SourceIssue.unavailable => s.safeSourceFailed,
     SourceIssue.invalidSource => s.safeInvalidSource,
@@ -62,6 +78,23 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.catalogVerification => s.sourceCatalogVerification,
     SourceIssue.catalogLibrary => s.shelfLoadFailed,
     SourceIssue.pageUnavailable => s.bookWebUnavailable,
+    SourceIssue.authentication => s.sourceAuthentication,
+    SourceIssue.verificationRequired => s.sourceVerificationRequired,
+    SourceIssue.rateLimited => s.sourceRateLimited,
+    SourceIssue.removed => s.sourceRemoved,
+    SourceIssue.contentUnavailable => s.sourceContentUnavailable,
+    SourceIssue.subscription => s.sourceSubscription,
+    SourceIssue.region => s.sourceRegion,
+    SourceIssue.staleModule => s.sourceStaleModule,
+    SourceIssue.invalidResponse => s.sourceInvalidResponse,
+    SourceIssue.expired => s.videoExpired,
+    SourceIssue.unsupportedFormat => s.sourceUnsupportedFormat,
+    SourceIssue.permissionDenied => s.sourcePermissionDenied,
+    SourceIssue.incompatible => s.sourceIncompatible,
+    SourceIssue.rollbackUnavailable => s.sourceRollbackUnavailable,
+    SourceIssue.rollbackInvalid => s.sourceRollbackInvalid,
+    SourceIssue.rollbackUnverified => s.sourceRecoveryUnverified,
+    SourceIssue.accessInvalid => s.sourceAccessInvalid,
   };
 }
 
@@ -112,10 +145,12 @@ class SourceMessage extends StatelessWidget {
     this.text, {
     super.key,
     this.retry,
+    this.action,
     this.icon = Icons.cloud_off_outlined,
   });
   final String text;
   final VoidCallback? retry;
+  final Widget? action;
   final IconData icon;
 
   @override
@@ -130,6 +165,7 @@ class SourceMessage extends StatelessWidget {
         Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
         const SizedBox(height: Space.md),
         Text(text, textAlign: TextAlign.center),
+        if (action case final button?) button,
         if (retry != null)
           TextButton(onPressed: retry, child: Text(context.l10n.tryAgain)),
       ],

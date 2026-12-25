@@ -2,6 +2,12 @@
 mod candidates;
 pub use candidates::candidates;
 pub(crate) mod page;
+pub(in crate::data) mod provider_links;
+pub use provider_links::{
+    apply_provider_links, preview_provider_links, provider_links, resolve_external_id,
+};
+mod recovery;
+pub use recovery::{apply_recovery, preview_recovery};
 pub mod update;
 
 use super::{

@@ -7,6 +7,11 @@ publish = false
 [dependencies]
 encoding_rs = "0.8"
 flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+regex = "1"
+roxmltree = "0.21"
+time = { version = "0.3.55", features = ["parsing"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 nextreader_source_sdk = { path = "../source_sdk" }
 reqwest.workspace = true
 rustls.workspace = true

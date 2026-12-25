@@ -36,7 +36,9 @@ pub(super) fn run(
     wasm: Vec<u8>,
     mut context: SourceContext,
 ) -> Result<Option<ComparisonEntry>, ()> {
-    let (digest, module) = host.compile_cached(&wasm).map_err(|_| ())?;
+    let host = host.for_source(&source.id).map_err(|_| ())?;
+    let module = host.prepare(&wasm).map_err(|_| ())?;
+    let digest = module.sha256();
     if source.sha256 != digest {
         return Err(());
     }
@@ -49,7 +51,7 @@ pub(super) fn run(
         session,
         context,
         attempts: 0,
-        execute: &|request, ctx| host.execute_module(&module, request, ctx),
+        execute: &|request, ctx| host.execute_prepared(&module, request, ctx),
     };
     let result = runtime.find();
     runtime.persist()?;

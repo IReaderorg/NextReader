@@ -1,0 +1,62 @@
+{
+  "sourceRelation.adaptation": {
+    "en": "Adaptation",
+    "es": "Adaptación",
+    "fa": "اقتباس",
+    "ar": "اقتباس"
+  },
+  "sourceRelation.sequel": {
+    "en": "Sequel",
+    "es": "Secuela",
+    "fa": "دنباله",
+    "ar": "جزء لاحق"
+  },
+  "sourceRelation.prequel": {
+    "en": "Prequel",
+    "es": "Precuela",
+    "fa": "پیش‌درآمد",
+    "ar": "جزء سابق"
+  },
+  "sourceRelation.spinOff": {
+    "en": "Spin-off",
+    "es": "Obra derivada",
+    "fa": "اثر فرعی",
+    "ar": "عمل مشتق"
+  },
+  "sourceRelation.alternative": {
+    "en": "Alternate version",
+    "es": "Versión alternativa",
+    "fa": "نسخهٔ جایگزین",
+    "ar": "نسخة بديلة"
+  },
+  "sourceRelation.translation": {
+    "en": "Translation",
+    "es": "Traducción",
+    "fa": "ترجمه",
+    "ar": "ترجمة"
+  },
+  "sourceRelation.sideStory": {
+    "en": "Side story",
+    "es": "Historia paralela",
+    "fa": "داستان فرعی",
+    "ar": "قصة جانبية"
+  },
+  "sourceRelation.remake": {
+    "en": "Remake",
+    "es": "Nueva versión",
+    "fa": "بازسازی",
+    "ar": "إعادة إنتاج"
+  },
+  "sourceRelation.original": {
+    "en": "Original work",
+    "es": "Obra original",
+    "fa": "اثر اصلی",
+    "ar": "العمل الأصلي"
+  },
+  "sourceRelation.franchise": {
+    "en": "Franchise",
+    "es": "Franquicia",
+    "fa": "مجموعهٔ آثار",
+    "ar": "سلسلة أعمال"
+  }
+}

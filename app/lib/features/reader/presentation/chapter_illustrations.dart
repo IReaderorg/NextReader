@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +31,8 @@ extension IllustratedContent on ChapterIllustrations {
     return prepared ? item.preparedOffset! : item.offset;
   }
 
-  Widget page(int ordinal) => _Illustration(this, ordinal);
+  Widget page(int ordinal, {bool zoomable = false}) =>
+      _Illustration(this, ordinal, zoomable);
 
   Widget flow(ChapterBody content) {
     final children = <Widget>[];
@@ -69,6 +71,16 @@ extension IllustratedContent on ChapterIllustrations {
 /// One limit across all mounted sections. A seek drops queued slots before
 /// asking for the next screen. An in-flight read keeps its lane until done.
 final class ChapterImageRequests {
+  ChapterImageRequests({this.readOnline});
+
+  // Only for the online viewer. Its engine checks image sizes at fetch time.
+  final Future<Uint8List> Function(
+    int chapter,
+    int page,
+    String revision,
+    bool Function() visible,
+  )? readOnline;
+
   final _waiting = <_IllustrationState>{};
   int _active = 0;
 
@@ -93,11 +105,12 @@ final class ChapterImageRequests {
 }
 
 class _Illustration extends StatefulWidget {
-  _Illustration(this.section, this.ordinal)
+  _Illustration(this.section, this.ordinal, this.zoomable)
     : super(key: ValueKey((section, ordinal)));
 
   final ChapterIllustrations section;
   final int ordinal;
+  final bool zoomable;
   ChapterImage get item => section.images.items[ordinal];
 
   @override
@@ -108,6 +121,7 @@ class _IllustrationState extends State<_Illustration>
     with WidgetsBindingObserver {
   ScrollPosition? _scroll;
   ResizeImage? _image;
+  BoxFit _fit = BoxFit.contain;
   bool _queued = false, _visible = false, _failed = false, _enabled = false;
   int _revision = 0;
 
@@ -121,7 +135,8 @@ class _IllustrationState extends State<_Illustration>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _enabled = TickerMode.valuesOf(context).enabled;
-    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    // The closest viewport can be a horizontal pager or a vertical strip.
+    final position = Scrollable.maybeOf(context)?.position;
     if (position != _scroll) {
       _scroll?.removeListener(_check);
       _scroll = position;
@@ -198,8 +213,10 @@ class _IllustrationState extends State<_Illustration>
     }
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return false;
-    final top = viewport.getOffsetToReveal(box, 0).offset - scroll.pixels;
-    return top < scroll.viewportDimension && top + box.size.height > 0;
+    final start = viewport.getOffsetToReveal(box, 0).offset - scroll.pixels;
+    final extent =
+        scroll.axis == Axis.horizontal ? box.size.width : box.size.height;
+    return start < scroll.viewportDimension && start + extent > 0;
   }
 
   void _check() {
@@ -222,21 +239,43 @@ class _IllustrationState extends State<_Illustration>
   Future<void> _read() async {
     final revision = _revision;
     final part = widget.section;
+    final online = part.reader == null ? part.requests.readOnline : null;
     try {
-      final data = await part.reader?.readChapterImage(
-        part.bookId,
-        part.index,
-        widget.item.sequence,
-        part.images.revision,
-      );
+      final data = online == null
+          ? await part.reader?.readChapterImage(
+              part.bookId,
+              part.index,
+              widget.item.sequence,
+              part.images.revision,
+            )
+          : await online(
+              part.index,
+              widget.item.sequence,
+              part.images.revision,
+              () => mounted && revision == _revision && _visible && _enabled,
+            );
       if (!mounted || revision != _revision) return;
-      if (data == null || data.isEmpty || data.length != widget.item.bytes) {
+      if (data == null || data.isEmpty ||
+          (online == null && data.length != widget.item.bytes)) {
         setState(() => _failed = true);
         return;
       }
-      final density = MediaQuery.devicePixelRatioOf(context);
+      // Leave some detail for a double tap without decoding again during zoom.
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      final density = widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
       final size = context.size!;
       setState(() {
+        // The strip already occupies the exact aspect ratio. Fill the last
+        // fractional pixel even when the decoder rounded a dimension. Extreme
+        // ratios that reached a layout cap still keep their proportions.
+        final height = widget.item.width > 0 && widget.item.height > 0
+            ? size.width * widget.item.height / widget.item.width
+            : double.infinity;
+        _fit = widget.zoomable &&
+                _scroll?.axis == Axis.vertical &&
+                (size.height - height).abs() < .5
+            ? BoxFit.fill
+            : BoxFit.contain;
         _image = ResizeImage(
           MemoryImage(data),
           width: (size.width * density).ceil().clamp(1, _displayEdge),
@@ -258,26 +297,37 @@ class _IllustrationState extends State<_Illustration>
     widget.section.requests._enqueue(this);
   }
 
-  Widget _error(BuildContext context) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Flexible(
-        child: Text(
-          context.l10n.chapterIllustrationUnavailable,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      if (widget.section.reader != null)
-        ReaderTouchSurface.action(
-          child: IconButton(
-            onPressed: _retry,
-            tooltip: context.l10n.retry,
-            icon: const Icon(Icons.refresh_rounded),
+  Widget _error(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => box.maxHeight < Space.target
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: _retryButton(context),
+          )
+        : Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  context.l10n.chapterIllustrationUnavailable,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (_canRetry) _retryButton(context),
+            ],
           ),
-        ),
-    ],
+  );
+
+  bool get _canRetry =>
+      widget.section.reader != null || widget.section.requests.readOnline != null;
+
+  Widget _retryButton(BuildContext context) => ReaderTouchSurface.action(
+    child: IconButton(
+      onPressed: _canRetry ? _retry : null,
+      tooltip: context.l10n.retry,
+      icon: const Icon(Icons.refresh_rounded),
+    ),
   );
 
   @override
@@ -295,7 +345,7 @@ class _IllustrationState extends State<_Illustration>
           ? const Icon(Icons.image_outlined)
           : Image(
               image: _image!,
-              fit: BoxFit.contain,
+              fit: _fit,
               excludeFromSemantics: true,
               errorBuilder: (context, _, _) => _error(context),
             ),

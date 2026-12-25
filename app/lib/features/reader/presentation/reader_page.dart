@@ -14,6 +14,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../plugins/plugin_scope.dart';
+import '../../preferences/presentation/reader_controls.dart' show savePreference;
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_report_sheet.dart';
@@ -25,6 +26,7 @@ import 'preferences_sheet.dart';
 import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
 import 'chapter_illustrations.dart';
+import 'image_viewer.dart';
 import 'chapter_prompt.dart';
 import 'reader_navigation.dart';
 import 'auto_scroll.dart';
@@ -160,7 +162,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   );
   var _pager = GlobalKey<PagedChapterState>();
   var _stream = GlobalKey<InfiniteReaderState>();
+  var _imageViewer = GlobalKey<ImageChapterViewerState>();
+  bool _imagePreview = false;
+  double? _previewPosition;
+  bool get _hasImages => _images?.items.isNotEmpty == true;
+  bool get _viewingImages =>
+      _hasImages && (_imagePreview || original?.text.isEmpty == true);
   bool get _infinite =>
+      !_viewingImages &&
       widget.settings.readerOptions.mode == ReadingMode.infinite &&
       translated == null;
   final _position = ValueNotifier<double>(0);
@@ -282,7 +291,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _session.stop();
     }
     _syncBreak();
-    if (!active || _paged) _auto.stop();
+    if (!active || _paged || _viewingImages) _auto.stop();
     final level = active
         ? widget.settings.readerOptions.windowBrightness
         : null;
@@ -322,11 +331,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     _syncDisplay();
     setState(() {});
-    if (!_paged && !_auto.running) {
+    if (!_paged && !_viewingImages && !_auto.running) {
       final request = generation;
       final value = fraction;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && request == generation && !_paged && fraction == value) {
+        if (mounted && request == generation && !_paged &&
+            !_viewingImages && fraction == value) {
           _seek(value);
         }
       });
@@ -462,6 +472,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
       _images = section?.images;
+      if (!_hasImages) _imagePreview = false;
       chapter = (title: raw.title, text: next);
       // A settings change may replace the prepared original. The saved
       // translation is still tied to the same raw chapter.
@@ -526,6 +537,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final raw = original;
     if (raw == null) return;
     switch (choice) {
+      case 'pictures':
+        _setImagePreview(!_imagePreview);
       case 'book_website':
       case 'source_report':
         final id = widget.book.sourceId;
@@ -622,12 +635,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _displayTranslation(true);
           showOriginal = false;
         });
-      case 'rules':
-        await showTranslationSettings(
-          context,
-          bookId: widget.book.id,
-          bookTitle: widget.book.title,
-        );
       case 'community_translation':
         final request = generation;
         final result = await showCommunityTranslation(
@@ -1038,6 +1045,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
       _pager = GlobalKey<PagedChapterState>();
+      _imageViewer = GlobalKey<ImageChapterViewerState>();
+      _imagePreview = false;
+      _previewPosition = null;
       fraction = target == _resume.chapter ? _resume.progress : 0;
       index = target;
       _spoken = null;
@@ -1203,6 +1213,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
       setState(() {
         index = section.index;
+        _previewPosition = null;
         _setTranslation(null);
         original = section.original;
         _images = section.images;
@@ -1297,7 +1308,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _record(double next) {
-    if (chapter == null || closing) return;
+    if (chapter == null || closing || _imagePreview) return;
     fraction = next.clamp(0, 1);
     // Keep every sample for resume and statistics. On long auto-scrolling
     // chapters the thumb may take many frames to move even half a pixel.
@@ -1322,7 +1333,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _seek(double value) {
     _auto.stop();
-    if (_paged) {
+    if (_viewingImages) {
+      _imageViewer.currentState?.seek(value);
+    } else if (_paged) {
       _pager.currentState?.seek(value);
     } else if (_infinite) {
       _stream.currentState?.seek(value);
@@ -1345,6 +1358,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     final forward = action == ReadingAction.forward;
+    if (_viewingImages) {
+      _imageViewer.currentState?.step(forward);
+      return;
+    }
     if (_paged) {
       unawaited(_pager.currentState?.step(forward));
       return;
@@ -1376,6 +1393,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else if (action == ReadingAction.forward) {
       fraction = 1;
       unawaited(index == marks.length - 1 ? _leave() : _open(index + 1));
+    }
+  }
+
+  void _horizontal(bool right) {
+    if (_viewingImages) {
+      final forward = right != (widget.settings.imageReadingMode == 'rtl');
+      _move(forward ? ReadingAction.forward : ReadingAction.backward);
+    } else if (_paged) {
+      _move(right ? ReadingAction.forward : ReadingAction.backward);
+    } else {
+      unawaited(_open(index + (right ? 1 : -1)));
     }
   }
 
@@ -1440,6 +1468,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _scaffold.currentState?.closeDrawer();
           return;
         }
+        if (_imagePreview) {
+          _setImagePreview(false);
+          return;
+        }
         unawaited(_leave());
       },
       child: CallbackShortcuts(
@@ -1460,9 +1492,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 const SingleActivator(LogicalKeyboardKey.home): () => _seek(0),
                 const SingleActivator(LogicalKeyboardKey.end): () => _seek(1),
                 const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-                    _paged ? _move(ReadingAction.backward) : _open(index - 1),
+                    _horizontal(false),
                 const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-                    _paged ? _move(ReadingAction.forward) : _open(index + 1),
+                    _horizontal(true),
                 const SingleActivator(
                   LogicalKeyboardKey.arrowLeft,
                   control: true,
@@ -1478,7 +1510,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           autofocus: true,
           child: Scaffold(
             key: _scaffold,
-            drawerEnableOpenDragGesture: !_paged,
+            backgroundColor: _viewingImages
+                ? Theme.of(context).colorScheme.surfaceContainerLowest
+                : null,
+            drawerEnableOpenDragGesture: !_paged && !_viewingImages,
             onDrawerChanged: _drawerChanged,
             drawer: ChapterDrawer(
               chapters: widget.chapters,
@@ -1491,7 +1526,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             // Keep transient notices above chapter controls without changing
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
-            bottomNavigationBar: chrome
+            bottomNavigationBar: chrome && !_viewingImages
                 ? ReaderNavigationBar(
                     index: index,
                     count: marks.length,
@@ -1509,65 +1544,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         speechSupported && part != null && part.text.isNotEmpty
                         ? () => _listen(part)
                         : null,
-                    onSettings: () async {
-                      final revision = generation;
-                      final session = _security?.coverSession;
-                      final openWebsite = await sheet<bool>(
-                        context,
-                        PreferencesSheet(
-                          settings: settings,
-                          navigation: ReaderNavigationControls.sections,
-                          bookId: widget.book.id,
-                          bookTitle: widget.book.title,
-                          openBookWebsite:
-                              widget.book.sourceId != null && part != null
-                              ? () => Navigator.of(context).pop(true)
-                              : null,
-                          isTranslationVisible: () => _edition == null
-                              ? settings.showTranslatedContent
-                              : _showSaved && !showOriginal,
-                          displayTranslation: (enabled) {
-                            if (!mounted ||
-                                closing ||
-                                revision != generation ||
-                                _edition == null) {
-                              return;
-                            }
-                            setState(() {
-                              _displayTranslation(enabled);
-                              showOriginal = false;
-                            });
-                          },
-                          translateNow: original?.text.isNotEmpty == true
-                              ? () {
-                                  if (mounted &&
-                                      !closing &&
-                                      revision == generation &&
-                                      session == _security?.coverSession &&
-                                      _security?.sealed != true) {
-                                    _readerAction('translate');
-                                  }
-                                }
-                              : null,
-                          translateNext: !last && part != null
-                              ? _translateNext
-                              : null,
-                          copyQuote: part != null && part.text.isNotEmpty
-                              ? () => _readerAction('copy_quote')
-                              : null,
-                        ),
-                      );
-                      if (openWebsite == true &&
-                          context.mounted &&
-                          mounted &&
-                          !closing &&
-                          revision == generation &&
-                          session == _security?.coverSession &&
-                          _security?.sealed != true &&
-                          ModalRoute.isCurrentOf(context) == true) {
-                        await _readerAction('book_website');
-                      }
-                    },
+                    onSettings: _showPreferences,
                   )
                 : null,
             body: MediaQuery(
@@ -1588,6 +1565,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       child: Text(context.l10n.retry),
                                     ),
                                   )
+                          : _viewingImages
+                          ? _imageContent(last)
                           : ReaderBackdropSurface(
                               settings: settings,
                               child: _content(part, last),
@@ -1599,7 +1578,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     left: 0,
                     right: 0,
                     child: chrome
-                        ? _topBar(context, part)
+                        ? _topBar(part)
                         // Keep the heading reachable beyond the first viewport.
                         // A sibling leaves the text and scroll semantics intact.
                         : SafeArea(
@@ -1631,75 +1610,135 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _topBar(BuildContext context, Chapter? part) {
-    final s = context.l10n;
-    return ReaderTopBar(
-      title: widget.book.title,
-      counter: _paged && part != null && widget.settings.showPageNumber
-          ? ReaderCounter(index: index, count: marks.length, pages: _pages)
-          : null,
-      canTranslate: original?.text.isNotEmpty == true,
-      canGenerateArt: part?.text.isNotEmpty == true,
-      canReport: widget.book.sourceId != null,
-      bookmarked: marks[index],
-      onBookmark: marking ? null : _mark,
-      onReload: part == null ? null : () => _open(index),
-      onAction: part == null ? null : _readerAction,
-      actions: (_) => [
-        PopupMenuItem(value: 'search', child: Text(s.readerSearchChapter)),
-        PopupMenuItem(value: 'notes', child: Text(s.bookNotes)),
-        if (translated != null || original?.text != chapter?.text)
-          PopupMenuItem(
-            value: 'original',
-            child: Text(
-              !showOriginal
-                  ? context.l10n.showOriginal
-                  : translated == null
-                  ? context.l10n.translationApplyReplacements
-                  : context.l10n.showTranslation,
+  Future<void> _showPreferences() async {
+    final revision = generation;
+    final settings = widget.settings;
+    await sheet<void>(
+      context,
+      PreferencesSheet(
+        settings: settings,
+        navigation: ReaderNavigationControls.sections,
+        bookId: widget.book.id,
+        bookTitle: widget.book.title,
+        isTranslationVisible: () => _edition == null
+            ? settings.showTranslatedContent
+            : _showSaved && !showOriginal,
+        displayTranslation: (enabled) {
+          if (!mounted || closing || revision != generation || _edition == null) {
+            return;
+          }
+          setState(() {
+            _displayTranslation(enabled);
+            showOriginal = false;
+          });
+        },
+      ),
+    );
+  }
+
+  Widget _topBar(Chapter? part) => ReaderTopBar(
+    title: widget.book.title,
+    counter: _viewingImages && part != null
+        ? Text(
+            part.title.isEmpty
+                ? context.l10n.chapterPosition(index + 1, marks.length)
+                : part.title,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).appBarTheme.foregroundColor,
             ),
-          ),
-        if (_edition != null && !_showSaved)
-          PopupMenuItem(
-            value: 'show_translation',
-            child: Text(context.l10n.showTranslation),
-          ),
-        if (original?.text.isNotEmpty == true)
-          PopupMenuItem(
-            value: 'translate',
-            child: Text(context.l10n.translate),
-          ),
-        if (!widget.settings.incognito && original?.text.isNotEmpty == true)
-          PopupMenuItem(
-            value: 'community_translation',
-            child: Text(s.sharingTitle),
-          ),
-        if (index + 1 < marks.length)
-          PopupMenuItem(
-            value: 'translate_next',
-            child: Text(s.readerTranslateNext),
-          ),
-        if (_translationPreview != null)
-          PopupMenuItem(
-            value: 'close_preview',
-            child: Text(s.chapterLanguageClosePreview),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           )
-        else if (_savedText != null)
-          PopupMenuItem(
-            value: 'clear_translation',
-            child: Text(context.l10n.savedTranslationClear),
-          ),
-        PopupMenuItem(
-          value: 'rules',
-          child: Text(context.l10n.readingRuleTitle),
+        : _paged && part != null && widget.settings.showPageNumber
+        ? ReaderCounter(index: index, count: marks.length, pages: _pages)
+        : null,
+    bookmarked: marks[index],
+    onBookmark: marking ? null : _mark,
+    onActions: part == null ? null : () => _showActions(part),
+  );
+
+  Future<void> _showActions(Chapter part) async {
+    if (closing || _security?.sealed == true || original == null) return;
+    _auto.stop();
+    final revision = generation;
+    final session = _security?.coverSession;
+    final selected = await sheet<String>(
+      context,
+      Builder(builder: (context) => _readerActions(context, part)),
+    );
+    if (!mounted ||
+        selected == null ||
+        closing ||
+        revision != generation ||
+        session != _security?.coverSession ||
+        _security?.sealed == true ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    if (selected == 'reload') {
+      await _open(index);
+    } else {
+      await _readerAction(selected);
+    }
+  }
+
+  Widget _readerActions(BuildContext context, Chapter part) {
+    final s = context.l10n;
+    final hasText = !_viewingImages && part.text.isNotEmpty;
+    final canTranslate = original?.text.isNotEmpty == true;
+    final translations = [
+      if (canTranslate) ('translate', Icons.translate_rounded, s.translate),
+      if (translated != null || original?.text != chapter?.text)
+        (
+          'original',
+          Icons.swap_horiz_rounded,
+          !showOriginal
+              ? s.showOriginal
+              : translated == null
+              ? s.translationApplyReplacements
+              : s.showTranslation,
         ),
-        PopupMenuItem(value: 'comments', child: Text(s.readerComments)),
-        PopupMenuItem(value: 'review', child: Text(context.l10n.reviewChapter)),
-        if (part?.text.isNotEmpty == true) ...[
-          PopupMenuItem(value: 'art', child: Text(s.readerArtPrompt)),
-          PopupMenuItem(value: 'quote', child: Text(s.readerSaveQuote)),
-          PopupMenuItem(value: 'share', child: Text(s.readerShareChapter)),
-        ],
+      if (_edition != null && !_showSaved)
+        ('show_translation', Icons.language_rounded, s.showTranslation),
+      if (index + 1 < marks.length)
+        ('translate_next', Icons.skip_next_rounded, s.readerTranslateNext),
+      if (!widget.settings.incognito && canTranslate)
+        ('community_translation', Icons.groups_outlined, s.sharingTitle),
+      if (_translationPreview != null)
+        ('close_preview', Icons.close_rounded, s.chapterLanguageClosePreview)
+      else if (_savedText != null)
+        ('clear_translation', Icons.delete_outline_rounded, s.savedTranslationClear),
+    ];
+    return ReaderActionSheet(
+      groups: [
+        (s.chapter, [
+          if (_imagePreview)
+            ('pictures', Icons.subject_rounded, s.imageReaderText)
+          else if (_hasImages && !_viewingImages)
+            ('pictures', Icons.photo_library_outlined, s.imageReaderOpen),
+          if (!_viewingImages)
+            ('search', Icons.search_rounded, s.readerSearchChapter),
+          ('notes', Icons.edit_note_rounded, s.bookNotes),
+          ('reload', Icons.refresh_rounded, s.readerReloadChapter),
+        ]),
+        if (!_imagePreview && translations.isNotEmpty)
+          (s.translation, translations),
+        if (hasText)
+          (s.share, [
+            ('quote', Icons.format_quote_rounded, s.readerSaveQuote),
+            ('copy_quote', Icons.copy_rounded, s.quoteCopy),
+            ('share', Icons.ios_share_rounded, s.readerShareChapter),
+            ('art', Icons.brush_outlined, s.readerArtPrompt),
+          ]),
+        (s.community, [
+          ('comments', Icons.chat_bubble_outline_rounded, s.readerComments),
+          ('review', Icons.rate_review_outlined, s.reviewChapter),
+        ]),
+        if (widget.book.sourceId != null)
+          (s.source, [
+            ('book_website', Icons.public_rounded, s.bookWebsite),
+            ('source_report', Icons.flag_outlined, s.sourceReportTitle),
+          ]),
       ],
     );
   }
@@ -1719,6 +1758,114 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _minutes = estimateReadingMinutes(text, wpm: _timedWpm);
     }
     return _minutes;
+  }
+
+  // Illustrated prose owns the saved text position. Its gallery starts near
+  // that passage and remembers its own page only while this chapter is open.
+  void _setImagePreview(bool show) {
+    if (closing || !_hasImages || original?.text.isNotEmpty != true) return;
+    _auto.stop();
+    if (show && _previewPosition == null) {
+      final items = _images!.items;
+      final offset = (fraction * original!.text.length).round();
+      var nearest = 0;
+      for (var i = 1; i < items.length; i++) {
+        if ((items[i].offset - offset).abs() <
+            (items[nearest].offset - offset).abs()) {
+          nearest = i;
+        }
+      }
+      _previewPosition = items.length == 1
+          ? 0
+          : nearest /
+              (widget.settings.imageReadingMode == 'webtoon'
+                  ? items.length
+                  : items.length - 1);
+    }
+    setState(() {
+      _imagePreview = show;
+      _pages.value = null;
+    });
+    _syncDisplay();
+    if (_infinite && _focus == null) {
+      final revision = generation;
+      final target = fraction;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && revision == generation && _infinite && !closing) {
+          _seek(target);
+        }
+      });
+    }
+  }
+
+  ChapterIllustrations _pictures(
+    ChapterImages images,
+    int chapterIndex, {
+    required bool prepared,
+  }) {
+    final Object reader = widget.library;
+    return (
+      images: images,
+      bookId: widget.book.id,
+      index: chapterIndex,
+      reader: reader is ChapterImageReader ? reader : null,
+      requests: _imageRequests,
+      prepared: prepared,
+    );
+  }
+
+  Widget _imageContent(bool last) {
+    final revision = generation;
+    final settings = widget.settings;
+    final pictures = _pictures(_images!, index, prepared: false);
+    bool current() =>
+        mounted &&
+        revision == generation &&
+        !closing &&
+        _viewingImages &&
+        _security?.sealed != true;
+    return LayoutBuilder(
+      builder: (context, box) => ImageChapterViewer(
+        key: _imageViewer,
+        pictures: pictures,
+        size: box.biggest,
+        mode: settings.imageReadingMode,
+        options: settings.readerOptions,
+        initialFraction: _imagePreview ? _previewPosition ?? 0 : fraction,
+        chrome: chrome,
+        firstChapter: index == 0,
+        lastChapter: last,
+        returnToText: _imagePreview,
+        onAction: _move,
+        onChapters: () => _scaffold.currentState?.openDrawer(),
+        onSettings: _showPreferences,
+        onMode: (mode) {
+          if (!current() || mode == settings.imageReadingMode) return;
+          unawaited(
+            savePreference(context, () => settings.saveImageReadingMode(mode)),
+          );
+        },
+        onProgress: (next) {
+          if (!current()) return;
+          if (_imagePreview) {
+            _previewPosition = next;
+          } else {
+            _record(next);
+          }
+        },
+        onBoundary: (action) {
+          if (!current() || !_visible || _drawerOpen) return;
+          if (!_imagePreview) {
+            _boundary(action);
+          } else if (action == ReadingAction.forward && last) {
+            _setImagePreview(false);
+          } else {
+            final offset = action == ReadingAction.forward ? 1 : -1;
+            unawaited(_open(index + offset));
+          }
+        },
+      ),
+    );
   }
 
   Widget _content(Chapter part, bool last) {
@@ -1746,7 +1893,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           : data.prepared;
       final images = data.images;
       final prepared = shown.text != data.original.text;
-      final Object reader = widget.library;
       final ChapterIllustrations? pictures =
           images == null ||
               images.items.isEmpty ||
@@ -1754,14 +1900,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   (shown.text != data.prepared.text ||
                       images.items.any((item) => item.preparedOffset == null)))
           ? null
-          : (
-              images: images,
-              bookId: widget.book.id,
-              index: data.index,
-              reader: reader is ChapterImageReader ? reader : null,
-              requests: _imageRequests,
-              prepared: prepared,
-            );
+          : _pictures(images, data.index, prepared: prepared);
       final columnBody = !active || columns == null
           ? null
           : _SideBySideBilingualBody(
@@ -1807,7 +1946,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       transitions: settings.readerOptions.animate,
                       onBoundary: _boundary,
                       onProgress: (progress) {
-                        if (!mounted || revision != generation || !_paged) {
+                        if (!mounted || revision != generation ||
+                            !_paged || _viewingImages) {
                           return;
                         }
                         _pages.value = progress;

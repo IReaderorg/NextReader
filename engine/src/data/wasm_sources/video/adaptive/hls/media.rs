@@ -1,0 +1,145 @@
+use super::super::{Build, Kind, MAX_SEGMENTS, Piece, Window};
+use super::{Clock, INVALID, LIMIT, MAX_TRACKS, STALE, Url, hls_attributes, positive};
+use std::fmt::Write;
+
+pub(super) struct Media {
+    pub native: String,
+    pub init: String,
+    pub segments: Vec<Piece>,
+    pub fragmented: bool,
+    pub live: bool,
+    pub refresh: u32,
+    sequence: u64,
+}
+
+impl Media {
+    /// Keep a rolling playlist on the same timeline without retaining the
+    /// history of every segment. A late refresh must not rewind the player.
+    pub fn align(&mut self, build: &Build<'_>, id: &str) -> Result<(), String> {
+        let last = self.sequence.checked_add(self.segments.len() as u64 - 1).ok_or(LIMIT)?;
+        let mut clocks = build.session.clocks.lock().map_err(|_| STALE)?;
+        let offset = match clocks.get(id) {
+            Some(clock) if last < clock.sequence => return Err(STALE.into()),
+            Some(clock) if clock.sequence >= self.sequence => {
+                let i = (clock.sequence - self.sequence) as usize;
+                clock.start.checked_sub(self.segments.get(i).ok_or(INVALID)?.start_ms).ok_or(STALE)?
+            }
+            Some(clock) => clock.end,
+            None if clocks.len() >= MAX_TRACKS => return Err(LIMIT.into()),
+            None => 0,
+        };
+        for piece in &mut self.segments {
+            piece.start_ms = piece.start_ms.checked_add(offset).ok_or(LIMIT)?;
+        }
+        let tail = self.segments.last().ok_or(INVALID)?;
+        clocks.insert(id.to_owned(), Clock {
+            sequence: last,
+            start: tail.start_ms,
+            end: tail.start_ms.checked_add(tail.duration_ms).ok_or(LIMIT)?,
+        });
+        Ok(())
+    }
+}
+
+fn span(value: &str, previous: Option<u64>) -> Result<Window, String> {
+    let (length, offset) = if let Some((length, start)) = value.split_once('@') {
+        (length, start.parse::<u64>().map_err(|_| INVALID)?)
+    } else {
+        (value, previous.ok_or(INVALID)?)
+    };
+    Window::new(offset, length.parse::<u64>().map_err(|_| INVALID)?)
+}
+
+fn duration(value: &str) -> Result<u64, String> {
+    let seconds = value.split(',').next().ok_or(INVALID)?.parse::<f64>().map_err(|_| INVALID)?;
+    if !(0.001..=3600.0).contains(&seconds) {
+        return Err(INVALID.into());
+    }
+    Ok((seconds * 1000.0).round() as u64)
+}
+
+pub(super) fn parse(build: &mut Build<'_>, base: &Url, text: &str, audio: bool) -> Result<Media, String> {
+    let mut native = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
+    let mut init = String::new();
+    let mut segments = Vec::new();
+    let mut target = None;
+    let mut first = None;
+    let mut pending = None;
+    let mut byte_range = None;
+    let mut prior: Option<(Url, u64)> = None;
+    let mut fragmented = true;
+    let mut ended = false;
+    let mut start = 0u64;
+    for line in text.lines().skip(1).map(str::trim).filter(|s| !s.is_empty()) {
+        let (tag, value) = line.split_once(':').unwrap_or((line, ""));
+        match tag {
+            "#EXT-X-TARGETDURATION" => {
+                let seconds = positive(value)?;
+                if seconds > 3600 || target.replace(seconds).is_some() { return Err(INVALID.into()); }
+                let _ = writeln!(native, "#EXT-X-TARGETDURATION:{seconds}");
+            }
+            "#EXT-X-MEDIA-SEQUENCE" => {
+                let sequence = value.parse::<u64>().map_err(|_| INVALID)?;
+                if !segments.is_empty() || first.replace(sequence).is_some() { return Err(INVALID.into()); }
+                let _ = writeln!(native, "#EXT-X-MEDIA-SEQUENCE:{sequence}");
+            }
+            "#EXT-X-DISCONTINUITY-SEQUENCE" => {
+                let sequence = value.parse::<u64>().map_err(|_| INVALID)?;
+                let _ = writeln!(native, "#EXT-X-DISCONTINUITY-SEQUENCE:{sequence}");
+            }
+            "#EXT-X-DISCONTINUITY" | "#EXT-X-GAP" => {
+                fragmented = false;
+                let _ = writeln!(native, "{tag}");
+            }
+            "#EXT-X-INDEPENDENT-SEGMENTS" => native.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n"),
+            "#EXT-X-MAP" => {
+                let fields = hls_attributes(value).map_err(|_| INVALID)?;
+                let url = build.resolve(base, fields.get("URI").ok_or(INVALID)?)?;
+                let range = fields.get("BYTERANGE").map(|s| span(s, Some(0))).transpose()?;
+                let next = build.register(url, audio, Kind::Fragment(range))?;
+                if !init.is_empty() && init != next { fragmented = false; }
+                init = next;
+                let _ = writeln!(native, "#EXT-X-MAP:URI=\"{init}\"");
+            }
+            "#EXT-X-BYTERANGE" => {
+                if byte_range.replace(value).is_some() { return Err(INVALID.into()); }
+            }
+            "#EXTINF" => {
+                if ended || pending.replace(duration(value)?).is_some() {
+                    return Err(INVALID.into());
+                }
+            }
+            "#EXT-X-ENDLIST" => {
+                if pending.is_some() || ended { return Err(INVALID.into()); }
+                ended = true;
+                native.push_str("#EXT-X-ENDLIST\n");
+            }
+            _ if line.starts_with('#') => {}
+            _ => {
+                if segments.len() >= MAX_SEGMENTS { return Err(LIMIT.into()); }
+                let ms = pending.take().ok_or(INVALID)?;
+                let url = build.resolve(base, line)?;
+                if url == *base { return Err(INVALID.into()); }
+                let previous = prior.as_ref().filter(|(u, _)| u == &url).map(|(_, end)| *end);
+                let range = byte_range.take().map(|s| span(s, previous)).transpose()?;
+                prior = range.map(|w| (url.clone(), w.offset + w.length));
+                if init.is_empty() { fragmented = false; }
+                let local = build.register(url, audio, Kind::Fragment(range))?;
+                let number = first.unwrap_or(0).checked_add(segments.len() as u64).ok_or(LIMIT)?;
+                let _ = writeln!(native, "#EXTINF:{}.{:03},\n{local}", ms / 1000, ms % 1000);
+                segments.push(Piece {
+                    id: number.to_string(), url: local, start_ms: start, duration_ms: ms,
+                });
+                start = start.checked_add(ms).ok_or(LIMIT)?;
+            }
+        }
+    }
+    if pending.is_some() || byte_range.is_some() || segments.is_empty() {
+        return Err(INVALID.into());
+    }
+    Ok(Media {
+        native, init, segments, fragmented, live: !ended,
+        refresh: target.ok_or(INVALID)?.saturating_mul(500),
+        sequence: first.unwrap_or(0),
+    })
+}

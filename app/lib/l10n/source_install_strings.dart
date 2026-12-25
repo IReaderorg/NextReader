@@ -170,4 +170,6 @@ extension SourceInstallStrings on AppStrings {
     'all' || 'multi' => _text('sourceInstall.languageAll', 'Multi-language'),
     _ => code.toUpperCase(),
   };
+  String get sourceInstallVariant =>
+      _text('sourceInstall.variant', 'Choose a source to install');
 }

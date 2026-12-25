@@ -1,4 +1,7 @@
+import 'dart:math' show Random;
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
@@ -7,6 +10,10 @@ import '../../../bridge/wire.dart' as wire;
 import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
+import '../domain/source_discovery.dart';
+import '../domain/source_illustrations.dart';
+import '../domain/source_preferences.dart';
+import '../domain/source_video.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
@@ -28,8 +35,16 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 final class NativeWasmBackend
     implements
         WasmSourceBackend,
-        SourceSessionControls,
+        VariantInstaller,
+        SourceRequestControls,
+        SourcePreferenceStore,
+        SourceRollback,
         SourceDiagnosticsReader,
+        SourceHealthReader,
+        SourceDiscovery,
+        IllustratedSource,
+        VideoSource,
+        VideoOptionSource,
         FilteredCatalog,
         QuietChapterCatalog,
         SourceArtwork {
@@ -47,6 +62,8 @@ final class NativeWasmBackend
   final WebViewChallengeBridge challengeBridge;
   final PrepareVerification? _prepareVerification;
   Future<String>? _root;
+  Future<void> _sessionWrites = Future<void>.value();
+  int _accessGeneration = 0;
 
   Future<String> get sourceDirectory => _dir();
 
@@ -64,7 +81,7 @@ final class NativeWasmBackend
   Future<void> clearSession(
     Source source, {
     required bool Function() approved,
-  }) async {
+  }) => _sessionWrite(() async {
     try {
       final directory = await _dir();
       if (source.sha256.isEmpty || !approved()) {
@@ -81,6 +98,165 @@ final class NativeWasmBackend
       onSessionChanged?.call(source.id);
     } catch (error, stack) {
       _fail(SourceOperation.cookies, error, stack);
+    }
+  });
+
+  // A clear or lock must take effect after any already submitted grant.
+  Future<T> _sessionWrite<T>(Future<T> Function() write) {
+    final request = _sessionWrites.then<T>((_) => write());
+    _sessionWrites = request.then<void>((_) {}, onError: (Object _) {});
+    return request;
+  }
+
+  @override
+  Future<void> revokeWebsiteAccess() {
+    _accessGeneration++;
+    if (_root == null) return Future<void>.value();
+    return _sessionWrite(() async {
+      try {
+        await api.wasmRevokeAccess(dir: await _dir());
+      } catch (error, stack) {
+        _fail(SourceOperation.access, error, stack);
+      }
+    });
+  }
+
+  List<SourceRequestAccess> _requestRows(
+    Source source,
+    List<wire.WasmRequestAccess> rows,
+  ) {
+    final origins = <String>{};
+    final result = <SourceRequestAccess>[];
+    for (final row in rows) {
+      if (!source.effectiveOrigins.contains(row.origin) ||
+          !origins.add(row.origin) ||
+          (row.writes && !row.canWrite) ||
+          (row.cookies && !row.canUseCookies) ||
+          (row.hasToken && !row.canUseToken)) {
+        throw const SourceFailure(
+          SourceIssue.permissionDenied,
+          operation: SourceOperation.access,
+        );
+      }
+      if (!row.canWrite && !row.canUseCookies && !row.canUseToken) continue;
+      result.add((
+        origin: row.origin,
+        canWrite: row.canWrite,
+        canUseCookies: row.canUseCookies,
+        canUseToken: row.canUseToken,
+        writes: row.writes,
+        cookies: row.cookies,
+        hasToken: row.hasToken,
+      ));
+    }
+    return List.unmodifiable(result);
+  }
+
+  @override
+  Future<List<SourceRequestAccess>> requestAccess(Source source) async {
+    await _sessionWrites;
+    return _readRequestAccess(source);
+  }
+
+  Future<List<SourceRequestAccess>> _readRequestAccess(Source source) async {
+    if (source.sha256.length != 64) return const [];
+    try {
+      final rows = await api.wasmSourceAccess(
+        dir: await _dir(),
+        selection: _selection(source),
+      );
+      return _requestRows(source, rows);
+    } catch (error, stack) {
+      _fail(SourceOperation.access, error, stack);
+    }
+  }
+
+  @override
+  Future<List<SourceRequestAccess>> setRequestAccess(
+    Source source, {
+    required SourceRequestAccess reviewed,
+    required bool writes,
+    required bool cookies,
+    required String bearer,
+    required String refreshBearer,
+    required bool removeToken,
+    required bool consent,
+    required bool Function() approved,
+  }) async {
+    if (!consent ||
+        (writes && !reviewed.canWrite) ||
+        (cookies && !reviewed.canUseCookies) ||
+        ((bearer.isNotEmpty || refreshBearer.isNotEmpty) &&
+            (kIsWeb || !reviewed.canUseToken)) ||
+        (bearer.isEmpty && refreshBearer.isNotEmpty) ||
+        (reviewed.hasToken && bearer.isEmpty && !removeToken) ||
+        (removeToken && bearer.isNotEmpty)) {
+      throw const SourceFailure(
+        SourceIssue.permissionDenied,
+        operation: SourceOperation.access,
+      );
+    }
+    final generation = _accessGeneration;
+    return _sessionWrite(() async {
+      const stale = SourceFailure(
+        SourceIssue.changed,
+        operation: SourceOperation.access,
+      );
+      if (generation != _accessGeneration || !approved()) throw stale;
+      final dir = await _dir();
+      final current = await _readRequestAccess(source);
+      if (!current.contains(reviewed) ||
+          generation != _accessGeneration ||
+          !approved()) {
+        throw stale;
+      }
+      try {
+        final rows = await api.wasmSourceSetAccess(
+          dir: dir,
+          selection: _selection(source),
+          approval: wire.WasmRequestApproval(
+            origin: reviewed.origin,
+            writes: writes,
+            cookies: cookies,
+            bearer: bearer,
+            refreshBearer: refreshBearer,
+            consent: consent,
+          ),
+        );
+        if (generation != _accessGeneration) throw stale;
+        onSessionChanged?.call(source.id);
+        return _requestRows(source, rows);
+      } catch (error, stack) {
+        // A transport exception may include the request. Retain the code only.
+        final failure = sourceAdapterFailure(SourceOperation.access, error);
+        Error.throwWithStackTrace(
+          SourceFailure(failure.issue, operation: SourceOperation.access),
+          stack,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<List<SourceHealth>> sourceHealth(Source source) async {
+    try {
+      final rows = await api.wasmSourceHealth(
+        dir: await _dir(),
+        selection: _selection(source),
+      );
+      return [
+        for (final row in rows)
+          (
+            operation: row.operation,
+            state: row.state,
+            attempts: row.attempts,
+            failures: row.failures,
+            lastMs: row.lastMs,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAt.toInt()),
+          ),
+      ];
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
     }
   }
 
@@ -263,6 +439,44 @@ final class NativeWasmBackend
   }
 
   @override
+  Future<SourceRollbackCandidate?> rollbackCandidate(Source current) async {
+    try {
+      final dir = await _dir();
+      final selection = _selection(current);
+      final reviewed = await api.wasmSourceRollbackCandidate(
+        dir: dir,
+        selection: selection,
+      );
+      if (reviewed == null) return null;
+      return (
+        previous: _mapInstalled(reviewed),
+        restore: ({required bool consent}) async {
+          if (!consent) {
+            throw const SourceFailure(
+              SourceIssue.cancelled,
+              operation: SourceOperation.rollback,
+            );
+          }
+          try {
+            final row = await api.wasmSourceRollback(
+              dir: dir,
+              selection: selection,
+              reviewed: reviewed,
+              consent: consent,
+            );
+            onSessionChanged?.call(current.id);
+            return _mapInstalled(row);
+          } catch (error, stack) {
+            _fail(SourceOperation.rollback, error, stack);
+          }
+        },
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.rollback, error, stack);
+    }
+  }
+
+  @override
   Future<void> save(List<InstalledSource> entries) async {
     // Rust owns persisted source installation state via install/enable/uninstall.
   }
@@ -354,11 +568,52 @@ final class NativeWasmBackend
   }
 
   @override
+  Future<List<LocalWasmPreview>> inspectVariants(Uint8List bytes) async {
+    try {
+      await ensureEngine();
+      return [
+        for (final info in await api.wasmInspectVariants(wasmBytes: bytes))
+          _localPreview(info, bytes),
+      ];
+    } catch (error, stack) {
+      _fail(SourceOperation.inspect, error, stack);
+    }
+  }
+
+  @override
+  Future<Source> installVariant(
+    LocalWasmPreview preview, {
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+  }) async {
+    try {
+      return _mapSource(await api.wasmInstallVariant(
+        dir: await _dir(),
+        wasmBytes: Uint8List.fromList(preview.bytes),
+        sourceId: preview.id,
+        sha256: preview.sha256,
+        approvedOrigins: approvedOrigins,
+        coverOrigins: coverOrigins,
+        consent: true,
+      ));
+    } catch (error, stack) {
+      _fail(SourceOperation.installLocal, error, stack);
+    }
+  }
+
+  @override
   Future<LocalWasmPreview> inspectLocalWasm(Uint8List bytes) async {
     try {
       await ensureEngine();
       final info = await api.wasmInspectBytes(wasmBytes: bytes);
-      return LocalWasmPreview(
+      return _localPreview(info, bytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.inspect, error, stack);
+    }
+  }
+
+  LocalWasmPreview _localPreview(wire.WasmSourceInspect info, Uint8List bytes) =>
+      LocalWasmPreview(
         id: info.id,
         name: info.name,
         language: info.lang,
@@ -369,10 +624,6 @@ final class NativeWasmBackend
         sha256: info.sha256,
         bytes: bytes,
       );
-    } catch (error, stack) {
-      _fail(SourceOperation.inspect, error, stack);
-    }
-  }
 
   @override
   Future<Source> installFromRepo(
@@ -458,6 +709,378 @@ final class NativeWasmBackend
         expectedOrigins: source.effectiveOrigins,
         expectedCoverOrigins: source.coverOrigins,
       );
+
+  List<DiscoveryOption> _discoveryOptions(List<wire.DiscoveryOption> values) =>
+      List<DiscoveryOption>.unmodifiable(
+        values.map((value) => (key: value.key, label: value.label, kind: value.kind)),
+      );
+
+  @override
+  Future<DiscoverySchema> discoverySchema(Source source) async {
+    try {
+      final schema = await api.wasmDiscoverySchema(
+        dir: await _dir(),
+        selection: _selection(source),
+      );
+      return (
+        sections: _discoveryOptions(schema.sections),
+        facets: _discoveryOptions(schema.facets),
+        sorts: _discoveryOptions(schema.sorts),
+        variants: _discoveryOptions(schema.variants),
+        editions: _discoveryOptions(schema.editions),
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.browse, error, stack);
+    }
+  }
+
+  DiscoveryItem _discoveryItem(Source source, wire.DiscoveryItem item) => (
+    key: item.key,
+    kind: item.kind,
+    book: mapBook(
+      source,
+      key: item.bookUrl,
+      title: item.title,
+      author: item.author,
+      coverUrl: item.coverUrl,
+    ),
+    chapterUrl: item.chapterUrl == null ? null : Uri.parse(item.chapterUrl!),
+    episodeKey: item.episodeKey,
+    relation: item.relation,
+    edition: item.edition,
+    summary: item.summary,
+    releaseAt: item.releaseAtMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(item.releaseAtMs!.toInt()),
+    position: item.position,
+  );
+
+  static final _discoverySession = Random.secure().nextInt(0x7fffffff);
+  static int _discoverySequence = 0;
+
+  @override
+  DiscoveryQuery discover(
+    Source source,
+    DiscoveryRequest request, {
+    required bool Function() approved,
+  }) {
+    final id = 'discovery.$_discoverySession.${++_discoverySequence}';
+    final selected = _selection(source);
+    final filters = request.selection;
+    var stopped = false;
+    String? started;
+    bool cancelled() => stopped || !approved();
+    Future<DiscoveryPage> run() => _withChallenge(
+      SourceOperation.browse,
+      source.id,
+      () async {
+        final directory = await _dir();
+        if (cancelled()) throw const SourceFailure(SourceIssue.cancelled);
+        started = directory;
+        final page = await api.wasmDiscoveryQuery(
+          dir: directory,
+          selection: selected,
+          operationId: id,
+          consent: true,
+          request: wire.DiscoveryRequest(
+            section: request.section,
+            query: request.query,
+            bookUrl: request.bookUrl?.toString(),
+            target: request.target,
+            include: filters.include,
+            exclude: filters.exclude,
+            sort: filters.sort,
+            variant: filters.variant,
+            preferredEdition: filters.preferredEdition,
+            cursor: request.cursor,
+          ),
+        ).onError<Object>((error, stack) {
+          final issue = switch (error.toString()) {
+            'source.invalid' => SourceIssue.catalogInvalid,
+            'source.limit' => SourceIssue.catalogLimit,
+            'source.cancelled' => SourceIssue.cancelled,
+            'source.timeout' => SourceIssue.network,
+            _ => null,
+          };
+          if (issue == null) Error.throwWithStackTrace(error, stack);
+          Error.throwWithStackTrace(
+            SourceFailure(issue, operation: SourceOperation.browse, cause: error),
+            stack,
+          );
+        });
+        if (cancelled()) throw const SourceFailure(SourceIssue.cancelled);
+        return (
+          items: List<DiscoveryItem>.unmodifiable(
+            page.items.map((row) => _discoveryItem(source, row)),
+          ),
+          suggestions: List<String>.unmodifiable(page.suggestions),
+          actions: List<DiscoveryAction>.unmodifiable([
+            for (final action in page.actions)
+              (
+                section: action.section,
+                label: action.label,
+                target: action.target,
+                bookUrl: action.bookUrl == null ? null : Uri.parse(action.bookUrl!),
+              ),
+          ]),
+          nextCursor: page.nextCursor,
+        );
+      },
+      cancelled: cancelled,
+    );
+
+    Future<void> cancel() async {
+      if (stopped) return;
+      stopped = true;
+      final directory = started;
+      if (directory == null) return;
+      try {
+        await api.wasmDiscoveryCancel(
+          dir: directory,
+          selection: selected,
+          operationId: id,
+        );
+      } catch (error, stack) {
+        _fail(SourceOperation.browse, error, stack);
+      }
+    }
+
+    return (result: run(), cancel: cancel);
+  }
+
+  IllustratedChapter _illustratedChapter(wire.IllustratedChapter item) =>
+      (key: item.key, title: item.title, direction: item.direction);
+
+  @override
+  Future<List<IllustratedChapter>> illustratedChapters(
+    Source source,
+    Uri book,
+  ) async {
+    try {
+      final rows = await api.wasmIllustratedCatalog(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+      );
+      return List<IllustratedChapter>.unmodifiable(rows.map(_illustratedChapter));
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  @override
+  Future<IllustratedPlan> illustratedPlan(
+    Source source,
+    Uri book,
+    String chapter,
+  ) async {
+    try {
+      final plan = await api.wasmIllustratedPlan(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+        chapterKey: chapter,
+      );
+      if (plan.chapter.key != chapter ||
+          plan.pages.isEmpty ||
+          plan.origins.isEmpty) {
+        throw const SourceFailure(
+          SourceIssue.invalidResponse,
+          operation: SourceOperation.read,
+        );
+      }
+      return (
+        chapter: _illustratedChapter(plan.chapter),
+        origins: List<String>.unmodifiable(plan.origins),
+        pages: List<IllustratedPage>.unmodifiable([
+          for (final page in plan.pages)
+            (id: page.id, width: page.width, height: page.height, alt: page.alt),
+        ]),
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.read, error, stack);
+    }
+  }
+
+  @override
+  Future<Uint8List> illustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+  }) async {
+    try {
+      final directory = await _dir();
+      if (approvedOrigins.isEmpty || !approved()) {
+        throw const SourceFailure(
+          SourceIssue.cancelled,
+          operation: SourceOperation.read,
+        );
+      }
+      return await api.wasmIllustratedImage(
+        dir: directory,
+        selection: _selection(source),
+        bookUrl: book.toString(),
+        chapterKey: chapter,
+        pageId: page,
+        approvedOrigins: approvedOrigins,
+        consent: true,
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.read, error, stack);
+    }
+  }
+
+  @override
+  Future<void> closeIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedPlan plan,
+  ) async {
+    if (plan.pages.isEmpty) return;
+    try {
+      await api.wasmIllustratedClose(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+        chapterKey: plan.chapter.key,
+        pageId: plan.pages.first.id,
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.read, error, stack);
+    }
+  }
+
+  Never _videoFailure(Object error, StackTrace stack) {
+    final issue = switch (error.toString()) {
+      'video.expired' || 'video.stale' || 'source.expired' || 'source.stale' => PlaybackIssue.expired,
+      'video.permission' || 'source.permission' => PlaybackIssue.permission,
+      'video.unsupported' || 'video.invalid' || 'source.unsupported' => PlaybackIssue.unsupported,
+      'video.limit' => PlaybackIssue.busy,
+      _ => PlaybackIssue.unavailable,
+    };
+    Error.throwWithStackTrace(PlaybackFailure(issue, error), stack);
+  }
+
+  @override
+  Future<List<PlaybackEpisode>> videos(Source source, Uri book) async {
+    try {
+      final rows = await api.wasmSourceVideos(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+      );
+      return [
+        for (final row in rows)
+          (
+            key: row.key,
+            title: row.title,
+            season: row.season,
+            episode: row.episode,
+            choices: [
+              for (final choice in row.choices) _edition(choice),
+            ],
+          ),
+      ];
+    } catch (error, stack) {
+      _videoFailure(error, stack);
+    }
+  }
+
+  PlaybackEdition _edition(wire.VideoQuality choice) => (
+    id: choice.id,
+    label: choice.label,
+    host: choice.host,
+    server: choice.server,
+    language: choice.language,
+    edition: choice.edition,
+    codec: choice.codec,
+    format: choice.format,
+    resolution: choice.resolution,
+    audioOnly: choice.audioOnly,
+    deferred: choice.deferred,
+    adaptive: choice.adaptive,
+    seekable: choice.seekable,
+    castAllowed: choice.castAllowed,
+    downloadAllowed: choice.downloadAllowed,
+    subtitles: List<String>.unmodifiable(choice.subtitles),
+  );
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source, Uri book, PlaybackEdition server,
+  ) async* {
+    if (!server.deferred) {
+      yield [server];
+      return;
+    }
+    try {
+      final dir = await _dir();
+      final selected = _selection(source);
+      for (var index = 0; index < 8; index++) {
+        final page = await api.wasmSourceVideoOptions(
+          dir: dir,
+          selection: selected,
+          bookUrl: book.toString(),
+          choiceId: server.id,
+          page: index,
+        );
+        yield page.choices.map(_edition).toList(growable: false);
+        if (!page.hasNextPage) return;
+      }
+    } catch (error, stack) {
+      _videoFailure(error, stack);
+    }
+  }
+
+  @override
+  Future<PlaybackEdition> previewVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice,
+  ) async {
+    if (!choice.deferred) return choice;
+    try {
+      return _edition(await api.wasmSourceVideoPreview(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+        choiceId: choice.id,
+      ));
+    } catch (error, stack) {
+      _videoFailure(error, stack);
+    }
+  }
+
+  @override
+  Future<PlaybackLease> playVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice, {
+    required bool consent,
+  }) async {
+    try {
+      final ticket = await api.wasmSourcePlayVideo(
+        dir: await _dir(),
+        selection: _selection(source),
+        bookUrl: book.toString(),
+        choiceId: choice.id,
+        approvedHost: choice.host,
+        consent: consent,
+      );
+      return PlaybackLease(ticket, () async {
+        try {
+          await api.closeVideo(ticket: ticket);
+        } catch (error, stack) {
+          _videoFailure(error, stack);
+        }
+      });
+    } catch (error, stack) {
+      _videoFailure(error, stack);
+    }
+  }
 
   String _listingId(SourceOrder order) => switch (order) {
     SourceOrder.popular => 'popular',
@@ -624,6 +1247,123 @@ final class NativeWasmBackend
       );
     } catch (error, stack) {
       _fail(SourceOperation.cover, error, stack);
+    }
+  }
+
+  SourcePreference _preference(wire.SourcePreference item) {
+    final kind = switch (item.kind) {
+      'switch' => SourcePreferenceKind.toggle,
+      'group' => SourcePreferenceKind.group,
+      'text' => SourcePreferenceKind.text,
+      'choice' => SourcePreferenceKind.choice,
+      'multi' => SourcePreferenceKind.multi,
+      'slider' => SourcePreferenceKind.slider,
+      'language' => SourcePreferenceKind.language,
+      'region' => SourcePreferenceKind.region,
+      'quality' => SourcePreferenceKind.quality,
+      'server' => SourcePreferenceKind.server,
+      'login' => SourcePreferenceKind.login,
+      'secret' => SourcePreferenceKind.secret,
+      _ => throw const SourcePreferenceFailure(SourcePreferenceIssue.unavailable),
+    };
+    final access = kind == SourcePreferenceKind.login ||
+        kind == SourcePreferenceKind.secret;
+    // The host resolves defaults and visibility. Missing fields are a
+    // malformed snapshot, never a request to invent local defaults.
+    final limit = item.limit;
+    if (kind == SourcePreferenceKind.slider) {
+      final min = item.min;
+      final max = item.max;
+      final step = item.step;
+      final selected = int.tryParse(item.values.singleOrNull ?? '');
+      if (min == null || max == null || step == null || selected == null ||
+          min >= max || step < 1 || (max - min) % step != 0 ||
+          selected < min || selected > max || (selected - min) % step != 0) {
+        throw const SourcePreferenceFailure(SourcePreferenceIssue.unavailable);
+      }
+    } else if ((kind == SourcePreferenceKind.text || kind == SourcePreferenceKind.multi) &&
+        (limit == null || limit < 1)) {
+      throw const SourcePreferenceFailure(SourcePreferenceIssue.unavailable);
+    } else if (kind == SourcePreferenceKind.toggle &&
+        item.values.singleOrNull != 'true' && item.values.singleOrNull != 'false') {
+      throw const SourcePreferenceFailure(SourcePreferenceIssue.unavailable);
+    }
+    return (
+      key: item.key,
+      kind: kind,
+      label: item.label,
+      hint: item.hint,
+      values: access ? const <String>[] : List<String>.unmodifiable(item.values),
+      choices: List<SourcePreferenceChoice>.unmodifiable(
+        item.choices.map((choice) => (key: choice.key, label: choice.label)),
+      ),
+      min: item.min,
+      max: item.max,
+      step: item.step,
+      limit: item.limit,
+      requiredValue: item.requiredValue,
+      visible: item.visible,
+      origin: item.origin,
+    );
+  }
+
+  SourcePreferences _preferences(wire.SourcePreferences snapshot) => (
+    version: snapshot.version,
+    revision: snapshot.revision,
+    items: List<SourcePreference>.unmodifiable(snapshot.items.map(_preference)),
+  );
+
+  Never _preferenceFailure(SourceOperation operation, Object error, StackTrace stack) {
+    if (error is SourcePreferenceFailure) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    final issue = switch (error.toString()) {
+      'source.preference.invalid' => SourcePreferenceIssue.invalid,
+      'source.preference.stale' => SourcePreferenceIssue.stale,
+      'source.preference.unavailable' => SourcePreferenceIssue.unavailable,
+      _ => null,
+    };
+    if (issue == null) _fail(operation, error, stack);
+    Error.throwWithStackTrace(SourcePreferenceFailure(issue, error), stack);
+  }
+
+  @override
+  Future<SourcePreferences?> sourcePreferences(Source source) async {
+    try {
+      final result = await api.wasmSourcePreferences(
+        dir: await _dir(),
+        selection: _selection(source),
+      );
+      return result == null ? null : _preferences(result);
+    } catch (error, stack) {
+      _preferenceFailure(SourceOperation.readSettings, error, stack);
+    }
+  }
+
+  @override
+  Future<SourcePreferences> editPreference(
+    Source source, {
+    required String revision,
+    required String key,
+    required List<String> values,
+    required bool Function() approved,
+  }) async {
+    try {
+      final directory = await _dir();
+      if (!approved()) {
+        throw const SourcePreferenceFailure(SourcePreferenceIssue.stale);
+      }
+      final result = await api.wasmSourceEditPreference(
+        dir: directory,
+        selection: _selection(source),
+        revision: revision,
+        key: key,
+        values: values,
+      );
+      onSessionChanged?.call(source.id);
+      return _preferences(result);
+    } catch (error, stack) {
+      _preferenceFailure(SourceOperation.writeSettings, error, stack);
     }
   }
 

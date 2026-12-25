@@ -15,6 +15,7 @@ class InstalledPlugin {
     required this.author,
     required this.description,
     required this.version,
+    this.toolKind,
     this.sha256 = '',
     this.selectionKey = '',
     this._light,
@@ -25,6 +26,7 @@ class InstalledPlugin {
   });
 
   final String id, name, author, description, sha256, selectionKey;
+  final String? toolKind;
   final int version;
   final ColorScheme? _light, _dark;
   ColorScheme? get light => _light;
@@ -40,6 +42,7 @@ final class _EnabledPlugin extends InstalledPlugin {
         id: package.info.id,
         name: package.info.name,
         version: package.info.version,
+        toolKind: package.info.toolKind,
         author: package.info.author,
         description: package.info.description,
         sha256: package.info.sha256,
@@ -148,12 +151,14 @@ class PluginScope extends InheritedWidget {
     required this.enabled,
     this.controller,
     this.configure,
+    this.openSource,
     required super.child,
   });
 
   final List<InstalledPlugin> enabled;
   final PluginController? controller;
   final Future<void> Function(BuildContext, PluginKind)? configure;
+  final Future<void> Function(BuildContext context, String sourceId)? openSource;
 
   static PluginScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PluginScope>();
@@ -168,5 +173,6 @@ class PluginScope extends InheritedWidget {
   bool updateShouldNotify(PluginScope oldWidget) =>
       !identical(enabled, oldWidget.enabled) ||
       controller != oldWidget.controller ||
-      configure != oldWidget.configure;
+      configure != oldWidget.configure ||
+      openSource != oldWidget.openSource;
 }

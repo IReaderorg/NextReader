@@ -10,6 +10,7 @@ import '../../community/presentation/community_hub_page.dart';
 import '../../community/presentation/leaderboard_profile_page.dart';
 import '../../downloads/download_actions.dart';
 import '../../plugins/plugin_scope.dart';
+import '../../video/presentation/video_player_page.dart';
 import '../../plugins/presentation/plugins_page.dart';
 import '../../speech/presentation/audio_studio_page.dart';
 import '../../translation/translation.dart';
@@ -65,7 +66,7 @@ class MorePage extends StatelessWidget {
                         listenable: settings,
                         builder: (context, _) {
                           final colors = Theme.of(context).colorScheme;
-                          return SwitchListTile.adaptive(
+                          return SwitchListTile(
                             secondary: CircleAvatar(
                               backgroundColor: settings.incognito
                                   ? colors.primary
@@ -97,6 +98,16 @@ class MorePage extends StatelessWidget {
                         subtitle: strings.communityHubBrowse,
                         onTap: () =>
                             showCommunityHubPage(context, library: library),
+                      ),
+                      ActionTile(
+                        icon: Icons.video_library_outlined,
+                        title: strings.videoPlayer,
+                        subtitle: strings.videoLocal,
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const VideoPlayerPage.local(),
+                          ),
+                        ),
                       ),
                       if (PluginScope.controllerOf(context) case final plugins?)
                         ActionTile(

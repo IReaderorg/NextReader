@@ -52,6 +52,23 @@ enum SourceIssue {
   catalogVerification,
   catalogLibrary,
   pageUnavailable,
+  authentication,
+  verificationRequired,
+  rateLimited,
+  removed,
+  contentUnavailable,
+  subscription,
+  region,
+  staleModule,
+  invalidResponse,
+  expired,
+  unsupportedFormat,
+  permissionDenied,
+  incompatible,
+  rollbackUnavailable,
+  rollbackInvalid,
+  rollbackUnverified,
+  accessInvalid,
 }
 
 enum SourceOperation {
@@ -75,6 +92,8 @@ enum SourceOperation {
   repositoryRead,
   repositorySave,
   visibility,
+  rollback,
+  access,
 }
 
 final class SourceFailure implements Exception {

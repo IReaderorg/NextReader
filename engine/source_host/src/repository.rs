@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 mod catalog;
 mod cover;
+mod recovery;
+pub mod releases;
 
 pub use catalog::CatalogSession;
 
@@ -74,6 +76,8 @@ struct RegistryFile {
     version: u32,
     repositories: Vec<String>,
     sources: Vec<InstalledWasmSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previous: Vec<InstalledWasmSource>,
 }
 
 // Read at most one byte past the budget even if the file grows between
@@ -139,6 +143,24 @@ pub fn approve_manifest_origins(base_urls: &[String], requested: &[String]) -> R
     Ok(())
 }
 
+pub(crate) fn check_bundle_grants(
+    bases: &[String],
+    approved: &[String],
+    allow_loopback: bool,
+) -> Result<(), String> {
+    if !allow_loopback {
+        return approve_manifest_origins(bases, approved);
+    }
+    let origins = bases.iter().map(|base| {
+        let url = url::Url::parse(base).map_err(|_| "source.permission")?;
+        NetworkPolicy::canonical_origin(&url)
+    }).collect::<Result<Vec<_>, _>>()?;
+    if approved.is_empty() || approved.iter().any(|origin| !origins.contains(origin)) {
+        return Err("source.permission".into());
+    }
+    Ok(())
+}
+
 pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<RepositoryIndex, String> {
     if raw.is_empty() || raw.len() > MAX_INDEX_BYTES {
         return Err("repository index size out of bounds".into());
@@ -157,7 +179,7 @@ pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<Reposi
     let mut seen = std::collections::HashSet::new();
     for entry in &index.sources {
         validate_entry(entry, allow_loopback)?;
-        if !seen.insert(entry.id.as_str()) {
+        if !seen.insert(entry.id.to_ascii_lowercase()) {
             return Err(format!(
                 "duplicate source ID '{}' in repository index",
                 entry.id
@@ -374,19 +396,27 @@ impl SourceInstaller {
         if matches!(path.symlink_metadata(),Err(ref e) if e.kind()==std::io::ErrorKind::NotFound) {
             return Ok(RegistryFile {
                 version: REPO_SCHEMA_VERSION,
-                repositories: Vec::new(),
-                sources: Vec::new(),
+                ..RegistryFile::default()
             });
         }
         let bytes = read_limited(&path, REGISTRY_LIMIT)?;
         let registry: RegistryFile =
             serde_json::from_slice(&bytes).map_err(|_| "registry.invalid")?;
-        let mut ids = std::collections::HashSet::new();
+        let mut ids = std::collections::HashMap::new();
+        let mut saved = std::collections::HashSet::new();
         if registry.version != REPO_SCHEMA_VERSION
             || registry
                 .sources
                 .iter()
-                .any(|source| !ids.insert(&source.id) || self.binary_path(source).is_err())
+                .any(|source| {
+                    ids.insert(source.id.to_ascii_lowercase(), source.id.as_str()).is_some()
+                        || self.binary_path(source).is_err()
+                })
+            || registry.previous.iter().any(|source| {
+                ids.get(&source.id.to_ascii_lowercase()).copied() != Some(source.id.as_str())
+                    || !saved.insert(&source.id)
+                    || self.binary_path(source).is_err()
+            })
         {
             return Err("registry.invalid".into());
         }
@@ -460,8 +490,8 @@ impl SourceInstaller {
         let mut matches = registry
             .sources
             .into_iter()
-            .filter(|row| row.id == source_id);
-        let installed = matches.next();
+            .filter(|row| row.id.eq_ignore_ascii_case(source_id));
+        let installed = matches.next().filter(|row| row.id == source_id);
         if matches.next().is_some() {
             return Err("registry.invalid".into());
         }
@@ -543,9 +573,17 @@ impl SourceInstaller {
             ));
         }
 
-        // Inspect manifest inside a zero-network `wasmi` sandbox before committing anything.
-        let mut inspect_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let manifest = host.inspect_manifest(wasm_bytes, &mut inspect_ctx)?;
+        // A repository choice is one ID, even if several rows share a module.
+        // Local bundle installs must supply a pinned host after explicit review.
+        let selected = match verification {
+            Some(WasmVerification::Repository { source_id, .. }) => Some(host.for_source(source_id)?),
+            _ => None,
+        };
+        let host = selected.as_ref().unwrap_or(host);
+        let (manifest, bundled) = host.installation_manifest(wasm_bytes)?;
+        if bundled {
+            check_bundle_grants(&manifest.base_urls, &approved_origins, self.allow_loopback)?;
+        }
         if let Some(WasmVerification::Repository {
             source_id,
             version,
@@ -571,7 +609,13 @@ impl SourceInstaller {
         }
 
         let mut reg = self.load_registry()?;
-        if let Some(existing) = reg.sources.iter().find(|s| s.id == manifest.id)
+        // State and binary paths are keyed by ID, including on filesystems
+        // with case-insensitive names. Never let a sibling alias those files.
+        if reg.sources.iter().any(|old| old.id != manifest.id && old.id.eq_ignore_ascii_case(&manifest.id)) {
+            return Err("source.conflict".into());
+        }
+        let prior = reg.sources.iter().find(|s| s.id == manifest.id).cloned();
+        if let Some(existing) = &prior
             && existing.version > manifest.version
         {
             return Err(format!(
@@ -580,24 +624,28 @@ impl SourceInstaller {
             ));
         }
 
-        fs::create_dir_all(self.wasm_dir()).map_err(|e| format!("create wasm dir: {e}"))?;
         let filename = format!("{}-{}.wasm", manifest.id, &actual_sha[..12]);
+        // Never overwrite a live or retained binary on a filename-prefix collision.
+        if reg.sources.iter().chain(&reg.previous).any(|source| {
+            source.wasm_filename == filename && source.sha256 != actual_sha
+        }) {
+            return Err("source.conflict".into());
+        }
+        let was_enabled = prior.as_ref().is_none_or(|old| old.enabled);
+        let retained = prior.filter(|old| {
+            old.sha256 != actual_sha && self.validate_activation(host, old).is_ok()
+        });
+        let retired = reg.previous.iter().position(|old| {
+            old.id == manifest.id && (retained.is_some() || old.sha256 == actual_sha)
+        }).map(|i| reg.previous.remove(i));
+        if let Some(previous) = retained {
+            reg.previous.push(previous);
+        }
+        fs::create_dir_all(self.wasm_dir()).map_err(|e| format!("create wasm dir: {e}"))?;
         let staging = self.wasm_dir().join(format!("{filename}.stage"));
         let final_path = self.wasm_dir().join(&filename);
         fs::write(&staging, wasm_bytes).map_err(|e| format!("stage wasm: {e}"))?;
         fs::rename(&staging, &final_path).map_err(|e| format!("commit wasm: {e}"))?;
-
-        let old_filename = reg
-            .sources
-            .iter()
-            .find(|s| s.id == manifest.id)
-            .map(|s| s.wasm_filename.clone());
-        let was_enabled = reg
-            .sources
-            .iter()
-            .find(|s| s.id == manifest.id)
-            .map(|s| s.enabled)
-            .unwrap_or(true);
 
         let installed = InstalledWasmSource {
             id: manifest.id.clone(),
@@ -619,11 +667,11 @@ impl SourceInstaller {
         reg.sources.push(installed.clone());
         self.save_registry(&reg)?;
 
-        // Clean up superseded `.wasm` binary after atomic registry commit.
-        if let Some(old) = old_filename
-            && old != filename
+        // Retire only the older recovery copy after both registry rows commit.
+        if let Some(old) = retired
+            && old.wasm_filename != filename
         {
-            let _ = fs::remove_file(self.wasm_dir().join(old));
+            let _ = fs::remove_file(self.wasm_dir().join(old.wasm_filename));
         }
 
         Ok(installed)
@@ -636,6 +684,9 @@ impl SourceInstaller {
             .iter_mut()
             .find(|s| s.id == source_id)
             .ok_or_else(|| format!("source '{source_id}' not found"))?;
+        if enabled && !entry.enabled {
+            self.validate_activation(&WasmSourceHost::default(), entry)?;
+        }
         entry.enabled = enabled;
         self.save_registry(&reg)
     }
@@ -650,8 +701,13 @@ impl SourceInstaller {
             .position(|s| s.id == source_id)
             .ok_or_else(|| format!("source '{source_id}' not found"))?;
         let removed = reg.sources.remove(pos);
+        let previous = reg.previous.iter().position(|s| s.id == source_id)
+            .map(|i| reg.previous.remove(i));
         self.save_registry(&reg)?;
         let _ = fs::remove_file(self.wasm_dir().join(removed.wasm_filename));
+        if let Some(old) = previous {
+            let _ = fs::remove_file(self.wasm_dir().join(old.wasm_filename));
+        }
         let _ = fs::remove_file(self.cookie_path(source_id));
         let _ = fs::remove_file(self.settings_path(source_id));
         let _ = fs::remove_file(self.http_cache_path(source_id));
@@ -672,6 +728,9 @@ impl SourceInstaller {
     }
 
     pub fn load_cookies(&self, source_id: &str) -> CookieJar {
+        if !is_valid_source_id(source_id) {
+            return CookieJar::new();
+        }
         let mut jar: CookieJar = fs::read(self.cookie_path(source_id))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -681,6 +740,9 @@ impl SourceInstaller {
     }
 
     pub fn save_cookies(&self, source_id: &str, jar: &CookieJar) -> Result<(), String> {
+        if !is_valid_source_id(source_id) {
+            return Err(SOURCE_ID_MISMATCH.into());
+        }
         fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
         let mut clean = jar.clone();
         clean.prune_expired();
@@ -695,6 +757,9 @@ impl SourceInstaller {
     }
 
     pub fn save_http_cache(&self, source_id: &str, cache: &HttpCache) -> Result<(), String> {
+        if !is_valid_source_id(source_id) || cache.owner().is_some_and(|(id, _)| id != source_id) {
+            return Err(SOURCE_ID_MISMATCH.into());
+        }
         fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
         let mut clean = cache.clone();
         clean.prune_expired();
@@ -703,6 +768,9 @@ impl SourceInstaller {
     }
 
     pub fn load_settings(&self, source_id: &str) -> BTreeMap<String, String> {
+        if !is_valid_source_id(source_id) {
+            return BTreeMap::new();
+        }
         fs::read(self.settings_path(source_id))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -714,6 +782,9 @@ impl SourceInstaller {
         source_id: &str,
         settings: &BTreeMap<String, String>,
     ) -> Result<(), String> {
+        if !is_valid_source_id(source_id) {
+            return Err(SOURCE_ID_MISMATCH.into());
+        }
         fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
         let bytes = serde_json::to_vec(settings).map_err(|e| format!("encode settings: {e}"))?;
         atomic_write(&self.settings_path(source_id), &bytes)

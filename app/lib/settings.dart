@@ -180,6 +180,7 @@ class ReadingPreferences extends ChangeNotifier {
     queueNextTranslation = parent.queueNextTranslation;
     autoTranslateNext = parent.autoTranslateNext;
     bilingualLayout = parent.bilingualLayout;
+    _imageReadingMode = parent.imageReadingMode;
     showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
     thumbnailQuality = parent.thumbnailQuality;
@@ -510,6 +511,36 @@ class ReadingPreferences extends ChangeNotifier {
   double get verticalMargin =>
       readerOptions.verticalMargin?.toDouble() ??
       (size * .8).roundToDouble().clamp(8, 24);
+
+  static const _imageModeKey = 'imageReadingMode.v1';
+  late String _imageReadingMode = switch (_store?.get(_imageModeKey)) {
+    'rtl' => 'rtl',
+    'webtoon' => 'webtoon',
+    _ => 'ltr',
+  };
+  String get imageReadingMode => _imageReadingMode;
+
+  Future<void> saveImageReadingMode(String mode) async {
+    if (!const {'ltr', 'rtl', 'webtoon'}.contains(mode)) {
+      throw ArgumentError.value(mode, 'mode');
+    }
+    if (mode == _imageReadingMode) return;
+    final previous = _imageReadingMode;
+    _imageReadingMode = mode;
+    notifyListeners();
+    try {
+      final store = _store;
+      if (store != null && !await store.setString(_imageModeKey, mode)) {
+        throw StateError('Could not save page layout.');
+      }
+    } catch (_) {
+      if (_imageReadingMode == mode) {
+        _imageReadingMode = previous;
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
 
   Future<void> saveReaderOptions(ReaderOptions options) async {
     final previous = readerOptions;

@@ -1,0 +1,26 @@
+{
+  "subtitleTranslation.title": {
+    "en": "Translate subtitles",
+    "es": "Traducir subtítulos",
+    "fa": "ترجمهٔ زیرنویس",
+    "ar": "ترجمة النصوص المصاحبة"
+  },
+  "subtitleTranslation.consent": {
+    "en": "Allow automatic translation of this subtitle track during playback. Only subtitle text goes to the provider shown here. Video and audio stay on your device.",
+    "es": "Permite la traducción automática de esta pista durante la reproducción. El proveedor indicado solo recibe el texto de los subtítulos. El vídeo y el audio se quedan en tu dispositivo.",
+    "fa": "به ترجمهٔ خودکار این زیرنویس هنگام پخش اجازه دهید. فقط متن زیرنویس برای سرویس مشخص‌شده ارسال می‌شود. صدا و ویدیو روی دستگاه می‌مانند.",
+    "ar": "اسمح بترجمة هذا المسار تلقائيًا أثناء التشغيل. يُرسل نص الترجمة فقط إلى المزوّد المعروض هنا. يبقى الفيديو والصوت على جهازك."
+  },
+  "subtitleTranslation.device": {
+    "en": "Translate this subtitle track during playback. Subtitle text stays on this device.",
+    "es": "Traduce los subtítulos durante la reproducción. El texto se queda en este dispositivo.",
+    "fa": "زیرنویس هنگام پخش ترجمه می‌شود. متن آن روی این دستگاه می‌ماند.",
+    "ar": "ترجم هذا المسار أثناء التشغيل. يبقى نص الترجمة على هذا الجهاز."
+  },
+  "subtitleTranslation.privacy": {
+    "en": "Unlock the reader and turn off incognito mode to translate subtitles.",
+    "es": "Desbloquea el lector y desactiva el modo incógnito para traducir los subtítulos.",
+    "fa": "برای ترجمهٔ زیرنویس، قفل کتاب‌خوان را باز و حالت ناشناس را غیرفعال کنید.",
+    "ar": "افتح قفل القارئ وأوقف وضع التصفّح المتخفّي لترجمة النصوص المصاحبة."
+  }
+}

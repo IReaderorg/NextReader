@@ -217,7 +217,6 @@ class ReaderAppearanceControls extends StatelessWidget {
             options.copyWith(ink: color?.toARGB32(), resetInk: color == null),
           ),
         ),
-        ReaderAlignmentControl(options: options, onChanged: save),
         const SizedBox(height: Space.lg),
       ],
     );

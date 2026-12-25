@@ -403,6 +403,8 @@ class _FontBrowserState extends State<FontBrowser> {
     final s = context.l10n;
     final mine = _section == _Section.saved;
     final count = mine ? _saved.length : _families.length;
+    final hasFooter =
+        _loading || _busy || _failed || count == 0 || (!mine && count < _total);
     return Column(
       children: [
         SingleChildScrollView(
@@ -439,7 +441,7 @@ class _FontBrowserState extends State<FontBrowser> {
                   ),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: count + 2,
+                  itemCount: count + (hasFooter ? 2 : 1),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return mine
@@ -484,13 +486,7 @@ class _FontBrowserState extends State<FontBrowser> {
                         ),
                       );
                     }
-                    if (!mine && count < _total) {
-                      return TextButton(onPressed: _load, child: Text(s.more));
-                    }
-                    return FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(s.done),
-                    );
+                    return TextButton(onPressed: _load, child: Text(s.more));
                   },
                 ),
         ),

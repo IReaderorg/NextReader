@@ -131,3 +131,14 @@ abstract interface class CatalogTranslator {
   });
   Future<void> revokeCatalog(String token);
 }
+
+/// A separate playback grant cannot authorize catalog or chapter requests.
+abstract interface class SubtitleTranslator {
+  Future<String> approveSubtitles({
+    required int revision,
+    required String apiKey,
+    required bool consent,
+  });
+  Future<List<String>> translateSubtitles(String token, List<String> texts);
+  Future<void> revokeSubtitles(String token);
+}

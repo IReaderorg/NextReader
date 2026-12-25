@@ -77,17 +77,26 @@ class ChapterActionBar extends StatelessWidget {
     Widget action(ChapterAction item, IconData icon, String tooltip) =>
         IconButton(
           tooltip: tooltip,
-          icon: Icon(icon),
+          icon: Icon(
+            icon,
+            color: item == ChapterAction.remove && onAction != null
+                ? Theme.of(context).colorScheme.error
+                : null,
+          ),
           onPressed: onAction == null ? null : () => onAction!(item),
         );
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.xs),
-          child: Wrap(
-            alignment: WrapAlignment.spaceEvenly,
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.xs),
+              child: Wrap(
+                alignment: WrapAlignment.spaceEvenly,
             children: [
               if (selected.any((i) => mapped.contains(i) && !rows[i].available))
                 action(
@@ -136,7 +145,9 @@ class ChapterActionBar extends StatelessWidget {
                   Icons.delete_outline_rounded,
                   strings.deleteContent,
                 ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -174,7 +185,7 @@ class ChapterRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final style = activeCurrent
         ? theme.textTheme.bodyLarge?.copyWith(
-            color: colors.primary,
+            color: colors.onPrimaryContainer,
             fontWeight: FontWeight.w600,
           )
         : info.wasRead && !selected
@@ -228,7 +239,7 @@ class ChapterRow extends StatelessWidget {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
-    // The status text also names the decorative bookmark and offline icons.
+    // Keep availability and bookmarks readable without relying on color.
     final upload = info.uploadedAtMs;
     final status = [
       if (showUpload &&
@@ -246,82 +257,88 @@ class ChapterRow extends StatelessWidget {
       else
         strings.noChapters,
     ];
-    final label = numbersOnly && (highlight == null || matchNumber)
-        ? '${strings.chapter} $number'
+    final label = info.title.isEmpty || (numbersOnly && (highlight == null || matchNumber))
+        ? strings.bookOrdinal(number)
         : info.title;
     final activeCurrent = !selecting && current;
+    final accent = activeCurrent
+        ? colors.onPrimaryContainer
+        : selecting && selected
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
+
+    Widget? leading() {
+      if (selecting) {
+        return Icon(
+          selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+          color: accent,
+        );
+      }
+      if (activeCurrent) {
+        return CircleAvatar(
+          radius: 17,
+          backgroundColor: colors.primary,
+          child: Icon(Icons.menu_book_rounded, size: 19, color: colors.onPrimary),
+        );
+      }
+      if (numbersOnly) return null;
+      return SizedBox(
+        width: 34,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              number,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: accent),
+            ),
+          ),
+        ),
+      );
+    }
 
     Widget tile(FocusNode row) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: ListTile(
         focusNode: row,
-        contentPadding: const EdgeInsetsDirectional.fromSTEB(10, 2, 4, 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        tileColor: activeCurrent
-            ? colors.primaryContainer.withValues(alpha: .42)
-            : null,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(
+          Space.md, Space.xs, Space.xs, Space.xs,
+        ),
+        horizontalTitleGap: Space.md,
+        minLeadingWidth: 34,
+        shape: const RoundedRectangleBorder(borderRadius: Space.control),
         selected: selecting ? selected : current,
-        selectedTileColor: selecting
-            ? colors.secondaryContainer
-            : colors.primaryContainer.withValues(alpha: .42),
-        selectedColor: selecting ? colors.onSecondaryContainer : colors.primary,
+        selectedTileColor: selecting ? colors.secondaryContainer : colors.primaryContainer,
+        selectedColor: accent,
         title: _label(context, label, activeCurrent),
         subtitle: Row(
           children: [
-            if (info.available) ...[
-              Icon(Icons.check_circle_rounded, size: 14, color: colors.primary),
-              const SizedBox(width: 5),
+            if (info.bookmarked && (mapped || selecting)) ...[
+              Icon(Icons.bookmark_rounded, size: 14, color: accent),
+              const SizedBox(width: Space.xs),
             ],
             Expanded(
               child: Text(
                 status.join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: accent),
               ),
             ),
           ],
         ),
-        leading: selecting && selected
-            ? const Icon(Icons.check_circle_rounded)
-            : activeCurrent
-            ? Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colors.primary,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  size: 20,
-                  color: colors.onPrimary,
-                ),
-              )
-            : selecting
-            ? const Icon(Icons.circle_outlined)
-            : numbersOnly
-            ? null
-            : ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 44),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(number)),
-              ),
+        leading: leading(),
         trailing: selecting
             ? null
             : mapped
             ? IconButton(
-                tooltip: info.available
-                    ? strings.deleteContent
-                    : strings.download,
+                tooltip: info.available ? strings.deleteContent : strings.download,
                 icon: Icon(
-                  info.available
-                      ? Icons.download_done_rounded
-                      : Icons.download_outlined,
+                  info.available ? Icons.download_done_rounded : Icons.download_outlined,
                 ),
                 onPressed: transfer,
               )
             : info.bookmarked
-            ? Icon(Icons.bookmark_rounded, color: colors.primary)
+            ? Icon(Icons.bookmark_rounded, color: activeCurrent ? accent : colors.primary)
             : null,
         onTap: selecting ? select : open,
         onLongPress: extend ?? select,

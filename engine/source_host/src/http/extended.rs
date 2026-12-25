@@ -1,0 +1,249 @@
+//! Negotiated ABI 1 HTTP operations. No response uses the legacy URL cache.
+//! Authorities and credentials live on a profile-scoped app handle only.
+use super::request::{CHUNK, Request};
+use super::schedule::{Schedule, pause, remaining};
+use super::{ControlledRequest, HttpTransport, RawHttpResponse};
+use crate::capabilities::Negotiation;
+use crate::cookies::CookieJar;
+use crate::policy::NetworkPolicy;
+use crate::runtime::ExecutionLimits;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use url::Url;
+
+mod reply;
+pub(crate) use reply::Response;
+
+pub(super) const INVALID: &str = "source.invalid_response";
+pub(super) const LIMIT: &str = "source.limit";
+pub(super) const UNSUPPORTED: &str = "source.unsupported";
+pub(super) const PERMISSION: &str = "source.permission";
+pub(super) const UNAVAILABLE: &str = "source.unavailable";
+pub(super) const CANCELLED: &str = "source.cancelled";
+pub(super) const TIMEOUT: &str = "source.timeout";
+pub(super) const RATE_LIMITED: &str = "source.rate_limited";
+const AUTH: &str = "source.authentication";
+
+/// Supplied by the app for one profile. Recheck the live installation,
+/// exact reviewed origin and explicit grant in each callback. Never put
+/// these values into guest-readable settings, cache files or diagnostics.
+pub trait Access: Send + Sync {
+    fn allow_write(&self, _source_id: &str, _sha256: &str, _origin: &str, _method: &str) -> bool {
+        false
+    }
+
+    /// Dedicated to this profile, installed digest and origin. Do not share
+    /// the ABI 1 legacy jar or reuse a jar across parallel account sessions.
+    fn cookies(&self, _source_id: &str, _sha256: &str, _origin: &str) -> Option<Arc<Mutex<CookieJar>>> {
+        None
+    }
+
+    /// Return a raw token from the host vault. Refresh is requested at most
+    /// once, on a challenged GET/HEAD. Refresh credentials stay with the app.
+    fn bearer(&self, _source_id: &str, _sha256: &str, _origin: &str, _refresh: bool) -> Option<String> {
+        None
+    }
+
+    fn foreground(&self) -> bool {
+        false
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Contract {
+    pub enabled: bool,
+    writes: bool,
+    cookies: bool,
+    bearer: bool,
+    source: String,
+    digest: Option<String>,
+}
+
+impl Contract {
+    pub(crate) fn new(source: String, digest: Option<&str>, features: &Negotiation) -> Self {
+        let supports = |id: &str, version| {
+            features.enabled.iter().any(|e| e.id == id && e.version == version)
+        };
+        Self {
+            enabled: supports("host.http", 2),
+            writes: supports("host.http.write", 1),
+            cookies: supports("host.http.cookies", 1),
+            bearer: supports("host.http.bearer", 1),
+            source,
+            digest: digest.map(str::to_owned),
+        }
+    }
+}
+
+pub(crate) struct Execution<'a> {
+    pub contract: &'a Contract,
+    pub access: Option<&'a dyn Access>,
+    pub transport: &'a dyn HttpTransport,
+    pub schedule: &'a Schedule,
+    pub policy: &'a NetworkPolicy,
+    pub limits: &'a ExecutionLimits,
+    pub started: Instant,
+    pub cancelled: &'a AtomicBool,
+    pub requests: &'a mut u32,
+}
+
+struct Approved {
+    headers: Vec<(String, String)>,
+    jar: Option<Arc<Mutex<CookieJar>>>,
+}
+
+impl Execution<'_> {
+    fn approve(&self, req: &Request, url: &Url, origin: &str, refresh: bool) -> Result<Approved, String> {
+        let mut headers = req.headers.clone();
+        if !req.write() && !req.cookies && !req.bearer {
+            return Ok(Approved { headers, jar: None });
+        }
+        let access = self.access.ok_or(PERMISSION)?;
+        let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
+        let source = &self.contract.source;
+        if req.write() && !(self.contract.writes && access.allow_write(source, digest, origin, &req.method)) {
+            return Err(PERMISSION.into());
+        }
+        if req.bearer {
+            let token = access.bearer(source, digest, origin, refresh).ok_or(AUTH)?;
+            if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(AUTH.into());
+            }
+            headers.push(("authorization".into(), format!("Bearer {token}")));
+        }
+        let jar = if req.cookies {
+            let jar = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
+            if let Some(value) = jar.lock().map_err(|_| AUTH)?.cookie_header(url) {
+                if value.len() > 8192 || !value.bytes().all(|b| (32..=126).contains(&b)) {
+                    return Err(AUTH.into());
+                }
+                headers.push(("cookie".into(), value));
+            }
+            Some(jar)
+        } else {
+            None
+        };
+        Ok(Approved { headers, jar })
+    }
+
+    fn destination(&self, raw: &str) -> Result<Url, String> {
+        if raw.contains(['\\', '#']) || raw.contains(char::is_control) || raw.contains(char::is_whitespace) {
+            return Err(PERMISSION.into());
+        }
+        self.policy.validate_cached_url(raw, false).map_err(|_| PERMISSION.into())
+    }
+
+    pub(crate) fn execute(&mut self, bytes: &[u8]) -> Result<Response, String> {
+        if !self.contract.enabled {
+            return Err(UNSUPPORTED.into());
+        }
+        let req = Request::parse(bytes)?;
+        if (req.bearer && !self.contract.bearer) || (req.cookies && !self.contract.cookies)
+            || (req.write() && !self.contract.writes)
+        {
+            return Err(PERMISSION.into());
+        }
+        let timeout = Duration::from_millis(u64::from(req.timeout_ms.unwrap_or(45_000).min(45_000)));
+        let deadline = Instant::now() + timeout.min(self.limits.deadline.saturating_sub(self.started.elapsed()));
+        let cap = if req.bytes || req.range.is_some() { CHUNK } else { 1024 * 1024 };
+        let max_bytes = self.limits.max_response_bytes.min(cap);
+        let foreground = self.access.is_some_and(|access| access.foreground());
+        let mut url = self.destination(&req.url)?;
+        let mut redirects = 0;
+        let mut retries = 0;
+        let mut refreshed = false;
+        let mut refresh = false;
+        loop {
+            if *self.requests >= self.limits.max_requests {
+                return Err(LIMIT.into());
+            }
+            let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
+            let permit = self.schedule.acquire(&origin, foreground, deadline, self.cancelled)?;
+            *self.requests += 1;
+            self.policy.validate_request_url(url.as_str(), false).map_err(|_| PERMISSION)?;
+            remaining(deadline, self.cancelled)?;
+            let approved = self.approve(&req, &url, &origin, refresh)?;
+            refresh = false;
+            let result = self.transport.send_controlled(&ControlledRequest {
+                url: &url,
+                method: &req.method,
+                headers: &approved.headers,
+                body: req.body.as_deref(),
+                timeout: remaining(deadline, self.cancelled)?,
+                max_bytes,
+                cancelled: self.cancelled,
+            });
+            remaining(deadline, self.cancelled)?;
+            let response = match result {
+                Ok(response) => response,
+                Err(error) if matches!(error.as_str(), LIMIT | CANCELLED | TIMEOUT | PERMISSION | UNSUPPORTED) => {
+                    return Err(error);
+                }
+                Err(_) if retries < req.retries => {
+                    drop(permit);
+                    retries += 1;
+                    pause(backoff(retries), deadline, self.cancelled)?;
+                    continue;
+                }
+                Err(_) => return Err(UNAVAILABLE.into()),
+            };
+            if response.body.len() > max_bytes || response.headers.len() > 96 {
+                return Err(LIMIT.into());
+            }
+            let retry_after = header(&response, "retry-after")?;
+            if response.status == 429 || (response.status == 503 && retry_after.is_some()) {
+                permit.cooldown(retry_after.and_then(|s| s.parse().ok()).unwrap_or(60));
+                return Err(RATE_LIMITED.into());
+            }
+            drop(permit);
+            match response.status {
+                401 if req.bearer && !refreshed && !req.write() => {
+                    refreshed = true;
+                    refresh = true;
+                    continue;
+                }
+                401 | 407 => return Err(AUTH.into()),
+                403 => return Err(PERMISSION.into()),
+                451 => return Err("source.region".into()),
+                408 | 502..=504 if retries < req.retries => {
+                    retries += 1;
+                    pause(backoff(retries), deadline, self.cancelled)?;
+                    continue;
+                }
+                301 | 302 | 303 | 307 | 308 if req.cookies || req.bearer => return Err(AUTH.into()),
+                301 | 302 | 303 | 307 | 308 if req.redirects => {
+                    if redirects >= self.limits.max_redirects.min(super::DEFAULT_MAX_REDIRECTS) {
+                        return Err(LIMIT.into());
+                    }
+                    let location = header(&response, "location")?.ok_or(INVALID)?;
+                    if location.len() > 4096 || location.contains(['\\', '#'])
+                        || location.contains(char::is_control) || location.contains(char::is_whitespace)
+                    {
+                        return Err(PERMISSION.into());
+                    }
+                    let target = url.join(location).map_err(|_| INVALID)?;
+                    url = self.destination(target.as_str())?;
+                    redirects += 1;
+                    continue;
+                }
+                200..=599 => {}
+                _ => return Err(UNSUPPORTED.into()),
+            }
+            return reply::finish(&req, &approved, url, response, max_bytes);
+        }
+    }
+}
+
+fn header<'a>(response: &'a RawHttpResponse, name: &str) -> Result<Option<&'a str>, String> {
+    let mut values = response.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
+    let value = values.next().map(|(_, v)| v.as_str());
+    if values.next().is_some() || value.is_some_and(|s| s.len() > 4096 || s.contains(char::is_control)) {
+        return Err(INVALID.into());
+    }
+    Ok(value)
+}
+
+fn backoff(attempt: u8) -> Duration {
+    Duration::from_millis(if attempt == 1 { 150 } else { 450 })
+}

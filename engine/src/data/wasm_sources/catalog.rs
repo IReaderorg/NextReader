@@ -213,11 +213,16 @@ fn with_catalog<R>(
         }
         check_linked_origin(book_key, session.origins())?;
     }
-    let (digest, module) = host().compile_cached(&bytes).map_err(|_| INVALID)?;
-    drop(bytes);
+    let module = host().prepare(&bytes).map_err(|_| INVALID)?;
+    let digest = module.sha256();
     if digest != expected_sha256 {
         return Err(STALE.into());
     }
+    let runtime = if allow_adult {
+        super::access::foreground(dir).for_source(source_id)?
+    } else {
+        host().for_source(source_id)?
+    };
     let per_call = context.limits.deadline;
     let result = trace_scope::measure(dir, Layer::Source, "source_catalog", || {
         fetch(book_key, |request| {
@@ -227,15 +232,18 @@ fn with_catalog<R>(
                 session.verify(&installer, false)?;
             }
             context.limits.deadline = per_call.min(remaining);
-            host()
-                .execute_module(&module, &request, &mut context)
-                .map_err(|error| execution_error(&error, session.origins(), allow_adult))
+            let reply = runtime.execute_prepared(&module, &request, &mut context);
+            reply.map_err(|error| execution_error(&error, session.origins(), allow_adult))
         })
     });
     checkpoint()?;
     // No installation lock is held during guest execution or callbacks. Once
     // revalidated, keep edits, uninstalls and source replacement out of commit.
     let _guard = source_write_guard();
+    if session.verify(&installer, false).is_ok() {
+        super::health::record(dir, source_id, session.sha256(), "source_catalog",
+            result.as_ref().err().map(String::as_str), started.elapsed());
+    }
     match result {
         Ok(catalog) => {
             session.finish(&installer, &context)?;

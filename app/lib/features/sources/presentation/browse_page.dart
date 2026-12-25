@@ -26,6 +26,8 @@ import 'browse_filters.dart';
 import 'details_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
+import 'source_discovery.dart';
+import 'source_recovery.dart';
 import 'source_settings_page.dart';
 
 List<Source> searchableSources(SourceRegistry registry) => [
@@ -357,6 +359,11 @@ class _BrowsePageState extends State<BrowsePage> {
                             onPressed: () => setState(() => _searching = true),
                           ),
                         if (!_globalSearch)
+                          SourceDiscoveryEntry(
+                            source: widget.sources.single,
+                            onSave: widget.onSave,
+                          ),
+                        if (!_globalSearch)
                           IconButton(
                             tooltip: strings.sourceReportSettings,
                             icon: const Icon(Icons.public_rounded),
@@ -364,6 +371,7 @@ class _BrowsePageState extends State<BrowsePage> {
                               MaterialPageRoute(
                                 builder: (_) => SourceSettingsPage(
                                   source: widget.sources.single,
+                                  registry: _downloads.registry,
                                 ),
                               ),
                             ),
@@ -452,6 +460,7 @@ class _BrowsePageState extends State<BrowsePage> {
       BrowseFilterSheet(
         source: source,
         catalog: _downloads.catalog,
+        registry: _downloads.registry,
         selection: (order: _feed.order, filters: _feed.filters),
         changes: _downloads.registry.changes,
         authorized: current,
@@ -512,7 +521,8 @@ class _BrowsePageState extends State<BrowsePage> {
       return const Center(child: CircularProgressIndicator());
     }
     final Widget? footer;
-    if (_feed.errors.isNotEmpty) {
+    if (_feed.errors.isNotEmpty &&
+        _feed.errors.every((problem) => problem.issue.canRetry)) {
       footer = SourceMessage(
         _feed.errors
             .take(3)
@@ -525,6 +535,23 @@ class _BrowsePageState extends State<BrowsePage> {
             })
             .join('\n'),
         retry: () => _load(query: _feed.query),
+      );
+    } else if (_feed.errors.isNotEmpty) {
+      // Do not replay a global search against blocked or rate-limited sources.
+      footer = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final problem in _feed.errors.take(3))
+            SourceRecovery(
+              issue: problem.issue,
+              name: problem.name,
+              registry: _downloads.registry,
+              source: problem.source,
+              retry: widget.sources.length == 1
+                  ? () => _load(query: _feed.query)
+                  : null,
+            ),
+        ],
       );
     } else if (entries.isEmpty) {
       footer = SourceMessage(

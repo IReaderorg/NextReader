@@ -1,0 +1,464 @@
+{
+  "video.player": {
+    "en": "Video player",
+    "es": "Reproductor de vídeo",
+    "fa": "پخش‌کنندهٔ ویدیو",
+    "ar": "مشغّل الفيديو"
+  },
+  "video.local": {
+    "en": "Play videos from this device",
+    "es": "Reproduce vídeos de este dispositivo",
+    "fa": "پخش ویدیوهای این دستگاه",
+    "ar": "شغّل مقاطع الفيديو من هذا الجهاز"
+  },
+  "video.private": {
+    "en": "Choose one video or several for a playlist. Your files stay on this device.",
+    "es": "Elige uno o varios vídeos para crear una lista. Los archivos se quedan en este dispositivo.",
+    "fa": "یک یا چند ویدیو برای فهرست پخش انتخاب کنید. فایل‌ها روی این دستگاه می‌مانند.",
+    "ar": "اختر مقطعًا واحدًا أو عدة مقاطع لإنشاء قائمة تشغيل. تبقى ملفاتك على هذا الجهاز."
+  },
+  "video.open": {
+    "en": "Choose videos",
+    "es": "Elegir vídeos",
+    "fa": "انتخاب ویدیوها",
+    "ar": "اختيار مقاطع فيديو"
+  },
+  "video.previous": {
+    "en": "Previous video",
+    "es": "Vídeo anterior",
+    "fa": "ویدیوی قبلی",
+    "ar": "الفيديو السابق"
+  },
+  "video.next": {
+    "en": "Next video",
+    "es": "Vídeo siguiente",
+    "fa": "ویدیوی بعدی",
+    "ar": "الفيديو التالي"
+  },
+  "video.playlist": {
+    "en": "Playlist",
+    "es": "Lista de reproducción",
+    "fa": "فهرست پخش",
+    "ar": "قائمة التشغيل"
+  },
+  "video.captions": {
+    "en": "Subtitles",
+    "es": "Subtítulos",
+    "fa": "زیرنویس",
+    "ar": "الترجمة"
+  },
+  "video.captionFile": {
+    "en": "Choose subtitle file",
+    "es": "Elegir archivo de subtítulos",
+    "fa": "انتخاب فایل زیرنویس",
+    "ar": "اختيار ملف ترجمة"
+  },
+  "video.captionError": {
+    "en": "Choose a valid UTF-8 subtitle file up to 2 MB.",
+    "es": "Elige un archivo de subtítulos UTF-8 válido de hasta 2 MB.",
+    "fa": "یک زیرنویس UTF-8 معتبر با حداکثر حجم ۲ مگابایت انتخاب کنید.",
+    "ar": "اختر ملف ترجمة صالحًا بترميز UTF-8 وحجم لا يزيد على ٢ م.ب."
+  },
+  "video.forward": {
+    "en": "Forward 10 seconds",
+    "es": "Avanzar 10 segundos",
+    "fa": "۱۰ ثانیه به جلو",
+    "ar": "تقديم ١٠ ثوانٍ"
+  },
+  "video.rewind": {
+    "en": "Back 10 seconds",
+    "es": "Retroceder 10 segundos",
+    "fa": "۱۰ ثانیه به عقب",
+    "ar": "ترجيع ١٠ ثوانٍ"
+  },
+  "video.notPlayable": {
+    "en": "This video could not be played. Try a different file or quality.",
+    "es": "No se pudo reproducir el vídeo. Prueba otro archivo o calidad.",
+    "fa": "پخش ویدیو ممکن نبود. کیفیت یا فایل دیگری را امتحان کنید.",
+    "ar": "تعذّر تشغيل هذا الفيديو. جرّب ملفًا آخر أو جودة مختلفة."
+  },
+  "video.unsupported": {
+    "en": "Video playback is unavailable on this device.",
+    "es": "La reproducción de vídeo no está disponible en este dispositivo.",
+    "fa": "پخش ویدیو در این دستگاه در دسترس نیست.",
+    "ar": "تشغيل الفيديو غير متاح على هذا الجهاز."
+  },
+  "video.expired": {
+    "en": "This selection has expired. Refresh the list and choose again.",
+    "es": "Esta selección ha caducado. Actualiza la lista y vuelve a elegir.",
+    "fa": "اعتبار این انتخاب به پایان رسیده است. فهرست را تازه‌سازی و دوباره انتخاب کنید.",
+    "ar": "انتهت صلاحية الاختيار. حدّث القائمة واختر مجددًا."
+  },
+  "video.permission": {
+    "en": "The source no longer has permission to play this video.",
+    "es": "La fuente ya no tiene permiso para reproducir este vídeo.",
+    "fa": "منبع دیگر اجازهٔ پخش این ویدیو را ندارد.",
+    "ar": "لم يعد للمصدر إذن بتشغيل هذا الفيديو."
+  },
+  "video.busy": {
+    "en": "Close another player and try again.",
+    "es": "Cierra otro reproductor y vuelve a intentarlo.",
+    "fa": "پخش‌کنندهٔ دیگری را ببندید و دوباره تلاش کنید.",
+    "ar": "أغلق مشغّلًا آخر ثم أعد المحاولة."
+  },
+  "video.unavailable": {
+    "en": "Could not open this video. Try again.",
+    "es": "No se pudo abrir el vídeo. Inténtalo de nuevo.",
+    "fa": "باز کردن ویدیو ممکن نبود. دوباره تلاش کنید.",
+    "ar": "تعذّر فتح الفيديو. أعد المحاولة."
+  },
+  "video.watch": {
+    "en": "Watch video",
+    "es": "Ver vídeo",
+    "fa": "تماشای ویدیو",
+    "ar": "مشاهدة الفيديو"
+  },
+  "video.episodes": {
+    "en": "Episodes",
+    "es": "Episodios",
+    "fa": "قسمت‌ها",
+    "ar": "الحلقات"
+  },
+  "video.episode": {
+    "en": "Episode {0}",
+    "es": "Episodio {0}",
+    "fa": "قسمت {0}",
+    "ar": "الحلقة {0}"
+  },
+  "video.season": {
+    "en": "Season {0}",
+    "es": "Temporada {0}",
+    "fa": "فصل {0}",
+    "ar": "الموسم {0}"
+  },
+  "video.seasonEpisode": {
+    "en": "Season {0} · Episode {1}",
+    "es": "Temporada {0} · Episodio {1}",
+    "fa": "فصل {0} · قسمت {1}",
+    "ar": "الموسم {0} · الحلقة {1}"
+  },
+  "video.quality": {
+    "en": "Video quality",
+    "es": "Calidad del vídeo",
+    "fa": "کیفیت ویدیو",
+    "ar": "جودة الفيديو"
+  },
+  "video.consent": {
+    "en": "Stream video and optional subtitles from {0}? This site will receive your IP address.",
+    "es": "¿Reproducir el vídeo y los subtítulos opcionales desde {0}? El sitio recibirá tu dirección IP.",
+    "fa": "ویدیو و زیرنویس اختیاری از {0} پخش شود؟ این سایت نشانی IP شما را دریافت می‌کند.",
+    "ar": "هل تريد تشغيل الفيديو والترجمة الاختيارية من {0}؟ سيحصل هذا الموقع على عنوان IP الخاص بك."
+  },
+  "video.noEpisodes": {
+    "en": "No playable videos are available for this title.",
+    "es": "No hay vídeos disponibles para este título.",
+    "fa": "ویدیویی برای پخش این عنوان موجود نیست.",
+    "ar": "لا توجد مقاطع فيديو متاحة لهذا العنوان."
+  },
+  "video.subtitleList": {
+    "en": "Subtitles · {0}",
+    "es": "Subtítulos · {0}",
+    "fa": "زیرنویس · {0}",
+    "ar": "الترجمة · {0}"
+  },
+  "video.locked": {
+    "en": "Playback stopped when the app locked. Choose the video again to resume.",
+    "es": "La reproducción se detuvo al bloquearse la aplicación. Vuelve a elegir el vídeo para continuar.",
+    "fa": "با قفل شدن برنامه، پخش متوقف شد. ویدیو را دوباره انتخاب کنید.",
+    "ar": "توقّف التشغيل عند قفل التطبيق. اختر الفيديو مجددًا للمتابعة."
+  },
+  "video.expand": {
+    "en": "Hide the app bar",
+    "es": "Ocultar la barra superior",
+    "fa": "پنهان کردن نوار بالا",
+    "ar": "إخفاء الشريط العلوي"
+  },
+  "video.collapse": {
+    "en": "Show the app bar",
+    "es": "Mostrar la barra superior",
+    "fa": "نمایش نوار بالا",
+    "ar": "إظهار الشريط العلوي"
+  },
+  "video.tooMany": {
+    "en": "Choose up to 256 videos at once.",
+    "es": "Elige hasta 256 vídeos a la vez.",
+    "fa": "هر بار حداکثر ۲۵۶ ویدیو انتخاب کنید.",
+    "ar": "اختر ٢٥٦ مقطع فيديو كحد أقصى في كل مرة."
+  },
+  "video.localTrack": {
+    "en": "Local subtitles",
+    "es": "Subtítulos locales",
+    "fa": "زیرنویس محلی",
+    "ar": "ترجمة محلية"
+  },
+  "video.originalTrack": {
+    "en": "Original subtitles",
+    "es": "Subtítulos originales",
+    "fa": "زیرنویس اصلی",
+    "ar": "الترجمة الأصلية"
+  },
+  "video.languageTrack": {
+    "en": "Translated · {0}",
+    "es": "Traducido · {0}",
+    "fa": "ترجمه‌شده · {0}",
+    "ar": "ترجمة · {0}"
+  },
+  "video.translateProgress": {
+    "en": "Translating subtitles · {0}%",
+    "es": "Traduciendo subtítulos · {0}%",
+    "fa": "ترجمهٔ زیرنویس · {0}٪",
+    "ar": "جارٍ ترجمة النصوص · {0}٪"
+  },
+  "video.translateFailed": {
+    "en": "Subtitle translation stopped. You can try again or keep the original subtitles.",
+    "es": "La traducción se ha detenido. Puedes volver a intentarlo o usar los subtítulos originales.",
+    "fa": "ترجمهٔ زیرنویس متوقف شد. دوباره تلاش کنید یا از زیرنویس اصلی استفاده کنید.",
+    "ar": "توقفت ترجمة النصوص. يمكنك إعادة المحاولة أو استخدام الترجمة الأصلية."
+  },
+  "video.fileTypes": {
+    "en": "SRT, WebVTT, ASS, SSA · UTF-8 · 2 MB max",
+    "es": "SRT, WebVTT, ASS, SSA · UTF-8 · Máximo 2 MB",
+    "fa": "SRT، WebVTT، ASS، SSA · UTF-8 · حداکثر ۲ مگابایت",
+    "ar": "SRT، WebVTT، ASS، SSA · UTF-8 · حتى ٢ م.ب."
+  },
+  "video.pickFirst": {
+    "en": "Select subtitles to translate.",
+    "es": "Selecciona los subtítulos que quieras traducir.",
+    "fa": "زیرنویس را برای ترجمه انتخاب کنید.",
+    "ar": "حدّد النصوص المراد ترجمتها."
+  },
+  "video.originalAndTranslated": {
+    "en": "Show both languages",
+    "es": "Mostrar ambos idiomas",
+    "fa": "نمایش هر دو زبان",
+    "ar": "إظهار اللغتين"
+  },
+  "video.loadTrackFailure": {
+    "en": "Could not load subtitles. Try another track or choose a file.",
+    "es": "No se pudieron cargar los subtítulos. Prueba otra pista o elige un archivo.",
+    "fa": "بارگذاری زیرنویس ممکن نبود. زیرنویس یا فایل دیگری انتخاب کنید.",
+    "ar": "تعذّر تحميل الترجمة. جرّب مسارًا آخر أو اختر ملفًا."
+  },
+  "video.subtitleDelay": {
+    "en": "Subtitle timing",
+    "es": "Sincronización de subtítulos",
+    "fa": "زمان‌بندی زیرنویس",
+    "ar": "توقيت الترجمة"
+  },
+  "video.delayValue": {
+    "en": "{0} ms",
+    "es": "{0} ms",
+    "fa": "{0} میلی‌ثانیه",
+    "ar": "{0} ملّي ثانية"
+  },
+  "video.changeQuality": {
+    "en": "Change quality",
+    "es": "Cambiar calidad",
+    "fa": "تغییر کیفیت",
+    "ar": "تغيير الجودة"
+  },
+  "video.transcript": {
+    "en": "Transcript",
+    "es": "Transcripción",
+    "fa": "رونوشت",
+    "ar": "النص المتزامن"
+  },
+  "video.intro": {
+    "en": "Intro",
+    "es": "Introducción",
+    "fa": "آغاز",
+    "ar": "المقدمة"
+  },
+  "video.outro": {
+    "en": "Credits",
+    "es": "Créditos",
+    "fa": "تیتراژ",
+    "ar": "شارة النهاية"
+  },
+  "video.recap": {
+    "en": "Recap",
+    "es": "Resumen",
+    "fa": "مرور",
+    "ar": "ملخص"
+  },
+  "video.preview": {
+    "en": "Preview",
+    "es": "Vista previa",
+    "fa": "پیش‌نمایش",
+    "ar": "معاينة"
+  },
+  "video.ad": {
+    "en": "Advertisement",
+    "es": "Anuncio",
+    "fa": "تبلیغ",
+    "ar": "إعلان"
+  },
+  "video.highlight": {
+    "en": "Highlight",
+    "es": "Momento destacado",
+    "fa": "بخش برگزیده",
+    "ar": "لقطة مميزة"
+  },
+  "video.chapter": {
+    "en": "Chapter",
+    "es": "Capítulo",
+    "fa": "فصل",
+    "ar": "فصل"
+  },
+  "video.chapters": {
+    "en": "Chapters",
+    "es": "Capítulos",
+    "fa": "فصل‌ها",
+    "ar": "الفصول"
+  },
+  "video.skipSection": {
+    "en": "Skip section",
+    "es": "Saltar sección",
+    "fa": "رد کردن بخش",
+    "ar": "تخطي القسم"
+  },
+  "video.automatic": {
+    "en": "Auto",
+    "es": "Automática",
+    "fa": "خودکار",
+    "ar": "تلقائي"
+  },
+  "video.audioTrack": {
+    "en": "Audio track",
+    "es": "Pista de audio",
+    "fa": "مسیر صدا",
+    "ar": "المسار الصوتي"
+  },
+  "video.servers": {
+    "en": "Playback options",
+    "es": "Opciones de reproducción",
+    "fa": "گزینه‌های پخش",
+    "ar": "خيارات التشغيل"
+  },
+  "video.partial": {
+    "en": "Some playback options aren’t available.",
+    "es": "Algunas opciones de reproducción no están disponibles.",
+    "fa": "برخی گزینه‌های پخش در دسترس نیستند.",
+    "ar": "بعض خيارات التشغيل غير متوفرة."
+  },
+  "video.device": {
+    "en": "Best fit for this device",
+    "es": "Mejor para este dispositivo",
+    "fa": "مناسب این دستگاه",
+    "ar": "الأنسب لهذا الجهاز"
+  },
+  "video.reload": {
+    "en": "Refresh playback link",
+    "es": "Renovar enlace de reproducción",
+    "fa": "تازه‌سازی پیوند پخش",
+    "ar": "تحديث رابط التشغيل"
+  },
+  "video.live": {
+    "en": "Live",
+    "es": "En directo",
+    "fa": "زنده",
+    "ar": "مباشر"
+  },
+  "video.embedded": {
+    "en": "Embedded subtitles",
+    "es": "Subtítulos integrados",
+    "fa": "زیرنویس داخلی",
+    "ar": "ترجمة مضمّنة"
+  },
+  "video.embeddedHint": {
+    "en": "Only text cues available to the decoder can be translated.",
+    "es": "Solo se traducen los textos a los que el reproductor tiene acceso.",
+    "fa": "فقط متن زیرنویس‌های در دسترس پخش‌کننده قابل ترجمه است.",
+    "ar": "يمكن ترجمة النصوص المتاحة للمشغّل فقط."
+  },
+  "video.offline": {
+    "en": "Offline media",
+    "es": "Contenido sin conexión",
+    "fa": "رسانهٔ آفلاین",
+    "ar": "وسائط بلا اتصال"
+  },
+  "video.saveOffline": {
+    "en": "Save offline",
+    "es": "Guardar sin conexión",
+    "fa": "ذخیرهٔ آفلاین",
+    "ar": "حفظ بلا اتصال"
+  },
+  "video.offlineHint": {
+    "en": "Play saved videos and audio on this device.",
+    "es": "Reproduce vídeos y audio guardados en este dispositivo.",
+    "fa": "ویدیو و صدای ذخیره‌شده را در این دستگاه پخش کنید.",
+    "ar": "شغّل الفيديو والصوت المحفوظين على هذا الجهاز."
+  },
+  "video.offlineEmpty": {
+    "en": "Open a video or audio track that allows downloads to save it here.",
+    "es": "Abre un vídeo o una pista de audio que permita descargas para guardarlo aquí.",
+    "fa": "برای ذخیره، ویدیو یا صدایی را باز کنید که اجازهٔ دریافت دارد.",
+    "ar": "افتح فيديو أو مساراً صوتياً يسمح بالتنزيل لحفظه هنا."
+  },
+  "video.offlineConsent": {
+    "en": "Download this selection from {0}? It will use device storage. Subtitles from other files are kept separately.",
+    "es": "¿Descargar esta selección de {0}? Usará espacio del dispositivo. Los subtítulos externos se guardan por separado.",
+    "fa": "این گزینه از {0} دریافت شود؟ فضای دستگاه مصرف می‌شود. زیرنویس‌های خارجی جدا هستند.",
+    "ar": "هل تريد تنزيل هذا الاختيار من {0}؟ سيستهلك مساحة تخزين. تبقى ملفات الترجمة منفصلة."
+  },
+  "video.offlineRemove": {
+    "en": "Remove the saved media and any unfinished download for “{0}” from this device?",
+    "es": "¿Eliminar el archivo y la descarga pendiente de «{0}» del dispositivo?",
+    "fa": "رسانه و دریافت نیمه‌کارهٔ «{0}» از این دستگاه حذف شود؟",
+    "ar": "هل تريد حذف الوسائط المحفوظة وأي تنزيل غير مكتمل لـ «{0}» من هذا الجهاز؟"
+  },
+  "video.offlineResume": {
+    "en": "Open the original track in the same quality to resume.",
+    "es": "Abre la pista original con la misma calidad para reanudar.",
+    "fa": "برای ادامه، همان مسیر را با کیفیت اصلی باز کنید.",
+    "ar": "افتح المسار الأصلي بالجودة نفسها لاستئناف التنزيل."
+  },
+  "video.offlinePaused": {
+    "en": "Paused",
+    "es": "En pausa",
+    "fa": "متوقف",
+    "ar": "متوقف مؤقتاً"
+  },
+  "video.offlineLoading": {
+    "en": "Downloading",
+    "es": "Descargando",
+    "fa": "در حال دریافت",
+    "ar": "جارٍ التنزيل"
+  },
+  "video.offlineBlocked": {
+    "en": "Unlock the app and turn off incognito mode to use offline media.",
+    "es": "Desbloquea la aplicación y desactiva el modo incógnito para usar las descargas.",
+    "fa": "برای رسانهٔ آفلاین قفل را باز کرده و حالت ناشناس را غیرفعال کنید.",
+    "ar": "افتح قفل التطبيق وأوقف التصفح الخفي لاستخدام الوسائط دون اتصال."
+  },
+  "video.offlineChanged": {
+    "en": "The file changed. Remove the partial download before starting again.",
+    "es": "El archivo ha cambiado. Elimina la descarga parcial antes de comenzar de nuevo.",
+    "fa": "پرونده تغییر کرده است. قبل از شروع دوباره دریافت نیمه‌کاره را حذف کنید.",
+    "ar": "تغيّر الملف. احذف التنزيل الجزئي قبل البدء من جديد."
+  },
+  "video.offlineUnsupported": {
+    "en": "This server doesn’t support safe resumable downloads for this track.",
+    "es": "Este servidor no admite descargas reanudables seguras para esta pista.",
+    "fa": "این سرور از دریافت امن و قابل ادامهٔ این مسیر پشتیبانی نمی‌کند.",
+    "ar": "لا يدعم الخادم التنزيل الآمن القابل للاستئناف لهذا المسار."
+  },
+  "video.offlineLimit": {
+    "en": "There isn’t enough room for this download. Remove a saved file or choose a smaller track.",
+    "es": "No hay espacio suficiente. Elimina un archivo o elige una pista más pequeña.",
+    "fa": "فضای کافی نیست. پرونده‌ای را حذف یا مسیر کوچک‌تری را انتخاب کنید.",
+    "ar": "المساحة غير كافية. احذف ملفاً محفوظاً أو اختر مساراً أصغر."
+  },
+  "video.offlineFailed": {
+    "en": "Couldn’t save or read this file. Check storage and try again.",
+    "es": "No se pudo guardar o leer el archivo. Revisa el almacenamiento e inténtalo de nuevo.",
+    "fa": "ذخیره یا خواندن پرونده ممکن نشد. فضای ذخیره‌سازی را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ الملف أو قراءته. تحقق من التخزين وحاول مجدداً."
+  },
+  "video.offlineProgress": {
+    "en": "{0} of {1} MiB",
+    "es": "{0} de {1} MiB",
+    "fa": "{0} از {1} مگابایت",
+    "ar": "{0} من {1} ميبيبايت"
+  }
+}

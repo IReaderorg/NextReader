@@ -1,5 +1,6 @@
 //! Optional media negotiation. Reviewing a descriptor never resolves DNS,
 //! opens a player, fetches content, or grants permission for a later request.
+use crate::capabilities::{self, Capability, Negotiation};
 use crate::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_sdk::media::{Advertisement, Part, Request, Response, VERSION, VideoChoice};
 use nextreader_source_sdk::page::{self, Action};
@@ -39,6 +40,32 @@ pub(crate) struct Extensions {
     media: Option<Advertisement>,
     #[serde(default, deserialize_with = "declared")]
     page: Option<PageDeclaration>,
+    #[serde(default, rename = "capabilities", deserialize_with = "present")]
+    has_capabilities: bool,
+    #[serde(skip)]
+    negotiated: Negotiation,
+}
+
+// Keep the legacy manifest path unchanged. Only declarations requesting
+// negotiation need a typed pass with capability-specific validation errors.
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(d)?;
+    Ok(true)
+}
+
+fn negotiate(bytes: &[u8]) -> Result<Negotiation, String> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        extensions: Requested,
+    }
+    #[derive(Deserialize)]
+    struct Requested {
+        capabilities: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry(#[serde(deserialize_with = "object")] Capability);
+    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| capabilities::INVALID)?;
+    capabilities::negotiate(envelope.extensions.capabilities.into_iter().map(|row| row.0))
 }
 
 #[derive(Deserialize)]
@@ -53,7 +80,7 @@ fn declared<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Opti
     object(d).map(Some)
 }
 
-fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+pub(crate) fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
     struct Object<T>(std::marker::PhantomData<T>);
     impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
         type Value = T;
@@ -68,7 +95,11 @@ fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::
 }
 
 pub fn decode_manifest(bytes: &[u8]) -> Result<ManifestReview, String> {
-    let Extensions { media, page } = extensions(bytes)?;
+    decode_contract(bytes).map(|(review, _)| review)
+}
+
+pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiation), String> {
+    let Extensions { media, page, negotiated, .. } = extensions(bytes)?;
     let page_actions = page
         .into_iter()
         .filter(|ad| ad.version == page::VERSION)
@@ -80,11 +111,12 @@ pub fn decode_manifest(bytes: &[u8]) -> Result<ManifestReview, String> {
         })
         .collect();
     match serde_json::from_slice::<SourceResponse>(bytes).map_err(|_| INVALID)? {
-        SourceResponse::Manifest { manifest } => Ok(ManifestReview {
+        SourceResponse::Manifest { manifest } => Ok((ManifestReview {
             manifest,
             media,
             page_actions,
-        }),
+        }, negotiated)),
+        SourceResponse::Error { message } => Err(crate::runtime::guest_code(&message).into()),
         _ => Err(INVALID.into()),
     }
 }
@@ -95,7 +127,7 @@ pub(crate) fn extensions(bytes: &[u8]) -> Result<Extensions, String> {
     if bytes.len() > crate::runtime::MAX_GUEST_PAYLOAD {
         return Err(LIMIT.into());
     }
-    let declarations = if bytes.len() > MAX_ENRICHED_MANIFEST {
+    let mut declarations = if bytes.len() > MAX_ENRICHED_MANIFEST {
         #[derive(Deserialize)]
         struct Legacy {
             #[serde(default, rename = "extensions", deserialize_with = "reject")]
@@ -110,6 +142,9 @@ pub(crate) fn extensions(bytes: &[u8]) -> Result<Extensions, String> {
         let header: Header = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         header.extensions.unwrap_or_default()
     };
+    if declarations.has_capabilities {
+        declarations.negotiated = negotiate(bytes)?;
+    }
     if let Some(page) = &declarations.page
         && (page.version == 0 || !tokens(&page.actions))
     {
@@ -158,11 +193,11 @@ pub fn supports(ad: &Advertisement, kind: &str) -> bool {
         && ad.capabilities.iter().any(|x| x == capability)
 }
 
-fn label(value: &str, limit: usize) -> bool {
+pub(crate) fn label(value: &str, limit: usize) -> bool {
     value.len() <= limit && !value.trim().is_empty() && !value.contains(char::is_control)
 }
 
-fn identity(value: &str) -> bool {
+pub(crate) fn identity(value: &str) -> bool {
     label(value, 256)
         && value.trim() == value
         && !value.contains(['?', '#', '\\'])
@@ -187,7 +222,12 @@ pub(crate) fn resolve(
     }
     #[derive(Deserialize)]
     struct Descriptor(#[serde(deserialize_with = "object")] Response);
-    let Descriptor(response) = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    let Descriptor(response) = serde_json::from_slice(&bytes).map_err(|_| {
+        match serde_json::from_slice::<SourceResponse>(&bytes) {
+            Ok(SourceResponse::Error { message }) => crate::runtime::guest_code(&message),
+            _ => INVALID,
+        }
+    })?;
     if response.version != VERSION
         || response.work_key != request.work_key
         || response.media_kind != request.media_kind

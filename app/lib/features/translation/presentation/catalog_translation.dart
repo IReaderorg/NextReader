@@ -12,6 +12,7 @@ import '../device_translation.dart';
 import '../../security/security_controller.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
+import 'translation_credentials.dart';
 import 'translation_messages.dart';
 
 final catalogSession = ValueNotifier<CatalogSession?>(null);
@@ -329,36 +330,11 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
                 ? null
                 : (value) => setState(() => _descriptions = value),
           ),
-          if (widget.server.provider.onDevice)
-            Text(
-              widget.server.provider == TranslationProviderKind.geminiNano
-                  ? s.deviceNanoManage
-                  : s.deviceManageHint,
-            )
-          else if (widget.server.provider.showLocalNetworkWarning(
-            widget.server.endpoint,
-          ))
-            Text(s.tuningOllamaHttp)
-          else if (widget.server.provider ==
-              TranslationProviderKind.googleTranslate)
-            Text(s.providerGoogleHint)
-          else if (kIsWeb)
-            Text(s.providerNativeKeys)
-          else
-            TextField(
-              controller: _key,
-              enabled: !_busy,
-              obscureText: true,
-              enableIMEPersonalizedLearning: false,
-              autocorrect: false,
-              enableSuggestions: false,
-              autofillHints: null,
-              maxLength: 512,
-              decoration: InputDecoration(
-                labelText: s.translationApiKey,
-                counterText: '',
-              ),
-            ),
+          TranslationCredentials(
+            server: widget.server,
+            controller: _key,
+            enabled: !_busy,
+          ),
           if (_issue case final issue?) Text(translationIssueMessage(s, issue)),
           const SizedBox(height: Space.md),
           FilledButton(

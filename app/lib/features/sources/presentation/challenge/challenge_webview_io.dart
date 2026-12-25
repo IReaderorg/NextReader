@@ -1,32 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:path/path.dart' as path;
-import 'package:path_provider/path_provider.dart';
 
+import '../../../platform/webview_environment_io.dart';
 import '../../domain/webview_handoff.dart';
 import 'challenge_webview_types.dart';
 
 export 'challenge_webview_types.dart';
-
-WebViewEnvironment? _windowsEnvironment;
-
-Future<WebViewEnvironment?> _ensureEnvironment() async {
-  if (!Platform.isWindows) return null;
-  final existing = _windowsEnvironment;
-  if (existing != null) return existing;
-  final support = await getApplicationSupportDirectory();
-  final folder = path.join(support.path, 'challenge_webview');
-  await Directory(folder).create(recursive: true);
-  final created = await WebViewEnvironment.create(
-    settings: WebViewEnvironmentSettings(userDataFolder: folder),
-  );
-  _windowsEnvironment = created;
-  return created;
-}
 
 class _InAppChallengeWebView implements ChallengeWebView {
   _InAppChallengeWebView({
@@ -249,7 +231,7 @@ Future<ChallengeWebView> openChallengeWebView({
   required String userAgent,
   required VoidCallback onPageChanged,
 }) async {
-  final environment = await _ensureEnvironment();
+  final environment = await ReaderWebProfile.challenge.open();
   return _InAppChallengeWebView(
     url: url,
     userAgent: userAgent,
