@@ -91,6 +91,8 @@ Future<Stream<List<int>>?> pickReaderBackdropStream({
   return bytes == null ? null : Stream.value(bytes);
 }
 
+Future<Stream<List<int>>?> pickPluginStream() => _pickStream(const ['json']);
+
 Future<Stream<List<int>>?> pickSourceStream() => _pickStream(const ['wasm']);
 
 Future<Uri?> pickBackupDirectory() => FilePicker.pickDirectory();

@@ -2,6 +2,7 @@ use super::{
     CliError, CliResult, Context, ProviderPage, WasmInstalledSource, installed, reviewed,
     safe_text, selected,
 };
+use crate::output::page;
 use nextreader_engine::{
     data::wasm_sources::{
         WasmBookDetails, WasmBookPage, WasmChapterPage, WasmFilterValue, WasmSourceFilter,
@@ -11,22 +12,6 @@ use nextreader_engine::{
 use nextreader_source_host::repository::manifest_origins;
 use serde_json::{Value, json};
 use std::{collections::HashSet, thread, time::Duration};
-
-pub(super) fn page<T>(
-    ctx: &Context,
-    rows: &[T],
-    offset: u32,
-    project: impl Fn(&T) -> Value,
-) -> Value {
-    let items = rows
-        .iter()
-        .skip(offset as usize)
-        .take(ctx.page_size as usize)
-        .map(project)
-        .collect::<Vec<_>>();
-    let end = offset as usize + items.len();
-    json!({"items":items,"total":rows.len(),"offset":offset,"nextOffset":(end<rows.len()).then_some(end)})
-}
 
 fn provider_page(mut report: Value, id: &str, number: u32, more: bool) -> Value {
     report["sourceId"] = json!(id);

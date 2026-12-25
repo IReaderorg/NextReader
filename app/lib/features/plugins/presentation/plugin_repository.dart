@@ -1,0 +1,411 @@
+part of 'plugins_page.dart';
+
+class _RepositoryPage extends StatefulWidget {
+  const _RepositoryPage({required this.controller, this.source});
+  final PluginController controller;
+  final String? source;
+  @override
+  State<_RepositoryPage> createState() => _RepositoryPageState();
+}
+
+class _RepositoryPageState extends State<_RepositoryPage> {
+  PluginController get controller => widget.controller;
+  final _address = TextEditingController();
+  List<String> _saved = const [];
+  String? _source;
+  List<PluginOffer>? _catalog;
+  PluginKind? _kind;
+  bool _busy = false;
+  String _query = '';
+  PluginIssue? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.source;
+    if (source != null) {
+      // The reader explicitly tapped Check for updates on this repository.
+      _address.text = source;
+      _load();
+    } else {
+      _repositories();
+    }
+  }
+
+  Future<void> _repositories() async {
+    final saved = {
+      for (final item in controller.library!.installed) ?item.repositoryUrl,
+    };
+    try {
+      saved.addAll(await controller.store.repositories());
+    } on PluginFailure {
+      // Manual URLs and the installed packages still work offline.
+    }
+    if (!mounted || _busy || _catalog != null) return;
+    if (_address.text.isEmpty && saved.length == 1) {
+      _address.text = saved.single;
+    }
+    setState(() => _saved = saved.toList());
+  }
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_busy) return;
+    final address = _address.text.trim();
+    if (address.isEmpty) {
+      setState(() => _error = PluginIssue.invalid);
+      return;
+    }
+    setState(() {
+      _source = address;
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final results = await controller.store.catalog(address);
+      if (!mounted) return;
+      _catalog = results;
+      if (_kind != null && !results.any((row) => row.kind == _kind)) {
+        _kind = null;
+      }
+    } on PluginFailure catch (error) {
+      _error = error.issue;
+      _catalog = null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _install(PluginOffer offer) => _edit(
+    (revision) => _review(context, controller, offer, revision, url: _source),
+  );
+
+  Future<void> _upgrade(List<PluginOffer> offers) => _edit((revision) async {
+    final s = context.l10n;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final approved = await sheet<bool>(
+      context,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: Space.sheet,
+              itemCount: offers.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.pluginBatch,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(_source!, textDirection: TextDirection.ltr),
+                    ],
+                  );
+                }
+                final row = offers[index - 1];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(row.name),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(row.subtitle(s)),
+                      Text(
+                        row.sha256,
+                        textDirection: TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: Space.gutter,
+            child: OverflowBar(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(s.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(s.updateAll),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (approved != true ||
+        !mounted ||
+        security?.sealed == true ||
+        session != security?.coverSession) {
+      return;
+    }
+    if (revision != controller.library?.revision) {
+      throw const PluginFailure(PluginIssue.stale);
+    }
+    final updated = await controller.store.upgrade(_source!, [
+      for (final item in offers) item.sha256,
+    ], revision);
+    controller.accept(updated);
+    if (mounted &&
+        security?.sealed != true &&
+        session == security?.coverSession) {
+      notify(context, context.l10n.pluginUpdated);
+    }
+  });
+
+  Future<void> _edit(Future<void> Function(int) operation) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await operation(controller.library!.revision);
+    } on PluginFailure catch (error) {
+      if (error.issue == PluginIssue.stale) await controller.restore();
+      if (mounted && SecurityScope.maybeOf(context)?.sealed != true) {
+        notify(context, error.issue.message(context.l10n));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final catalog = _catalog;
+    final installed = {
+      for (final p in controller.library!.installed) p.info.id: p,
+    };
+    final updates = <String, PluginOffer>{
+      for (final row in catalog ?? const <PluginOffer>[])
+        if (installed[row.id] case final prior?
+            when prior.repositoryUrl == _source &&
+                prior.info.kind == row.kind &&
+                prior.info.version < row.version)
+          row.id: row,
+    };
+    final filtered = catalog
+        ?.where(
+          (info) =>
+              (_kind == null || _kind == info.kind) &&
+              (_query.isEmpty ||
+                  info.name.toLowerCase().contains(_query) ||
+                  info.id.toLowerCase().contains(_query)),
+        )
+        .toList(growable: false);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.pluginBrowse),
+        actions: [
+          if (updates.isNotEmpty)
+            IconButton(
+              tooltip: s.updateAll,
+              icon: const Icon(Icons.system_update_alt_rounded),
+              onPressed: _busy ? null : () => _upgrade(updates.values.toList()),
+            ),
+          if (catalog != null)
+            IconButton(
+              tooltip: s.refresh,
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _busy ? null : _load,
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              children: [
+                if (_busy && ModalRoute.isCurrentOf(context) == true)
+                  const LinearProgressIndicator(),
+                Expanded(
+                  child: ListView.builder(
+                    padding: Space.sheet,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: 1 + (filtered?.length ?? 0),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        if (catalog == null) return _entry(s);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.public_rounded),
+                              title: Text(
+                                _source!,
+                                textDirection: TextDirection.ltr,
+                              ),
+                              trailing: const Icon(Icons.edit_outlined),
+                              onTap: _busy
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _catalog = null;
+                                        _kind = null;
+                                        _query = '';
+                                      });
+                                      _repositories();
+                                    },
+                            ),
+                            if (widget.source == _source &&
+                                updates.isEmpty &&
+                                catalog.isNotEmpty &&
+                                installed.values.any(
+                                  (p) => p.repositoryUrl == _source,
+                                ))
+                              Text(
+                                installed.values.any(
+                                      (p) =>
+                                          p.repositoryUrl == _source &&
+                                          !catalog.any(
+                                            (row) => row.id == p.info.id,
+                                          ),
+                                    )
+                                    ? s.pluginMissing
+                                    : s.pluginCurrent,
+                              ),
+                            if (catalog.isEmpty)
+                              Text(s.pluginNoCatalog)
+                            else ...[
+                              TextField(
+                                decoration: InputDecoration(
+                                  prefixIcon: const Icon(Icons.search_rounded),
+                                  labelText: s.search,
+                                ),
+                                onChanged: (value) => setState(
+                                  () => _query = value.trim().toLowerCase(),
+                                ),
+                              ),
+                              const SizedBox(height: Space.sm),
+                              Wrap(
+                                spacing: Space.sm,
+                                children: [
+                                  for (final kind in <PluginKind?>{
+                                    null,
+                                    ...catalog.map((p) => p.kind),
+                                  })
+                                    ChoiceChip(
+                                      label: Text(kind?.label(s) ?? s.all),
+                                      selected: _kind == kind,
+                                      onSelected: (_) =>
+                                          setState(() => _kind = kind),
+                                    ),
+                                ],
+                              ),
+                              if (filtered!.isEmpty) Text(s.noResultsFound),
+                            ],
+                            const SizedBox(height: Space.md),
+                          ],
+                        );
+                      }
+                      final row = filtered![index - 1];
+                      final prior = installed[row.id];
+                      final update = updates.containsKey(row.id);
+                      return Padding(
+                        key: ValueKey(row.id),
+                        padding: const EdgeInsets.only(bottom: Space.sm),
+                        child: SettingsGroup(
+                          children: [
+                            ListTile(
+                              leading: Icon(row.kind.icon),
+                              title: Text(row.name),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(row.subtitle(s)),
+                                  Text(row.description),
+                                  if (prior != null)
+                                    Text(
+                                      update ? s.update : s.installed,
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              trailing: Icon(
+                                prior == null || update
+                                    ? Icons.download_outlined
+                                    : Icons.check_circle_outline,
+                              ),
+                              onTap: _busy ? null : () => _install(row),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _entry(AppStrings s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(s.pluginRepoHint),
+      const SizedBox(height: Space.lg),
+      TextField(
+        controller: _address,
+        enabled: !_busy,
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        enableSuggestions: false,
+        textDirection: TextDirection.ltr,
+        onSubmitted: (_) => _load(),
+        decoration: InputDecoration(
+          labelText: s.sourceInstallUrl,
+          hintText: s.sourceInstallExample,
+          prefixIcon: const Icon(Icons.link_rounded),
+        ),
+      ),
+      if (_error case final issue?)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.sm),
+          child: Text(
+            issue.message(s),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      const SizedBox(height: Space.lg),
+      FilledButton.icon(
+        onPressed: _busy ? null : _load,
+        icon: const Icon(Icons.travel_explore_outlined),
+        label: Text(s.sourceInstallReview),
+      ),
+      if (_saved.length > 1)
+        for (final url in _saved)
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.bookmarks_outlined),
+            title: Text(url, textDirection: TextDirection.ltr),
+            onTap: () => _address.text = url,
+          ),
+    ],
+  );
+}

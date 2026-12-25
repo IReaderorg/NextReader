@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../plugins/plugin_scope.dart';
 import '../../reader/domain/bilingual.dart' show ReaderPreset;
 import '../../reader/domain/reader_fonts.dart';
 import '../../reader/domain/reader_options.dart';
@@ -93,21 +94,54 @@ class AppearanceChoices extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.pluginThemeKey,
+    this.onPluginChanged,
+    this.showReference = true,
     this.brightnessFilter,
   });
   final Palette value;
   final Future<void> Function(Palette) onChanged;
+  final String? pluginThemeKey;
+  final Future<void> Function(String)? onPluginChanged;
+  final bool showReference;
   final Brightness? brightnessFilter;
 
   @override
   Widget build(BuildContext context) {
+    final choosePlugin = onPluginChanged;
+    final plugins = PluginScope.enabledOf(context)
+        .where((p) => p.light != null && p.dark != null)
+        .toList(growable: false);
+    final active = plugins.any((p) => p.selectionKey == pluginThemeKey);
+    final brightness =
+        brightnessFilter ?? MediaQuery.platformBrightnessOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final reference in [false, true])
+        if (plugins.isNotEmpty && choosePlugin != null)
+          _ThemeStrip(
+            title: context.l10n.pluginThemes,
+            storageKey: const PageStorageKey('theme-plugins'),
+            count: plugins.length,
+            chip: (_, index) {
+              final item = plugins[index];
+              final colors = brightness == Brightness.dark
+                  ? item.dark!
+                  : item.light!;
+              return (
+                key: ValueKey(item.selectionKey),
+                name: item.name,
+                primary: colors.primary,
+                surface: colors.surfaceContainerLowest,
+                selected: item.selectionKey == pluginThemeKey,
+                select: () => choosePlugin(item.selectionKey),
+              );
+            },
+          ),
+        for (final reference in [false, if (showReference) true])
           PaletteChips(
             reference: reference,
-            value: value,
+            value: active ? null : value,
             brightnessFilter: brightnessFilter,
             onChanged: onChanged,
           ),
@@ -125,7 +159,7 @@ class PaletteChips extends StatelessWidget {
     this.brightnessFilter,
   });
 
-  final Palette value;
+  final Palette? value;
   final Future<void> Function(Palette) onChanged;
   final bool reference;
   final Brightness? brightnessFilter;
@@ -133,7 +167,6 @@ class PaletteChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final platform = MediaQuery.platformBrightnessOf(context);
-    final theme = Theme.of(context);
     final choices = reference ? Palette.reference : Palette.classics;
     final items = brightnessFilter == null
         ? choices
@@ -144,47 +177,85 @@ class PaletteChips extends StatelessWidget {
                     (brightnessFilter == Brightness.dark),
               )
               .toList(growable: false);
+    return _ThemeStrip(
+      title: reference
+          ? context.l10n.referenceReaderThemes
+          : context.l10n.referenceClassicThemes,
+      storageKey: PageStorageKey(('theme-chips', reference, brightnessFilter)),
+      count: items.length,
+      chip: (context, index) {
+        final choice = items[index];
+        final swatch = ReaderDesign.swatch(choice, platform);
+        return (
+          key: ValueKey(choice),
+          name: paletteLabel(context, choice),
+          primary: swatch.primary,
+          surface: swatch.surface,
+          selected: choice == value,
+          select: () => onChanged(choice),
+        );
+      },
+    );
+  }
+}
+
+typedef _ThemeChip = ({
+  Key key,
+  String name,
+  Color primary,
+  Color surface,
+  bool selected,
+  Future<void> Function() select,
+});
+
+class _ThemeStrip extends StatelessWidget {
+  const _ThemeStrip({
+    required this.title,
+    required this.storageKey,
+    required this.count,
+    required this.chip,
+  });
+
+  final String title;
+  final Key storageKey;
+  final int count;
+  final _ThemeChip Function(BuildContext context, int index) chip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: Space.sm),
-        Text(
-          reference
-              ? context.l10n.referenceReaderThemes
-              : context.l10n.referenceClassicThemes,
-          style: theme.textTheme.titleMedium,
-        ),
+        Text(title, style: theme.textTheme.titleMedium),
         SizedBox(
           height: 48 + MediaQuery.textScalerOf(context).scale(14),
           child: ListView.separated(
-            key: PageStorageKey(('theme-chips', reference, brightnessFilter)),
+            key: storageKey,
             primary: false,
             scrollDirection: Axis.horizontal,
-            itemCount: items.length,
+            itemCount: count,
             separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
             itemBuilder: (context, index) {
-              final choice = items[index];
-              final swatch = ReaderDesign.swatch(choice, platform);
+              final item = chip(context, index);
               return Center(
                 child: ChoiceChip(
-                  key: ValueKey(choice),
+                  key: item.key,
                   avatar: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: swatch.surface,
+                      color: item.surface,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: theme.colorScheme.outlineVariant,
                       ),
                     ),
-                    child: Icon(Icons.circle, size: 12, color: swatch.primary),
+                    child: Icon(Icons.circle, size: 12, color: item.primary),
                   ),
-                  label: Text(paletteLabel(context, choice)),
-                  selected: choice == value,
-                  onSelected: (selected) {
-                    if (selected) {
-                      savePreference(context, () => onChanged(choice));
-                    }
-                  },
+                  label: Text(item.name),
+                  selected: item.selected,
+                  // Re-selecting System also clears a disabled plugin's key.
+                  onSelected: (_) => savePreference(context, item.select),
                 ),
               );
             },

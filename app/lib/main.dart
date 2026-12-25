@@ -7,6 +7,8 @@ import 'app.dart';
 import 'app_services.dart';
 import 'bridge/native_library.dart';
 import 'features/platform/platform_services.dart';
+import 'features/plugins/data/engine_plugin_store.dart';
+import 'features/plugins/plugin_scope.dart';
 import 'features/reader/data/reader_backdrop_store.dart';
 import 'features/sources/data/engine_book_page.dart';
 import 'features/sources/presentation/android_book_snapshot.dart';
@@ -24,6 +26,7 @@ Future<void> main([List<String> arguments = const []]) async {
   final preferences = await SharedPreferences.getInstance();
   final services = AppServices.create(
     preferences: preferences,
+    plugins: PluginController(EnginePluginStore()),
     openBookWebView: kIsWeb
         ? webBookSnapshot(EngineBookPage(plain: true))
         : defaultTargetPlatform == TargetPlatform.android

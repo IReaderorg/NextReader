@@ -401,18 +401,20 @@ pub fn remove_repository(dir: &str, url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Shared, anonymous single-hop transport. Never forwards source session data.
+pub(super) fn download_package(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    download_public_https(url, max_bytes.min(MAX_REPO_INDEX_BYTES), &*icons::TRANSPORT)
+}
+
 pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
-    let bytes = download_public_https(url, MAX_REPO_INDEX_BYTES, &*icons::TRANSPORT)?;
+    let bytes = download_package(url, MAX_REPO_INDEX_BYTES)?;
     let (parsed, _) = parse_repository_with_icons(&bytes, url)?;
     Ok(map_index(parsed))
 }
 
 /// Only this explicit, profile-scoped browse grants short-lived icon previews.
 pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
-    icons::review(dir, url, || {
-        download_public_https(url, MAX_REPO_INDEX_BYTES, &*icons::TRANSPORT)
-    })
-    .map(map_index)
+    icons::review(dir, url, || download_package(url, MAX_REPO_INDEX_BYTES)).map(map_index)
 }
 
 fn map_index(parsed: RepositoryIndex) -> WasmRepoIndex {

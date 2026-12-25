@@ -36,6 +36,11 @@ impl CliError {
     /// text or responses. Preserve only known categories on this boundary.
     pub(crate) fn engine(cause: String) -> Self {
         let code = match cause.as_str() {
+            "plugin.invalid" => "invalid_input",
+            "plugin.unsupported" => "incompatible",
+            "plugin.mismatch" => "conflict",
+            "plugin.network" => "unavailable",
+            "plugin.storage" => "storage",
             "translation.busy" | "speech.busy" | "tracking.busy" | "cloud.busy" => "busy",
             "translation.credentials"
             | "tracking.credentials"

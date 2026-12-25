@@ -282,9 +282,49 @@ abstract final class ReaderDesign {
       fontWeight: FontWeight.w400,
     ),
   );
+
+  /// Resolve text contrast once when the plugin is loaded. Material controls
+  /// use both the scaffold background and the elevated surface in one view.
+  static ColorScheme pluginColors(ColorScheme scheme) {
+    final foreground = _legible(scheme.surface, scheme.onSurface);
+    final background = scheme.surfaceContainerLowest;
+    return scheme.copyWith(
+      onSurface: foreground,
+      surfaceContainerLowest: _legible(background, foreground) == foreground
+          ? background
+          : scheme.surface,
+      onSurfaceVariant: _legible(scheme.surface, scheme.onSurfaceVariant),
+      onPrimary: _legible(scheme.primary, scheme.onPrimary),
+      onPrimaryContainer: _legible(
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+      ),
+      onSecondary: _legible(scheme.secondary, scheme.onSecondary),
+      onSecondaryContainer: _legible(
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
+      onTertiary: _legible(scheme.tertiary, scheme.onTertiary),
+      onTertiaryContainer: _legible(
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
+      onError: _legible(scheme.error, scheme.onError),
+      onErrorContainer: _legible(
+        scheme.errorContainer,
+        scheme.onErrorContainer,
+      ),
+      onInverseSurface: _legible(
+        scheme.inverseSurface,
+        scheme.onInverseSurface,
+      ),
+    );
+  }
+
   static ThemeData theme(
     Palette choice,
     Brightness platform, {
+    ColorScheme? pluginScheme,
     Locale? locale,
     bool trueBlack = false,
     bool disableFeedback = false,
@@ -297,9 +337,11 @@ abstract final class ReaderDesign {
     final fontFallback = appFamily == _family
         ? uiFallback(locale)
         : [_family, ...uiFallback(locale)];
-    final baseSpec = _paletteSpec(choice, platform);
-    final reference = _referencePalettes[choice];
-    final ink = choice == Palette.ink;
+    final baseSpec = pluginScheme == null
+        ? _paletteSpec(choice, platform)
+        : _PaletteSpec.plugin(pluginScheme);
+    final reference = pluginScheme == null ? _referencePalettes[choice] : null;
+    final ink = pluginScheme == null && choice == Palette.ink;
     final amoled = trueBlack && baseSpec.dark && !ink;
     final brightness = baseSpec.dark ? Brightness.dark : Brightness.light;
     final accents = !ink && systemAccents?.length == 6 ? systemAccents : null;
@@ -332,7 +374,33 @@ abstract final class ReaderDesign {
           ? const Color(0xff2c2c32)
           : baseSpec.surfaceHighest,
     );
-    final scheme = ColorScheme.fromSeed(
+    var scheme = pluginScheme;
+    if (scheme != null && (amoled || primary != null || secondary != null)) {
+      final tertiary = accents == null ? null : Color(accents[offset + 2]);
+      scheme = scheme.copyWith(
+        surface: amoled ? Colors.black : null,
+        surfaceContainerLowest: spec.background,
+        surfaceContainerLow: spec.surfaceLow,
+        surfaceContainer: spec.surfaceContainer,
+        surfaceContainerHigh: spec.surfaceHigh,
+        surfaceContainerHighest: spec.surfaceHighest,
+        primary: spec.primary,
+        onPrimary: spec.onPrimary,
+        primaryContainer: spec.fill,
+        onPrimaryContainer: spec.onFill,
+        secondary: secondarySeed?.primary ?? seeded?.secondary,
+        onSecondary: secondarySeed?.onPrimary ?? seeded?.onSecondary,
+        secondaryContainer:
+            secondarySeed?.primaryContainer ?? seeded?.secondaryContainer,
+        onSecondaryContainer:
+            secondarySeed?.onPrimaryContainer ?? seeded?.onSecondaryContainer,
+        tertiary: tertiary,
+        onTertiary: tertiary == null
+            ? null
+            : _legible(tertiary, scheme.onTertiary),
+      );
+    }
+    scheme ??= ColorScheme.fromSeed(
       seedColor: spec.primary,
       brightness: spec.dark ? Brightness.dark : Brightness.light,
       surface: amoled
@@ -793,6 +861,21 @@ abstract final class ReaderDesign {
 }
 
 final class _PaletteSpec {
+  factory _PaletteSpec.plugin(ColorScheme scheme) => _PaletteSpec(
+    dark: scheme.brightness == Brightness.dark,
+    background: scheme.surfaceContainerLowest,
+    foreground: scheme.onSurface,
+    foregroundMuted: scheme.onSurfaceVariant,
+    primary: scheme.primary,
+    onPrimary: scheme.onPrimary,
+    fill: scheme.primaryContainer,
+    onFill: scheme.onPrimaryContainer,
+    surfaceLow: scheme.surfaceContainerLow,
+    surfaceContainer: scheme.surfaceContainer,
+    surfaceHigh: scheme.surfaceContainerHigh,
+    surfaceHighest: scheme.surfaceContainerHighest,
+  );
+
   const _PaletteSpec({
     required this.dark,
     required this.background,

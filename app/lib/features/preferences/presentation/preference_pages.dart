@@ -13,6 +13,7 @@ import '../../library/domain/shelf/shelf_view.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/presentation/download_delay.dart';
 import '../../more/presentation/info_pages.dart' show AppUpdateSettings;
+import '../../plugins/plugin_scope.dart';
 import '../../translation/translation.dart' show showTranslationSettings;
 import '../../sources/presentation/source_visibility_tile.dart';
 import '../../security/presentation/security_controls.dart';
@@ -160,10 +161,7 @@ Future<void> showAppearancePreferences(
         ),
       ),
       const Divider(),
-      _FilterableAppearanceChoices(
-        value: settings.palette,
-        onChanged: (value) => settings.update(palette: value),
-      ),
+      _FilterableAppearanceChoices(settings: settings),
       const Divider(),
       _heading(context, strings.appearanceCustomize),
       _AccentRow(
@@ -931,13 +929,9 @@ String _formatHexColor(int color) =>
     '#${(color & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 class _FilterableAppearanceChoices extends StatefulWidget {
-  const _FilterableAppearanceChoices({
-    required this.value,
-    required this.onChanged,
-  });
+  const _FilterableAppearanceChoices({required this.settings});
 
-  final Palette value;
-  final Future<void> Function(Palette) onChanged;
+  final ReadingPreferences settings;
 
   @override
   State<_FilterableAppearanceChoices> createState() =>
@@ -951,6 +945,8 @@ class _FilterableAppearanceChoicesState
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final settings = widget.settings;
+    Future<void> choose(Palette value) => settings.update(palette: value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -977,14 +973,16 @@ class _FilterableAppearanceChoicesState
             _PaletteCarousel(
               key: ValueKey(brightness),
               brightness: brightness,
-              value: widget.value,
-              onChanged: widget.onChanged,
+              value: settings.palette,
+              onChanged: choose,
             ),
-        PaletteChips(
-          reference: false,
+        AppearanceChoices(
+          showReference: false,
           brightnessFilter: _filter,
-          value: widget.value,
-          onChanged: widget.onChanged,
+          value: settings.palette,
+          onChanged: choose,
+          pluginThemeKey: settings.pluginThemeKey,
+          onPluginChanged: (key) => settings.update(pluginThemeKey: key),
         ),
       ],
     );
@@ -1411,6 +1409,13 @@ class _ThemeManagementActions extends StatelessWidget {
     final saved = settings.savedThemes;
     final outline = Theme.of(context).colorScheme.outlineVariant;
     final platform = MediaQuery.platformBrightnessOf(context);
+    final pluginColors = {
+      if (saved.isNotEmpty)
+        for (final plugin in PluginScope.enabledOf(context))
+          plugin.selectionKey: platform == Brightness.dark
+              ? plugin.dark?.primary
+              : plugin.light?.primary,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1430,13 +1435,13 @@ class _ThemeManagementActions extends StatelessWidget {
                     width: 18,
                     height: 18,
                     decoration: BoxDecoration(
-                      color: Color(
-                        theme.customPrimaryColor ??
-                            ReaderDesign.swatch(
-                              theme.palette,
-                              platform,
-                            ).primary.toARGB32(),
-                      ),
+                      color: theme.customPrimaryColor == null
+                          ? pluginColors[theme.pluginThemeKey] ??
+                                ReaderDesign.swatch(
+                                  theme.palette,
+                                  platform,
+                                ).primary
+                          : Color(theme.customPrimaryColor!),
                       shape: BoxShape.circle,
                       border: Border.all(color: outline),
                     ),

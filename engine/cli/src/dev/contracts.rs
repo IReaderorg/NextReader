@@ -2,7 +2,7 @@
 //! seeded libraries. Every check names its expected success or failure so
 //! matching failures cannot masquerade as working contracts.
 use crate::{
-    CliError, CliResult, Context,
+    CliError, CliResult, Context, files,
     fixture::{Preset, Recipe, legacy},
 };
 use nextreader_engine::{
@@ -63,6 +63,42 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         "library_diagnostics",
         json!({"checkIntegrity":true}),
         api::library_diagnostics(native.db(), true),
+        true,
+    )?;
+    let plugin = serde_json::to_vec(&json!({
+        "id":"org.example.translator", "name":"Test translation", "version":1, "abi":1,
+        "author":"Fixture", "description":"Offline review", "kind":"translation",
+        "config":{"provider":"openAi","endpoint":"https://api.openai.com","model":"gpt-3.5-turbo"}
+    }))?;
+    let digest = nextreader_source_host::runtime::sha256_hex(&plugin);
+    checks.check(
+        "plugin_inspect",
+        json!({"bytes":files::encode(&plugin)}),
+        api::plugin_inspect(plugin.clone()),
+        true,
+    )?;
+    checks.check(
+        "plugin_import",
+        json!({"bytes":files::encode(&plugin),"sha256":digest,"revision":0,"consent":true}),
+        api::plugin_import(native.source_dir(), plugin, digest, 0, true),
+        true,
+    )?;
+    checks.check(
+        "plugin_change",
+        json!({"id":"org.example.translator","action":"disable","revision":1,"consent":true}),
+        api::plugin_change(
+            native.source_dir(),
+            "org.example.translator".into(),
+            "disable".into(),
+            1,
+            true,
+        ),
+        true,
+    )?;
+    checks.check(
+        "plugin_list",
+        json!({}),
+        api::plugin_list(native.source_dir()),
         true,
     )?;
     checks.check(

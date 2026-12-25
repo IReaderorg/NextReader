@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
+import 'package:nextreader/features/plugins/plugin_scope.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
@@ -17,10 +18,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/feature_locale.dart';
 import '../security/session_case.dart' show TestVault, TestVerifier;
 
+const _timerKey =
+    'ab0123456789ab0123456789ab0123456789ab0123456789ab0123456789abcd';
+const _timer = InstalledPlugin(
+  id: 'test.timer',
+  name: 'Focus cycle',
+  author: 'Fixture',
+  description: '',
+  version: 1,
+  selectionKey: _timerKey,
+  timer: [
+    PluginInterval(focusMinutes: 5, restMinutes: 1),
+    PluginInterval(focusMinutes: 5, restMinutes: 2),
+  ],
+);
+
 Future<AppStrings> _read(
   WidgetTester tester,
   ReadingPreferences settings, {
   SecurityController? security,
+  ValueNotifier<List<InstalledPlugin>>? plugins,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final library = PreviewLibrary(empty: true);
@@ -39,16 +56,138 @@ Future<AppStrings> _read(
       ),
     ),
   );
+  final secured = security == null
+      ? reader
+      : SecurityScope(controller: security, child: reader);
   await tester.pumpWidget(
-    security == null
-        ? reader
-        : SecurityScope(controller: security, child: reader),
+    plugins == null
+        ? secured
+        : ValueListenableBuilder<List<InstalledPlugin>>(
+            valueListenable: plugins,
+            builder: (_, enabled, child) =>
+                PluginScope(enabled: enabled, child: child!),
+            child: secured,
+          ),
   );
   await tester.pumpAndSettle();
   return tester.element(find.byType(ReaderPage)).l10n;
 }
 
 void main() {
+  test('an optional timer keeps the original interval as a safe fallback', () {
+    final options = const ReaderOptions(readingBreakInterval: 45)
+        .copyWith(readingBreakPluginKey: _timerKey);
+    final stored = ReaderOptions.restore(
+      options.copyWith(bionic: true).encode(),
+    );
+    expect(stored.readingBreakPluginKey, _timerKey);
+    expect(stored.readingBreakInterval, 45);
+    expect(stored.readingBreakReminderEnabled, isFalse);
+    expect(
+      stored.copyWith(readingBreakInterval: 60).readingBreakPluginKey,
+      isNull,
+    );
+    final bad = ReaderOptions.restore(
+      options.encode().replaceFirst(_timerKey, 'bad'),
+    );
+    expect(bad.readingBreakPluginKey, isNull);
+    expect(bad.readingBreakInterval, 45);
+  });
+
+  testWidgets(
+    'a timer requires explicit selection and can return to regular reminders',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        PluginScope(
+          enabled: const [_timer],
+          child: localizedFeature(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: ListenableBuilder(
+                  listenable: settings,
+                  builder: (_, _) =>
+                      ReaderNavigationControls(settings: settings),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const Key('reader-break-toggle'));
+      final s = tester.element(toggle).l10n;
+      final picker = find.byType(DropdownButtonFormField<String>).last;
+      expect(find.text(s.pluginPresets), findsNothing);
+      await tapVisible(tester, toggle);
+      expect(settings.readerOptions.readingBreakPluginKey, isNull);
+      await tapVisible(tester, picker);
+      await tapVisible(tester, find.text(_timer.name).last);
+      expect(settings.readerOptions.readingBreakPluginKey, _timerKey);
+      expect(find.text(s.pluginTimerInterval(5, 1)), findsOneWidget);
+      expect(find.text(s.pluginTimerLast(2, 2)), findsOneWidget);
+      await tapVisible(tester, picker);
+      await tapVisible(tester, find.text(s.pluginTimerDefault).last);
+      expect(settings.readerOptions.readingBreakPluginKey, isNull);
+      expect(find.text(s.readingBreakMinutes(60)), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'focus cycles survive snooze, suspend during rest and fall back when disabled',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      final plugins = ValueNotifier<List<InstalledPlugin>>(const [_timer]);
+      addTearDown(plugins.dispose);
+      await settings.saveReaderOptions(
+        const ReaderOptions(
+          readingBreakReminderEnabled: true,
+          readingBreakPluginKey: _timerKey,
+          readingBreakInterval: 30,
+        ),
+      );
+      final s = await _read(tester, settings, plugins: plugins);
+      final dialog = find.byType(ReadingBreakReminderDialog);
+      Future<void> read(int minutes) async {
+        await tester.pump(Duration(minutes: minutes));
+        await tester.pumpAndSettle();
+      }
+
+      await read(5);
+      expect(find.text(s.pluginTimerCycle(1, 2)), findsOneWidget);
+      await tapVisible(tester, find.text(s.readingBreakSnooze));
+      await tapVisible(tester, find.text(s.communityMinutes(5)));
+      await read(5);
+      expect(find.text(s.pluginTimerCycle(1, 2)), findsOneWidget);
+      expect(find.text(s.readingBreakElapsed(10)), findsOneWidget);
+      await tapVisible(tester, find.text(s.readingBreakTake));
+      expect(find.text(s.pluginTimerRest('01:00')), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await read(10);
+      expect(find.text(s.pluginTimerRest('01:00')), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await read(1);
+      expect(dialog, findsNothing);
+      await read(5);
+      expect(find.text(s.pluginTimerCycle(2, 2)), findsOneWidget);
+      expect(find.text(s.pluginTimerInterval(5, 2)), findsOneWidget);
+      await tapVisible(tester, find.text(s.continueReading));
+      await read(5);
+      expect(find.text(s.pluginTimerCycle(1, 2)), findsOneWidget);
+      plugins.value = const [];
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text(s.continueReading));
+      await read(29);
+      expect(dialog, findsNothing);
+      await read(1);
+      expect(find.text(s.readingBreakElapsed(30)), findsOneWidget);
+      expect(find.text(s.pluginTimerCycle(1, 2)), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   test('old and malformed break settings leave unrelated options intact', () {
     final old = const ReaderOptions(mode: ReadingMode.paged).encode();
     final defaults = ReaderOptions.restore(old);

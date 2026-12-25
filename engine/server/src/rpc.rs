@@ -122,6 +122,18 @@ fn bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| format!("parameter '{key}' is not valid base64"))
 }
 
+fn plugin_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
+    use nextreader_engine::data::plugins::MAX_BYTES;
+    let encoded = params
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or("plugin.invalid")?;
+    if encoded.len() > MAX_BYTES.div_ceil(3) * 4 {
+        return Err("plugin.limit".into());
+    }
+    BASE64.decode(encoded).map_err(|_| "plugin.invalid".into())
+}
+
 fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
     use nextreader_engine::data::reader_paper::MAX_BYTES;
     let text = params
@@ -1185,6 +1197,41 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         }
 
         // ------------------------------------------------------------ WASM sources
+        "plugin_list" => encode(api::plugin_list(dir())?),
+        "plugin_inspect" => encode(api::plugin_inspect(plugin_bytes(params, "bytes")?)?),
+        "plugin_catalog" => encode(api::plugin_catalog(
+            string(params, "url")?,
+            bool_of(params, "consent")?,
+        )?),
+        "plugin_import" => encode(api::plugin_import(
+            dir(),
+            plugin_bytes(params, "bytes")?,
+            string(params, "sha256")?,
+            u32_of(params, "revision")?,
+            bool_of(params, "consent")?,
+        )?),
+        "plugin_install" => encode(api::plugin_install(
+            dir(),
+            string(params, "url")?,
+            string(params, "id")?,
+            string(params, "sha256")?,
+            u32_of(params, "revision")?,
+            bool_of(params, "consent")?,
+        )?),
+        "plugin_upgrade" => encode(api::plugin_upgrade(
+            dir(),
+            string(params, "url")?,
+            string_list(params, "digests")?,
+            u32_of(params, "revision")?,
+            bool_of(params, "consent")?,
+        )?),
+        "plugin_change" => encode(api::plugin_change(
+            dir(),
+            string(params, "id")?,
+            string(params, "action")?,
+            u32_of(params, "revision")?,
+            bool_of(params, "consent")?,
+        )?),
         "wasm_list_repositories" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_list_repositories(dir())?)

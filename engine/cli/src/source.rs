@@ -2,7 +2,10 @@
 //! Only offline inspection runs without an open library.
 mod catalog;
 
-use crate::{CliError, CliResult, Context, files, output::safe_text};
+use crate::{
+    CliError, CliResult, Context, files,
+    output::{page, safe_text},
+};
 use nextreader_engine::{
     data::wasm_sources::{
         WasmFilterValue, WasmInstalledSource, check_filter_values, review_module,
@@ -277,7 +280,7 @@ pub(crate) fn run(ctx: &Context, command: SourceCommand) -> CliResult<Value> {
     match command {
         Cmd::List { offset } => {
             let rows = installed(ctx)?;
-            Ok(catalog::page(ctx, &rows, offset, metadata))
+            Ok(page(ctx, &rows, offset, metadata))
         }
         Cmd::Enable { id } => enabled(ctx, &id, true),
         Cmd::Disable { id } => enabled(ctx, &id, false),

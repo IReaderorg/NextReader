@@ -1636,6 +1636,88 @@ Future<void> unfileShelf({
   await httpApiClient.call('unfile_shelf', {'bookIds': bookIds});
 }
 
+Future<PluginLibrary> pluginList({required String dir}) async =>
+    _one(await httpApiClient.call('plugin_list'), PluginLibrary.fromJson);
+
+Future<List<PluginOffer>> pluginCatalog({
+  required String url,
+  required bool consent,
+}) async => _many(
+  await httpApiClient.call('plugin_catalog', {'url': url, 'consent': consent}),
+  PluginOffer.fromJson,
+);
+
+Future<PluginItem> pluginInspect({required List<int> bytes}) async => _one(
+  await httpApiClient.call('plugin_inspect', {'bytes': _b64(bytes)}),
+  PluginItem.fromJson,
+);
+
+Future<PluginLibrary> pluginImport({
+  required String dir,
+  required List<int> bytes,
+  required String sha256,
+  required int revision,
+  required bool consent,
+}) async => _one(
+  await httpApiClient.call('plugin_import', {
+    'bytes': _b64(bytes),
+    'sha256': sha256,
+    'revision': revision,
+    'consent': consent,
+  }),
+  PluginLibrary.fromJson,
+);
+
+Future<PluginLibrary> pluginInstall({
+  required String dir,
+  required String url,
+  required String id,
+  required String sha256,
+  required int revision,
+  required bool consent,
+}) async => _one(
+  await httpApiClient.call('plugin_install', {
+    'url': url,
+    'id': id,
+    'sha256': sha256,
+    'revision': revision,
+    'consent': consent,
+  }),
+  PluginLibrary.fromJson,
+);
+
+Future<PluginLibrary> pluginUpgrade({
+  required String dir,
+  required String url,
+  required List<String> digests,
+  required int revision,
+  required bool consent,
+}) async => _one(
+  await httpApiClient.call('plugin_upgrade', {
+    'url': url,
+    'digests': digests,
+    'revision': revision,
+    'consent': consent,
+  }),
+  PluginLibrary.fromJson,
+);
+
+Future<PluginLibrary> pluginChange({
+  required String dir,
+  required String id,
+  required String action,
+  required int revision,
+  required bool consent,
+}) async => _one(
+  await httpApiClient.call('plugin_change', {
+    'id': id,
+    'action': action,
+    'revision': revision,
+    'consent': consent,
+  }),
+  PluginLibrary.fromJson,
+);
+
 Future<List<String>> wasmListRepositories({required String dir}) async => [
   for (final value
       in await httpApiClient.call('wasm_list_repositories') as List)

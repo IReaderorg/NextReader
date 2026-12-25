@@ -39,15 +39,19 @@ void statisticsTests() {
       expect(stats.currentStreak, 1);
       expect(stats.goals, goals);
       final profile = stats.insights!;
-      expect(profile.xp, 62);
+      expect(profile.xp, 112);
       expect(profile.rank, ReadingRank.apprentice);
       expect(profile.buddy, ReadingPrompt.minutesLeft);
       expect(profile.remainingMinutes, 9);
-      expect(profile.unlockedBadges, 1);
-      expect(profile.badges, hasLength(9));
-      final earned = profile.badges.singleWhere((badge) => badge.unlocked);
-      expect(earned.id, 'first_chapter');
-      expect(earned.unit, BadgeUnit.chapter);
+      expect(profile.unlockedBadges, 2);
+      expect(profile.badges, hasLength(19));
+      expect(
+        {
+          for (final badge in profile.badges.where((b) => b.unlocked))
+            badge.id: badge.unit,
+        },
+        {'first_chapter': BadgeUnit.chapter, 'first_book': BadgeUnit.book},
+      );
       await reopened.clearReadingStatistics();
       final cleared = await library.readingStatistics(day);
       expect(cleared.todaySeconds, 0);

@@ -12,13 +12,22 @@ const _current = 92;
 Future<({AppStrings labels, List<int?> results})> _open(
   WidgetTester tester, {
   String language = 'es',
+  Size viewport = const Size(340, 720),
+  int count = 174,
+  int current = _current,
+  bool search = true,
+  String? firstTitle,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(340, 720));
+  await tester.binding.setSurfaceSize(viewport);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final chapters = <ChapterInfo>[
-    for (var index = 0; index < 174; index++)
+    for (var index = 0; index < count; index++)
       (
-        title: index % 4 == 0 ? 'Echo' : 'Part ${index + 1}',
+        title: index == 0 && firstTitle != null
+            ? firstTitle
+            : index % 4 == 0
+            ? 'Echo'
+            : 'Part ${index + 1}',
         available: true,
         wasRead: false,
         bookmarked: false,
@@ -32,7 +41,7 @@ Future<({AppStrings labels, List<int?> results})> _open(
       Scaffold(
         drawer: ChapterDrawer(
           chapters: chapters,
-          current: _current,
+          current: current,
           marks: List.generate(chapters.length, (i) => i == 172),
           onSelect: results.add,
         ),
@@ -49,13 +58,66 @@ Future<({AppStrings labels, List<int?> results})> _open(
   );
   await tester.pumpAndSettle();
   await tapVisible(tester, find.text('Open'));
-  expect(find.byKey(const ValueKey(_current)).hitTestable(), findsOneWidget);
+  expect(find.byKey(ValueKey(current)).hitTestable(), findsOneWidget);
   final labels = tester.element(find.byType(ChapterDrawer)).l10n;
-  await tapVisible(tester, find.byTooltip(labels.searchChapters));
+  if (search) await tapVisible(tester, find.byTooltip(labels.searchChapters));
   return (labels: labels, results: results);
 }
 
 void main() {
+  testWidgets('a short chapter drawer fills the screen and starts at the top', (
+    tester,
+  ) async {
+    const viewport = Size(1917, 897);
+    final picker = await _open(
+      tester,
+      viewport: viewport,
+      count: 3,
+      current: 2,
+      search: false,
+    );
+    final list = find.byType(ChapterList);
+    expect(tester.getBottomLeft(list).dy, viewport.height);
+    void expectFirst(int index) {
+      expect(
+        tester.getTopLeft(find.byKey(ValueKey(index))),
+        tester.getTopLeft(list),
+      );
+      expect(find.byKey(const ValueKey(2)).hitTestable(), findsOneWidget);
+    }
+
+    expectFirst(0);
+    await tapVisible(tester, find.byTooltip(picker.labels.bookJump));
+    expectFirst(0);
+    await tapVisible(tester, find.byTooltip(picker.labels.reverseChapterOrder));
+    expectFirst(2);
+  });
+
+  testWidgets('an early selection leaves no gap above a long RTL list', (
+    tester,
+  ) async {
+    await _open(tester, language: 'ar', current: 1, search: false);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey(0))),
+      tester.getTopLeft(find.byType(ChapterList)),
+    );
+  });
+
+  testWidgets('a wrapped title cannot hide the selected chapter', (
+    tester,
+  ) async {
+    final picker = await _open(
+      tester,
+      count: 3,
+      current: 2,
+      search: false,
+      firstTitle: 'Long chapter title ' * 60,
+    );
+    await tapVisible(tester, find.byTooltip(picker.labels.bookJump));
+    await tapVisible(tester, find.byKey(const ValueKey(2)));
+    expect(picker.results, [2]);
+  });
+
   testWidgets('jump recenters the current duplicate after scrolling away', (
     tester,
   ) async {

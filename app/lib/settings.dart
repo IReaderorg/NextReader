@@ -33,10 +33,20 @@ enum ThumbnailQuality {
   final int maxPixels;
 }
 
+// A portable theme references an already installed plugin by its opaque
+// identity. Importing it must never add a repository or install a package.
+final _themeIdentity = RegExp(r'^[0-9a-f]{64}$');
+
+String? _pluginIdentity(Object? value) =>
+    value is String && value.length == 64 && _themeIdentity.hasMatch(value)
+    ? value
+    : null;
+
 final class SavedTheme {
   const SavedTheme({
     required this.name,
     required this.palette,
+    this.pluginThemeKey,
     this.trueBlackMode = false,
     this.customPrimaryColor,
     this.customSecondaryColor,
@@ -48,6 +58,7 @@ final class SavedTheme {
 
   final String name;
   final Palette palette;
+  final String? pluginThemeKey;
   final bool trueBlackMode;
   final int? customPrimaryColor;
   final int? customSecondaryColor;
@@ -59,6 +70,7 @@ final class SavedTheme {
   Map<String, Object?> toJson() => {
     'name': name,
     'palette': palette.name,
+    if (pluginThemeKey != null) 'pluginThemeKey': pluginThemeKey,
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
     'customSecondaryColor': customSecondaryColor,
@@ -88,6 +100,11 @@ final class SavedTheme {
     } catch (_) {
       return null;
     }
+    final plugin = _pluginIdentity(value['pluginThemeKey']);
+    if (value['pluginThemeKey'] != null &&
+        (plugin == null || palette != Palette.system)) {
+      return null;
+    }
     final rawTrueBlack = value['trueBlackMode'];
     if (rawTrueBlack != null && rawTrueBlack is! bool) return null;
     final primaryRaw = value['customPrimaryColor'];
@@ -114,6 +131,7 @@ final class SavedTheme {
     return SavedTheme(
       name: name,
       palette: palette,
+      pluginThemeKey: plugin,
       trueBlackMode: rawTrueBlack == true,
       customPrimaryColor: primary,
       customSecondaryColor: secondary,
@@ -170,6 +188,8 @@ class ReadingPreferences extends ChangeNotifier {
     hideNovelBackdrop = parent.hideNovelBackdrop;
     novelInfoFab = parent.novelInfoFab;
     relativeTime = parent.relativeTime;
+    _palette = parent.palette;
+    _pluginThemeKey = parent.pluginThemeKey;
     trueBlackMode = parent.trueBlackMode;
     customPrimaryColor = parent.customPrimaryColor;
     customSecondaryColor = parent.customSecondaryColor;
@@ -446,11 +466,24 @@ class ReadingPreferences extends ChangeNotifier {
     notifyListeners();
   }
 
-  Palette get palette => Palette.values.firstWhere(
-    (p) => p.name == _store?.getString('palette'),
-    orElse: () => _palette,
-  );
+  Palette get palette {
+    final name = _store?.getString('palette');
+    if (name == null) return _palette;
+    return Palette.values.firstWhere(
+      (p) => p.name == name,
+      orElse: () => _palette,
+    );
+  }
+
   Palette _palette = Palette.system;
+  static const _pluginThemePreference = 'pluginTheme.v1';
+  late String? _pluginThemeKey = _pluginIdentity(
+    _store?.get(_pluginThemePreference),
+  );
+  String? get pluginThemeKey =>
+      _pluginThemeKey != null && palette == Palette.system
+      ? _pluginThemeKey
+      : null;
   final ReaderPreset _initialType;
   late double size = ReaderPreset.boundedSize(
     _store?.getDouble('size') ?? _initialType.fontSize,
@@ -636,6 +669,7 @@ class ReadingPreferences extends ChangeNotifier {
 
   Future<void> update({
     Palette? palette,
+    String? pluginThemeKey,
     String? languageTag,
     String? shelfView,
     double? size,
@@ -687,6 +721,13 @@ class ReadingPreferences extends ChangeNotifier {
   }) async {
     final store = _store;
     final writes = <Future<bool>>[];
+    if (pluginThemeKey != null) {
+      if (_pluginIdentity(pluginThemeKey) == null) {
+        throw const FormatException('Invalid theme identity');
+      }
+      // Older clients and clients without the plugin keep a working palette.
+      palette = Palette.system;
+    }
     if (shelfView != null) {
       this.shelfView = shelfView;
       if (store != null) writes.add(store.setString('shelfView.v1', shelfView));
@@ -699,6 +740,16 @@ class ReadingPreferences extends ChangeNotifier {
     }
     if (palette != null) {
       _palette = palette;
+      if (_pluginThemeKey != pluginThemeKey) {
+        _pluginThemeKey = pluginThemeKey;
+        if (store != null) {
+          writes.add(
+            pluginThemeKey == null
+                ? store.remove(_pluginThemePreference)
+                : store.setString(_pluginThemePreference, pluginThemeKey),
+          );
+        }
+      }
       if (store != null) writes.add(store.setString('palette', palette.name));
     }
     if (size != null || leading != null) {
@@ -1093,6 +1144,7 @@ class ReadingPreferences extends ChangeNotifier {
   String exportThemeJson() => const JsonEncoder.withIndent('  ').convert({
     'v': 1,
     'palette': palette.name,
+    if (pluginThemeKey != null) 'pluginThemeKey': pluginThemeKey,
     'trueBlackMode': trueBlackMode,
     'customPrimaryColor': customPrimaryColor,
     'customSecondaryColor': customSecondaryColor,
@@ -1144,6 +1196,7 @@ class ReadingPreferences extends ChangeNotifier {
     final entry = SavedTheme(
       name: name,
       palette: palette,
+      pluginThemeKey: pluginThemeKey,
       trueBlackMode: trueBlackMode,
       customPrimaryColor: customPrimaryColor,
       customSecondaryColor: customSecondaryColor,
@@ -1169,6 +1222,7 @@ class ReadingPreferences extends ChangeNotifier {
   Future<void> applySavedTheme(SavedTheme theme) async {
     await update(
       palette: theme.palette,
+      pluginThemeKey: theme.pluginThemeKey,
       trueBlackMode: theme.trueBlackMode,
       customPrimaryColor: theme.customPrimaryColor,
       clearCustomPrimary: theme.customPrimaryColor == null,
@@ -1220,6 +1274,7 @@ class ReadingPreferences extends ChangeNotifier {
     }
 
     final Palette parsedPalette;
+    final String? parsedPlugin;
     final bool parsedTrueBlack;
     final int? parsedPrimary;
     final int? parsedSecondary;
@@ -1259,6 +1314,11 @@ class ReadingPreferences extends ChangeNotifier {
       final paletteName = decoded['palette'];
       if (paletteName is! String) return false;
       parsedPalette = Palette.values.byName(paletteName);
+      parsedPlugin = _pluginIdentity(decoded['pluginThemeKey']);
+      if (decoded['pluginThemeKey'] != null &&
+          (parsedPlugin == null || parsedPalette != Palette.system)) {
+        return false;
+      }
       final rawTrueBlack = decoded['trueBlackMode'];
       if (rawTrueBlack != null && rawTrueBlack is! bool) return false;
       parsedTrueBlack = rawTrueBlack == true;
@@ -1276,6 +1336,7 @@ class ReadingPreferences extends ChangeNotifier {
 
     await update(
       palette: parsedPalette,
+      pluginThemeKey: parsedPlugin,
       trueBlackMode: parsedTrueBlack,
       customPrimaryColor: parsedPrimary,
       clearCustomPrimary: parsedPrimary == null,

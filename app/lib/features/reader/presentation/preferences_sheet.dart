@@ -459,6 +459,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       AppearanceChoices(
         value: settings.palette,
         onChanged: (v) => settings.update(palette: v),
+        pluginThemeKey: settings.pluginThemeKey,
+        onPluginChanged: (key) => settings.update(pluginThemeKey: key),
       ),
     ];
   }

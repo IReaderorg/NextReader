@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
+import '../../plugins/plugin_scope.dart';
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_report_sheet.dart';
@@ -182,25 +183,45 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Timer? _breakTimer;
   int? _breakInterval;
+  InstalledPlugin? _breakPlugin;
+  int _breakStep = 0;
   int _readingMinutes = 0;
   Duration? _nextBreak;
+
+  // Only reconcile installed timers when settings or inherited data change.
+  // Opening the drawer or switching chapters must not reset a focus cycle.
+  void _syncBreakSettings() {
+    final options = widget.settings.readerOptions;
+    final enabled = options.readingBreakReminderEnabled;
+    if (!enabled && _breakInterval == null) return;
+    final key = enabled ? options.readingBreakPluginKey : null;
+    final plugin = key == null
+        ? null
+        : PluginScope.enabledOf(context)
+              .where((p) => p.selectionKey == key && p.timer.isNotEmpty)
+              .firstOrNull;
+    final fixed = enabled ? options.readingBreakInterval : null;
+    if (plugin?.selectionKey == _breakPlugin?.selectionKey &&
+        plugin?.version == _breakPlugin?.version &&
+        plugin?.sha256 == _breakPlugin?.sha256 &&
+        (plugin != null || _breakInterval == fixed)) {
+      return;
+    }
+    _breakTimer?.cancel();
+    _breakTimer = null;
+    _breakPlugin = plugin;
+    _breakStep = 0;
+    final interval = plugin?.timer.first.focusMinutes ?? fixed;
+    _breakInterval = interval;
+    _readingMinutes = interval ?? 0;
+    _nextBreak = interval == null
+        ? null
+        : _session.elapsed + Duration(minutes: interval);
+  }
 
   // Deadlines use the same foreground stopwatch as the chapter header. Pauses
   // preserve the remaining time across chapter loads, menus and app switches.
   void _syncBreak() {
-    final options = widget.settings.readerOptions;
-    final interval = options.readingBreakReminderEnabled
-        ? options.readingBreakInterval
-        : null;
-    if (interval != _breakInterval) {
-      _breakTimer?.cancel();
-      _breakTimer = null;
-      _breakInterval = interval;
-      _readingMinutes = interval ?? 0;
-      _nextBreak = interval == null
-          ? null
-          : _session.elapsed + Duration(minutes: interval);
-    }
     final due = _nextBreak;
     if (!_session.isRunning || due == null) {
       _breakTimer?.cancel();
@@ -221,14 +242,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     _nextBreak = null;
     _auto.stop();
+    final minutes = _readingMinutes;
+    final cycle = _breakPlugin?.timer;
+    final step = _breakStep;
     final snooze = await showDialog<int>(
       context: context,
       useRootNavigator: false,
-      builder: (_) => ReadingBreakReminderDialog(minutes: _readingMinutes),
+      builder: (_) => ReadingBreakReminderDialog(
+        minutes: minutes,
+        interval: cycle?[step],
+        session: step + 1,
+        total: cycle?.length ?? 0,
+      ),
     );
     if (!mounted || _nextBreak != null || _breakInterval != interval) return;
-    _readingMinutes = snooze == null ? interval : _readingMinutes + snooze;
-    _nextBreak = _session.elapsed + Duration(minutes: snooze ?? interval);
+    var next = interval;
+    if (snooze == null && cycle != null) {
+      _breakStep = (step + 1) % cycle.length;
+      next = cycle[_breakStep].focusMinutes;
+      _breakInterval = next;
+    }
+    _readingMinutes = snooze == null ? next : minutes + snooze;
+    _nextBreak = _session.elapsed + Duration(minutes: snooze ?? next);
     _syncBreak();
   }
 
@@ -263,6 +298,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _settingsChanged() {
+    _syncBreakSettings();
     if (!widget.settings.preloadNextChapter) _prefetched = null;
     if (_preferTranslated != widget.settings.showTranslatedContent) {
       _preferTranslated = widget.settings.showTranslatedContent;
@@ -303,6 +339,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
     _visible = ModalRoute.isCurrentOf(context) ?? true;
+    _syncBreakSettings();
     _syncActivity();
   }
 

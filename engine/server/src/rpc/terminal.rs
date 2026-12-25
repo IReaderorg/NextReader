@@ -48,6 +48,9 @@ fn dispatch_checked(
         "terminal_import_book" | "terminal_backup_restore" | "terminal_backup_restore_checked" => {
             transfer::dispatch(state, method, params)
         }
+        "plugin_list" | "plugin_catalog" | "plugin_import" | "plugin_install" | "plugin_change" => {
+            dispatch(state, method, params)
+        }
         "wasm_list_sources"
         | "wasm_install_from_bytes"
         | "wasm_set_source_enabled"

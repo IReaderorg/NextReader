@@ -9,6 +9,7 @@ import 'features/library/domain/category_rules.dart';
 import 'features/library/reviews_service.dart';
 import 'features/platform/data/platform_services_impl.dart';
 import 'features/platform/platform_services.dart';
+import 'features/plugins/plugin_scope.dart';
 import 'features/sources/presentation/book_web_view.dart';
 import 'features/storage/data/cloud_sync_store.dart';
 import 'features/storage/data/personal_sync_store.dart';
@@ -24,6 +25,7 @@ final class AppServices {
     required this.syncConfig,
     required this.cloudSync,
     this.personalSync,
+    this.plugins,
     required this.platformSettings,
     MultiWindowOpener? bookWindows,
     this.openBookWebView,
@@ -37,6 +39,7 @@ final class AppServices {
     SyncConfigStore? syncConfig,
     CloudSyncStore? cloudSync,
     PersonalSyncStore? personalSync,
+    PluginController? plugins,
     PlatformSettingsStore? platformSettings,
     MultiWindowOpener? bookWindows,
     OpenBookWebView? openBookWebView,
@@ -47,6 +50,7 @@ final class AppServices {
     final resolvedSync = syncConfig ?? EngineSyncConfigStore();
     return AppServices(
       syncConfig: resolvedSync,
+      plugins: plugins,
       cloudSync: cloudSync ?? EngineCloudSyncStore(),
       personalSync:
           personalSync ??
@@ -64,6 +68,7 @@ final class AppServices {
     );
   }
 
+  final PluginController? plugins;
   final SyncConfigStore syncConfig;
   final CloudSyncStore cloudSync;
   final PersonalSyncStore? personalSync;
@@ -81,6 +86,7 @@ final class AppServices {
   }
 
   void dispose() {
+    plugins?.dispose();
     personalSync?.dispose();
     community.invalidateCache();
   }

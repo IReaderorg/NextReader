@@ -9,6 +9,8 @@ import '../../../settings.dart';
 import '../../community/presentation/community_hub_page.dart';
 import '../../community/presentation/leaderboard_profile_page.dart';
 import '../../downloads/download_actions.dart';
+import '../../plugins/plugin_scope.dart';
+import '../../plugins/presentation/plugins_page.dart';
 import '../../speech/presentation/audio_studio_page.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
@@ -96,6 +98,13 @@ class MorePage extends StatelessWidget {
                         onTap: () =>
                             showCommunityHubPage(context, library: library),
                       ),
+                      if (PluginScope.controllerOf(context) case final plugins?)
+                        ActionTile(
+                          icon: Icons.extension_outlined,
+                          title: strings.pluginTitle,
+                          subtitle: strings.pluginSubtitle,
+                          onTap: () => showPlugins(context, plugins),
+                        ),
                       ActionTile(
                         icon: Icons.settings_outlined,
                         title: strings.settings,

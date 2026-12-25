@@ -20,6 +20,26 @@ Inspection runs the manifest in the existing network-disabled sandbox. The file 
 
 An approved installation may initialize a missing library. A damaged or locked library requires recovery or unlocking first. Disabling a module preserves linked books and downloaded chapters. Version 1 omits adult sources. It has no visibility override. Use the app for interactive account setup, source sessions and verification challenges.
 
+## Manage optional plugins
+
+Use an existing profile or data directory. Read `revision` from `plugin list --json` before each change. Copy the exact lowercase SHA-256 from the reviewed local file or catalog entry. A changed digest or stale revision requires another review.
+
+```sh
+nextreader plugin list --json
+nextreader plugin inspect "$FILE" --json
+nextreader plugin import "$FILE" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
+nextreader plugin catalog "$INDEX" --consent --json
+nextreader plugin install "$INDEX" "$ID" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
+nextreader plugin disable "$ID" --revision "$REV" --yes
+nextreader plugin enable "$ID" --revision "$REV" --yes --consent
+nextreader plugin rollback "$ID" --revision "$REV" --yes --consent
+nextreader plugin remove "$ID" --revision "$REV" --yes
+```
+
+Choose either a local JSON file up to 32 KiB or a public HTTPS repository index without credentials, queries or fragments. Repeat the same installation command with a higher version from the same channel to update. Updates preserve disabled state. Rollback restores the preceding version once. Remove deletes both copies.
+
+Only `catalog` and `install` contact the repository. Their `--dry-run` checks arguments offline. Local import previews also inspect the package and compare its digest. Installation alone sends no text to speech or translation providers. Use `--offset` and `--page-size` for installed and catalog pages.
+
 ## Browse approved sources
 
 ```sh

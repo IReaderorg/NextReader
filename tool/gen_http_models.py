@@ -48,6 +48,7 @@ SOURCES = [
     GENERATED / "domain" / "tracking.dart",
     GENERATED / "domain" / "community.dart",
     GENERATED / "domain" / "app_updates.dart",
+    GENERATED / "domain" / "plugins.dart",
     GENERATED / "domain" / "art_generation.dart",
     GENERATED / "domain" / "community_translations.dart",
     GENERATED / "domain" / "diagnostics.dart",

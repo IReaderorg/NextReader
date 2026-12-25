@@ -104,12 +104,12 @@ pub(crate) fn failure(code: &str, es: bool) -> (&'static str, &'static str) {
         ),
         "consent_required" => (
             (
-                "This operation would send private data.",
-                "Review the provider and add --consent only if you approve the transfer.",
+                "This operation needs your permission.",
+                "Review the package, provider and any private data involved. Add --consent only if you approve.",
             ),
             (
-                "Esta operación enviaría datos privados.",
-                "Comprueba el proveedor y usa --consent solo si autorizas el envío.",
+                "Esta operación requiere tu permiso.",
+                "Revisa el paquete, el proveedor y los datos privados afectados. Usa --consent solo si das tu permiso.",
             ),
         ),
         "unavailable" => (
@@ -211,6 +211,11 @@ pub(crate) fn label(key: &str, es: bool) -> String {
         "requiresConsent" => ("Consent required", "Requiere consentimiento"),
         "requiresConfirmation" => ("Confirmation required", "Requiere confirmación"),
         "sha256" => ("SHA-256", "SHA-256"),
+        "revision" => ("Revision", "Revisión"),
+        "rollbackVersion" => ("Previous version", "Versión anterior"),
+        "abi" => ("ABI", "ABI"),
+        "kind" => ("Kind", "Tipo"),
+        "size" => ("Size in bytes", "Tamaño en bytes"),
         "sourceId" => ("Source ID", "ID de fuente"),
         "completed" => ("Completed", "Completados"),
         "enqueueOnly" => ("Queue only", "Solo poner en cola"),

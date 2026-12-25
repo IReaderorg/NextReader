@@ -31,16 +31,23 @@ class ChapterDrawer extends StatefulWidget {
 class _ChapterDrawerState extends State<ChapterDrawer> {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _search = TextEditingController();
+  final _selected = GlobalKey();
   Timer? _filterDelay;
   bool _searching = false;
   bool _reverse = false;
   bool _anchor = true;
+  bool _forceAnchor = false;
+  bool _revealPending = true;
   List<int>? _matches;
 
   @override
   void didUpdateWidget(ChapterDrawer old) {
     super.didUpdateWidget(old);
     if (old.chapters != widget.chapters) _filter();
+    if (old.current != widget.current) {
+      _forceAnchor = false;
+      _revealPending = true;
+    }
   }
 
   void _filter() {
@@ -71,8 +78,57 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   }
 
   void _resetScroll() {
+    _forceAnchor = false;
+    _revealPending = true;
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
+
+  void _revealWrappedTitle(Duration _) {
+    if (!mounted || !_scroll.hasClients || _scroll.offset != 0) return;
+    final position = _scroll.position;
+    if (position.maxScrollExtent == 0) return;
+    final target = _selected.currentContext?.findRenderObject();
+    if (target == null) {
+      // Long preceding titles pushed this row beyond the lazy build range.
+      setState(() => _forceAnchor = true);
+    } else {
+      unawaited(
+        position.ensureVisible(
+          target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
+    }
+  }
+
+  Widget _list({
+    required int count,
+    required int anchor,
+    required IndexedWidgetBuilder row,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      // A centered sliver reserves space even when there are too few
+      // preceding rows to fill it. Let short lists flow from the header.
+      const alignment = .3;
+      final height = constraints.maxHeight;
+      final enoughBefore = anchor * Space.target >= height * alignment;
+      final useAnchor =
+          anchor > 0 &&
+          (_forceAnchor || count * Space.target > height && enoughBefore);
+      if (_revealPending && !useAnchor && anchor > 0) {
+        WidgetsBinding.instance.addPostFrameCallback(_revealWrappedTitle);
+      }
+      _revealPending = false;
+      return ChapterList(
+        controller: _scroll,
+        padding: EdgeInsets.zero,
+        count: count,
+        anchor: useAnchor ? anchor : null,
+        anchorPosition: enoughBefore ? alignment : 0,
+        row: row,
+      );
+    },
+  );
 
   void _locate() {
     FocusScope.of(context).unfocus();
@@ -198,11 +254,9 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
             Expanded(
               child: count == 0
                   ? Center(child: Text(s.noMatchesFound))
-                  : ChapterList(
-                      controller: _scroll,
-                      padding: EdgeInsets.zero,
+                  : _list(
                       count: count,
-                      anchor: anchor > 0 ? anchor : null,
+                      anchor: anchor,
                       row: (context, pos) {
                         final mapped = position(pos);
                         final i = _matches?[mapped] ?? mapped;
@@ -224,6 +278,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                               ? accent.withValues(alpha: active ? .06 : .085)
                               : Colors.transparent,
                           child: ListTile(
+                            key: active ? _selected : null,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: Space.lg,
                             ),

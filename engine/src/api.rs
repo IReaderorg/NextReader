@@ -716,6 +716,75 @@ use crate::data::wasm_sources::{
     WasmSourceInspect, WasmSourceSelection, approved,
 };
 
+use crate::data::plugins;
+use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
+
+pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
+    plugins::list(&dir)
+}
+
+fn plugin_consent(consent: bool) -> Result<(), String> {
+    if consent {
+        Ok(())
+    } else {
+        Err("plugin.consent".into())
+    }
+}
+
+pub fn plugin_catalog(url: String, consent: bool) -> Result<Vec<PluginOffer>, String> {
+    plugin_consent(consent)?;
+    plugins::catalog(&url)
+}
+
+pub fn plugin_inspect(bytes: Vec<u8>) -> Result<PluginItem, String> {
+    plugins::inspect(&bytes)
+}
+
+pub fn plugin_import(
+    dir: String,
+    bytes: Vec<u8>,
+    sha256: String,
+    revision: u32,
+    consent: bool,
+) -> Result<PluginLibrary, String> {
+    plugin_consent(consent)?;
+    plugins::import(&dir, &bytes, &sha256, revision)
+}
+
+pub fn plugin_install(
+    dir: String,
+    url: String,
+    id: String,
+    sha256: String,
+    revision: u32,
+    consent: bool,
+) -> Result<PluginLibrary, String> {
+    plugin_consent(consent)?;
+    plugins::install(&dir, &url, &id, &sha256, revision)
+}
+
+pub fn plugin_upgrade(
+    dir: String,
+    url: String,
+    digests: Vec<String>,
+    revision: u32,
+    consent: bool,
+) -> Result<PluginLibrary, String> {
+    plugin_consent(consent)?;
+    plugins::upgrade(&dir, &url, &digests, revision)
+}
+
+pub fn plugin_change(
+    dir: String,
+    id: String,
+    action: String,
+    revision: u32,
+    consent: bool,
+) -> Result<PluginLibrary, String> {
+    plugin_consent(consent)?;
+    plugins::change(&dir, &id, &action, revision)
+}
+
 pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
     wasm_sources::list_repositories(&dir)
 }

@@ -1,0 +1,248 @@
+{
+  "plugin.title": {
+    "en": "Plugins",
+    "es": "Complementos",
+    "fa": "افزونه‌ها",
+    "ar": "الإضافات"
+  },
+  "plugin.subtitle": {
+    "en": "Optional themes, voices, translators and reading timers",
+    "es": "Temas, voces, traductores y temporizadores de lectura opcionales",
+    "fa": "پوسته‌ها، صداها، مترجم‌ها و زمان‌سنج‌های اختیاری",
+    "ar": "سمات وأصوات ومترجمات ومؤقتات قراءة اختيارية"
+  },
+  "plugin.presets": {
+    "en": "Installed plugins",
+    "es": "Complementos instalados",
+    "fa": "افزونه‌های نصب‌شده",
+    "ar": "الإضافات المثبتة"
+  },
+  "plugin.themes": {
+    "en": "Installed themes",
+    "es": "Temas instalados",
+    "fa": "پوسته‌های نصب‌شده",
+    "ar": "السمات المثبتة"
+  },
+  "plugin.file": {
+    "en": "Install from file",
+    "es": "Instalar desde un archivo",
+    "fa": "نصب از فایل",
+    "ar": "التثبيت من ملف"
+  },
+  "plugin.browse": {
+    "en": "Browse repository",
+    "es": "Explorar repositorio",
+    "fa": "مرور مخزن",
+    "ar": "تصفح المستودع"
+  },
+  "plugin.empty": {
+    "en": "No plugins installed",
+    "es": "No hay complementos instalados",
+    "fa": "افزونه‌ای نصب نشده است",
+    "ar": "لا توجد إضافات مثبتة"
+  },
+  "plugin.emptyHint": {
+    "en": "Choose a repository or a NextReader plugin file. You can keep reading without any plugins.",
+    "es": "Elige un repositorio o un archivo de complemento de NextReader. Puedes seguir leyendo sin complementos.",
+    "fa": "یک مخزن یا فایل افزونهٔ NextReader را انتخاب کنید. بدون افزونه هم می‌توانید به خواندن ادامه دهید.",
+    "ar": "اختر مستودعًا أو ملف إضافة NextReader. يمكنك متابعة القراءة دون أي إضافات."
+  },
+  "plugin.noCatalog": {
+    "en": "This repository has no compatible plugins.",
+    "es": "Este repositorio no tiene complementos compatibles.",
+    "fa": "این مخزن افزونهٔ سازگاری ندارد.",
+    "ar": "لا توجد إضافات متوافقة في هذا المستودع."
+  },
+  "plugin.repoHint": {
+    "en": "Choose a saved repository or enter its HTTPS index URL. Only the catalog is fetched when you browse.",
+    "es": "Elige un repositorio guardado o escribe la URL HTTPS de su índice. Al explorar solo se descarga el catálogo.",
+    "fa": "مخزنی ذخیره‌شده را انتخاب کنید یا نشانی HTTPS فهرست را وارد کنید. هنگام مرور فقط فهرست دریافت می‌شود.",
+    "ar": "اختر مستودعًا محفوظًا أو أدخل رابط فهرسه عبر HTTPS. عند التصفح يتم جلب الفهرس فقط."
+  },
+  "plugin.rollback": {
+    "en": "Restore version {0}",
+    "es": "Restaurar la versión {0}",
+    "fa": "بازیابی نسخهٔ {0}",
+    "ar": "استعادة الإصدار {0}"
+  },
+  "plugin.rollbackHint": {
+    "en": "Restore the previous copy of {0} on this device? Your saved settings will stay in place.",
+    "es": "¿Restaurar la copia anterior de {0} en este dispositivo? Se conservarán tus ajustes.",
+    "fa": "نسخهٔ قبلی {0} در این دستگاه بازیابی شود؟ تنظیمات ذخیره‌شدهٔ شما باقی می‌ماند.",
+    "ar": "هل تريد استعادة النسخة السابقة من {0} على هذا الجهاز؟ ستبقى إعداداتك المحفوظة."
+  },
+  "plugin.remove": {
+    "en": "Remove {0}?",
+    "es": "¿Eliminar {0}?",
+    "fa": "حذف {0}؟",
+    "ar": "إزالة {0}؟"
+  },
+  "plugin.removeHint": {
+    "en": "The plugin and its rollback copy will be removed. Saved voice profiles, translation settings and books will stay.",
+    "es": "Se eliminarán el complemento y su copia anterior. Se conservarán los perfiles de voz, los ajustes de traducción y los libros.",
+    "fa": "افزونه و نسخهٔ قبلی آن حذف می‌شوند. نمایه‌های صدا، تنظیمات ترجمه و کتاب‌ها باقی می‌مانند.",
+    "ar": "ستتم إزالة الإضافة ونسختها السابقة. ستبقى ملفات الصوت وإعدادات الترجمة والكتب."
+  },
+  "plugin.trust": {
+    "en": "Install only from a source you trust. This package cannot read your books or start network requests on its own.",
+    "es": "Instala solo desde un origen de confianza. Este paquete no puede leer tus libros ni iniciar solicitudes de red por sí solo.",
+    "fa": "فقط از منبعی مطمئن نصب کنید. این بسته نمی‌تواند به‌تنهایی کتاب‌ها را بخواند یا درخواست شبکه بفرستد.",
+    "ar": "ثبّت من مصدر تثق به فقط. لا يمكن لهذه الحزمة قراءة كتبك أو إرسال طلبات شبكة من تلقاء نفسها."
+  },
+  "plugin.themeHint": {
+    "en": "Select this theme in Appearance or the reader’s color settings.",
+    "es": "Selecciona este tema en Apariencia o en los colores del lector.",
+    "fa": "این پوسته را در بخش ظاهر یا تنظیمات رنگ کتاب‌خوان انتخاب کنید.",
+    "ar": "اختر هذه السمة في المظهر أو إعدادات ألوان القارئ."
+  },
+  "plugin.speechHint": {
+    "en": "Open Audio Studio to review and save a new voice profile.",
+    "es": "Abre el estudio de audio para revisar y guardar un nuevo perfil de voz.",
+    "fa": "برای بررسی و ذخیرهٔ نمایهٔ جدید صدا، استودیوی صدا را باز کنید.",
+    "ar": "افتح استوديو الصوت لمراجعة ملف صوتي جديد وحفظه."
+  },
+  "plugin.translationHint": {
+    "en": "Open translation settings to review the provider before use.",
+    "es": "Abre los ajustes de traducción para revisar el proveedor antes de usarlo.",
+    "fa": "پیش از استفاده، ارائه‌دهنده را در تنظیمات ترجمه بررسی کنید.",
+    "ar": "افتح إعدادات الترجمة لمراجعة المزوّد قبل استخدامه."
+  },
+  "plugin.size": {
+    "en": "{0} bytes",
+    "es": "{0} bytes",
+    "fa": "{0} بایت",
+    "ar": "{0} بايت"
+  },
+  "plugin.digest": {
+    "en": "SHA-256 checksum",
+    "es": "Suma de verificación SHA-256",
+    "fa": "مجموع کنترلی SHA-256",
+    "ar": "بصمة SHA-256"
+  },
+  "plugin.local": {
+    "en": "Local file",
+    "es": "Archivo local",
+    "fa": "فایل محلی",
+    "ar": "ملف محلي"
+  },
+  "plugin.current": {
+    "en": "The installed version is up to date.",
+    "es": "La versión instalada está actualizada.",
+    "fa": "نسخهٔ نصب‌شده به‌روز است.",
+    "ar": "الإصدار المثبت محدّث."
+  },
+  "plugin.missing": {
+    "en": "This plugin is no longer listed. Your installed copy is still available.",
+    "es": "Este complemento ya no aparece en el catálogo. Tu copia instalada sigue disponible.",
+    "fa": "این افزونه دیگر در فهرست نیست. نسخهٔ نصب‌شده همچنان در دسترس است.",
+    "ar": "لم تعد هذه الإضافة مدرجة. لا تزال نسختك المثبتة متاحة."
+  },
+  "plugin.ready": {
+    "en": "{0} is installed.",
+    "es": "Se ha instalado {0}.",
+    "fa": "{0} نصب شد.",
+    "ar": "تم تثبيت {0}."
+  },
+  "plugin.stale": {
+    "en": "The plugin changed. Reload and review it again.",
+    "es": "El complemento cambió. Vuelve a cargarlo y revísalo de nuevo.",
+    "fa": "افزونه تغییر کرده است. دوباره بارگیری و بررسی کنید.",
+    "ar": "تغيّرت الإضافة. أعد تحميلها ومراجعتها."
+  },
+  "plugin.network": {
+    "en": "Could not reach the plugin repository. Check the URL and your connection.",
+    "es": "No se pudo acceder al repositorio de complementos. Comprueba la URL y la conexión.",
+    "fa": "اتصال به مخزن افزونه ممکن نشد. نشانی و اتصال اینترنت را بررسی کنید.",
+    "ar": "تعذّر الوصول إلى مستودع الإضافات. تحقّق من الرابط والاتصال."
+  },
+  "plugin.invalid": {
+    "en": "Check the repository URL or choose a valid NextReader plugin JSON file.",
+    "es": "Comprueba la URL del repositorio o elige un archivo JSON de complemento válido de NextReader.",
+    "fa": "نشانی مخزن را بررسی یا فایل JSON معتبر افزونهٔ NextReader را انتخاب کنید.",
+    "ar": "تحقق من رابط المستودع أو اختر ملف JSON صالحًا لإضافة NextReader."
+  },
+  "plugin.storage": {
+    "en": "Could not access plugins on this device. Try again.",
+    "es": "No se pudo acceder a los complementos de este dispositivo. Inténtalo de nuevo.",
+    "fa": "دسترسی به افزونه‌های دستگاه ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى إضافات هذا الجهاز. حاول مجددًا."
+  },
+  "plugin.unsupported": {
+    "en": "This plugin needs a different host version or capability.",
+    "es": "Este complemento requiere otra versión de la aplicación o una función distinta.",
+    "fa": "این افزونه به نسخه یا قابلیت دیگری از برنامه نیاز دارد.",
+    "ar": "تحتاج هذه الإضافة إلى إصدار أو ميزة مختلفة في التطبيق."
+  },
+  "plugin.conflict": {
+    "en": "An update needs a newer version of the same plugin from its original source.",
+    "es": "La actualización requiere una versión más reciente del mismo complemento de su origen original.",
+    "fa": "برای به‌روزرسانی، نسخهٔ جدیدتر همین افزونه را از منبع اصلی آن بگیرید.",
+    "ar": "يتطلب التحديث إصدارًا أحدث من الإضافة نفسها ومن مصدرها الأصلي."
+  },
+  "plugin.mismatch": {
+    "en": "The file differs from the package you reviewed. Installation stopped.",
+    "es": "El archivo difiere del paquete que revisaste. Se detuvo la instalación.",
+    "fa": "فایل با بستهٔ بررسی‌شده تفاوت دارد. نصب متوقف شد.",
+    "ar": "يختلف الملف عن الحزمة التي راجعتها. تم إيقاف التثبيت."
+  },
+  "plugin.limit": {
+    "en": "Each plugin can be up to 32 KiB. A library or catalog can hold up to 128 plugins.",
+    "es": "Cada complemento puede ocupar hasta 32 KiB. Cada biblioteca o catálogo admite hasta 128 complementos.",
+    "fa": "هر افزونه حداکثر ۳۲ کیبی‌بایت و هر کتابخانه یا فهرست حداکثر ۱۲۸ افزونه می‌پذیرد.",
+    "ar": "الحد الأقصى لكل إضافة 32 كيبيبايت، ولكل مكتبة أو فهرس 128 إضافة."
+  },
+  "plugin.timerInterval": {
+    "en": "Read for {0} min, rest for {1} min",
+    "es": "Lee {0} min y descansa {1} min",
+    "fa": "{0} دقیقه مطالعه، {1} دقیقه استراحت",
+    "ar": "اقرأ لمدة {0} دقيقة واسترح لمدة {1} دقيقة"
+  },
+  "plugin.timerRest": {
+    "en": "Rest time remaining {0}",
+    "es": "Descanso restante {0}",
+    "fa": "زمان باقی‌ماندهٔ استراحت {0}",
+    "ar": "الوقت المتبقي للاستراحة {0}"
+  },
+  "plugin.timerCycle": {
+    "en": "Session {0} of {1}",
+    "es": "Sesión {0} de {1}",
+    "fa": "جلسهٔ {0} از {1}",
+    "ar": "الجلسة {0} من {1}"
+  },
+  "plugin.timerHint": {
+    "en": "Select this schedule in Reader settings under Reading breaks.",
+    "es": "Elige este horario en los descansos de los ajustes del lector.",
+    "fa": "این برنامه را در بخش استراحت تنظیمات کتاب‌خوان انتخاب کنید.",
+    "ar": "اختر هذا الجدول من فترات الراحة في إعدادات القارئ."
+  },
+  "plugin.timerDefault": {
+    "en": "Regular reminders",
+    "es": "Recordatorios normales",
+    "fa": "یادآورهای معمولی",
+    "ar": "تذكيرات عادية"
+  },
+  "plugin.batch": {
+    "en": "Update the listed plugins together? Each will keep its previous version for rollback.",
+    "es": "¿Actualizar juntos los complementos indicados? Se conservará la versión anterior de cada uno.",
+    "fa": "افزونه‌های فهرست‌شده با هم به‌روز شوند؟ نسخهٔ قبلی هر کدام برای بازیابی نگه داشته می‌شود.",
+    "ar": "هل تريد تحديث الإضافات المدرجة معًا؟ سيُحتفظ بالإصدار السابق من كل إضافة لاستعادته."
+  },
+  "plugin.updated": {
+    "en": "All reviewed plugins have been updated.",
+    "es": "Se actualizaron todos los complementos revisados.",
+    "fa": "همهٔ افزونه‌های بررسی‌شده به‌روز شدند.",
+    "ar": "تم تحديث كل الإضافات التي راجعتها."
+  },
+  "plugin.timerLast": {
+    "en": "Every {0} sessions, rest for {1} min",
+    "es": "Cada {0} sesiones, descansa {1} min",
+    "fa": "هر {0} جلسه، {1} دقیقه استراحت",
+    "ar": "استرح لمدة {1} دقيقة كل {0} جلسات"
+  },
+  "plugin.browsePlugins": {
+    "en": "Browse plugins",
+    "es": "Explorar complementos",
+    "fa": "مرور افزونه‌ها",
+    "ar": "تصفح الإضافات"
+  }
+}

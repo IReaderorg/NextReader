@@ -47,6 +47,11 @@ void communityServiceTests() {
             'Bearer synthetic-access',
           );
         }
+        if (path == '/rest/v1/user_titles') {
+          expect(request.method, 'GET');
+          expect(request.uri.queryParameters['user_id'], 'eq.reader-7');
+          expect(request.uri.queryParameters['is_active'], 'eq.true');
+        }
         if (path == '/rest/v1/glossary_entries') {
           expect(request.method, 'POST');
           final entries = jsonDecode(raw) as List<dynamic>;
@@ -73,6 +78,15 @@ void communityServiceTests() {
               'display_name': 'Núria',
               'is_admin': true,
               'level': 4,
+            },
+          ],
+          '/rest/v1/user_titles' => [
+            {
+              'user_id': 'reader-7',
+              'title_id': 'title_wayfarer',
+              'title_name': 'Wayfarer',
+              'rarity': 'rare',
+              'is_active': true,
             },
           ],
           '/rest/v1/rpc/is_user_admin' => false,
@@ -115,6 +129,8 @@ void communityServiceTests() {
       );
       expect(profile.effectiveName, 'Núria');
       expect(profile.level, 4);
+      expect(profile.activeTitleId, 'title_wayfarer');
+      expect(profile.activeTitleName, 'Wayfarer');
       expect(profile.isAdmin, isFalse);
       await library.releaseIdleConnections();
       final reopened = open();

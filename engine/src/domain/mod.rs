@@ -24,6 +24,7 @@ use shelf_query::ShelfInfo;
 pub mod app_updates;
 pub mod art_generation;
 pub mod community_translations;
+pub mod plugins;
 pub mod similar_titles;
 pub mod source_comparison;
 pub mod speech_profiles;

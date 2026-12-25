@@ -76,6 +76,9 @@ class _CloudModels extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final installed = PluginScope.enabledOf(context)
+        .where((plugin) => plugin.speech != null)
+        .toList(growable: false);
     final configs = profiles.items
         .where((p) => p.server.kind == ServerKind.gradio)
         .toList();
@@ -152,6 +155,19 @@ class _CloudModels extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.sm),
                 Text(s.studioPluginHint),
+                if (installed.isNotEmpty)
+                  PluginPresetPicker(
+                    presets: installed,
+                    onSelected: !editable
+                        ? null
+                        : (plugin) => edit(
+                            AudioEngineProfile(
+                              id: '',
+                              name: plugin.name,
+                              server: plugin.speech!,
+                            ),
+                          ),
+                  ),
                 for (final (name, hint, preset) in templates)
                   Padding(
                     padding: const EdgeInsets.only(top: Space.sm),

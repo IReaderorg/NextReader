@@ -17,6 +17,10 @@ import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
 import 'features/downloads/download_actions.dart';
 import 'features/platform/platform_services.dart';
+import 'features/plugins/plugin_scope.dart';
+import 'features/plugins/domain/plugins.dart' show PluginKind;
+import 'features/preferences/presentation/preference_pages.dart'
+    show showAppearancePreferences, showReaderPreferences;
 import 'features/preferences/settings_page.dart';
 import 'features/reader/domain/reader_backdrop.dart';
 import 'features/speech/domain/speech.dart' show SpeechAction;
@@ -116,13 +120,26 @@ class _NextReaderState extends State<NextReader> {
     supportedLocales: AppStrings.supportedLocales,
     localeListResolutionCallback: AppStrings.resolve,
   );
-  late final _themeChanges = Listenable.merge([settings, _systemLocale]);
+  late final _themeChanges = Listenable.merge([
+    settings,
+    _systemLocale,
+    services.plugins,
+  ]);
 
   @override
   void initState() {
     super.initState();
     unawaited(DeviceDisplay.watchAccents(settings.setSystemAccents));
+    unawaited(services.plugins?.restore());
   }
+
+  Future<void> _configurePlugin(BuildContext context, PluginKind kind) =>
+      switch (kind) {
+        PluginKind.theme => showAppearancePreferences(context, settings),
+        PluginKind.tts => showAudioStudio(context),
+        PluginKind.translation => showTranslationSettings(context),
+        PluginKind.timer => showReaderPreferences(context, settings),
+      };
 
   void _libraryCleared() {
     if (!mounted) return;
@@ -175,65 +192,75 @@ class _NextReaderState extends State<NextReader> {
                 final reduced = settings.reduceMotion;
                 final selected = AppStrings.localeFor(settings.languageTag);
                 final locale = selected ?? _systemLocale.locale;
-                return MaterialApp(
-                  onGenerateTitle: (context) => context.l10n.appHomeTitle,
-                  navigatorKey: challengeNavigatorKey,
-                  locale: selected,
-                  supportedLocales: AppStrings.supportedLocales,
-                  localizationsDelegates: AppStrings.delegates,
-                  localeListResolutionCallback: AppStrings.resolve,
-                  debugShowCheckedModeBanner: false,
-                  theme: ReaderDesign.theme(
-                    palette,
-                    MediaQuery.platformBrightnessOf(context),
-                    disableFeedback: settings.hapticsDisabled,
-                    locale: locale,
-                    trueBlack: settings.trueBlackMode,
-                    systemAccents: settings.materialYou
-                        ? settings.systemAccents
-                        : null,
-                    appFamily: settings.appFontFamily(settings.appTypeface),
-                    customToolbar: settings.customToolbarColor == null
-                        ? null
-                        : Color(settings.customToolbarColor!),
-                    customPrimary: settings.customPrimaryColor == null
-                        ? null
-                        : Color(settings.customPrimaryColor!),
-                    customSecondary: settings.customSecondaryColor == null
-                        ? null
-                        : Color(settings.customSecondaryColor!),
-                  ),
-                  themeAnimationDuration: reduced
-                      ? Duration.zero
-                      : kThemeAnimationDuration,
-                  builder: (context, child) {
-                    final screen = reduced
-                        ? MediaQuery(
-                            data: MediaQuery.of(context)
-                                .copyWith(disableAnimations: true),
-                            child: child!,
-                          )
-                        : child!;
-                    final security = widget.security;
-                    return security == null
-                        ? screen
-                        : PrivacyGate(controller: security, child: screen);
-                  },
-                  home: _started
-                      ? ScaffoldMessenger(
-                          child: AppUpdateNotice(
-                            child: _Home(
-                              key: _home,
-                              library: widget.library,
-                              settings: settings,
+                final brightness = MediaQuery.platformBrightnessOf(context);
+                return PluginScope(
+                  controller: services.plugins,
+                  configure: _configurePlugin,
+                  enabled: services.plugins?.enabled ?? const [],
+                  child: MaterialApp(
+                    onGenerateTitle: (context) => context.l10n.appHomeTitle,
+                    navigatorKey: challengeNavigatorKey,
+                    locale: selected,
+                    supportedLocales: AppStrings.supportedLocales,
+                    localizationsDelegates: AppStrings.delegates,
+                    localeListResolutionCallback: AppStrings.resolve,
+                    debugShowCheckedModeBanner: false,
+                    theme: ReaderDesign.theme(
+                      palette,
+                      brightness,
+                      pluginScheme: services.plugins?.theme(
+                        settings.pluginThemeKey,
+                        brightness,
+                      ),
+                      disableFeedback: settings.hapticsDisabled,
+                      locale: locale,
+                      trueBlack: settings.trueBlackMode,
+                      systemAccents: settings.materialYou
+                          ? settings.systemAccents
+                          : null,
+                      appFamily: settings.appFontFamily(settings.appTypeface),
+                      customToolbar: settings.customToolbarColor == null
+                          ? null
+                          : Color(settings.customToolbarColor!),
+                      customPrimary: settings.customPrimaryColor == null
+                          ? null
+                          : Color(settings.customPrimaryColor!),
+                      customSecondary: settings.customSecondaryColor == null
+                          ? null
+                          : Color(settings.customSecondaryColor!),
+                    ),
+                    themeAnimationDuration: reduced
+                        ? Duration.zero
+                        : kThemeAnimationDuration,
+                    builder: (context, child) {
+                      final screen = reduced
+                          ? MediaQuery(
+                              data: MediaQuery.of(context)
+                                  .copyWith(disableAnimations: true),
+                              child: child!,
+                            )
+                          : child!;
+                      final security = widget.security;
+                      return security == null
+                          ? screen
+                          : PrivacyGate(controller: security, child: screen);
+                    },
+                    home: _started
+                        ? ScaffoldMessenger(
+                            child: AppUpdateNotice(
+                              child: _Home(
+                                key: _home,
+                                library: widget.library,
+                                settings: settings,
+                              ),
                             ),
+                          )
+                        : OnboardingScreen(
+                            settings: settings,
+                            repository: widget.storage!,
+                            onComplete: () => setState(() => _started = true),
                           ),
-                        )
-                      : OnboardingScreen(
-                          settings: settings,
-                          repository: widget.storage!,
-                          onComplete: () => setState(() => _started = true),
-                        ),
+                  ),
                 );
               },
             ),

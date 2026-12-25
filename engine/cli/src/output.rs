@@ -1,6 +1,22 @@
-use crate::{CliError, CliResult, messages::label};
+use crate::{CliError, CliResult, Context, messages::label};
 use serde_json::{Value, json};
 use std::io::{self, Write};
+
+pub(crate) fn page<T>(
+    ctx: &Context,
+    rows: &[T],
+    offset: u32,
+    project: impl Fn(&T) -> Value,
+) -> Value {
+    let items = rows
+        .iter()
+        .skip(offset as usize)
+        .take(ctx.page_size as usize)
+        .map(project)
+        .collect::<Vec<_>>();
+    let end = offset as usize + items.len();
+    json!({"items":items,"total":rows.len(),"offset":offset,"nextOffset":(end<rows.len()).then_some(end)})
+}
 
 pub(crate) fn safe_text(value: &str, limit: usize) -> String {
     value

@@ -13,6 +13,7 @@ mod fixture;
 mod integrations;
 mod messages;
 mod output;
+mod plugin;
 mod resources;
 mod source;
 mod transfer;
@@ -39,6 +40,7 @@ fn run(ctx: &Context, command: Action) -> CliResult<Value> {
     match command {
         Action::Integrations(cmd) => integrations::run(ctx, cmd),
         Action::Source(cmd) => source::run(ctx, cmd),
+        Action::Plugin(cmd) => plugin::run(ctx, cmd),
         Action::Download(cmd) => download::run(ctx, cmd),
         Action::Doctor => diagnostics::doctor(ctx, false),
         Action::Diagnostics { command } => diagnostics::run(ctx, command),

@@ -4,6 +4,8 @@ import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../plugins/plugin_scope.dart';
+import '../../plugins/presentation/plugin_preset_picker.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';

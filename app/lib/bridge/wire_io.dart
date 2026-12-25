@@ -27,6 +27,7 @@ export 'generated/domain/sync_config.dart';
 export 'generated/domain/tracking.dart';
 export 'generated/domain/community.dart';
 export 'generated/domain/app_updates.dart';
+export 'generated/domain/plugins.dart';
 export 'generated/domain/art_generation.dart';
 export 'generated/domain/community_translations.dart';
 export 'generated/domain/diagnostics.dart';

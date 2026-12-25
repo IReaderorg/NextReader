@@ -4,15 +4,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../plugins/plugin_scope.dart';
 import '../../security/security_controller.dart';
 
 enum _Stage { reminder, snooze, resting }
 
 /// Returns a one-time snooze in minutes, or null for a full new interval.
 class ReadingBreakReminderDialog extends StatefulWidget {
-  const ReadingBreakReminderDialog({super.key, required this.minutes});
+  const ReadingBreakReminderDialog({
+    super.key,
+    required this.minutes,
+    this.interval,
+    this.session = 1,
+    this.total = 0,
+  });
 
   final int minutes;
+  final PluginInterval? interval;
+  final int session, total;
 
   @override
   State<ReadingBreakReminderDialog> createState() =>
@@ -45,8 +54,9 @@ class _ReadingBreakReminderDialogState
   }
 
   bool get _counting =>
-      _stage == _Stage.reminder &&
-      !_accessible &&
+      (widget.interval == null
+          ? _stage == _Stage.reminder && !_accessible
+          : _stage == _Stage.resting && _seconds > 0) &&
       _route?.isCurrent == true &&
       _security?.sealed != true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -60,7 +70,7 @@ class _ReadingBreakReminderDialogState
     _countdown ??= Timer(const Duration(seconds: 1), () {
       _countdown = null;
       if (!mounted || !_counting) return;
-      if (_seconds == 1) {
+      if (_seconds == 1 && !_accessible) {
         Navigator.of(context).pop();
         return;
       }
@@ -70,8 +80,19 @@ class _ReadingBreakReminderDialogState
   }
 
   void _show(_Stage stage) {
-    setState(() => _stage = stage);
+    setState(() {
+      _stage = stage;
+      if (stage == _Stage.resting && widget.interval != null) {
+        _seconds = Duration(minutes: widget.interval!.restMinutes).inSeconds;
+      }
+    });
     _syncCountdown();
+  }
+
+  String _remaining(AppStrings s) {
+    String digits(int value) =>
+        s.formatNumber(value).padLeft(2, s.formatNumber(0));
+    return '${digits(_seconds ~/ 60)}:${digits(_seconds % 60)}';
   }
 
   @override
@@ -150,7 +171,24 @@ class _ReadingBreakReminderDialogState
             const SizedBox(height: Space.sm),
           ],
           Text(s.readingBreakRest, textAlign: TextAlign.center),
-          if (reminder && !_accessible) ...[
+          if (widget.interval case final interval?) ...[
+            const SizedBox(height: Space.md),
+            Text(
+              s.pluginTimerCycle(widget.session, widget.total),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall,
+            ),
+            Text(
+              reminder
+                  ? s.pluginTimerInterval(
+                      interval.focusMinutes,
+                      interval.restMinutes,
+                    )
+                  : s.pluginTimerRest(_remaining(s)),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ] else if (reminder && !_accessible) ...[
             const SizedBox(height: Space.md),
             Text(
               s.readingBreakCountdown(_seconds),

@@ -35,6 +35,7 @@ final class ReaderOptions {
     this.showReadingTime = false,
     this.readingBreakReminderEnabled = false,
     this._readingBreakInterval = defaultBreakInterval,
+    this.readingBreakPluginKey,
     this.reducedMotion = false,
     this.dragMode = DragMode.full,
     this.scrollSpeed = 1,
@@ -53,6 +54,12 @@ final class ReaderOptions {
   static const defaultBreakInterval = 60;
   static const readingBreakIntervals = [30, 45, 60, 90, 120];
   final bool readingBreakReminderEnabled;
+  final String? readingBreakPluginKey;
+  static final _timerIdentity = RegExp(r'^[0-9a-f]{64}$');
+  static String? _timerKey(Object? value) =>
+      value is String && value.length == 64 && _timerIdentity.hasMatch(value)
+      ? value
+      : null;
   final int _readingBreakInterval;
   int get readingBreakInterval => _breakInterval(_readingBreakInterval);
   static int _breakInterval(Object? value) =>
@@ -125,6 +132,7 @@ final class ReaderOptions {
     bool? showReadingTime,
     bool? readingBreakReminderEnabled,
     int? readingBreakInterval,
+    String? readingBreakPluginKey,
     bool? reducedMotion,
     DragMode? dragMode,
     int? scrollSpeed,
@@ -190,6 +198,10 @@ final class ReaderOptions {
     readingBreakReminderEnabled:
         readingBreakReminderEnabled ?? this.readingBreakReminderEnabled,
     readingBreakInterval: readingBreakInterval ?? this.readingBreakInterval,
+    // Choosing a fixed interval explicitly leaves the optional timer.
+    readingBreakPluginKey: readingBreakInterval == null
+        ? readingBreakPluginKey ?? this.readingBreakPluginKey
+        : null,
     reducedMotion: reducedMotion ?? this.reducedMotion,
     dragMode: dragMode ?? this.dragMode,
     scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, maxScrollOffset),
@@ -257,6 +269,8 @@ final class ReaderOptions {
     if (readingBreakReminderEnabled) 'readingBreakReminderEnabled': true,
     if (readingBreakInterval != defaultBreakInterval)
       'readingBreakInterval': readingBreakInterval,
+    if (readingBreakPluginKey != null)
+      'readingBreakPluginKey': readingBreakPluginKey,
     'reducedMotion': reducedMotion,
     'dragMode': dragMode.name,
     'scrollSpeed': scrollSpeed,
@@ -322,6 +336,7 @@ final class ReaderOptions {
         readingBreakReminderEnabled:
             data['readingBreakReminderEnabled'] == true,
         readingBreakInterval: _breakInterval(data['readingBreakInterval']),
+        readingBreakPluginKey: _timerKey(data['readingBreakPluginKey']),
         reducedMotion: data['reducedMotion'] == true,
         dragMode: DragMode.values.firstWhere(
           (mode) => mode.name == data['dragMode'],

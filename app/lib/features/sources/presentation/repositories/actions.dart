@@ -3,9 +3,10 @@ import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../plugins/plugin_scope.dart';
 import '../../domain/repositories/directory.dart';
 
-enum RepositoryAction { open, edit, toggle, earlier, later, remove }
+enum RepositoryAction { open, plugins, edit, toggle, earlier, later, remove }
 
 Future<RepositoryAction?> repositoryActions(
   BuildContext context,
@@ -46,6 +47,14 @@ Future<RepositoryAction?> repositoryActions(
                 RepositoryAction.open,
                 Icons.extension_outlined,
                 s.repositoryOpen,
+              ),
+            if (pin.enabled &&
+                !pin.url.hasQuery &&
+                PluginScope.controllerOf(dialog) != null)
+              option(
+                RepositoryAction.plugins,
+                Icons.extension_rounded,
+                s.pluginBrowsePlugins,
               ),
             option(
               RepositoryAction.edit,

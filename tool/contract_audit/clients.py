@@ -255,6 +255,7 @@ _GROUPS = {
     "backup": ("backup_", "restore_backup", "restore_preview", "recover_legacy_"),
     "downloads": ("storage_", "downloads_", "store_download", "evict_download", "store_linked_download", "evict_linked"),
     "sources": ("wasm_", "source_"),
+    "plugins": ("plugin_",),
     "translation": ("translation_",),
     "rules": ("reading_pref", "reading_rule", "reading_server", "reading_reset", "prepare_text", "read_prepared"),
     "speech": ("speech_", "validate_wave"),

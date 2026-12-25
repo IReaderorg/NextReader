@@ -1,3 +1,5 @@
+#[path = "sources/plugins.rs"]
+mod plugins;
 mod source_fixture;
 use source_fixture::*;
 use std::fs;

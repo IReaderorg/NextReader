@@ -3,6 +3,8 @@ import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/theme.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../plugins/plugin_scope.dart';
+import '../../../plugins/presentation/plugins_page.dart';
 import '../../domain/registry.dart';
 import '../../domain/repositories/directory.dart';
 import '../../domain/repositories/updates.dart';
@@ -89,6 +91,15 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       switch (action) {
         case RepositoryAction.open:
           await _open(pin, _report?.pin == pin ? _report?.index : null);
+        case RepositoryAction.plugins:
+          final controller = PluginScope.controllerOf(context);
+          if (controller != null && pin.enabled && !pin.url.hasQuery) {
+            await showPluginRepository(
+              context,
+              controller,
+              source: pin.url.toString(),
+            );
+          }
         case RepositoryAction.edit:
           await _edit(pin);
         case RepositoryAction.toggle:

@@ -6402,6 +6402,309 @@ class ReleaseCheck {
   };
 }
 
+class PluginColors {
+  final int primary;
+  final int onPrimary;
+  final int primaryContainer;
+  final int onPrimaryContainer;
+  final int secondary;
+  final int onSecondary;
+  final int secondaryContainer;
+  final int onSecondaryContainer;
+  final int tertiary;
+  final int onTertiary;
+  final int tertiaryContainer;
+  final int onTertiaryContainer;
+  final int error;
+  final int onError;
+  final int errorContainer;
+  final int onErrorContainer;
+  final int background;
+  final int onBackground;
+  final int surface;
+  final int onSurface;
+  final int surfaceVariant;
+  final int onSurfaceVariant;
+  final int outline;
+  final int outlineVariant;
+  final int scrim;
+  final int inverseSurface;
+  final int inverseOnSurface;
+  final int inversePrimary;
+
+  const PluginColors({
+    required this.primary,
+    required this.onPrimary,
+    required this.primaryContainer,
+    required this.onPrimaryContainer,
+    required this.secondary,
+    required this.onSecondary,
+    required this.secondaryContainer,
+    required this.onSecondaryContainer,
+    required this.tertiary,
+    required this.onTertiary,
+    required this.tertiaryContainer,
+    required this.onTertiaryContainer,
+    required this.error,
+    required this.onError,
+    required this.errorContainer,
+    required this.onErrorContainer,
+    required this.background,
+    required this.onBackground,
+    required this.surface,
+    required this.onSurface,
+    required this.surfaceVariant,
+    required this.onSurfaceVariant,
+    required this.outline,
+    required this.outlineVariant,
+    required this.scrim,
+    required this.inverseSurface,
+    required this.inverseOnSurface,
+    required this.inversePrimary,
+  });
+
+  factory PluginColors.fromJson(Map<String, dynamic> json) => PluginColors(
+    primary: (json['primary'] as num).toInt(),
+    onPrimary: (json['onPrimary'] as num).toInt(),
+    primaryContainer: (json['primaryContainer'] as num).toInt(),
+    onPrimaryContainer: (json['onPrimaryContainer'] as num).toInt(),
+    secondary: (json['secondary'] as num).toInt(),
+    onSecondary: (json['onSecondary'] as num).toInt(),
+    secondaryContainer: (json['secondaryContainer'] as num).toInt(),
+    onSecondaryContainer: (json['onSecondaryContainer'] as num).toInt(),
+    tertiary: (json['tertiary'] as num).toInt(),
+    onTertiary: (json['onTertiary'] as num).toInt(),
+    tertiaryContainer: (json['tertiaryContainer'] as num).toInt(),
+    onTertiaryContainer: (json['onTertiaryContainer'] as num).toInt(),
+    error: (json['error'] as num).toInt(),
+    onError: (json['onError'] as num).toInt(),
+    errorContainer: (json['errorContainer'] as num).toInt(),
+    onErrorContainer: (json['onErrorContainer'] as num).toInt(),
+    background: (json['background'] as num).toInt(),
+    onBackground: (json['onBackground'] as num).toInt(),
+    surface: (json['surface'] as num).toInt(),
+    onSurface: (json['onSurface'] as num).toInt(),
+    surfaceVariant: (json['surfaceVariant'] as num).toInt(),
+    onSurfaceVariant: (json['onSurfaceVariant'] as num).toInt(),
+    outline: (json['outline'] as num).toInt(),
+    outlineVariant: (json['outlineVariant'] as num).toInt(),
+    scrim: (json['scrim'] as num).toInt(),
+    inverseSurface: (json['inverseSurface'] as num).toInt(),
+    inverseOnSurface: (json['inverseOnSurface'] as num).toInt(),
+    inversePrimary: (json['inversePrimary'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'primary': primary,
+    'onPrimary': onPrimary,
+    'primaryContainer': primaryContainer,
+    'onPrimaryContainer': onPrimaryContainer,
+    'secondary': secondary,
+    'onSecondary': onSecondary,
+    'secondaryContainer': secondaryContainer,
+    'onSecondaryContainer': onSecondaryContainer,
+    'tertiary': tertiary,
+    'onTertiary': onTertiary,
+    'tertiaryContainer': tertiaryContainer,
+    'onTertiaryContainer': onTertiaryContainer,
+    'error': error,
+    'onError': onError,
+    'errorContainer': errorContainer,
+    'onErrorContainer': onErrorContainer,
+    'background': background,
+    'onBackground': onBackground,
+    'surface': surface,
+    'onSurface': onSurface,
+    'surfaceVariant': surfaceVariant,
+    'onSurfaceVariant': onSurfaceVariant,
+    'outline': outline,
+    'outlineVariant': outlineVariant,
+    'scrim': scrim,
+    'inverseSurface': inverseSurface,
+    'inverseOnSurface': inverseOnSurface,
+    'inversePrimary': inversePrimary,
+  };
+}
+
+class PluginInterval {
+  final int focusMinutes;
+  final int restMinutes;
+
+  const PluginInterval({required this.focusMinutes, required this.restMinutes});
+
+  factory PluginInterval.fromJson(Map<String, dynamic> json) => PluginInterval(
+    focusMinutes: (json['focusMinutes'] as num).toInt(),
+    restMinutes: (json['restMinutes'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'focusMinutes': focusMinutes,
+    'restMinutes': restMinutes,
+  };
+}
+
+class PluginItem {
+  final PluginOffer info;
+  final String? repositoryUrl;
+  final String selectionKey;
+  final bool enabled;
+  final int? rollbackVersion;
+  final PluginColors? light;
+  final PluginColors? dark;
+  final List<PluginInterval> timer;
+  final SpeechServer? speech;
+  final PluginTranslation? translation;
+
+  const PluginItem({
+    required this.info,
+    this.repositoryUrl,
+    required this.selectionKey,
+    required this.enabled,
+    this.rollbackVersion,
+    this.light,
+    this.dark,
+    required this.timer,
+    this.speech,
+    this.translation,
+  });
+
+  factory PluginItem.fromJson(Map<String, dynamic> json) => PluginItem(
+    info: PluginOffer.fromJson(json['info'] as Map<String, dynamic>),
+    repositoryUrl: json['repositoryUrl'] as String?,
+    selectionKey: json['selectionKey'] as String,
+    enabled: json['enabled'] as bool,
+    rollbackVersion: (json['rollbackVersion'] as num?)?.toInt(),
+    light: json['light'] == null
+        ? null
+        : PluginColors.fromJson(json['light'] as Map<String, dynamic>),
+    dark: json['dark'] == null
+        ? null
+        : PluginColors.fromJson(json['dark'] as Map<String, dynamic>),
+    timer: [
+      for (final e in json['timer'] as List)
+        PluginInterval.fromJson(e as Map<String, dynamic>),
+    ],
+    speech: json['speech'] == null
+        ? null
+        : SpeechServer.fromJson(json['speech'] as Map<String, dynamic>),
+    translation: json['translation'] == null
+        ? null
+        : PluginTranslation.fromJson(
+            json['translation'] as Map<String, dynamic>,
+          ),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'info': info.toJson(),
+    'repositoryUrl': repositoryUrl,
+    'selectionKey': selectionKey,
+    'enabled': enabled,
+    'rollbackVersion': rollbackVersion,
+    'light': light?.toJson(),
+    'dark': dark?.toJson(),
+    'timer': [for (final e in timer) e.toJson()],
+    'speech': speech?.toJson(),
+    'translation': translation?.toJson(),
+  };
+}
+
+class PluginLibrary {
+  final int revision;
+  final List<PluginItem> installed;
+
+  const PluginLibrary({required this.revision, required this.installed});
+
+  factory PluginLibrary.fromJson(Map<String, dynamic> json) => PluginLibrary(
+    revision: (json['revision'] as num).toInt(),
+    installed: [
+      for (final e in json['installed'] as List)
+        PluginItem.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'installed': [for (final e in installed) e.toJson()],
+  };
+}
+
+class PluginOffer {
+  final String id;
+  final String name;
+  final String author;
+  final String description;
+  final int abi;
+  final int version;
+  final String kind;
+  final String packageUrl;
+  final String sha256;
+  final int size;
+
+  const PluginOffer({
+    required this.id,
+    required this.name,
+    required this.author,
+    required this.description,
+    required this.abi,
+    required this.version,
+    required this.kind,
+    required this.packageUrl,
+    required this.sha256,
+    required this.size,
+  });
+
+  factory PluginOffer.fromJson(Map<String, dynamic> json) => PluginOffer(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    author: json['author'] as String,
+    description: json['description'] as String,
+    abi: (json['abi'] as num).toInt(),
+    version: (json['version'] as num).toInt(),
+    kind: json['kind'] as String,
+    packageUrl: json['packageUrl'] as String,
+    sha256: json['sha256'] as String,
+    size: (json['size'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'author': author,
+    'description': description,
+    'abi': abi,
+    'version': version,
+    'kind': kind,
+    'packageUrl': packageUrl,
+    'sha256': sha256,
+    'size': size,
+  };
+}
+
+class PluginTranslation {
+  final String provider;
+  final String endpoint;
+  final String model;
+
+  const PluginTranslation({
+    required this.provider,
+    required this.endpoint,
+    required this.model,
+  });
+
+  factory PluginTranslation.fromJson(Map<String, dynamic> json) =>
+      PluginTranslation(
+        provider: json['provider'] as String,
+        endpoint: json['endpoint'] as String,
+        model: json['model'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'provider': provider,
+    'endpoint': endpoint,
+    'model': model,
+  };
+}
+
 class ArtModel {
   final String provider;
   final String address;

@@ -122,6 +122,10 @@ fn no_script_on_standalone_verification_dry_runs_or_unsafe_refs() {
     let methods = report["methods"].as_array().expect("checked operations");
     assert_eq!(report["checks"], methods.len());
     for method in [
+        "plugin_inspect",
+        "plugin_import",
+        "plugin_change",
+        "plugin_list",
         "reader_position",
         "set_position_checked",
         "review_shelf_filing",

@@ -25,6 +25,7 @@ import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/peer_sync.dart';
 import 'domain/personal_sync.dart';
+import 'domain/plugins.dart';
 import 'domain/quotes.dart';
 import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
@@ -46,7 +47,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `measured_query`
+// These functions are ignored because they are not marked as `pub`: `measured_query`, `plugin_consent`
 
 Future<String> createLockVerifier({required String secret}) =>
     RustLib.instance.api.crateApiCreateLockVerifier(secret: secret);
@@ -795,6 +796,75 @@ Future<void> changeShelfCategories({
 
 Future<void> unfileShelf({required String db, required List<int> bookIds}) =>
     RustLib.instance.api.crateApiUnfileShelf(db: db, bookIds: bookIds);
+
+Future<PluginLibrary> pluginList({required String dir}) =>
+    RustLib.instance.api.crateApiPluginList(dir: dir);
+
+Future<List<PluginOffer>> pluginCatalog({
+  required String url,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginCatalog(url: url, consent: consent);
+
+Future<PluginItem> pluginInspect({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiPluginInspect(bytes: bytes);
+
+Future<PluginLibrary> pluginImport({
+  required String dir,
+  required List<int> bytes,
+  required String sha256,
+  required int revision,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginImport(
+  dir: dir,
+  bytes: bytes,
+  sha256: sha256,
+  revision: revision,
+  consent: consent,
+);
+
+Future<PluginLibrary> pluginInstall({
+  required String dir,
+  required String url,
+  required String id,
+  required String sha256,
+  required int revision,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginInstall(
+  dir: dir,
+  url: url,
+  id: id,
+  sha256: sha256,
+  revision: revision,
+  consent: consent,
+);
+
+Future<PluginLibrary> pluginUpgrade({
+  required String dir,
+  required String url,
+  required List<String> digests,
+  required int revision,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginUpgrade(
+  dir: dir,
+  url: url,
+  digests: digests,
+  revision: revision,
+  consent: consent,
+);
+
+Future<PluginLibrary> pluginChange({
+  required String dir,
+  required String id,
+  required String action,
+  required int revision,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginChange(
+  dir: dir,
+  id: id,
+  action: action,
+  revision: revision,
+  consent: consent,
+);
 
 Future<List<String>> wasmListRepositories({required String dir}) =>
     RustLib.instance.api.crateApiWasmListRepositories(dir: dir);

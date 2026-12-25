@@ -42,6 +42,7 @@ import 'speech_service_cases.dart';
 import 'sync_config_cases.dart';
 import 'tracking_service_cases.dart';
 import 'reading_rule_cases.dart';
+import 'plugin_cases.dart';
 import 'probe_pixel.dart';
 import 'reader_media_cases.dart';
 import 'download_queue_cases.dart';
@@ -83,6 +84,7 @@ void main() {
   preferenceTests();
   vaultTests();
   statisticsTests();
+  pluginTests();
   testWidgets(
     'local authentication availability can be checked without a system prompt',
     (tester) async {

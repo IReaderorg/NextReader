@@ -4,6 +4,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
+import '../../plugins/plugin_scope.dart';
 import '../../preferences/presentation/reader_controls.dart';
 import '../domain/reader_options.dart';
 import 'reader_appearance_controls.dart';
@@ -92,9 +93,21 @@ class _ReadingBreakSettings extends StatelessWidget {
     final options = settings.readerOptions;
     final theme = Theme.of(context);
     final enabled = options.readingBreakReminderEnabled;
+    final timers = enabled
+        ? PluginScope.enabledOf(context)
+              .where((p) => p.timer.isNotEmpty)
+              .toList(growable: false)
+        : const <InstalledPlugin>[];
+    final selected = timers
+        .where((p) => p.selectionKey == options.readingBreakPluginKey)
+        .firstOrNull;
 
     void intervalChanged(int? minutes) {
-      if (minutes == null || minutes == options.readingBreakInterval) return;
+      if (minutes == null ||
+          (minutes == options.readingBreakInterval &&
+              options.readingBreakPluginKey == null)) {
+        return;
+      }
       savePreference(
         context,
         () => settings.saveReaderOptions(
@@ -135,7 +148,57 @@ class _ReadingBreakSettings extends StatelessWidget {
             ),
           ),
         ),
-        if (enabled && compact)
+        if (timers.isNotEmpty)
+          DropdownButtonFormField<String>(
+            key: ValueKey(('reading-timer', selected?.selectionKey)),
+            initialValue: selected?.selectionKey ?? '',
+            isExpanded: true,
+            itemHeight: null,
+            decoration: InputDecoration(labelText: s.pluginPresets),
+            items: [
+              DropdownMenuItem(value: '', child: Text(s.pluginTimerDefault)),
+              for (final timer in timers)
+                DropdownMenuItem(
+                  value: timer.selectionKey,
+                  child: Text(
+                    timer.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (key) {
+              if (key == null) return;
+              if (key.isEmpty) {
+                intervalChanged(settings.readerOptions.readingBreakInterval);
+                return;
+              }
+              savePreference(
+                context,
+                () => settings.saveReaderOptions(
+                  settings.readerOptions.copyWith(readingBreakPluginKey: key),
+                ),
+              );
+            },
+          ),
+        if (selected != null) ...[
+          const SizedBox(height: Space.sm),
+          Text(
+            s.pluginTimerInterval(
+              selected.timer.first.focusMinutes,
+              selected.timer.first.restMinutes,
+            ),
+          ),
+          if (selected.timer.last.restMinutes !=
+              selected.timer.first.restMinutes)
+            Text(
+              s.pluginTimerLast(
+                selected.timer.length,
+                selected.timer.last.restMinutes,
+              ),
+            ),
+          Text(s.readingBreakActive, style: theme.textTheme.bodySmall),
+        ] else if (enabled && compact)
           DropdownButtonFormField<int>(
             key: ValueKey(options.readingBreakInterval),
             initialValue: options.readingBreakInterval,
@@ -151,7 +214,7 @@ class _ReadingBreakSettings extends StatelessWidget {
             ],
             onChanged: intervalChanged,
           ),
-        if (enabled && !compact) ...[
+        if (enabled && !compact && selected == null) ...[
           const Divider(),
           Text(s.readingBreakInterval, style: theme.textTheme.titleSmall),
           RadioGroup<int>(

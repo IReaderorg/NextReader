@@ -5,6 +5,8 @@ import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../plugins/plugin_scope.dart';
+import '../../plugins/presentation/plugins_page.dart';
 import '../../security/security_controller.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
@@ -160,6 +162,12 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
       appBar: AppBar(
         title: Text(l10n.featureStore),
         actions: [
+          if (PluginScope.controllerOf(context) case final plugins?)
+            IconButton(
+              tooltip: l10n.pluginTitle,
+              icon: const Icon(Icons.extension_outlined),
+              onPressed: () => showPlugins(context, plugins),
+            ),
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),

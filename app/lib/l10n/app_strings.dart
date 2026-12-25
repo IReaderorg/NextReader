@@ -64,6 +64,7 @@ part 'referencePalette_strings.dart';
 part 'storage_hub_strings.dart';
 part 'book_strings.dart';
 part 'source_hub_strings.dart';
+part 'plugin_strings.dart';
 part 'source_install_strings.dart';
 part 'source_report_strings.dart';
 part 'reading_insights_strings.dart';

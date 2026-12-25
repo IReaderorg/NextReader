@@ -31,6 +31,7 @@ import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/peer_sync.dart';
 import 'domain/personal_sync.dart';
+import 'domain/plugins.dart';
 import 'domain/quotes.dart';
 import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
@@ -256,6 +257,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalSelection dco_decode_box_autoadd_personal_selection(dynamic raw);
+
+  @protected
+  PluginColors dco_decode_box_autoadd_plugin_colors(dynamic raw);
+
+  @protected
+  PluginTranslation dco_decode_box_autoadd_plugin_translation(dynamic raw);
 
   @protected
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
@@ -776,6 +783,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PeerPosition> dco_decode_list_peer_position(dynamic raw);
 
   @protected
+  List<PluginInterval> dco_decode_list_plugin_interval(dynamic raw);
+
+  @protected
+  List<PluginItem> dco_decode_list_plugin_item(dynamic raw);
+
+  @protected
+  List<PluginOffer> dco_decode_list_plugin_offer(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
 
   @protected
@@ -1066,6 +1082,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PersonalReader? dco_decode_opt_box_autoadd_personal_reader(dynamic raw);
 
   @protected
+  PluginColors? dco_decode_opt_box_autoadd_plugin_colors(dynamic raw);
+
+  @protected
+  PluginTranslation? dco_decode_opt_box_autoadd_plugin_translation(dynamic raw);
+
+  @protected
   ReaderPosition? dco_decode_opt_box_autoadd_reader_position(dynamic raw);
 
   @protected
@@ -1082,6 +1104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfInfo? dco_decode_opt_box_autoadd_shelf_info(dynamic raw);
+
+  @protected
+  SpeechServer? dco_decode_opt_box_autoadd_speech_server(dynamic raw);
 
   @protected
   SyncDefaults? dco_decode_opt_box_autoadd_sync_defaults(dynamic raw);
@@ -1156,6 +1181,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalTrigger dco_decode_personal_trigger(dynamic raw);
+
+  @protected
+  PluginColors dco_decode_plugin_colors(dynamic raw);
+
+  @protected
+  PluginInterval dco_decode_plugin_interval(dynamic raw);
+
+  @protected
+  PluginItem dco_decode_plugin_item(dynamic raw);
+
+  @protected
+  PluginLibrary dco_decode_plugin_library(dynamic raw);
+
+  @protected
+  PluginOffer dco_decode_plugin_offer(dynamic raw);
+
+  @protected
+  PluginTranslation dco_decode_plugin_translation(dynamic raw);
 
   @protected
   PositionUpdate dco_decode_position_update(dynamic raw);
@@ -1788,6 +1831,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalSelection sse_decode_box_autoadd_personal_selection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PluginColors sse_decode_box_autoadd_plugin_colors(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PluginTranslation sse_decode_box_autoadd_plugin_translation(
     SseDeserializer deserializer,
   );
 
@@ -2468,6 +2521,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PluginInterval> sse_decode_list_plugin_interval(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PluginItem> sse_decode_list_plugin_item(SseDeserializer deserializer);
+
+  @protected
+  List<PluginOffer> sse_decode_list_plugin_offer(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
 
   @protected
@@ -2852,6 +2916,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PluginColors? sse_decode_opt_box_autoadd_plugin_colors(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PluginTranslation? sse_decode_opt_box_autoadd_plugin_translation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReaderPosition? sse_decode_opt_box_autoadd_reader_position(
     SseDeserializer deserializer,
   );
@@ -2876,6 +2950,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfInfo? sse_decode_opt_box_autoadd_shelf_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeechServer? sse_decode_opt_box_autoadd_speech_server(
     SseDeserializer deserializer,
   );
 
@@ -2970,6 +3049,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalTrigger sse_decode_personal_trigger(SseDeserializer deserializer);
+
+  @protected
+  PluginColors sse_decode_plugin_colors(SseDeserializer deserializer);
+
+  @protected
+  PluginInterval sse_decode_plugin_interval(SseDeserializer deserializer);
+
+  @protected
+  PluginItem sse_decode_plugin_item(SseDeserializer deserializer);
+
+  @protected
+  PluginLibrary sse_decode_plugin_library(SseDeserializer deserializer);
+
+  @protected
+  PluginOffer sse_decode_plugin_offer(SseDeserializer deserializer);
+
+  @protected
+  PluginTranslation sse_decode_plugin_translation(SseDeserializer deserializer);
 
   @protected
   PositionUpdate sse_decode_position_update(SseDeserializer deserializer);
@@ -3724,6 +3821,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_personal_selection(
     PersonalSelection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_plugin_colors(
+    PluginColors self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_plugin_translation(
+    PluginTranslation self,
     SseSerializer serializer,
   );
 
@@ -4586,6 +4695,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_plugin_interval(
+    List<PluginInterval> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_item(
+    List<PluginItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_offer(
+    List<PluginOffer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_loose(
     List<int> self,
     SseSerializer serializer,
@@ -5078,6 +5205,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_plugin_colors(
+    PluginColors? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_plugin_translation(
+    PluginTranslation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reader_position(
     ReaderPosition? self,
     SseSerializer serializer,
@@ -5110,6 +5249,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_shelf_info(
     ShelfInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_speech_server(
+    SpeechServer? self,
     SseSerializer serializer,
   );
 
@@ -5236,6 +5381,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_personal_trigger(
     PersonalTrigger self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_colors(PluginColors self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_interval(
+    PluginInterval self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_item(PluginItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_library(PluginLibrary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_offer(PluginOffer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_translation(
+    PluginTranslation self,
     SseSerializer serializer,
   );
 

@@ -52,6 +52,104 @@ final class _Failure {
 }
 
 void main() {
+  test('plugin approvals bind exact bytes and versions without exposing device paths', () async {
+    final requests = <_Call>[];
+    final info = {
+      'id': 'example.timer',
+      'name': 'Timer',
+      'kind': 'timer',
+      'version': 1,
+      'abi': 1,
+      'author': 'Local',
+      'description': 'Focus',
+      'size': 3,
+      'packageUrl': '',
+      'sha256': 'a' * 64,
+    };
+    final item = {
+      'info': info,
+      'enabled': true,
+      'selectionKey': 'b' * 64,
+      'timer': [
+        {'focusMinutes': 25, 'restMinutes': 5},
+      ],
+    };
+    final library = {
+      'revision': 3,
+      'installed': [item],
+    };
+    api.configureHttpApi(
+      _client(
+        (call) => switch (call.method) {
+          'plugin_inspect' => item,
+          'plugin_catalog' => [info],
+          _ => library,
+        },
+        log: requests,
+      ),
+    );
+    const local = 'private-local-root';
+    const url = 'https://repo.example.org/index.min.json';
+    final rev = (await api.pluginList(dir: local)).revision;
+    final file = Uint8List.fromList([1, 2, 3]);
+    final preview = await api.pluginInspect(bytes: file);
+    expect(preview.timer.single.focusMinutes, 25);
+    final sha = preview.info.sha256;
+    await api.pluginImport(
+      consent: true,
+      dir: local,
+      bytes: file,
+      sha256: sha,
+      revision: rev,
+    );
+    final row = (await api.pluginCatalog(consent: true, url: url)).single;
+    await api.pluginInstall(
+      consent: true,
+      dir: local,
+      url: url,
+      id: row.id,
+      sha256: sha,
+      revision: rev,
+    );
+    await api.pluginUpgrade(
+      consent: true,
+      dir: local,
+      url: url,
+      digests: [sha],
+      revision: rev,
+    );
+    await api.pluginChange(
+      consent: true,
+      dir: local,
+      id: row.id,
+      action: 'disable',
+      revision: rev,
+    );
+    expect(requests.map((call) => call.method), [
+      'plugin_list',
+      'plugin_inspect',
+      'plugin_import',
+      'plugin_catalog',
+      'plugin_install',
+      'plugin_upgrade',
+      'plugin_change',
+    ]);
+    expect(requests[1].params, {'bytes': 'AQID'});
+    expect(requests[2].params, {
+      'bytes': 'AQID',
+      'revision': 3,
+      'sha256': sha,
+      'consent': true,
+    });
+    for (final request in requests.skip(2)) {
+      expect(request.params['consent'], isTrue);
+      expect(request.params, isNot(contains('dir')));
+    }
+    expect(requests[4].params['sha256'], sha);
+    expect(requests[5].params['digests'], [sha]);
+    expect(requests.last.params['revision'], 3);
+  });
+
   test('oversized reader photos never reach the local HTTP server', () async {
     final calls = <_Call>[];
     api.configureHttpApi(_client((_) => 'AQ==', log: calls));

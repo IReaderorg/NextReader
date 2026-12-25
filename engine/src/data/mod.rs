@@ -31,6 +31,7 @@ mod oauth_callback;
 pub mod opds;
 pub mod ownership;
 pub mod pdf;
+pub mod plugins;
 pub(crate) mod quote_export;
 pub mod quotes;
 pub mod reader_fonts;

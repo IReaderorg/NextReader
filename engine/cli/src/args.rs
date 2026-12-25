@@ -79,6 +79,9 @@ pub(crate) enum Action {
     /// Manage installed WebAssembly sources and query approved providers.
     #[command(subcommand)]
     Source(crate::source::SourceCommand),
+    /// Inspect and manage optional themes, voices and translation presets.
+    #[command(subcommand)]
+    Plugin(crate::plugin::PluginCommand),
     /// Manage persistent chapter downloads. Local work runs in the foreground.
     #[command(subcommand)]
     Download(crate::download::DownloadCommand),

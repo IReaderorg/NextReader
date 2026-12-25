@@ -5,6 +5,8 @@ import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../plugins/plugin_scope.dart';
+import '../../plugins/presentation/plugin_preset_picker.dart';
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
 import '../domain/translation_service.dart';
@@ -149,7 +151,16 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         ? widget.server?.origin ?? provider.address
         : widget.server?.endpoint,
   );
-  final _drafts = <TranslationProviderKind, (String, String, String)>{};
+  InstalledPlugin? _preset;
+  late TranslationProviderKind _manualProvider;
+  final _drafts =
+      <
+        (TranslationProviderKind, String?, int?, String?),
+        (String, String, String)
+      >{};
+
+  (TranslationProviderKind, String?, int?, String?) get _draftKey =>
+      (provider, _preset?.id, _preset?.version, _preset?.sha256);
 
   @override
   void initState() {
@@ -162,22 +173,32 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   }
 
   void _switch(TranslationProviderKind? value) {
-    if (value == null || value == provider) return;
+    if (value == null || (value == provider && _preset == null)) return;
     setState(() => _select(value));
   }
 
-  void _select(TranslationProviderKind value) {
-    _drafts[provider] = (address.text, model.text, prompt.text);
-    final previous = _drafts[value];
-    final saved = widget.savedModels[value];
+  void _select(TranslationProviderKind value, {InstalledPlugin? plugin}) {
+    // Keep unsaved instructions separate even for two presets of the same
+    // provider. The reader's language pair and tuning stay in the form.
+    _drafts[_draftKey] = (address.text, model.text, prompt.text);
+    if (_preset == null) _manualProvider = provider;
+    provider = value;
+    _preset = plugin;
+    final previous = _drafts[_draftKey];
+    final preset = plugin?.translation;
+    final saved = preset == null ? widget.savedModels[value] : null;
     final savedAddress =
         value.fixed || value == TranslationProviderKind.huggingFace
         ? saved?.origin
         : saved?.endpoint;
-    provider = value;
-    address.text = previous?.$1 ?? savedAddress ?? value.address;
+    address.text =
+        previous?.$1 ?? preset?.endpoint ?? savedAddress ?? value.address;
     model.text =
-        previous?.$2 ?? saved?.model ?? value.presets.firstOrNull ?? '';
+        previous?.$2 ??
+        preset?.model ??
+        saved?.model ??
+        value.presets.firstOrNull ??
+        '';
     // Do not implicitly send another provider's custom instructions.
     prompt.text = previous?.$3 ?? '';
   }
@@ -212,6 +233,9 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final local = provider.onDevice;
+    final installed = PluginScope.enabledOf(context)
+        .where((plugin) => plugin.translation != null)
+        .toList(growable: false);
     final (urlHint, engineHint) = switch (provider) {
       TranslationProviderKind.libreTranslate => (
         s.readingRuleLibreUrl,
@@ -353,6 +377,15 @@ class _ServerEditorState extends State<TranslationServerEditor> {
                 ),
             ],
             onChanged: _switch,
+          ),
+        if (installed.isNotEmpty || _preset != null)
+          PluginPresetPicker(
+            presets: installed,
+            selected: _preset,
+            onSelected: (plugin) => setState(
+              () => _select(plugin.translation!.provider, plugin: plugin),
+            ),
+            onReset: _preset == null ? null : () => _switch(_manualProvider),
           ),
         Text(engineHint),
         if (!local)
