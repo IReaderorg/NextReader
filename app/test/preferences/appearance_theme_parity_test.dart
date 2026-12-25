@@ -8,6 +8,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'appearance_controls.dart';
+
 void main() {
   test('ReaderDesign.theme applies True Black only on dark non-ink themes and seeds customPrimary', () {
     final normalDark = ReaderDesign.theme(Palette.night, Brightness.dark);
@@ -144,14 +146,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.trueBlackMode, isTrue);
 
-      await tester.scrollUntilVisible(
-        find.text('Custom hex'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(find.text('Custom hex').first);
+      await openAppearanceColor(tester, 'appearance-primary-color');
+      await tester.ensureVisible(find.text('Custom hex'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Custom hex').first);
+      await tester.tap(find.text('Custom hex'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'xyz');
       await tester.tap(find.text('Apply'));
@@ -165,7 +163,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.customPrimaryColor, 0xFF006A6A);
 
-      await tester.scrollUntilVisible(find.text('Export theme'), 200);
+      await revealAppearance(tester, find.text('Export theme'));
       await tester.tap(find.text('Export theme'));
       await tester.pumpAndSettle();
       expect(copied, contains('"trueBlackMode": true'));
@@ -184,14 +182,12 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      final primaryDefault = find.descendant(
-        of: find.byKey(const Key('appearance-primary-color')),
-        matching: find.text('Default'),
+      await openAppearanceColor(
+        tester,
+        'appearance-primary-color',
+        reverse: true,
       );
-      await tester.scrollUntilVisible(primaryDefault, -200);
-      await tester.ensureVisible(primaryDefault);
-      await tester.pumpAndSettle();
-      await tester.tap(primaryDefault);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Default'));
       await tester.pumpAndSettle();
       expect(settings.customPrimaryColor, isNull);
     },
@@ -237,9 +233,8 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    final ar = tester.element(find.byType(ListView)).l10n;
-    await tester.scrollUntilVisible(find.text(ar.optionsExportTheme), 200);
-    await tester.pumpAndSettle();
+    final ar = tester.element(appearanceList).l10n;
+    await revealAppearance(tester, find.text(ar.optionsExportTheme));
     expect(find.text(ar.optionsImportTheme), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

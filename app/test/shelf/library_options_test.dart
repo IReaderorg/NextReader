@@ -55,10 +55,15 @@ void main() {
       await tap('Total Chapters');
       await tap('Total Chapters');
       await tap('Display');
-      await tap('Read chapters');
       final vertical = find.byWidgetPredicate(
         (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
       );
+      await tester.scrollUntilVisible(
+        find.text('Read chapters'),
+        140,
+        scrollable: vertical,
+      );
+      await tap('Read chapters');
       await tester.scrollUntilVisible(
         find.text('Language'),
         140,

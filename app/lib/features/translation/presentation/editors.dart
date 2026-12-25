@@ -120,14 +120,14 @@ class TranslationServerEditor extends StatefulWidget {
     this.savedModels = const {},
     required this.repository,
     required this.server,
-    required this.onConflict,
+    this.onConflict,
   });
   final TranslationRepository repository;
   final TranslationServer? server;
   final TranslationChoice? choice;
   final Map<TranslationProviderKind, SavedTranslationModel> savedModels;
   final SuitePanels? panels;
-  final Future<void> Function() onConflict;
+  final Future<void> Function()? onConflict;
 
   @override
   State<TranslationServerEditor> createState() => _ServerEditorState();
@@ -698,7 +698,7 @@ class _EditorFrame extends StatefulWidget {
   final String title;
   final Future<void> Function() save;
   final Future<void> Function()? remove;
-  final Future<void> Function() onConflict;
+  final Future<void> Function()? onConflict;
   final bool isServer;
   final SuitePanels? panels;
   final List<Widget> styleFields;
@@ -745,7 +745,7 @@ class _EditorFrameState extends State<_EditorFrame> {
     } on RuleFailure catch (failure) {
       issue = failure.issue;
       // Keep the draft open for copying. Never retry against a newer revision.
-      if (mounted && conflict) await widget.onConflict();
+      if (mounted && conflict) await widget.onConflict?.call();
     } on FormatException {
       issue = RuleIssue.invalid;
     } catch (_) {

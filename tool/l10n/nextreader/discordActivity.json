@@ -1,12 +1,62 @@
 {
-  "discordActivity.preview": {"en": "Preview message"},
-  "discordActivity.alias": {"en": "Enter a public username without spaces or an email address. It appears in the post. No account lookup is needed."},
-  "discordActivity.invalid": {"en": "Could not prepare this post. Use a public username without spaces or an email address and check the content."},
-  "discordActivity.audience": {"en": "This server forwards the exact text below to its public community Discord channel for quotes and shares. NextReader cannot verify the channel name or who can read it. Only post what you have permission to publish."},
-  "discordActivity.favorites": {"en": "Share up to five favorites on Discord"},
-  "discordActivity.level": {"en": "Share level on Discord"},
-  "discordActivity.streak": {"en": "Share streak on Discord"},
-  "discordActivity.achievement": {"en": "Share achievement on Discord"},
-  "discordActivity.review": {"en": "Share saved review on Discord"},
-  "discordActivity.savedOnly": {"en": "Preview the saved star rating and up to 280 characters of your review. Spoilers and unsaved edits are excluded."}
+  "discordActivity.preview": {
+    "en": "Preview message",
+    "es": "Vista previa del mensaje",
+    "fa": "پیش‌نمایش پیام",
+    "ar": "معاينة الرسالة"
+  },
+  "discordActivity.alias": {
+    "en": "Enter a public username without spaces or an email address. It appears in the post. No account lookup is needed.",
+    "es": "Escribe un nombre de usuario público sin espacios. No uses tu correo. Aparecerá en la publicación y no se buscará ninguna cuenta.",
+    "fa": "نام کاربری عمومی خود را بدون فاصله وارد کنید. از نشانی ایمیل استفاده نکنید. این نام در پیام نمایش داده می‌شود و نیازی به جست‌وجوی حساب نیست.",
+    "ar": "أدخل اسم مستخدم عامًا بلا مسافات. لا تستخدم بريدك الإلكتروني. سيظهر الاسم في المنشور ولا حاجة إلى البحث عن الحساب."
+  },
+  "discordActivity.invalid": {
+    "en": "Could not prepare this post. Use a public username without spaces or an email address and check the content.",
+    "es": "No se pudo preparar la publicación. Revisa el contenido y usa un nombre de usuario público sin espacios. No uses tu correo.",
+    "fa": "آماده‌سازی پیام ممکن نشد. محتوا را بررسی کنید و به جای ایمیل از نام کاربری عمومی بدون فاصله استفاده کنید.",
+    "ar": "تعذّر إعداد المنشور. راجع المحتوى واستخدم اسم مستخدم عامًا بلا مسافات بدلًا من عنوان البريد الإلكتروني."
+  },
+  "discordActivity.audience": {
+    "en": "This server forwards the exact text below to its public community Discord channel for quotes and shares. NextReader cannot verify the channel name or who can read it. Only post what you have permission to publish.",
+    "es": "Este servidor reenvía el texto exacto que se muestra abajo a su canal público de Discord para citas y publicaciones. NextReader no puede verificar el nombre del canal ni quién puede leerlo. Comparte solo aquello que tengas permiso para publicar.",
+    "fa": "این سرور متن زیر را بدون تغییر به کانال عمومی نقل‌قول‌ها و نوشته‌های جامعه در دیسکورد می‌فرستد. NextReader نمی‌تواند نام کانال یا افرادی را که به آن دسترسی دارند تأیید کند. فقط مطالبی را بفرستید که اجازهٔ انتشارشان را دارید.",
+    "ar": "يرسل هذا الخادم النص أدناه كما هو إلى قناة المجتمع العامة على ديسكورد للاقتباسات والمشاركات. لا يستطيع NextReader التحقق من اسم القناة أو من يمكنه قراءتها. لا تشارك إلا ما لديك إذن بنشره."
+  },
+  "discordActivity.favorites": {
+    "en": "Share up to five favorites on Discord",
+    "es": "Compartir hasta cinco favoritos en Discord",
+    "fa": "اشتراک‌گذاری حداکثر پنج کتاب محبوب در دیسکورد",
+    "ar": "مشاركة ما يصل إلى خمسة كتب مفضلة على ديسكورد"
+  },
+  "discordActivity.level": {
+    "en": "Share level on Discord",
+    "es": "Compartir nivel en Discord",
+    "fa": "اشتراک‌گذاری سطح در دیسکورد",
+    "ar": "مشاركة المستوى على ديسكورد"
+  },
+  "discordActivity.streak": {
+    "en": "Share streak on Discord",
+    "es": "Compartir racha en Discord",
+    "fa": "اشتراک‌گذاری روزهای پیاپی مطالعه در دیسکورد",
+    "ar": "مشاركة أيام القراءة المتتالية على ديسكورد"
+  },
+  "discordActivity.achievement": {
+    "en": "Share achievement on Discord",
+    "es": "Compartir logro en Discord",
+    "fa": "اشتراک‌گذاری دستاورد در دیسکورد",
+    "ar": "مشاركة الإنجاز على ديسكورد"
+  },
+  "discordActivity.review": {
+    "en": "Share saved review on Discord",
+    "es": "Compartir reseña guardada en Discord",
+    "fa": "اشتراک‌گذاری نقد ذخیره‌شده در دیسکورد",
+    "ar": "مشاركة المراجعة المحفوظة على ديسكورد"
+  },
+  "discordActivity.savedOnly": {
+    "en": "Preview the saved star rating and up to 280 characters of your review. Spoilers and unsaved edits are excluded.",
+    "es": "Previsualiza la puntuación guardada y hasta 280 caracteres de tu reseña. Se omiten los spoilers y los cambios sin guardar.",
+    "fa": "امتیاز ستاره‌ای ذخیره‌شده و حداکثر ۲۸۰ نویسه از نقدتان را پیش از ارسال ببینید. متن‌های حاوی افشای داستان و تغییرات ذخیره‌نشده در پیام نمی‌آیند.",
+    "ar": "عاين تقييم النجوم المحفوظ وما يصل إلى ٢٨٠ حرفًا من مراجعتك. لن يُدرج ما يكشف الأحداث أو التعديلات غير المحفوظة."
+  }
 }

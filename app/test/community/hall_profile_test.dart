@@ -123,6 +123,31 @@ void main() {
     },
   );
 
+  testWidgets('a pinned rank leaves narrow screen controls reachable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 560));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fixture = CommunityFixture()..rankingRows = [ranking];
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CommunityLeaderboardPage(repository: fixture),
+      scale: 1.5,
+    );
+    final pinned = find.byKey(ValueKey(('hall', 'pinned', ranking.userId)));
+    final tabs = find.text(s.communityDonations);
+    expect(
+      tester.getTopLeft(pinned).dy,
+      greaterThan(tester.getBottomLeft(tabs).dy),
+    );
+    await tester.tap(tabs);
+    await tester.pumpAndSettle();
+    expect(find.text(s.communityNoDonors), findsOneWidget);
+    expect(pinned, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('profile reads optional presence and standing once', (
     tester,
   ) async {
@@ -176,7 +201,7 @@ void main() {
         expect(find.text(s.hallDiamond), findsOneWidget);
         expect(find.text(s.hallDuration(121)), findsOneWidget);
         expect(find.text(s.hallXp(15, 45)), findsOneWidget);
-        await tester.pageBack();
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
       }
       expect(fixture.rankingRequests, 1);

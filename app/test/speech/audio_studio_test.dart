@@ -35,7 +35,20 @@ void main() {
   });
 
   Future<void> tap(WidgetTester tester, Finder target) async {
-    await tester.ensureVisible(target);
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        target,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(AudioStudioPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    } else {
+      await tester.ensureVisible(target);
+    }
     await tester.pumpAndSettle();
     await tester.tap(target);
     await tester.pumpAndSettle();

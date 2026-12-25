@@ -208,11 +208,6 @@ class _SettingsState extends State<TranslationSettingsPage> {
                     repository: widget.repository,
                     server: server,
                     savedModels: data.savedModels,
-                    onConflict: () async {
-                      if (mounted) {
-                        notify(context, context.l10n.readingRuleServerConflict);
-                      }
-                    },
                     panels: (
                       refresh: _refresh,
                       actions: SettingsGroup(

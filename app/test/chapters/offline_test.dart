@@ -63,6 +63,11 @@ void main() {
         scale: 1.6,
         rtl: true,
       );
+      await tester.dragUntilVisible(
+        find.text('Opening'),
+        find.byType(CustomScrollView).first,
+        const Offset(0, -300),
+      );
       await press(tester, find.text('Opening'), hold: true);
       await press(tester, find.byTooltip('Mark as read'));
       expect(library.edits, hasLength(1));

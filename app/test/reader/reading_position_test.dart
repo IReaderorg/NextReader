@@ -13,6 +13,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import '../l10n/feature_locale.dart';
+import 'reader_controls.dart';
 
 class _Library extends PreviewLibrary implements CheckedReaderPositions {
   _Library() : super(empty: true);
@@ -197,11 +198,8 @@ Future<ReadingPreferences> _open(
 AppStrings _labels(WidgetTester tester) =>
     tester.element(find.byType(ReaderPage)).l10n;
 
-Slider _progress(WidgetTester tester) =>
-    tester.widget<Slider>(find.byKey(const Key('reader-progress')));
-
 Future<void> _seek(WidgetTester tester, double next) async {
-  final slider = _progress(tester);
+  final slider = await readerProgressSlider(tester);
   slider.onChanged!(next);
   slider.onChangeEnd!(next);
   await tester.pumpAndSettle();
@@ -388,7 +386,10 @@ void main() {
       wait.complete();
       await tester.pumpAndSettle();
       expect(library.attempts, ['start', 'step1']);
-      expect(library.snapshot.progress, closeTo(_progress(tester).value, .001));
+      expect(
+        library.snapshot.progress,
+        closeTo(currentReaderProgress(tester), .001),
+      );
       await _back(tester);
       expect(library.reads, 0);
       expect(find.byType(ReaderPage), findsNothing);
@@ -403,19 +404,19 @@ void main() {
     await _open(tester, library);
     final labels = _labels(tester);
     await _seek(tester, .67);
-    final here = _progress(tester).value;
+    final here = currentReaderProgress(tester);
     expect(library.attempts, isEmpty);
     await _back(tester);
     expect(find.text('¿Qué posición quieres guardar?'), findsOneWidget);
     await tapVisible(tester, find.text(labels.cancel));
-    expect(_progress(tester).value, closeTo(here, .001));
+    expect(currentReaderProgress(tester), closeTo(here, .001));
     await _back(tester);
     // A second writer intervenes while the first decision is visible.
     library.change(1, .25);
     await tapVisible(tester, find.text(labels.readerUseCurrent));
     expect(library.attempts, ['step1']);
     expect(library.snapshot.progress, .25);
-    expect(_progress(tester).value, closeTo(here, .001));
+    expect(currentReaderProgress(tester), closeTo(here, .001));
     await _back(tester);
     expect(
       find.textContaining(labels.readerProgressPercent(25)),
@@ -455,7 +456,7 @@ void main() {
     final labels = _labels(tester);
     library.change(1, .86);
     await _seek(tester, .63);
-    final here = _progress(tester).value;
+    final here = currentReaderProgress(tester);
     expect(tester.getSize(find.byKey(const Key('reader-scroll'))).height, 740);
     expect(
       tester.getBottomLeft(find.text(labels.readerPositionChanged)).dy,

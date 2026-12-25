@@ -37,12 +37,38 @@ class _RuleStore extends TestSettingsStore {
 }
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
+  Future<void> tap(WidgetTester tester, Finder finder, {RuleKind? list}) async {
     await tester.pumpAndSettle();
+    if (list != null && finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byKey(PageStorageKey(list)),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
     await tester.ensureVisible(finder.first);
     await tester.pumpAndSettle();
     await tester.tap(finder.first);
     await tester.pumpAndSettle();
+  }
+
+  Future<void> cleanup(WidgetTester tester) async {
+    final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+    await tap(tester, find.widgetWithText(Tab, labels.suiteCleanup));
+    expect(find.text(labels.suiteReplacements), findsOneWidget);
+  }
+
+  Future<void> chooseLibreTranslate(WidgetTester tester) async {
+    final chip = find.byKey(
+      const ValueKey(TranslationProviderKind.libreTranslate),
+    );
+    await tap(tester, chip);
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
   }
 
   testWidgets('localized filter validation keeps the draft for correction', (
@@ -58,6 +84,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await cleanup(tester);
     expect(find.text('Filtros de contenido'), findsOneWidget);
     await tap(tester, find.text('Filtros de contenido'));
     await tap(tester, find.byTooltip('Añadir filtro de contenido'));
@@ -105,8 +132,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Text replacements'));
-      await tap(tester, find.byTooltip('Add replacement'));
+      await cleanup(tester);
+      await tap(tester, find.text('Add replacement'));
       await tester.enterText(find.byKey(const ValueKey('rule-source')), 'Old');
       await tester.enterText(find.byKey(const ValueKey('rule-target')), 'New');
       await tap(tester, find.text('Save'));
@@ -116,16 +143,14 @@ void main() {
       expect(saved.entries.single.bookId, 6);
       expect(saved.entries.single.enabled, isTrue);
       expect(store.writes.single.entry.id, isEmpty);
-      await tap(tester, find.byType(Switch));
+      await tap(tester, find.byType(Switch), list: RuleKind.replacement);
       expect((await store.load()).rules.entries.single.enabled, isFalse);
       expect(store.writes.last.revision, saved.revision);
       await tap(tester, find.text('All books'));
       expect(find.byType(Switch), findsNothing);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Glossary'));
+      await tap(tester, find.widgetWithText(Tab, 'Glossary'));
       await tap(tester, find.text('All books'));
-      await tap(tester, find.byTooltip('Add term'));
+      await tap(tester, find.text('Add term'));
       await tester.enterText(find.byKey(const ValueKey('rule-source')), 'Yun');
       await tester.enterText(
         find.byKey(const ValueKey('rule-target')),
@@ -135,7 +160,7 @@ void main() {
       final item = (await store.load()).rules.entries.last;
       expect(item.kind, RuleKind.glossary);
       expect(item.bookId, isNull);
-      await tap(tester, find.text('Yun'));
+      await tap(tester, find.text('Yun'), list: RuleKind.glossary);
       await tap(tester, find.text('Delete'));
       await tap(tester, find.text('Remove'));
       expect((await store.load()).rules.entries.length, 1);
@@ -162,8 +187,8 @@ void main() {
         MaterialApp(home: TranslationSettingsPage(repository: store)),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Text replacements'));
-      await tap(tester, find.text('Initial'));
+      await cleanup(tester);
+      await tap(tester, find.text('Initial'), list: RuleKind.replacement);
       await tester.enterText(
         find.byKey(const ValueKey('rule-target')),
         'Draft',
@@ -206,6 +231,7 @@ void main() {
       MaterialApp(home: TranslationSettingsPage(repository: store)),
     );
     await tester.pumpAndSettle();
+    await cleanup(tester);
     await tap(tester, find.text('Content filters'));
     store.nextIssue = RuleIssue.pattern;
     await tap(tester, find.byType(Switch));
@@ -241,8 +267,12 @@ void main() {
         MaterialApp(home: TranslationSettingsPage(repository: store)),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Text replacements'));
-      await tap(tester, find.byTooltip('Reorder rule').first);
+      await cleanup(tester);
+      await tap(
+        tester,
+        find.byTooltip('Reorder rule').first,
+        list: RuleKind.replacement,
+      );
       store.failLoad = true;
       await tap(tester, find.text('Move down'));
       expect(find.text('Could not reload the rules.'), findsOneWidget);
@@ -265,7 +295,7 @@ void main() {
         MaterialApp(home: TranslationSettingsPage(repository: store)),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Translation server'));
+      await chooseLibreTranslate(tester);
       await tester.enterText(
         find.byKey(const ValueKey('server-url')),
         'https://draft.test',
@@ -274,9 +304,12 @@ void main() {
       store.nextIssue = RuleIssue.stale;
       await tap(tester, find.text('Save'));
       expect(find.text('https://draft.test'), findsOneWidget);
+      final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+      expect(find.text(labels.readingRuleServerConflict), findsOneWidget);
       expect(find.text('Save'), findsNothing);
       await tap(tester, find.text('Close'));
-      expect(find.textContaining('other.test'), findsOneWidget);
+      expect(find.text('https://other.test'), findsOneWidget);
+      expect(find.text('https://draft.test'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -289,7 +322,7 @@ void main() {
         MaterialApp(home: TranslationSettingsPage(repository: store)),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Translation server'));
+      await chooseLibreTranslate(tester);
       final address = find.byKey(const ValueKey('server-url'));
       await tester.enterText(address, 'http://remote.test');
       await tap(tester, find.text('Save'));

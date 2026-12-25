@@ -148,7 +148,10 @@ void main() {
     expect(_selected(tester), ReaderTab.updates);
 
     await _select(tester, ReaderTab.history);
-    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    final strings = tester.element(find.byType(ReaderNavigation)).l10n;
+    await tester.tap(find.byTooltip(strings.moreOptions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.activityClear));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
     await _back(tester);

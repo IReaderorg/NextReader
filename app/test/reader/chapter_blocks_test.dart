@@ -44,6 +44,10 @@ class _Page {
     bool accessible = false,
     double? scale,
   }) async {
+    // Compare source text and layout without decorative paragraph padding.
+    await settings.saveReaderOptions(
+      settings.readerOptions.copyWith(paragraphIndent: 0),
+    );
     await tester.pumpWidget(
       ReadingScope(
         preferences: settings,
@@ -592,7 +596,7 @@ void main() {
         prefix + text,
       );
       await page.settings.saveReaderOptions(
-        const ReaderOptions(mode: ReadingMode.infinite),
+        const ReaderOptions(mode: ReadingMode.infinite, paragraphIndent: 0),
       );
       await tester.pumpAndSettle();
       expect(_fields(tester).single.textEditingValue.text, prefix + text);

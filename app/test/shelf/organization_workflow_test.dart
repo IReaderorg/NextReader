@@ -84,6 +84,7 @@ void main() {
         overrides: const {ShelfDisplay.hideCategorized},
       ).encode();
       final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
       await settings.update(shelfView: saved);
       await mount(tester, library, settings: settings);
       final s = tester.element(find.byType(LibraryShelf)).l10n;

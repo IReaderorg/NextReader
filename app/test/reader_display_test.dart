@@ -5,6 +5,8 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'reader/reader_controls.dart';
+
 void main() {
   testWidgets(
     'the reader releases the display request while inactive, covered or closed',
@@ -38,8 +40,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(requests.last, isTrue);
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       expect(requests.last, isFalse);
       await tester.tap(find.text('Notes'));
       await tester.pumpAndSettle();

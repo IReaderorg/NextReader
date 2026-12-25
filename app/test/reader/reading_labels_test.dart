@@ -13,6 +13,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 
+import 'reader_controls.dart';
+
 Widget _app(String language, Widget body, {double scale = 1}) => MaterialApp(
   locale: AppStrings.localeFor(language),
   supportedLocales: AppStrings.supportedLocales,
@@ -94,22 +96,13 @@ void main() {
       expect(find.text('Reading Presets'), findsNothing);
       await tester.tap(find.byKey(const Key('reader-preset-comfortable')));
       await tester.pumpAndSettle();
-      expect(settings.size, 23);
+      expect(settings.size, 24);
       expect(settings.readerOptions.margin, 24);
       await tester.tap(find.text('Colores'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Fondo #000000, texto #FFFFFF'), findsOneWidget);
       final gold = find.text('Dorado cálido');
-      await tester.scrollUntilVisible(
-        gold,
-        160,
-        scrollable: find
-            .byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await showClassicPalette(tester, gold);
       await tester.tap(gold);
       await tester.pumpAndSettle();
       expect(settings.palette, Palette.gold);
@@ -190,6 +183,8 @@ void main() {
         TextDirection.rtl,
       );
       expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('الألوان'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('الألوان'));
       await tester.pumpAndSettle();
       expect(find.byType(ReaderAppearanceControls), findsOneWidget);

@@ -4,6 +4,8 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/preview.dart';
 
+import 'reader/reader_controls.dart';
+
 void main() {
   testWidgets(
     'book search opens a verified passage and reader notes reopen the original selection',
@@ -36,7 +38,7 @@ void main() {
       expect(body().index, 1);
       expect(body().target?.start, 16);
       expect(body().text, body().original);
-      await tap(find.byTooltip('Reader actions'));
+      await openReaderOverflow(tester);
       await tap(find.text('Notes'));
       expect(find.text('This chapter'), findsOneWidget);
       await tap(find.text('A color'));

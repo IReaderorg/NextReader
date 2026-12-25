@@ -59,6 +59,12 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(find.text('Confirm exit'), 200);
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Confirm exit')),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm exit'));
       await tester.pumpAndSettle();
       expect(settings.confirmExit, isTrue);

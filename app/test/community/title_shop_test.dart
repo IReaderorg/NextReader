@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/community/community_services.dart';
 import 'package:nextreader/features/community/presentation/feature_store_page.dart';
+import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import 'community_fixture.dart';
@@ -66,7 +67,10 @@ void main() {
     final s = await mountCommunity(
       tester,
       fixture,
-      SpiritStonesWalletPage(repository: fixture),
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
     );
     expect(fixture.reads, 0);
     expect(find.text(s.communityBookworm), findsOneWidget);
@@ -81,7 +85,10 @@ void main() {
       final s = await mountCommunity(
         tester,
         fixture,
-        SpiritStonesWalletPage(repository: fixture),
+        SpiritStonesWalletPage(
+          repository: fixture,
+          onSignIn: showCloudProfilePage,
+        ),
       );
       expect(find.text('Spring challenge'), findsOneWidget);
       expect(find.text(s.titleEquipped), findsOneWidget);
@@ -102,7 +109,10 @@ void main() {
       final s = await mountCommunity(
         tester,
         fixture,
-        SpiritStonesWalletPage(repository: fixture),
+        SpiritStonesWalletPage(
+          repository: fixture,
+          onSignIn: showCloudProfilePage,
+        ),
       );
       final purchase = communityField('purchase-title_bookworm');
       expect(

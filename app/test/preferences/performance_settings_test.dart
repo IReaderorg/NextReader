@@ -272,9 +272,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Max performance mode'));
       await tester.pumpAndSettle();
+      expect(prefs.maxPerformanceMode, isTrue);
+      expect(prefs.effectiveThumbnailQuality, ThumbnailQuality.low);
+      expect(prefs.thumbnailQuality, ThumbnailQuality.high);
+      final quality = find.byType(PopupMenuButton<ThumbnailQuality>);
+      expect(
+        tester.widget<PopupMenuButton<ThumbnailQuality>>(quality).enabled,
+        isFalse,
+      );
+      await tester.tap(find.text('Max performance mode'));
+      await tester.pumpAndSettle();
+      expect(prefs.effectiveThumbnailQuality, ThumbnailQuality.high);
+      await tester.tap(quality);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Low (128 px)'));
       await tester.pumpAndSettle();
-      expect(prefs.maxPerformanceMode, isTrue);
       expect(prefs.thumbnailQuality, ThumbnailQuality.low);
 
       // Narrow Arabic RTL at 2x text scale.

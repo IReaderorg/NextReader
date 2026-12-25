@@ -178,10 +178,10 @@ void main() {
 
     await mount();
     final s = tester.element(find.byType(PlatformSettingsPage)).l10n;
-    expect(find.text(s.optionsNewWindowHint), findsNothing);
+    expect(find.text(s.readerWindowHint), findsNothing);
     windows.supported = true;
     await mount();
-    expect(find.text(s.optionsNewWindowHint), findsOneWidget);
+    expect(find.text(s.readerWindowHint), findsOneWidget);
     expect(windows.attempts, isEmpty);
   }, variant: desktop);
 

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/chapter_list.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
@@ -133,8 +134,13 @@ void main() {
 
     final jump = find.byTooltip('Jump to first unread');
     expect(jump, findsOneWidget);
+    await tester.ensureVisible(jump);
+    await tester.pumpAndSettle();
+    expect(jump.hitTestable(), findsOneWidget);
     await tester.tap(jump);
     await tester.pumpAndSettle();
+    expect(tester.widget<ChapterList>(find.byType(ChapterList)).anchor, 1);
+    expect(find.text('Chapter 2').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -162,6 +168,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.text('Daily average'),
+        find.byType(ListView).first,
+        const Offset(0, -240),
+      );
       expect(find.text('Daily average'), findsOneWidget);
       expect(find.text('10m'), findsOneWidget);
       expect(find.text('Preferred reading speed'), findsOneWidget);
@@ -189,6 +200,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(ReadingHub)).l10n;
+      final average = find.text(labels.insightDailyAverage);
+      await tester.dragUntilVisible(
+        average,
+        find.byType(ListView).first,
+        const Offset(0, -240),
+      );
+      final row = find
+          .ancestor(of: average, matching: find.byType(MergeSemantics))
+          .first;
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(labels.insightDuration(0)),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

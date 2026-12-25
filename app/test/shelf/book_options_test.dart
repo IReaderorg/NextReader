@@ -40,7 +40,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Show all'), findsOneWidget);
+      expect(
+        find.byIcon(Icons.check_box_outline_blank_rounded),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.text('Unread')).semanticsLabel,
+        'Unread, Show all',
+      );
       await tester.tap(find.text('Unread'));
       await tester.pumpAndSettle();
       expect(find.text('Show only'), findsOneWidget);

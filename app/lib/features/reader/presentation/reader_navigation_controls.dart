@@ -207,39 +207,13 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
     IconData icon,
     double current,
     ReaderOptions Function(int) update,
-  ) {
-    double? draft;
-    return StatefulBuilder(
-      builder: (context, refresh) {
-        final labels = context.l10n;
-        final value = draft ?? current;
-        return Row(
-          children: [
-            Tooltip(message: label, child: Icon(icon)),
-            Expanded(
-              child: Slider(
-                value: value.clamp(0.0, 64.0),
-                min: 0,
-                max: 64,
-                divisions: 64,
-                label: labels.formatNumber(value.round()),
-                semanticFormatterCallback: (n) => labels.readerOptionSemantics(
-                  label,
-                  labels.formatNumber(n.round()),
-                ),
-                onChanged: (n) => refresh(() => draft = n),
-                onChangeEnd: (n) {
-                  refresh(() => draft = null);
-                  _save(update(n.round()));
-                },
-              ),
-            ),
-            Text(labels.formatNumber(value.round())),
-          ],
-        );
-      },
-    );
-  }
+  ) => _MarginControl(
+    key: ValueKey(icon),
+    label: label,
+    icon: icon,
+    value: current,
+    onCommit: (n) => _save(update(n)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -288,14 +262,14 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               ? Icons.border_left_rounded
               : Icons.swap_horiz_rounded,
           widget.settings.sideMargin,
-          (n) => options.copyWith(margin: n),
+          (n) => widget.settings.readerOptions.copyWith(margin: n),
         ),
         if (options.separateMargins)
           _margin(
             strings.readerRightMargin,
             Icons.border_right_rounded,
             options.rightMargin?.toDouble() ?? widget.settings.sideMargin,
-            (n) => options.copyWith(rightMargin: n),
+            (n) => widget.settings.readerOptions.copyWith(rightMargin: n),
           ),
         _margin(
           options.separateMargins
@@ -305,14 +279,14 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               ? Icons.border_top_rounded
               : Icons.swap_vert_rounded,
           widget.settings.verticalMargin,
-          (n) => options.copyWith(verticalMargin: n),
+          (n) => widget.settings.readerOptions.copyWith(verticalMargin: n),
         ),
         if (options.separateMargins)
           _margin(
             strings.readerBottomMargin,
             Icons.border_bottom_rounded,
             options.bottomMargin?.toDouble() ?? widget.settings.verticalMargin,
-            (n) => options.copyWith(bottomMargin: n),
+            (n) => widget.settings.readerOptions.copyWith(bottomMargin: n),
           ),
         const SizedBox(height: Space.lg),
         Text(strings.readerContentPadding, style: heading),
@@ -320,13 +294,13 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
           strings.readerContentTop,
           Icons.vertical_align_top_rounded,
           options.contentTop.toDouble(),
-          (n) => options.copyWith(contentTop: n),
+          (n) => widget.settings.readerOptions.copyWith(contentTop: n),
         ),
         _margin(
           strings.readerContentBottom,
           Icons.vertical_align_bottom_rounded,
           options.contentBottom.toDouble(),
-          (n) => options.copyWith(contentBottom: n),
+          (n) => widget.settings.readerOptions.copyWith(contentBottom: n),
         ),
         const SizedBox(height: Space.lg),
         Text(strings.displaySettings, style: heading),
@@ -571,6 +545,59 @@ class _ReaderScrollbarControlsState extends State<ReaderScrollbarControls> {
             },
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// A rebuild caused by another control must not cancel an in-progress drag.
+class _MarginControl extends StatefulWidget {
+  const _MarginControl({
+    required super.key,
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.onCommit,
+  });
+
+  final String label;
+  final IconData icon;
+  final double value;
+  final ValueChanged<int> onCommit;
+
+  @override
+  State<_MarginControl> createState() => _MarginControlState();
+}
+
+class _MarginControlState extends State<_MarginControl> {
+  double? _draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.l10n;
+    final value = _draft ?? widget.value;
+    final displayed = labels.formatNumber(value.round());
+    return Row(
+      children: [
+        Tooltip(message: widget.label, child: Icon(widget.icon)),
+        Expanded(
+          child: Slider(
+            value: value.clamp(0.0, 64.0),
+            max: 64,
+            divisions: 64,
+            label: displayed,
+            semanticFormatterCallback: (n) => labels.readerOptionSemantics(
+              widget.label,
+              labels.formatNumber(n.round()),
+            ),
+            onChanged: (n) => setState(() => _draft = n),
+            onChangeEnd: (n) {
+              setState(() => _draft = null);
+              widget.onCommit(n.round());
+            },
+          ),
+        ),
+        Text(displayed),
       ],
     );
   }

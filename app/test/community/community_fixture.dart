@@ -309,6 +309,7 @@ Future<AppStrings> mountCommunity(
   double scale = 1,
   bool dark = false,
 }) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final settings = SyncConfigFixture.connected();
   await tester.pumpWidget(
     AppServicesScope(

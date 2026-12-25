@@ -116,15 +116,21 @@ class _SuggestionsState extends State<_Suggestions> {
   void initState() {
     super.initState();
     _results = _load();
-    _visibility = widget.page.service.registry.changes.listen((_) {
-      if (mounted) setState(() => _results = _load());
-    });
+    _visibility = widget.page.service.registry.changes.listen((_) => _reload());
   }
 
   @override
   void dispose() {
     unawaited(_visibility.cancel());
     super.dispose();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    final next = _load();
+    setState(() {
+      _results = next;
+    });
   }
 
   Future<List<Book>> _load() async {
@@ -166,7 +172,7 @@ class _SuggestionsState extends State<_Suggestions> {
       );
       if (!mounted) return;
       widget.page.onReturn();
-      if (mounted) setState(() => _results = _load());
+      _reload();
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -183,10 +189,7 @@ class _SuggestionsState extends State<_Suggestions> {
       if (snapshot.hasError) {
         return ListTile(
           title: Text(strings.shelfLoadFailed),
-          trailing: TextButton(
-            onPressed: () => setState(() => _results = _load()),
-            child: Text(strings.retry),
-          ),
+          trailing: TextButton(onPressed: _reload, child: Text(strings.retry)),
         );
       }
       final books = snapshot.requireData

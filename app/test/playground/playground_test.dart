@@ -306,6 +306,17 @@ void main() {
       expect(await service.library.linkedIds(), isEmpty);
       expect(find.text(strings.storageHubOfflineRatio(8, 24)), findsOneWidget);
       expect(find.text(strings.storageHubProtected(8)), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(strings.playgroundSampleTitle),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(StorageCleanupPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text(strings.playgroundSampleTitle), findsWidgets);
       Navigator.pop(cleanup);
       await tester.pumpAndSettle();

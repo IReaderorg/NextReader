@@ -26,6 +26,8 @@ const _slider = Key('reader-brightness');
 
 class _RejectingStore extends Fake implements SharedPreferences {
   @override
+  bool containsKey(String key) => false;
+  @override
   Object? get(String key) => null;
   @override
   double? getDouble(String key) => null;

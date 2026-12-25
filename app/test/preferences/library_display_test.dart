@@ -105,7 +105,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lectura finalizada'), findsOneWidget);
     expect(find.text('Lectura iniciada'), findsOneWidget);
-    expect(find.text('Mostrar todo'), findsWidgets);
+    expect(
+      tester.widget<Text>(find.text('Lectura finalizada')).semanticsLabel,
+      'Lectura finalizada, Mostrar todo',
+    );
     await tester.tap(find.text('Lectura finalizada'));
     await tester.pumpAndSettle();
     expect(find.text('Mostrar solo'), findsOneWidget);

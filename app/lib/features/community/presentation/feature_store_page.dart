@@ -9,7 +9,6 @@ import '../../security/security_controller.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 import 'community_controls.dart';
-import 'leaderboard_profile_page.dart';
 
 part 'spirit_stone_shop.dart';
 
@@ -17,11 +16,6 @@ Future<void> showFeatureStorePage(
   BuildContext context, {
   CommunityRepository? repository,
 }) => openCommunityPage(context, repository, FeatureStorePage.new);
-
-Future<void> showSpiritStonesPage(
-  BuildContext context, {
-  CommunityRepository? repository,
-}) => openCommunityPage(context, repository, SpiritStonesWalletPage.new);
 
 class FeatureStorePage extends StatefulWidget {
   const FeatureStorePage({super.key, required this.repository});
@@ -404,9 +398,14 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
 }
 
 class SpiritStonesWalletPage extends StatefulWidget {
-  const SpiritStonesWalletPage({super.key, required this.repository});
+  const SpiritStonesWalletPage({
+    super.key,
+    required this.repository,
+    required this.onSignIn,
+  });
 
   final CommunityRepository repository;
+  final Future<void> Function(BuildContext context) onSignIn;
 
   @override
   State<SpiritStonesWalletPage> createState() => _SpiritStonesWalletPageState();
@@ -678,6 +677,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: ListView(
+                    key: ValueKey(profile?.id),
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       if (_error != null)
@@ -715,10 +715,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                                   children: [
                                     FilledButton(
                                       onPressed: () async {
-                                        await showCloudProfilePage(
-                                          context,
-                                          repository: widget.repository,
-                                        );
+                                        await widget.onSignIn(context);
                                         if (mounted) await _load();
                                       },
                                       child: Text(s.signIn),

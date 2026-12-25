@@ -85,7 +85,9 @@ Future<AppStrings> _mount(
     ),
   );
   await tester.pumpAndSettle();
-  return tester.element(find.byType(TranslationSettingsPage)).l10n;
+  final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+  await _tap(tester, find.text(labels.glossary));
+  return labels;
 }
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
@@ -103,10 +105,27 @@ void main() {
       final s = await _mount(tester, service);
       final sync = find.text(s.readingRuleSync);
       await _tap(tester, sync);
-      expect(find.text(s.readingRuleSyncConfirm(_destination)), findsOneWidget);
-      expect(find.textContaining('https://single.example.org'), findsNothing);
-      expect(find.textContaining('Private notes'), findsNothing);
-      expect(find.textContaining('Personal text'), findsNothing);
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text(s.readingRuleSyncConfirm(_destination)),
+        ),
+        findsOneWidget,
+      );
+      // The editor underneath the dialog still contains the user's terms.
+      for (final sensitive in [
+        'https://single.example.org',
+        'Private notes',
+        'Personal text',
+        'Private translation',
+      ]) {
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(sensitive)),
+          findsNothing,
+        );
+      }
       expect(service.calls, isEmpty);
       await _tap(tester, find.text(s.cancel));
       expect(service.calls, isEmpty);

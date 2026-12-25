@@ -89,7 +89,13 @@ void main() {
     expect(find.text('کتابخانه'), findsAtLeastNWidgets(2));
     await tester.tap(find.text('منابع').last);
     await tester.pumpAndSettle();
-    expect(find.text('منابع'), findsAtLeastNWidgets(2));
+    expect(find.text('منابع'), findsOneWidget);
+    expect(find.text('مرور'), findsOneWidget);
+    expect(find.text('نصب‌شده‌ها'), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text('مرور'))),
+      TextDirection.rtl,
+    );
     expect(tester.takeException(), isNull);
   });
 }

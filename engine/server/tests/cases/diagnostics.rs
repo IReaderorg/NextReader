@@ -34,7 +34,11 @@ fn diagnostics_are_read_only_and_the_server_library_is_authoritative() {
         ("night_owl", "session"),
         ("quote_collector", "quote"),
     ] {
-        assert!(badges.iter().any(|entry| entry["id"] == id && entry["unit"] == unit));
+        assert!(
+            badges
+                .iter()
+                .any(|entry| entry["id"] == id && entry["unit"] == unit)
+        );
     }
 }
 

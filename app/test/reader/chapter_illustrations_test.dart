@@ -157,6 +157,14 @@ Future<Book> _open(
   return book;
 }
 
+// The reader overlays a fixed toolbar. Keep the target away from both bars.
+Future<void> _tapInChapter(WidgetTester tester, Finder target) async {
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pumpAndSettle();
+  await tester.tap(target.hitTestable());
+  await tester.pumpAndSettle();
+}
+
 ReaderNavigationBar _bar(WidgetTester tester) =>
     tester.widget<ReaderNavigationBar>(find.byType(ReaderNavigationBar));
 AppStrings _labels(WidgetTester tester) =>
@@ -218,7 +226,7 @@ void main() {
       expect(_prose(tester), ['Sol luz']);
       expect(library.calls, isEmpty);
       expect(find.text(labels.chapterIllustrationsOriginal), findsOneWidget);
-      await tapVisible(tester, find.text(labels.showOriginal));
+      await _tapInChapter(tester, find.text(labels.showOriginal));
       expect(_prose(tester), ['Mar 🌊', 'luz']);
       expect(library.calls, hasLength(1));
       expect(tester.takeException(), isNull);
@@ -239,7 +247,8 @@ void main() {
       expect(position.maxScrollExtent, greaterThan(6000));
       final height = position.maxScrollExtent;
       expect(library.calls.map((call) => call.$3), [0, 1]);
-      position.jumpTo(height);
+      // Leave space for both final images above the chapter actions.
+      position.jumpTo(height - position.viewportDimension * .4);
       await tester.pumpAndSettle();
       expect(library.calls, hasLength(2));
       library.reply = () async => Uint8List.fromList(_png);
@@ -252,6 +261,9 @@ void main() {
         findsNothing,
       );
       expect(position.maxScrollExtent, height);
+      position.jumpTo(height);
+      await tester.pumpAndSettle();
+      expect(library.calls.map((call) => call.$3), [0, 1, 22, 23]);
       expect(_bar(tester).progress.value, 1);
     },
   );
@@ -273,7 +285,7 @@ void main() {
       expect(find.textContaining('private body'), findsNothing);
       final pending = Completer<Uint8List>();
       library.reply = () => pending.future;
-      await tapVisible(tester, find.byTooltip(strings.retry));
+      await _tapInChapter(tester, find.byTooltip(strings.retry));
       library.reply = () async => Uint8List.fromList(_png);
       _bar(tester).next!();
       await tester.pumpAndSettle();
@@ -422,7 +434,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
       expect(library.calls, hasLength(2));
-      await tapVisible(tester, find.byTooltip(_labels(tester).retry));
+      await _tapInChapter(tester, find.byTooltip(_labels(tester).retry));
       expect(library.calls, hasLength(3));
       expect(find.byType(Image), findsOneWidget);
       expect(find.byType(ReaderNavigationBar), findsOneWidget);

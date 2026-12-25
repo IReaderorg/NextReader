@@ -952,7 +952,12 @@ class _ChapterCommentsState extends State<_ChapterComments> {
   Future<ChapterReview?> _read() =>
       widget.store.getChapterReview(widget.bookId, widget.chapterIndex);
 
-  void _reload() => setState(() => _local = _read());
+  void _reload() {
+    final next = _read();
+    setState(() {
+      _local = next;
+    });
+  }
 
   Future<void> _write() async {
     await showChapterReviewDialog(

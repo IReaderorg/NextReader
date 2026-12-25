@@ -181,10 +181,14 @@ void main() {
       expect(find.byType(FloatingActionButton), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Read'), findsOneWidget);
 
-      // Share copies summary to clipboard.
+      // Share previews bibliographic data and requires a separate Copy action.
       await tester.tap(find.byTooltip('Book actions'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(copied, isNull);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
       expect(copied, contains('Starlight Chronicle'));
       expect(copied, contains('Author A'));

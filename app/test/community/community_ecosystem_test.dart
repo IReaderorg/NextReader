@@ -128,7 +128,15 @@ void main() {
       fixture,
       CommunityLeaderboardPage(repository: fixture),
     );
-    expect(find.text(s.communityYou(ranking.username)), findsOneWidget);
+    for (final placement in ['podium', 'rank', 'pinned']) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(('hall', placement, ranking.userId))),
+          matching: find.text(s.communityYou(ranking.username)),
+        ),
+        findsOneWidget,
+      );
+    }
     expect(find.byTooltip(s.communitySyncStats), findsNothing);
     expect(fixture.approvalRequests, isEmpty);
   });

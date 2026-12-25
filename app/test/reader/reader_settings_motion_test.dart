@@ -149,30 +149,15 @@ void main() {
           disabled: option == 'system',
         );
         final button = find.text(labels.general);
-        final surface = Theme.of(tester.element(button)).colorScheme.surface;
         await tester.tap(button);
         await tester.pump();
         final heading = find.text(labels.translationSettingsTitle);
         expect(heading.hitTestable(), findsOneWidget);
-        final fills = find.descendant(
-          of: find.byType(PreferencesSheet),
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is DecoratedBox &&
-                w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).color == surface &&
-                (w.decoration as BoxDecoration).borderRadius == Space.pill,
-          ),
-        );
-        expect(
-          fills.evaluate().any((element) {
-            final box = element.renderObject! as RenderBox;
-            return (box.localToGlobal(Offset.zero) & box.size).contains(
-              tester.getCenter(button),
-            );
-          }),
-          isTrue,
-        );
+        final controller = DefaultTabController.of(tester.element(button));
+        expect(controller.index, 1);
+        expect(controller.animation!.value, 1);
+        expect(controller.animationDuration, Duration.zero);
+        expect(controller.indexIsChanging, isFalse);
         await tester.drag(heading, const Offset(-265, 0));
         await tester.pumpAndSettle();
         expect(heading.hitTestable(), findsOneWidget);
@@ -215,7 +200,7 @@ void main() {
   });
 
   testWidgets(
-    'scaled Arabic uses two rows and swipes toward the next logical tab',
+    'scaled Arabic scrolls the tab strip and swipes to the next logical tab',
     (tester) async {
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
@@ -224,7 +209,9 @@ void main() {
       final second = tester.getCenter(find.text(labels.general));
       final third = tester.getCenter(find.text(labels.readerColors));
       expect(first.dx, greaterThan(second.dx));
-      expect(third.dy, greaterThan(first.dy));
+      expect(third.dy, first.dy);
+      expect(third.dx, lessThan(second.dx));
+      expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
       await tester.drag(find.text(labels.readerPresets), const Offset(235, 0));
       await tester.pumpAndSettle();
       expect(
@@ -232,6 +219,8 @@ void main() {
         findsOneWidget,
       );
       final fonts = find.text(labels.readerFonts);
+      await tester.ensureVisible(fonts);
+      await tester.pumpAndSettle();
       Focus.of(tester.element(fonts)).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -302,6 +291,8 @@ void main() {
     final settings = ReadingPreferences(null);
     addTearDown(settings.dispose);
     final labels = await _open(tester, settings, narrow: true);
+    await tester.ensureVisible(find.text(labels.readerFonts));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(labels.readerFonts));
     await tester.pumpAndSettle();
     final pager = tester.widget(find.byType(TabBarView));
@@ -320,6 +311,8 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
     }
     expect(tester.widget(find.byType(TabBarView)), same(pager));
+    await tester.ensureVisible(find.text(labels.reader));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(labels.reader));
     await tester.pump(const Duration(milliseconds: 35));
     await tester.binding.handlePopRoute();

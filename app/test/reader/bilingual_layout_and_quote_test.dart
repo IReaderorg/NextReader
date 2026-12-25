@@ -15,6 +15,7 @@ import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../translation/translation_fixture.dart';
+import 'reader_controls.dart';
 
 void main() {
   test(
@@ -230,8 +231,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Reader actions'));
-    await tester.pumpAndSettle();
+    await openReaderOverflow(tester);
     await tester.tap(find.text('Save quote'));
     await tester.pumpAndSettle();
 

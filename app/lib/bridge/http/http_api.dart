@@ -3554,7 +3554,9 @@ Future<CloudProfile> communityUpdateProfile({
   required CommunityProfilePatch input,
 }) async => _one(
   await httpApiClient.call('community_update_profile', {
-    'input': input.toJson(),
+    // Older servers reject unknown fields. Omit only absent values. A supplied
+    // account guard must never be dropped, even if the server rejects it.
+    'input': input.toJson()..removeWhere((_, value) => value == null),
   }),
   CloudProfile.fromJson,
 );

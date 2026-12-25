@@ -76,7 +76,10 @@ void main() {
       await settings.saveReaderOptions(_saved(settings.readerOptions));
       await tester.pumpAndSettle();
       final text = tester.widgetList<Text>(blocks);
-      expect(text.map((t) => t.textSpan!.toPlainText()).join('\n'), passage);
+      expect(
+        text.map((t) => t.textSpan!.toPlainText()).join('\n'),
+        '    The tide carries the quiet boats back to the shore.\n' * 190,
+      );
       for (final block in text) {
         _check(block.style!, Colors.white);
       }
@@ -230,7 +233,7 @@ void main() {
       expect(_style(tester).shadows, isNull);
       expect(_style(tester).color, Colors.white);
       final field = tester.state<EditableTextState>(find.byType(EditableText));
-      const range = TextSelection(baseOffset: 4, extentOffset: 6);
+      const range = TextSelection(baseOffset: 8, extentOffset: 10);
       field.widget.controller.selection = range;
       await tester.pump();
       expect(field.textEditingValue.selection, range);
@@ -240,7 +243,8 @@ void main() {
       _check(_style(tester), Colors.black);
       expect(tester.getSize(find.byType(SelectableText)), before);
       expect(field.textEditingValue.selection, range);
-      expect(field.textEditingValue.text, passage);
+      expect(field.textEditingValue.text, '    Rio 🛶\n    Under the moon.');
+      expect(range.textInside(field.textEditingValue.text), '🛶');
       // Neighboring grays either side of the reference luminance cutoff.
       for (final (ink, shadow) in [
         (0xffb2b2b2, Colors.white),

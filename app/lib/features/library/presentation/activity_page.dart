@@ -387,8 +387,13 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  // Traverse the feed only when applying an action. Selection insertion order
+  // can differ from display order after Invert, Select All or manual taps.
+  Iterable<ChapterActivity> get _selectedInDisplayOrder =>
+      items.where((event) => _selected.contains((event.bookId, event.index)));
+
   Future<void> _downloadBatch(
-    List<ChapterActivity> targets,
+    Iterable<ChapterActivity> targets,
     Map<int, Book> books,
   ) async {
     final service = _downloads;
@@ -476,8 +481,8 @@ class _ActivityPageState extends State<ActivityPage> {
   Future<void> _changeSelected({bool? read, bool? bookmarked}) async {
     if (!_selecting || _busy || _replacing || widget.history) return;
     final grouped = <int, List<int>>{};
-    for (final row in _selected) {
-      grouped.putIfAbsent(row.$1, () => []).add(row.$2);
+    for (final event in _selectedInDisplayOrder) {
+      grouped.putIfAbsent(event.bookId, () => []).add(event.index);
     }
     final ticket = generation;
     setState(() => _busy = true);
@@ -1731,7 +1736,10 @@ class _ActivityPageState extends State<ActivityPage> {
                           icon: const Icon(Icons.download_outlined),
                           onPressed: _busy
                               ? null
-                              : () => _downloadBatch(selectedEvents, books),
+                              : () => _downloadBatch(
+                                  _selectedInDisplayOrder,
+                                  books,
+                                ),
                         ),
                       IconButton(
                         tooltip: s.bookmark,

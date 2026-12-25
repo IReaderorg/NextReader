@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/preview.dart';
+
+import 'support/category_rules_fixture.dart';
 
 void main() {
   testWidgets(
@@ -11,7 +14,11 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final library = PreviewLibrary(empty: true);
-      await tester.pumpWidget(NextReader(library: library));
+      final services = AppServices.create(
+        categoryRules: CategoryRulesFixture(library),
+      );
+      addTearDown(services.dispose);
+      await tester.pumpWidget(NextReader(library: library, services: services));
       await tester.pumpAndSettle();
       expect(find.text('The Night Ferry'), findsNothing);
       await tester.tap(find.text('Import a file'));
@@ -20,6 +27,8 @@ void main() {
       await tester.tap(find.text('The Night Ferry').first);
       await tester.pumpAndSettle();
       expect(find.text('Summary'), findsNothing);
+      await tester.ensureVisible(find.text('Start reading'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Start reading'));
       await tester.pumpAndSettle();
       expect(find.textContaining('The last ferry'), findsOneWidget);

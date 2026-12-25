@@ -1,4 +1,28 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/statistics/domain/statistics.dart';
+import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
+
+/// The outer list builds sections lazily. Its horizontal carousels must not
+/// become the scroll target when they enter the viewport.
+Future<void> revealHub(
+  WidgetTester tester,
+  Finder target, {
+  bool earlier = false,
+}) async {
+  final list = find
+      .descendant(
+        of: find.byType(ReadingHub),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(
+    target,
+    earlier ? -300 : 300,
+    scrollable: list,
+  );
+  await tester.pumpAndSettle();
+}
 
 /// Public snapshot fixture shared by Reading Hub and its quote integration.
 /// The corresponding Rust thresholds are tested in the statistics domain.

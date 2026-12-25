@@ -14,8 +14,8 @@ void main() {
       expect(options.volumeKeys, isFalse);
       expect(options.volume(up: true), isNull);
       expect(options.tap(.1), ReadingAction.controls);
-      expect(settings.sideMargin, 20);
-      expect(settings.verticalMargin, 16);
+      expect(settings.sideMargin, 18);
+      expect(settings.verticalMargin, 14);
     },
   );
 
@@ -64,8 +64,8 @@ void main() {
       await restored.saveReaderOptions(
         restored.readerOptions.copyWith(automaticMargins: true),
       );
-      expect(restored.sideMargin, 20);
-      expect(restored.verticalMargin, 16);
+      expect(restored.sideMargin, 18);
+      expect(restored.verticalMargin, 14);
     },
   );
 
@@ -95,7 +95,7 @@ void main() {
     const base = ReaderOptions();
     expect(base.scrollSpeed, 1);
     expect(base.copyWith(scrollSpeed: 0).scrollSpeed, 1);
-    expect(base.copyWith(scrollSpeed: 27).scrollSpeed, 8);
+    expect(base.copyWith(scrollSpeed: 27).scrollSpeed, 20);
     final fast = base.copyWith(scrollSpeed: 4);
     expect(ReaderOptions.restore(fast.encode()).scrollSpeed, 4);
     expect(

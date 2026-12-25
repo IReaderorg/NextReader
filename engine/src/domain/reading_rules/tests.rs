@@ -322,12 +322,20 @@ fn rejects_blank_fields_incompatible_kinds_bad_regex_and_bounded_repeat_explosio
     };
     validate_edit(&replacement).expect("regex replacements are supported");
     assert_eq!(
-        apply(std::slice::from_ref(&replacement), 4, "Sea 3 and Sea 7", false)
-            .expect("replace both matches"),
+        apply(
+            std::slice::from_ref(&replacement),
+            4,
+            "Sea 3 and Sea 7",
+            false
+        )
+        .expect("replace both matches"),
         "Bay and Bay"
     );
     replacement.source = "(".into();
-    assert_eq!(validate_edit(&replacement).expect_err("invalid replacement"), "rules.pattern");
+    assert_eq!(
+        validate_edit(&replacement).expect_err("invalid replacement"),
+        "rules.pattern"
+    );
     for source in [r"(", r"(?<=abc)x", r"(cat)\1"] {
         assert_eq!(
             validate_edit(&pattern("a", source)).expect_err("pattern"),

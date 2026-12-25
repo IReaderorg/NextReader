@@ -453,7 +453,9 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
         style: quote.style,
         onEdit: widget.onEdit,
         actions: [
-          if (_exporting)
+          // Keep the action locked until dismissal, without animating a card
+          // behind the non-opaque export sheet.
+          if (_exporting && ModalRoute.isCurrentOf(context) != false)
             const SizedBox.square(
               dimension: Space.target,
               child: Center(
@@ -462,6 +464,7 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
             )
           else
             PopupMenuButton<VoidCallback>(
+              enabled: !_exporting,
               onSelected: (action) => action(),
               key: ValueKey(('quote-menu', quote.id)),
               tooltip: strings.moreOptions,

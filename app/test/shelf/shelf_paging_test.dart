@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/platform/platform_services.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
@@ -267,14 +268,19 @@ void main() {
           .position;
       Finder row(int id) =>
           find.byWidgetPredicate((w) => w is ShelfTile && w.book.id == id);
+      final viewport = find.byType(BookViewport);
+      final columns = Space.gridColumns(
+        tester.getSize(viewport).width,
+        tester.widget<BookViewport>(viewport).columns,
+      );
       final stride =
-          tester.getTopLeft(row(3)).dy - tester.getTopLeft(row(1)).dy;
+          tester.getTopLeft(row(columns + 1)).dy - tester.getTopLeft(row(1)).dy;
       expect(stride, greaterThan(0));
       for (final page in [1, 2]) {
         final hold = Completer<void>();
         library.holdPage = hold;
         final end = page * ShelfPages.size;
-        position.jumpTo((end ~/ 2 - 1) * stride);
+        position.jumpTo(((end - 2) ~/ columns) * stride);
         await tester.pump();
         await tester.pump();
         expect(library.pages, hasLength(page));

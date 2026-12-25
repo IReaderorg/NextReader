@@ -4,6 +4,7 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/library/presentation/backup_preview.dart';
+import 'package:nextreader/features/more/presentation/more_page.dart';
 import 'package:nextreader/features/storage/domain/destination.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -261,7 +262,14 @@ void main() {
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
       Future<void> review() async {
-        await tester.tap(find.text('Backup and restore'));
+        final backup = find.text('Backup and restore');
+        await tester.scrollUntilVisible(
+          backup,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(backup);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Restore Backup'));
         await tester.pumpAndSettle();
@@ -289,7 +297,22 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Settings').first);
+      final more = find.byType(MorePage);
+      expect(more, findsOneWidget);
+      final settings = find.descendant(
+        of: more,
+        matching: find.byIcon(Icons.settings_outlined),
+      );
+      await tester.scrollUntilVisible(
+        settings,
+        -200,
+        scrollable: find.descendant(
+          of: more,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(settings.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
     },

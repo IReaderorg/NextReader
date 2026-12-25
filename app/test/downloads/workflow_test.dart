@@ -158,7 +158,10 @@ void main() {
       expect(find.text('Synopsis'), findsOneWidget);
       expect(find.text('Salt.'), findsOneWidget);
       catalog.release.complete();
-      await tester.tap(find.text('Start reading'));
+      final start = find.text('Start reading');
+      await Scrollable.ensureVisible(tester.element(start), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(start.hitTestable());
       await tester.pumpAndSettle();
       expect(find.textContaining('Read Spring'), findsOneWidget);
       await tester.tap(find.byTooltip('Next chapter'));
@@ -211,7 +214,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('More').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Downloads'));
+    await tester.scrollUntilVisible(
+      find.text('Downloads'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Downloads'));
     await tester.pumpAndSettle();

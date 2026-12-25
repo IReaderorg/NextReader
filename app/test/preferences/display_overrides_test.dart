@@ -5,6 +5,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'appearance_controls.dart';
+
 Future<AppStrings> _open(
   WidgetTester tester,
   ReadingPreferences settings,
@@ -74,15 +76,8 @@ void main() {
       customToolbarColor: 0x654321,
     );
     final s = await _open(tester, settings, showAppearancePreferences);
-    final reset = find.descendant(
-      of: find.byKey(const Key('appearance-toolbar-color')),
-      matching: find.text(s.optionsAccentDefault),
-    );
-    await tester.scrollUntilVisible(
-      reset,
-      180,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await openAppearanceColor(tester, 'appearance-toolbar-color');
+    final reset = find.widgetWithText(ChoiceChip, s.optionsAccentDefault);
     await tester.ensureVisible(reset);
     await tester.pumpAndSettle();
     await tester.tap(reset);

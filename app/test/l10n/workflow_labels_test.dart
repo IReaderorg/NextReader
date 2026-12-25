@@ -88,8 +88,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Centro de lectura'), findsOneWidget);
+      await revealHub(tester, find.text('Diario'));
       expect(find.text('Diario'), findsOneWidget);
+      await revealHub(tester, find.text('120 PPM'));
       expect(find.text('120 PPM'), findsOneWidget);
+      await revealHub(tester, find.text('Insignias de lectura'));
       expect(find.text('Insignias de lectura'), findsOneWidget);
       expect(find.text('Reading badges'), findsNothing);
       await tester.pumpWidget(

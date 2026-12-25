@@ -45,6 +45,7 @@ class _Updates extends PreviewLibrary {
   int clearedUpdates = 0;
   int changes = 0;
   int refreshes = 0;
+  final refreshedBooks = <List<int>>[];
   bool mapped = true;
   Completer<void>? wait;
 
@@ -151,6 +152,7 @@ class _Updates extends PreviewLibrary {
                 open: (_, index) async => opened.add(index),
                 onChanged: () => changes++,
                 onRefresh: () async => refreshes++,
+                onRefreshBooks: (ids) async => refreshedBooks.add(ids.toList()),
                 onSelectionChanged: selectionEvents.add,
               ),
             ),
@@ -350,6 +352,7 @@ void main() {
         ],
         const ActivityFilter.category(2): const [],
       };
+      await library.assign(1, 2, true);
       final s = await library.show(tester);
       expect(find.text('BeyondPageOne'), findsNothing);
 
@@ -382,7 +385,10 @@ void main() {
       // Refresh preserves the active category filter.
       await tester.tap(find.byTooltip(s.refresh));
       await tester.pumpAndSettle();
-      expect(library.refreshes, 1);
+      expect(library.refreshes, 0);
+      expect(library.refreshedBooks, [
+        [2],
+      ]);
       expect(library.filters.last, const ActivityFilter.category(1));
       expect(library.offsets.last, 0);
 
@@ -411,9 +417,16 @@ void main() {
       await tester.tap(find.text('Fantasy'));
       await tester.pumpAndSettle();
       library.categories = const [Collection(2, 'Empty Shelf')];
+      await library.deleteCollection(1);
       await tester.tap(find.byTooltip(s.refresh));
       await tester.pumpAndSettle();
       expect(library.filters.last, const ActivityFilter.all());
+      expect(library.refreshedBooks, [
+        [2],
+      ]);
+      await tester.tap(find.byTooltip(s.refresh));
+      await tester.pumpAndSettle();
+      expect(library.refreshes, 1);
 
       // History does not show the Updates category filter button.
       await library.show(tester, history: true);
@@ -577,15 +590,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(s.selectBetween));
       await tester.pumpAndSettle();
-      expect(find.text('3'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '3'), findsOneWidget);
 
       // Invert leaves only row 4; Select All selects all 4.
       await tester.tap(find.byTooltip(s.invertSelection));
       await tester.pumpAndSettle();
-      expect(find.text('1'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '1'), findsOneWidget);
       await tester.tap(find.byTooltip(s.selectAll));
       await tester.pumpAndSettle();
-      expect(find.text('4'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '4'), findsOneWidget);
 
       // Bulk download checks each book once and skips unmapped chapter 2 of book 5.
       await tester.tap(find.byTooltip(s.download));
@@ -596,17 +609,20 @@ void main() {
       expect(library.store.adds[0].$2, [0, 1]);
       expect(library.store.adds[1].$1, 5);
       expect(library.store.adds[1].$2, [0]);
-      expect(find.text(s.downloadQueuedChapters(3)), findsOneWidget);
+      expect(
+        find.text('${s.downloadQueuedChapters(3)}\n${s.downloadUnavailable}'),
+        findsOneWidget,
+      );
       expect(library.selectionEvents.last, isFalse);
 
       // Wait for the download confirmation snackbar to clear the bottom bar.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      // Re-select rows and run bulk bookmark and mark read.
-      await tester.tap(boxes.at(0));
-      await tester.pumpAndSettle();
+      // Select in reverse and check that edits still follow the displayed rows.
       await tester.tap(boxes.at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(boxes.at(0));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(s.bookmark));
       await tester.pumpAndSettle();

@@ -18,6 +18,8 @@ import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'reader_controls.dart';
+
 void main() {
   Future<({PreviewLibrary library, ReadingPreferences settings})> open(
     WidgetTester tester, {
@@ -104,7 +106,11 @@ void main() {
       );
       expect(field.enableInteractiveSelection, isTrue);
       expect(
-        field.textSpan!.children!.cast<TextSpan>().first.style!.fontWeight,
+        field.textSpan!.children!
+            .cast<TextSpan>()
+            .firstWhere((span) => span.text!.trim().isNotEmpty)
+            .style!
+            .fontWeight,
         FontWeight.w600,
       );
       await state.settings.saveReaderOptions(
@@ -138,7 +144,12 @@ void main() {
         tester.element(find.byType(ReaderPage)),
       );
       expect(controller().offset, 0);
-      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReaderNavigationBar),
+          matching: find.byIcon(Icons.speed_rounded),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 320));
       expect(controller().offset, closeTo(20 / ratio, .3));
@@ -163,7 +174,10 @@ void main() {
     'auto scroll pauses under menus and in background and advances one local chapter',
     (tester) async {
       await open(tester, paged: false);
-      final trigger = find.bySemanticsLabel('Auto Scroll');
+      final trigger = find.descendant(
+        of: find.byType(ReaderNavigationBar),
+        matching: find.byIcon(Icons.speed_rounded),
+      );
       final active = find.byKey(const Key('reader-stop-scroll'));
       Future<void> start() async {
         await tester.tap(trigger);
@@ -173,8 +187,7 @@ void main() {
       }
 
       await start();
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       expect(active, findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -200,7 +213,12 @@ void main() {
     'auto scroll stops at a missing chapter without a source or network request',
     (tester) async {
       await open(tester, paged: false, nextAvailable: false);
-      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReaderNavigationBar),
+          matching: find.byIcon(Icons.speed_rounded),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(minutes: 10));
       await tester.pumpAndSettle();
@@ -293,8 +311,7 @@ void main() {
         tester.widget<PageView>(find.byType(PageView)).controller!.page,
         1,
       );
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       expect(enabled.last, isFalse);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -314,9 +331,7 @@ void main() {
       final before = (await state.library.books()).single;
       await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
       await tester.pumpAndSettle();
-      final slider = tester.widget<Slider>(
-        find.byKey(const Key('reader-progress')),
-      );
+      final slider = await readerProgressSlider(tester);
       expect(slider.value, greaterThan(0));
       slider.onChanged!(.6);
       slider.onChangeEnd!(.6);
@@ -366,10 +381,7 @@ void main() {
       await tester.pumpAndSettle();
       await platform.emit(tester, narration.id, 'speaking', offset);
       expect(body().focus, focus);
-      expect(
-        tester.widget<Slider>(find.byKey(const Key('reader-progress'))).value,
-        greaterThan(0),
-      );
+      expect(currentReaderProgress(tester), greaterThan(0));
       await session.settings.saveReaderOptions(
         session.settings.readerOptions.copyWith(mode: ReadingMode.paged),
       );

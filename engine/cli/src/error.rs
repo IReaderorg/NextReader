@@ -43,7 +43,7 @@ impl CliError {
             | "cloud.credentials"
             | "cloud.device" => "permission",
             "cloud.empty" => "not_found",
-            "cloud.requeue" => "conflict",
+            "cloud.requeue" | "cloud.manifest" => "conflict",
             "translation.tooLarge" | "speech.tooLarge" => "limit",
             "translation.unavailable"
             | "translation.badResponse"

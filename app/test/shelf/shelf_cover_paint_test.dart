@@ -83,7 +83,9 @@ void main() {
           : null;
       Widget reference(Widget art) => BookTile(
         title: book.title,
-        author: book.author,
+        // The compact overlay shows just the title. Keep this pixel comparison
+        // specific to the frame by using the same caption in all three paints.
+        author: layout == ShelfLayout.compact ? '' : book.author,
         layout: layout,
         cover: art,
         badges: const SizedBox.shrink(),
@@ -127,9 +129,12 @@ void main() {
         ),
       );
       final width = layout == ShelfLayout.list ? 54.0 : 140.0;
+      final ratio = layout == ShelfLayout.compact
+          ? Space.compactCoverRatio
+          : Space.coverRatio;
       expect(
         tester.getSize(find.byType(MissingBookCover)),
-        Size(width, width * Space.coverRatio),
+        Size(width, width * ratio),
       );
       expect(current.bounds, old.bounds);
       expect(current.bounds, single.bounds);

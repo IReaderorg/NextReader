@@ -54,7 +54,8 @@ final class AppServices {
               ? EnginePersonalSync()
               : null),
       platformSettings:
-          platformSettings ?? SharedPreferencesPlatformSettingsStore(),
+          platformSettings ??
+          SharedPreferencesPlatformSettingsStore(preferences),
       bookWindows: bookWindows,
       openBookWebView: openBookWebView,
       community: community ?? EngineCommunityRepository(settings: resolvedSync),

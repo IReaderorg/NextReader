@@ -68,6 +68,10 @@ void main() {
       );
       await tester.tap(find.text('Clear cover & image cache'));
       await tester.pumpAndSettle();
+      final dialog = tester.element(find.byType(AlertDialog));
+      expect(find.text('Cover and image cache cleared.'), findsNothing);
+      await tester.tap(find.text(dialog.l10n.storageHubClean));
+      await tester.pumpAndSettle();
       expect(find.text('Cover and image cache cleared.'), findsOneWidget);
       expect(find.textContaining('0 cached images'), findsOneWidget);
 
@@ -90,8 +94,8 @@ void main() {
         find.text('Reader settings restored to defaults.'),
         findsOneWidget,
       );
-      expect(settings.size, 20);
-      expect(settings.leading, 1.55);
+      expect(settings.size, 18);
+      expect(settings.leading, 28 / 18);
       expect(settings.serif, isTrue);
       expect(settings.showPageNumber, isTrue);
       expect(settings.showCurrentTime, isFalse);

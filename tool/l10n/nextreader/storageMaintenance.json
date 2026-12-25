@@ -1,36 +1,69 @@
 {
   "storageMaintenance.clearDownloads": {
-    "en": "Clear downloaded chapters"
+    "en": "Clear downloaded chapters",
+    "es": "Borrar capítulos descargados",
+    "fa": "پاک کردن فصل‌های دانلودشده",
+    "ar": "مسح الفصول المنزَّلة"
   },
   "storageMaintenance.clearDownloadsHint": {
-    "en": "Review offline copies across all books, including unread chapters. A source may no longer offer them for download."
+    "en": "Review offline copies across all books, including unread chapters. A source may no longer offer them for download.",
+    "es": "Revisa las copias sin conexión de todos los libros, incluidos los capítulos sin leer. Es posible que la fuente ya no permita descargarlos.",
+    "fa": "نسخه‌های آفلاین همهٔ کتاب‌ها را، از جمله فصل‌های خوانده‌نشده، بررسی کنید. ممکن است دیگر امکان دانلود از منبع وجود نداشته باشد.",
+    "ar": "راجِع النسخ المتاحة بلا إنترنت لكل الكتب، بما فيها الفصول غير المقروءة. قد لا يتيح المصدر تنزيلها مجددًا."
   },
   "storageMaintenance.clearDownloadsDetail": {
-    "en": "Remove {0} downloaded chapters across {1} books, including unread copies? This cannot be undone. Sources may no longer offer the chapters. Local imports, mixed editions, saved reading positions, bookmarks, annotations, translations and pending repairs stay on this device."
+    "en": "Remove {0} downloaded chapters across {1} books, including unread copies? This cannot be undone. Sources may no longer offer the chapters. Local imports, mixed editions, saved reading positions, bookmarks, annotations, translations and pending repairs stay on this device.",
+    "es": "¿Borrar {0} capítulos descargados de {1} libros, incluidos los que no has leído? Esta acción es irreversible. Es posible que las fuentes ya no ofrezcan esos capítulos. Se conservarán en el dispositivo las importaciones locales, las ediciones mixtas, las posiciones de lectura, los marcadores, las notas, las traducciones y las reparaciones pendientes.",
+    "fa": "آیا {0} فصل دانلودشده از {1} کتاب، از جمله فصل‌های خوانده‌نشده، پاک شوند؟ این کار بازگشت‌پذیر نیست. ممکن است فصل‌ها دیگر در منبع موجود نباشند. کتاب‌های واردشده از دستگاه، نسخه‌های ترکیبی، موقعیت‌های مطالعه، نشانک‌ها، یادداشت‌ها، ترجمه‌ها و موارد در انتظار ترمیم روی دستگاه می‌مانند.",
+    "ar": "هل تريد مسح {0} من الفصول المنزَّلة من {1} من الكتب، بما فيها الفصول غير المقروءة؟ لا يمكن التراجع عن ذلك، وقد لا تتوفر هذه الفصول مجددًا في مصادرها. تبقى الكتب المستوردة محليًا والنسخ المختلطة ومواضع القراءة والإشارات المرجعية والملاحظات والترجمات والإصلاحات المعلّقة على هذا الجهاز."
   },
   "storageMaintenance.noDownloads": {
-    "en": "No downloaded chapters are eligible for removal."
+    "en": "No downloaded chapters are eligible for removal.",
+    "es": "No hay capítulos descargados que se puedan borrar.",
+    "fa": "هیچ فصل دانلودشده‌ای برای پاک کردن وجود ندارد.",
+    "ar": "لا توجد فصول منزَّلة قابلة للمسح."
   },
   "storageMaintenance.caches": {
-    "en": "Cache management"
+    "en": "Cache management",
+    "es": "Gestión de caché",
+    "fa": "مدیریت حافظهٔ پنهان",
+    "ar": "إدارة ذاكرة التخزين المؤقت"
   },
   "storageMaintenance.imports": {
-    "en": "Import books"
+    "en": "Import books",
+    "es": "Importar libros",
+    "fa": "وارد کردن کتاب‌ها",
+    "ar": "استيراد الكتب"
   },
   "storageMaintenance.epub": {
-    "en": "Import EPUB"
+    "en": "Import EPUB",
+    "es": "Importar EPUB",
+    "fa": "وارد کردن EPUB",
+    "ar": "استيراد EPUB"
   },
   "storageMaintenance.pdf": {
-    "en": "Import PDF"
+    "en": "Import PDF",
+    "es": "Importar PDF",
+    "fa": "وارد کردن PDF",
+    "ar": "استيراد PDF"
   },
   "storageMaintenance.pdfHint": {
-    "en": "Choose a text-based PDF up to 32 MiB."
+    "en": "Choose a text-based PDF up to 32 MiB.",
+    "es": "Elige un PDF con texto de hasta 32 MiB.",
+    "fa": "یک PDF متنی با حجم حداکثر ۳۲ مِبی‌بایت انتخاب کنید.",
+    "ar": "اختر ملف PDF نصيًا بحجم لا يتجاوز ٣٢ ميبيبايت."
   },
   "storageMaintenance.network": {
-    "en": "Advanced network"
+    "en": "Advanced network",
+    "es": "Red avanzada",
+    "fa": "تنظیمات پیشرفتهٔ شبکه",
+    "ar": "إعدادات الشبكة المتقدمة"
   },
   "storageMaintenance.danger": {
-    "en": "Danger zone"
+    "en": "Danger zone",
+    "es": "Zona de peligro",
+    "fa": "منطقهٔ خطر",
+    "ar": "منطقة الخطر"
   },
   "storageMaintenance.scope": {
     "en": "Review each action before confirming. Resets keep your books and reading progress.",

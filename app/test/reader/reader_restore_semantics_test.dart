@@ -82,7 +82,12 @@ Future<void> _restoreControls(WidgetTester tester) async {
       hasTapAction: true,
     ),
   );
-  expect(find.semantics.byLabel('El faro').evaluate(), isEmpty);
+  // The completion card repeats the title below the current viewport.
+  // Only the restore action may expose it to accessibility at this position.
+  expect(
+    find.semantics.byLabel('El faro').evaluate(),
+    everyElement(isSemantics(isHidden: true)),
+  );
   tester.semantics.tap(heading);
   await tester.pumpAndSettle();
   expect(find.semantics.byLabel(_restore).evaluate(), isEmpty);
@@ -103,7 +108,14 @@ void main() {
       final offset = controller.position.viewportDimension * 3.5;
       controller.jumpTo(offset);
       await tester.pumpAndSettle();
-      expect(tester.getBottomLeft(find.text('El faro')).dy, lessThan(0));
+      expect(
+        tester
+            .getBottomLeft(
+              find.descendant(of: scroll, matching: find.text('El faro')).first,
+            )
+            .dy,
+        lessThan(0),
+      );
       accessible.value = true;
       await tester.pumpAndSettle();
       expect(

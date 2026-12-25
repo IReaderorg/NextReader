@@ -3092,6 +3092,101 @@ void main() {
     );
   });
 
+  test('older HTTP responses default only missing additive fields', () async {
+    const book = {
+      'id': 42,
+      'title': 'Across the water',
+      'author': 'N.',
+      'chapterCount': 3,
+      'unread': 1,
+      'downloaded': 3,
+      'chapter': 1,
+      'progress': .5,
+      'hasCover': true,
+      'favorite': true,
+      'lastRead': 3,
+      'shelf': null,
+    };
+    final summary = wire.BookSummary.fromJson(book);
+    expect(summary.favorite, isTrue);
+    expect(summary.pinned, isFalse);
+    expect(summary.archived, isFalse);
+    for (final invalid in [null, 1, 'true']) {
+      expect(
+        () => wire.BookSummary.fromJson({...book, 'pinned': invalid}),
+        throwsA(isA<TypeError>()),
+      );
+    }
+    final provider = wire.ArtModel.fromJson({
+      'provider': 'offline',
+      'address': '',
+      'id': 'manual',
+      'label': 'Manual',
+      'requiresKey': true,
+    });
+    expect(provider.discoverable, isFalse);
+    expect(provider.requiresKey, isTrue);
+    final chapter = wire.CommunityChapter.fromJson({
+      'mature': false,
+      'unclassified': true,
+      'revision': 7,
+      'endpoint': '',
+      'identity': 'book-42',
+      'title': 'Across the water',
+      'author': 'N.',
+      'chapter': 'Dawn',
+      'saved': null,
+    });
+    expect(chapter.unclassified, isTrue);
+    expect(chapter.identity, 'book-42');
+    expect(chapter.sourceIdentity, isEmpty);
+    expect(chapter.savedEngine, isEmpty);
+    expect(chapter.savedJob, isEmpty);
+
+    api.configureHttpApi(
+      _client(
+        (call) => switch (call.method) {
+          'reading_preferences' => {
+            'revision': 4,
+            'server': null,
+            'rules': <Object>[],
+          },
+          'community_reading_leaderboard' => [
+            {
+              'userId': 'reader-7',
+              'username': 'reader',
+              'totalReadingTimeMinutes': 321,
+              'totalChaptersRead': 8,
+              'booksCompleted': 2,
+              'readingStreak': 3,
+              'rank': 9,
+              'hasBadge': false,
+              'badgeType': '',
+              'isCurrentUser': true,
+            },
+          ],
+          _ => fail('Unexpected method ${call.method}'),
+        },
+      ),
+    );
+    final preferences = await api.readingPreferences(db: 'unused');
+    expect(preferences.savedModels, isEmpty);
+    expect(preferences.revision, 4);
+    final rows = await api.communityReadingLeaderboard(
+      db: 'unused',
+      limit: 1,
+      offset: 0,
+    );
+    final entry = rows.single;
+    expect(entry.rank, 9);
+    expect(entry.totalReadingTimeMinutes, 321);
+    expect(entry.level, 1);
+    expect(entry.levelTitle, isEmpty);
+    expect(entry.xp, 0);
+    expect(entry.xpToNextLevel, 0);
+    expect(entry.tier, isEmpty);
+  });
+
   test('web community sends scoped commands and receives profiles without credentials', () async {
     const db = 'native-path';
     const profile = {
@@ -3122,7 +3217,7 @@ void main() {
         expect(call.params.containsKey('db'), isFalse);
         expect(call.params.containsKey('token'), isFalse);
         return switch (call.method) {
-          'community_sign_in' => profile,
+          'community_sign_in' || 'community_update_profile' => profile,
           'community_profile' || 'community_sign_out' => null,
           'community_books' => [],
           'community_sync_reading_glossary' => 14,
@@ -3139,8 +3234,30 @@ void main() {
     );
     final signed = await api.communitySignIn(db: db, input: login);
     expect(signed.effectiveName, 'Núria');
-    expect(signed.toJson(), profile);
+    // Older servers omit titles until their community schema is upgraded.
+    expect(signed.toJson(), {
+      ...profile,
+      'activeTitleId': '',
+      'activeTitleName': '',
+    });
     expect(calls.single.params, {'input': login.toJson()});
+    await api.communityUpdateProfile(
+      db: db,
+      input: const wire.CommunityProfilePatch(bio: ''),
+    );
+    expect(calls.last.params, {
+      'input': {'bio': ''},
+    });
+    await api.communityUpdateProfile(
+      db: db,
+      input: const wire.CommunityProfilePatch(
+        expectedProfileId: 'reader-7',
+        avatarUrl: '',
+      ),
+    );
+    expect(calls.last.params, {
+      'input': {'expectedProfileId': 'reader-7', 'avatarUrl': ''},
+    });
     expect(await api.communityBooks(db: db, limit: 12), isEmpty);
     expect(calls.last.params, {'query': null, 'limit': 12});
     expect(await api.communityArtwork(db: db, artId: 'winter'), [1, 2, 3]);

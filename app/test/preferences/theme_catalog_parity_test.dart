@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
+import 'package:nextreader/features/preferences/presentation/reader_controls.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'appearance_controls.dart';
 
 double _contrastRatio(Color a, Color b) {
   final l1 = a.computeLuminance();
@@ -134,16 +137,15 @@ void main() {
       await tester.pumpAndSettle();
 
       final themeFilter = find.byKey(const Key('appearance-theme-filter'));
-      await tester.ensureVisible(themeFilter);
-      await tester.pumpAndSettle();
+      await revealAppearance(tester, themeFilter);
       expect(find.text('Tachiyomi Light'), findsOneWidget);
       expect(find.text('Tachiyomi Dark'), findsOneWidget);
       expect(find.text('Golden Empire Light'), findsNothing);
-      await tester.ensureVisible(find.text('Blue Light'));
+      await revealAppearance(tester, find.text('Blue Light'));
       await tester.tap(find.text('Blue Light'));
       await tester.pumpAndSettle();
       expect(settings.palette, Palette.blueLight);
-      await tester.ensureVisible(themeFilter);
+      await revealAppearance(tester, themeFilter, reverse: true);
       await tester.tap(
         find.descendant(of: themeFilter, matching: find.text('Dark')),
       );
@@ -151,10 +153,11 @@ void main() {
       expect(find.text('Tachiyomi Light'), findsNothing);
       expect(find.text('Tachiyomi Dark'), findsOneWidget);
       Future<void> revealClassic(String name, Brightness brightness) async {
-        final rail = find.byKey(
-          PageStorageKey(('theme-chips', false, brightness)),
-        );
-        await tester.ensureVisible(rail);
+        final rail = find.byType(PaletteChips);
+        await revealAppearance(tester, rail);
+        final chips = tester.widget<PaletteChips>(rail);
+        expect(chips.reference, isFalse);
+        expect(chips.brightnessFilter, brightness);
         await tester.scrollUntilVisible(
           find.text(name),
           160,
@@ -169,12 +172,12 @@ void main() {
       await revealClassic('Catppuccin', Brightness.dark);
       expect(find.text('Catppuccin'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Nord'));
+      await revealAppearance(tester, find.text('Nord'));
       await tester.tap(find.text('Nord'));
       await tester.pumpAndSettle();
       expect(settings.palette, Palette.nord);
 
-      await tester.ensureVisible(themeFilter);
+      await revealAppearance(tester, themeFilter, reverse: true);
       await tester.tap(
         find.descendant(of: themeFilter, matching: find.text('Light')),
       );
@@ -185,20 +188,11 @@ void main() {
       expect(find.text('Lavender'), findsOneWidget);
       expect(find.text('Yotsuba'), findsOneWidget);
 
-      final secondarySection = find.byKey(
-        const Key('appearance-secondary-color'),
-      );
-      await tester.scrollUntilVisible(
-        secondarySection,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(secondarySection);
+      await openAppearanceColor(tester, 'appearance-secondary-color');
+      final swatch = find.widgetWithText(ChoiceChip, '#006A6A');
+      await tester.ensureVisible(swatch);
       await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.descendant(of: secondarySection, matching: find.text('#006A6A')),
-      );
+      await tester.tap(swatch);
       await tester.pumpAndSettle();
       expect(settings.customSecondaryColor, 0xFF006A6A);
     },
@@ -240,12 +234,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('appearance-secondary-color')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      await openAppearanceColor(tester, 'appearance-secondary-color');
       expect(tester.takeException(), isNull);
     },
   );

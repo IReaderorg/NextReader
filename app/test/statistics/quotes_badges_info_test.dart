@@ -210,7 +210,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await revealHub(tester, find.text('Reading badges'));
     expect(find.text('Reading badges'), findsOneWidget);
+    await revealHub(tester, find.text('Could not load the quote count.'));
     expect(find.text('Could not load the quote count.'), findsOneWidget);
     await tester.ensureVisible(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -305,8 +307,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(quotes.loads, 0);
-    await tester.scrollUntilVisible(find.text('My Quotes'), 200);
+    await revealHub(tester, find.text('My Quotes'));
     expect(find.text('2 saved quote cards'), findsOneWidget);
+    expect(quotes.loads, 0);
   });
 
   testWidgets('earned and locked badges show the supplied progress and units', (
@@ -320,14 +323,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('6 / 9'), findsOneWidget);
-    expect(find.text('25/25 ch'), findsOneWidget);
+    final strings = tester.element(find.byType(ReadingHub)).l10n;
+    await revealHub(tester, find.text(strings.insightBadges));
+    expect(find.text(strings.insightBadgeCount(2, 4)), findsOneWidget);
+    await _tapQuote(tester, find.text('First Chapter'));
+    expect(find.text('1/1 ch'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.text('28/100 ch'), findsOneWidget);
     expect(find.text('4/7 d'), findsOneWidget);
+    expect(find.text(strings.insightBadgeCount(4, 5)), findsOneWidget);
+    expect(find.text('25/25 ch'), findsNothing);
+    await _tapQuote(tester, find.text(strings.statsExtra));
+    expect(find.text('25/25 ch'), findsOneWidget);
     expect(find.text('70/600 m'), findsOneWidget);
     expect(find.text('50,000/50,000 w'), findsOneWidget);
-    expect(find.byIcon(Icons.lock_outline_rounded), findsNWidgets(3));
-    expect(find.byIcon(Icons.workspace_premium_rounded), findsNWidgets(6));
+    Finder badges(String status) => find.byWidgetPredicate(
+      (widget) => widget is Icon && widget.semanticLabel == status,
+    );
+    expect(badges(strings.insightLocked), findsNWidgets(3));
+    expect(badges(strings.insightUnlocked), findsNWidgets(6));
   });
 
   testWidgets(
@@ -443,13 +458,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await revealHub(tester, find.text('Reading badges'));
     expect(find.text('Reading badges'), findsOneWidget);
     expect(find.text('First Chapter'), findsOneWidget);
+    await revealHub(tester, find.text('My Quotes'));
     expect(find.text('My Quotes'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('New quote'), 200);
-    await tester.tap(find.text('New quote'));
-    await tester.pumpAndSettle();
+    await _tapQuote(tester, find.text('New quote'));
 
     await _enterQuoteField(
       tester,
@@ -486,15 +501,13 @@ void main() {
     expect(find.text('Help & FAQ'), findsOneWidget);
     expect(find.text('Open-source licenses'), findsOneWidget);
 
-    await tester.tap(find.text('Changelog'));
-    await tester.pumpAndSettle();
+    await _tapQuote(tester, find.text('Changelog'));
     expect(find.text('IReader Migration Preview'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Help & FAQ'));
-    await tester.pumpAndSettle();
+    await _tapQuote(tester, find.text('Help & FAQ'));
     expect(find.text('How do I add novel sources?'), findsOneWidget);
   });
 }

@@ -118,6 +118,7 @@ void main() {
       final store = BackdropFixture()..picked = first;
       final settings = ReadingPreferences(null, backdrop: store);
       addTearDown(settings.dispose);
+      final beforePicking = settings.readerOptions.encode();
       await _read(tester, settings);
       final labels = tester.element(find.byType(ReaderPage)).l10n;
       await tapVisible(tester, find.text(labels.settings));
@@ -139,7 +140,7 @@ void main() {
       await tester.pumpAndSettle();
       await waitForPaper(tester, 'image');
       expect(store.reads, ['chosen-1']);
-      expect(settings.readerOptions.encode(), const ReaderOptions().encode());
+      expect(settings.readerOptions.encode(), beforePicking);
       expect(ReadingPreferences.preview(settings).backdrop, isNull);
       expect(tester.takeException(), isNull);
     },

@@ -33,6 +33,10 @@ void main() {
     (tester) async {
       const text = 'One\nTwo\nThree';
       final settings = ReadingPreferences(null);
+      // Compare source text and layout without decorative paragraph padding.
+      await settings.saveReaderOptions(
+        settings.readerOptions.copyWith(paragraphIndent: 0),
+      );
       await tester.pumpWidget(
         ReadingScope(
           preferences: settings,

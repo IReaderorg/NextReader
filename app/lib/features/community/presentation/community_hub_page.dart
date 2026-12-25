@@ -454,6 +454,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                 () => showSpiritStonesPage(
                                   context,
                                   repository: widget.repository,
+                                  library: widget.library,
                                 ),
                               ),
                             ),

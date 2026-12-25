@@ -47,6 +47,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  LinearProgressIndicator goal(WidgetTester tester, String period) =>
+      tester.widget<LinearProgressIndicator>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is LinearProgressIndicator &&
+              widget.semanticsLabel == period,
+        ),
+      );
+
   testWidgets(
     'summary, goals, active-day average and reading mode totals share a snapshot',
     (tester) async {
@@ -54,16 +63,14 @@ void main() {
       await open(tester);
       expect(find.text('Reading Hub'), findsOneWidget);
       expect(find.text('1h 30m'), findsWidgets);
+      await revealHub(tester, find.text('Reading goals'));
+      expect(goal(tester, 'Daily').value, 1.0);
+      expect(goal(tester, 'Weekly').value, 0.5);
+      await revealHub(tester, find.text('120 WPM'));
       expect(find.text('1h 15m'), findsOneWidget);
       // Both listening time and the average session duration are 15 minutes.
       expect(find.text('15m'), findsNWidgets(2));
       expect(find.text('120 WPM'), findsOneWidget);
-      final values = tester
-          .widgetList<LinearProgressIndicator>(
-            find.byType(LinearProgressIndicator),
-          )
-          .map((v) => v.value);
-      expect(values, containsAll([1.0, 0.5]));
       expect(store.loads, 1);
     },
   );
@@ -71,6 +78,7 @@ void main() {
     'goal changes validate, retain failed drafts and update the dashboard on success',
     (tester) async {
       await open(tester);
+      await revealHub(tester, find.byTooltip('Edit goals'));
       await tap(tester, find.byTooltip('Edit goals'));
       final daily = find.byKey(const Key('goal-daily'));
       await tester.enterText(daily, '1500');
@@ -87,7 +95,7 @@ void main() {
       expect(store.goals.dailyMinutes, 45);
       expect(store.loads, 2);
       expect(store.saves, 1);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(goal(tester, 'Daily').value, closeTo(2 / 3, 0.001));
     },
   );
   testWidgets('reset is explicit and keeps saved goals', (tester) async {
@@ -101,12 +109,8 @@ void main() {
     expect(store.resets, 1);
     expect(store.goals.dailyMinutes, 30);
     expect(store.loads, 2);
-    expect(
-      tester
-          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
-          .value,
-      0,
-    );
+    await revealHub(tester, find.text('Reading goals'));
+    expect(goal(tester, 'Daily').value, 0);
   });
 
   testWidgets('a reset prompt cannot carry over to another library', (
@@ -143,8 +147,9 @@ void main() {
       store.failLoad = false;
       store.empty = true;
       await tap(tester, find.text('Retry'));
-      expect(find.text('Reading goals'), findsOneWidget);
       expect(find.text('No sessions yet'), findsOneWidget);
+      await revealHub(tester, find.text('Reading goals'));
+      expect(find.text('Reading goals'), findsOneWidget);
       expect(store.loads, 2);
     },
   );
@@ -152,6 +157,7 @@ void main() {
     'activity details step back and forward without loading the account again',
     (tester) async {
       await open(tester);
+      await revealHub(tester, find.byTooltip('Earlier days'));
       await tap(tester, find.byTooltip('Earlier days'));
       expect(find.text('No activity'), findsOneWidget);
       await tap(tester, find.byTooltip('Later days'));
@@ -169,9 +175,12 @@ void main() {
     expect(tester.takeException(), isNull);
     final context = tester.element(find.byType(ReadingHub));
     expect(Directionality.of(context), TextDirection.rtl);
+    final edit = find.byTooltip(context.l10n.insightEditGoals);
+    await revealHub(tester, find.text('شارات القراءة'));
     expect(find.text('شارات القراءة'), findsOneWidget);
     expect(find.text('الفصل الأول'), findsOneWidget);
-    await tap(tester, find.byTooltip(context.l10n.insightEditGoals));
+    await revealHub(tester, edit, earlier: true);
+    await tap(tester, edit);
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('goal-daily')), findsOneWidget);
   });
@@ -181,10 +190,12 @@ void main() {
     (tester) async {
       store.legacy = true;
       await open(tester);
+      expect(find.byTooltip('Share reading profile'), findsNothing);
+      await revealHub(tester, find.text('Reading goals'));
       expect(find.text('Reading goals'), findsOneWidget);
+      await revealHub(tester, find.text('120 WPM'));
       expect(find.text('120 WPM'), findsOneWidget);
       expect(find.text('Reading badges'), findsNothing);
-      expect(find.byTooltip('Share reading profile'), findsNothing);
       expect(store.loads, 1);
     },
   );
@@ -216,18 +227,11 @@ void main() {
                 ? 'Nivel 3 · Estudioso de capítulos'
                 : 'Level 3 · Chapter Scholar',
           ),
-          findsOneWidget,
-        );
-        expect(
-          find.text(spanish ? 'Primer capítulo' : 'First Chapter'),
-          findsOneWidget,
+          // Both the Reading Buddy and the progress summary show the rank.
+          findsNWidgets(2),
         );
         expect(
           find.textContaining(spanish ? '4 días seguidos' : '4-day streak'),
-          findsOneWidget,
-        );
-        expect(
-          find.text(spanish ? '28/100 cap.' : '28/100 ch'),
           findsOneWidget,
         );
         expect(copied, isNull);
@@ -244,6 +248,15 @@ void main() {
         expect(copied, contains(spanish ? 'Insignias: 6/9' : 'Badges: 6/9'));
         expect(copied, contains(spanish ? '1 h 10 min' : '1h 10m'));
         expect(copied, contains(spanish ? '4 días' : '4 days'));
+        final firstChapter = find.text(
+          spanish ? 'Primer capítulo' : 'First Chapter',
+        );
+        await revealHub(tester, firstChapter);
+        expect(firstChapter, findsOneWidget);
+        expect(
+          find.text(spanish ? '28/100 cap.' : '28/100 ch'),
+          findsOneWidget,
+        );
         expect(store.loads, 1);
       },
     );

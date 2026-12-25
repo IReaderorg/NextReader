@@ -9,6 +9,8 @@ import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'reader_controls.dart';
+
 ReaderPreset _preset(ReaderPresetId id) =>
     ReaderPreset.all.singleWhere((value) => value.id == id);
 
@@ -141,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tick('standard'), findsNothing);
     expect(tick('nightFocus'), findsNothing);
-    await tester.ensureVisible(card('nightFocus'));
+    await showReaderPreset(tester, 'nightFocus');
     await tester.pumpAndSettle();
     await tester.tap(card('nightFocus'));
     await tester.pumpAndSettle();
@@ -155,6 +157,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tick('eInk'), findsNothing);
+    await showReaderPreset(tester, 'standard', reverse: true);
     await tester.tap(card('standard'));
     await tester.pumpAndSettle();
     expect(settings.palette, Palette.system);

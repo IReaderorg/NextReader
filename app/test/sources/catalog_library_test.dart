@@ -235,8 +235,11 @@ void main() {
       final header = find.byType(BookHeader);
       final status = find.descendant(of: header, matching: find.text(label));
       expect(tester.getSemantics(status).label, contains(label));
+      final badge = find
+          .ancestor(of: status, matching: find.byType(Wrap))
+          .first;
       expect(
-        find.descendant(of: header, matching: find.byIcon(icon)),
+        find.descendant(of: badge, matching: find.byIcon(icon)),
         findsOneWidget,
       );
       expect(catalog.visits, 1);

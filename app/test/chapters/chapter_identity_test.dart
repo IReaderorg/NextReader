@@ -260,6 +260,11 @@ void main() {
     final strings = _labels(tester);
     await press(tester, find.byTooltip(strings.filterAndSort));
     await press(tester, find.text(strings.sort));
+    await tester.dragUntilVisible(
+      find.text(strings.title),
+      find.byType(ListView).hitTestable().last,
+      const Offset(0, -160),
+    );
     await press(tester, find.text(strings.title));
     await press(tester, find.text(strings.done));
     expect(state.library.hold, isNull);

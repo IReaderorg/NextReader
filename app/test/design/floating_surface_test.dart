@@ -159,9 +159,10 @@ void main() {
         expect(tester.widget<Material>(_surface(child)).color?.a, 1);
       }
 
-      solid(
-        find.descendant(of: _home, matching: find.byIcon(ReaderTab.more.icon)),
-      );
+      final homeBar = find
+          .descendant(of: _home, matching: find.byType(Material))
+          .first;
+      expect(tester.widget<Material>(homeBar).color?.a, 1);
       await _read(tester, library);
       await tester.tap(
         find.byTooltip(tester.element(_footer).l10n.nextChapter),

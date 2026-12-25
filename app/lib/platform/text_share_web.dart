@@ -1,6 +1,6 @@
 import 'dart:js_interop';
 
-import 'text_share.dart' show TextShareResult;
+import 'text_share_result.dart';
 
 @JS('window.isSecureContext')
 external bool? get _secure;

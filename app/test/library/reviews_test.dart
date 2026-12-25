@@ -438,6 +438,49 @@ void main() {
     expect(await store.getBookReview(42), isNull);
   });
 
+  testWidgets('chapter comments retry and refresh after saving a review', (
+    tester,
+  ) async {
+    final store = _TestStore()..failRead = true;
+    await tester.pumpWidget(
+      _app(
+        store,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showChapterComments(
+              context,
+              bookId: 7,
+              bookTitle: 'Sea',
+              chapterIndex: 0,
+              chapterTitle: 'Dawn',
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.text('Open')).l10n;
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text(s.reviewLoadFailed), findsOneWidget);
+    store.failRead = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.reviewWrite));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('3 stars'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Impression'),
+      'Morning tide',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text(s.reviewEdit), findsOneWidget);
+    expect(find.text('Morning tide'), findsOneWidget);
+    expect((await store.getChapterReview(7, 0))?.note, 'Morning tide');
+  });
+
   testWidgets(
     'chapter dialog retries and reports failures without losing notes',
     (tester) async {

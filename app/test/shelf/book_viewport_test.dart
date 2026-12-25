@@ -106,10 +106,11 @@ void main() {
     await frames(31);
     await back;
     expect(sawPhoto, isTrue);
-    position.jumpTo(3400);
+    // The target is the first tile in the sixteenth two-column row.
+    position.jumpTo(15 * stride);
     await tester.pump();
     checkVisible();
-    await tester.tap(find.byKey(const ValueKey(31)));
+    await tester.tap(find.byKey(const ValueKey(31)).hitTestable());
     expect(opened, 31);
   });
 

@@ -256,11 +256,19 @@ void main() {
     (tester) async {
       final device = _Device();
       final store = _Store(_active);
-      await _mount(tester, store, device);
+      final labels = await _mount(tester, store, device);
+      final windows = AppServicesScope.bookWindowsOf(
+        tester.element(find.byType(PlatformSettingsPage)),
+      ).supported;
       expect(device.probes, 0);
-      expect(store.loads, 0);
+      expect(store.loads, windows ? 1 : 0);
       expect(device.policies, isEmpty);
-      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(SwitchListTile), findsNWidgets(windows ? 1 : 0));
+      expect(find.text(labels.optionsSchedule), findsNothing);
+      expect(
+        find.text(labels.readerWindowHint),
+        windows ? findsOneWidget : findsNothing,
+      );
       expect(find.text('Downloads can use mobile data'), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

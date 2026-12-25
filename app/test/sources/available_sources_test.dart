@@ -447,11 +447,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Warm Gold'), findsOneWidget);
-    expect(find.text('Midnight Dusk'), findsOneWidget);
-    expect(find.text('Sepia'), findsOneWidget);
-    await tester.tap(find.text('Warm Gold'));
+    final strips = find.byType(ListView);
+    for (final (palette, label) in const [
+      (Palette.gold, 'Warm Gold'),
+      (Palette.sepia, 'Sepia'),
+      (Palette.midnight, 'Midnight Dusk'),
+    ]) {
+      final chip = find.byKey(ValueKey(palette));
+      await tester.dragUntilVisible(chip, strips.first, const Offset(-240, 0));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: chip, matching: find.text(label)),
+        findsOneWidget,
+      );
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(selected, palette);
+    }
+    // The full reference catalog lives in a separate, lazily built strip.
+    expect(Palette.reference, hasLength(40));
+    final last = find.byKey(ValueKey(Palette.reference.last));
+    await tester.dragUntilVisible(last, strips.last, const Offset(-480, 0));
     await tester.pumpAndSettle();
-    expect(selected, Palette.gold);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(selected, Palette.reference.last);
   });
 }

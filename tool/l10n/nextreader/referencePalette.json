@@ -1,123 +1,243 @@
 {
   "referencePalette.tachiyomiLight": {
-    "en": "Tachiyomi Light"
+    "en": "Tachiyomi Light",
+    "es": "Tachiyomi (claro)",
+    "fa": "تاکیومی (روشن)",
+    "ar": "تاتشيومي (فاتح)"
   },
   "referencePalette.tachiyomiDark": {
-    "en": "Tachiyomi Dark"
+    "en": "Tachiyomi Dark",
+    "es": "Tachiyomi (oscuro)",
+    "fa": "تاکیومی (تیره)",
+    "ar": "تاتشيومي (داكن)"
   },
   "referencePalette.blueLight": {
-    "en": "Blue Light"
+    "en": "Blue Light",
+    "es": "Azul (claro)",
+    "fa": "آبی (روشن)",
+    "ar": "الأزرق (فاتح)"
   },
   "referencePalette.blueDark": {
-    "en": "Blue Dark"
+    "en": "Blue Dark",
+    "es": "Azul (oscuro)",
+    "fa": "آبی (تیره)",
+    "ar": "الأزرق (داكن)"
   },
   "referencePalette.midnightLight": {
-    "en": "Midnight Light"
+    "en": "Midnight Light",
+    "es": "Medianoche (claro)",
+    "fa": "نیمه‌شب (روشن)",
+    "ar": "منتصف الليل (فاتح)"
   },
   "referencePalette.midnightDark": {
-    "en": "Midnight Dark"
+    "en": "Midnight Dark",
+    "es": "Medianoche (oscuro)",
+    "fa": "نیمه‌شب (تیره)",
+    "ar": "منتصف الليل (داكن)"
   },
   "referencePalette.greenAppleLight": {
-    "en": "Green Apple Light"
+    "en": "Green Apple Light",
+    "es": "Manzana verde (claro)",
+    "fa": "سیب سبز (روشن)",
+    "ar": "التفاح الأخضر (فاتح)"
   },
   "referencePalette.greenAppleDark": {
-    "en": "Green Apple Dark"
+    "en": "Green Apple Dark",
+    "es": "Manzana verde (oscuro)",
+    "fa": "سیب سبز (تیره)",
+    "ar": "التفاح الأخضر (داكن)"
   },
   "referencePalette.strawberriesLight": {
-    "en": "Strawberries Light"
+    "en": "Strawberries Light",
+    "es": "Fresas (claro)",
+    "fa": "توت‌فرنگی (روشن)",
+    "ar": "الفراولة (فاتح)"
   },
   "referencePalette.strawberriesDark": {
-    "en": "Strawberries Dark"
+    "en": "Strawberries Dark",
+    "es": "Fresas (oscuro)",
+    "fa": "توت‌فرنگی (تیره)",
+    "ar": "الفراولة (داكن)"
   },
   "referencePalette.takoLight": {
-    "en": "Tako Light"
+    "en": "Tako Light",
+    "es": "Tako (claro)",
+    "fa": "تاکو (روشن)",
+    "ar": "تاكو (فاتح)"
   },
   "referencePalette.takoDark": {
-    "en": "Tako Dark"
+    "en": "Tako Dark",
+    "es": "Tako (oscuro)",
+    "fa": "تاکو (تیره)",
+    "ar": "تاكو (داكن)"
   },
   "referencePalette.oceanBlueLight": {
-    "en": "Ocean Blue Light"
+    "en": "Ocean Blue Light",
+    "es": "Azul océano (claro)",
+    "fa": "آبی اقیانوسی (روشن)",
+    "ar": "أزرق المحيط (فاتح)"
   },
   "referencePalette.oceanBlueDark": {
-    "en": "Ocean Blue Dark"
+    "en": "Ocean Blue Dark",
+    "es": "Azul océano (oscuro)",
+    "fa": "آبی اقیانوسی (تیره)",
+    "ar": "أزرق المحيط (داكن)"
   },
   "referencePalette.sunsetOrangeLight": {
-    "en": "Sunset Orange Light"
+    "en": "Sunset Orange Light",
+    "es": "Naranja del ocaso (claro)",
+    "fa": "نارنجی غروب (روشن)",
+    "ar": "برتقالي الغروب (فاتح)"
   },
   "referencePalette.sunsetOrangeDark": {
-    "en": "Sunset Orange Dark"
+    "en": "Sunset Orange Dark",
+    "es": "Naranja del ocaso (oscuro)",
+    "fa": "نارنجی غروب (تیره)",
+    "ar": "برتقالي الغروب (داكن)"
   },
   "referencePalette.lavenderPurpleLight": {
-    "en": "Lavender Purple Light"
+    "en": "Lavender Purple Light",
+    "es": "Violeta lavanda (claro)",
+    "fa": "بنفش اسطوخودوسی (روشن)",
+    "ar": "بنفسجي الخزامى (فاتح)"
   },
   "referencePalette.lavenderPurpleDark": {
-    "en": "Lavender Purple Dark"
+    "en": "Lavender Purple Dark",
+    "es": "Violeta lavanda (oscuro)",
+    "fa": "بنفش اسطوخودوسی (تیره)",
+    "ar": "بنفسجي الخزامى (داكن)"
   },
   "referencePalette.forestGreenLight": {
-    "en": "Forest Green Light"
+    "en": "Forest Green Light",
+    "es": "Verde bosque (claro)",
+    "fa": "سبز جنگلی (روشن)",
+    "ar": "أخضر الغابة (فاتح)"
   },
   "referencePalette.forestGreenDark": {
-    "en": "Forest Green Dark"
+    "en": "Forest Green Dark",
+    "es": "Verde bosque (oscuro)",
+    "fa": "سبز جنگلی (تیره)",
+    "ar": "أخضر الغابة (داكن)"
   },
   "referencePalette.monochromeLight": {
-    "en": "Monochrome Light"
+    "en": "Monochrome Light",
+    "es": "Monocromo (claro)",
+    "fa": "تک‌رنگ (روشن)",
+    "ar": "أحادي اللون (فاتح)"
   },
   "referencePalette.monochromeDark": {
-    "en": "Monochrome Dark"
+    "en": "Monochrome Dark",
+    "es": "Monocromo (oscuro)",
+    "fa": "تک‌رنگ (تیره)",
+    "ar": "أحادي اللون (داكن)"
   },
   "referencePalette.cherryBlossomLight": {
-    "en": "Cherry Blossom Light"
+    "en": "Cherry Blossom Light",
+    "es": "Flor de cerezo (claro)",
+    "fa": "شکوفهٔ گیلاس (روشن)",
+    "ar": "أزهار الكرز (فاتح)"
   },
   "referencePalette.cherryBlossomDark": {
-    "en": "Cherry Blossom Dark"
+    "en": "Cherry Blossom Dark",
+    "es": "Flor de cerezo (oscuro)",
+    "fa": "شکوفهٔ گیلاس (تیره)",
+    "ar": "أزهار الكرز (داكن)"
   },
   "referencePalette.midnightSkyLight": {
-    "en": "Midnight Sky Light"
+    "en": "Midnight Sky Light",
+    "es": "Cielo de medianoche (claro)",
+    "fa": "آسمان نیمه‌شب (روشن)",
+    "ar": "سماء منتصف الليل (فاتح)"
   },
   "referencePalette.midnightSkyDark": {
-    "en": "Midnight Sky Dark"
+    "en": "Midnight Sky Dark",
+    "es": "Cielo de medianoche (oscuro)",
+    "fa": "آسمان نیمه‌شب (تیره)",
+    "ar": "سماء منتصف الليل (داكن)"
   },
   "referencePalette.autumnHarvestLight": {
-    "en": "Autumn Harvest Light"
+    "en": "Autumn Harvest Light",
+    "es": "Cosecha otoñal (claro)",
+    "fa": "برداشت پاییزی (روشن)",
+    "ar": "حصاد الخريف (فاتح)"
   },
   "referencePalette.autumnHarvestDark": {
-    "en": "Autumn Harvest Dark"
+    "en": "Autumn Harvest Dark",
+    "es": "Cosecha otoñal (oscuro)",
+    "fa": "برداشت پاییزی (تیره)",
+    "ar": "حصاد الخريف (داكن)"
   },
   "referencePalette.emeraldForestLight": {
-    "en": "Emerald Forest Light"
+    "en": "Emerald Forest Light",
+    "es": "Bosque esmeralda (claro)",
+    "fa": "جنگل زمردی (روشن)",
+    "ar": "غابة الزمرد (فاتح)"
   },
   "referencePalette.emeraldForestDark": {
-    "en": "Emerald Forest Dark"
+    "en": "Emerald Forest Dark",
+    "es": "Bosque esmeralda (oscuro)",
+    "fa": "جنگل زمردی (تیره)",
+    "ar": "غابة الزمرد (داكن)"
   },
   "referencePalette.roseGoldLight": {
-    "en": "Rose Gold Light"
+    "en": "Rose Gold Light",
+    "es": "Oro rosa (claro)",
+    "fa": "طلایی صورتی (روشن)",
+    "ar": "الذهب الوردي (فاتح)"
   },
   "referencePalette.roseGoldDark": {
-    "en": "Rose Gold Dark"
+    "en": "Rose Gold Dark",
+    "es": "Oro rosa (oscuro)",
+    "fa": "طلایی صورتی (تیره)",
+    "ar": "الذهب الوردي (داكن)"
   },
   "referencePalette.webnovelRoyalLight": {
-    "en": "Webnovel Royal Light"
+    "en": "Webnovel Royal Light",
+    "es": "Webnovel real (claro)",
+    "fa": "وب‌ناول سلطنتی (روشن)",
+    "ar": "ويب نوفل الملكي (فاتح)"
   },
   "referencePalette.webnovelRoyalDark": {
-    "en": "Webnovel Royal Dark"
+    "en": "Webnovel Royal Dark",
+    "es": "Webnovel real (oscuro)",
+    "fa": "وب‌ناول سلطنتی (تیره)",
+    "ar": "ويب نوفل الملكي (داكن)"
   },
   "referencePalette.crimsonPhoenixLight": {
-    "en": "Crimson Phoenix Light"
+    "en": "Crimson Phoenix Light",
+    "es": "Fénix carmesí (claro)",
+    "fa": "ققنوس سرخ (روشن)",
+    "ar": "العنقاء القرمزية (فاتح)"
   },
   "referencePalette.crimsonPhoenixDark": {
-    "en": "Crimson Phoenix Dark"
+    "en": "Crimson Phoenix Dark",
+    "es": "Fénix carmesí (oscuro)",
+    "fa": "ققنوس سرخ (تیره)",
+    "ar": "العنقاء القرمزية (داكن)"
   },
   "referencePalette.azureCultivatorLight": {
-    "en": "Azure Cultivator Light"
+    "en": "Azure Cultivator Light",
+    "es": "Cultivador celeste (claro)",
+    "fa": "پرورش‌دهندهٔ لاجوردی (روشن)",
+    "ar": "المزارع اللازوردي (فاتح)"
   },
   "referencePalette.azureCultivatorDark": {
-    "en": "Azure Cultivator Dark"
+    "en": "Azure Cultivator Dark",
+    "es": "Cultivador celeste (oscuro)",
+    "fa": "پرورش‌دهندهٔ لاجوردی (تیره)",
+    "ar": "المزارع اللازوردي (داكن)"
   },
   "referencePalette.goldenEmpireLight": {
-    "en": "Golden Empire Light"
+    "en": "Golden Empire Light",
+    "es": "Imperio dorado (claro)",
+    "fa": "امپراتوری طلایی (روشن)",
+    "ar": "الإمبراطورية الذهبية (فاتح)"
   },
   "referencePalette.goldenEmpireDark": {
-    "en": "Golden Empire Dark"
+    "en": "Golden Empire Dark",
+    "es": "Imperio dorado (oscuro)",
+    "fa": "امپراتوری طلایی (تیره)",
+    "ar": "الإمبراطورية الذهبية (داكن)"
   },
   "referencePalette.classicthemes": {
     "en": "Classic themes",

@@ -351,7 +351,8 @@ class _QuoteStoryEditor extends StatelessWidget {
               ),
             ],
           ),
-          if (busy) const LoadingBar(),
+          if (busy && ModalRoute.isCurrentOf(context) != false)
+            const LoadingBar(),
           if (failed)
             Card(
               child: Padding(

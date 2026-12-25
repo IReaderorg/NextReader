@@ -153,6 +153,9 @@ void main() {
     );
     expect(labels.offline.allMatches(selected.label), hasLength(1));
     expect(find.byTooltip(labels.deleteContent), findsNothing);
+    // Selection mode must expose the same selection control on the current chapter.
+    expect(find.byIcon(Icons.menu_book_rounded), findsNothing);
+    expect(find.byIcon(Icons.circle_outlined), findsWidgets);
     await _compare(tester, 'chapter-selection-ar');
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();

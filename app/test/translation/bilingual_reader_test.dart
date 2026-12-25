@@ -14,6 +14,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import 'translation_fixture.dart';
+import '../reader/reader_controls.dart';
 
 void main() {
   late TranslationFixture service;
@@ -148,8 +149,7 @@ void main() {
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Original two.'), findsOneWidget);
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       await tester.tap(find.text('Show translation'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Deuxième.'), findsOneWidget);

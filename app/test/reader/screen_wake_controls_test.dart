@@ -57,7 +57,15 @@ void main() {
       }
 
       await check();
-      await tester.ensureVisible(find.text(labels.showCurrentTime));
+      await tester.scrollUntilVisible(
+        find.text(labels.showCurrentTime),
+        -120,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text(labels.showCurrentTime));
       await tester.pumpAndSettle();

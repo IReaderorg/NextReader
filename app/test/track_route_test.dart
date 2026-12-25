@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/more/presentation/more_page.dart';
 import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
 import 'package:nextreader/preview.dart';
 
@@ -31,9 +33,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').first);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Tracking'));
+      await tester.scrollUntilVisible(
+        find.text('Tracking'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(MorePage),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tracking'));
+      await tester.tap(find.text('Tracking').hitTestable());
       await tester.pumpAndSettle();
       expect(tester.widget<TrackingPage>(tracking).book, isNull);
       expect(find.text('Kitsu'), findsOneWidget);

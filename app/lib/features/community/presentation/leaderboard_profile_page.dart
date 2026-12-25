@@ -23,7 +23,7 @@ import '../../storage/presentation/sync_backup_page.dart';
 import '../../storage/storage_scope.dart';
 import '../community_services.dart';
 import '../project_links.dart';
-import 'feature_store_page.dart' show showSpiritStonesPage;
+import 'feature_store_page.dart' show SpiritStonesWalletPage;
 import 'community_controls.dart';
 import 'discord_share.dart' show shareDiscordActivity;
 
@@ -51,6 +51,20 @@ Future<void> showCommunityLeaderboardPage(
   BuildContext context, {
   CommunityRepository? repository,
 }) => openCommunityPage(context, repository, CommunityLeaderboardPage.new);
+
+Future<void> showSpiritStonesPage(
+  BuildContext context, {
+  CommunityRepository? repository,
+  LibraryRepository? library,
+}) => openCommunityPage(
+  context,
+  repository,
+  ({required CommunityRepository repository}) => SpiritStonesWalletPage(
+    repository: repository,
+    onSignIn: (context) =>
+        showCloudProfilePage(context, repository: repository, library: library),
+  ),
+);
 
 class CloudProfilePage extends StatefulWidget {
   const CloudProfilePage({super.key, required this.repository, this.library});
@@ -705,6 +719,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         await showSpiritStonesPage(
                                           context,
                                           repository: widget.repository,
+                                          library: widget.library,
                                         );
                                         if (mounted) {
                                           await _load(forceRefresh: true);
@@ -1109,6 +1124,7 @@ class _ReadingRankRow extends StatelessWidget {
                 const SizedBox(width: Space.sm),
                 Expanded(
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -1120,11 +1136,21 @@ class _ReadingRankRow extends StatelessWidget {
                           fontSize: 16,
                         ),
                       ),
-                      Text(s.communityPair(level, _hallTitle(s, entry))),
+                      Text(
+                        s.communityPair(level, _hallTitle(s, entry)),
+                        maxLines: pinned ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       if (_hallTier(s, entry.tier) case final tier? when pinned)
-                        Text(tier),
+                        Text(
+                          tier,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       Text(
                         _readingSummary(s, entry),
+                        maxLines: pinned ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12),
                       ),
                     ],
@@ -1477,18 +1503,6 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         centerTitle: true,
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
-        bottom: _kind == LeaderboardKind.reading
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(34),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: Text(
-                    s.communityRankBasis,
-                    style: TextStyle(color: colors.onPrimary),
-                  ),
-                ),
-              )
-            : null,
         actions: [
           if (!_loading && _profile != null && _kind == LeaderboardKind.reading)
             IconButton(
@@ -1503,164 +1517,207 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
           ),
         ],
       ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.all(Space.page),
-                  sliver: SliverList.list(
-                    children: [
-                      SegmentedButton<LeaderboardKind>(
-                        segments: [
-                          for (final k in LeaderboardKind.values)
-                            ButtonSegment(
-                              value: k,
-                              label: Text(
-                                k == LeaderboardKind.reading
-                                    ? s.reading
-                                    : s.communityDonations,
-                              ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_kind == LeaderboardKind.reading)
+            ColoredBox(
+              color: colors.primary,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.md,
+                    0,
+                    Space.md,
+                    Space.sm,
+                  ),
+                  child: Text(
+                    s.communityRankBasis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.all(Space.page),
+                        sliver: SliverList.list(
+                          children: [
+                            SegmentedButton<LeaderboardKind>(
+                              segments: [
+                                for (final k in LeaderboardKind.values)
+                                  ButtonSegment(
+                                    value: k,
+                                    label: Text(
+                                      k == LeaderboardKind.reading
+                                          ? s.reading
+                                          : s.communityDonations,
+                                    ),
+                                  ),
+                              ],
+                              selected: {_kind},
+                              onSelectionChanged: (next) {
+                                if (next.first == _kind) return;
+                                setState(() => _kind = next.first);
+                                _readPreference();
+                                _load();
+                              },
                             ),
-                        ],
-                        selected: {_kind},
-                        onSelectionChanged: (next) {
-                          if (next.first == _kind) return;
-                          setState(() => _kind = next.first);
-                          _readPreference();
-                          _load();
-                        },
+                            if (ownDonor != null) ...[
+                              const SizedBox(height: Space.md),
+                              _DonationStanding(ownDonor),
+                            ],
+                            if (ReadingScope.maybeOf(context)
+                                case final settings?)
+                              LeaderboardRefreshTile(
+                                settings: settings,
+                                donations: _kind == LeaderboardKind.donations,
+                              ),
+                            if (_paused)
+                              ListTile(
+                                leading: const Icon(Icons.cloud_off_outlined),
+                                title: Text(s.leaderboardRefreshPaused),
+                                trailing: TextButton(
+                                  onPressed: _load,
+                                  child: Text(s.retry),
+                                ),
+                              ),
+                            const SizedBox(height: Space.lg),
+                            if (_loading)
+                              const Padding(
+                                padding: EdgeInsets.all(Space.xl),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            else if (_error != null)
+                              CommunityErrorPanel(
+                                title: s.communityRankingFailed,
+                                issue: _error!,
+                                retry: _load,
+                              )
+                            else if (_kind == LeaderboardKind.reading)
+                              if (_readingEntries.isEmpty)
+                                EmptyPanel(
+                                  icon: Icons.leaderboard_outlined,
+                                  title: s.communityNoRanking,
+                                  message: s.communityNoRankingHint,
+                                )
+                              else ...[
+                                if (_readingEntries.first.rank <= 3)
+                                  _Podium(_readingEntries),
+                                SectionHeader(
+                                  s.communityAllReaders,
+                                  count: _readingEntries.length,
+                                  icon: Icons.leaderboard_outlined,
+                                ),
+                              ]
+                            else if (_donationEntries.isEmpty)
+                              EmptyPanel(
+                                icon: Icons.volunteer_activism_outlined,
+                                title: s.communityNoDonors,
+                                message: s.communityNoDonorsHint,
+                              )
+                            else ...[
+                              if (_donationEntries.length >= 3)
+                                _Podium.donations(_donationEntries),
+                              SectionHeader(
+                                s.leaderboardExtraDonors,
+                                count: _donationEntries.length,
+                                icon: Icons.volunteer_activism_outlined,
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      if (ownDonor != null) ...[
-                        const SizedBox(height: Space.md),
-                        _DonationStanding(ownDonor),
-                      ],
-                      if (ReadingScope.maybeOf(context) case final settings?)
-                        LeaderboardRefreshTile(
-                          settings: settings,
-                          donations: _kind == LeaderboardKind.donations,
-                        ),
-                      if (_paused)
-                        ListTile(
-                          leading: const Icon(Icons.cloud_off_outlined),
-                          title: Text(s.leaderboardRefreshPaused),
-                          trailing: TextButton(
-                            onPressed: _load,
-                            child: Text(s.retry),
+                      if (!_loading && _error == null)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Space.page,
+                            0,
+                            Space.page,
+                            Space.page,
                           ),
+                          sliver: _kind == LeaderboardKind.reading
+                              ? SliverList.builder(
+                                  itemCount: _readingEntries.length,
+                                  itemBuilder: (_, index) => Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: Space.sm,
+                                    ),
+                                    child: _ReadingRankRow(
+                                      _readingEntries[index],
+                                    ),
+                                  ),
+                                )
+                              : SliverSettingsGroup(
+                                  itemCount: _donationEntries.length,
+                                  itemBuilder: (_, index) {
+                                    final donor = _donationEntries[index];
+                                    return ListTile(
+                                      tileColor: donor.isCurrentUser
+                                          ? colors.primaryContainer.withValues(
+                                              alpha: .42,
+                                            )
+                                          : null,
+                                      leading: CircleAvatar(
+                                        child: Text(
+                                          s.communityRank(donor.rank),
+                                        ),
+                                      ),
+                                      title: Text(
+                                        _rankName(
+                                          s,
+                                          donor.username,
+                                          donor.isCurrentUser,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        donor.highestBadgeRarity.isEmpty
+                                            ? s.communityBadges(
+                                                donor.badgeCount,
+                                              )
+                                            : s.communityPair(
+                                                s.communityBadges(
+                                                  donor.badgeCount,
+                                                ),
+                                                donor.highestBadgeRarity,
+                                              ),
+                                      ),
+                                      trailing: Text(
+                                        s.communityDollars(
+                                          donor.totalDonationAmount
+                                              .toStringAsFixed(2),
+                                        ),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: colors.primary,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    );
+                                  },
+                                ),
                         ),
-                      const SizedBox(height: Space.lg),
-                      if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.all(Space.xl),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (_error != null)
-                        CommunityErrorPanel(
-                          title: s.communityRankingFailed,
-                          issue: _error!,
-                          retry: _load,
-                        )
-                      else if (_kind == LeaderboardKind.reading)
-                        if (_readingEntries.isEmpty)
-                          EmptyPanel(
-                            icon: Icons.leaderboard_outlined,
-                            title: s.communityNoRanking,
-                            message: s.communityNoRankingHint,
-                          )
-                        else ...[
-                          if (_readingEntries.first.rank <= 3)
-                            _Podium(_readingEntries),
-                          SectionHeader(
-                            s.communityAllReaders,
-                            count: _readingEntries.length,
-                            icon: Icons.leaderboard_outlined,
-                          ),
-                        ]
-                      else if (_donationEntries.isEmpty)
-                        EmptyPanel(
-                          icon: Icons.volunteer_activism_outlined,
-                          title: s.communityNoDonors,
-                          message: s.communityNoDonorsHint,
-                        )
-                      else ...[
-                        if (_donationEntries.length >= 3)
-                          _Podium.donations(_donationEntries),
-                        SectionHeader(
-                          s.leaderboardExtraDonors,
-                          count: _donationEntries.length,
-                          icon: Icons.volunteer_activism_outlined,
-                        ),
-                      ],
                     ],
                   ),
                 ),
-                if (!_loading && _error == null)
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Space.page,
-                      0,
-                      Space.page,
-                      Space.page,
-                    ),
-                    sliver: _kind == LeaderboardKind.reading
-                        ? SliverList.builder(
-                            itemCount: _readingEntries.length,
-                            itemBuilder: (_, index) => Padding(
-                              padding: const EdgeInsets.only(bottom: Space.sm),
-                              child: _ReadingRankRow(_readingEntries[index]),
-                            ),
-                          )
-                        : SliverSettingsGroup(
-                            itemCount: _donationEntries.length,
-                            itemBuilder: (_, index) {
-                              final donor = _donationEntries[index];
-                              return ListTile(
-                                tileColor: donor.isCurrentUser
-                                    ? colors.primaryContainer.withValues(
-                                        alpha: .42,
-                                      )
-                                    : null,
-                                leading: CircleAvatar(
-                                  child: Text(s.communityRank(donor.rank)),
-                                ),
-                                title: Text(
-                                  _rankName(
-                                    s,
-                                    donor.username,
-                                    donor.isCurrentUser,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  donor.highestBadgeRarity.isEmpty
-                                      ? s.communityBadges(donor.badgeCount)
-                                      : s.communityPair(
-                                          s.communityBadges(donor.badgeCount),
-                                          donor.highestBadgeRarity,
-                                        ),
-                                ),
-                                trailing: Text(
-                                  s.communityDollars(
-                                    donor.totalDonationAmount.toStringAsFixed(
-                                      2,
-                                    ),
-                                  ),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -42,6 +42,8 @@ void main() {
     SharedTranslations? publication,
     String language = 'en',
   }) async {
+    // Both follow-up requests and publication require an active foreground sheet.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
       MaterialApp(
         locale: Locale(language),
@@ -149,7 +151,7 @@ void main() {
     expect(service.nextRequests, [(job: 'task-1', chapter: following)]);
   });
 
-  for (final change in ['revoked', 'unsaved', 'stale']) {
+  for (final change in ['revoked', 'unsaved', 'stale', 'backgrounded']) {
     testWidgets(
       'a $change foreground translation cannot enqueue a second chapter',
       (tester) async {
@@ -158,6 +160,13 @@ void main() {
         service.onSubmit = () async {
           if (change == 'revoked') {
             await reading.update(queueNextTranslation: false);
+          } else if (change == 'backgrounded') {
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.inactive,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
           }
           return snapshot(
             saved: change != 'unsaved',

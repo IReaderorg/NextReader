@@ -248,12 +248,16 @@ void main() {
       expect(find.textContaining('Reading Buddy:'), findsOneWidget);
       expect(find.textContaining('4-day streak'), findsOneWidget);
       expect(find.textContaining('720 XP'), findsOneWidget);
-      expect(find.textContaining('Chapter Scholar'), findsOneWidget);
+      expect(
+        find.widgetWithText(Chip, 'Level 3 · Chapter Scholar'),
+        findsOneWidget,
+      );
+      await revealHub(tester, find.text('Reading & listening mix'));
       expect(find.text('Reading & listening mix'), findsOneWidget);
       expect(find.textContaining('Reading 50%'), findsOneWidget);
       expect(find.textContaining('Listening 50%'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Open'), 200);
+      await revealHub(tester, find.text('Open'));
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 

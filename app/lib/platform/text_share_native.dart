@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'text_share.dart' show TextShareResult;
+import 'text_share_result.dart';
 
 const _channel = MethodChannel('dev.nextreader.app/share');
 

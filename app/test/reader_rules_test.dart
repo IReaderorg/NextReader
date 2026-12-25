@@ -6,6 +6,7 @@ import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'translation/test_settings_store.dart';
+import 'reader/reader_controls.dart';
 
 void main() {
   testWidgets(
@@ -29,17 +30,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('The last boat'), findsOneWidget);
       expect((await library.read(book.id, 0)).text, contains('The last ferry'));
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       await tester.tap(find.text('Show original'));
       await tester.pumpAndSettle();
       expect(find.textContaining('The last ferry'), findsOneWidget);
-      await tester.tap(find.byTooltip('Reader actions'));
-      await tester.pumpAndSettle();
+      await openReaderOverflow(tester);
       await tester.tap(find.text('Text & translation'));
       await tester.pumpAndSettle();
-      expect(find.text('Text replacements'), findsOneWidget);
-      expect(find.text('Glossary'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Glossary'), findsOneWidget);
+      final cleanup = find.widgetWithText(Tab, 'Text Cleanup');
+      await tester.ensureVisible(cleanup);
+      await tester.pumpAndSettle();
+      await tester.tap(cleanup);
+      await tester.pumpAndSettle();
+      final add = find.text('Add replacement');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

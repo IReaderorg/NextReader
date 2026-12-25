@@ -92,7 +92,7 @@ void main() {
 
       final s = tester.element(find.byType(LibraryShelf)).l10n;
       await _openMenu(tester);
-      expect(find.text(s.updateLibrary), findsOneWidget);
+      expect(find.text(s.updateAllBooks), findsOneWidget);
       expect(find.text(s.updateCategory), findsOneWidget);
       expect(find.text(s.importFile), findsOneWidget);
       expect(find.text(s.categories), findsOneWidget);
@@ -103,7 +103,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
       expect(find.byIcon(Icons.shuffle_rounded), findsOneWidget);
 
-      await tester.tap(find.text(s.updateLibrary));
+      await tester.tap(find.text(s.updateAllBooks));
       await tester.pumpAndSettle();
       expect(refreshedLibrary, 1);
 

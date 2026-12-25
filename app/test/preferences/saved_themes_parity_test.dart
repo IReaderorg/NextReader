@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
+import 'appearance_controls.dart';
 
 void main() {
   test('Saved themes persist, apply, delete, back up and reject invalid bundles atomically', () async {
@@ -118,7 +119,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Save theme'), 200);
+      await revealAppearance(tester, find.text('Save theme'));
       await tester.tap(find.text('Save theme'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Warm Dusk');
@@ -126,6 +127,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Warm Dusk'), findsOneWidget);
 
+      await revealAppearance(tester, find.text('Backup all'));
       await tester.tap(find.text('Backup all'));
       await tester.pumpAndSettle();
       expect(copied, contains('"Warm Dusk"'));
@@ -203,9 +205,8 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    final ar = tester.element(find.byType(ListView)).l10n;
-    await tester.scrollUntilVisible(find.text(ar.optionsBackupAllThemes), 200);
-    await tester.pumpAndSettle();
+    final ar = tester.element(appearanceList).l10n;
+    await revealAppearance(tester, find.text(ar.optionsBackupAllThemes));
     expect(find.text('غروب'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

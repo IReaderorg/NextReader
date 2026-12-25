@@ -13,6 +13,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import '../l10n/feature_locale.dart';
+import 'reader_controls.dart';
 
 class _Library extends PreviewLibrary {
   _Library() : super(empty: true);
@@ -113,18 +114,15 @@ Future<_Library> _mount(
 AppStrings _labels(WidgetTester tester) =>
     tester.element(find.byType(ReaderPage)).l10n;
 
-Slider _progress(WidgetTester tester) =>
-    tester.widget<Slider>(find.byKey(const Key('reader-progress')));
-
 double _page(WidgetTester tester) =>
     tester.widget<PageView>(find.byType(PageView)).controller!.page!;
 
 Future<void> _seek(WidgetTester tester) async {
-  final slider = _progress(tester);
+  final slider = await readerProgressSlider(tester);
   slider.onChanged!(.63);
   slider.onChangeEnd!(.63);
   await tester.pumpAndSettle();
-  expect(_progress(tester).value, greaterThan(.45));
+  expect(currentReaderProgress(tester), greaterThan(.45));
 }
 
 Future<void> _leave(WidgetTester tester) async {
@@ -159,7 +157,7 @@ void main() {
         await tester.tapAt(tester.getCenter(scroll));
         await tester.pumpAndSettle();
         expect(
-          find.byKey(const Key('reader-progress')),
+          find.byKey(const Key('reader-chapter-slider')),
           visible ? findsOneWidget : findsNothing,
         );
         expect(position.maxScrollExtent, extent);
@@ -209,14 +207,14 @@ void main() {
     ready.complete();
     await tester.idle();
     await tester.pumpAndSettle();
-    expect(_progress(tester).value, closeTo(.31, .000001));
+    expect(currentReaderProgress(tester), closeTo(.31, .000001));
 
     // The next chapter has the same text and finishes before the next frame.
     tester.binding.addPostFrameCallback(firstPaint);
     await tester.tap(find.byTooltip(_labels(tester).nextChapter));
     await tester.idle();
     await tester.pumpAndSettle();
-    expect(_progress(tester).value, 0);
+    expect(currentReaderProgress(tester), 0);
     expect(frames, [closeTo(.31, .000001), 0.0]);
     await _leave(tester);
   });
@@ -233,7 +231,7 @@ void main() {
         // The last displayed chapter now differs from the original book row.
         await tapVisible(tester, find.byTooltip(labels.nextChapter));
         await _seek(tester);
-        final selected = _progress(tester).value;
+        final selected = currentReaderProgress(tester);
         await tester.pump(const Duration(milliseconds: 500));
         expect((await library.latest).chapter, 1);
         expect((await library.latest).progress, closeTo(selected, .001));
@@ -258,7 +256,7 @@ void main() {
         await tester.pumpAndSettle();
         pending.complete();
         await tester.pumpAndSettle();
-        expect(_progress(tester).value, closeTo(selected, .001));
+        expect(currentReaderProgress(tester), closeTo(selected, .001));
         await _leave(tester);
         expect((await library.latest).chapter, 1);
         expect((await library.latest).progress, closeTo(selected, .001));
@@ -274,14 +272,14 @@ void main() {
     final open = find.byKey(_openButton);
     await tapVisible(tester, open);
     await _seek(tester);
-    final selected = _progress(tester).value;
+    final selected = currentReaderProgress(tester);
     final reload = find.byTooltip(_labels(tester).readerReloadChapter);
     await tapVisible(tester, reload);
-    expect(_progress(tester).value, closeTo(selected, .001));
+    expect(currentReaderProgress(tester), closeTo(selected, .001));
     expect((await library.latest).progress, closeTo(selected, .001));
     await _leave(tester);
     await tapVisible(tester, open);
-    expect(_progress(tester).value, closeTo(selected, .001));
+    expect(currentReaderProgress(tester), closeTo(selected, .001));
     expect(library.writes, isNot(contains((0, 0.0))));
     await _leave(tester);
   });
@@ -296,9 +294,9 @@ void main() {
       expect(library.writes, isEmpty);
       final retry = find.text(_labels(tester).retry);
       await tapVisible(tester, retry);
-      expect(_progress(tester).value, closeTo(.31, .001));
+      expect(currentReaderProgress(tester), closeTo(.31, .001));
       await _seek(tester);
-      final selected = _progress(tester).value;
+      final selected = currentReaderProgress(tester);
       library.failOnce = 0;
       await tapVisible(
         tester,
@@ -306,7 +304,7 @@ void main() {
       );
       expect((await library.latest).progress, closeTo(selected, .001));
       await tapVisible(tester, retry);
-      expect(_progress(tester).value, closeTo(selected, .001));
+      expect(currentReaderProgress(tester), closeTo(selected, .001));
       await _leave(tester);
       expect((await library.latest).progress, closeTo(selected, .001));
     },
@@ -318,17 +316,17 @@ void main() {
     final library = await _mount(tester);
     await tapVisible(tester, find.byKey(_openButton));
     await _seek(tester);
-    final selected = _progress(tester).value;
+    final selected = currentReaderProgress(tester);
     final labels = _labels(tester);
     library.failOnce = 1;
     await tapVisible(tester, find.byTooltip(labels.nextChapter));
     expect((await library.latest).chapter, 0);
     expect((await library.latest).progress, closeTo(selected, .001));
     await tapVisible(tester, find.text(labels.retry));
-    expect(_progress(tester).value, 0);
+    expect(currentReaderProgress(tester), 0);
     expect(library.writes.last, (1, 0.0));
     await tapVisible(tester, find.byTooltip(labels.previousChapter));
-    expect(_progress(tester).value, 0);
+    expect(currentReaderProgress(tester), 0);
     expect(library.writes.last, (0, 0.0));
     await _leave(tester);
   });
@@ -344,10 +342,10 @@ void main() {
     final labels = _labels(tester);
     await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
     expect(_page(tester), selected);
-    expect(_progress(tester).value, greaterThan(.45));
+    expect(currentReaderProgress(tester), greaterThan(.45));
     await tapVisible(tester, find.byTooltip(labels.nextChapter));
     expect(_page(tester), 0);
-    expect(_progress(tester).value, 0);
+    expect(currentReaderProgress(tester), 0);
     expect(library.writes.last, (1, 0.0));
     await _leave(tester);
   });
@@ -361,7 +359,7 @@ void main() {
     await tapVisible(tester, find.text(_labels(tester).retry));
     final body = tester.widget<NotebookBody>(find.byType(NotebookBody));
     expect(body.target?.start, body.text.lastIndexOf('puerto'));
-    expect(_progress(tester).value, greaterThan(.7));
+    expect(currentReaderProgress(tester), greaterThan(.7));
     await _leave(tester);
   });
 
@@ -371,12 +369,12 @@ void main() {
     final library = await _mount(tester, incognito: true);
     await tapVisible(tester, find.byKey(_openButton));
     await _seek(tester);
-    final selected = _progress(tester).value;
+    final selected = currentReaderProgress(tester);
     await tapVisible(
       tester,
       find.byTooltip(_labels(tester).readerReloadChapter),
     );
-    expect(_progress(tester).value, closeTo(selected, .001));
+    expect(currentReaderProgress(tester), closeTo(selected, .001));
     await _leave(tester);
     expect(library.writes, isEmpty);
     expect((await library.latest).progress, .31);

@@ -259,6 +259,8 @@ void main() {
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
       store.next = const SyncConfig(revision: 1, wifiSyncEnabled: true);
+      await tester.ensureVisible(find.text('Enable LAN WiFi access'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Enable LAN WiFi access'));
       await tester.pumpAndSettle();
       expect(store.wifi, isTrue);

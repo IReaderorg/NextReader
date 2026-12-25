@@ -139,7 +139,7 @@ void main() {
       await pressCommunity(tester, find.byTooltip(s.communityLike));
       expect(find.text(s.communityRejected), findsOneWidget);
       expect(find.byTooltip(s.communityUnlike), findsNothing);
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(gallery.changed, isFalse);
     },
@@ -163,7 +163,7 @@ void main() {
       expect(text, isNot(contains(_art.imageUrl)));
       expect(text, isNot(contains(_art.prompt)));
       await pressCommunity(tester, find.text(s.cancel));
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(gallery.changed, isTrue);
       expect(gallery.requests, isEmpty);

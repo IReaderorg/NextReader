@@ -659,9 +659,8 @@ impl BackupSelection {
         if !self.categories {
             book.categories = "[]".into();
         }
-        if !self.covers {
-            book.cover_url.clear();
-        }
+        // The cover option controls cached image bytes. Keep the source URL
+        // so an offline restore can fetch the image again later.
         Ok(book)
     }
 }

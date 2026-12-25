@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/more/presentation/more_page.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
@@ -34,6 +35,7 @@ void main() {
       restored.dispose();
       final stats = StatisticsFixture();
       final library = PreviewLibrary();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
         NextReader(library: library, preferences: prefs, statistics: stats),
       );
@@ -42,13 +44,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reader-time')), findsOneWidget);
       expect(find.byKey(const Key('reader-position')), findsNothing);
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').first);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byIcon(Icons.insights_outlined));
+      final hub = find.byIcon(Icons.insights_outlined);
+      await tester.scrollUntilVisible(
+        hub,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(MorePage),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.insights_outlined));
+      await tester.tap(hub.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(ReadingHub), findsOneWidget);
       expect(stats.loads, 1);

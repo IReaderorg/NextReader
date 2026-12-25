@@ -118,9 +118,29 @@ Future<int> _seed(PreviewLibrary library) async {
   return book.id;
 }
 
-Future<void> _press(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 200,
+}) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      target,
+      delta,
+      scrollable: find.byType(Scrollable).first,
+    );
+  } else {
+    await tester.ensureVisible(target);
+  }
   await tester.pumpAndSettle();
+}
+
+Future<void> _press(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 200,
+}) async {
+  await _reveal(tester, target, delta: delta);
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -130,6 +150,7 @@ void main() {
     tester,
   ) async {
     await _mount(tester, PreviewLibrary(empty: true), more: true);
+    await _reveal(tester, find.text('Organiza tu biblioteca'));
     expect(find.text('Organiza tu biblioteca'), findsOneWidget);
     expect(find.text('Cola de Descargas'), findsOneWidget);
     expect(
@@ -138,7 +159,7 @@ void main() {
     );
     expect(find.text('Almacenamiento y limpieza'), findsOneWidget);
     expect(find.text('Storage & cleanup'), findsNothing);
-    await _press(tester, find.text('Configuración'));
+    await _press(tester, find.text('Configuración'), delta: -200);
     await _press(tester, find.byTooltip('Buscar ajustes'));
     await tester.enterText(find.byType(TextField), 'repositorios');
     await tester.pumpAndSettle();
@@ -192,6 +213,7 @@ void main() {
     final id = await _seed(library);
     await _mount(tester, library, language: 'fa');
     final menu = find.byTooltip('گزینه‌های پاک‌سازی کتاب');
+    await _reveal(tester, menu);
     final context = tester.element(menu);
     expect(Directionality.of(context), TextDirection.rtl);
     final two = context.l10n.formatNumber(2);

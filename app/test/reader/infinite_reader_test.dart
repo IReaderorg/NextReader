@@ -10,6 +10,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import 'stream_checks.dart' show checkStream;
+import 'reader_controls.dart';
 
 class _Local extends PreviewLibrary {
   _Local() : super(empty: true);
@@ -121,19 +122,14 @@ void main() {
       controller.jumpTo(1.4 * first);
       await tester.pumpAndSettle();
       expect(active(tester), 1);
-      final slider = tester.widget<Slider>(
-        find.byKey(const Key('reader-progress')),
-      );
+      final slider = await readerProgressSlider(tester);
       slider.onChangeEnd!(.72);
       await tester.pumpAndSettle();
       expect(controller.offset / first, closeTo(1.72, .03));
       await settings.update(size: 36);
       await tester.pumpAndSettle();
       expect(active(tester), 1);
-      expect(
-        tester.widget<Slider>(find.byKey(const Key('reader-progress'))).value,
-        closeTo(.72, .03),
-      );
+      expect(currentReaderProgress(tester), closeTo(.72, .03));
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       expect(library.writes.last.$1, 1);

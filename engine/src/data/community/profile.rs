@@ -10,27 +10,51 @@ use crate::domain::community::{
     ProfileActivityItem, ProfileComment, ProfileSocial, UserBadgeItem,
 };
 use std::collections::VecDeque;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 const WIDGET: &str = "https://discord.com/api/guilds/924642990314627143/widget.json";
 const FRESH: Duration = Duration::from_secs(60);
 struct Cached {
     stamp: Stamp,
     revision: i64,
-    saved: Instant,
-    profile: CloudProfile,
+    refresh: Arc<()>,
+    saved: Option<(Instant, CloudProfile)>,
 }
 static PROFILES: Mutex<VecDeque<Cached>> = Mutex::new(VecDeque::new());
-static INVALIDATIONS: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) fn invalidate(client: &Client<'_>) {
     if let Some(stamp) = client.vault.as_ref().and_then(|v| v.stamp)
         && let Ok(mut cache) = PROFILES.lock()
     {
-        INVALIDATIONS.fetch_add(1, Ordering::Relaxed);
         cache.retain(|entry| entry.stamp != stamp);
     }
+}
+
+// Never hold the cache lock over HTTP. A later refresh, account change or title
+// edit replaces this slot, so a delayed response cannot repopulate it. Keep
+// the previous fresh value available if an explicit refresh fails.
+fn begin_refresh(client: &Client<'_>) -> Option<Arc<()>> {
+    let stamp = client.vault.as_ref()?.stamp?;
+    let revision = client.config.revision;
+    let refresh = Arc::new(());
+    let mut cache = PROFILES.lock().ok()?;
+    let saved = cache
+        .iter()
+        .position(|entry| entry.stamp == stamp)
+        .and_then(|index| cache.remove(index))
+        .filter(|entry| entry.revision == revision)
+        .and_then(|entry| entry.saved)
+        .filter(|(at, _)| at.elapsed() < FRESH);
+    if cache.len() >= 8 {
+        cache.pop_front();
+    }
+    cache.push_back(Cached {
+        stamp,
+        revision,
+        refresh: Arc::clone(&refresh),
+        saved,
+    });
+    Some(refresh)
 }
 
 fn badge(row: &Value) -> Option<UserBadgeItem> {
@@ -86,8 +110,8 @@ pub(super) fn hydrate_after_patch(
     client: &Client<'_>,
     patch: &serde_json::Map<String, Value>,
 ) -> Result<CloudProfile> {
-    let revision = INVALIDATIONS.load(Ordering::Relaxed);
     let session = client.session().ok_or(SIGNED_OUT)?;
+    let refresh = begin_refresh(client);
     let user = &session.user_id;
     let rows = Select::new(remote::USERS)
         .eq("id", user)
@@ -158,24 +182,13 @@ pub(super) fn hydrate_after_patch(
         created_at: text(row, "created_at"),
     };
     client.current()?;
-    if let Some(stamp) = client.vault.as_ref().and_then(|v| v.stamp)
+    if let Some(refresh) = refresh
         && let Ok(mut cache) = PROFILES.lock()
+        && let Some(entry) = cache
+            .iter_mut()
+            .find(|entry| Arc::ptr_eq(&entry.refresh, &refresh))
     {
-        // A refresh begun before an equip must not repopulate the cache
-        // with the previous title after the shop has returned.
-        if revision != INVALIDATIONS.load(Ordering::Relaxed) {
-            return Ok(profile);
-        }
-        cache.retain(|entry| entry.stamp != stamp && entry.saved.elapsed() < FRESH);
-        if cache.len() >= 8 {
-            cache.pop_front();
-        }
-        cache.push_back(Cached {
-            stamp,
-            revision: client.config.revision,
-            saved: Instant::now(),
-            profile: profile.clone(),
-        });
+        entry.saved = Some((Instant::now(), profile.clone()));
     }
     Ok(profile)
 }
@@ -194,12 +207,10 @@ pub fn profile(db: &str, force_refresh: bool) -> Result<Option<CloudProfile>> {
         && let Some(snapshot) = PROFILES.lock().ok().and_then(|cache| {
             cache
                 .iter()
-                .find(|e| {
-                    e.stamp == stamp
-                        && e.revision == client.config.revision
-                        && e.saved.elapsed() < FRESH
-                })
-                .map(|e| e.profile.clone())
+                .find(|e| e.stamp == stamp && e.revision == client.config.revision)
+                .and_then(|entry| entry.saved.as_ref())
+                .filter(|(at, _)| at.elapsed() < FRESH)
+                .map(|(_, profile)| profile.clone())
         })
     {
         client.current()?;

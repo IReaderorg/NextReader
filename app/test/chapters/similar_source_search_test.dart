@@ -64,6 +64,7 @@ class _Library extends ChapterLibrary
 }
 
 Future<SourceLibrary> _show(WidgetTester tester, _Search catalog) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final service = SourceLibrary(
     _Library(),
     SourceRegistry(_RegistryStore()),

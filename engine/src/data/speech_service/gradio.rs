@@ -50,12 +50,24 @@ pub(super) fn render(
         event.consume(bytes).map_err(|_| BAD_RESPONSE.to_owned())
     })?;
     let payload = event.finish(&stream).map_err(|_| BAD_RESPONSE)?;
-    let files: Vec<Value> = serde_json::from_slice(&payload).map_err(|_| BAD_RESPONSE)?;
-    let file = files
-        .get(server.output_index as usize)
-        .ok_or(BAD_RESPONSE)?;
-    let target = file_url(&server.address, server.legacy, file).map_err(|_| BAD_RESPONSE)?;
+    let target = audio_file(
+        &server.address,
+        server.legacy,
+        server.output_index as usize,
+        &payload,
+    )?;
     request.send(target.as_str(), None, MAX_WAVE)
+}
+
+fn audio_file(
+    endpoint: &str,
+    legacy: bool,
+    index: usize,
+    payload: &[u8],
+) -> Result<url::Url, String> {
+    let files: Vec<Value> = serde_json::from_slice(payload).map_err(|_| BAD_RESPONSE)?;
+    let file = files.get(index).ok_or(BAD_RESPONSE)?;
+    file_url(endpoint, legacy, file).map_err(|_| BAD_RESPONSE.to_owned())
 }
 
 #[cfg(test)]
@@ -65,6 +77,8 @@ mod tests {
     #[test]
     fn only_a_file_on_the_selected_origin_and_path_can_be_downloaded() {
         let base = "https://example.org/gradio_api/call/speak";
+        let payload =
+            |url: &str| serde_json::to_vec(&json!([null, {"url": url}])).expect("audio response");
         for url in [
             "https://different.example/gradio_api/file=x",
             "https://example.org:8080/gradio_api/file=x",
@@ -80,13 +94,17 @@ mod tests {
             "/gradio_api/file=//other.example/share.wav",
         ] {
             assert_eq!(
-                file_url(base, false, &json!({"url":url})).expect_err("blocked"),
+                audio_file(base, false, 1, &payload(url)).expect_err("blocked"),
                 BAD_RESPONSE
             );
         }
         let absolute = "https://example.org/gradio_api/file=/tmp/test.wav";
         assert_eq!(
-            file_url(base, false, &json!({"url":absolute}))
+            audio_file(base, false, 2, &payload(absolute)).expect_err("missing output"),
+            BAD_RESPONSE
+        );
+        assert_eq!(
+            audio_file(base, false, 1, &payload(absolute))
                 .expect("same server")
                 .as_str(),
             absolute

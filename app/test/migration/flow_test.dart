@@ -19,8 +19,8 @@ void main() {
         NextReader(library: library, downloads: library.service),
       );
       await tester.pumpAndSettle();
-      Future<void> tap(String label) async {
-        final target = find.text(label).last;
+      Future<void> tap(String label, {bool tooltip = false}) async {
+        final target = tooltip ? find.byTooltip(label) : find.text(label).last;
         expect(target, findsOneWidget);
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
@@ -29,7 +29,7 @@ void main() {
       }
 
       await tap(book.title);
-      await tap('Migrate');
+      await tap('Migrate', tooltip: true);
       expect(find.textContaining('private.invalid'), findsNothing);
       expect(library.previews, 0);
       await tap('Online shelf');
@@ -41,7 +41,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(library.applied, isNull);
-      await tap('Migrate');
+      await tap('Migrate', tooltip: true);
       await tap('Online shelf');
       await tap('Find book');
       await tap('Waves');

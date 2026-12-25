@@ -9,6 +9,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import '../l10n/feature_locale.dart';
+import 'reader_controls.dart';
 
 void main() {
   testWidgets('Spanish chapter menu adds a note for the selected range', (
@@ -97,7 +98,7 @@ void main() {
       await tapVisible(tester, find.byTooltip('Marcar capítulo'));
       expect(find.byTooltip('Quitar marcador'), findsOneWidget);
       expect((await library.contents(book.id)).first.bookmarked, isTrue);
-      await tapVisible(tester, find.byTooltip('Acciones de lectura'));
+      await openReaderOverflow(tester);
       expect(find.text('Buscar en el capítulo'), findsOneWidget);
       expect(find.text(s.bookNotes), findsOneWidget);
       await tapVisible(tester, find.text('Compartir capítulo'));

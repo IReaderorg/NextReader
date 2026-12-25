@@ -249,7 +249,7 @@ class ChapterRow extends StatelessWidget {
     final label = numbersOnly && (highlight == null || matchNumber)
         ? '${strings.chapter} $number'
         : info.title;
-    final activeCurrent = !selected && current;
+    final activeCurrent = !selecting && current;
 
     Widget tile(FocusNode row) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

@@ -88,7 +88,7 @@ Future<void> mount(
     categoryRules: CategoryRulesFixture(library),
   );
   addTearDown(services.dispose);
-  addTearDown(preferences.dispose);
+  if (settings == null) addTearDown(preferences.dispose);
   final shelf = LibraryShelf(
     library: library,
     revision: revision,
@@ -273,10 +273,12 @@ void main() {
       '$action approval expires when another client narrows the active category',
       (tester) async {
         final library = BulkLibrary();
+        final settings = ReadingPreferences(null);
+        addTearDown(settings.dispose);
         final group = await library.createCollection('Batch', bookId: 1);
         await library.assign(group, 2, true);
         final other = await library.createCollection('Weekend', bookId: 3);
-        await mount(tester, library);
+        await mount(tester, library, settings: settings);
         await press(tester, find.text('Batch'));
         await tester.longPress(find.text('An Atlas of Rain'));
         await tester.pumpAndSettle();
@@ -289,7 +291,7 @@ void main() {
 
         await start();
         await library.assign(group, 1, false);
-        await mount(tester, library, revision: 1);
+        await mount(tester, library, settings: settings, revision: 1);
         final submit = find.text(remove ? 'Remove' : 'Apply');
         await press(tester, submit);
         expect(library.changes, isEmpty);
@@ -464,6 +466,7 @@ void main() {
     (tester) async {
       final library = BulkLibrary();
       final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
       final category = await library.createCollection('Shelf two', bookId: 1);
       await mount(tester, library, settings: settings);
       await tester.fling(find.byType(TabBarView), const Offset(-550, 0), 1500);
@@ -509,6 +512,7 @@ void main() {
   ) async {
     final library = BulkLibrary();
     final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
     await library.position(2, 0, .2);
     final category = await library.createCollection('Work', bookId: 1);
     final view = ShelfView()

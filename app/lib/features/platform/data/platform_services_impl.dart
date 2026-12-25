@@ -11,11 +11,14 @@ import '../domain/platform_settings.dart';
 
 final class SharedPreferencesPlatformSettingsStore
     implements PlatformSettingsStore {
+  SharedPreferencesPlatformSettingsStore([this._preferences]);
+
+  final SharedPreferences? _preferences;
   static const _key = 'platform.automation.v1';
 
   @override
   Future<PlatformAutomationSettings> load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = _preferences ?? await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
     var settings = const PlatformAutomationSettings();
     if (raw != null && raw.trim().isNotEmpty) {
@@ -30,7 +33,7 @@ final class SharedPreferencesPlatformSettingsStore
 
   @override
   Future<void> save(PlatformAutomationSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = _preferences ?? await SharedPreferences.getInstance();
     if (!await prefs.setString(_key, jsonEncode(settings.toJson()))) {
       throw StateError('platform.storage');
     }

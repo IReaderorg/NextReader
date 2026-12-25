@@ -93,7 +93,10 @@ void main() {
       await tester.pumpAndSettle();
       final field = tester.state<EditableTextState>(find.byType(EditableText));
       final render = field.renderEditable;
-      final cursor = render.getLocalRectForCaret(const TextPosition(offset: 6));
+      // Four display spaces precede the six source code units after the window start.
+      final cursor = render.getLocalRectForCaret(
+        const TextPosition(offset: 10),
+      );
       final point = render.localToGlobal(cursor.center);
       await tester.tapAt(point);
       await tester.pumpAndSettle();

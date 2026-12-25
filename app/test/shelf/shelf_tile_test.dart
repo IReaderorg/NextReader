@@ -196,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       final art = tester.getSize(find.byType(MissingBookCover));
       expect(art.width, value);
-      expect(art.height, closeTo(value * Space.coverRatio, 1e-8));
+      expect(art.height, closeTo(value * Space.compactCoverRatio, 1e-8));
       expect(
         tester.widget<BookCaption>(find.byType(BookCaption)),
         same(caption),
@@ -269,7 +269,7 @@ void main() {
                   ),
                   child: SizedBox(
                     width: width,
-                    height: width * Space.coverRatio,
+                    height: width * Space.compactCoverRatio,
                     child: ShelfTile(
                       book: const Book(
                         id: 1,

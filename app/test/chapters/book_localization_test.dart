@@ -76,6 +76,8 @@ void main() {
         final book = await library.saveBook('Sea', 'A', [
           (title: 'Noon', text: 'Day'),
           (title: 'Dawn', text: 'Morning'),
+          // A single match opens the chapter when submitted.
+          (title: 'Dawn again', text: 'Another morning'),
         ]);
         await openBook(
           tester,

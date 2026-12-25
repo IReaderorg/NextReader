@@ -125,7 +125,14 @@ void main() {
     await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
     expect(cloud.manifests, [false]);
     await _press(tester, find.text('Sync library').first);
-    await _press(tester, find.textContaining('versioned list'));
+    final dialog = tester.element(find.byType(AlertDialog));
+    final option = find.widgetWithText(
+      CheckboxListTile,
+      dialog.l10n.cloudManifest,
+    );
+    expect(tester.widget<CheckboxListTile>(option).value, isFalse);
+    await _press(tester, find.text(dialog.l10n.cloudManifest));
+    expect(tester.widget<CheckboxListTile>(option).value, isTrue);
     await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
     expect(cloud.manifests, [false, true]);
   });

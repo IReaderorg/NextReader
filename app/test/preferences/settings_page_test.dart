@@ -16,6 +16,7 @@ import 'package:nextreader/settings.dart';
 
 import '../support/category_rules_fixture.dart';
 import '../support/manual_downloads.dart';
+import 'appearance_controls.dart';
 
 Future<ReadingPreferences> openSettings(
   WidgetTester tester, {
@@ -108,7 +109,8 @@ void main() {
     (tester) async {
       final settings = await openSettings(tester);
       await select(tester, 'Appearance');
-      expect(find.byType(AppearanceChoices), findsOneWidget);
+      expect(find.byKey(const Key('appearance-theme-filter')), findsOneWidget);
+      await revealAppearance(tester, find.byType(PaletteChips));
       await select(tester, 'OLED');
       expect(settings.palette, Palette.oled);
       await select(tester, 'App Language');

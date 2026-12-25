@@ -36,13 +36,19 @@ void main() {
       expect(copied, contains('Debug'));
       expect(find.text('Version info copied to clipboard.'), findsOneWidget);
 
-      await tester.tap(find.text('Changelog'));
+      final changelog = find.text('Changelog');
+      await tester.scrollUntilVisible(changelog, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(changelog.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(ChangelogPage), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Help & FAQ'));
+      final help = find.text('Help & FAQ');
+      await tester.scrollUntilVisible(help, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(help.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(HelpPage), findsOneWidget);
     },

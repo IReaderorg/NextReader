@@ -216,6 +216,12 @@ impl Client<'_> {
             };
             self.upload_books(&body, |conn| verify(conn, chunk, Some(chunk[0].id)))?;
         }
+        // A book can change while the provider acknowledges the final batch.
+        // Stop before another request can obscure that local conflict.
+        transaction(self.db, TransactionBehavior::Deferred, |conn| {
+            self.account.check(conn, self.revision)?;
+            verify(conn, &books, None)
+        })?;
         let remote = self.pull(true)?;
         if let Some(body) = manifest {
             if remote.len() != books.len() || books.iter().any(|b| !remote.contains_key(&b.key())) {

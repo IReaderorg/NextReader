@@ -367,14 +367,12 @@ void main() {
     final library = ChapterLibrary();
     final book = await library.linkSource('fixture', _linked);
     await openBook(tester, library, book);
-    final globe = find.byTooltip('Open book page');
+    final labels = tester.element(find.byType(BookPage)).l10n;
+    final globe = find.byTooltip(labels.bookWebsite);
     expect(globe, findsOneWidget);
     await press(tester, globe);
-    expect(
-      find.text('This app cannot open an embedded book page.'),
-      findsOneWidget,
-    );
-    expect(find.text('Fetch Actions'), findsNothing);
+    expect(find.text(labels.bookWebUnsupported), findsOneWidget);
+    expect(find.text(labels.bookWebActions), findsNothing);
   });
 
   testWidgets('a local book has no website action', (tester) async {
@@ -383,7 +381,8 @@ void main() {
       (title: 'Part one', text: 'Text'),
     ]);
     await openBook(tester, library, book);
-    expect(find.byTooltip('Open book page'), findsNothing);
+    final labels = tester.element(find.byType(BookPage)).l10n;
+    expect(find.byTooltip(labels.bookWebsite), findsNothing);
   });
 
   testWidgets('loading and a wrong page cannot fetch, navigation is explicit', (

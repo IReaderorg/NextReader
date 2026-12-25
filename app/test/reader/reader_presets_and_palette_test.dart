@@ -13,6 +13,8 @@ import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'reader_controls.dart';
+
 void main() {
   testWidgets(
     'PreferencesSheet renders 4 IReader tabs, applies E-Ink preset, toggles Bilingual Mode, and searches Fonts',
@@ -32,11 +34,7 @@ void main() {
 
       // Reader tab shows horizontal Reading Presets including E-Ink.
       expect(find.text('Reading Presets'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('reader-preset-eInk')),
-        200,
-        scrollable: find.byType(Scrollable).at(1),
-      );
+      await showReaderPreset(tester, 'eInk');
       await tester.tap(find.byKey(const Key('reader-preset-eInk')));
       await tester.pumpAndSettle();
 
@@ -58,18 +56,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reader-paper-0')), findsOneWidget);
       final gold = find.text('Warm Gold');
-      await tester.scrollUntilVisible(
-        gold,
-        160,
-        scrollable: find
-            .byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(gold.hitTestable(), findsOneWidget);
-
+      await showClassicPalette(tester, gold);
       // Fonts tab filters and selects Roboto.
       await tester.tap(find.text('Fonts'));
       await tester.pumpAndSettle();
@@ -246,6 +233,7 @@ void main() {
   testWidgets(
     'Ctrl+K inside NextReader opens palette and jumps directly to a book',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(NextReader(library: PreviewLibrary()));
       await tester.pumpAndSettle();
 

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/community/community_services.dart';
 import 'package:nextreader/features/community/presentation/developer_admin_page.dart';
 import 'package:nextreader/features/community/presentation/feature_store_page.dart';
+import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
 import 'package:nextreader/features/community/presentation/stories_gallery_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -104,6 +105,11 @@ void main() {
       FeatureStorePage(repository: fixture),
     );
     final detail = s.communityRedeem(badge.name, s.communityStones(2));
+    await tester.scrollUntilVisible(
+      find.text(badge.name),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await pressCommunity(tester, find.byTooltip(detail));
     expect(fixture.spends, isEmpty);
     expect(find.text(detail), findsOneWidget);
@@ -121,14 +127,73 @@ void main() {
     );
   });
 
+  testWidgets('wallet sign-in and profile keep the same account on return', (
+    tester,
+  ) async {
+    final service = CommunityFixture();
+    final fallback = CommunityFixture();
+    final s = await mountCommunity(
+      tester,
+      fallback,
+      Scaffold(
+        body: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.diamond_outlined),
+            onPressed: () => showSpiritStonesPage(context, repository: service),
+          ),
+        ),
+      ),
+    );
+    await pressCommunity(tester, find.byIcon(Icons.diamond_outlined));
+    await pressCommunity(tester, find.widgetWithText(FilledButton, s.signIn));
+    await tester.enterText(communityField('auth-email'), reader.email);
+    await tester.enterText(communityField('auth-password'), 'test-password');
+    await pressCommunity(tester, communityField('auth-submit'));
+    expect(service.signs.single, (reader.email, 'test-password'));
+    expect(fallback.signs, isEmpty);
+    await pressCommunity(
+      tester,
+      find.text(s.communityStones(reader.spiritStones)).first,
+    );
+    expect(find.text(s.communityYourBalance), findsOneWidget);
+    await pressCommunity(tester, find.byType(BackButton));
+    expect(find.text(reader.effectiveName), findsOneWidget);
+    await pressCommunity(tester, find.byIcon(Icons.arrow_back_rounded));
+    expect(find.byType(CloudProfilePage), findsNothing);
+    expect(find.byType(SpiritStonesWalletPage), findsOneWidget);
+    expect(find.text(s.communityYourBalance), findsOneWidget);
+    expect(find.text(s.communityWalletSignIn), findsNothing);
+  });
+
   testWidgets('the wallet localizes a single daily reward', (tester) async {
     final fixture = CommunityFixture()..profile = reader;
     final s = await mountCommunity(
       tester,
       fixture,
-      SpiritStonesWalletPage(repository: fixture),
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
     );
-    await pressCommunity(tester, find.text(s.communityDailyReward));
+    final checkIn = find.widgetWithText(FilledButton, s.communityCheckIn);
+    await tester.scrollUntilVisible(
+      checkIn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, checkIn);
+    expect(fixture.dailyClaims, 0);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(s.communityWalletAccount),
+      ),
+      findsOneWidget,
+    );
+    await pressCommunity(
+      tester,
+      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
+    );
     expect(fixture.dailyClaims, 1);
     expect(
       find.text(s.communityClaimed(s.communityStones(1), 1)),
