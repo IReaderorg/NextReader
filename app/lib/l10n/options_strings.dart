@@ -101,10 +101,8 @@ extension OptionsStrings on AppStrings {
     'options.scheduledData',
     'These limits apply only to scheduled downloads. Choose Wi-Fi only to avoid mobile data. Reading online can still use mobile data.',
   );
-  String get optionsScheduledAlerts => _text(
-    'options.scheduledAlerts',
-    'Scheduled download alerts',
-  );
+  String get optionsScheduledAlerts =>
+      _text('options.scheduledAlerts', 'Scheduled download alerts');
   String get optionsBlockedAlerts => _text(
     'options.blockedAlerts',
     'Android notifications are off. Allow them here or in Android settings.',

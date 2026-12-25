@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/protected_providers.dart' as protected;
@@ -44,7 +44,10 @@ final class ServerSynthesis
     final destination = encodeSpeechServer(server);
     if (!useKey) {
       return api.speechDiscover(
-        server: destination, kind: catalog.name, approved: true, requestId: id,
+        server: destination,
+        kind: catalog.name,
+        approved: true,
+        requestId: id,
       );
     }
     final secret = await deviceSpeechKeys.read(server);
@@ -52,21 +55,28 @@ final class ServerSynthesis
       throw const SynthesisFailure('discover', null, SpeechIssue.rejected);
     }
     return protected.speechDiscoverAuthenticated(
-      server: destination, kind: catalog.name, approved: true, requestId: id,
+      server: destination,
+      kind: catalog.name,
+      approved: true,
+      requestId: id,
       secret: secret,
     );
   });
 
   @override
-  Future<Uint8List> render(SpeechServer server, String passage) => server.offline
-      ? _send('replay', (id) async => api.speechCache(
-          db: await EngineDatabase().path,
-          server: encodeSpeechServer(server),
-          passage: passage,
-          action: 'replay',
-          approved: false,
-          requestId: id,
-        ))
+  Future<Uint8List> render(SpeechServer server, String passage) =>
+      server.offline
+      ? _send(
+          'replay',
+          (id) async => api.speechCache(
+            db: await EngineDatabase().path,
+            server: encodeSpeechServer(server),
+            passage: passage,
+            action: 'replay',
+            approved: false,
+            requestId: id,
+          ),
+        )
       : _send('render', (id) async {
           final secret = await deviceSpeechKeys.read(server);
           if (_pending != id) throw const SynthesisFailure('cancelled');

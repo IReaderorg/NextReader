@@ -2,15 +2,20 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../community_services.dart';
+import '../project_links.dart';
+import 'art_detail.dart';
 import 'community_controls.dart';
 import 'discord_share.dart';
 
 part 'community_artwork.dart';
+part 'discord_gallery.dart';
 
 Future<void> showCommunityStoriesPage(
   BuildContext context, {
@@ -20,7 +25,17 @@ Future<void> showCommunityStoriesPage(
 Future<void> showCharacterArtGalleryPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => openCommunityPage(context, repository, CharacterArtGalleryPage.new);
+  String bookTitle = '',
+  String bookAuthor = '',
+}) => openCommunityPage(
+  context,
+  repository,
+  ({required repository}) => CharacterArtGalleryPage(
+    repository: repository,
+    bookTitle: bookTitle,
+    bookAuthor: bookAuthor,
+  ),
+);
 
 class CommunityStoriesPage extends StatefulWidget {
   const CommunityStoriesPage({super.key, required this.repository});
@@ -408,69 +423,18 @@ class _CommunityBookChaptersPageState
   }
 }
 
-class CharacterArtGalleryPage extends StatefulWidget {
-  const CharacterArtGalleryPage({super.key, required this.repository});
+class _ApprovedArtworkPage extends StatefulWidget {
+  const _ApprovedArtworkPage({required this.repository, this.bookTitle = ''});
 
   final CommunityRepository repository;
+  final String bookTitle;
 
   @override
-  State<CharacterArtGalleryPage> createState() =>
-      _CharacterArtGalleryPageState();
+  State<_ApprovedArtworkPage> createState() => _ApprovedArtworkPageState();
 }
 
-class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
+class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
   List<CharacterArtItem> _items = const [];
-  final _recent = <ArtworkReceipt>[];
-
-  Future<void> _compose(DiscordSharing sharing) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => DiscordArtPage(
-        sharing: sharing,
-        onPosted: (receipt) {
-          if (!mounted) return;
-          setState(() {
-            _recent.insert(0, receipt);
-            if (_recent.length > 50) _recent.removeLast();
-          });
-        },
-      ),
-    ),
-  );
-
-  Future<void> _showRecent() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (context) => StatefulBuilder(
-      builder: (context, update) => ListView.builder(
-        padding: Space.sheet,
-        itemCount: _recent.length + 1,
-        itemBuilder: (_, i) {
-          if (i == 0) return Text(context.l10n.artModelsRecentHint);
-          final receipt = _recent[i - 1];
-          return ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(receipt.character),
-            subtitle: Text([
-              receipt.title, receipt.author, receipt.model, receipt.description,
-            ].where((v) => v.isNotEmpty).join(' · ')),
-            trailing: IconButton(
-              tooltip: context.l10n.artModelsForget,
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: () {
-                setState(() => _recent.removeAt(i - 1));
-                if (_recent.isEmpty) {
-                  Navigator.pop(context);
-                } else {
-                  update(() {});
-                }
-              },
-            ),
-          );
-        },
-      ),
-    ),
-  );
   bool _loading = true;
   CommunityIssue? _error;
   bool _liking = false;
@@ -489,7 +453,14 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       _error = null;
     });
     try {
-      final rows = await widget.repository.fetchApprovedCharacterArt();
+      final repository = widget.repository;
+      final rows =
+          widget.bookTitle.isNotEmpty && repository is CharacterArtDetails
+          ? await (repository as CharacterArtDetails).artForBook(
+              widget.bookTitle,
+              approved: true,
+            )
+          : await repository.fetchApprovedCharacterArt();
       if (!mounted || request != _request) return;
       setState(() {
         _items = rows;
@@ -538,6 +509,16 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     await _load();
   }
 
+  Future<void> _details(CharacterArtItem art) async {
+    if (_liking) return;
+    final changed = await showArtDetail(
+      context,
+      repository: widget.repository,
+      art: art,
+    );
+    if (changed && mounted) await _load();
+  }
+
   Future<void> _toggleLike(String artId) async {
     if (_liking) return;
     setState(() => _liking = true);
@@ -561,20 +542,10 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.characterArtGallery),
+        title: Text(
+          widget.bookTitle.isEmpty ? l10n.artGalleryApproved : widget.bookTitle,
+        ),
         actions: [
-          if (_recent.isNotEmpty)
-            IconButton(
-              tooltip: l10n.artModelsRecent,
-              icon: const Icon(Icons.history),
-              onPressed: _showRecent,
-            ),
-          if (widget.repository is DiscordSharing)
-            IconButton(
-              tooltip: l10n.artModelsByLink,
-              icon: const Icon(Icons.add_link),
-              onPressed: _uploadArt,
-            ),
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
@@ -583,15 +554,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          if (widget.repository case final DiscordSharing sharing) {
-            _compose(sharing);
-          } else {
-            _uploadArt();
-          }
-        },
-        icon: const Icon(Icons.upload_rounded),
-        label: Text(widget.repository is DiscordSharing ? l10n.artModelsUpload : l10n.communitySubmitArt),
+        onPressed: _uploadArt,
+        icon: const Icon(Icons.add_link),
+        label: Text(l10n.communitySubmitArt),
       ),
       body: SafeArea(
         child: Align(
@@ -642,9 +607,16 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                                 art.thumbnailUrl.isNotEmpty)
                               SizedBox(
                                 height: 220,
-                                child: _CommunityArtwork(
-                                  art: art,
-                                  repository: widget.repository,
+                                child: Semantics(
+                                  button: true,
+                                  label: l10n.artGalleryDetail,
+                                  child: InkWell(
+                                    onTap: _liking ? null : () => _details(art),
+                                    child: _CommunityArtwork(
+                                      art: art,
+                                      repository: widget.repository,
+                                    ),
+                                  ),
                                 ),
                               ),
 
@@ -685,6 +657,13 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                                                 color: colors.onSurfaceVariant,
                                               ),
                                         ),
+                                      ),
+                                      IconButton(
+                                        tooltip: l10n.artGalleryDetail,
+                                        onPressed: _liking
+                                            ? null
+                                            : () => _details(art),
+                                        icon: const Icon(Icons.open_in_full),
                                       ),
                                       Tooltip(
                                         message: art.likedByMe

@@ -1,0 +1,134 @@
+{
+  "artDetail.load": {
+    "en": "Load image",
+    "es": "Cargar imagen",
+    "fa": "بارگیری تصویر",
+    "ar": "تحميل الصورة"
+  },
+  "artDetail.approval": {
+    "en": "Load a larger image from {0}? The host can see the request and the network address of the device running NextReader.",
+    "es": "¿Quieres cargar una imagen más grande de {0}? El servidor puede ver la solicitud y la dirección de red del dispositivo que ejecuta NextReader.",
+    "fa": "تصویر بزرگ‌تر از {0} بارگیری شود؟ میزبان می‌تواند درخواست و نشانی شبکهٔ دستگاهی را که NextReader روی آن اجرا می‌شود ببیند.",
+    "ar": "هل تريد تحميل صورة أكبر من {0}؟ يمكن للمضيف رؤية الطلب وعنوان شبكة الجهاز الذي يشغّل NextReader."
+  },
+  "artDetail.save": {
+    "en": "Save PNG",
+    "es": "Guardar PNG",
+    "fa": "ذخیرهٔ PNG",
+    "ar": "حفظ بصيغة PNG"
+  },
+  "artDetail.share": {
+    "en": "Share artwork details",
+    "es": "Compartir datos de la ilustración",
+    "fa": "اشتراک‌گذاری مشخصات اثر",
+    "ar": "مشاركة تفاصيل العمل"
+  },
+  "artDetail.featured": {
+    "en": "Featured artwork",
+    "es": "Ilustración destacada",
+    "fa": "اثر برگزیده",
+    "ar": "عمل فني مميّز"
+  },
+  "artDetail.generation": {
+    "en": "AI model and prompt",
+    "es": "Modelo de IA e instrucciones",
+    "fa": "مدل هوش مصنوعی و دستور تولید",
+    "ar": "نموذج الذكاء الاصطناعي والوصف"
+  },
+  "artDetail.anonymous": {
+    "en": "Anonymous",
+    "es": "Anónimo",
+    "fa": "ناشناس",
+    "ar": "مجهول"
+  },
+  "artDetail.zoomOut": {
+    "en": "Zoom out",
+    "es": "Alejar",
+    "fa": "کوچک‌نمایی",
+    "ar": "تصغير"
+  },
+  "artDetail.zoomIn": {
+    "en": "Zoom in",
+    "es": "Acercar",
+    "fa": "بزرگ‌نمایی",
+    "ar": "تكبير"
+  },
+  "artDetail.resetZoom": {
+    "en": "Reset zoom",
+    "es": "Restablecer zoom",
+    "fa": "بازنشانی بزرگ‌نمایی",
+    "ar": "إعادة ضبط التكبير"
+  },
+  "artDetail.zoomPercent": {
+    "en": "{0}%",
+    "es": "{0} %",
+    "fa": "{0}٪",
+    "ar": "{0}٪"
+  },
+  "artDetail.report": {
+    "en": "Report artwork",
+    "es": "Denunciar ilustración",
+    "fa": "گزارش اثر",
+    "ar": "الإبلاغ عن العمل الفني"
+  },
+  "artDetail.reportHint": {
+    "en": "Choose a reason for reporting the artwork of {0}. Your account, the artwork ID and the reason will go to the community moderators.",
+    "es": "Elige un motivo para denunciar la ilustración de {0}. Se enviarán tu cuenta, el identificador de la ilustración y el motivo al equipo de moderación.",
+    "fa": "دلیل گزارش اثر مربوط به {0} را انتخاب کنید. حساب شما، شناسهٔ اثر و دلیل گزارش به ناظران انجمن ارسال می‌شود.",
+    "ar": "اختر سبب الإبلاغ عن عمل {0}. سيتلقى مشرفو المجتمع بيانات حسابك ومعرّف العمل وسبب البلاغ."
+  },
+  "artDetail.notAi": {
+    "en": "Not AI-generated",
+    "es": "No se generó con IA",
+    "fa": "با هوش مصنوعی تولید نشده است",
+    "ar": "لم يُنشأ بالذكاء الاصطناعي"
+  },
+  "artDetail.inappropriate": {
+    "en": "Inappropriate content",
+    "es": "Contenido inapropiado",
+    "fa": "محتوای نامناسب",
+    "ar": "محتوى غير مناسب"
+  },
+  "artDetail.wrongBook": {
+    "en": "Wrong character or book",
+    "es": "Personaje o libro incorrecto",
+    "fa": "شخصیت یا کتاب اشتباه",
+    "ar": "الشخصية أو الكتاب غير صحيح"
+  },
+  "artDetail.copyright": {
+    "en": "Copyright violation",
+    "es": "Infracción de derechos de autor",
+    "fa": "نقض حق نشر",
+    "ar": "انتهاك حقوق النشر"
+  },
+  "artDetail.spam": {
+    "en": "Spam",
+    "es": "Contenido no deseado",
+    "fa": "هرزنامه",
+    "ar": "محتوى مزعج"
+  },
+  "artDetail.other": {
+    "en": "Other",
+    "es": "Otro",
+    "fa": "سایر موارد",
+    "ar": "سبب آخر"
+  },
+  "artDetail.reason": {
+    "en": "Reason (up to 512 bytes)",
+    "es": "Motivo (hasta 512 bytes)",
+    "fa": "دلیل (حداکثر ۵۱۲ بایت)",
+    "ar": "السبب (حتى ٥١٢ بايت)"
+  },
+  "artDetail.sendReport": {
+    "en": "Send report",
+    "es": "Enviar denuncia",
+    "fa": "ارسال گزارش",
+    "ar": "إرسال البلاغ"
+  },
+  "artDetail.reported": {
+    "en": "Report sent",
+    "es": "Denuncia enviada",
+    "fa": "گزارش ارسال شد",
+    "ar": "أُرسل البلاغ"
+  }
+}

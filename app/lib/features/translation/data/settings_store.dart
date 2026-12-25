@@ -19,7 +19,8 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
-final class SettingsStore implements TranslationRepository, RuleTools, TranslationModelCatalog {
+final class SettingsStore
+    implements TranslationRepository, RuleTools, TranslationModelCatalog {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
@@ -82,20 +83,22 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
               provider: TranslationProviderKind.values.byName(server.provider),
               model: server.model,
               prompt: server.prompt,
-              tuning: tuning == null ? null : TranslationTuning(
-                contextTokens: tuning.contextTokens,
-                paragraphs: tuning.paragraphs,
-                delayMs: tuning.delayMs,
-                style: TranslationStyle.values.byName(tuning.style),
-                tone: TranslationTone.values.byName(tuning.tone),
-                preserveNovelStyle: tuning.preserveNovelStyle,
-                hideBatchWarning: tuning.hideBatchWarning,
-              ),
+              tuning: tuning == null
+                  ? null
+                  : TranslationTuning(
+                      contextTokens: tuning.contextTokens,
+                      paragraphs: tuning.paragraphs,
+                      delayMs: tuning.delayMs,
+                      style: TranslationStyle.values.byName(tuning.style),
+                      tone: TranslationTone.values.byName(tuning.tone),
+                      preserveNovelStyle: tuning.preserveNovelStyle,
+                      hideBatchWarning: tuning.hideBatchWarning,
+                    ),
             ),
       savedModels: {
         for (final choice in data.savedModels)
-          if (TranslationProviderKind.values.asNameMap()[choice.provider] case final provider?)
-            provider: SavedTranslationModel(choice.endpoint, choice.model),
+          ?TranslationProviderKind.values.asNameMap()[choice.provider]:
+              SavedTranslationModel(choice.endpoint, choice.model),
       },
     );
   });
@@ -118,17 +121,17 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
   );
 
   wire.TextRule _wireRule(TextRule entry) => wire.TextRule(
-        id: entry.id,
-        kind: wire.RuleKind.values.byName(entry.kind.name),
-        source: entry.source,
-        target: entry.target,
-        enabled: entry.enabled,
-        matchCase: entry.matchCase,
-        isRegex: entry.isRegex,
-        bookId: entry.bookId,
-        termType: wire.TermType.values.byName(entry.type.name),
-        note: entry.note,
-      );
+    id: entry.id,
+    kind: wire.RuleKind.values.byName(entry.kind.name),
+    source: entry.source,
+    target: entry.target,
+    enabled: entry.enabled,
+    matchCase: entry.matchCase,
+    isRegex: entry.isRegex,
+    bookId: entry.bookId,
+    termType: wire.TermType.values.byName(entry.type.name),
+    note: entry.note,
+  );
 
   @override
   Future<List<RuleBook>> booksForRules(
@@ -144,7 +147,12 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
     );
     return [
       for (final book in books)
-        (id: book.id, title: book.title, author: book.author, count: book.count),
+        (
+          id: book.id,
+          title: book.title,
+          author: book.author,
+          count: book.count,
+        ),
     ];
   });
 
@@ -154,9 +162,8 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
   );
 
   @override
-  Future<String> previewRule(TextRule entry, String text) => _run(
-    (_) => api.readingRulePreview(entry: _wireRule(entry), text: text),
-  );
+  Future<String> previewRule(TextRule entry, String text) =>
+      _run((_) => api.readingRulePreview(entry: _wireRule(entry), text: text));
 
   Future<void> _edit(
     Future<wire.ReadingPreferences> Function(String) write,
@@ -168,11 +175,8 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
 
   @override
   Future<void> putRule(TextRule entry, {required int revision}) => _edit(
-    (db) => api.readingRulePut(
-      db: db,
-      revision: revision,
-      entry: _wireRule(entry),
-    ),
+    (db) =>
+        api.readingRulePut(db: db, revision: revision, entry: _wireRule(entry)),
   );
 
   @override
@@ -208,7 +212,7 @@ final class SettingsStore implements TranslationRepository, RuleTools, Translati
               prompt: server.prompt,
               tuning: switch (server.tuning) {
                 null => null,
-                final t? => wire.TranslationTuning(
+                final t => wire.TranslationTuning(
                   contextTokens: t.contextTokens,
                   paragraphs: t.paragraphs,
                   delayMs: t.delayMs,

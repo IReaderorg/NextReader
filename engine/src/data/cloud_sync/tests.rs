@@ -248,27 +248,47 @@ fn remote_requires_a_matching_offline_chapter_before_acceptance_and_local_resolu
 
 #[test]
 fn library_manifest_upload_uses_stable_ids_and_no_chapter_content() {
-    let (_tmp, db, _) = library();
+    let (_tmp, db, id) = library();
     let state = snapshot(&db);
     let key = &state.queue[0].entity_id;
+    let link = format!("nextreader://book/{id}");
     let mut paths = Vec::new();
+    let mut actor = String::new();
     let result = serve(
         |request| {
             paths.push((request.method.clone(), request.url.path().to_owned()));
             match (request.method.as_str(), request.url.path()) {
+                ("GET", "/rest/v1/sync_manifest") => {
+                    actor = owner(&request);
+                    assert!(!actor.is_empty());
+                    assert!(request.body.is_null());
+                    (200, json!([]))
+                }
                 ("POST", "/rest/v1/synced_books") => {
+                    assert_eq!(request.body["user_id"], actor);
                     assert_eq!(request.body["book_id"], *key);
+                    assert_eq!(request.body["book_url"], link);
                     assert_eq!(request.body["last_read"], 42000);
                     assert_eq!(request.body["title"], "Story");
                     assert!(!request.body.to_string().contains("Private text"));
                     (201, json!([]))
                 }
                 ("POST", "/rest/v1/sync_manifest") => {
-                    assert_eq!(request.body["manifest"], json!({"version":1,"books":[key]}));
+                    assert_eq!(request.body["user_id"], actor);
+                    assert_eq!(
+                        request.body["manifest"],
+                        json!({"version":1,"books":[{
+                            "globalId": format!("0|{link}"), "sourceId": 0, "key": link,
+                            "title": "Story", "author": "Author", "favorite": false,
+                            "lastModified": 42000,
+                        }]})
+                    );
+                    assert!(!request.body.to_string().contains("Private text"));
                     (201, json!([]))
                 }
                 ("GET", "/rest/v1/synced_books") => {
-                    (200, json!([{"user_id":owner(&request),"book_id":key}]))
+                    assert_eq!(owner(&request), actor);
+                    (200, json!([{"user_id":actor,"book_id":key}]))
                 }
                 _ => panic!("unexpected endpoint"),
             }
@@ -276,7 +296,18 @@ fn library_manifest_upload_uses_stable_ids_and_no_chapter_content() {
         || sync_library(&db, ORIGIN.into(), "test-key".into(), true, state.revision),
     )
     .expect("sync");
-    assert_eq!(paths.len(), 3);
+    assert_eq!(
+        paths
+            .iter()
+            .map(|(method, path)| (method.as_str(), path.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("GET", "/rest/v1/sync_manifest"),
+            ("POST", "/rest/v1/synced_books"),
+            ("GET", "/rest/v1/synced_books"),
+            ("POST", "/rest/v1/sync_manifest"),
+        ]
+    );
     assert_eq!(result.queue, state.queue);
     let report = result.report.expect("report");
     assert_eq!((report.pushed, report.pulled), (1, 1));

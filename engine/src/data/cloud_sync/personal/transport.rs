@@ -38,13 +38,22 @@ fn request(
     }
     let writing = payload.is_some();
     service_http::send_project_bytes(
-        method, url.as_str(), &headers, payload, bound, Duration::from_secs(30),
-    ).map_err(|e| match e.as_str() {
-        "service.limit" => LIMIT,
-        "service.invalid" => INVALID,
-        _ if writing => "personal.uncertain",
-        _ => NETWORK,
-    }.to_owned())
+        method,
+        url.as_str(),
+        &headers,
+        payload,
+        bound,
+        Duration::from_secs(30),
+    )
+    .map_err(|e| {
+        match e.as_str() {
+            "service.limit" => LIMIT,
+            "service.invalid" => INVALID,
+            _ if writing => "personal.uncertain",
+            _ => NETWORK,
+        }
+        .to_owned()
+    })
 }
 
 fn send(
@@ -69,13 +78,16 @@ fn send(
 
 pub(super) fn probe(target: &SyncProjectInput) -> Result<(), String> {
     let mut url = table(target)?;
-    url.query_pairs_mut().append_pair("select","updated_at").append_pair("limit","0");
+    url.query_pairs_mut()
+        .append_pair("select", "updated_at")
+        .append_pair("limit", "0");
     // Authenticated-only databases may refuse an anonymous read. The Auth
     // settings endpoint confirms the key without asking for any user rows.
     match send("GET", &url, target, None, None, 4096) {
         Ok(Value::Array(rows)) if rows.is_empty() => Ok(()),
         Err(error) if error == ACCOUNT => {
-            let url = Url::parse(&format!("{}/auth/v1/settings", target.url)).map_err(|_| INVALID)?;
+            let url =
+                Url::parse(&format!("{}/auth/v1/settings", target.url)).map_err(|_| INVALID)?;
             if send("GET", &url, target, None, None, 65536)?.is_object() {
                 Ok(())
             } else {
@@ -95,25 +107,37 @@ pub(super) fn fetch(
     url.query_pairs_mut()
         .append_pair("select", "manifest,updated_at")
         .append_pair("user_id", &format!("eq.{}", session.user_id))
-        .append_pair("limit","2");
+        .append_pair("limit", "2");
     let rows = send("GET", &url, project, Some(&session.access_token), None, MAX)?;
     let mut rows = match rows {
         Value::Array(values) => values,
         _ => return Err(INVALID.into()),
     };
-    if rows.len() > 1 { return Err(CONFLICT.into()); }
+    if rows.len() > 1 {
+        return Err(CONFLICT.into());
+    }
     let Some(mut item) = rows.pop() else {
-        return Ok(Existing { document: json!({"version":1}), version: None });
+        return Ok(Existing {
+            document: json!({"version":1}),
+            version: None,
+        });
     };
-    let version = item["updated_at"].as_i64().filter(|n| *n >= 0 && *n < super::super::MAX_TIME)
+    let version = item["updated_at"]
+        .as_i64()
+        .filter(|n| *n >= 0 && *n < super::super::MAX_TIME)
         .ok_or(INVALID)?;
     let document = item["manifest"].take();
     if !document.is_object()
-        || document.get("version").is_some_and(|v| v.as_u64() != Some(1))
+        || document
+            .get("version")
+            .is_some_and(|v| v.as_u64() != Some(1))
     {
         return Err(INVALID.into());
     }
-    Ok(Existing { document, version: Some(version) })
+    Ok(Existing {
+        document,
+        version: Some(version),
+    })
 }
 
 /// Only explicit recovery may consult IReader's earlier book mirror. Even a
@@ -157,9 +181,21 @@ pub(super) fn save(
     };
     body["manifest"] = document.clone();
     let bytes = serde_json::to_vec(&body).map_err(|_| INVALID)?;
-    if bytes.len() > MAX - 1024 { return Err(LIMIT.into()); }
-    let rows = send(method, &url, project, Some(&session.access_token), Some(bytes), 4096)?;
-    if rows.as_array().is_none_or(|rows| rows.len() != 1 || rows[0]["updated_at"].as_i64() != Some(stamp)) {
+    if bytes.len() > MAX - 1024 {
+        return Err(LIMIT.into());
+    }
+    let rows = send(
+        method,
+        &url,
+        project,
+        Some(&session.access_token),
+        Some(bytes),
+        4096,
+    )?;
+    if rows
+        .as_array()
+        .is_none_or(|rows| rows.len() != 1 || rows[0]["updated_at"].as_i64() != Some(stamp))
+    {
         return Err(CONFLICT.into());
     }
     Ok(())

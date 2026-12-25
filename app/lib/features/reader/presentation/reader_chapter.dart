@@ -21,6 +21,7 @@ class ReaderChapter extends StatelessWidget {
     required this.settings,
     required this.onAction,
     required this.child,
+    this.sliverBody,
     this.pages,
     this.elapsed,
     this.estimatedMinutes,
@@ -39,6 +40,7 @@ class ReaderChapter extends StatelessWidget {
   final ReadingPreferences settings;
   final ValueChanged<ReadingAction> onAction;
   final Widget child;
+  final Widget? sliverBody;
   final ValueListenable<PageProgress?>? pages;
 
   @override
@@ -46,7 +48,9 @@ class ReaderChapter extends StatelessWidget {
     final theme = Theme.of(context);
     final paged = pages != null;
     final options = settings.readerOptions;
-    final body = options.contentTop == 0 && options.contentBottom == 0
+    final body =
+        sliverBody != null ||
+            options.contentTop == 0 && options.contentBottom == 0
         ? child
         : Padding(
             padding: EdgeInsets.only(
@@ -113,6 +117,26 @@ class ReaderChapter extends StatelessWidget {
         if (paged) Expanded(child: body) else body,
       ],
     );
+    if (sliverBody case final rows?) {
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: ReaderTouchSurface(
+              options: settings.readerOptions,
+              onAction: onAction,
+              child: content,
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              top: options.contentTop.toDouble(),
+              bottom: options.contentBottom.toDouble(),
+            ),
+            sliver: rows,
+          ),
+        ],
+      );
+    }
     return ReaderTouchSurface(
       options: settings.readerOptions,
       onAction: onAction,
@@ -120,10 +144,12 @@ class ReaderChapter extends StatelessWidget {
           ? Padding(
               padding: EdgeInsets.only(
                 left: settings.sideMargin,
-                right: settings.readerOptions.rightMargin?.toDouble() ??
+                right:
+                    settings.readerOptions.rightMargin?.toDouble() ??
                     settings.sideMargin,
                 top: settings.verticalMargin,
-                bottom: settings.readerOptions.bottomMargin?.toDouble() ??
+                bottom:
+                    settings.readerOptions.bottomMargin?.toDouble() ??
                     settings.verticalMargin,
               ),
               child: content,
@@ -214,7 +240,12 @@ class ReaderChapterEnd extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null) ...[
-            Center(child: SizedBox(width: 44, child: Divider(color: ink.withValues(alpha: .32)))),
+            Center(
+              child: SizedBox(
+                width: 44,
+                child: Divider(color: ink.withValues(alpha: .32)),
+              ),
+            ),
             const SizedBox(height: Space.lg),
             Icon(Icons.check_circle_rounded, color: muted, size: 28),
             const SizedBox(height: Space.lg),
@@ -222,7 +253,9 @@ class ReaderChapterEnd extends StatelessWidget {
               strings.readerChapterComplete.toUpperCase(),
               textAlign: TextAlign.center,
               style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600, letterSpacing: 2, color: muted,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 2,
+                color: muted,
               ),
             ),
             const SizedBox(height: Space.md),
@@ -232,7 +265,8 @@ class ReaderChapterEnd extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600, color: ink,
+                fontWeight: FontWeight.w600,
+                color: ink,
               ),
             ),
             if (comments != null) ...[
@@ -310,7 +344,8 @@ class _PullToContinueState extends State<PullToContinue> {
         }
       } else if (event is OverscrollNotification && event.dragDetails != null) {
         _travel = _travel! + event.overscroll;
-      } else if (event is ScrollUpdateNotification && event.dragDetails != null) {
+      } else if (event is ScrollUpdateNotification &&
+          event.dragDetails != null) {
         _travel = _travel! - event.dragDetails!.delta.dy;
       }
     }

@@ -77,9 +77,18 @@ fn clearing_only_the_reviewed_session_fences_empty_guests_and_receipts() {
     pending(dir, &url);
     assert!(guest.after_verification(&installer, &mut context).is_err());
     assert!(guest.finish(&installer, &context).is_err());
-    assert!(source_cache_webview_checked(
-        dir, ID, &url, &url, "late".into(), vec![session("late")], &receipt,
-    ).is_err());
+    assert!(
+        source_cache_webview_checked(
+            dir,
+            ID,
+            &url,
+            &url,
+            "late".into(),
+            vec![session("late")],
+            &receipt,
+        )
+        .is_err()
+    );
     clear_session(dir, ID, &digest).expect("repeat");
     save(dir, &url, "fresh");
     assert_eq!(read(dir, &url).expect("same grants"), "fresh");

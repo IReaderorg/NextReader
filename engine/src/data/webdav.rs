@@ -46,12 +46,16 @@ fn address(raw: &str) -> Result<String, String> {
     let Some(rest) = raw.strip_prefix("https://") else {
         return Err(INVALID.into());
     };
-    if raw.len() > 4096 || raw.contains(['?', '#', '\\'])
-        || rest.starts_with('/') || rest.split('/').next().is_none_or(|host| host.contains('@'))
-        || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if raw.len() > 4096
+        || raw.contains(['?', '#', '\\'])
+        || rest.starts_with('/')
+        || rest.split('/').next().is_none_or(|host| host.contains('@'))
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(INVALID.into());
     }
-    let url = nextreader_source_host::policy::validate_public_https_url(raw).map_err(|_| INVALID)?;
+    let url =
+        nextreader_source_host::policy::validate_public_https_url(raw).map_err(|_| INVALID)?;
     Ok(url.to_string())
 }
 
@@ -65,16 +69,27 @@ pub fn source(url: &str) -> Result<String, String> {
 
 pub fn target(folder: &str) -> Result<String, String> {
     let folder = address(folder)?;
-    let url = source(&format!("{}/NextReader-{}.nrb", folder.trim_end_matches('/'), random()?))?;
+    let url = source(&format!(
+        "{}/NextReader-{}.nrb",
+        folder.trim_end_matches('/'),
+        random()?
+    ))?;
     *TARGET.lock().map_err(|_| FAILED)? = Some((url.clone(), Instant::now()));
     Ok(url)
 }
 
 fn authorization(username: &str, password: String) -> Result<Zeroizing<String>, String> {
     let password = Zeroizing::new(password);
-    if username.is_empty() || username.len() > 256 || username.contains(':')
-        || password.is_empty() || password.len() > 2048
-        || username.chars().chain(password.chars()).any(char::is_control) {
+    if username.is_empty()
+        || username.len() > 256
+        || username.contains(':')
+        || password.is_empty()
+        || password.len() > 2048
+        || username
+            .chars()
+            .chain(password.chars())
+            .any(char::is_control)
+    {
         return Err(INVALID.into());
     }
     let raw = Zeroizing::new(format!("{username}:{}", password.as_str()));
@@ -84,7 +99,11 @@ fn authorization(username: &str, password: String) -> Result<Zeroizing<String>, 
 }
 
 pub fn upload(
-    db: &str, url: &str, username: &str, password: String, approved: bool,
+    db: &str,
+    url: &str,
+    username: &str,
+    password: String,
+    approved: bool,
 ) -> Result<(), String> {
     let auth = authorization(username, password)?;
     if !approved || source(url)? != url {
@@ -93,7 +112,10 @@ pub fn upload(
     let _guard = SESSION.try_lock().map_err(|_| BUSY)?;
     {
         let mut target = TARGET.lock().map_err(|_| FAILED)?;
-        if !target.as_ref().is_some_and(|(issued, at)| issued == url && at.elapsed() < TTL) {
+        if !target
+            .as_ref()
+            .is_some_and(|(issued, at)| issued == url && at.elapsed() < TTL)
+        {
             return Err(EXPIRED.into());
         }
         *target = None;
@@ -106,11 +128,17 @@ pub fn upload(
     // A dropped connection after PUT is ambiguous. Never retry or clean up
     // remotely. Only 201 Created acknowledges a new resource.
     let response = service_http::send(
-        "PUT", url,
-        &[("Authorization", auth.as_str()), ("If-None-Match", "*"),
-          ("Content-Type", "application/octet-stream")],
-        Some((Box::new(file), size)), 16 * 1024,
-    ).map_err(|_| UNCERTAIN)?;
+        "PUT",
+        url,
+        &[
+            ("Authorization", auth.as_str()),
+            ("If-None-Match", "*"),
+            ("Content-Type", "application/octet-stream"),
+        ],
+        Some((Box::new(file), size)),
+        16 * 1024,
+    )
+    .map_err(|_| UNCERTAIN)?;
     match response.status {
         201 => Ok(()),
         300..=499 => Err(FAILED.into()),
@@ -119,20 +147,32 @@ pub fn upload(
 }
 
 pub fn preview(
-    db: &str, url: &str, username: &str, password: String, approved: bool,
+    db: &str,
+    url: &str,
+    username: &str,
+    password: String,
+    approved: bool,
 ) -> Result<RestorePreview, String> {
     let auth = authorization(username, password)?;
     if !approved || source(url)? != url {
         return Err(INVALID.into());
     }
     let mut session = SESSION.try_lock().map_err(|_| BUSY)?;
-    if session.as_ref().is_some_and(|ticket| ticket.created.elapsed() < TTL) {
+    if session
+        .as_ref()
+        .is_some_and(|ticket| ticket.created.elapsed() < TTL)
+    {
         return Err(BUSY.into());
     }
     *session = None;
     let mut response = service_http::send(
-        "GET", url, &[("Authorization", auth.as_str())], None, backup::MAX_FILE,
-    ).map_err(|_| FAILED)?;
+        "GET",
+        url,
+        &[("Authorization", auth.as_str())],
+        None,
+        backup::MAX_FILE,
+    )
+    .map_err(|_| FAILED)?;
     drop(auth);
     if response.status != 200 {
         return Err(FAILED.into());
@@ -140,18 +180,26 @@ pub fn preview(
     let folder = Path::new(db).parent().ok_or(FAILED)?;
     let mut file = tempfile::tempfile_in(folder).map_err(|_| FAILED)?;
     let size = io::copy(&mut response.body, &mut file).map_err(|_| FAILED)?;
-    if size == 0 || size > backup::MAX_FILE as u64
-        || response.content_length.is_some_and(|expected| size != expected) {
+    if size == 0
+        || size > backup::MAX_FILE as u64
+        || response
+            .content_length
+            .is_some_and(|expected| size != expected)
+    {
         return Err(FAILED.into());
     }
     file.rewind().map_err(|_| FAILED)?;
     let mut plan = PreparedRestore::read(file.try_clone().map_err(|_| FAILED)?, false)
-        .and_then(|input| input.preview(db)).map_err(|_| FAILED)?;
+        .and_then(|input| input.preview(db))
+        .map_err(|_| FAILED)?;
     file.rewind().map_err(|_| FAILED)?;
     let token = random()?;
     *session = Some(Ticket {
-        db: db.to_owned(), token: token.clone(), preview: plan.preview_id,
-        file, created: Instant::now(),
+        db: db.to_owned(),
+        token: token.clone(),
+        preview: plan.preview_id,
+        file,
+        created: Instant::now(),
     });
     plan.preview_id = token;
     Ok(plan)
@@ -159,7 +207,10 @@ pub fn preview(
 
 pub fn finish(db: &str, preview_id: &str, apply: bool) -> Result<(), String> {
     let mut session = SESSION.try_lock().map_err(|_| BUSY)?;
-    if !session.as_ref().is_some_and(|ticket| ticket.db == db && ticket.token == preview_id) {
+    if !session
+        .as_ref()
+        .is_some_and(|ticket| ticket.db == db && ticket.token == preview_id)
+    {
         return Err(EXPIRED.into());
     }
     let ticket = session.take().ok_or(EXPIRED)?;

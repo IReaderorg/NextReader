@@ -13,7 +13,8 @@ import '../domain/speech_feed.dart';
 import 'speech_backend_interface.dart';
 import 'speech_bridge.dart';
 
-final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
+final class PlatformSpeech
+    implements SpeechBackend, OlderListeningPositions, LocalSpeechQueue {
   PlatformSpeech({this.servers, this.mergeLimit});
   final int Function(bool remote)? mergeLimit;
   final ServerSession? servers;
@@ -38,6 +39,36 @@ final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
 
   @override
   Stream<SpeechState> get changes => feed.changes;
+
+  @override
+  SpeechState? get latestSpeech => feed.latest;
+
+  @override
+  Future<bool> enqueueLocal(String afterId, Narration? chapter) async {
+    final current = feed.latest;
+    if (chapter != null &&
+        (!chapter.translated ||
+            !chapter.scoped ||
+            chapter.server != null ||
+            servers?.active != null ||
+            current?.chapterId != afterId ||
+            current?.phase != SpeechPhase.speaking ||
+            current?.online != false)) {
+      return false;
+    }
+    // Never call servers.stage for a local successor, even on an older host.
+    try {
+      return await _channel.invokeMethod<bool>('enqueueLocal', {
+            'afterId': afterId,
+            if (chapter != null) ..._chapter(chapter),
+          }) ==
+          true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   // Private channel keys, independent of the isolate and of the renderer.
   // Keep the existing per-book encoding for explicit recovery and old callers.
@@ -104,7 +135,9 @@ final class PlatformSpeech implements SpeechBackend, OlderListeningPositions {
         'offset': ?offset,
         'renderer': ?renderer,
         if (mergeLimit case final limit?)
-          'mergeLimit': chapter.server?.offline == true ? 0 : limit(renderer != null),
+          'mergeLimit': chapter.server?.offline == true
+              ? 0
+              : limit(renderer != null),
       });
     } on Exception {
       if (renderer != null) servers!.release({'renderer': renderer});

@@ -84,6 +84,7 @@ class SpeechEngine {
   bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);
+  bool EnqueueLocal(const std::string& after_id, std::optional<SpeechChapter> chapter);
   void Control(SpeechCommand command);
   void Configure(std::optional<double> rate, std::optional<double> pitch,
                  std::optional<std::string> voice, std::optional<int> minutes);

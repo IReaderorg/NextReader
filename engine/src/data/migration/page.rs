@@ -66,11 +66,13 @@ fn review(conn: &Connection, id: u32) -> Result<(RefreshTarget, [u8; 32], u32), 
         field(&mut digest, value);
     }
     if super::super::sqlite::schema_version(conn, false).map_err(|_| STORAGE)? >= 30 {
-        let genres: Option<String> = conn.query_row(
-            "SELECT genres_json FROM linked_books WHERE book_id=?",
-            [id],
-            |r| r.get(0),
-        ).map_err(|_| STORAGE)?;
+        let genres: Option<String> = conn
+            .query_row(
+                "SELECT genres_json FROM linked_books WHERE book_id=?",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|_| STORAGE)?;
         field(&mut digest, genres.as_deref().unwrap_or_default());
     }
     // Stream only identity and headings. Read progress, marks, annotations
@@ -171,9 +173,18 @@ fn details(
     synopsis: Option<&str>,
     publication_status: Option<u32>,
 ) -> Result<RefreshResult, String> {
-    apply_details(db, target, expected, ReviewedMetadata {
-        title, author, synopsis, publication_status, genres: &[],
-    })
+    apply_details(
+        db,
+        target,
+        expected,
+        ReviewedMetadata {
+            title,
+            author,
+            synopsis,
+            publication_status,
+            genres: &[],
+        },
+    )
 }
 
 pub(crate) fn apply_details(
@@ -182,7 +193,13 @@ pub(crate) fn apply_details(
     expected: &[u8; 32],
     metadata: ReviewedMetadata<'_>,
 ) -> Result<RefreshResult, String> {
-    let ReviewedMetadata { title, author, synopsis, publication_status, genres } = metadata;
+    let ReviewedMetadata {
+        title,
+        author,
+        synopsis,
+        publication_status,
+        genres,
+    } = metadata;
     commit(db, target, expected, |conn, count| {
         if !genres.is_empty() {
             super::super::similar_titles::save_genres(conn, target.book_id, Some(genres))

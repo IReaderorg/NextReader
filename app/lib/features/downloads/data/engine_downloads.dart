@@ -14,7 +14,8 @@ import 'download_errors.dart';
 
 /// Both transports return the same persisted queue snapshot. Keep wire types,
 /// verification requests and engine failures out of the presentation layer.
-final class EngineDownloads implements DownloadStore, DownloadPacing, CoverRenderer {
+final class EngineDownloads
+    implements DownloadStore, DownloadPacing, CoverRenderer {
   EngineDownloads({
     String? database,
     String? sourceDirectory,
@@ -47,9 +48,13 @@ final class EngineDownloads implements DownloadStore, DownloadPacing, CoverRende
 
   @override
   Future<void> setDelay({required int expected, required int milliseconds}) =>
-      _run((db) => api.downloadsSetDelay(
-        db: db, expected: expected, milliseconds: milliseconds,
-      ));
+      _run(
+        (db) => api.downloadsSetDelay(
+          db: db,
+          expected: expected,
+          milliseconds: milliseconds,
+        ),
+      );
 
   DownloadSnapshot _map(wire.DownloadQueue snapshot) {
     final challenge = snapshot.challenge;

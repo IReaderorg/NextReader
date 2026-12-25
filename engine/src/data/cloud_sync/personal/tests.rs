@@ -6,15 +6,30 @@ fn combine(remote: &Value, local: Value) -> Result<Value, String> {
 
 #[test]
 fn old_profile_defaults_keep_content_and_automation_private() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("temporary library directory");
     let db = dir.path().join("personal.db").display().to_string();
-    let initial = status(&db).unwrap();
+    let initial = status(&db).expect("read sync status");
     assert!(!initial.connected);
     let prefs = initial.selection;
     assert!(prefs.books && prefs.chapters && prefs.progress);
     assert!(!prefs.content && !prefs.launch && !prefs.changes && !prefs.tracking && !prefs.reader);
-    assert!(!PersonalSelection { chapters: false, content: true, ..prefs }.valid());
-    assert!(!PersonalSelection { books: false, chapters: false, progress: false, ..prefs }.valid());
+    assert!(
+        !PersonalSelection {
+            chapters: false,
+            content: true,
+            ..prefs
+        }
+        .valid()
+    );
+    assert!(
+        !PersonalSelection {
+            books: false,
+            chapters: false,
+            progress: false,
+            ..prefs
+        }
+        .valid()
+    );
     let origin = "https://fixture.supabase.co";
     for key in ["sb_secret_fake", "service_role"] {
         assert!(matches!(
@@ -23,10 +38,17 @@ fn old_profile_defaults_keep_content_and_automation_private() {
         ));
     }
     let public = "sb_publishable_test_fixture";
-    let next = configure(&db, initial.revision, origin.into(), public.into(), None).unwrap();
-    assert!(!serde_json::to_string(&next).unwrap().contains(public));
+    let next = configure(&db, initial.revision, origin.into(), public.into(), None)
+        .expect("configure test account");
+    assert!(
+        !serde_json::to_string(&next)
+            .expect("encode JSON")
+            .contains(public)
+    );
     assert!(matches!(export(&db, initial.revision), Err(error) if error == CHANGED));
-    let exported: Value = serde_json::from_str(&export(&db, next.revision).unwrap()).unwrap();
+    let exported: Value =
+        serde_json::from_str(&export(&db, next.revision).expect("export test settings"))
+            .expect("decode JSON");
     assert_eq!(exported, json!({"url":origin, "key":public, "version":1}));
     assert!(matches!(
         select(&db, next.revision, prefs, "https://other.supabase.co".into()),
@@ -36,7 +58,10 @@ fn old_profile_defaults_keep_content_and_automation_private() {
         select(&db, next.revision, PersonalSelection { launch:true, ..prefs }, next.url),
         Err(error) if error == ACCOUNT
     ));
-    assert_eq!(status(&db).unwrap().revision, next.revision);
+    assert_eq!(
+        status(&db).expect("read sync status").revision,
+        next.revision
+    );
 }
 
 #[test]
@@ -58,14 +83,17 @@ fn preserves_unknown_fields_and_merges_membership_and_chapter_flags_once() {
         "chapters":[{"globalId":"7|c","bookGlobalId":"7|b","key":"c","name":"Another",
                      "read":false,"bookmark":true,"content":"different","lastPageRead":2}]
     });
-    let once = combine(&remote, local.clone()).unwrap();
+    let once = combine(&remote, local.clone()).expect("merge sync records");
     let mut expected = remote;
-    expected["books"][0]["categories"] = json!(["Shared","New"]);
+    expected["books"][0]["categories"] = json!(["Shared", "New"]);
     expected["books"][0]["favorite"] = json!(true);
-    expected["categories"].as_array_mut().unwrap().push(json!({"categoryId":2,"name":"New"}));
+    expected["categories"]
+        .as_array_mut()
+        .expect("mutable JSON array")
+        .push(json!({"categoryId":2,"name":"New"}));
     expected["chapters"][0]["bookmark"] = json!(true);
     assert_eq!(once, expected);
-    assert_eq!(combine(&once, local).unwrap(), once);
+    assert_eq!(combine(&once, local).expect("merge sync records"), once);
 }
 
 #[test]
@@ -79,12 +107,12 @@ fn histories_match_by_book_and_chapter_including_legacy_key_only_rows() {
         {"bookGlobalId":"7|b","chapterGlobalId":"7|a","chapterKey":"a","lastRead":200,"progress":0.5},
         {"bookGlobalId":"7|b","chapterGlobalId":"7|z","chapterKey":"z","lastRead":250,"progress":0.9}
     ]});
-    let merged = combine(&remote,local.clone()).unwrap();
-    assert_eq!(merged["progress"].as_array().unwrap().len(),2);
-    assert_eq!(merged["progress"][0]["timeRead"],600);
-    assert_eq!(merged["progress"][0]["progress"],0.5);
+    let merged = combine(&remote, local.clone()).expect("merge sync records");
+    assert_eq!(merged["progress"].as_array().expect("JSON array").len(), 2);
+    assert_eq!(merged["progress"][0]["timeRead"], 600);
+    assert_eq!(merged["progress"][0]["progress"], 0.5);
     assert_eq!(merged["progress"][1], remote["progress"][1]);
-    assert_eq!(combine(&merged,local).unwrap(),merged);
+    assert_eq!(combine(&merged, local).expect("merge sync records"), merged);
 }
 
 #[test]
@@ -96,11 +124,22 @@ fn conflicting_identities_duplicate_rows_and_invalid_lists_are_rejected() {
         json!({"books":[{"globalId":"7|b","sourceId":8,"key":"b"}]}),
         json!({"books":[{"globalId":"7|b","sourceId":7,"key":"other"}]}),
     ] {
-        assert_eq!(combine(&remote,local.clone()).unwrap_err(),CONFLICT);
+        assert_eq!(
+            combine(&remote, local.clone())
+                .expect_err("reject invalid request to merge sync records"),
+            CONFLICT
+        );
     }
-    assert_eq!(combine(&json!({"books":{}}),local.clone()).unwrap_err(),INVALID);
+    assert_eq!(
+        combine(&json!({"books":{}}), local.clone())
+            .expect_err("reject invalid request to merge sync records"),
+        INVALID
+    );
     let oversized = json!({"books":vec![book;2001]});
-    assert_eq!(combine(&oversized,local).unwrap_err(),LIMIT);
+    assert_eq!(
+        combine(&oversized, local).expect_err("reject invalid request to merge sync records"),
+        LIMIT
+    );
 }
 
 #[test]
@@ -112,18 +151,26 @@ fn deleted_books_and_their_children_do_not_reappear() {
         "progress":[{"bookGlobalId":"7|gone","chapterGlobalId":"7|ch","chapterKey":"ch"}],
         "tracking":[{"bookGlobalId":"7|gone","siteId":1,"mediaId":2}]
     });
-    let result = combine(&remote,local).unwrap();
-    assert_eq!(result["tombstones"],remote["tombstones"]);
-    for key in ["books","chapters","progress","tracking"] {
+    let result = combine(&remote, local).expect("merge sync records");
+    assert_eq!(result["tombstones"], remote["tombstones"]);
+    for key in ["books", "chapters", "progress", "tracking"] {
         assert!(result.get(key).is_none_or(|rows| rows == &json!([])));
     }
 }
 
 #[test]
 fn reader_merge_uses_per_field_baseline_and_stats_do_not_double_count() {
-    let base = PersonalReader { font_size:16,line_height:24,paragraph_distance:4,
-        paragraph_indent:0,immersive_mode:false };
-    let local = PersonalReader { font_size:18,..base };
+    let base = PersonalReader {
+        font_size: 16,
+        line_height: 24,
+        paragraph_distance: 4,
+        paragraph_indent: 0,
+        immersive_mode: false,
+    };
+    let local = PersonalReader {
+        font_size: 18,
+        ..base
+    };
     let remote = json!({
         "readerSettings":{"fontSize":20,"lineHeight":28,"paragraphDistance":4,
                           "paragraphIndent":0,"immersiveMode":true,"direction":"rtl"},
@@ -132,10 +179,20 @@ fn reader_merge_uses_per_field_baseline_and_stats_do_not_double_count() {
     });
     let stats = json!({"readingStats":{"minutes":60,"chapters":11,"booksCompleted":1,
                                        "streak":2,"longestStreak":3,"lastReadDate":200}});
-    let (merged, view) = merge::combine(&remote,stats.clone(),Some(local),Some(base)).unwrap();
-    assert!(view == Some(PersonalReader { line_height:28, immersive_mode:true, ..local }));
-    assert_eq!(merged["readerSettings"]["direction"],"rtl");
-    assert_eq!(merged["readingStats"],json!({"minutes":300,"chapters":11,"booksCompleted":2,
-        "streak":2,"longestStreak":8,"lastReadDate":200,"future":1}));
-    assert_eq!(combine(&merged,stats).unwrap(),merged);
+    let (merged, view) = merge::combine(&remote, stats.clone(), Some(local), Some(base))
+        .expect("merge sync records");
+    assert!(
+        view == Some(PersonalReader {
+            line_height: 28,
+            immersive_mode: true,
+            ..local
+        })
+    );
+    assert_eq!(merged["readerSettings"]["direction"], "rtl");
+    assert_eq!(
+        merged["readingStats"],
+        json!({"minutes":300,"chapters":11,"booksCompleted":2,
+        "streak":2,"longestStreak":8,"lastReadDate":200,"future":1})
+    );
+    assert_eq!(combine(&merged, stats).expect("merge sync records"), merged);
 }

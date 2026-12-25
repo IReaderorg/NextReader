@@ -81,8 +81,8 @@ extension ReferencePaletteStrings on AppStrings {
       _text('referencePalette.goldenEmpireLight', 'Golden Empire Light');
   String get referenceGoldenEmpireDark =>
       _text('referencePalette.goldenEmpireDark', 'Golden Empire Dark');
-  String get referenceClassicthemes =>
+  String get referenceClassicThemes =>
       _text('referencePalette.classicthemes', 'Classic themes');
-  String get referenceReaderthemes =>
+  String get referenceReaderThemes =>
       _text('referencePalette.readerthemes', 'Reader themes');
 }

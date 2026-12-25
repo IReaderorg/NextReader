@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart';
 import '../../../design/motion.dart';
+import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
@@ -64,30 +64,35 @@ class SimilarTitles extends StatelessWidget {
         SectionHeader(strings.similarTitle),
         if (options.match == SimilarMatch.category && bookId == null)
           Text(strings.similarSaveFirst)
-        else if (options.match == SimilarMatch.genre && (genres?.isEmpty ?? true))
+        else if (options.match == SimilarMatch.genre &&
+            (genres?.isEmpty ?? true))
           Text(strings.similarNoGenre)
         else
           _Suggestions(
             key: ValueKey((service, bookId, title, sourceId, genres, options)),
             page: this,
           ),
-        if (options.match == SimilarMatch.name && onSave != null &&
-            !settings.incognito && service.library is SimilarCatalog)
+        if (options.match == SimilarMatch.name &&
+            onSave != null &&
+            !settings.incognito &&
+            service.library is SimilarCatalog)
           OutlinedButton.icon(
             icon: const Icon(Icons.travel_explore_outlined),
             label: Text(strings.similarOnline),
-            onPressed: !enabled ? null : () async {
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _SimilarSourceSearch(
-                    page: this,
-                    catalog: service.library as SimilarCatalog,
-                    options: options,
-                  ),
-                ),
-              );
-            },
+            onPressed: !enabled
+                ? null
+                : () async {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _SimilarSourceSearch(
+                          page: this,
+                          catalog: service.library as SimilarCatalog,
+                          options: options,
+                        ),
+                      ),
+                    );
+                  },
           ),
       ],
     );
@@ -184,7 +189,9 @@ class _SuggestionsState extends State<_Suggestions> {
           ),
         );
       }
-      final books = snapshot.requireData.where(_visible).toList(growable: false);
+      final books = snapshot.requireData
+          .where(_visible)
+          .toList(growable: false);
       if (books.isEmpty) return Text(strings.noMatchesFound);
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -198,19 +205,26 @@ class _SuggestionsState extends State<_Suggestions> {
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(Space.sm),
-                    title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                      book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     subtitle: Text(
                       [
                         if (book.author.isNotEmpty) book.author,
                         if (book.sourceId case final id?)
-                          widget.page.service.registry.find(id)?.source.name ?? strings.bookLocal
+                          widget.page.service.registry.find(id)?.source.name ??
+                              strings.bookLocal
                         else
                           strings.bookLocal,
                       ].join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    onTap: widget.page.enabled && !_opening ? () => _open(book) : null,
+                    onTap: widget.page.enabled && !_opening
+                        ? () => _open(book)
+                        : null,
                   ),
                 ),
               ),

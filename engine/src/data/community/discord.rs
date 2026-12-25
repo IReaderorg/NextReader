@@ -35,7 +35,8 @@ fn raster_error(error: cover::ImageFailure) -> String {
         cover::ImageFailure::Limit | cover::ImageFailure::Input => LIMIT,
         cover::ImageFailure::Invalid => INVALID,
         cover::ImageFailure::Unavailable => super::UNAVAILABLE,
-    }.into()
+    }
+    .into()
 }
 
 /// Re-encode pixels instead of forwarding arbitrary files or location metadata.
@@ -47,7 +48,8 @@ pub fn discord_image(image: &[u8]) -> Result<Vec<u8>> {
             decoded
         };
         cover::bounded_png(reduced.to_rgba8(), cover::MAX_RASTER_BYTES)
-    }).map_err(raster_error)
+    })
+    .map_err(raster_error)
 }
 
 fn picture(image: &[u8], quote: bool) -> Result<Vec<u8>> {
@@ -65,12 +67,16 @@ fn picture(image: &[u8], quote: bool) -> Result<Vec<u8>> {
             .encode_image(&reduced.into_rgb8())
             .map_err(|_| cover::ImageFailure::Invalid)?;
         Ok(bytes)
-    }).map_err(raster_error)
+    })
+    .map_err(raster_error)
 }
 
 fn field(text: &str, max: usize) -> Result<String> {
     let cleaned = text.trim();
-    if cleaned.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+    if cleaned
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    {
         return Err(REJECTED.into());
     }
     // Older Edge Functions ignore allowed_mentions. Neutralize mentions here too.
@@ -88,9 +94,13 @@ fn share_line(raw: &str, limit: usize) -> Result<String> {
         return Err(LIMIT.into());
     }
     let mut budget = limit;
-    let text: String = raw.trim().chars()
+    let text: String = raw
+        .trim()
+        .chars()
         .take_while(|c| {
-            if c.len_utf16() > budget { return false; }
+            if c.len_utf16() > budget {
+                return false;
+            }
             budget -= c.len_utf16();
             true
         })
@@ -106,7 +116,8 @@ fn share_line(raw: &str, limit: usize) -> Result<String> {
             '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' => ' ',
             c if c.is_control() || c.is_whitespace() => ' ',
             c => c,
-        }).collect();
+        })
+        .collect();
     if text.trim().is_empty() {
         return Err(REJECTED.into());
     }
@@ -116,24 +127,43 @@ fn share_line(raw: &str, limit: usize) -> Result<String> {
 /// One local preview for IReader's text-only webhook. Do not query profile
 /// services, derive an alias from an email or transmit hidden profile fields.
 pub fn message(
-    kind: &str, username: &str, title: &str, detail: &str, number: i32, titles: &[String],
+    kind: &str,
+    username: &str,
+    title: &str,
+    detail: &str,
+    number: i32,
+    titles: &[String],
 ) -> Result<String> {
-    if username.len() > 128 || username.contains('@') || username.contains("://")
-        || username.chars().any(|c| c.is_control() || c.is_whitespace())
+    if username.len() > 128
+        || username.contains('@')
+        || username.contains("://")
+        || username
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
         || titles.len() > 12
     {
         return Err(REJECTED.into());
     }
     let who = format!("**@\u{200b}{}**", share_line(username, 128)?);
     let content = match kind {
-        "achievement" => format!("🏅 {who} unlocked the **{}** ({}) achievement on NextReader!",
-            share_line(title, 256)?, share_line(detail, 64)?),
-        "level" if number > 0 => format!("⭐ {who} reached **Level {number} — {}** on NextReader!",
-            share_line(title, 128)?),
-        "streak" if number > 0 => format!("🔥 {who} is on a **{number}-day** reading streak on NextReader!"),
+        "achievement" => format!(
+            "🏅 {who} unlocked the **{}** ({}) achievement on NextReader!",
+            share_line(title, 256)?,
+            share_line(detail, 64)?
+        ),
+        "level" if number > 0 => format!(
+            "⭐ {who} reached **Level {number} — {}** on NextReader!",
+            share_line(title, 128)?
+        ),
+        "streak" if number > 0 => {
+            format!("🔥 {who} is on a **{number}-day** reading streak on NextReader!")
+        }
         "review" if (1..=5).contains(&number) => format!(
-            "📝 {who} reviewed **{}** {}{}\n> {}", share_line(title, 512)?,
-            "★".repeat(number as usize), "☆".repeat((5 - number) as usize), share_line(detail, 280)?,
+            "📝 {who} reviewed **{}** {}{}\n> {}",
+            share_line(title, 512)?,
+            "★".repeat(number as usize),
+            "☆".repeat((5 - number) as usize),
+            share_line(detail, 280)?,
         ),
         "favorites" if !titles.is_empty() => {
             let mut list = format!("📚 {who}'s bookshelf on NextReader:");
@@ -154,17 +184,30 @@ pub fn message(
 fn payload(post: &DiscordPost, image: &[u8]) -> Result<Value> {
     let book = field(&post.title, 512)?;
     let author = field(&post.author, 256)?;
-    let mut body = json!({"username":"NextReader","type":post.kind,"allowed_mentions":{"parse":[]}});
+    let mut body =
+        json!({"username":"NextReader","type":post.kind,"allowed_mentions":{"parse":[]}});
     let quote = match post.kind.as_str() {
         "share" => {
             // Proxies can discard allowed_mentions. Require the exact safe
             // preview here instead of rewriting approved content after consent.
-            if !image.is_empty() || post.text.trim().is_empty()
+            if !image.is_empty()
+                || post.text.trim().is_empty()
                 || post.text.encode_utf16().count() > SHARE_LIMIT
-                || post.text.split('@').skip(1).any(|s| !s.starts_with('\u{200b}'))
+                || post
+                    .text
+                    .split('@')
+                    .skip(1)
+                    .any(|s| !s.starts_with('\u{200b}'))
                 || post.text.chars().any(|c| c.is_control() && c != '\n')
-                || [&post.title, &post.author, &post.character, &post.model, &post.prompt]
-                    .iter().any(|s| !s.is_empty())
+                || [
+                    &post.title,
+                    &post.author,
+                    &post.character,
+                    &post.model,
+                    &post.prompt,
+                ]
+                .iter()
+                .any(|s| !s.is_empty())
             {
                 return Err(REJECTED.into());
             }
@@ -176,7 +219,9 @@ fn payload(post: &DiscordPost, image: &[u8]) -> Result<Value> {
             if name.is_empty() || book.is_empty() {
                 return Err("community.character".into());
             }
-            let mut caption = format!("**New Character Art Generated!**\n\n📖 **Character:** {name}\n📚 **From:** {book}");
+            let mut caption = format!(
+                "**New Character Art Generated!**\n\n📖 **Character:** {name}\n📚 **From:** {book}"
+            );
             if !author.is_empty() {
                 caption.push_str(&format!(" by {author}"));
             }
@@ -230,13 +275,17 @@ pub fn discord_post(db: &str, post: DiscordPost, image: &[u8]) -> Result<()> {
     }
     let client = Client::new(db)?;
     let target = destination(&client)?;
-    if target.revision != post.destination.revision || target.url != post.destination.url
+    if target.revision != post.destination.revision
+        || target.url != post.destination.url
         || target.proxy != post.destination.proxy
     {
         return Err(STALE.into());
     }
     let bytes = serde_json::to_vec(&payload(&post, image)?).map_err(|_| INVALID)?;
-    let mut headers = vec![("Content-Type","application/json"), ("Accept","application/json")];
+    let mut headers = vec![
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json"),
+    ];
     let authorization;
     if !target.proxy {
         let key = &client.endpoint(Role::Auth, true)?.anon_key;
@@ -247,8 +296,14 @@ pub fn discord_post(db: &str, post: DiscordPost, image: &[u8]) -> Result<()> {
     client.current()?;
     // One POST only. Ambiguous failures may already have reached Discord.
     let (status, _) = service_http::send_bytes_timeout(
-        "POST", &target.url, &headers, Some(bytes), 32 * 1024, Duration::from_secs(30),
-    ).map_err(|_| PARTIAL)?;
+        "POST",
+        &target.url,
+        &headers,
+        Some(bytes),
+        32 * 1024,
+        Duration::from_secs(30),
+    )
+    .map_err(|_| PARTIAL)?;
     if status >= 500 || status == 408 {
         return Err(PARTIAL.into());
     }
@@ -267,9 +322,15 @@ mod tests {
         assert!(text.contains("Story 5"));
         assert!(!text.contains("Story 6"));
         let mut post = DiscordPost {
-            kind: "share".into(), destination: DiscordDestination::default(), approved: true,
-            text, title: String::new(), character: String::new(), author: String::new(),
-            model: String::new(), prompt: String::new(),
+            kind: "share".into(),
+            destination: DiscordDestination::default(),
+            approved: true,
+            text,
+            title: String::new(),
+            character: String::new(),
+            author: String::new(),
+            model: String::new(),
+            prompt: String::new(),
         };
         let body = payload(&post, &[]).expect("text");
         assert_eq!(body["content"], post.text);
@@ -278,7 +339,8 @@ mod tests {
         post.text = "@everyone".into();
         assert!(payload(&post, &[]).is_err());
         assert!(message("level", "address@example.test", "Reader", "", 1, &[]).is_err());
-        let review = message("review", "reader", "<@123>", &"😀".repeat(150), 4, &[]).expect("review");
+        let review =
+            message("review", "reader", "<@123>", &"😀".repeat(150), 4, &[]).expect("review");
         assert!(review.contains("★★★★☆"));
         assert!(!review.contains("<@"));
         assert_eq!(review.matches('😀').count(), 140);

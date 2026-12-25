@@ -63,9 +63,14 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final reading = ReadingScope.maybeOf(context);
-    bool current() => mounted && widget.config == config && widget.store == store &&
-        security?.sealed != true && security?.coverSession == session &&
-        (!test || reading?.incognito != true) && ModalRoute.isCurrentOf(context) == true;
+    bool current() =>
+        mounted &&
+        widget.config == config &&
+        widget.store == store &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        (!test || reading?.incognito != true) &&
+        ModalRoute.isCurrentOf(context) == true;
     if (!current()) return;
     final url = _url.text.trim();
     final key = _key.text;
@@ -73,53 +78,100 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     FocusScope.of(context).unfocus();
     if (test) {
       if (store is! SyncConfigTester) return;
-      if (probeUrl.isEmpty || probeUrl.contains(RegExp(r'[@?#\\\s]')) ||
-          key.isEmpty && (config.requiresReview || probeUrl != config.authUrl)) {
-        notify(context, config.requiresReview ? s.syncConfigReview : s.cloudConfigError);
+      if (probeUrl.isEmpty ||
+          probeUrl.contains(RegExp(r'[@?#\\\s]')) ||
+          key.isEmpty &&
+              (config.requiresReview || probeUrl != config.authUrl)) {
+        notify(
+          context,
+          config.requiresReview ? s.syncConfigReview : s.cloudConfigError,
+        );
         return;
       }
-      if (!await _confirm(s.test, s.communityServerProbe(probeUrl), s.test)) return;
+      if (!await _confirm(s.test, s.communityServerProbe(probeUrl), s.test)) {
+        return;
+      }
     } else if (restore) {
       final Object capability = store;
-      if (capability is! SyncDefaultsRestorer || !capability.canRestoreDefaults) return;
-      if (!await _confirm(s.personalRestore, s.personalRestoreConfirm, s.personalRestore)) return;
+      if (capability is! SyncDefaultsRestorer ||
+          !capability.canRestoreDefaults) {
+        return;
+      }
+      if (!await _confirm(
+        s.personalRestore,
+        s.personalRestoreConfirm,
+        s.personalRestore,
+      )) {
+        return;
+      }
     } else if (config.hasOverrides &&
-        !await _confirm(s.cloudSaveProject, s.syncConfigReplace, s.cloudSaveProject)) {
+        !await _confirm(
+          s.cloudSaveProject,
+          s.syncConfigReplace,
+          s.cloudSaveProject,
+        )) {
       return;
     }
-    if (!current() || !widget.enabled || _busy || url != _url.text.trim() || key != _key.text) return;
+    if (!current() ||
+        !widget.enabled ||
+        _busy ||
+        url != _url.text.trim() ||
+        key != _key.text) {
+      return;
+    }
     final busy = widget.onBusy;
     _busy = true;
     busy(true);
     try {
       if (test) {
-        await (store as SyncConfigTester).probe(config.revision, probeUrl,
-            anonKey: key.isEmpty ? null : key);
-        if (current()) notify(context, context.l10n.communityServerReached);
+        await (store as SyncConfigTester).probe(
+          config.revision,
+          probeUrl,
+          anonKey: key.isEmpty ? null : key,
+        );
+        if (mounted && current()) {
+          notify(context, context.l10n.communityServerReached);
+        }
         return;
       }
       final saved = restore
-          ? await (store as SyncDefaultsRestorer).restoreDefaults(config.revision)
-          : await store.project(config.revision, url, anonKey: key.isEmpty ? null : key);
+          ? await (store as SyncDefaultsRestorer).restoreDefaults(
+              config.revision,
+            )
+          : await store.project(
+              config.revision,
+              url,
+              anonKey: key.isEmpty ? null : key,
+            );
       if (!mounted) return;
       _url.text = saved.singleUrl;
       _key.clear();
       setState(() => _mask = true);
       AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
       widget.onSaved(saved);
-      notify(context, context.l10n.cloudSettingsSaved);
+      if (mounted && current()) {
+        notify(context, context.l10n.cloudSettingsSaved);
+      }
     } catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       final labels = context.l10n;
       if (error is SyncConfigFailure && error.issue == SyncConfigIssue.stale) {
-        if (await _confirm(labels.cloudTitle, labels.syncConfigStale, labels.refresh) && current()) {
+        if (await _confirm(
+              labels.cloudTitle,
+              labels.syncConfigStale,
+              labels.refresh,
+            ) &&
+            current()) {
           await widget.reload();
         }
       } else {
         notify(context, switch (error) {
           SyncProbeUnavailable() => labels.communityServerUnavailable,
-          SyncConfigFailure(issue: SyncConfigIssue.review) => labels.syncConfigReview,
-          SyncConfigFailure(issue: SyncConfigIssue.invalid || SyncConfigIssue.unconfigured) =>
+          SyncConfigFailure(issue: SyncConfigIssue.review) =>
+            labels.syncConfigReview,
+          SyncConfigFailure(
+            issue: SyncConfigIssue.invalid || SyncConfigIssue.unconfigured,
+          ) =>
             labels.cloudConfigError,
           _ => labels.cloudStorage,
         });
@@ -135,15 +187,23 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     super.build(context);
     final s = context.l10n;
     final config = widget.config;
-    final enabled = widget.enabled && !_busy && SecurityScope.maybeOf(context)?.sealed != true;
-    final testAllowed = enabled && ReadingScope.maybeOf(context)?.incognito != true;
+    final enabled =
+        widget.enabled &&
+        !_busy &&
+        SecurityScope.maybeOf(context)?.sealed != true;
+    final testAllowed =
+        enabled && ReadingScope.maybeOf(context)?.incognito != true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          config.requiresReview ? s.syncConfigReview
-              : config.hasOverrides && config.authUrl != null ? s.syncConfigRouting(config.authUrl!)
-              : config.configured ? s.cloudConfigured : s.cloudProjectHint,
+          config.requiresReview
+              ? s.syncConfigReview
+              : config.hasOverrides && config.authUrl != null
+              ? s.syncConfigRouting(config.authUrl!)
+              : config.configured
+              ? s.cloudConfigured
+              : s.cloudProjectHint,
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: Space.md),
@@ -157,7 +217,9 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
           enableSuggestions: false,
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.link_rounded),
-            labelText: config.hasOverrides ? s.syncConfigSingleUrl : s.cloudProjectUrl,
+            labelText: config.hasOverrides
+                ? s.syncConfigSingleUrl
+                : s.cloudProjectUrl,
           ),
         ),
         const SizedBox(height: Space.md),
@@ -173,11 +235,17 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.key_rounded),
             labelText: s.cloudAnonKey,
-            helperText: config.hasSingleKey && !config.requiresReview ? s.syncConfigKeepKey : null,
+            helperText: config.hasSingleKey && !config.requiresReview
+                ? s.syncConfigKeepKey
+                : null,
             helperMaxLines: 5,
             suffixIcon: IconButton(
               tooltip: _mask ? s.cloudShowKey : s.cloudHideKey,
-              icon: Icon(_mask ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+              icon: Icon(
+                _mask
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
               onPressed: enabled ? () => setState(() => _mask = !_mask) : null,
             ),
           ),
@@ -198,7 +266,8 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
               onPressed: enabled ? () => _act() : null,
               child: Text(s.cloudSaveProject),
             ),
-            if (widget.store case final SyncDefaultsRestorer restorer when restorer.canRestoreDefaults)
+            if (widget.store case final SyncDefaultsRestorer restorer
+                when restorer.canRestoreDefaults)
               OutlinedButton.icon(
                 onPressed: enabled ? () => _act(restore: true) : null,
                 icon: const Icon(Icons.cloud_outlined),

@@ -146,7 +146,9 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     final name = item.title(context.l10n);
     final palette = Theme.of(context).colorScheme;
     final color = active
-        ? widget.rail ? palette.onPrimary : palette.onSurface
+        ? widget.rail
+              ? palette.onPrimary
+              : palette.onSurface
         : palette.onSurfaceVariant;
     final radius = widget.rail ? Space.pill : BorderRadius.circular(20);
     final label = Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -177,8 +179,8 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
             color: !active
                 ? Colors.transparent
                 : widget.rail
-                    ? palette.primary
-                    : palette.primary.withValues(alpha: .09),
+                ? palette.primary
+                : palette.primary.withValues(alpha: .09),
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -212,7 +214,9 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
                               height: 34,
                               child: Icon(
                                 item.icon,
-                                color: active && !MediaQuery.highContrastOf(context)
+                                color:
+                                    active &&
+                                        !MediaQuery.highContrastOf(context)
                                     ? palette.primary
                                     : color,
                                 size: 22,

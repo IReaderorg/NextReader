@@ -443,87 +443,84 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
 
         final rows = <Object>[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: toolbar,
-              ),
-              if (_loading) const LinearProgressIndicator(),
-              for (final warning in [
-                if (_directoryFailed) s.sourceInstallDirectoryFailed,
-                if (_updateIssue case final issue?) issue.label(s),
-                for (final name in _warnings) s.sourceInstallWarning(name),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: Card(
-                    color: colors.errorContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        warning,
-                        style: TextStyle(color: colors.onErrorContainer),
-                      ),
-                    ),
-                  ),
-                ),
-              if (updates.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          s.sourceInstallUpdates,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (updates.length > 1)
-                        TextButton(
-                          onPressed: _busyId == null
-                              ? () => _updateAll(updates)
-                              : null,
-                          child: Text(s.sourceInstallUpdateAll(updates.length)),
-                        ),
-                    ],
-                  ),
-                ),
-                ...updates,
-                const SizedBox(height: Space.sm),
-              ],
-              if (filtered.isEmpty &&
-                  !_loading &&
-                  !_directoryFailed &&
-                  _warnings.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                  child: Center(
-                    child: Text(
-                      query.isEmpty
-                          ? s.sourceInstallNoSources
-                          : s.sourceInstallNoMatches(widget.searchQuery.trim()),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              for (final lang in langKeys) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+          Padding(padding: const EdgeInsets.only(bottom: 10), child: toolbar),
+          if (_loading) const LinearProgressIndicator(),
+          for (final warning in [
+            if (_directoryFailed) s.sourceInstallDirectoryFailed,
+            if (_updateIssue case final issue?) issue.label(s),
+            for (final name in _warnings) s.sourceInstallWarning(name),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: Card(
+                color: colors.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
                   child: Text(
-                    lang,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    warning,
+                    style: TextStyle(color: colors.onErrorContainer),
                   ),
                 ),
-                ...byLanguage[lang]!,
-              ],
-            ];
+              ),
+            ),
+          if (updates.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.sourceInstallUpdates,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (updates.length > 1)
+                    TextButton(
+                      onPressed: _busyId == null
+                          ? () => _updateAll(updates)
+                          : null,
+                      child: Text(s.sourceInstallUpdateAll(updates.length)),
+                    ),
+                ],
+              ),
+            ),
+            ...updates,
+            const SizedBox(height: Space.sm),
+          ],
+          if (filtered.isEmpty &&
+              !_loading &&
+              !_directoryFailed &&
+              _warnings.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.xl),
+              child: Center(
+                child: Text(
+                  query.isEmpty
+                      ? s.sourceInstallNoSources
+                      : s.sourceInstallNoMatches(widget.searchQuery.trim()),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          for (final lang in langKeys) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+              child: Text(
+                lang,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            ...byLanguage[lang]!,
+          ],
+        ];
         return RefreshIndicator(
           onRefresh: _load,
           child: ListView.builder(

@@ -1,7 +1,7 @@
 //! A single reviewed catalog request, independent of synthesis and playback.
 use super::{
-    BAD_RESPONSE, Kind, REJECTED, Request, SpeechServer, TOO_LARGE, Zeroizing,
-    protected_endpoint, service_http, settings, validate,
+    BAD_RESPONSE, Kind, REJECTED, Request, SpeechServer, TOO_LARGE, Zeroizing, protected_endpoint,
+    service_http, settings, validate,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -45,7 +45,9 @@ fn fetch(
         _ => return Err(REJECTED.into()),
     };
     let canonical = validate(server)?;
-    let origin = url::Url::parse(&canonical.address).map_err(|_| REJECTED)?.origin();
+    let origin = url::Url::parse(&canonical.address)
+        .map_err(|_| REJECTED)?
+        .origin();
     let url = service_http::trusted_endpoint(&origin.ascii_serialization(), path)
         .map_err(|_| REJECTED)?;
     let request = Request::begin(request_id)?;
@@ -55,7 +57,8 @@ fn fetch(
         "models" => response["data"].as_array(),
         "kokoro" => response["voices"].as_array(),
         _ => response.as_array(),
-    }.ok_or(BAD_RESPONSE)?;
+    }
+    .ok_or(BAD_RESPONSE)?;
     if items.len() > 2048 {
         return Err(TOO_LARGE.into());
     }

@@ -80,7 +80,7 @@ pub(super) struct Job {
     pub task: Task,
     pub owner: String,
     pub source_hash: String,
-    provider_hash: String,
+    pub(super) provider_hash: String,
     prior_stamp: Option<i64>,
     pub plan_hash: Option<String>,
 }
@@ -181,7 +181,7 @@ impl Inputs {
     }
 }
 
-fn chapter(conn: &Connection, book: u32, index: u32) -> Result<(String, String), Issue> {
+pub(super) fn chapter(conn: &Connection, book: u32, index: u32) -> Result<(String, String), Issue> {
     let mut stmt = conn.prepare_cached(
         "SELECT CASE WHEN octet_length(title)<=2048 THEN title END,
                 CASE WHEN octet_length(body)<=?3 THEN body END
@@ -291,13 +291,12 @@ pub(super) fn preview(
     book: u32,
     index: u32,
     replace: bool,
-) -> Result<(), Issue> {
+) -> Result<(String, String), Issue> {
     exclusive_slot(conn, book, index, replace)?;
     if active(conn, book, Some(index))?.is_some() {
         return Err(Issue::Busy);
     }
-    chapter(conn, book, index)?;
-    Ok(())
+    chapter(conn, book, index)
 }
 
 pub(super) fn enqueue(

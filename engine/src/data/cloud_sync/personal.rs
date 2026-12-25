@@ -1,19 +1,26 @@
 //! A private IReader manifest has its own destination, consent and vault entry.
 //! Signing out here never signs the user out of community or deletes a book.
 mod merge;
-mod transport;
 mod providers;
+mod transport;
 pub use providers::{activate, web_dav, web_dav_url};
 
 use super::{manifest, now, remote::Lease, transaction};
 use crate::{
     data::{community::ProjectSession, credentials, sync_config, tracking},
     domain::{
-        personal_sync::{PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus, PersonalTrigger},
+        personal_sync::{
+            PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus,
+            PersonalTrigger,
+        },
         sync_config::{SyncProject, SyncProjectInput},
     },
 };
-use rusqlite::{Connection, TransactionBehavior::{Deferred, Immediate}, params};
+use rusqlite::{
+    Connection,
+    TransactionBehavior::{Deferred, Immediate},
+    params,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -33,7 +40,7 @@ struct Local {
     sealed: Option<Vec<u8>>,
     shared: Option<[u8; 32]>,
     baseline: Option<PersonalReader>,
-    drive_scope: Option<[u8;32]>,
+    drive_scope: Option<[u8; 32]>,
     dav: Option<Vec<u8>>,
 }
 
@@ -51,18 +58,34 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
     if expected.is_some_and(|target| target != revision) {
         return Err(CHANGED.into());
     }
-    let selection: PersonalSelection = prefs.as_deref().map(serde_json::from_str)
-        .transpose().map_err(|_| STORAGE)?.unwrap_or_default();
-    let baseline: Option<PersonalReader> = base.as_deref().map(serde_json::from_str)
-        .transpose().map_err(|_| STORAGE)?;
+    let selection: PersonalSelection = prefs
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| STORAGE)?
+        .unwrap_or_default();
+    let baseline: Option<PersonalReader> = base
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| STORAGE)?;
     if !selection.valid() || baseline.is_some_and(|value| !value.valid()) {
         return Err(STORAGE.into());
     }
-    let (provider_key, drive_scope, web_dav_url, dav) = conn.query_row(
-        "SELECT provider,drive_scope,dav_url,dav_session FROM personal_sync WHERE singleton=1", [],
-        |row| Ok((row.get::<_,String>(0)?,row.get::<_,Option<[u8;32]>>(1)?,
-                 row.get::<_,String>(2)?,row.get::<_,Option<Vec<u8>>>(3)?)),
-    ).map_err(|_| STORAGE)?;
+    let (provider_key, drive_scope, web_dav_url, dav) = conn
+        .query_row(
+            "SELECT provider,drive_scope,dav_url,dav_session FROM personal_sync WHERE singleton=1",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<[u8; 32]>>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<Vec<u8>>>(3)?,
+                ))
+            },
+        )
+        .map_err(|_| STORAGE)?;
     let provider = match provider_key.as_str() {
         "supabase" => PersonalProvider::Supabase,
         "drive" => PersonalProvider::Drive,
@@ -70,10 +93,12 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
         "disabled" => PersonalProvider::Disabled,
         _ => return Err(STORAGE.into()),
     };
-    let account = provider == PersonalProvider::Supabase && (sealed.is_some() ||
-        shared.is_some_and(|scope| {
-            shared_session(conn, &url, &key).is_ok_and(|session| binding(&url, &session) == scope)
-        }));
+    let account = provider == PersonalProvider::Supabase
+        && (sealed.is_some()
+            || shared.is_some_and(|scope| {
+                shared_session(conn, &url, &key)
+                    .is_ok_and(|session| binding(&url, &session) == scope)
+            }));
     let (approved, connected) = match provider {
         PersonalProvider::Supabase => (url.clone(), account),
         PersonalProvider::Drive => (
@@ -84,13 +109,32 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
         PersonalProvider::Disabled => (String::new(), false),
     };
     let status = PersonalStatus {
-        provider, has_drive: drive_scope.is_some(), web_dav_url, supabase_url: url.clone(),
-        revision, url: approved, connected, shared_sign_in: shared.is_some(),
-        selection, last_synced_ms, applied, pending: dirty, reader: None,
+        provider,
+        has_drive: drive_scope.is_some(),
+        web_dav_url,
+        supabase_url: url.clone(),
+        revision,
+        url: approved,
+        connected,
+        shared_sign_in: shared.is_some(),
+        selection,
+        last_synced_ms,
+        applied,
+        pending: dirty,
+        reader: None,
     };
     Ok(Local {
-        status, sealed, shared, baseline, drive_scope, dav,
-        project: SyncProjectInput { project: SyncProject::Single, url, anon_key: key },
+        status,
+        sealed,
+        shared,
+        baseline,
+        drive_scope,
+        dav,
+        project: SyncProjectInput {
+            project: SyncProject::Single,
+            url,
+            anon_key: key,
+        },
     })
 }
 
@@ -107,8 +151,13 @@ fn project(url: &str, key: &str) -> Result<SyncProjectInput, String> {
 }
 
 fn binding(origin: &str, session: &ProjectSession) -> [u8; 32] {
-    Sha256::new().chain_update(b"nextreader/personal/v1\0").chain_update(origin)
-        .chain_update(b"\0").chain_update(&session.user_id).finalize().into()
+    Sha256::new()
+        .chain_update(b"nextreader/personal/v1\0")
+        .chain_update(origin)
+        .chain_update(b"\0")
+        .chain_update(&session.user_id)
+        .finalize()
+        .into()
 }
 
 fn shared_session(conn: &Connection, url: &str, key: &str) -> Result<ProjectSession, String> {
@@ -118,20 +167,32 @@ fn shared_session(conn: &Connection, url: &str, key: &str) -> Result<ProjectSess
              SELECT role FROM sync_projects WHERE role IN ('auth','single') ORDER BY role LIMIT 1
          ) AND url=?1 AND anon_key=?2)", params![url, key], |r| r.get(0),
     ).map_err(|_| STORAGE)?;
-    if !approved { return Err(ACCOUNT.into()); }
-    let raw = Zeroizing::new(credentials::read_in(conn, credentials::KEYS[1])
-        .map_err(|_| ACCOUNT)?.ok_or(ACCOUNT)?);
+    if !approved {
+        return Err(ACCOUNT.into());
+    }
+    let raw = Zeroizing::new(
+        credentials::read_in(conn, credentials::KEYS[1])
+            .map_err(|_| ACCOUNT)?
+            .ok_or(ACCOUNT)?,
+    );
     let session: ProjectSession = serde_json::from_str(&raw).map_err(|_| ACCOUNT)?;
-    if !session.valid(url) { return Err(ACCOUNT.into()); }
+    if !session.valid(url) {
+        return Err(ACCOUNT.into());
+    }
     Ok(session)
 }
 
 fn check(conn: &Connection, revision: i64) -> Result<(), String> {
-    let matches: bool = conn.query_row(
-        "SELECT revision=? FROM personal_sync WHERE singleton=1",
-        [revision], |row| row.get(0),
-    ).map_err(|_| STORAGE)?;
-    if !matches { return Err(CHANGED.into()); }
+    let matches: bool = conn
+        .query_row(
+            "SELECT revision=? FROM personal_sync WHERE singleton=1",
+            [revision],
+            |row| row.get(0),
+        )
+        .map_err(|_| STORAGE)?;
+    if !matches {
+        return Err(CHANGED.into());
+    }
     Ok(())
 }
 
@@ -141,7 +202,11 @@ fn seal(conn: &Connection, session: &ProjectSession) -> Result<Vec<u8>, String> 
 }
 
 fn replace(
-    conn: &Connection, revision: i64, url: &str, key: &str, shared: Option<[u8; 32]>,
+    conn: &Connection,
+    revision: i64,
+    url: &str,
+    key: &str,
+    shared: Option<[u8; 32]>,
     session: Option<&ProjectSession>,
 ) -> Result<PersonalStatus, String> {
     check(conn, revision)?;
@@ -157,7 +222,11 @@ fn replace(
 }
 
 pub fn configure(
-    db: &str, revision: i64, url: String, key: String, import: Option<String>,
+    db: &str,
+    revision: i64,
+    url: String,
+    key: String,
+    import: Option<String>,
 ) -> Result<PersonalStatus, String> {
     let target = match import {
         Some(text) => {
@@ -185,14 +254,24 @@ pub fn export(db: &str, revision: i64) -> Result<String, String> {
 
 pub fn link(db: &str, revision: i64, approved_url: String) -> Result<PersonalStatus, String> {
     transaction(db, Immediate, |conn| {
-        let key = conn.query_row(
-            "SELECT anon_key FROM sync_projects WHERE role IN ('single','auth') AND url=?
+        let key = conn
+            .query_row(
+                "SELECT anon_key FROM sync_projects WHERE role IN ('single','auth') AND url=?
              ORDER BY role LIMIT 1",
-            [&approved_url], |row| row.get::<_, String>(0),
-        ).map_err(|_| ACCOUNT)?;
+                [&approved_url],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(|_| ACCOUNT)?;
         let target = project(&approved_url, &key)?;
         let signed = shared_session(conn, &target.url, &target.anon_key)?;
-        replace(conn, revision, &target.url, &key, Some(binding(&target.url, &signed)), None)
+        replace(
+            conn,
+            revision,
+            &target.url,
+            &key,
+            Some(binding(&target.url, &signed)),
+            None,
+        )
     })
 }
 
@@ -201,29 +280,48 @@ pub fn disconnect(db: &str, revision: i64, clear: bool) -> Result<PersonalStatus
         let local = read(conn, Some(revision))?;
         match local.status.provider {
             PersonalProvider::Drive => {
-                conn.execute("UPDATE personal_sync SET drive_scope=NULL WHERE singleton=1", []).map_err(|_| STORAGE)?;
-                return providers::choose(conn,"disabled");
+                conn.execute(
+                    "UPDATE personal_sync SET drive_scope=NULL WHERE singleton=1",
+                    [],
+                )
+                .map_err(|_| STORAGE)?;
+                return providers::choose(conn, "disabled");
             }
             PersonalProvider::WebDav => {
-                conn.execute("UPDATE personal_sync SET dav_url='',dav_session=NULL WHERE singleton=1", []).map_err(|_| STORAGE)?;
-                return providers::choose(conn,"disabled");
+                conn.execute(
+                    "UPDATE personal_sync SET dav_url='',dav_session=NULL WHERE singleton=1",
+                    [],
+                )
+                .map_err(|_| STORAGE)?;
+                return providers::choose(conn, "disabled");
             }
             PersonalProvider::Disabled => return Ok(local.status),
             PersonalProvider::Supabase => {}
         }
         let target = local.project;
-        let (url, key) = if clear { ("", "") } else { (target.url.as_str(), target.anon_key.as_str()) };
+        let (url, key) = if clear {
+            ("", "")
+        } else {
+            (target.url.as_str(), target.anon_key.as_str())
+        };
         replace(conn, revision, url, key, None, None)
     })
 }
 
 pub fn select(
-    db: &str, revision: i64, selection: PersonalSelection, approved_url: String,
+    db: &str,
+    revision: i64,
+    selection: PersonalSelection,
+    approved_url: String,
 ) -> Result<PersonalStatus, String> {
-    if !selection.valid() { return Err(INVALID.into()); }
+    if !selection.valid() {
+        return Err(INVALID.into());
+    }
     transaction(db, Immediate, |conn| {
         let current = read(conn, Some(revision))?.status;
-        if current.url != approved_url { return Err(CHANGED.into()); }
+        if current.url != approved_url {
+            return Err(CHANGED.into());
+        }
         if (selection.launch || selection.changes) && !current.connected {
             return Err(ACCOUNT.into());
         }
@@ -232,7 +330,8 @@ pub fn select(
             "UPDATE personal_sync SET revision=revision+1,prefs=?1,dirty=1,watch=?2,
                 reader_base=CASE WHEN ?3 THEN reader_base END WHERE singleton=1",
             params![prefs, selection.changes, selection.reader],
-        ).map_err(|_| STORAGE)?;
+        )
+        .map_err(|_| STORAGE)?;
         Ok(read(conn, None)?.status)
     })
 }
@@ -241,9 +340,7 @@ pub fn cancel(db: &str) {
     Lease::cancel(db);
 }
 
-pub fn probe(
-    db: &str, revision: i64, url: String, key: Option<String>,
-) -> Result<(), String> {
+pub fn probe(db: &str, revision: i64, url: String, key: Option<String>) -> Result<(), String> {
     let local = transaction(db, Deferred, |conn| read(conn, Some(revision)))?;
     let target = match key {
         Some(key) => project(&url, &key)?,
@@ -255,7 +352,10 @@ pub fn probe(
 }
 
 pub fn sign_in(
-    db: &str, revision: i64, approved_url: String, mut login: crate::domain::community::CommunityLogin,
+    db: &str,
+    revision: i64,
+    approved_url: String,
+    mut login: crate::domain::community::CommunityLogin,
 ) -> Result<PersonalStatus, String> {
     let valid = crate::domain::community::validation::login(&login, false);
     let password = Zeroizing::new(std::mem::take(&mut login.password));
@@ -264,16 +364,28 @@ pub fn sign_in(
     let target = transaction(db, Deferred, |conn| {
         credentials::require_unlocked(conn).map_err(|_| STORAGE)?;
         let local = read(conn, Some(revision))?;
-        if approved_url != local.project.url { return Err(CHANGED.into()); }
+        if approved_url != local.project.url {
+            return Err(CHANGED.into());
+        }
         project(&approved_url, &local.project.anon_key)
     })?;
     lease.check()?;
     let signed = crate::data::community::personal_grant(
-        &target, Some((login.email.trim(), password.as_str())), "",
-    ).map_err(|_| ACCOUNT)?;
+        &target,
+        Some((login.email.trim(), password.as_str())),
+        "",
+    )
+    .map_err(|_| ACCOUNT)?;
     transaction(db, Immediate, |conn| {
         lease.check()?;
-        replace(conn, revision, &target.url, &target.anon_key, None, Some(&signed))
+        replace(
+            conn,
+            revision,
+            &target.url,
+            &target.anon_key,
+            None,
+            Some(&signed),
+        )
     })
 }
 
@@ -287,29 +399,39 @@ fn authorize(db: &str, local: &Local, lease: &Lease) -> Result<ProjectSession, S
         credentials::require_unlocked(conn).map_err(|_| ACCOUNT)?;
         if let Some(scope) = scope {
             let session = shared_session(conn, url, key)?;
-            if binding(url, &session) != scope { return Err(ACCOUNT.into()); }
+            if binding(url, &session) != scope {
+                return Err(ACCOUNT.into());
+            }
             return Ok(session);
         }
         let raw = credentials::open_personal(conn, local.sealed.as_deref().ok_or(ACCOUNT)?)
             .map_err(|_| ACCOUNT)?;
         let session: ProjectSession = serde_json::from_str(&raw).map_err(|_| ACCOUNT)?;
-        if !session.valid(url) { return Err(ACCOUNT.into()); }
+        if !session.valid(url) {
+            return Err(ACCOUNT.into());
+        }
         Ok(session)
     })?;
-    if !signed.expiring() { return Ok(signed); }
+    if !signed.expiring() {
+        return Ok(signed);
+    }
     lease.check()?;
     if let Some(scope) = scope {
         crate::data::community::ensure_signed_in(db, url).map_err(|_| ACCOUNT)?;
         return transaction(db, Deferred, |conn| {
             check(conn, revision)?;
             let refreshed = shared_session(conn, url, key)?;
-            if binding(url, &refreshed) != scope || refreshed.expiring() { return Err(ACCOUNT.into()); }
+            if binding(url, &refreshed) != scope || refreshed.expiring() {
+                return Err(ACCOUNT.into());
+            }
             Ok(refreshed)
         });
     }
     let fresh = crate::data::community::personal_grant(&local.project, None, &signed.refresh_token)
         .map_err(|_| ACCOUNT)?;
-    if fresh.user_id != signed.user_id { return Err(ACCOUNT.into()); }
+    if fresh.user_id != signed.user_id {
+        return Err(ACCOUNT.into());
+    }
     // A rotating refresh token has to be retained even if the sheet closed.
     // The compare-and-swap refuses an intervening sign-out or account switch.
     transaction(db, Immediate, |conn| {
@@ -318,21 +440,34 @@ fn authorize(db: &str, local: &Local, lease: &Lease) -> Result<ProjectSession, S
             "UPDATE personal_sync SET session=?1 WHERE singleton=1 AND revision=?2 AND session=?3",
             params![sealed, revision, local.sealed],
         ).map_err(|_| STORAGE)?;
-        if count != 1 { return Err(CHANGED.into()); }
+        if count != 1 {
+            return Err(CHANGED.into());
+        }
         Ok(())
     })?;
     Ok(fresh)
 }
 
-fn guard(conn: &Connection, local: &Local, session: Option<&ProjectSession>, lease: &Lease) -> Result<(), String> {
+fn guard(
+    conn: &Connection,
+    local: &Local,
+    session: Option<&ProjectSession>,
+    lease: &Lease,
+) -> Result<(), String> {
     lease.check()?;
     check(conn, local.status.revision)?;
     credentials::require_unlocked(conn).map_err(|_| ACCOUNT)?;
-    let Some(session) = session else { return Ok(()) };
-    if session.expiring() { return Err(ACCOUNT.into()); }
+    let Some(session) = session else {
+        return Ok(());
+    };
+    if session.expiring() {
+        return Err(ACCOUNT.into());
+    }
     if let Some(scope) = local.shared {
         let active = shared_session(conn, &local.project.url, &local.project.anon_key)?;
-        if binding(&local.project.url, &active) != scope || active.access_token != session.access_token {
+        if binding(&local.project.url, &active) != scope
+            || active.access_token != session.access_token
+        {
             return Err(CHANGED.into());
         }
     }
@@ -345,27 +480,44 @@ fn capture(conn: &Connection, selection: &PersonalSelection) -> Result<Value, St
         let rows = tracking::sync_manifest(conn, |book| manifest::book_key(conn, book))?;
         document["tracking"] = Value::Array(rows);
     }
-    if serde_json::to_vec(&document).map_err(|_| INVALID)?.len() > MAX { return Err(LIMIT.into()); }
+    if serde_json::to_vec(&document).map_err(|_| INVALID)?.len() > MAX {
+        return Err(LIMIT.into());
+    }
     Ok(document)
 }
 
 fn import_links(conn: &Connection, remote: &Value) -> Result<u32, String> {
-    let Some(rows) = remote.get("tracking") else { return Ok(0) };
+    let Some(rows) = remote.get("tracking") else {
+        return Ok(0);
+    };
     let rows = rows.as_array().ok_or(INVALID)?;
-    if rows.is_empty() { return Ok(0); }
-    if rows.len() > 2000 { return Err(LIMIT.into()); }
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    if rows.len() > 2000 {
+        return Err(LIMIT.into());
+    }
     let mut keys = std::collections::HashMap::new();
-    let mut statement = conn.prepare("SELECT id FROM books WHERE favorite=1 ORDER BY id LIMIT 2001")
+    let mut statement = conn
+        .prepare("SELECT id FROM books WHERE favorite=1 ORDER BY id LIMIT 2001")
         .map_err(|_| STORAGE)?;
-    let ids = statement.query_map([], |row| row.get::<_,u32>(0)).map_err(|_| STORAGE)?;
+    let ids = statement
+        .query_map([], |row| row.get::<_, u32>(0))
+        .map_err(|_| STORAGE)?;
     for item in ids {
         let id = item.map_err(|_| STORAGE)?;
-        if keys.len() >= 2000 { return Err(LIMIT.into()); }
-        if keys.insert(manifest::book_key(conn, id)?, id).is_some() { return Err(CONFLICT.into()); }
+        if keys.len() >= 2000 {
+            return Err(LIMIT.into());
+        }
+        if keys.insert(manifest::book_key(conn, id)?, id).is_some() {
+            return Err(CONFLICT.into());
+        }
     }
     if let Some(removals) = remote["tombstones"].as_array() {
         for item in removals {
-            if let Some(key) = item["globalId"].as_str() { keys.remove(key); }
+            if let Some(key) = item["globalId"].as_str() {
+                keys.remove(key);
+            }
         }
     }
     tracking::import_manifest(conn, rows, |key| keys.get(key).copied())
@@ -374,85 +526,134 @@ fn import_links(conn: &Connection, remote: &Value) -> Result<u32, String> {
 /// Separate from ordinary sync: a user must see the exact additions and
 /// approve this manifest and account before an import may create local rows.
 pub fn recover(
-    db: &str, revision: i64, approved_url: &str, preview_id: Option<&str>,
+    db: &str,
+    revision: i64,
+    approved_url: &str,
+    preview_id: Option<&str>,
 ) -> Result<PersonalRecovery, String> {
-    if preview_id.is_some_and(|id| id.len() != 64) { return Err(CHANGED.into()); }
+    if preview_id.is_some_and(|id| id.len() != 64) {
+        return Err(CHANGED.into());
+    }
     let lease = Lease::enter(db)?;
     let local = transaction(db, Deferred, |conn| read(conn, Some(revision)))?;
     if local.status.url != approved_url || !local.status.selection.books {
         return Err(CHANGED.into());
     }
-    if !local.status.connected { return Err(ACCOUNT.into()); }
+    if !local.status.connected {
+        return Err(ACCOUNT.into());
+    }
     let mut client = providers::Client::open(db, &local, &lease)?;
-    transaction(db, Deferred, |conn| guard(conn, &local, client.session(), &lease))?;
+    transaction(db, Deferred, |conn| {
+        guard(conn, &local, client.session(), &lease)
+    })?;
     let existing = client.recovery()?;
     lease.check()?;
     let encoded = serde_json::to_vec(&existing.document).map_err(|_| INVALID)?;
-    if encoded.len() > MAX { return Err(LIMIT.into()); }
+    if encoded.len() > MAX {
+        return Err(LIMIT.into());
+    }
     let revision_token = Sha256::new()
         .chain_update(b"nextreader/recover/v1")
         .chain_update(revision.to_be_bytes())
         .chain_update(Sha256::digest(approved_url.as_bytes()))
         .chain_update(Sha256::digest(&encoded));
     drop(encoded);
-    transaction(db, if preview_id.is_some() { Immediate } else { Deferred }, |conn| {
-        guard(conn, &local, client.session(), &lease)?;
-        let plan = manifest::recover(conn, &existing.document, &local.status.selection, false)?;
-        let token = crate::domain::hex_digest(&revision_token
-            .chain_update(plan.fingerprint.as_bytes())
-            .chain_update(plan.added.to_be_bytes())
-            .chain_update(plan.pending.to_be_bytes())
-            .chain_update(plan.duplicates.to_be_bytes())
-            .chain_update(plan.unavailable.to_be_bytes())
-            .finalize());
-        if let Some(expected) = preview_id {
-            if expected != token || (plan.added == 0 && plan.pending == 0) {
-                return Err(CHANGED.into());
-            }
-            // Recovery is a read from the provider. Preserve any pending local
-            // edits but do not schedule an upload just because we imported.
-            let dirty: bool = conn.query_row(
-                "SELECT dirty FROM personal_sync WHERE singleton=1", [], |row| row.get(0),
-            ).map_err(|_| STORAGE)?;
-            let actual = manifest::recover(conn, &existing.document, &local.status.selection, true)?;
-            if actual.fingerprint != plan.fingerprint || actual.added != plan.added
-                || actual.pending != plan.pending || actual.unavailable != plan.unavailable
-            { return Err(CHANGED.into()); }
+    transaction(
+        db,
+        if preview_id.is_some() {
+            Immediate
+        } else {
+            Deferred
+        },
+        |conn| {
             guard(conn, &local, client.session(), &lease)?;
-            conn.execute(
-                "UPDATE personal_sync SET revision=revision+1,dirty=?1 WHERE singleton=1",
-                [dirty],
-            ).map_err(|_| STORAGE)?;
-        }
-        lease.check()?;
-        Ok(PersonalRecovery {
-            added: plan.added, pending: plan.pending, duplicates: plan.duplicates,
-            unavailable: plan.unavailable, titles: plan.titles, preview_id: token,
-        })
-    })
+            let plan = manifest::recover(conn, &existing.document, &local.status.selection, false)?;
+            let token = crate::domain::hex_digest(
+                &revision_token
+                    .chain_update(plan.fingerprint.as_bytes())
+                    .chain_update(plan.added.to_be_bytes())
+                    .chain_update(plan.pending.to_be_bytes())
+                    .chain_update(plan.duplicates.to_be_bytes())
+                    .chain_update(plan.unavailable.to_be_bytes())
+                    .finalize(),
+            );
+            if let Some(expected) = preview_id {
+                if expected != token || (plan.added == 0 && plan.pending == 0) {
+                    return Err(CHANGED.into());
+                }
+                // Recovery is a read from the provider. Preserve any pending local
+                // edits but do not schedule an upload just because we imported.
+                let dirty: bool = conn
+                    .query_row(
+                        "SELECT dirty FROM personal_sync WHERE singleton=1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| STORAGE)?;
+                let actual =
+                    manifest::recover(conn, &existing.document, &local.status.selection, true)?;
+                if actual.fingerprint != plan.fingerprint
+                    || actual.added != plan.added
+                    || actual.pending != plan.pending
+                    || actual.unavailable != plan.unavailable
+                {
+                    return Err(CHANGED.into());
+                }
+                guard(conn, &local, client.session(), &lease)?;
+                conn.execute(
+                    "UPDATE personal_sync SET revision=revision+1,dirty=?1 WHERE singleton=1",
+                    [dirty],
+                )
+                .map_err(|_| STORAGE)?;
+            }
+            lease.check()?;
+            Ok(PersonalRecovery {
+                added: plan.added,
+                pending: plan.pending,
+                duplicates: plan.duplicates,
+                unavailable: plan.unavailable,
+                titles: plan.titles,
+                preview_id: token,
+            })
+        },
+    )
 }
 
 pub fn run(
-    db: &str, revision: i64, approved_url: String, trigger: PersonalTrigger,
-    wifi: bool, reader: Option<PersonalReader>,
+    db: &str,
+    revision: i64,
+    approved_url: String,
+    trigger: PersonalTrigger,
+    wifi: bool,
+    reader: Option<PersonalReader>,
 ) -> Result<PersonalStatus, String> {
     let lease = Lease::enter(db)?;
     let local = transaction(db, Deferred, |conn| read(conn, Some(revision)))?;
-    if local.status.url != approved_url { return Err(CHANGED.into()); }
+    if local.status.url != approved_url {
+        return Err(CHANGED.into());
+    }
     let prefs = local.status.selection;
     let reader = reader.filter(|_| prefs.reader);
-    if prefs.reader && reader.is_none_or(|value| !value.valid()) { return Err(INVALID.into()); }
+    if prefs.reader && reader.is_none_or(|value| !value.valid()) {
+        return Err(INVALID.into());
+    }
     if trigger != PersonalTrigger::Manual {
         let due = match trigger {
             PersonalTrigger::Launch => prefs.launch,
-            PersonalTrigger::Change => prefs.changes
-                && (local.status.pending || reader != local.baseline)
-                && now()?.saturating_sub(local.status.last_synced_ms) >= 60_000,
+            PersonalTrigger::Change => {
+                prefs.changes
+                    && (local.status.pending || reader != local.baseline)
+                    && now()?.saturating_sub(local.status.last_synced_ms) >= 60_000
+            }
             PersonalTrigger::Manual => false,
         };
-        if !due || (prefs.wifi && !wifi) { return Ok(local.status); }
+        if !due || (prefs.wifi && !wifi) {
+            return Ok(local.status);
+        }
     }
-    if !local.status.connected { return Err(ACCOUNT.into()); }
+    if !local.status.connected {
+        return Err(ACCOUNT.into());
+    }
     let mut client = providers::Client::open(db, &local, &lease)?;
     let outgoing = transaction(db, Deferred, |conn| {
         guard(conn, &local, client.session(), &lease)?;
@@ -461,10 +662,13 @@ pub fn run(
     lease.check()?;
     let existing = client.fetch()?;
     lease.check()?;
-    let (mut combined, settings) = merge::combine(&existing.document, outgoing.clone(), reader, local.baseline)?;
+    let (mut combined, settings) =
+        merge::combine(&existing.document, outgoing.clone(), reader, local.baseline)?;
     let input_still_current = |conn: &Connection| -> Result<(), String> {
         guard(conn, &local, client.session(), &lease)?;
-        if capture(conn, &prefs)? != outgoing { return Err(CHANGED.into()); }
+        if capture(conn, &prefs)? != outgoing {
+            return Err(CHANGED.into());
+        }
         lease.check()
     };
     if existing.version.is_none() || combined != existing.document {
@@ -483,7 +687,10 @@ pub fn run(
             applied = applied.saturating_add(import_links(conn, &existing.document)?);
         }
         let settings = settings.map(PersonalReader::for_nextreader);
-        let baseline = settings.map(|value| serde_json::to_string(&value)).transpose().map_err(|_| INVALID)?;
+        let baseline = settings
+            .map(|value| serde_json::to_string(&value))
+            .transpose()
+            .map_err(|_| INVALID)?;
         lease.check()?;
         conn.execute(
             "UPDATE personal_sync SET revision=revision+1,dirty=0,last_sync=?1,applied=?2,reader_base=?3

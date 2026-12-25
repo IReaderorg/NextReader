@@ -32,6 +32,14 @@ Choose **Translation server** and enter a trusted HTTPS origin with an optional 
 | OpenAI-compatible | `/v1/chat/completions` | Model required, custom instructions optional |
 | DeepL | `/v2/translate` | Source and target language |
 
+The provider picker also includes Ollama, Google Translate, Hugging Face,
+OpenAI, OpenRouter, DeepSeek, NVIDIA, Claude and Gemini. Android device
+models depend on build and device support. Model and endpoint choices
+stay on this device. Refreshing a model list is a separate action. A
+provider key can be entered in the native client. Plain HTTP Ollama on a
+private IPv4 address is limited to port 11434 without credentials or
+redirects. Use it only on a trusted network.
+
 Omit credentials, query strings and fragments from the URL. A service on the same device can also use `http://127.0.0.1:5000` or `http://[::1]:5000` when device policy permits. The Rust engine contacts the provider directly. In the browser, loopback points to the Windows computer running NextReader. In the native phone app it points to the phone.
 
 Choose a source language code or `auto`, then a target code such as `en`. Language support depends on the server. Saving settings does not contact it.
@@ -67,7 +75,18 @@ from older versions lack a record of the text they would replace. If
 remove that job, review the saved translation and start a new request
 only if you still want to replace it. A new request can incur a charge.
 
-The reader and translation queue save completed translations in the library database. Reopening a chapter checks its original text against the saved fingerprint before showing a translation. Editing a reading rule leaves the original chapter unchanged. The native app and Windows-backed web app can read fingerprints saved by either older client.
+The queue saves completed translations. Foreground chapter translations
+are saved by default. Turn off **Save this translation** to preview a result
+without replacing a saved copy. Leaving the chapter discards the preview.
+The glossary switch defaults on and can be changed per request.
+
+After enabling next-chapter translation in the reader, review and select
+the named downloaded chapter before pressing **Translate**. It uses the
+same provider, language choices and key. Only the successful foreground
+save can enqueue that chapter. Stale or occupied chapters are skipped.
+A separate sharing choice applies only to the reviewed foreground result.
+
+Reopening a chapter checks its original text against the saved fingerprint before showing a translation. Editing a reading rule leaves the original chapter unchanged. The native app and Windows-backed web app can read fingerprints saved by either older client.
 
 Open **Reader Settings → General** to enable **Bilingual Mode**. It pairs each original paragraph with its translation and keeps any extra paragraphs. **Show saved translations when advancing** opens the next chapter with its matching saved translation. With this setting off, use **Show translation** in the reader menu. Neither setting contacts a provider.
 

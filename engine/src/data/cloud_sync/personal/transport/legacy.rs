@@ -53,7 +53,9 @@ impl Books {
             return Err(ACCOUNT.into());
         }
         let global = format!("{}|{}", row.source_id, row.book_url);
-        if row.book_id.is_empty() || row.book_url.trim().is_empty() || row.title.trim().is_empty()
+        if row.book_id.is_empty()
+            || row.book_url.trim().is_empty()
+            || row.title.trim().is_empty()
             || !(0..super::super::super::MAX_TIME).contains(&row.last_read)
         {
             return Err(INVALID.into());
@@ -69,7 +71,9 @@ impl Books {
             Vec::new()
         } else {
             let values: Vec<_> = genres.split(',').take(257).collect();
-            if values.len() > 256 { return Err(LIMIT.into()); }
+            if values.len() > 256 {
+                return Err(LIMIT.into());
+            }
             values
         };
         let book = json!({
@@ -97,18 +101,26 @@ impl Books {
         if serde_json::to_vec(&document).map_err(|_| INVALID)?.len() > MAX {
             return Err(LIMIT.into());
         }
-        Ok(Existing { document, version: None })
+        Ok(Existing {
+            document,
+            version: None,
+        })
     }
 }
 
-pub(super) fn read(project: &SyncProjectInput, session: &ProjectSession) -> Result<Existing, String> {
+pub(super) fn read(
+    project: &SyncProjectInput,
+    session: &ProjectSession,
+) -> Result<Existing, String> {
     let mut books = Books::default();
     let mut remaining = MAX;
     let base = Url::parse(&format!("{}/rest/v1/synced_books", project.url)).map_err(|_| INVALID)?;
     // Query until an empty page, even when PostgREST caps pages below PAGE.
     // Reject pathological tiny pages instead of accepting a truncated shelf.
     for _ in 0..32 {
-        if session.expiring() { return Err(ACCOUNT.into()); }
+        if session.expiring() {
+            return Err(ACCOUNT.into());
+        }
         let offset = books.items.len();
         let limit = PAGE.min(ROWS + 1 - offset);
         let mut url = base.clone();
@@ -118,11 +130,22 @@ pub(super) fn read(project: &SyncProjectInput, session: &ProjectSession) -> Resu
             .append_pair("order", "book_id.asc")
             .append_pair("offset", &offset.to_string())
             .append_pair("limit", &limit.to_string());
-        let (status, data) = request("GET", &url, project, Some(&session.access_token), None, remaining)?;
+        let (status, data) = request(
+            "GET",
+            &url,
+            project,
+            Some(&session.access_token),
+            None,
+            remaining,
+        )?;
         remaining = remaining.checked_sub(data.len()).ok_or(LIMIT)?;
         let rows = page(status, &data, offset == 0)?;
-        if rows.len() > limit { return Err(LIMIT.into()); }
-        if rows.is_empty() { return books.finish(); }
+        if rows.len() > limit {
+            return Err(LIMIT.into());
+        }
+        if rows.is_empty() {
+            return books.finish();
+        }
         for row in rows {
             books.push(&session.user_id, row)?;
         }

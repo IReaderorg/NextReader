@@ -52,7 +52,11 @@ class AppUpdateSettings extends StatelessWidget {
 }
 
 class AppUpdateNotice extends StatefulWidget {
-  const AppUpdateNotice({super.key, required this.child, this.updates = appUpdates});
+  const AppUpdateNotice({
+    super.key,
+    required this.child,
+    this.updates = appUpdates,
+  });
   final Widget child;
   final AppUpdates updates;
 
@@ -60,7 +64,8 @@ class AppUpdateNotice extends StatefulWidget {
   State<AppUpdateNotice> createState() => _AppUpdateNoticeState();
 }
 
-class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingObserver {
+class _AppUpdateNoticeState extends State<AppUpdateNotice>
+    with WidgetsBindingObserver {
   ReadingPreferences? _owner;
   bool _visible = false;
   bool _eligible = false;
@@ -72,7 +77,8 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _visible = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _visible =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   }
 
   @override
@@ -81,8 +87,13 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingOb
     final prefs = ReadingScope.maybeOf(context);
     final secure = SecurityScope.maybeOf(context);
     final current = ModalRoute.isCurrentOf(context) == true;
-    final eligible = current && prefs != null && prefs.appUpdater &&
-        prefs.appUpdateNotices && !prefs.incognito && secure?.sealed != true;
+    final eligible =
+        current &&
+        prefs != null &&
+        prefs.appUpdater &&
+        prefs.appUpdateNotices &&
+        !prefs.incognito &&
+        secure?.sealed != true;
     if (identical(_owner, prefs) && _eligible == eligible) return;
     _owner = prefs;
     _eligible = eligible;
@@ -105,30 +116,47 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingOb
       if (!mounted) return;
 
       final prefs = _owner;
-      if (prefs != null && _allowed(revision)) unawaited(_check(prefs, revision));
+      if (prefs != null && _allowed(revision)) {
+        unawaited(_check(prefs, revision));
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   bool _allowed(int revision) {
-    if (!mounted || revision != _revision || !_visible || !_eligible) return false;
+    if (!mounted || revision != _revision || !_visible || !_eligible) {
+      return false;
+    }
     final prefs = _owner;
-    return prefs != null && prefs.appUpdater && prefs.appUpdateNotices &&
+    return prefs != null &&
+        prefs.appUpdater &&
+        prefs.appUpdateNotices &&
         !prefs.incognito &&
-        context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true;
+        context
+                .getInheritedWidgetOfExactType<SecurityScope>()
+                ?.notifier
+                ?.sealed !=
+            true;
   }
 
   Future<void> _check(ReadingPreferences prefs, int revision) async {
     final StableRelease release;
     try {
       if (!await prefs.reserveReleaseCheck() || !_allowed(revision)) return;
-      release = await widget.updates.check(AboutPage.appVersion, approved: true);
+      release = await widget.updates.check(
+        AboutPage.appVersion,
+        approved: true,
+      );
     } catch (_) {
       // Automatic checks stay quiet offline. About offers a manual retry.
       return;
     }
-    if (!_allowed(revision) || !release.updateAvailable ||
-        !prefs.acceptsRelease(release.version)) return;
+    if (!mounted ||
+        !_allowed(revision) ||
+        !release.updateAvailable ||
+        !prefs.acceptsRelease(release.version)) {
+      return;
+    }
     setState(() => _notice = release);
     if (!MediaQuery.accessibleNavigationOf(context)) {
       _timer = Timer(const Duration(seconds: 12), _dismiss);
@@ -175,16 +203,27 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingOb
                     child: Semantics(
                       liveRegion: true,
                       child: ListTile(
-                        title: Text(labels.appUpdateAvailable(release.version),
-                          style: TextStyle(color: colors.onInverseSurface)),
+                        title: Text(
+                          labels.appUpdateAvailable(release.version),
+                          style: TextStyle(color: colors.onInverseSurface),
+                        ),
                         subtitle: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: TextButton(
-                            style: TextButton.styleFrom(foregroundColor: colors.inversePrimary),
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.inversePrimary,
+                            ),
                             onPressed: () {
                               if (!_allowed(revision)) return;
                               _dismiss();
-                              unawaited(_releaseDialog(context, release, null, preferences: _owner));
+                              unawaited(
+                                _releaseDialog(
+                                  context,
+                                  release,
+                                  null,
+                                  preferences: _owner,
+                                ),
+                              );
                             },
                             child: Text(labels.updaterNotes),
                           ),
@@ -192,7 +231,10 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice> with WidgetsBindingOb
                         trailing: IconButton(
                           tooltip: labels.close,
                           onPressed: _dismiss,
-                          icon: Icon(Icons.close, color: colors.onInverseSurface),
+                          icon: Icon(
+                            Icons.close,
+                            color: colors.onInverseSurface,
+                          ),
                         ),
                       ),
                     ),

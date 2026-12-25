@@ -1,13 +1,19 @@
 //! A single reviewed prompt, one provider and one bounded raster. Provider
 //! files are restricted to the approved Gradio origin. Nothing here publishes art.
 mod provider;
-use crate::domain::art_generation::{GOOGLE, QWEN, POLLINATIONS};
-use super::{cover, service_http};
+use super::{cover, service_http, translation_service::models};
+use crate::domain::{
+    art_generation::{ArtModel, GOOGLE, POLLINATIONS, QWEN, google_choices, google_method},
+    translation_service::TranslationIssue,
+};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use std::{
     collections::HashMap,
-    sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
@@ -45,16 +51,37 @@ fn register(id: &str, cancel: bool) -> Result<Arc<AtomicBool>, String> {
         return Err(BUSY.into());
     }
     let stopped = Arc::new(AtomicBool::new(cancel));
-    tickets.insert(id.to_owned(), Ticket {
-        stopped: stopped.clone(),
-        // A cancellation can reach the worker before the submitted command.
-        settled: cancel.then(Instant::now),
-    });
+    tickets.insert(
+        id.to_owned(),
+        Ticket {
+            stopped: stopped.clone(),
+            // A cancellation can reach the worker before the submitted command.
+            settled: cancel.then(Instant::now),
+        },
+    );
     Ok(stopped)
 }
 
 pub fn cancel(request_id: &str) -> Result<(), String> {
     register(request_id, true).map(drop)
+}
+
+fn valid_key(key: &str) -> bool {
+    (1..=4096).contains(&key.len()) && key.bytes().all(|c| c.is_ascii_graphic())
+}
+
+pub fn available_models(secret: String, approved: bool) -> Result<Vec<ArtModel>, String> {
+    let key = Zeroizing::new(secret);
+    if !approved || !valid_key(&key) {
+        return Err(INVALID.into());
+    }
+    let rows = models::google_models(&key, google_method).map_err(|issue| match issue {
+        TranslationIssue::Busy => BUSY,
+        _ => PROVIDER,
+    })?;
+    Ok(google_choices(
+        rows.into_iter().map(|row| (row.id, row.name)),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -76,15 +103,19 @@ pub fn generate(
     secret: Option<String>,
 ) -> Result<Vec<u8>, String> {
     let key = secret.map(Zeroizing::new);
-    if !approved || prompt.trim().is_empty() || prompt.contains('\0')
-        || prompt.len() > 12_000 || prompt.encode_utf16().count() > 3000
+    if !approved
+        || prompt.trim().is_empty()
+        || prompt.contains('\0')
+        || prompt.len() > 12_000
+        || prompt.encode_utf16().count() > 3000
         || !(1..=128).contains(&model.len())
-        || !model.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_./:".contains(&c))
+        || !model
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_./:".contains(&c))
     {
         return Err(INVALID.into());
     }
-    if key.as_ref().is_some_and(|s| !(1..=4096).contains(&s.len())
-        || !s.bytes().all(|c| c.is_ascii_graphic())) {
+    if key.as_ref().is_some_and(|s| !valid_key(s)) {
         return Err(INVALID.into());
     }
     let stopped = register(request_id, false)?;
@@ -104,7 +135,11 @@ pub fn generate(
 }
 
 fn custom(
-    address: &str, model: &str, prompt: &str, secret: Option<&str>, stopped: &AtomicBool,
+    address: &str,
+    model: &str,
+    prompt: &str,
+    secret: Option<&str>,
+    stopped: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
     let path = if address.ends_with("/v1/images/generations") {
         "/v1/images/generations"
@@ -120,9 +155,7 @@ fn custom(
     let mut headers = vec![("Content-Type", "application/json; charset=utf-8")];
     let bearer;
     if let Some(token) = secret {
-        if !target.starts_with("https://") || !(1..=4096).contains(&token.len())
-            || !token.bytes().all(|c| c.is_ascii_graphic())
-        {
+        if !target.starts_with("https://") || !valid_key(token) {
             return Err(INVALID.into());
         }
         bearer = Zeroizing::new(format!("Bearer {}", token));
@@ -130,9 +163,16 @@ fn custom(
     }
     let body = serde_json::to_vec(&serde_json::json!({
         "model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"
-    })).map_err(|_| INVALID)?;
+    }))
+    .map_err(|_| INVALID)?;
     let response = service_http::provider_bytes(
-        "POST", &target, &headers, Some(body), LIMIT, TIMEOUT, stopped,
+        "POST",
+        &target,
+        &headers,
+        Some(body),
+        LIMIT,
+        TIMEOUT,
+        stopped,
     );
     match response {
         Ok((200, raw)) if !stopped.load(Ordering::Acquire) => normalize(&raw),
@@ -142,7 +182,9 @@ fn custom(
 
 fn normalize(body: &[u8]) -> Result<Vec<u8>, String> {
     let generated: Generated = serde_json::from_slice(body).map_err(|_| IMAGE)?;
-    let bytes = STANDARD.decode(&generated.data[0].b64_json).map_err(|_| IMAGE)?;
+    let bytes = STANDARD
+        .decode(&generated.data[0].b64_json)
+        .map_err(|_| IMAGE)?;
     raster(&bytes)
 }
 
@@ -154,5 +196,6 @@ fn raster(bytes: &[u8]) -> Result<Vec<u8>, String> {
             image
         };
         cover::bounded_png(image.into_rgba8(), cover::MAX_RASTER_BYTES)
-    }).map_err(|_| IMAGE.into())
+    })
+    .map_err(|_| IMAGE.into())
 }

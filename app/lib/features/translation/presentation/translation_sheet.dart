@@ -18,6 +18,7 @@ import 'shared_settings.dart' show sharingError;
 import 'translation_messages.dart';
 
 part 'approved_publication.dart';
+part 'following_chapter.dart';
 
 typedef TranslationReceipt = ({String? text, int queued});
 
@@ -32,6 +33,7 @@ class TranslationSheet extends StatefulWidget {
     required this.chapterIndices,
     this.title,
     this.onSaved,
+    this.onPreview,
     this.publication,
     this.reading,
     this.text,
@@ -44,6 +46,7 @@ class TranslationSheet extends StatefulWidget {
   final List<int> chapterIndices;
   final String? title;
   final ValueChanged<bool>? onSaved;
+  final VoidCallback? onPreview;
   final SharedTranslations? publication;
   final ReadingPreferences? reading;
   final String? text;
@@ -53,10 +56,21 @@ class TranslationSheet extends StatefulWidget {
   State<TranslationSheet> createState() => _TranslationSheetState();
 }
 
-class _TranslationSheetState extends State<TranslationSheet> with WidgetsBindingObserver {
+class _TranslationSheetState extends State<TranslationSheet>
+    with WidgetsBindingObserver {
   final _key = TextEditingController();
   late Future<TranslationSettings> _settings = widget.repository.load();
-  late bool _useGlossary = widget.retry?.useGlossary ?? true;
+  late bool _useGlossary =
+      widget.retry?.useGlossary ??
+      widget.reading?.applyGlossaryToTranslations ??
+      true;
+  bool get _readerChapter =>
+      !_batch &&
+      widget.chapterIndices.length == 1 &&
+      widget.retry == null &&
+      widget.onPreview != null;
+  late bool _save =
+      !_readerChapter || widget.reading?.autoSaveTranslations != false;
   bool _busy = false;
   bool _chat = false;
   bool _queueing = false;
@@ -69,6 +83,9 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
 
   bool get _batch => widget.text == null;
   late final SharingOptions? _options;
+  late final bool _offerNext;
+  Future<NextTranslation?>? _nextReview;
+  _FollowingApproval? _nextApproval;
   Future<SharedChapter?>? _review;
   _Approval? _approvalToPublish;
   bool _submitted = false, _publishing = false, _revoked = false;
@@ -76,11 +93,35 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
   int? _session;
   ModalRoute<dynamic>? _route;
 
+  bool get _watchConsent => widget.publication != null || _offerNext;
+
+  bool get _activeReview =>
+      mounted &&
+      !_closed &&
+      !_revoked &&
+      !_batch &&
+      widget.chapterIndices.length == 1 &&
+      widget.retry == null &&
+      widget.reading?.incognito == false &&
+      _security?.sealed != true &&
+      _session == _security?.coverSession;
+
+  bool get _visibleReview =>
+      _route?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
   @override
   void initState() {
     super.initState();
     _options = widget.reading?.sharedTranslation;
-    if (widget.publication != null) {
+    _offerNext =
+        widget.reading?.queueNextTranslation == true &&
+        widget.reading?.incognito == false &&
+        widget.service is FollowingTranslation &&
+        !_batch &&
+        widget.chapterIndices.length == 1 &&
+        widget.retry == null;
+    if (_watchConsent) {
       WidgetsBinding.instance.addObserver(this);
       widget.reading?.addListener(_checkPublication);
     }
@@ -89,7 +130,7 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.publication == null) return;
+    if (!_watchConsent) return;
     final owner = SecurityScope.maybeOf(context);
     if (_route == null) {
       _security = owner;
@@ -107,19 +148,30 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
   }
 
   void _checkPublication() {
-    if (!_permitted) _revoke();
+    if (!_activeReview ||
+        _offerNext && !_nextPermitted ||
+        widget.publication != null && !_permitted) {
+      _revoke();
+    }
   }
 
   void _revoke() {
     if (_revoked || !mounted) return;
     setState(() {
       _revoked = true;
+      _nextApproval = null;
       if (!_submitted) _approvalToPublish = null;
     });
   }
 
+  void _approveNext(_FollowingApproval? approval) {
+    if (_canQueueNext && !_submitted) setState(() => _nextApproval = approval);
+  }
+
   void _approve(_Approval? approval) {
-    if (_canPublish && !_submitted) setState(() => _approvalToPublish = approval);
+    if (_canPublish && !_submitted) {
+      setState(() => _approvalToPublish = approval);
+    }
   }
 
   Future<void> _dismiss(TranslationService service, String id) async {
@@ -146,7 +198,7 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
 
   @override
   void dispose() {
-    if (widget.publication != null) {
+    if (_watchConsent) {
       WidgetsBinding.instance.removeObserver(this);
       widget.reading?.removeListener(_checkPublication);
       _security?.removeListener(_checkPublication);
@@ -159,6 +211,8 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
   void _reload() {
     _approvalToPublish = null;
     _review = null;
+    _nextApproval = null;
+    _nextReview = null;
     // An approval and any retries apply only to the server the reader saw.
     _forgetJob();
     _key.clear();
@@ -167,7 +221,10 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
 
   Future<void> _configure(TranslationSettings data) async {
     final changed = await configureServer(
-      context, widget.repository, data.server, savedModels: data.savedModels,
+      context,
+      widget.repository,
+      data.server,
+      savedModels: data.savedModels,
     );
     if (!mounted || _closed || changed != true) return;
     setState(() {
@@ -180,6 +237,7 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
     if (_closed || !mounted) return;
     setState(() {
       _approvalToPublish = null;
+      _nextApproval = null;
       if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
       _busy = _queueing = false;
       _issue = issue;
@@ -191,9 +249,18 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
     TranslationSettings settings, {
     required bool queue,
   }) async {
-    if (_busy || _closed) return;
-    if (queue || _submitted || !_canPublish || !identical(_approvalToPublish?.settings, settings)) {
+    if (_busy || _closed || queue && !_save) return;
+    if (queue ||
+        _submitted ||
+        !_canPublish ||
+        !identical(_approvalToPublish?.settings, settings)) {
       _approvalToPublish = null;
+    }
+    if (queue ||
+        _submitted ||
+        !_canQueueNext ||
+        !identical(_nextApproval?.settings, settings)) {
+      _nextApproval = null;
     }
     _submitted = true;
     FocusScope.of(context).unfocus();
@@ -204,7 +271,8 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
     });
     final service = widget.service;
     _chat = settings.server?.provider.usesModel == true;
-    if (settings.server?.provider.requiresKey == true && _key.text.trim().isEmpty &&
+    if (settings.server?.provider.requiresKey == true &&
+        _key.text.trim().isEmpty &&
         (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
       _fail(TranslationIssue.credentials);
       return;
@@ -212,10 +280,15 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
     try {
       final revision = settings.rules.revision;
       final local = settings.server;
-      if (local != null && local.provider.onDevice &&
+      if (local != null &&
+          local.provider.onDevice &&
           (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
         final nano = local.provider == TranslationProviderKind.geminiNano;
-        final status = await DeviceTranslation.models(local.source, local.target, nano: nano);
+        final status = await DeviceTranslation.models(
+          local.source,
+          local.target,
+          nano: nano,
+        );
         if (!mounted || _closed) return;
         if (status != DeviceModelState.ready) {
           setState(() => _busy = _queueing = false);
@@ -258,7 +331,7 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
 
       final state = await service.submit(
         bookId: widget.bookId,
-        chapterIndices: widget.chapterIndices,
+        chapterIndices: _save ? widget.chapterIndices : const [],
         revision: revision,
         text: queue ? null : widget.text,
         useGlossary: _useGlossary,
@@ -321,8 +394,17 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
       case TranslationTaskStatus.completed:
         final text = await widget.service.result(task.id);
         if (_closed || !mounted) return;
-        if (!task.saved && widget.chapterIndices.isNotEmpty) {
+        if (!task.saved && widget.chapterIndices.isNotEmpty && _save) {
           notify(context, context.l10n.savedTranslationSaveFailed);
+        }
+        if (!task.saved && _readerChapter) widget.onPreview?.call();
+        final following = _nextApproval;
+        _nextApproval = null;
+        if (task.saved && following != null && text.isNotEmpty) {
+          setState(() => _queueing = true);
+          await _queueFollowing(following, task);
+          if (!mounted || _closed) return;
+          _queueing = false;
         }
         final approved = _approvalToPublish;
         if (task.saved && approved != null) {
@@ -353,8 +435,11 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
         final ready =
             result.connectionState == ConnectionState.done &&
             data?.server != null;
-        final canSubmit = ready && !(kIsWeb && data?.server?.provider.requiresKey == true)
-            && (data?.server?.provider.onDevice != true || DeviceTranslation.supported);
+        final canSubmit =
+            ready &&
+            !(kIsWeb && data?.server?.provider.requiresKey == true) &&
+            (data?.server?.provider.onDevice != true ||
+                DeviceTranslation.supported);
         final count = widget.chapterIndices.length;
         final done = _progress?.done ?? 0;
         final total = _progress?.total ?? 0;
@@ -426,7 +511,14 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
                       onPressed: () => setState(_reload),
                       child: Text(s.retry),
                     ),
-                  if (!_busy && canSubmit && !_batch && !checkOnly && count > 0 && _approvalToPublish == null)
+                  if (!_busy &&
+                      canSubmit &&
+                      _save &&
+                      !_batch &&
+                      !checkOnly &&
+                      count > 0 &&
+                      _approvalToPublish == null &&
+                      _nextApproval == null)
                     FilledButton.tonal(
                       onPressed: () => _submit(data!, queue: true),
                       child: Text(s.translationQueue),
@@ -469,18 +561,40 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
       if (server != null) ...[
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
-          Text(!DeviceTranslation.supported ? s.deviceUnsupported :
-              server.provider == TranslationProviderKind.geminiNano ? s.deviceNanoHint : s.deviceLocal)
-        else Text(
-          _batch
-              ? s.translationBatchApproval(server.origin)
-              : s.translationApproval(server.origin),
-        ),
-        if (_batch && !server.provider.onDevice &&
+          Text(
+            !DeviceTranslation.supported
+                ? s.deviceUnsupported
+                : server.provider == TranslationProviderKind.geminiNano
+                ? s.deviceNanoHint
+                : s.deviceLocal,
+          )
+        else
+          Text(
+            _batch
+                ? s.translationBatchApproval(server.origin)
+                : s.translationApproval(server.origin),
+          ),
+        if (_batch &&
+            !server.provider.onDevice &&
             server.tuning?.hideBatchWarning != true) ...[
           const SizedBox(height: Space.sm),
           Text(s.tuningWarning, style: Theme.of(context).textTheme.bodySmall),
         ],
+        if (_readerChapter)
+          SwitchListTile.adaptive(
+            key: const Key('save-chapter-translation'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.chapterLanguageSaveThis),
+            subtitle: _save ? null : Text(s.chapterLanguageTemporary),
+            value: _save,
+            onChanged: (enabled) => setState(() {
+              _forgetJob();
+              _approvalToPublish = null;
+              _nextApproval = null;
+              _issue = null;
+              _save = enabled;
+            }),
+          ),
         if (data.rules.entries.any(
           (entry) =>
               entry.enabled &&
@@ -494,13 +608,18 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
             onChanged: (value) => setState(() {
               _forgetJob();
               _approvalToPublish = null;
+              _nextApproval = null;
               _issue = null;
               _useGlossary = value;
             }),
           ),
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
-          Text(server.provider == TranslationProviderKind.geminiNano ? s.deviceNanoManage : s.deviceManageHint)
+          Text(
+            server.provider == TranslationProviderKind.geminiNano
+                ? s.deviceNanoManage
+                : s.deviceManageHint,
+          )
         else if (server.provider.showLocalNetworkWarning(server.endpoint))
           Text(s.tuningOllamaHttp)
         else if (server.provider == TranslationProviderKind.googleTranslate)
@@ -509,24 +628,28 @@ class _TranslationSheetState extends State<TranslationSheet> with WidgetsBinding
           Text(s.providerNativeKeys)
         else
           TextField(
-          key: const ValueKey('translation-key'),
-          controller: _key,
-          obscureText: true,
-          enableIMEPersonalizedLearning: false,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: null,
-          maxLength: 512,
-          decoration: InputDecoration(
-            labelText: s.translationApiKey,
-            helperText: _batch
-                ? s.translationBatchKeyHint
-                : s.translationKeyHint,
-            helperMaxLines: 4,
-            counterText: '',
+            key: const ValueKey('translation-key'),
+            controller: _key,
+            obscureText: true,
+            enableIMEPersonalizedLearning: false,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: null,
+            maxLength: 512,
+            decoration: InputDecoration(
+              labelText: s.translationApiKey,
+              helperText: _batch
+                  ? s.translationBatchKeyHint
+                  : s.translationKeyHint,
+              helperMaxLines: 4,
+              counterText: '',
+            ),
           ),
-        ),
-        if (!_submitted && _canPublish && _eligibleEngine(server.provider))
+        if (_save && !_submitted && _canQueueNext) _followingChoice(data),
+        if (_save &&
+            !_submitted &&
+            _canPublish &&
+            _eligibleEngine(server.provider))
           _publicationChoice(data, server),
       ],
     ];

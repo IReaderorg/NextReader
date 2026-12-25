@@ -34,13 +34,19 @@ class EngineWebDavStore implements WebDavStore {
       final db = await EngineDatabase().path;
       if (upload) {
         await protected.webdavUpload(
-          db: db, url: url, username: username, password: password,
+          db: db,
+          url: url,
+          username: username,
+          password: password,
           approved: approved,
         );
         return;
       }
       final preview = await protected.webdavPreview(
-        db: db, url: url, username: username, password: password,
+        db: db,
+        url: url,
+        username: username,
+        password: password,
         approved: approved,
       );
       var consumed = false;
@@ -48,7 +54,9 @@ class EngineWebDavStore implements WebDavStore {
         if (!await approveRestore(mapBackupReport(preview.report))) return;
         await platformBackupSchedule.duringRestore(() async {
           await protected.webdavFinish(
-            db: db, previewId: preview.previewId, apply: true,
+            db: db,
+            previewId: preview.previewId,
+            apply: true,
           );
           consumed = true;
         });
@@ -57,7 +65,9 @@ class EngineWebDavStore implements WebDavStore {
         if (!consumed) {
           try {
             await protected.webdavFinish(
-              db: db, previewId: preview.previewId, apply: false,
+              db: db,
+              previewId: preview.previewId,
+              apply: false,
             );
           } catch (_) {
             // Failed apply also consumes the single-use preview.

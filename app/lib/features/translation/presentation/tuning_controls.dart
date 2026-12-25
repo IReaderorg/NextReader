@@ -32,15 +32,17 @@ class _TuningState extends State<TranslationTuningControls> {
 
   void change(VoidCallback edit) {
     setState(edit);
-    widget.onChanged(TranslationTuning(
-      contextTokens: tokens,
-      paragraphs: paragraphs,
-      delayMs: delay,
-      style: style,
-      tone: tone,
-      preserveNovelStyle: preserve,
-      hideBatchWarning: hideWarning,
-    ));
+    widget.onChanged(
+      TranslationTuning(
+        contextTokens: tokens,
+        paragraphs: paragraphs,
+        delayMs: delay,
+        style: style,
+        tone: tone,
+        preserveNovelStyle: preserve,
+        hideBatchWarning: hideWarning,
+      ),
+    );
   }
 
   Widget choices<T>(
@@ -70,7 +72,11 @@ class _TuningState extends State<TranslationTuningControls> {
   );
 
   Widget count(
-    String title, int current, List<int> options, int min, int max,
+    String title,
+    int current,
+    List<int> options,
+    int min,
+    int max,
     ValueChanged<int> select,
   ) {
     final s = context.l10n;
@@ -79,7 +85,10 @@ class _TuningState extends State<TranslationTuningControls> {
       title,
       {
         0: s.auto,
-        for (final n in options) n: n >= 8192 ? s.suiteTokens(s.formatNumber(n ~/ 1024)) : s.formatNumber(n),
+        for (final n in options)
+          n: n >= 8192
+              ? s.suiteTokens(s.formatNumber(n ~/ 1024))
+              : s.formatNumber(n),
       },
       current,
       select,
@@ -90,7 +99,10 @@ class _TuningState extends State<TranslationTuningControls> {
           final result = await showDialog<int>(
             context: context,
             builder: (_) => _CustomLimit(
-              title: title, min: min, max: max, current: current,
+              title: title,
+              min: min,
+              max: max,
+              current: current,
             ),
           );
           if (mounted && result != null) select(result);
@@ -137,15 +149,26 @@ class _TuningState extends State<TranslationTuningControls> {
             onChanged: (value) => change(() => preserve = value),
           ),
           count(
-            s.tuningContext, tokens, const [8192, 16384, 32768, 65536],
-            2048, 131072, (value) => change(() => tokens = value),
+            s.tuningContext,
+            tokens,
+            const [8192, 16384, 32768, 65536],
+            2048,
+            131072,
+            (value) => change(() => tokens = value),
           ),
-          Text(s.tuningContextHint, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            s.tuningContextHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: Space.md),
         ],
         count(
-          s.tuningParagraphs, paragraphs, const [5, 10, 15, 20],
-          1, 32, (value) => change(() => paragraphs = value),
+          s.tuningParagraphs,
+          paragraphs,
+          const [5, 10, 15, 20],
+          1,
+          32,
+          (value) => change(() => paragraphs = value),
         ),
         const SizedBox(height: Space.md),
         ListTile(
@@ -158,7 +181,8 @@ class _TuningState extends State<TranslationTuningControls> {
           divisions: 120,
           label: duration,
           value: delay.toDouble(),
-          semanticFormatterCallback: (v) => s.tuningMs(s.formatNumber(v.round())),
+          semanticFormatterCallback: (v) =>
+              s.tuningMs(s.formatNumber(v.round())),
           onChanged: (v) => change(() => delay = v.round()),
         ),
         SwitchListTile.adaptive(
@@ -175,7 +199,10 @@ class _TuningState extends State<TranslationTuningControls> {
 
 class _CustomLimit extends StatefulWidget {
   const _CustomLimit({
-    required this.title, required this.min, required this.max, required this.current,
+    required this.title,
+    required this.min,
+    required this.max,
+    required this.current,
   });
   final String title;
   final int min, max, current;
@@ -200,7 +227,10 @@ class _CustomLimitState extends State<_CustomLimit> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final hint = s.tuningRange(s.formatNumber(widget.min), s.formatNumber(widget.max));
+    final hint = s.tuningRange(
+      s.formatNumber(widget.min),
+      s.formatNumber(widget.max),
+    );
     return AlertDialog(
       scrollable: true,
       title: Text(widget.title),
@@ -211,14 +241,19 @@ class _CustomLimitState extends State<_CustomLimit> {
         textDirection: TextDirection.ltr,
         maxLength: 6,
         decoration: InputDecoration(
-          helperText: hint, helperMaxLines: 3,
-          errorText: invalid ? hint : null, errorMaxLines: 3,
+          helperText: hint,
+          helperMaxLines: 3,
+          errorText: invalid ? hint : null,
+          errorMaxLines: 3,
         ),
         onChanged: (text) => input = text,
         onFieldSubmitted: (_) => submit(),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
         FilledButton(onPressed: submit, child: Text(s.apply)),
       ],
     );

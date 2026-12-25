@@ -8,6 +8,46 @@ import org.junit.Test
 
 class PlaybackSessionTest {
     @Test
+    fun localSuccessorRequiresThePlayingScopedBookAndCanBeRevokedIndependently() {
+        val first = chapter.copy(book = "a".repeat(64), slot = "b".repeat(64), mergeLimit = 72)
+        val next = first.copy(id = "next", text = "Bonjour", slot = "c".repeat(64))
+        val session = PlaybackSession(first)
+        assertFalse(session.enqueueLocal(first.id, next))
+        session.ready = true
+        assertFalse(session.enqueueLocal("old", next))
+        assertFalse(session.enqueueLocal(first.id, next.copy(book = "d".repeat(64))))
+        assertFalse(session.enqueueLocal(first.id, next.copy(slot = "")))
+        assertFalse(session.enqueueLocal(first.id, next.copy(renderer = "a".repeat(32))))
+        session.pause()
+        assertFalse(session.enqueueLocal(first.id, next))
+        session.resume()
+        assertTrue(session.enqueueLocal(first.id, next))
+        assertFalse(session.enqueueLocal(first.id, next.copy(id = "other")))
+        assertTrue(session.enqueueLocal(first.id, null))
+        assertTrue(session.enqueueLocal(first.id, next.copy(mergeLimit = 0)))
+        while (true) {
+            val part = session.next() ?: break
+            assertTrue(session.complete(part.id))
+        }
+        assertEquals(next.copy(localOnly = true), session.takeNextChapter())
+        assertNull(session.takeNextChapter())
+    }
+
+    @Test
+    fun clearingLocalSuccessorsDoesNotClearOrdinaryPlayback() {
+        val session = PlaybackSession(chapter)
+        session.ready = true
+        val next = Chapter("next", "Two", "More.")
+        session.enqueue(chapter.id, next)
+        session.clearLocal()
+        while (true) {
+            val part = session.next() ?: break
+            assertTrue(session.complete(part.id))
+        }
+        assertEquals(next, session.takeNextChapter())
+    }
+
+    @Test
     fun acceptedStartReportsChapterAndPauseWithoutProseOrRendererData() {
         val pending = PendingPlayback(chapter.copy(offset = 4, renderer = "a".repeat(32)))
         assertEquals(

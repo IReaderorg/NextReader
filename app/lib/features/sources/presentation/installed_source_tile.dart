@@ -40,7 +40,9 @@ class InstalledSourceTile extends StatelessWidget {
         name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 3),
@@ -80,7 +82,12 @@ class InstalledSourceTile extends StatelessWidget {
               ),
             ),
             if (!enabled)
-              Text(s.disabled, style: theme.textTheme.labelSmall?.copyWith(color: colors.error)),
+              Text(
+                s.disabled,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.error,
+                ),
+              ),
             if (adult)
               DecoratedBox(
                 decoration: BoxDecoration(

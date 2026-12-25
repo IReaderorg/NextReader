@@ -37,7 +37,11 @@ impl SimilarQuery {
 
 fn name_words(value: &str) -> BTreeSet<String> {
     let mut result = BTreeSet::new();
-    for word in value.split(|ch: char| !ch.is_alphanumeric()).filter(|s| !s.is_empty()).take(64) {
+    for word in value
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .take(64)
+    {
         let lower = word.to_lowercase();
         if !matches!(lower.as_str(), "a" | "an" | "of" | "the" | "and") {
             result.insert(lower);
@@ -47,7 +51,11 @@ fn name_words(value: &str) -> BTreeSet<String> {
 }
 
 fn genre_keys(values: &[String]) -> BTreeSet<String> {
-    values.iter().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()
+    values
+        .iter()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 pub(crate) struct Similarity {
@@ -75,7 +83,9 @@ impl Similarity {
         }
         let words = name_words(&title);
         let shared = words.intersection(&self.words).count();
-        let overlap = (2000 * shared).checked_div(words.len() + self.words.len()).unwrap_or_default();
+        let overlap = (2000 * shared)
+            .checked_div(words.len() + self.words.len())
+            .unwrap_or_default();
         if title.starts_with(&self.name) || self.name.starts_with(&title) {
             overlap.max(700)
         } else {
@@ -86,7 +96,9 @@ impl Similarity {
     pub fn genre(&self, values: &[String]) -> usize {
         let keys = genre_keys(values);
         let shared = keys.intersection(&self.genres).count();
-        (2000 * shared).checked_div(keys.len() + self.genres.len()).unwrap_or_default()
+        (2000 * shared)
+            .checked_div(keys.len() + self.genres.len())
+            .unwrap_or_default()
     }
 }
 
@@ -112,16 +124,76 @@ const MAX_CANDIDATES: usize = 512;
 
 fn keyword(word: &str) -> bool {
     word.chars().count() > 2
-        && !matches!(word,
-            "the" | "and" | "but" | "for" | "with" | "from" | "was" | "are" | "were" |
-            "been" | "have" | "has" | "had" | "does" | "did" | "will" | "would" |
-            "could" | "should" | "may" | "might" | "shall" | "can" | "need" | "dare" |
-            "ought" | "used" | "los" | "las" | "una" | "unos" | "unas" | "con" |
-            "por" | "para" | "del" | "que" | "les" | "nos" | "vos" | "ellos" |
-            "ellas" | "von" | "der" | "die" | "das" | "und" | "oder" | "ist" |
-            "sind" | "war" | "waren" | "ein" | "eine" | "einer" | "eines" | "dem" |
-            "den" | "des" | "auf" | "part" | "vol" | "chapter" | "chapters" | "novel" |
-            "manga" | "manhwa" | "manhua"
+        && !matches!(
+            word,
+            "the"
+                | "and"
+                | "but"
+                | "for"
+                | "with"
+                | "from"
+                | "was"
+                | "are"
+                | "were"
+                | "been"
+                | "have"
+                | "has"
+                | "had"
+                | "does"
+                | "did"
+                | "will"
+                | "would"
+                | "could"
+                | "should"
+                | "may"
+                | "might"
+                | "shall"
+                | "can"
+                | "need"
+                | "dare"
+                | "ought"
+                | "used"
+                | "los"
+                | "las"
+                | "una"
+                | "unos"
+                | "unas"
+                | "con"
+                | "por"
+                | "para"
+                | "del"
+                | "que"
+                | "les"
+                | "nos"
+                | "vos"
+                | "ellos"
+                | "ellas"
+                | "von"
+                | "der"
+                | "die"
+                | "das"
+                | "und"
+                | "oder"
+                | "ist"
+                | "sind"
+                | "war"
+                | "waren"
+                | "ein"
+                | "eine"
+                | "einer"
+                | "eines"
+                | "dem"
+                | "den"
+                | "des"
+                | "auf"
+                | "part"
+                | "vol"
+                | "chapter"
+                | "chapters"
+                | "novel"
+                | "manga"
+                | "manhwa"
+                | "manhua"
         )
 }
 
@@ -133,7 +205,8 @@ pub fn plan(query: &SimilarQuery) -> Result<SimilarPlan, String> {
     let mut source_ids = Vec::new();
     for id in &query.visible_sources {
         let same = Some(id) == query.source_id.as_ref();
-        if id.is_empty() || source_ids.contains(id)
+        if id.is_empty()
+            || source_ids.contains(id)
             || (query.scope == "same" && !same)
             || (query.scope == "other" && same)
         {
@@ -146,7 +219,11 @@ pub fn plan(query: &SimilarQuery) -> Result<SimilarPlan, String> {
     }
     // Like IReader, offer the complete title before up to five distinct words.
     // The approved query is never silently shortened for a source.
-    let title = query.title.trim().trim_end_matches(['.', ',']).to_lowercase();
+    let title = query
+        .title
+        .trim()
+        .trim_end_matches(['.', ','])
+        .to_lowercase();
     let mut terms = Vec::new();
     if !title.is_empty() && title.chars().count() <= 256 {
         terms.push(title.clone());
@@ -179,8 +256,11 @@ pub fn rank(
     let mut seen = BTreeSet::new();
     let mut top = BTreeSet::new();
     for (index, item) in matches.into_iter().enumerate() {
-        if item.source_id.len() > 512 || item.url.is_empty() || item.url.len() > 8192
-            || item.title.len() > 4096 || !allowed.contains(&item.source_id)
+        if item.source_id.len() > 512
+            || item.url.is_empty()
+            || item.url.len() > 8192
+            || item.title.len() > 4096
+            || !allowed.contains(&item.source_id)
         {
             continue;
         }
@@ -213,22 +293,34 @@ mod discovery_tests {
 
     fn query(scope: &str) -> SimilarQuery {
         SimilarQuery {
-            book_id: None, title: "The Island, Island Novel.".into(),
-            source_id: Some("home".into()), genres: vec![],
+            book_id: None,
+            title: "The Island, Island Novel.".into(),
+            source_id: Some("home".into()),
+            genres: vec![],
             visible_sources: vec!["other".into(), "home".into(), "other".into()],
-            scope: scope.into(), mode: "name".into(), limit: 5,
+            scope: scope.into(),
+            mode: "name".into(),
+            limit: 5,
         }
     }
 
     #[test]
     fn search_offers_distinct_words_and_never_relaxes_source_scope() {
-        let home = plan(&query("same")).unwrap();
+        let home = plan(&query("same")).expect("plan title search");
         assert_eq!(home.terms, ["the island, island novel", "island"]);
         assert_eq!(home.source_ids, ["home"]);
-        assert_eq!(plan(&query("other")).unwrap().source_ids, ["other"]);
+        assert_eq!(
+            plan(&query("other")).expect("plan title search").source_ids,
+            ["other"]
+        );
         let mut hidden = query("same");
         hidden.visible_sources = vec!["other".into()];
-        assert!(plan(&hidden).unwrap().source_ids.is_empty());
+        assert!(
+            plan(&hidden)
+                .expect("plan title search")
+                .source_ids
+                .is_empty()
+        );
         hidden.mode = "category".into();
         assert!(plan(&hidden).is_err());
     }
@@ -236,7 +328,9 @@ mod discovery_tests {
     #[test]
     fn matches_keep_other_editions_and_exclude_the_original_and_duplicate_keys() {
         let item = |id: &str, url: &str, title: &str| SimilarCandidate {
-            source_id: id.into(), url: url.into(), title: title.into(),
+            source_id: id.into(),
+            url: url.into(),
+            title: title.into(),
         };
         let request = query("all");
         let matches = vec![
@@ -247,6 +341,9 @@ mod discovery_tests {
             item("hidden", "book", &request.title),
             item("other", "unrelated", "Frost"),
         ];
-        assert_eq!(rank(&request, Some("book".into()), matches).unwrap(), [2, 1]);
+        assert_eq!(
+            rank(&request, Some("book".into()), matches).expect("rank candidates"),
+            [2, 1]
+        );
     }
 }

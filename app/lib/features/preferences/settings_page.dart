@@ -144,7 +144,10 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: strings.generalSummary,
             keywords: 'language translation updater history library downloads performance',
             onTap: () => showGeneralPreferences(
-              context, widget.settings, widget.library, widget.onChanged,
+              context,
+              widget.settings,
+              widget.library,
+              widget.onChanged,
             ),
           ),
           _SettingEntry(
@@ -226,7 +229,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.timer_outlined,
                 title: strings.tuningDownloadDelay,
                 subtitle: strings.tuningDownloadHint,
-                keywords: 'delay downloads interval network throttle rate limit',
+                keywords:
+                    'delay downloads interval network throttle rate limit',
                 onTap: () => showDownloadDelay(context, pacing),
               ),
             _SettingEntry(
@@ -347,7 +351,8 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.communityHub,
               subtitle: strings.communityHubSettings,
               keywords: strings.communityHubKeywords,
-              onTap: () => showCommunityHubPage(context, library: widget.library),
+              onTap: () =>
+                  showCommunityHubPage(context, library: widget.library),
             ),
             _SettingEntry(
               icon: Icons.leaderboard_outlined,

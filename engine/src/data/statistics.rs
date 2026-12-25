@@ -259,16 +259,19 @@ impl StatisticsRepository for SqliteLibrary {
             .map_err(db_error)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db_error)?;
-        let quotes = super::quotes::count_in(&tx).map_err(db_error)?;
-        let currently_reading = tx.query_row(
-            "SELECT count(*) FROM books WHERE last_read>0 AND chapter+progress<chapter_count",
-            [],
-            |row| row.get(0),
-        ).map_err(db_error)?;
+        let quotes = super::quotes::count_in(&tx)?;
+        let currently_reading = tx
+            .query_row(
+                "SELECT count(*) FROM books WHERE last_read>0 AND chapter+progress<chapter_count",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
         // Session replays, listening and repeated genre labels must not give
         // a single book more than one vote for each genre.
-        let favorite_genres = tx.prepare(
-            "SELECT min(trim(g.value)) AS label
+        let favorite_genres = tx
+            .prepare(
+                "SELECT min(trim(g.value)) AS label
              FROM linked_books l, json_each(l.genres_json) g
              WHERE l.genres_json IS NOT NULL AND g.type='text'
                AND length(trim(g.value)) BETWEEN 1 AND 64
@@ -277,7 +280,8 @@ impl StatisticsRepository for SqliteLibrary {
              GROUP BY trim(g.value) COLLATE NOCASE
              ORDER BY count(DISTINCT l.book_id) DESC, label COLLATE NOCASE
              LIMIT 8",
-        ).map_err(db_error)?
+            )
+            .map_err(db_error)?
             .query_map([today], |row| row.get::<_, String>(0))
             .map_err(db_error)?
             .collect::<rusqlite::Result<Vec<_>>>()

@@ -56,7 +56,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       return (data: data, order: null);
     }
     try {
-      final order = await store.categoryOrder();
+      final order = await (store as CategoryOrderStore).categoryOrder();
       // A category might have been added while the overview was loading.
       // Never associate a gesture with the wrong ordered snapshot.
       final displayed = [for (final row in data.categories) row.category.id];
@@ -67,7 +67,11 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     return (data: data, order: null);
   }
 
-  Future<void> _saveOrder(CategoryOrder order, List<int> ids, bool showEmpty) async {
+  Future<void> _saveOrder(
+    CategoryOrder order,
+    List<int> ids,
+    bool showEmpty,
+  ) async {
     final store = _store;
     final before = _overview;
     if (_busy || store is! CategoryOrderStore) return;
@@ -76,7 +80,11 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       _message = null;
     });
     try {
-      await store.reorderCategories(order, ids, showEmpty: showEmpty);
+      await (store as CategoryOrderStore).reorderCategories(
+        order,
+        ids,
+        showEmpty: showEmpty,
+      );
     } catch (_) {
       if (mounted && before == _overview) {
         _failed = true;
@@ -99,7 +107,6 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     next.insert(to, moved);
     _saveOrder(order, next, order.showEmpty);
   }
-
 
   void _refresh() {
     final next = _load();
@@ -195,7 +202,10 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       await widget.library.deleteCollection(category.id);
       if (mounted) {
         final selected = widget.selectedCategoryId;
-        Navigator.pop(context, selected == null || selected == category.id ? Collection.all : null);
+        Navigator.pop(
+          context,
+          selected == null || selected == category.id ? Collection.all : null,
+        );
       }
     });
   }
@@ -279,12 +289,20 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 title: Text(strings.categoryOrderEmpty),
                 subtitle: Text(strings.categoryOrderHint),
                 value: order.showEmpty,
-                onChanged: busy ? null : (show) => _saveOrder(order, order.ids, show),
+                onChanged: busy
+                    ? null
+                    : (show) => _saveOrder(order, order.ids, show),
               )
-            else if (!busy && id == null && data != null && _store is CategoryOrderStore)
+            else if (!busy &&
+                id == null &&
+                data != null &&
+                _store is CategoryOrderStore)
               ListTile(
                 title: Text(strings.categoryOrderFailed),
-                trailing: TextButton(onPressed: _refresh, child: Text(strings.retry)),
+                trailing: TextButton(
+                  onPressed: _refresh,
+                  child: Text(strings.retry),
+                ),
               ),
             if (id == null)
               ListTile(
@@ -323,102 +341,102 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
           ],
         );
         final footer = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (id == null && data != null) ...[
+              const SizedBox(height: Space.sm),
+              SectionHeader(strings.categoryRuleSmart),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.xs,
                 children: [
-                  if (id == null && data != null) ...[
-                    const SizedBox(height: Space.sm),
-                    SectionHeader(strings.categoryRuleSmart),
-                    Wrap(
-                      spacing: Space.sm,
-                      runSpacing: Space.xs,
-                      children: [
-                        for (final smart in SmartCategory.values)
-                          ActionChip(
-                            label: Text(
-                              strings.categoryRuleSmartCount(
-                                smart.label(strings),
-                                data.smartCounts[smart] ?? 0,
-                              ),
+                  for (final smart in SmartCategory.values)
+                    ActionChip(
+                      label: Text(
+                        strings.categoryRuleSmartCount(
+                          smart.label(strings),
+                          data.smartCounts[smart] ?? 0,
+                        ),
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.pop(
+                              context,
+                              Collection(smart.id, smart.label(strings)),
                             ),
-                            onPressed: _busy
-                                ? null
-                                : () => Navigator.pop(
-                                    context,
-                                    Collection(smart.id, smart.label(strings)),
-                                  ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: Space.md),
+            FilledButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: Text(strings.done),
+            ),
+          ],
+        );
+
+        Widget row(BuildContext context, int index) {
+          final entry = categories[index];
+          final category = entry.category;
+          if (id != null) {
+            return CheckboxListTile(
+              title: Text(category.name),
+              value: entry.checked,
+              onChanged: busy
+                  ? null
+                  : (value) => _update(
+                      () => widget.library.assign(
+                        category.id,
+                        id,
+                        value ?? false,
+                      ),
+                    ),
+            );
+          }
+          final assigned = rules[category.id] ?? const <CategoryAutoRule>[];
+          final tile = _CategoryTile(
+            handle: order == null || order.ids.length < 2
+                ? null
+                : ReorderableDragStartListener(
+                    index: index,
+                    enabled: !busy,
+                    child: PopupMenuButton<int>(
+                      enabled: !busy,
+                      icon: const Icon(Icons.drag_handle_rounded),
+                      tooltip: strings.categoryOrderMove,
+                      onSelected: (to) {
+                        if (mounted && _overview == source && !_busy) {
+                          _move(order, index, to);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (index > 0)
+                          PopupMenuItem(
+                            value: index - 1,
+                            child: Text(strings.readingRuleMoveUp),
+                          ),
+                        if (index < order.ids.length - 1)
+                          PopupMenuItem(
+                            value: index + 1,
+                            child: Text(strings.readingRuleMoveDown),
                           ),
                       ],
                     ),
-                  ],
-                  const SizedBox(height: Space.md),
-                  FilledButton(
-                    onPressed: _busy ? null : () => Navigator.pop(context),
-                    child: Text(strings.done),
                   ),
-                ],
-              );
-
-        Widget row(BuildContext context, int index) {
-            final entry = categories[index];
-            final category = entry.category;
-            if (id != null) {
-              return CheckboxListTile(
-                title: Text(category.name),
-                value: entry.checked,
-                onChanged: busy
-                    ? null
-                    : (value) => _update(
-                        () => widget.library.assign(
-                          category.id,
-                          id,
-                          value ?? false,
-                        ),
-                      ),
-              );
-            }
-            final assigned = rules[category.id] ?? const <CategoryAutoRule>[];
-            final tile = _CategoryTile(
-              handle: order == null || order.ids.length < 2
-                  ? null
-                  : ReorderableDragStartListener(
-                      index: index,
-                      enabled: !busy,
-                      child: PopupMenuButton<int>(
-                        enabled: !busy,
-                        icon: const Icon(Icons.drag_handle_rounded),
-                        tooltip: strings.categoryOrderMove,
-                        onSelected: (to) {
-                          if (mounted && _overview == source && !_busy) {
-                            _move(order, index, to);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          if (index > 0)
-                            PopupMenuItem(
-                              value: index - 1,
-                              child: Text(strings.readingRuleMoveUp),
-                            ),
-                          if (index < order.ids.length - 1)
-                            PopupMenuItem(
-                              value: index + 1,
-                              child: Text(strings.readingRuleMoveDown),
-                            ),
-                        ],
-                      ),
-                    ),
-              selected: widget.selectedCategoryId == category.id,
-              entry: entry,
-              rules: assigned,
-              busy: busy,
-              onEdit: (existing) => _editRule(category, existing),
-              onDelete: () => _remove(category),
-            );
-            if (order == null) return tile;
-            return Card.filled(
-              key: ValueKey(category.id),
-              margin: const EdgeInsets.only(bottom: Space.xs),
-              child: tile,
-            );
+            selected: widget.selectedCategoryId == category.id,
+            entry: entry,
+            rules: assigned,
+            busy: busy,
+            onEdit: (existing) => _editRule(category, existing),
+            onDelete: () => _remove(category),
+          );
+          if (order == null) return tile;
+          return Card.filled(
+            key: ValueKey(category.id),
+            margin: const EdgeInsets.only(bottom: Space.xs),
+            child: tile,
+          );
         }
 
         if (order == null) {

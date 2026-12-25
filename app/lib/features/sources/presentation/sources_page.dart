@@ -363,7 +363,8 @@ class _SourcesPageState extends State<SourcesPage> {
                 child: Text(
                   label,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.primary, fontWeight: FontWeight.w600,
+                    color: colors.primary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -375,33 +376,46 @@ class _SourcesPageState extends State<SourcesPage> {
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-          sliver: SliverList.list(children: [
-            if (!discover || _registry.showAdult ||
-                (entries.isNotEmpty && !allEntries.any((item) => item.enabled)))
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.sm),
-                child: discover
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_registry.showAdult) const AdultAccessButton(),
-                          if (entries.isNotEmpty && !allEntries.any((item) => item.enabled))
-                            Text(s.sourceHubPausedHint, style: theme.textTheme.bodyMedium),
-                        ],
-                      )
-                    : Align(alignment: AlignmentDirectional.centerStart, child: add),
-              ),
-            if (entries.isEmpty && query.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                child: Center(
-                  child: Text(
-                    s.sourceHubNoMatch(widget.searchQuery.trim()),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+          sliver: SliverList.list(
+            children: [
+              if (!discover ||
+                  _registry.showAdult ||
+                  (entries.isNotEmpty &&
+                      !allEntries.any((item) => item.enabled)))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.sm),
+                  child: discover
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_registry.showAdult) const AdultAccessButton(),
+                            if (entries.isNotEmpty &&
+                                !allEntries.any((item) => item.enabled))
+                              Text(
+                                s.sourceHubPausedHint,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                          ],
+                        )
+                      : Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: add,
+                        ),
+                ),
+              if (entries.isEmpty && query.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.xl),
+                  child: Center(
+                    child: Text(
+                      s.sourceHubNoMatch(widget.searchQuery.trim()),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
         for (final section in [
           if (discover && lastUsedEntry != null)

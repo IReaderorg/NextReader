@@ -1,10 +1,8 @@
 part of 'app_strings.dart';
 
 extension CommunityServerStrings on AppStrings {
-  String get communityServerTitle => _text(
-    'communityServer.communityServerTitle',
-    'Community backend server',
-  );
+  String get communityServerTitle =>
+      _text('communityServer.communityServerTitle', 'Community backend server');
   String get communityServerScope => _text(
     'communityServer.communityServerScope',
     'Sets the Supabase project for sign-in and community features. Shared translations use the separate Worker below.',

@@ -48,7 +48,11 @@ final class AppServices {
     return AppServices(
       syncConfig: resolvedSync,
       cloudSync: cloudSync ?? EngineCloudSyncStore(),
-      personalSync: personalSync ?? (preferences != null && cloudSync == null && syncConfig == null ? EnginePersonalSync() : null),
+      personalSync:
+          personalSync ??
+          (preferences != null && cloudSync == null && syncConfig == null
+              ? EnginePersonalSync()
+              : null),
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
       bookWindows: bookWindows,

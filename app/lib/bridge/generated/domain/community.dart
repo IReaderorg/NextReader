@@ -761,12 +761,18 @@ class CommunityProfilePatch {
   final String? displayName;
   final String? bio;
   final String? ethWalletAddress;
+  final String? avatarUrl;
+  final String? coverUrl;
+  final String? expectedProfileId;
 
   const CommunityProfilePatch({
     this.username,
     this.displayName,
     this.bio,
     this.ethWalletAddress,
+    this.avatarUrl,
+    this.coverUrl,
+    this.expectedProfileId,
   });
 
   @override
@@ -774,7 +780,10 @@ class CommunityProfilePatch {
       username.hashCode ^
       displayName.hashCode ^
       bio.hashCode ^
-      ethWalletAddress.hashCode;
+      ethWalletAddress.hashCode ^
+      avatarUrl.hashCode ^
+      coverUrl.hashCode ^
+      expectedProfileId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -784,7 +793,10 @@ class CommunityProfilePatch {
           username == other.username &&
           displayName == other.displayName &&
           bio == other.bio &&
-          ethWalletAddress == other.ethWalletAddress;
+          ethWalletAddress == other.ethWalletAddress &&
+          avatarUrl == other.avatarUrl &&
+          coverUrl == other.coverUrl &&
+          expectedProfileId == other.expectedProfileId;
 }
 
 class CommunityProofDraft {
@@ -1062,6 +1074,8 @@ class DiscordPost {
 }
 
 class DonationLeaderboardEntry {
+  /// Public rows and projects lacking the badge RPC omit the private list.
+  final List<DonorBadgeInfo>? badges;
   final String userId;
   final String username;
   final double totalDonationAmount;
@@ -1072,6 +1086,7 @@ class DonationLeaderboardEntry {
   final bool isCurrentUser;
 
   const DonationLeaderboardEntry({
+    this.badges,
     required this.userId,
     required this.username,
     required this.totalDonationAmount,
@@ -1084,6 +1099,7 @@ class DonationLeaderboardEntry {
 
   @override
   int get hashCode =>
+      badges.hashCode ^
       userId.hashCode ^
       username.hashCode ^
       totalDonationAmount.hashCode ^
@@ -1098,6 +1114,7 @@ class DonationLeaderboardEntry {
       identical(this, other) ||
       other is DonationLeaderboardEntry &&
           runtimeType == other.runtimeType &&
+          badges == other.badges &&
           userId == other.userId &&
           username == other.username &&
           totalDonationAmount == other.totalDonationAmount &&
@@ -1106,6 +1123,45 @@ class DonationLeaderboardEntry {
           highestBadgeRarity == other.highestBadgeRarity &&
           avatarUrl == other.avatarUrl &&
           isCurrentUser == other.isCurrentUser;
+}
+
+class DonorBadgeInfo {
+  final String badgeId;
+  final String badgeName;
+  final String badgeIcon;
+  final String badgeRarity;
+  final double price;
+  final String earnedAt;
+
+  const DonorBadgeInfo({
+    required this.badgeId,
+    required this.badgeName,
+    required this.badgeIcon,
+    required this.badgeRarity,
+    required this.price,
+    required this.earnedAt,
+  });
+
+  @override
+  int get hashCode =>
+      badgeId.hashCode ^
+      badgeName.hashCode ^
+      badgeIcon.hashCode ^
+      badgeRarity.hashCode ^
+      price.hashCode ^
+      earnedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DonorBadgeInfo &&
+          runtimeType == other.runtimeType &&
+          badgeId == other.badgeId &&
+          badgeName == other.badgeName &&
+          badgeIcon == other.badgeIcon &&
+          badgeRarity == other.badgeRarity &&
+          price == other.price &&
+          earnedAt == other.earnedAt;
 }
 
 class FeaturePluginItem {
@@ -1363,6 +1419,49 @@ class PaymentProofItem {
           reviewedBy == other.reviewedBy;
 }
 
+class ProfileActivityItem {
+  final String id;
+  final String activityType;
+  final String? bookId;
+  final String? bookTitle;
+  final int? chapterNumber;
+  final String description;
+  final String createdAt;
+
+  const ProfileActivityItem({
+    required this.id,
+    required this.activityType,
+    this.bookId,
+    this.bookTitle,
+    this.chapterNumber,
+    required this.description,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      activityType.hashCode ^
+      bookId.hashCode ^
+      bookTitle.hashCode ^
+      chapterNumber.hashCode ^
+      description.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileActivityItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          activityType == other.activityType &&
+          bookId == other.bookId &&
+          bookTitle == other.bookTitle &&
+          chapterNumber == other.chapterNumber &&
+          description == other.description &&
+          createdAt == other.createdAt;
+}
+
 class ProfileComment {
   final String author;
   final bool own;
@@ -1399,21 +1498,31 @@ class ProfileComment {
 }
 
 class ProfileSocial {
+  final List<ProfileActivityItem>? recentActivity;
   final int? followers;
   final int? following;
   final List<ProfileComment>? comments;
 
-  const ProfileSocial({this.followers, this.following, this.comments});
+  const ProfileSocial({
+    this.recentActivity,
+    this.followers,
+    this.following,
+    this.comments,
+  });
 
   @override
   int get hashCode =>
-      followers.hashCode ^ following.hashCode ^ comments.hashCode;
+      recentActivity.hashCode ^
+      followers.hashCode ^
+      following.hashCode ^
+      comments.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ProfileSocial &&
           runtimeType == other.runtimeType &&
+          recentActivity == other.recentActivity &&
           followers == other.followers &&
           following == other.following &&
           comments == other.comments;

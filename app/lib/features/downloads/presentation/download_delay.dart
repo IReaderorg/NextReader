@@ -75,16 +75,21 @@ class _DownloadDelayState extends State<_DownloadDelay> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(s.tuningDownloadDelay, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              s.tuningDownloadDelay,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: Space.md),
             Text(s.tuningDownloadHint),
             if (_busy) LinearProgressIndicator(semanticsLabel: s.loading),
             if (_error != null)
               Semantics(
                 liveRegion: true,
-                child: Text(_error == DownloadIssue.stale
-                    ? s.tuningChanged
-                    : s.downloadStorageIssue),
+                child: Text(
+                  _error == DownloadIssue.stale
+                      ? s.tuningChanged
+                      : s.downloadStorageIssue,
+                ),
               )
             else if (_saved != null) ...[
               const SizedBox(height: Space.md),
@@ -94,8 +99,11 @@ class _DownloadDelayState extends State<_DownloadDelay> {
                 value: _value.toDouble(),
                 max: 10000,
                 divisions: 40,
-                semanticFormatterCallback: (v) => s.tuningMs(s.formatNumber(v.round())),
-                onChanged: _busy ? null : (v) => setState(() => _value = v.round()),
+                semanticFormatterCallback: (v) =>
+                    s.tuningMs(s.formatNumber(v.round())),
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _value = v.round()),
               ),
             ],
             const SizedBox(height: Space.md),
@@ -104,14 +112,18 @@ class _DownloadDelayState extends State<_DownloadDelay> {
               spacing: Space.sm,
               children: [
                 TextButton(
-                  onPressed: _busy && _saved != null ? null : () => Navigator.pop(context),
+                  onPressed: _busy && _saved != null
+                      ? null
+                      : () => Navigator.pop(context),
                   child: Text(s.cancel),
                 ),
                 if (_error != null)
                   FilledButton(onPressed: _load, child: Text(s.retry))
                 else
                   FilledButton(
-                    onPressed: !_busy && _saved != null && _saved != _value ? _save : null,
+                    onPressed: !_busy && _saved != null && _saved != _value
+                        ? _save
+                        : null,
                     child: Text(s.save),
                   ),
               ],

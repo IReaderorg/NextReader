@@ -14,51 +14,101 @@ class ReaderTime extends StatefulWidget {
   State<ReaderTime> createState() => _ReaderTimeState();
 }
 
-class _ReaderTimeState extends State<ReaderTime> {
+class _ReaderTimeState extends State<ReaderTime> with WidgetsBindingObserver {
   Timer? _timer;
+  bool _visible = false;
+  Duration _elapsed = Duration.zero;
+  TimeOfDay? _wall;
+
+  bool get _active =>
+      _visible &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
   @override
   void initState() {
     super.initState();
-    _schedule();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (!_active) {
+      _stop();
+    } else if (_timer == null) {
+      _sample();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _stop();
+    } else if (_visible && _timer == null) {
+      _tick();
+    }
   }
 
   @override
   void didUpdateWidget(ReaderTime oldWidget) {
     super.didUpdateWidget(oldWidget);
     if ((oldWidget.elapsed == null) != (widget.elapsed == null)) {
-      _timer?.cancel();
-      _schedule();
+      _stop();
+      if (_active) _sample();
+    } else if (_active && widget.elapsed != oldWidget.elapsed) {
+      // Reader rebuilds can replace the callback. Keep the existing timer.
+      _elapsed = widget.elapsed!();
     }
   }
 
-  void _schedule() {
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _tick() {
+    _timer = null;
+    if (!mounted || !_active) return;
+    final previous = (_elapsed.inSeconds, _wall);
+    _sample();
+    if (previous != (_elapsed.inSeconds, _wall)) setState(() {});
+  }
+
+  // Sample the owner once, both for the displayed value and the next
+  // boundary. A hidden reader never needs to catch up on missed ticks.
+  void _sample() {
     final elapsed = widget.elapsed?.call();
-    final now = DateTime.now();
-    final delay = elapsed == null
-        ? 60000 - now.second * 1000 - now.millisecond
-        : 1000 - elapsed.inMilliseconds.remainder(1000);
-    _timer = Timer(Duration(milliseconds: delay), () {
-      if (!mounted) return;
-      setState(() {});
-      _schedule();
-    });
+    final int delay;
+    if (elapsed == null) {
+      final now = DateTime.now();
+      _wall = TimeOfDay.fromDateTime(now);
+      delay = 60000 - now.second * 1000 - now.millisecond;
+    } else {
+      _elapsed = elapsed;
+      delay = 1000 - elapsed.inMilliseconds.remainder(1000);
+    }
+    _timer = Timer(Duration(milliseconds: delay), _tick);
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final elapsed = widget.elapsed?.call();
-    if (elapsed == null) {
+    if (widget.elapsed == null) {
       return Text(
-        TimeOfDay.now().format(context),
+        (_wall ?? TimeOfDay.now()).format(context),
         key: const Key('reader-time'),
       );
     }
+    final elapsed = _elapsed;
     final strings = context.l10n;
     String digits(int value, {bool pad = false}) => pad && value < 10
         ? '${strings.formatNumber(0)}${strings.formatNumber(value)}'
@@ -79,13 +129,15 @@ class _ReaderTimeState extends State<ReaderTime> {
       child: Semantics(
         label: strings.showReadingTime,
         value: detail,
-        child: CustomPaint(
-          key: const Key('reader-session-clock'),
-          size: const Size.square(24),
-          painter: _SessionDial(
-            elapsed.inSeconds % 60,
-            DefaultTextStyle.of(context).style.color ??
-                Theme.of(context).colorScheme.onSurface,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            key: const Key('reader-session-clock'),
+            size: const Size.square(24),
+            painter: _SessionDial(
+              elapsed.inSeconds % 60,
+              DefaultTextStyle.of(context).style.color ??
+                  Theme.of(context).colorScheme.onSurface,
+            ),
           ),
         ),
       ),

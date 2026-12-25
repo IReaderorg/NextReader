@@ -154,29 +154,68 @@ pub extern "system" fn interrupt(_: JNIEnv<'_>, _: JObject<'_>, id: jlong) {
 
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_periodicControl")]
 pub extern "system" fn periodic_control(
-    mut env: JNIEnv<'_>, _: JObject<'_>, root: JString<'_>, epoch: jlong,
-    action: jint, filter: jint, skip_empty: jboolean, queue_new: jboolean,
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    root: JString<'_>,
+    epoch: jlong,
+    action: jint,
+    filter: jint,
+    skip_empty: jboolean,
+    queue_new: jboolean,
 ) -> jint {
     checked(|| {
-        let Some(lib) = Library::open(string(&mut env,root)?)? else { return Ok(IDLE) };
-        periodic::control(&lib.db,&lib.dir,&lib.reader,action,periodic::Policy {
-            epoch, filter, skip_empty:skip_empty != 0, queue_new:queue_new != 0,
-        })
+        let Some(lib) = Library::open(string(&mut env, root)?)? else {
+            return Ok(IDLE);
+        };
+        periodic::control(
+            &lib.db,
+            &lib.dir,
+            &lib.reader,
+            action,
+            periodic::Policy {
+                epoch,
+                filter,
+                skip_empty: skip_empty != 0,
+                queue_new: queue_new != 0,
+            },
+        )
     })
 }
 
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_periodicSlice")]
 pub extern "system" fn periodic_slice(
-    mut env: JNIEnv<'_>, _: JObject<'_>, root: JString<'_>, epoch: jlong, id: jlong,
-    wifi_only: jboolean, interface: JString<'_>, observer: JObject<'_>,
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    root: JString<'_>,
+    epoch: jlong,
+    id: jlong,
+    wifi_only: jboolean,
+    interface: JString<'_>,
+    observer: JObject<'_>,
 ) -> jint {
     checked(|| {
-        let Some(slice) = Slice::acquire(id) else { return Ok(RETRY) };
-        let Some(lib) = Library::open(string(&mut env,root)?)? else { return Ok(IDLE) };
-        if periodic::control(&lib.db,&lib.dir,&lib.reader,3,periodic::Policy {
-            epoch, filter:0, skip_empty:false, queue_new:false,
-        })? == 0 { return Ok(IDLE); }
-        let interface = string(&mut env,interface)?;
+        let Some(slice) = Slice::acquire(id) else {
+            return Ok(RETRY);
+        };
+        let Some(lib) = Library::open(string(&mut env, root)?)? else {
+            return Ok(IDLE);
+        };
+        if periodic::control(
+            &lib.db,
+            &lib.dir,
+            &lib.reader,
+            3,
+            periodic::Policy {
+                epoch,
+                filter: 0,
+                skip_empty: false,
+                queue_new: false,
+            },
+        )? == 0
+        {
+            return Ok(IDLE);
+        }
+        let interface = string(&mut env, interface)?;
         let wifi = match wifi_only {
             0 if interface.is_empty() => None,
             1 if !interface.is_empty() => Some(interface.as_str()),
@@ -185,15 +224,22 @@ pub extern "system" fn periodic_slice(
         let deadline = Instant::now() + SLICE_LIMIT;
         let transport = BrowserTransport::for_scheduled_downloads(wifi)?;
         let host = WasmSourceHost::new(
-            Arc::new(slice.guard_anonymous(transport,deadline)),
+            Arc::new(slice.guard_anonymous(transport, deadline)),
             Arc::new(nextreader_source_host::webview::UnavailableWebView),
         );
         for _ in 0..8 {
-            if Instant::now() >= deadline { return Ok(CONTINUE); }
-            let Some(stop) = slice.begin() else { return Ok(RETRY) };
-            let step = periodic::step(&lib.db,&lib.dir,&lib.reader,epoch,&host,&stop,|| {
-                Instant::now() < deadline && env.call_method(&observer,"proceed","()Z",&[])
-                    .and_then(|value| value.z()).unwrap_or(false)
+            if Instant::now() >= deadline {
+                return Ok(CONTINUE);
+            }
+            let Some(stop) = slice.begin() else {
+                return Ok(RETRY);
+            };
+            let step = periodic::step(&lib.db, &lib.dir, &lib.reader, epoch, &host, &stop, || {
+                Instant::now() < deadline
+                    && env
+                        .call_method(&observer, "proceed", "()Z", &[])
+                        .and_then(|value| value.z())
+                        .unwrap_or(false)
             })?;
             match step {
                 Step::Idle => return Ok(IDLE),

@@ -38,9 +38,9 @@ Future<bool> confirmSynthesis(
               ),
               const SizedBox(height: Space.md),
               Text(sample ? labels.speechShareSample : labels.speechShareBook),
-                if (server.kind == ServerKind.openai &&
-                    server.address.startsWith('https://'))
-                  Text(labels.listeningKeyUse),
+              if (server.kind == ServerKind.openai &&
+                  server.address.startsWith('https://'))
+                Text(labels.listeningKeyUse),
             ],
           ),
           actions: [
@@ -214,7 +214,11 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
       final server = await _discovery.validate(draft);
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final useKey = await _approveDiscovery(context, server, catalog);
-      if (!mounted || useKey == null || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted ||
+          useKey == null ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       final items = await _discovery.discover(server, catalog, useKey: useKey);
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       if (items.isEmpty) {
@@ -225,7 +229,9 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
       final selected = await showDialog<String>(
         context: context,
         builder: (_) => _CatalogPicker(
-          catalog: catalog, items: items, selected: field.text,
+          catalog: catalog,
+          items: items,
+          selected: field.text,
         ),
       );
       if (mounted && selected != null) field.text = selected;
@@ -268,6 +274,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     TextInputType? type,
     String? hint,
     List<String>? choices,
+    List<String>? choiceLabels,
   }) => Padding(
     padding: const EdgeInsets.only(top: Space.md),
     child: TextField(
@@ -282,20 +289,24 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
         labelText: label,
         helperText: hint,
         helperMaxLines: 5,
-        suffixIcon: choices == null ? null : PopupMenuButton<String>(
-          enabled: !_saving,
-          tooltip: label,
-          icon: const Icon(Icons.arrow_drop_down_rounded),
-          onSelected: (value) => controller.text = value,
-          itemBuilder: (_) => [
-            for (final value in choices)
-              CheckedPopupMenuItem(
-                checked: controller.text == value,
-                value: value,
-                child: Text(value, textDirection: TextDirection.ltr),
+        suffixIcon: choices == null
+            ? null
+            : PopupMenuButton<String>(
+                enabled: !_saving,
+                tooltip: label,
+                icon: const Icon(Icons.arrow_drop_down_rounded),
+                onSelected: (value) => controller.text = value,
+                itemBuilder: (_) => [
+                  for (final (index, value) in choices.indexed)
+                    CheckedPopupMenuItem(
+                      checked: controller.text == value,
+                      value: value,
+                      child: choiceLabels == null
+                          ? Text(value, textDirection: TextDirection.ltr)
+                          : Text(choiceLabels[index]),
+                    ),
+                ],
               ),
-          ],
-        ),
       ),
     ),
   );
@@ -398,13 +409,16 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
-                    onPressed: _saving ? null : () => setState(() {
-                      _api.text = 'text_to_speech';
-                      _parameters.text = coquiStudioPreset.server.parameters;
-                      _speed.text = '1.0';
-                      _index.text = '0';
-                      _legacy = false;
-                    }),
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                            _api.text = 'text_to_speech';
+                            _parameters.text =
+                                coquiStudioPreset.server.parameters;
+                            _speed.text = '1.0';
+                            _index.text = '0';
+                            _legacy = false;
+                          }),
                     icon: const Icon(Icons.tune_rounded),
                     label: Text(labels.speechCoquiTemplate),
                   ),
@@ -423,14 +437,39 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                     final address = _address.text.trim();
                     return Column(
                       children: [
+                        if (inputs.contains('{studio.instruction}'))
+                          _field(
+                            _speaker,
+                            labels.studioInstruction,
+                            choices: studioVoiceInstructions,
+                            choiceLabels: [
+                              labels.studioSoft,
+                              labels.studioConfident,
+                              labels.studioWarm,
+                              labels.studioChild,
+                              labels.studioNarrator,
+                            ],
+                            hint: labels.studioInstructionHint,
+                          ),
                         if (inputs.contains('{studio.voice}'))
-                          _field(_speaker, labels.voice, choices: studioVoiceChoices[address]),
+                          _field(
+                            _speaker,
+                            labels.voice,
+                            choices: studioVoiceChoices[address],
+                          ),
                         if (inputs.contains('{studio.language}'))
-                          _field(_language, labels.language, choices: studioLanguageChoices[address]),
+                          _field(
+                            _language,
+                            labels.language,
+                            choices: studioLanguageChoices[address],
+                          ),
                         if (inputs.contains('{studio.speed}'))
                           _field(
-                            _speed, labels.studioSpaceSpeed,
-                            type: const TextInputType.numberWithOptions(decimal: true),
+                            _speed,
+                            labels.studioSpaceSpeed,
+                            type: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                           ),
                       ],
                     );
@@ -455,7 +494,9 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
               if (_kind != ServerKind.gradio)
                 _DiscoveryButtons(
                   kind: _kind!,
-                  pick: _saving || _issue == SpeechIssue.stale ? null : _discover,
+                  pick: _saving || _issue == SpeechIssue.stale
+                      ? null
+                      : _discover,
                 ),
               const SizedBox(height: Space.md),
               if (!widget.profile)

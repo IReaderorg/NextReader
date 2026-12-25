@@ -8,8 +8,8 @@ mod snapshot;
 mod storage;
 pub(super) use storage::has_links;
 mod sync;
-pub use sync::{linked, sync_policy};
 pub(super) use manifest::{import_manifest, sync_manifest};
+pub use sync::{linked, sync_policy};
 
 #[cfg(test)]
 mod tests;
@@ -115,7 +115,10 @@ pub fn search(
 }
 
 pub fn change(db: &str, change: TrackingChange) -> Result<(), String> {
-    let manual = matches!(change.action, TrackingAction::Refresh | TrackingAction::Send);
+    let manual = matches!(
+        change.action,
+        TrackingAction::Refresh | TrackingAction::Send
+    );
     let result = apply(db, change).map_err(TrackIssue::public);
     if manual {
         sync::log(db, false, result.is_ok());

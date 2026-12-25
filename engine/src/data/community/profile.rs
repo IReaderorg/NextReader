@@ -6,8 +6,8 @@ use super::{
     *,
 };
 use crate::domain::community::{
-    CloudProfile, CommunityAnnouncementItem, CommunityHubSnapshot, DiscordLiveStatus, ProfileComment,
-    ProfileSocial, UserBadgeItem,
+    CloudProfile, CommunityAnnouncementItem, CommunityHubSnapshot, DiscordLiveStatus,
+    ProfileActivityItem, ProfileComment, ProfileSocial, UserBadgeItem,
 };
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -79,6 +79,13 @@ fn user_badges(client: &Client<'_>, user: &str) -> Result<Vec<UserBadgeItem>> {
 }
 
 pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
+    hydrate_after_patch(client, &Default::default())
+}
+
+pub(super) fn hydrate_after_patch(
+    client: &Client<'_>,
+    patch: &serde_json::Map<String, Value>,
+) -> Result<CloudProfile> {
     let revision = INVALIDATIONS.load(Ordering::Relaxed);
     let session = client.session().ok_or(SIGNED_OUT)?;
     let user = &session.user_id;
@@ -91,6 +98,17 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
         [row] if field(row, "id") == Some(user.as_str()) => row,
         _ => return Err(INVALID.into()),
     };
+    // PostgREST return=minimal may acknowledge a write that changed zero
+    // rows. Compare before hiding unsafe image addresses from the projection.
+    for (column, expected) in patch {
+        if row.is_null()
+            || (matches!(column.as_str(), "avatar_url" | "cover_image_url")
+                && row.get(column).is_none())
+            || row[column] != *expected
+        {
+            return Err(REJECTED.into());
+        }
+    }
     let badges = user_badges(client, user)?;
     // A cached profile or user-editable metadata never grants admin access.
     let admin = optional(client.rpc(remote::IS_ADMIN, json!({"p_user_id":user})))?;
@@ -122,8 +140,8 @@ pub(super) fn hydrate(client: &Client<'_>) -> Result<CloudProfile> {
         display_name,
         effective_name,
         bio: text(row, "bio"),
-        avatar_url: safe_url(&text(row, "avatar_url")),
-        cover_url: safe_url(&text(row, "cover_image_url")),
+        avatar_url: profile_image_field(row, "avatar_url"),
+        cover_url: profile_image_field(row, "cover_image_url"),
         eth_wallet_address: text(row, "eth_wallet_address"),
         level: values::integer(&row["level"]).unwrap_or(1),
         xp: int(row, "xp"),
@@ -198,27 +216,100 @@ pub(super) fn own_profile<'a>(db: &'a str, expected: &str) -> Result<Client<'a>>
     Ok(client)
 }
 
-/// Never fetch avatar URLs supplied directly by a caller. The signed-in
-/// account must still have the exact address the reader just approved.
+/// Public profile data can be shared widely. Never publish or forward a
+/// signed image link with a credential in its query.
+pub(super) fn image_address(raw: &str) -> Result<&str> {
+    let url = bounded(raw, 4096)?;
+    if url.contains(['?', '\\']) || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("community.url".into());
+    }
+    https(url, false)
+}
+
+fn profile_image_field(row: &Value, column: &str) -> String {
+    field(row, column)
+        .and_then(|raw| image_address(raw).ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 pub fn profile_avatar(db: &str, profile_id: &str, url: &str, approved: bool) -> Result<Vec<u8>> {
+    profile_image(db, profile_id, url, approved, "avatar_url", "id,avatar_url")
+}
+
+pub fn profile_cover(db: &str, profile_id: &str, url: &str, approved: bool) -> Result<Vec<u8>> {
+    profile_image(
+        db,
+        profile_id,
+        url,
+        approved,
+        "cover_image_url",
+        "id,cover_image_url",
+    )
+}
+
+/// Never fetch an address supplied only by the caller. The signed-in
+/// account must still have the exact address the reader just approved.
+fn profile_image(
+    db: &str,
+    profile_id: &str,
+    url: &str,
+    approved: bool,
+    column: &'static str,
+    fields: &'static str,
+) -> Result<Vec<u8>> {
     if !approved {
         return Err("community.consent".into());
     }
-    let url = https(bounded(url, 4096)?, true)?;
+    let url = image_address(url)?;
+    if url.is_empty() {
+        return Err("community.url".into());
+    }
     let client = own_profile(db, profile_id)?;
     let rows = Select::new(remote::USERS)
-        .fields("id,avatar_url")
+        .fields(fields)
         .eq("id", profile_id)
         .limit(1)
         .load(&client)?;
     let row = rows.first().ok_or(ABSENT)?;
-    if field(row, "id") != Some(profile_id)
-        || field(row, "avatar_url").map(str::trim) != Some(url)
-    {
+    if field(row, "id") != Some(profile_id) || field(row, column).map(str::trim) != Some(url) {
         return Err(STALE.into());
     }
     let bytes = client.external(url, 4 * 1024 * 1024, Duration::from_secs(15))?;
-    crate::data::cover::thumbnail(&bytes).map_err(|_| INVALID.into())
+    let thumbnail = crate::data::cover::thumbnail(&bytes).map_err(|_| INVALID)?;
+    client.current()?;
+    Ok(thumbnail)
+}
+
+fn activity_item(row: &Value, profile_id: &str) -> Option<ProfileActivityItem> {
+    if field(row, "user_id") != Some(profile_id) {
+        return None;
+    }
+    let id = id(field(row, "id")?).ok()?;
+    let kind = field(row, "activity_type")?;
+    if !matches!(kind, "READING" | "REVIEW" | "VOTE" | "ACHIEVEMENT") {
+        return None;
+    }
+    let chapter_number = match &row["chapter_number"] {
+        Value::Null => None,
+        number => Some(i32::try_from(number.as_i64()?).ok()?),
+    };
+    let optional_text = |key: &str, max| -> Option<Option<String>> {
+        match &row[key] {
+            Value::Null => Some(None),
+            Value::String(value) => Some(Some(bounded(value, max).ok()?.to_owned())),
+            _ => None,
+        }
+    };
+    Some(ProfileActivityItem {
+        id: id.into(),
+        activity_type: kind.into(),
+        book_id: optional_text("book_id", 512)?,
+        book_title: optional_text("book_title", 2048)?,
+        chapter_number,
+        description: optional_text("description", 8192)?.unwrap_or_default(),
+        created_at: optional_text("created_at", 64)?.unwrap_or_default(),
+    })
 }
 
 pub fn profile_social(db: &str, profile_id: &str) -> Result<ProfileSocial> {
@@ -230,7 +321,10 @@ pub fn profile_social(db: &str, profile_id: &str) -> Result<ProfileSocial> {
             .eq(column, profile_id)
             .limit(1000)
             .load(&client)?;
-        if rows.iter().any(|row| field(row, column) != Some(profile_id)) {
+        if rows
+            .iter()
+            .any(|row| field(row, column) != Some(profile_id))
+        {
             return Err(INVALID.into());
         }
         Ok(rows.len() as u32)
@@ -268,19 +362,35 @@ pub fn profile_social(db: &str, profile_id: &str) -> Result<ProfileSocial> {
                 })
             }).collect()
         });
+    let recent_activity = optional(
+        Select::new(remote::READING_ACTIVITY)
+            .fields(
+                "id,user_id,activity_type,book_id,book_title,chapter_number,description,created_at",
+            )
+            .eq("user_id", profile_id)
+            .order("created_at.desc")
+            .limit(30)
+            .load(&client),
+    )?
+    .map(|rows| {
+        rows.iter()
+            .filter_map(|row| activity_item(row, profile_id))
+            .collect()
+    });
     client.current()?;
-    if followers.is_none() && following.is_none() && comments.is_none() {
+    if followers.is_none() && following.is_none() && comments.is_none() && recent_activity.is_none()
+    {
         return Err(UNAVAILABLE.into());
     }
-    Ok(ProfileSocial { followers, following, comments })
+    Ok(ProfileSocial {
+        followers,
+        following,
+        comments,
+        recent_activity,
+    })
 }
 
-pub fn post_profile_comment(
-    db: &str,
-    profile_id: &str,
-    text: &str,
-    approved: bool,
-) -> Result<()> {
+pub fn post_profile_comment(db: &str, profile_id: &str, text: &str, approved: bool) -> Result<()> {
     if !approved {
         return Err("community.consent".into());
     }
@@ -289,11 +399,16 @@ pub fn post_profile_comment(
         return Err(REJECTED.into());
     }
     let client = own_profile(db, profile_id)?;
-    client.insert(remote::COMMENTS, json!({
-        "profile_user_id": profile_id,
-        "commenter_id": client.user()?,
-        "comment_text": body,
-    }), None, false)?;
+    client.insert(
+        remote::COMMENTS,
+        json!({
+            "profile_user_id": profile_id,
+            "commenter_id": client.user()?,
+            "comment_text": body,
+        }),
+        None,
+        false,
+    )?;
     Ok(())
 }
 

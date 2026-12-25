@@ -29,6 +29,11 @@ Future<SpeechMetadata> speechProbeAuthenticated({
   required String secret,
 }) async => throw UnsupportedError('speech.unavailable');
 
+Future<List<ArtModel>> artAvailableModels({
+  required String secret,
+  required bool approved,
+}) async => throw UnsupportedError('art.unavailable');
+
 Future<Uint8List> artGenerateAuthenticated({
   required String address,
   required String model,
@@ -66,9 +71,8 @@ Future<void> webdavFinish({
   required bool apply,
 }) async => throw UnsupportedError('webdav.unavailable');
 
-Future<String> personalSyncWebDavUrl({
-  required String folder,
-}) async => throw UnsupportedError('webdav.unavailable');
+Future<String> personalSyncWebDavUrl({required String folder}) async =>
+    throw UnsupportedError('webdav.unavailable');
 
 Future<PersonalStatus> personalSyncWebDav({
   required String db,

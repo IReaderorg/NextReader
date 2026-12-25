@@ -149,7 +149,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(library.bookRequests, [[a.id, b.id]]);
+      expect(library.bookRequests, [
+        [a.id, b.id],
+      ]);
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Yesterday'), findsOneWidget);
       expect(find.text('Weekly'), findsOneWidget);

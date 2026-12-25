@@ -45,6 +45,7 @@ class ActivityPage extends StatefulWidget {
   });
   final bool history;
   final LibraryRepository library;
+
   /// A parent with an existing page can provide the books it already has.
   /// The app shell otherwise requests only the IDs in each activity window.
   final List<Book> books;
@@ -84,7 +85,9 @@ class _ActivityPageState extends State<ActivityPage> {
     _offset += events.length;
     for (final event in events) {
       final key = (event.bookId, event.index);
-      if (!_books.containsKey(event.bookId) || _byKey.containsKey(key)) continue;
+      if (!_books.containsKey(event.bookId) || _byKey.containsKey(key)) {
+        continue;
+      }
       _byKey[key] = event;
       items.add(event);
       if (widget.history) continue;
@@ -103,22 +106,27 @@ class _ActivityPageState extends State<ActivityPage> {
       children: [
         Expanded(child: SectionHeader(label, count: rows.length)),
         IconButton(
-          tooltip: all ? s.activityUnselectDay(label) : s.activitySelectDay(label),
+          tooltip: all
+              ? s.activityUnselectDay(label)
+              : s.activitySelectDay(label),
           icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
-          onPressed: _busy || _replacing || rows.isEmpty ? null : () {
-            if (_selected.isEmpty) triggerHaptic(context);
-            _changeSelection(() {
-              if (all) {
-                _selected.removeAll(rows);
-              } else {
-                _selected.addAll(rows);
-              }
-            });
-          },
+          onPressed: _busy || _replacing || rows.isEmpty
+              ? null
+              : () {
+                  if (_selected.isEmpty) triggerHaptic(context);
+                  _changeSelection(() {
+                    if (all) {
+                      _selected.removeAll(rows);
+                    } else {
+                      _selected.addAll(rows);
+                    }
+                  });
+                },
         ),
       ],
     );
   }
+
   final _adding = <(int, int)>{};
   final _queued = <(int, int)>{};
   final _selected = <(int, int)>{};
@@ -148,6 +156,7 @@ class _ActivityPageState extends State<ActivityPage> {
       if (event != null) _selected.add((event.bookId, event.index));
     });
   }
+
   bool get _historyFiltered =>
       widget.history &&
       (_appliedSearch.trim().isNotEmpty ||
@@ -207,7 +216,9 @@ class _ActivityPageState extends State<ActivityPage> {
       if (wasSelecting) widget.onSelectionChanged?.call(false);
       if (wasSearching) widget.onSearchingChanged?.call(false);
     }
-    if (replaced || old.books != widget.books || old.revision != widget.revision) {
+    if (replaced ||
+        old.books != widget.books ||
+        old.revision != widget.revision) {
       if (!widget.history) unawaited(_loadCategories());
       _load(reset: true);
     }
@@ -234,7 +245,9 @@ class _ActivityPageState extends State<ActivityPage> {
       for (final job in queue.jobs)
         if (job.state == DownloadState.queued) job.bookId,
     };
-    _queued.removeWhere((row) => queue.issue != null || !running.contains(row.$1));
+    _queued.removeWhere(
+      (row) => queue.issue != null || !running.contains(row.$1),
+    );
     if (_queued.length == before) return;
     if (_queued.isEmpty) _stopWatching();
     if (queue.issue case final issue?) {
@@ -292,7 +305,9 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   void _selectBetween(Map<int, Book> books) {
-    if (_busy || (widget.history && !_pickingHistory) || _selected.length < 2) return;
+    if (_busy || (widget.history && !_pickingHistory) || _selected.length < 2) {
+      return;
+    }
     final keys = _visibleKeys(books);
     final positions = [
       for (var i = 0; i < keys.length; i++)
@@ -507,7 +522,8 @@ class _ActivityPageState extends State<ActivityPage> {
       context,
       s.activityClearUpdatesTitle,
       _filter.kind == ActivityFilterKind.all
-          ? s.activityClearUpdatesDetail : s.activityClearAllCategories,
+          ? s.activityClearUpdatesDetail
+          : s.activityClearAllCategories,
       action: s.clear,
     );
     if (!yes || !mounted) return;
@@ -684,7 +700,9 @@ class _ActivityPageState extends State<ActivityPage> {
           if (requiredIds.remove(book.id)) book.id: book,
       };
       if (requiredIds.isNotEmpty) {
-        final page = await widget.library.shelfPage(requiredIds.toList(growable: false));
+        final page = await widget.library.shelfPage(
+          requiredIds.toList(growable: false),
+        );
         if (!mounted || ticket != generation) return;
         for (final book in page) {
           if (requiredIds.contains(book.id)) added[book.id] = book;
@@ -727,7 +745,9 @@ class _ActivityPageState extends State<ActivityPage> {
 
   Future<void> _deleteSelectedHistory(List<ChapterActivity> events) async {
     final library = widget.library;
-    if (_busy || library is! HistorySelectionRepository || events.isEmpty) return;
+    if (_busy || library is! HistorySelectionRepository || events.isEmpty) {
+      return;
+    }
     final ticket = generation;
     final byBook = _groupByNovel;
     final s = context.l10n;
@@ -737,12 +757,20 @@ class _ActivityPageState extends State<ActivityPage> {
       byBook ? s.activityDeleteBooksDetail : s.activityDeleteVisitsDetail,
       action: s.clear,
     );
-    if (!mounted || !confirmed || ticket != generation ||
-        !_pickingHistory || _busy || byBook != _groupByNovel) return;
+    if (!mounted ||
+        !confirmed ||
+        ticket != generation ||
+        !_pickingHistory ||
+        _busy ||
+        byBook != _groupByNovel) {
+      return;
+    }
     setState(() => _busy = true);
     try {
-      await (library as HistorySelectionRepository)
-          .removeHistorySelected(events, byBook: byBook);
+      await (library as HistorySelectionRepository).removeHistorySelected(
+        events,
+        byBook: byBook,
+      );
       if (!mounted || library != widget.library) return;
       _clearSelection();
       widget.onChanged();
@@ -914,7 +942,9 @@ class _ActivityPageState extends State<ActivityPage> {
         _startSelection(event);
       case 'remove_chapter':
         final yes = await confirmReaderAction(
-          context, s.activityRemoveChapter, s.activityDeleteVisitsDetail,
+          context,
+          s.activityRemoveChapter,
+          s.activityDeleteVisitsDetail,
           action: s.clear,
         );
         if (!mounted || !yes) return;
@@ -1046,8 +1076,12 @@ class _ActivityPageState extends State<ActivityPage> {
     }
     final hasVisibleMissing = canDownload && _hasMissing;
     final historyFiltered = _historyFiltered;
-    final showClear = history && !selecting && !_searching &&
-        !historyFiltered && items.isNotEmpty;
+    final showClear =
+        history &&
+        !selecting &&
+        !_searching &&
+        !historyFiltered &&
+        items.isNotEmpty;
     final dateFiltered = history && _dateFilter != _HistoryDateFilter.allTime;
     final now = DateTime.now();
     final type = Theme.of(context).textTheme;
@@ -1155,7 +1189,9 @@ class _ActivityPageState extends State<ActivityPage> {
                     },
                     itemBuilder: (context) => [
                       if (widget.library is HistorySelectionRepository &&
-                          items.isNotEmpty && !loading && !_busy)
+                          items.isNotEmpty &&
+                          !loading &&
+                          !_busy)
                         PopupMenuItem(
                           value: _HistoryMenuAction.select,
                           child: Text(s.activitySelectHistory),
@@ -1254,7 +1290,9 @@ class _ActivityPageState extends State<ActivityPage> {
                   ),
                 if (!history && hasVisibleMissing)
                   IconButton(
-                    tooltip: more ? s.activityDownloadLoaded : s.activityDownloadUpdates,
+                    tooltip: more
+                        ? s.activityDownloadLoaded
+                        : s.activityDownloadUpdates,
                     onPressed: (loading || _busy)
                         ? null
                         : () => _downloadBatch(items, books),
@@ -1280,338 +1318,373 @@ class _ActivityPageState extends State<ActivityPage> {
               fit: StackFit.expand,
               children: [
                 items.isEmpty && !more && !loading && !failed
-                ? EmptyPanel(
-                    title: history
-                        ? historyFiltered
-                              ? s.activityNoHistoryMatches
-                              : s.activityNoHistory
-                        : s.activityNoUpdates,
-                    message: history
-                        ? historyFiltered
-                              ? s.activityFilteredHistoryHint
-                              : s.emptyHistoryHint
-                        : filtered
-                        ? s.activityFilteredUpdatesHint
-                        : s.activityUpdatesHint,
-                    icon: history
-                        ? historyFiltered
-                              ? Icons.search_off_rounded
-                              : Icons.history_rounded
-                        : Icons.notifications_none_rounded,
-                    action: filtered
-                        ? TextButton(
-                            onPressed: () =>
-                                _selectFilter(const ActivityFilter.all()),
-                            child: Text(s.activityAllCategories),
-                          )
-                        : historyFiltered
-                        ? TextButton(
-                            onPressed: _resetHistoryFilters,
-                            child: Text(s.clearFilters),
-                          )
-                        : null,
-                  )
-                : RefreshIndicator(
-                    onRefresh: _refresh,
-                    child: ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.only(bottom: showClear ? 92 : Space.section),
-                      itemCount: items.length + 1,
-                      itemBuilder: (context, i) {
-                        if (i == items.length) {
-                          if (loading) {
-                            return const Center(child: LoadingSpinner());
-                          }
-                          if (!failed && !more) return const SizedBox.shrink();
-                          return Center(
-                            child: TextButton(
-                              onPressed: _busy ? null : () => _load(reset: _offset == 0),
-                              child: Text(failed ? s.retry : s.activityMore),
-                            ),
-                          );
-                        }
-                        final event = items[i];
-                        final book = books[event.bookId];
-                        if (book == null) return const SizedBox.shrink();
-                        final row = (book.id, event.index);
-                        final isSelected = _selected.contains(row);
-                        final adding =
-                            canDownload &&
-                            !event.available &&
-                            (_replacing || _adding.contains(row));
-                        final queued = canDownload && _queued.contains(row);
-                        final date = _date(event);
-                        final historyBucket = history
-                            ? _historyBucket(date, now)
-                            : null;
-                        final first =
-                            history && _relativeTime != RelativeTimeMode.off
-                            ? i == 0 ||
-                                  historyBucket !=
-                                      _historyBucket(_date(items[i - 1]), now)
-                            : i == 0 ||
-                                  !DateUtils.isSameDay(
-                                    date,
-                                    _date(items[i - 1]),
-                                  );
-                        final muted = !history && event.wasRead && !isSelected;
-                        final colors = Theme.of(context).colorScheme;
-                        Widget tile(FocusNode? focusNode) => ColoredBox(
-                          color: isSelected
-                              ? Theme.of(context).colorScheme.secondaryContainer
-                                    .withValues(alpha: 0.45)
-                              : Colors.transparent,
-                          child: InkWell(
-                            focusNode: focusNode,
-                            onTap: selecting
-                                ? () => _toggleSelection(row)
-                                : adding
-                                ? null
-                                : () => widget.open(
-                                    book,
-                                    event.available ? event.index : null,
+                    ? EmptyPanel(
+                        title: history
+                            ? historyFiltered
+                                  ? s.activityNoHistoryMatches
+                                  : s.activityNoHistory
+                            : s.activityNoUpdates,
+                        message: history
+                            ? historyFiltered
+                                  ? s.activityFilteredHistoryHint
+                                  : s.emptyHistoryHint
+                            : filtered
+                            ? s.activityFilteredUpdatesHint
+                            : s.activityUpdatesHint,
+                        icon: history
+                            ? historyFiltered
+                                  ? Icons.search_off_rounded
+                                  : Icons.history_rounded
+                            : Icons.notifications_none_rounded,
+                        action: filtered
+                            ? TextButton(
+                                onPressed: () =>
+                                    _selectFilter(const ActivityFilter.all()),
+                                child: Text(s.activityAllCategories),
+                              )
+                            : historyFiltered
+                            ? TextButton(
+                                onPressed: _resetHistoryFilters,
+                                child: Text(s.clearFilters),
+                              )
+                            : null,
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _refresh,
+                        child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.only(
+                            bottom: showClear ? 92 : Space.section,
+                          ),
+                          itemCount: items.length + 1,
+                          itemBuilder: (context, i) {
+                            if (i == items.length) {
+                              if (loading) {
+                                return const Center(child: LoadingSpinner());
+                              }
+                              if (!failed && !more) {
+                                return const SizedBox.shrink();
+                              }
+                              return Center(
+                                child: TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _load(reset: _offset == 0),
+                                  child: Text(
+                                    failed ? s.retry : s.activityMore,
                                   ),
-                            onLongPress: selecting
-                                ? () => _toggleSelection(row)
-                                : history
-                                ? () => _showHistoryActions(book, event)
-                                : () => widget.open(book, null),
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                16,
-                                8,
-                                4,
-                                8,
-                              ),
-                              child: Row(
-                                children: [
-                                  GestureDetector(
-                                    onTap: selecting
-                                        ? () => _toggleSelection(row)
-                                        : () => widget.open(book, null),
-                                    child: BookCover(
-                                      book: book,
-                                      library: widget.library,
-                                      width: 46,
-                                    ),
+                                ),
+                              );
+                            }
+                            final event = items[i];
+                            final book = books[event.bookId];
+                            if (book == null) return const SizedBox.shrink();
+                            final row = (book.id, event.index);
+                            final isSelected = _selected.contains(row);
+                            final adding =
+                                canDownload &&
+                                !event.available &&
+                                (_replacing || _adding.contains(row));
+                            final queued = canDownload && _queued.contains(row);
+                            final date = _date(event);
+                            final historyBucket = history
+                                ? _historyBucket(date, now)
+                                : null;
+                            final first =
+                                history && _relativeTime != RelativeTimeMode.off
+                                ? i == 0 ||
+                                      historyBucket !=
+                                          _historyBucket(
+                                            _date(items[i - 1]),
+                                            now,
+                                          )
+                                : i == 0 ||
+                                      !DateUtils.isSameDay(
+                                        date,
+                                        _date(items[i - 1]),
+                                      );
+                            final muted =
+                                !history && event.wasRead && !isSelected;
+                            final colors = Theme.of(context).colorScheme;
+                            Widget tile(FocusNode? focusNode) => ColoredBox(
+                              color: isSelected
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer
+                                        .withValues(alpha: 0.45)
+                                  : Colors.transparent,
+                              child: InkWell(
+                                focusNode: focusNode,
+                                onTap: selecting
+                                    ? () => _toggleSelection(row)
+                                    : adding
+                                    ? null
+                                    : () => widget.open(
+                                        book,
+                                        event.available ? event.index : null,
+                                      ),
+                                onLongPress: selecting
+                                    ? () => _toggleSelection(row)
+                                    : history
+                                    ? () => _showHistoryActions(book, event)
+                                    : () => widget.open(book, null),
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    16,
+                                    8,
+                                    4,
+                                    8,
                                   ),
-                                  const SizedBox(width: Space.md),
-                                  Expanded(
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            book.title,
-                                            style: type.titleMedium?.copyWith(
-                                              color: muted ? colors.onSurfaceVariant : colors.onSurface,
-                                              fontWeight: history ? FontWeight.w600 : FontWeight.w500,
+                                  child: Row(
+                                    children: [
+                                      GestureDetector(
+                                        onTap: selecting
+                                            ? () => _toggleSelection(row)
+                                            : () => widget.open(book, null),
+                                        child: BookCover(
+                                          book: book,
+                                          library: widget.library,
+                                          width: 46,
+                                        ),
+                                      ),
+                                      const SizedBox(width: Space.md),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              book.title,
+                                              style: type.titleMedium?.copyWith(
+                                                color: muted
+                                                    ? colors.onSurfaceVariant
+                                                    : colors.onSurface,
+                                                fontWeight: history
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            Text(
+                                              event.title,
+                                              maxLines: history ? 1 : 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: type.bodyMedium?.copyWith(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                            if (history)
+                                              Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons.schedule_rounded,
+                                                    size: 14,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .primary,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Expanded(
+                                                    child: Text(
+                                                      event.available
+                                                          ? _historyTimestamp(
+                                                              context,
+                                                              date,
+                                                              historyBucket!,
+                                                            )
+                                                          : s.activityUnavailable,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: type.bodySmall
+                                                          ?.copyWith(
+                                                            color:
+                                                                event.available
+                                                                ? Theme.of(
+                                                                        context,
+                                                                      )
+                                                                      .colorScheme
+                                                                      .primary
+                                                                : null,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            else
+                                              Text(
+                                                event.available
+                                                    ? TimeOfDay.fromDateTime(
+                                                        date,
+                                                      ).format(context)
+                                                    : s.activityUnavailable,
+                                                style: type.bodySmall,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (!history || selecting)
+                                        Semantics(
+                                          label: isSelected
+                                              ? s.selectionRemoveItem
+                                              : s.selectionAddItem,
+                                          child: Checkbox(
+                                            value: isSelected,
+                                            onChanged: _busy
+                                                ? null
+                                                : (_) => _toggleSelection(row),
                                           ),
-                                          Text(
-                                            event.title,
-                                            maxLines: history ? 1 : 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: type.bodyMedium?.copyWith(
+                                        ),
+                                      if (history && !selecting) ...[
+                                        IconButton.filled(
+                                          icon: const Icon(
+                                            Icons.play_arrow_rounded,
+                                          ),
+                                          tooltip: s.resume,
+                                          onPressed: _busy
+                                              ? null
+                                              : () => widget.open(
+                                                  book,
+                                                  event.available
+                                                      ? event.index
+                                                      : null,
+                                                ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                          ),
+                                          tooltip: s.activityRemove,
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _removeHistoryRow(
+                                                  book,
+                                                  event,
+                                                ),
+                                        ),
+                                      ] else if (!selecting) ...[
+                                        IconButton(
+                                          icon: Icon(
+                                            event.wasRead
+                                                ? Icons.done_all_rounded
+                                                : Icons.done_rounded,
+                                          ),
+                                          tooltip: event.wasRead
+                                              ? s.markAsUnread
+                                              : s.markAsRead,
+                                          onPressed: _busy
+                                              ? null
+                                              : () async {
+                                                  try {
+                                                    await widget.library
+                                                        .markRead(
+                                                          book.id,
+                                                          event.index,
+                                                          !event.wasRead,
+                                                        );
+                                                    if (mounted) {
+                                                      widget.onChanged();
+                                                    }
+                                                  } catch (_) {
+                                                    if (context.mounted) {
+                                                      notify(
+                                                        context,
+                                                        context
+                                                            .l10n
+                                                            .activityChapterFailed,
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                        ),
+                                        if (event.available)
+                                          SizedBox.square(
+                                            dimension: Space.target,
+                                            child: Icon(
+                                              Icons
+                                                  .check_circle_outline_rounded,
+                                              semanticLabel: s.offline,
                                               color: Theme.of(context)
                                                   .colorScheme
-                                                  .onSurfaceVariant,
+                                                  .primary,
+                                            ),
+                                          )
+                                        else if (canDownload)
+                                          IconButton(
+                                            tooltip: queued
+                                                ? s.downloads
+                                                : s.download,
+                                            onPressed: (adding || _busy)
+                                                ? null
+                                                : queued
+                                                ? () => showDownloads(context)
+                                                : () => _download(book, event),
+                                            icon: Icon(
+                                              adding || queued
+                                                  ? Icons.schedule_rounded
+                                                  : Icons.download_outlined,
                                             ),
                                           ),
-                                          if (history)
-                                            Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.schedule_rounded,
-                                                  size: 14,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .primary,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Expanded(
-                                                  child: Text(
-                                                    event.available
-                                                        ? _historyTimestamp(
-                                                            context,
-                                                            date,
-                                                            historyBucket!,
-                                                          )
-                                                        : s.activityUnavailable,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: type.bodySmall
-                                                        ?.copyWith(
-                                                          color: event.available
-                                                              ? Theme.of(
-                                                                      context,
-                                                                    )
-                                                                    .colorScheme
-                                                                    .primary
-                                                              : null,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ],
-                                            )
-                                          else
-                                            Text(
-                                              event.available
-                                                  ? TimeOfDay.fromDateTime(date)
-                                                        .format(context)
-                                                  : s.activityUnavailable,
-                                              style: type.bodySmall,
-                                            ),
-                                        ],
-                                      ),
+                                      ],
+                                    ],
                                   ),
-                                  if (!history || selecting)
-                                    Semantics(
-                                      label: isSelected
-                                          ? s.selectionRemoveItem
-                                          : s.selectionAddItem,
-                                      child: Checkbox(
-                                        value: isSelected,
-                                        onChanged: _busy
-                                            ? null
-                                            : (_) => _toggleSelection(row),
-                                      ),
-                                    ),
-                                  if (history && !selecting) ...[
-                                    IconButton.filled(
-                                      icon: const Icon(
-                                        Icons.play_arrow_rounded,
-                                      ),
-                                      tooltip: s.resume,
-                                      onPressed: _busy
-                                          ? null
-                                          : () => widget.open(
-                                              book,
-                                              event.available
-                                                  ? event.index
-                                                  : null,
-                                            ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline),
-                                      tooltip: s.activityRemove,
-                                      onPressed: _busy
-                                          ? null
-                                          : () =>
-                                                _removeHistoryRow(book, event),
-                                    ),
-                                  ] else if (!selecting) ...[
-                                    IconButton(
-                                      icon: Icon(
-                                        event.wasRead
-                                            ? Icons.done_all_rounded
-                                            : Icons.done_rounded,
-                                      ),
-                                      tooltip: event.wasRead
-                                          ? s.markAsUnread
-                                          : s.markAsRead,
-                                      onPressed: _busy
-                                          ? null
-                                          : () async {
-                                              try {
-                                                await widget.library.markRead(
-                                                  book.id,
-                                                  event.index,
-                                                  !event.wasRead,
-                                                );
-                                                if (mounted) widget.onChanged();
-                                              } catch (_) {
-                                                if (context.mounted) {
-                                                  notify(
-                                                    context,
-                                                    context
-                                                        .l10n
-                                                        .activityChapterFailed,
-                                                  );
-                                                }
-                                              }
-                                            },
-                                    ),
-                                    if (event.available)
-                                      SizedBox.square(
-                                        dimension: Space.target,
-                                        child: Icon(
-                                          Icons.check_circle_outline_rounded,
-                                          semanticLabel: s.offline,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary,
-                                        ),
-                                      )
-                                    else if (canDownload)
-                                      IconButton(
-                                        tooltip: queued
-                                            ? s.downloads
-                                            : s.download,
-                                        onPressed: (adding || _busy)
-                                            ? null
-                                            : queued
-                                            ? () => showDownloads(context)
-                                            : () => _download(book, event),
-                                        icon: Icon(
-                                          adding || queued
-                                              ? Icons.schedule_rounded
-                                              : Icons.download_outlined,
-                                        ),
-                                      ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (first && !history)
-                              _updateHeader(date, selectedCounts)
-                            else if (first)
-                              SectionHeader(
-                                _relativeTime != RelativeTimeMode.off
-                                    ? _historyBucketLabel(
-                                        context,
-                                        historyBucket!,
-                                      )
-                                    : _day(context, date),
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            if (history)
-                              Card.outlined(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: Space.lg, vertical: Space.xs,
                                 ),
-                                clipBehavior: Clip.antiAlias,
-                                child: tile(null),
-                              )
-                            else
-                              SelectionShortcut(
-                                selected: isSelected,
-                                onSelect: _busy
-                                    ? null
-                                    : () => _toggleSelection(row),
-                                builder: tile,
                               ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+                            );
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (first && !history)
+                                  _updateHeader(date, selectedCounts)
+                                else if (first)
+                                  SectionHeader(
+                                    _relativeTime != RelativeTimeMode.off
+                                        ? _historyBucketLabel(
+                                            context,
+                                            historyBucket!,
+                                          )
+                                        : _day(context, date),
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                  ),
+                                if (history)
+                                  Card.outlined(
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: Space.lg,
+                                      vertical: Space.xs,
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: tile(null),
+                                  )
+                                else
+                                  SelectionShortcut(
+                                    selected: isSelected,
+                                    onSelect: _busy
+                                        ? null
+                                        : () => _toggleSelection(row),
+                                    builder: tile,
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                 if (showClear)
                   PositionedDirectional(
                     bottom: Space.lg,
                     end: Space.lg,
                     child: FloatingActionButton(
                       heroTag: null,
-                      backgroundColor: Theme.of(context).colorScheme.errorContainer,
-                      foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .errorContainer,
+                      foregroundColor: Theme.of(context)
+                          .colorScheme
+                          .onErrorContainer,
                       tooltip: s.activityClear,
                       onPressed: _busy || loading ? null : () => _clear(),
                       child: const Icon(Icons.delete_sweep_rounded),
@@ -1625,14 +1698,20 @@ class _ActivityPageState extends State<ActivityPage> {
               top: false,
               minimum: const EdgeInsets.all(Space.md),
               child: FilledButton.icon(
-                onPressed: _busy || loading || selectedEvents.isEmpty ||
+                onPressed:
+                    _busy ||
+                        loading ||
+                        selectedEvents.isEmpty ||
                         selectedEvents.length != _selected.length ||
                         selectedEvents.length > 5000
                     ? null
                     : () => _deleteSelectedHistory(selectedEvents),
                 icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(selectedEvents.length > 5000
-                    ? s.activityTooMany : s.activityDeleteSelected),
+                label: Text(
+                  selectedEvents.length > 5000
+                      ? s.activityTooMany
+                      : s.activityDeleteSelected,
+                ),
               ),
             )
           else if (selecting)

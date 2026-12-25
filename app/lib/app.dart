@@ -20,7 +20,8 @@ import 'features/platform/platform_services.dart';
 import 'features/preferences/settings_page.dart';
 import 'features/reader/domain/reader_backdrop.dart';
 import 'features/speech/domain/speech.dart' show SpeechAction;
-import 'features/speech/speech_services.dart' show speechRepository, speechSupported;
+import 'features/speech/speech_services.dart'
+    show speechRepository, speechSupported;
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'design/chapter_body.dart';
@@ -86,12 +87,23 @@ class NextReader extends StatefulWidget {
 class _NextReaderState extends State<NextReader> {
   final _home = GlobalKey<_HomeState>();
   late bool _started = widget.storage?.completed ?? true;
-  late final downloads = widget.downloads ?? createDownloads(
-    widget.library,
-    downloadNewChapters: () => settings.downloadNewChapters,
-  );
+  late final downloads =
+      widget.downloads ??
+      createDownloads(
+        widget.library,
+        downloadNewChapters: () => settings.downloadNewChapters,
+      );
+  // Resolve the initial device class once. A resize must not reflow an
+  // open book by applying another preset over the reader's saved choices.
+  bool get _tablet {
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    return view != null &&
+        view.physicalSize.shortestSide / view.devicePixelRatio >= Space.tablet;
+  }
+
   late final settings = ReadingPreferences(
     widget.preferences,
+    tablet: _tablet,
     fontRepository: widget.fontRepository,
     backdrop: widget.backdrop,
     restoreFont: false,
@@ -117,7 +129,9 @@ class _NextReaderState extends State<NextReader> {
     downloads.forgetLibrary();
     activity?.forgetLibrary();
     if (speechSupported) {
-      unawaited(speechRepository.command(SpeechAction.stop).catchError((Object _) {}));
+      unawaited(
+        speechRepository.command(SpeechAction.stop).catchError((Object _) {}),
+      );
     }
     unawaited(downloads.queue.load().catchError((Object _) {}));
     PaintingBinding.instance.imageCache.clear();
@@ -175,7 +189,9 @@ class _NextReaderState extends State<NextReader> {
                     disableFeedback: settings.hapticsDisabled,
                     locale: locale,
                     trueBlack: settings.trueBlackMode,
-                    systemAccents: settings.materialYou ? settings.systemAccents : null,
+                    systemAccents: settings.materialYou
+                        ? settings.systemAccents
+                        : null,
                     appFamily: settings.appFontFamily(settings.appTypeface),
                     customToolbar: settings.customToolbarColor == null
                         ? null
@@ -605,7 +621,8 @@ class _HomeState extends State<_Home> {
     // resolve in their own window and cannot recursively spawn another one.
     var separate = false;
     if (windows.supported) {
-      final store = AppServicesScope.maybeOf(context)?.platformSettings ??
+      final store =
+          AppServicesScope.maybeOf(context)?.platformSettings ??
           platformSettingsStore;
       try {
         separate = (await store.load()).openBooksInNewWindow;
@@ -618,7 +635,10 @@ class _HomeState extends State<_Home> {
       if (!active()) return;
       if (separate) {
         try {
-          if (await windows.openBookWindow(bookId: target.id, chapter: chapter)) {
+          if (await windows.openBookWindow(
+            bookId: target.id,
+            chapter: chapter,
+          )) {
             return;
           }
         } catch (_) {
@@ -712,10 +732,16 @@ class _HomeState extends State<_Home> {
     final session = security?.coverSession;
     final adultLocked = security?.session.adultLocked;
     bool current() =>
-        mounted && identical(widget.library, library) &&
-        identical(widget.settings, settings) && settings.incognito == incognito &&
-        identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
-        security?.sealed != true && security?.coverSession == session &&
+        mounted &&
+        identical(widget.library, library) &&
+        identical(widget.settings, settings) &&
+        settings.incognito == incognito &&
+        identical(
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+          security,
+        ) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
         security?.session.adultLocked == adultLocked &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!current()) return;
@@ -840,12 +866,17 @@ class _HomeState extends State<_Home> {
       ),
     ];
     const size = 32;
-    Future<CommandPage> searchBooks(String query, {bool archived = false}) async {
+    Future<CommandPage> searchBooks(
+      String query, {
+      bool archived = false,
+    }) async {
       if (!current()) return const CommandPage([]);
       final view = ShelfView();
       final snapshot = await library.queryShelf(
         archived ? view.archive : view,
-        search: s.appHomeBook.toLowerCase().contains(query.toLowerCase()) ? '' : query,
+        search: s.appHomeBook.toLowerCase().contains(query.toLowerCase())
+            ? ''
+            : query,
         limit: size,
       );
       if (!current()) return const CommandPage([]);
@@ -860,20 +891,21 @@ class _HomeState extends State<_Home> {
           if (!current()) return const CommandPage([]);
           return page(batch, end);
         }
-        return CommandPage(
-          [
-            for (final book in books)
-              CommandAction(
-                title: book.title,
-                subtitle: book.author.isEmpty ? s.appHomeChapters(book.count) : book.author,
-                icon: Icons.auto_stories_outlined,
-                category: s.appHomeBook,
-                onSelected: () => _open(book, null, current),
-              ),
-          ],
-          next: offset < ids.length || includeArchive ? next : null,
-        );
+
+        return CommandPage([
+          for (final book in books)
+            CommandAction(
+              title: book.title,
+              subtitle: book.author.isEmpty
+                  ? s.appHomeChapters(book.count)
+                  : book.author,
+              icon: Icons.auto_stories_outlined,
+              category: s.appHomeBook,
+              onSelected: () => _open(book, null, current),
+            ),
+        ], next: offset < ids.length || includeArchive ? next : null);
       }
+
       return page(snapshot.items, snapshot.items.length);
     }
 
@@ -1064,18 +1096,20 @@ class _SourcesHubState extends State<_SourcesHub> {
   }
 
   Future<void> _browseSettings() async {
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (context) => Scaffold(
-        appBar: AppBar(title: Text(context.l10n.sourceBrowseSettings)),
-        body: SafeArea(
-          child: SourcesPage(
-            discover: false,
-            registry: _registry,
-            onSave: widget.onSave,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(context.l10n.sourceBrowseSettings)),
+          body: SafeArea(
+            child: SourcesPage(
+              discover: false,
+              registry: _registry,
+              onSave: widget.onSave,
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
   Future<void> _openAddSource() async {
@@ -1106,12 +1140,15 @@ class _SourcesHubState extends State<_SourcesHub> {
           container: true,
           button: true,
           selected: active,
-          label: count == null ? label : strings.sourceInstallNamedCount(label, count),
+          label: count == null
+              ? label
+              : strings.sourceInstallNamedCount(label, count),
           child: Material(
             color: active ? colors.primary : Colors.transparent,
             borderRadius: Space.control,
             animationDuration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero : const Duration(milliseconds: 120),
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
             child: InkWell(
               borderRadius: Space.control,
               onTap: () {
@@ -1124,9 +1161,16 @@ class _SourcesHubState extends State<_SourcesHub> {
                     builder: (context, box) => Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (box.maxWidth >= 148 && MediaQuery.textScalerOf(context).scale(14) < 20) ...[
-                          Icon(index == 0 ? Icons.check_rounded : Icons.download_rounded,
-                              color: ink, size: 18),
+                        if (box.maxWidth >= 148 &&
+                            MediaQuery.textScalerOf(context).scale(14) <
+                                20) ...[
+                          Icon(
+                            index == 0
+                                ? Icons.check_rounded
+                                : Icons.download_rounded,
+                            color: ink,
+                            size: 18,
+                          ),
                           const SizedBox(width: 6),
                         ],
                         Flexible(
@@ -1136,7 +1180,8 @@ class _SourcesHubState extends State<_SourcesHub> {
                             textAlign: TextAlign.center,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w600, color: ink,
+                              fontWeight: FontWeight.w600,
+                              color: ink,
                             ),
                           ),
                         ),
@@ -1148,10 +1193,17 @@ class _SourcesHubState extends State<_SourcesHub> {
                               borderRadius: Space.pill,
                             ),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 3,
+                              ),
                               child: Text(
-                                count > 99 ? strings.sourceOver99 : strings.formatNumber(count),
-                                style: theme.textTheme.labelSmall?.copyWith(color: ink),
+                                count > 99
+                                    ? strings.sourceOver99
+                                    : strings.formatNumber(count),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: ink,
+                                ),
                               ),
                             ),
                           ),
@@ -1215,23 +1267,40 @@ class _SourcesHubState extends State<_SourcesHub> {
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (value) {
                       if (value == 'global') {
-                        unawaited(showSourceSearch(
-                          context, registry: _registry, onSave: widget.onSave,
-                        ));
+                        unawaited(
+                          showSourceSearch(
+                            context,
+                            registry: _registry,
+                            onSave: widget.onSave,
+                          ),
+                        );
                       }
                       if (value == 'settings') unawaited(_browseSettings());
                       if (value == 'migrate') {
-                        unawaited(showLinkedBookMigration(
-                          context, DownloadScope.of(context), onChanged: widget.onChanged,
-                        ));
+                        unawaited(
+                          showLinkedBookMigration(
+                            context,
+                            DownloadScope.of(context),
+                            onChanged: widget.onChanged,
+                          ),
+                        );
                       }
                       if (value == 'repos') unawaited(_openRepositories());
                       if (value == 'add') unawaited(_openAddSource());
                     },
                     itemBuilder: (_) => [
-                      PopupMenuItem(value: 'global', child: Text(strings.sourceHubSearchAll)),
-                      PopupMenuItem(value: 'settings', child: Text(strings.sourceBrowseSettings)),
-                      PopupMenuItem(value: 'migrate', child: Text(strings.sourceMigrateFrom)),
+                      PopupMenuItem(
+                        value: 'global',
+                        child: Text(strings.sourceHubSearchAll),
+                      ),
+                      PopupMenuItem(
+                        value: 'settings',
+                        child: Text(strings.sourceBrowseSettings),
+                      ),
+                      PopupMenuItem(
+                        value: 'migrate',
+                        child: Text(strings.sourceMigrateFrom),
+                      ),
                       PopupMenuItem(
                         value: 'repos',
                         child: Text(strings.sourceInstallRepositories),
@@ -1256,8 +1325,13 @@ class _SourcesHubState extends State<_SourcesHub> {
                   child: Row(
                     children: [
                       segment(0, strings.sourceHubInstalled, installedCount),
-                      segment(1, strings.sourceHubAvailable,
-                          _countAdult == _registry.showAdult ? _availableCount : null),
+                      segment(
+                        1,
+                        strings.sourceHubAvailable,
+                        _countAdult == _registry.showAdult
+                            ? _availableCount
+                            : null,
+                      ),
                     ],
                   ),
                 ),
@@ -1278,7 +1352,9 @@ class _SourcesHubState extends State<_SourcesHub> {
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
                       onCountChanged: (n) {
-                        if (mounted && (_availableCount != n || _countAdult != _registry.showAdult)) {
+                        if (mounted &&
+                            (_availableCount != n ||
+                                _countAdult != _registry.showAdult)) {
                           setState(() {
                             _availableCount = n;
                             _countAdult = _registry.showAdult;

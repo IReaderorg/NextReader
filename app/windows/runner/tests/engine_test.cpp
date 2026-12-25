@@ -210,6 +210,16 @@ int main() {
     const std::string second(64, 'd');
     engine.Start("fresh", "One", "Start then end", std::nullopt, book_a, true, {}, first);
     assert(snapshot.offset == 11);
+    const nextreader::SpeechChapter local{"next-local", "Two", "Bonjour", book_a, true, second};
+    assert(!engine.EnqueueLocal("stale", local));
+    auto other_book = local;
+    other_book.book = book_b;
+    assert(!engine.EnqueueLocal("fresh", other_book));
+    assert(engine.EnqueueLocal("fresh", local));
+    assert(!engine.EnqueueLocal("fresh", local));
+    assert(engine.EnqueueLocal("fresh", std::nullopt));
+    engine.Control(nextreader::SpeechCommand::pause);
+    assert(!engine.EnqueueLocal("fresh", local));
     engine.Start("same", "One", "Start then end", std::nullopt, book_a, true, {}, second);
     assert(snapshot.offset == 0);
     assert(engine.HasPreviousPosition(book_a));

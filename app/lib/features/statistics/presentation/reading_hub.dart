@@ -163,7 +163,9 @@ class _ReadingHubState extends State<ReadingHub> {
       onRefresh: _load,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: Space.rail + 2 * Space.xl),
+          constraints: const BoxConstraints(
+            maxWidth: Space.rail + 2 * Space.xl,
+          ),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(
@@ -193,7 +195,8 @@ class _ReadingHubState extends State<ReadingHub> {
                 _BadgesSection(profile: profile),
                 if (profile.favoriteGenres.isNotEmpty &&
                     SecurityScope.maybeOf(context)?.sealed != true &&
-                    SecurityScope.maybeOf(context)?.session.adultLocked != true) ...[
+                    SecurityScope.maybeOf(context)?.session.adultLocked !=
+                        true) ...[
                   const SizedBox(height: Space.lg),
                   _Section(
                     title: context.l10n.statsFavoriteGenres,
@@ -202,7 +205,8 @@ class _ReadingHubState extends State<ReadingHub> {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: profile.favoriteGenres.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(width: Space.sm),
                         itemBuilder: (context, index) => Center(
                           child: Chip(
                             avatar: const Icon(Icons.bookmark_border_rounded),
@@ -220,10 +224,7 @@ class _ReadingHubState extends State<ReadingHub> {
                   title: context.l10n.statsMyQuotes,
                   action: TextButton.icon(
                     onPressed: () async {
-                      await showQuotesPage(
-                        context,
-                        repository: widget.quotes!,
-                      );
+                      await showQuotesPage(context, repository: widget.quotes!);
                       if (mounted) await _load();
                     },
                     icon: const Icon(Icons.format_quote_rounded),

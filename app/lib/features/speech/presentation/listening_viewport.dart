@@ -69,7 +69,11 @@ class _ListeningViewportState extends State<ListeningViewport> {
     final content = _visible ??= _buildContent(context);
     final options = ReadingScope.maybeOf(context)?.readerOptions;
     if (options == null) return content;
-    return ReaderScrollbar(controller: _scroll, options: options, child: content);
+    return ReaderScrollbar(
+      controller: _scroll,
+      options: options,
+      child: content,
+    );
   }
 
   Widget _buildContent(BuildContext context) {

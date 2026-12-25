@@ -13,6 +13,50 @@ ReaderPreset _preset(ReaderPresetId id) =>
     ReaderPreset.all.singleWhere((value) => value.id == id);
 
 void main() {
+  test(
+    'phone and tablet typography presets retain reference values on reopen',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await SharedPreferences.getInstance();
+      for (final (tablet, choices) in [
+        (false, ReaderPreset.all),
+        (true, ReaderPreset.tablet),
+      ]) {
+        final settings = ReadingPreferences(store, tablet: tablet);
+        addTearDown(settings.dispose);
+        for (final preset in choices.take(6)) {
+          await settings.applyPreset(preset);
+          final loaded = ReadingPreferences(store, tablet: tablet);
+          expect(loaded.matchesPreset(preset), isTrue);
+          expect(loaded.readerOptions.paragraphIndent, preset.indent);
+          expect(loaded.paragraphSpace, preset.paragraphGap);
+          expect(loaded.prose.fontWeight, FontWeight(preset.weight!));
+          expect(loaded.prose.letterSpacing, preset.letterSpacing! / 4);
+          loaded.dispose();
+        }
+        final comfy = choices[1];
+        expect(comfy.fontSize, tablet ? 24 : 22);
+        expect(comfy.fontSize * comfy.lineHeight, closeTo(30, .001));
+        expect(comfy.fontName, 'Open Sans');
+      }
+    },
+  );
+
+  test('large synced type values stay readable and do not lose their absolute line height', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final settings = ReadingPreferences(store);
+    await settings.update(size: 26, leading: 58 / 26);
+    final loaded = ReadingPreferences(store);
+    expect(loaded.prose.fontSize, 26);
+    expect(loaded.prose.height, 58 / 26);
+    await loaded.update(size: 180, leading: .1);
+    expect(loaded.prose.height, 1);
+    expect(loaded.size, 180);
+    settings.dispose();
+    loaded.dispose();
+  });
+
   test('special presets restore colors without changing motion', () async {
     SharedPreferences.setMockInitialValues({});
     final store = await SharedPreferences.getInstance();
@@ -68,7 +112,7 @@ void main() {
   testWidgets('a preset check follows the displayed type, margins and ink', (
     tester,
   ) async {
-    final settings = ReadingPreferences(null);
+    final settings = ReadingPreferences(null, tablet: true);
     await tester.binding.setSurfaceSize(const Size(1240, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -97,6 +141,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tick('standard'), findsNothing);
     expect(tick('nightFocus'), findsNothing);
+    await tester.ensureVisible(card('nightFocus'));
+    await tester.pumpAndSettle();
     await tester.tap(card('nightFocus'));
     await tester.pumpAndSettle();
     expect(tick('nightFocus'), findsOneWidget);

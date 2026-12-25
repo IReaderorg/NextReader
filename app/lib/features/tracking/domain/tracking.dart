@@ -36,7 +36,10 @@ typedef TrackerPolicy = ({
 
 abstract interface class TrackerSync {
   Future<List<TrackedBook>> linked(TrackerInfo account);
-  Future<TrackerPolicy> syncPolicy({String action = 'load', TrackerPolicy? policy});
+  Future<TrackerPolicy> syncPolicy({
+    String action = 'load',
+    TrackerPolicy? policy,
+  });
 }
 
 final class TrackerTitle {

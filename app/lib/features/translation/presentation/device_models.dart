@@ -1,7 +1,12 @@
 part of 'editors.dart';
 
 class _DeviceModels extends StatefulWidget {
-  const _DeviceModels({super.key, required this.nano, required this.source, required this.target});
+  const _DeviceModels({
+    super.key,
+    required this.nano,
+    required this.source,
+    required this.target,
+  });
   final bool nano;
   final TextEditingController source;
   final TextEditingController target;
@@ -41,15 +46,26 @@ class _DeviceModelsState extends State<_DeviceModels> {
     final pair = _pair;
     final s = context.l10n;
     final action = widget.nano ? s.deviceNanoDownload : s.deviceDownload;
-    if (download && (!await confirmReaderAction(
-      context, action, widget.nano ? s.deviceNanoConsent : s.deviceConsent(pair.$1, pair.$2),
-      action: action,
-    ) || !mounted || _pair != pair || ModalRoute.of(context)?.isCurrent != true)) {
+    if (download &&
+        (!await confirmReaderAction(
+              context,
+              action,
+              widget.nano
+                  ? s.deviceNanoConsent
+                  : s.deviceConsent(pair.$1, pair.$2),
+              action: action,
+            ) ||
+            !mounted ||
+            _pair != pair ||
+            ModalRoute.of(context)?.isCurrent != true)) {
       return;
     }
     setState(() => _pending = true);
     final result = await DeviceTranslation.models(
-      pair.$1, pair.$2, approvedDownload: download, nano: widget.nano,
+      pair.$1,
+      pair.$2,
+      approvedDownload: download,
+      nano: widget.nano,
     );
     if (!mounted) return;
     setState(() {
@@ -81,7 +97,9 @@ class _DeviceModelsState extends State<_DeviceModels> {
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.download_outlined),
                 onPressed: _pending ? null : () => _check(download: true),
-                label: Text(widget.nano ? s.deviceNanoDownload : s.deviceDownload),
+                label: Text(
+                  widget.nano ? s.deviceNanoDownload : s.deviceDownload,
+                ),
               ),
           ],
         ),

@@ -17,44 +17,147 @@ import 'package:nextreader/settings.dart';
 class _Covers extends PreviewLibrary {
   _Covers() : super(empty: true);
 
-  int reads = 0;
+  final requested = <int>[];
+  int get reads => requested.length;
 
   @override
   Future<Uint8List?> cover(int id) async {
-    reads++;
+    requested.add(id);
     return base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     );
   }
 }
 
+class _FlingPhysics extends ScrollPhysics {
+  const _FlingPhysics(this.flinging, {super.parent});
+  final bool Function() flinging;
+
+  @override
+  _FlingPhysics applyTo(ScrollPhysics? ancestor) =>
+      _FlingPhysics(flinging, parent: buildParent(ancestor));
+
+  @override
+  bool recommendDeferredLoading(
+    double velocity,
+    ScrollMetrics metrics,
+    BuildContext context,
+  ) => flinging();
+}
+
 void main() {
-  testWidgets('a pinned archived book exposes both shelf indicators', (tester) async {
+  testWidgets('a fling reads only the stored covers still on screen', (
+    tester,
+  ) async {
     final library = _Covers();
-    for (final layout in [ShelfLayout.list, ShelfLayout.compact]) {
-      await tester.pumpWidget(MaterialApp(
-        home: Material(
-          child: Center(
-            child: SizedBox(
-              width: layout == ShelfLayout.list ? 340 : 140,
-              height: 300,
-              child: ShelfTile(
-                book: const Book(
-                  id: 1, title: 'Book', author: 'A', count: 25,
-                  archived: true, pinned: true,
-                ),
-                library: library,
-                layout: layout,
-                open: () {},
-                resume: () {},
-                onLongPress: () {},
+    var flinging = true;
+    Future<void> mount(
+      int? id, {
+      bool active = true,
+      bool accessible = false,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: SingleChildScrollView(
+          physics: _FlingPhysics(() => flinging),
+          child: TickerMode(
+            enabled: active,
+            child: MediaQuery(
+              data: MediaQueryData(accessibleNavigation: accessible),
+              child: SizedBox(
+                height: 190,
+                child: id == null
+                    ? null
+                    : BookCover.inTile(
+                        book: Book(
+                          id: id,
+                          title: 'Book $id',
+                          author: 'A',
+                          count: 25,
+                          hasCover: true,
+                        ),
+                        library: library,
+                      ),
               ),
             ),
           ),
         ),
-      ));
+      ),
+    );
+
+    await mount(1);
+    await tester.pump();
+    expect(find.byType(MissingBookCover), findsOneWidget);
+    expect(library.requested, isEmpty);
+    await mount(null);
+    flinging = false;
+    await tester.pumpAndSettle();
+    expect(library.requested, isEmpty);
+
+    flinging = true;
+    await mount(2);
+    await mount(3);
+    expect(library.requested, isEmpty);
+    flinging = false;
+    await tester.pumpAndSettle();
+    expect(library.requested, [3]);
+    expect(find.byType(CoveredArt), findsOneWidget);
+
+    flinging = true;
+    await mount(3);
+    expect(find.byType(CoveredArt), findsOneWidget);
+    await mount(4);
+    await mount(4, active: false);
+    flinging = false;
+    await tester.pumpAndSettle();
+    expect(library.requested, [3]);
+    await mount(4);
+    await tester.pumpAndSettle();
+    expect(library.requested, [3, 4]);
+
+    flinging = true;
+    await mount(5, accessible: true);
+    expect(library.requested, [3, 4, 5]);
+    flinging = false;
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a pinned archived book exposes both shelf indicators', (
+    tester,
+  ) async {
+    final library = _Covers();
+    for (final layout in [ShelfLayout.list, ShelfLayout.compact]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: Center(
+              child: SizedBox(
+                width: layout == ShelfLayout.list ? 340 : 140,
+                height: 300,
+                child: ShelfTile(
+                  book: const Book(
+                    id: 1,
+                    title: 'Book',
+                    author: 'A',
+                    count: 25,
+                    archived: true,
+                    pinned: true,
+                  ),
+                  library: library,
+                  layout: layout,
+                  open: () {},
+                  resume: () {},
+                  onLongPress: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       final labels = tester.element(find.byType(ShelfTile)).l10n;
-      expect(tester.widget<Icon>(find.byIcon(Icons.push_pin)).semanticLabel, labels.organizePinned);
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.push_pin)).semanticLabel,
+        labels.organizePinned,
+      );
       expect(find.text(labels.organizeArchived), findsOneWidget);
     }
   });

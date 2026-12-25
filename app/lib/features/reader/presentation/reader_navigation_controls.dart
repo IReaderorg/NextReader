@@ -75,7 +75,103 @@ class ReaderNavigationControls extends StatelessWidget {
         ],
       ),
       _LayoutOptions(settings: settings),
+      _ReadingBreakSettings(settings: settings, compact: !showBackdrop),
     ];
+  }
+}
+
+class _ReadingBreakSettings extends StatelessWidget {
+  const _ReadingBreakSettings({required this.settings, required this.compact});
+
+  final ReadingPreferences settings;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final options = settings.readerOptions;
+    final theme = Theme.of(context);
+    final enabled = options.readingBreakReminderEnabled;
+
+    void intervalChanged(int? minutes) {
+      if (minutes == null || minutes == options.readingBreakInterval) return;
+      savePreference(
+        context,
+        () => settings.saveReaderOptions(
+          settings.readerOptions.copyWith(readingBreakInterval: minutes),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.lg),
+        if (!compact)
+          Row(
+            children: [
+              Icon(Icons.timer_outlined, color: theme.colorScheme.primary),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Text(
+                  s.readingBreakTitle,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+        SwitchListTile.adaptive(
+          key: const Key('reader-break-toggle'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(compact ? s.readingBreakTitle : s.readingBreakEnable),
+          subtitle: compact ? null : Text(s.readingBreakHint),
+          value: enabled,
+          onChanged: (value) => savePreference(
+            context,
+            () => settings.saveReaderOptions(
+              settings.readerOptions.copyWith(
+                readingBreakReminderEnabled: value,
+              ),
+            ),
+          ),
+        ),
+        if (enabled && compact)
+          DropdownButtonFormField<int>(
+            key: ValueKey(options.readingBreakInterval),
+            initialValue: options.readingBreakInterval,
+            isExpanded: true,
+            itemHeight: null,
+            decoration: InputDecoration(labelText: s.readingBreakInterval),
+            items: [
+              for (final minutes in ReaderOptions.readingBreakIntervals)
+                DropdownMenuItem(
+                  value: minutes,
+                  child: Text(s.readingBreakMinutes(minutes)),
+                ),
+            ],
+            onChanged: intervalChanged,
+          ),
+        if (enabled && !compact) ...[
+          const Divider(),
+          Text(s.readingBreakInterval, style: theme.textTheme.titleSmall),
+          RadioGroup<int>(
+            groupValue: options.readingBreakInterval,
+            onChanged: intervalChanged,
+            child: Column(
+              children: [
+                for (final minutes in ReaderOptions.readingBreakIntervals)
+                  RadioListTile<int>(
+                    contentPadding: EdgeInsets.zero,
+                    value: minutes,
+                    title: Text(s.readingBreakMinutes(minutes)),
+                  ),
+              ],
+            ),
+          ),
+          Text(s.readingBreakActive, style: theme.textTheme.bodySmall),
+        ],
+      ],
+    );
   }
 }
 
@@ -87,8 +183,7 @@ class _LayoutOptions extends StatefulWidget {
 }
 
 class _LayoutOptionsState extends State<_LayoutOptions> {
-  double? _scrollSpeed,
-      _scrollInterval;
+  double? _scrollSpeed, _scrollInterval;
 
   void _save(ReaderOptions next) {
     savePreference(context, () => widget.settings.saveReaderOptions(next));
@@ -308,7 +403,10 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
               _save(options.copyWith(scrollSpeed: n.round()));
             },
           ),
-          Text(strings.readerOffsetHint, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            strings.readerOffsetHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           Text(
             strings.readerOptionValue(
               strings.optionsAutoScrollInterval,
@@ -379,7 +477,8 @@ class ReaderScrollbarControls extends StatefulWidget {
   final ReadingPreferences settings;
 
   @override
-  State<ReaderScrollbarControls> createState() => _ReaderScrollbarControlsState();
+  State<ReaderScrollbarControls> createState() =>
+      _ReaderScrollbarControlsState();
 }
 
 class _ReaderScrollbarControlsState extends State<ReaderScrollbarControls> {
@@ -397,81 +496,81 @@ class _ReaderScrollbarControlsState extends State<ReaderScrollbarControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(strings.showScrollbar),
-            value: options.showScrollbar,
-            onChanged: (value) => _save(options.copyWith(showScrollbar: value)),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.showScrollbar),
+          value: options.showScrollbar,
+          onChanged: (value) => _save(options.copyWith(showScrollbar: value)),
+        ),
+        if (options.showScrollbar) ...[
+          Text(strings.scrollbarMode, style: heading),
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final choice in DragMode.values)
+                ChoiceChip(
+                  label: Text(switch (choice) {
+                    DragMode.full => strings.full,
+                    DragMode.thumb => strings.partial,
+                    DragMode.disabled => strings.disable,
+                  }),
+                  selected: options.dragMode == choice,
+                  onSelected: (selected) {
+                    if (selected) _save(options.copyWith(dragMode: choice));
+                  },
+                ),
+            ],
           ),
-          if (options.showScrollbar) ...[
-            Text(strings.scrollbarMode, style: heading),
-            Wrap(
-              spacing: Space.sm,
-              children: [
-                for (final choice in DragMode.values)
-                  ChoiceChip(
-                    label: Text(switch (choice) {
-                      DragMode.full => strings.full,
-                      DragMode.thumb => strings.partial,
-                      DragMode.disabled => strings.disable,
-                    }),
-                    selected: options.dragMode == choice,
-                    onSelected: (selected) {
-                      if (selected) _save(options.copyWith(dragMode: choice));
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: Space.sm),
-            Text(
-              strings.readerOptionValue(
-                strings.optionsScrollbarWidth,
-                strings.formatNumber(
-                  (_scrollbarWidth ?? options.scrollbarWidth).round(),
-                ),
+          const SizedBox(height: Space.sm),
+          Text(
+            strings.readerOptionValue(
+              strings.optionsScrollbarWidth,
+              strings.formatNumber(
+                (_scrollbarWidth ?? options.scrollbarWidth).round(),
               ),
             ),
-            Slider(
-              key: const Key('reader-scrollbar-width'),
-              min: 2,
-              max: 12,
-              divisions: 10,
-              value: (_scrollbarWidth ?? options.scrollbarWidth).toDouble(),
-              semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-                strings.optionsScrollbarWidth,
-                strings.formatNumber(n.round()),
-              ),
-              onChanged: (n) => setState(() => _scrollbarWidth = n),
-              onChangeEnd: (n) {
-                setState(() => _scrollbarWidth = null);
-                _save(options.copyWith(scrollbarWidth: n.round()));
-              },
+          ),
+          Slider(
+            key: const Key('reader-scrollbar-width'),
+            min: 2,
+            max: 12,
+            divisions: 10,
+            value: (_scrollbarWidth ?? options.scrollbarWidth).toDouble(),
+            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+              strings.optionsScrollbarWidth,
+              strings.formatNumber(n.round()),
             ),
-            Text(
-              strings.readerOptionValue(
-                strings.optionsScrollbarPadding,
-                strings.formatNumber(
-                  (_scrollbarPadding ?? options.scrollbarPadding).round(),
-                ),
+            onChanged: (n) => setState(() => _scrollbarWidth = n),
+            onChangeEnd: (n) {
+              setState(() => _scrollbarWidth = null);
+              _save(options.copyWith(scrollbarWidth: n.round()));
+            },
+          ),
+          Text(
+            strings.readerOptionValue(
+              strings.optionsScrollbarPadding,
+              strings.formatNumber(
+                (_scrollbarPadding ?? options.scrollbarPadding).round(),
               ),
             ),
-            Slider(
-              key: const Key('reader-scrollbar-padding'),
-              min: 0,
-              max: 16,
-              divisions: 16,
-              value: (_scrollbarPadding ?? options.scrollbarPadding).toDouble(),
-              semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-                strings.optionsScrollbarPadding,
-                strings.formatNumber(n.round()),
-              ),
-              onChanged: (n) => setState(() => _scrollbarPadding = n),
-              onChangeEnd: (n) {
-                setState(() => _scrollbarPadding = null);
-                _save(options.copyWith(scrollbarPadding: n.round()));
-              },
+          ),
+          Slider(
+            key: const Key('reader-scrollbar-padding'),
+            min: 0,
+            max: 16,
+            divisions: 16,
+            value: (_scrollbarPadding ?? options.scrollbarPadding).toDouble(),
+            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
+              strings.optionsScrollbarPadding,
+              strings.formatNumber(n.round()),
             ),
-          ],
+            onChanged: (n) => setState(() => _scrollbarPadding = n),
+            onChangeEnd: (n) {
+              setState(() => _scrollbarPadding = null);
+              _save(options.copyWith(scrollbarPadding: n.round()));
+            },
+          ),
+        ],
       ],
     );
   }

@@ -140,9 +140,8 @@ class ChapterTools extends StatelessWidget {
               children: [
                 Text(
                   strings.chapters,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 if (visibleCount case final count?)
                   Text(
@@ -160,7 +159,9 @@ class ChapterTools extends StatelessWidget {
                 if (onDownload != null)
                   IconButton.filledTonal(
                     style: IconButton.styleFrom(
-                      shape: const RoundedRectangleBorder(borderRadius: Space.control),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: Space.control,
+                      ),
                     ),
                     tooltip: strings.downloadChapters,
                     icon: const Icon(Icons.download_outlined),

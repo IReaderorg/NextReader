@@ -2,7 +2,9 @@ part of 'similar_titles.dart';
 
 class _SimilarSourceSearch extends StatefulWidget {
   const _SimilarSourceSearch({
-    required this.page, required this.catalog, required this.options,
+    required this.page,
+    required this.catalog,
+    required this.options,
   });
   final SimilarTitles page;
   final SimilarCatalog catalog;
@@ -63,18 +65,22 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
   }
 
   bool get _allowed =>
-      mounted && !_expired && !page.settings.incognito &&
+      mounted &&
+      !_expired &&
+      !page.settings.incognito &&
       identical(widget.options, page.settings.similarTitles) &&
-      _owner?.sealed != true && _owner?.coverSession == _session &&
+      _owner?.sealed != true &&
+      _owner?.coverSession == _session &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   bool _eligible(InstalledSource entry) =>
-      entry.enabled && entry.source.canSearch &&
+      entry.enabled &&
+      entry.source.canSearch &&
       (!entry.source.adult || _owner?.session.adultLocked != true) &&
       identical(registry.find(entry.source.id), entry);
 
-  bool get _current => _allowed && _targets.every(_eligible) &&
-      _route?.isCurrent == true;
+  bool get _current =>
+      _allowed && _targets.every(_eligible) && _route?.isCurrent == true;
 
   void _policyChanged() {
     if (!_allowed || !_targets.every(_eligible)) _expire();
@@ -97,9 +103,12 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
       await registry.load();
       if (!_allowed) return;
       _changes = registry.changes.listen((_) => _expire());
-      final original = page.sourceId == null ? null : registry.find(page.sourceId!);
+      final original = page.sourceId == null
+          ? null
+          : registry.find(page.sourceId!);
       if (page.sourceId != null &&
-          (original == null || original.source.adult && _owner?.session.adultLocked == true)) {
+          (original == null ||
+              original.source.adult && _owner?.session.adultLocked == true)) {
         _expire();
         return;
       }
@@ -115,12 +124,18 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
       );
       if (!_allowed) return;
       final ids = plan.sourceIds.toSet();
-      if (ids.length > 8 || ids.any((id) => !entries.containsKey(id) || !_eligible(entries[id]!))) {
+      if (ids.length > 8 ||
+          ids.any(
+            (id) => !entries.containsKey(id) || !_eligible(entries[id]!),
+          )) {
         _expire();
         return;
       }
       _targets = [for (final id in ids) entries[id]!];
-      _terms = plan.terms.where((term) => term.trim().isNotEmpty).toSet().toList();
+      _terms = plan.terms
+          .where((term) => term.trim().isNotEmpty)
+          .toSet()
+          .toList();
       _term = _terms.firstOrNull;
     } catch (_) {
       _failed = true;
@@ -134,8 +149,11 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
     if (_searching || term == null || !_current || _targets.isEmpty) return;
     final request = ++_revision;
     bool active() => request == _revision && _current;
-    final approved = {for (final entry in _targets) entry.source.id: entry.source};
-    bool authorized(Source source) => active() && identical(approved[source.id], source);
+    final approved = {
+      for (final entry in _targets) entry.source.id: entry.source,
+    };
+    bool authorized(Source source) =>
+        active() && identical(approved[source.id], source);
     setState(() {
       _searching = true;
       _failures = 0;
@@ -144,26 +162,39 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
     });
     try {
       final response = await FindBooks(page.service.catalog)(
-        approved.values.toList(growable: false), term, 1,
+        approved.values.toList(growable: false),
+        term,
+        1,
         cancelled: () => !active(),
         authorized: authorized,
       );
       if (!active()) return;
       _failures = response.errors.length;
-      final matches = response.matches.where((item) =>
-          identical(approved[item.source.id], item.source) &&
-          item.source.base.origin == item.book.url.origin).take(512).toList();
-      final order = matches.isEmpty ? const <int>[] : await widget.catalog.rankSimilar(
-        title: page.title,
-        sourceId: page.sourceId,
-        originalUrl: page.originalUrl,
-        sourceIds: approved.keys.toList(growable: false),
-        options: widget.options,
-        matches: [
-          for (final match in matches)
-            (sourceId: match.source.id, url: match.book.url.toString(), title: match.book.title),
-        ],
-      );
+      final matches = response.matches
+          .where(
+            (item) =>
+                identical(approved[item.source.id], item.source) &&
+                item.source.base.origin == item.book.url.origin,
+          )
+          .take(512)
+          .toList();
+      final order = matches.isEmpty
+          ? const <int>[]
+          : await widget.catalog.rankSimilar(
+              title: page.title,
+              sourceId: page.sourceId,
+              originalUrl: page.originalUrl,
+              sourceIds: approved.keys.toList(growable: false),
+              options: widget.options,
+              matches: [
+                for (final match in matches)
+                  (
+                    sourceId: match.source.id,
+                    url: match.book.url.toString(),
+                    title: match.book.title,
+                  ),
+              ],
+            );
       if (!active()) return;
       _results = [
         for (final index in order)
@@ -187,7 +218,9 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
         builder: (_) => DetailsPage(
           match: match,
           onSave: (source, details, selection, {existing}) async {
-            if (!_allowed || !_targets.every(_eligible) || !identical(source, match.source)) {
+            if (!_allowed ||
+                !_targets.every(_eligible) ||
+                !identical(source, match.source)) {
               throw const SourceFailure(SourceIssue.changed);
             }
             await page.onSave!(source, details, selection, existing: existing);
@@ -211,7 +244,11 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
             : _loading
             ? const Center(child: LoadingSpinner())
             : _targets.isEmpty || _terms.isEmpty
-            ? Center(child: Text(_failed ? s.similarOnlineFailed : s.similarOnlineEmpty))
+            ? Center(
+                child: Text(
+                  _failed ? s.similarOnlineFailed : s.similarOnlineEmpty,
+                ),
+              )
             : ListView(
                 padding: const EdgeInsets.all(Space.page),
                 children: [
@@ -224,15 +261,17 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
                         ChoiceChip(
                           label: Text(term, softWrap: true),
                           selected: _term == term,
-                          onSelected: _searching ? null : (selected) {
-                            if (!selected) return;
-                            setState(() {
-                              _term = term;
-                              _results = null;
-                              _failed = false;
-                              _failures = 0;
-                            });
-                          },
+                          onSelected: _searching
+                              ? null
+                              : (selected) {
+                                  if (!selected) return;
+                                  setState(() {
+                                    _term = term;
+                                    _results = null;
+                                    _failed = false;
+                                    _failures = 0;
+                                  });
+                                },
                         ),
                     ],
                   ),
@@ -240,7 +279,10 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
                     ListTile(
                       title: Text(entry.source.name),
                       subtitle: Text(
-                        [entry.source.id, ...entry.source.effectiveOrigins].join('\n'),
+                        [
+                          entry.source.id,
+                          ...entry.source.effectiveOrigins,
+                        ].join('\n'),
                         textDirection: TextDirection.ltr,
                       ),
                     ),
@@ -267,11 +309,17 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
                   if (_results case final matches?) ...[
                     Semantics(
                       liveRegion: true,
-                      child: Text(s.similarOnlineStatus(matches.length, _failures)),
+                      child: Text(
+                        s.similarOnlineStatus(matches.length, _failures),
+                      ),
                     ),
                     for (final match in matches)
                       ListTile(
-                        title: Text(match.book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        title: Text(
+                          match.book.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         subtitle: Text(match.source.name),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _open(match),

@@ -1,0 +1,80 @@
+{
+  "profileMedia.editHint": {
+    "en": "Only changed fields are sent to your profile. Use public HTTPS image links without a login, query or fragment. Clear a link to remove the image. Some projects only allow username and wallet changes.",
+    "es": "Solo se envían los campos modificados al perfil. Usa enlaces HTTPS públicos sin credenciales, consulta ni fragmento. Borra un enlace para quitar la imagen. Algunos proyectos solo permiten cambiar el usuario y la cartera.",
+    "fa": "فقط موارد ویرایش‌شده به نمایه فرستاده می‌شوند. از پیوند عمومی HTTPS بدون اطلاعات ورود، پارامتر پرس‌وجو یا بخش نشانی استفاده کنید. برای حذف تصویر، پیوند را پاک کنید. برخی پروژه‌ها فقط تغییر نام کاربری و کیف پول را می‌پذیرند.",
+    "ar": "تُرسل الحقول المعدّلة فقط إلى ملفك. استخدم روابط صور HTTPS عامة دون بيانات دخول أو استعلام أو جزء مرجعي. امسح الرابط لإزالة الصورة. تسمح بعض المشروعات بتعديل اسم المستخدم والمحفظة فقط."
+  },
+  "profileMedia.avatarUrl": {
+    "en": "Profile photo URL",
+    "es": "URL de la foto de perfil",
+    "fa": "نشانی تصویر نمایه",
+    "ar": "رابط صورة الملف الشخصي"
+  },
+  "profileMedia.coverUrl": {
+    "en": "Cover image URL",
+    "es": "URL de la portada",
+    "fa": "نشانی تصویر پس‌زمینه",
+    "ar": "رابط صورة الغلاف"
+  },
+  "profileMedia.loadCover": {
+    "en": "Load profile cover",
+    "es": "Cargar portada del perfil",
+    "fa": "بارگیری پس‌زمینهٔ نمایه",
+    "ar": "تحميل غلاف الملف الشخصي"
+  },
+  "profileMedia.addBio": {
+    "en": "Edit profile to add a bio",
+    "es": "Edita tu perfil para añadir una biografía",
+    "fa": "برای افزودن معرفی، نمایه را ویرایش کنید",
+    "ar": "عدّل ملفك لإضافة نبذة عنك"
+  },
+  "profileMedia.social": {
+    "en": "Followers, activity and comments",
+    "es": "Seguidores, actividad y comentarios",
+    "fa": "دنبال‌کنندگان، فعالیت و دیدگاه‌ها",
+    "ar": "المتابعون والنشاط والتعليقات"
+  },
+  "profileMedia.socialRequest": {
+    "en": "Load follow counts, recent activity and up to 20 comments from Supabase",
+    "es": "Cargar las cifras de seguimiento, la actividad reciente y hasta 20 comentarios de Supabase",
+    "fa": "دریافت تعداد دنبال‌کنندگان و دنبال‌شوندگان، فعالیت اخیر و حداکثر ۲۰ دیدگاه از Supabase",
+    "ar": "تحميل أعداد المتابعين والحسابات المتابَعة والنشاط الأخير وما يصل إلى ٢٠ تعليقًا من Supabase"
+  },
+  "profileMedia.comments": {
+    "en": "Comments",
+    "es": "Comentarios",
+    "fa": "دیدگاه‌ها",
+    "ar": "التعليقات"
+  },
+  "profileMedia.recent": {
+    "en": "Recent activity",
+    "es": "Actividad reciente",
+    "fa": "فعالیت‌های اخیر",
+    "ar": "النشاط الأخير"
+  },
+  "profileMedia.unlocked": {
+    "en": "Achievement unlocked",
+    "es": "Logro desbloqueado",
+    "fa": "دستاورد باز شد",
+    "ar": "حصلت على إنجاز"
+  },
+  "profileMedia.reviewed": {
+    "en": "Reviewed",
+    "es": "Reseña publicada",
+    "fa": "نقد نوشته شد",
+    "ar": "كتبت مراجعة"
+  },
+  "profileMedia.voted": {
+    "en": "Voted",
+    "es": "Voto emitido",
+    "fa": "رأی داده شد",
+    "ar": "صوّتّ"
+  },
+  "profileMedia.chapter": {
+    "en": "Chapter {0}",
+    "es": "Capítulo {0}",
+    "fa": "فصل {0}",
+    "ar": "الفصل {0}"
+  }
+}

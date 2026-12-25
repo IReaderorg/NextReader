@@ -390,7 +390,9 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
               icon: Icons.bug_report_outlined,
               title: s.sourceReportBroken,
               subtitle: s.sourceReportBrokenHint,
-              onTap: _busy ? null : () => showProjectLink(context, ProjectLink.issues),
+              onTap: _busy
+                  ? null
+                  : () => showProjectLink(context, ProjectLink.issues),
             ),
             if (report.sha256.isEmpty) ...[
               const SizedBox(height: Space.sm),

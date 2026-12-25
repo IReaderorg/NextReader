@@ -33,10 +33,14 @@ final class _ReferencePalette {
     required this.inverseSurface,
     required this.onInverseSurface,
     required this.inversePrimary,
-    Color? bars,
-  }) : _bars = bars;
+    this._bars,
+  });
 
-  final Color background, outline, inverseSurface, onInverseSurface, inversePrimary;
+  final Color background,
+      outline,
+      inverseSurface,
+      onInverseSurface,
+      inversePrimary;
   final Color? _bars;
   final _Tones surface, primary, secondary, tertiary, error;
   Color get bars => _bars ?? surface.base;
@@ -45,27 +49,28 @@ final class _ReferencePalette {
 // Resolve a preview once per theme without constructing a full ThemeData.
 final _resolved = <Palette, _PaletteSpec>{};
 
-_PaletteSpec _referenceSpec(Palette choice) => _resolved.putIfAbsent(choice, () {
-  final colors = _referencePalettes[choice]!;
-  final surface = colors.surface;
-  final dark = choice.iReaderId!.isEven;
-  Color layer(double amount) =>
-      Color.lerp(surface.base, dark ? Colors.white : Colors.black, amount)!;
-  return _PaletteSpec(
-    dark: dark,
-    background: colors.background,
-    foreground: surface.onBase,
-    foregroundMuted: surface.muted,
-    primary: colors.primary.base,
-    onPrimary: colors.primary.onBase,
-    fill: colors.primary.container,
-    onFill: colors.primary.onContainer,
-    surfaceLow: layer(.04),
-    surfaceContainer: layer(.07),
-    surfaceHigh: layer(.10),
-    surfaceHighest: surface.container,
-  );
-});
+_PaletteSpec _referenceSpec(Palette choice) =>
+    _resolved.putIfAbsent(choice, () {
+      final colors = _referencePalettes[choice]!;
+      final surface = colors.surface;
+      final dark = choice.iReaderId!.isEven;
+      Color layer(double amount) =>
+          Color.lerp(surface.base, dark ? Colors.white : Colors.black, amount)!;
+      return _PaletteSpec(
+        dark: dark,
+        background: colors.background,
+        foreground: surface.onBase,
+        foregroundMuted: surface.muted,
+        primary: colors.primary.base,
+        onPrimary: colors.primary.onBase,
+        fill: colors.primary.container,
+        onFill: colors.primary.onContainer,
+        surfaceLow: layer(.04),
+        surfaceContainer: layer(.07),
+        surfaceHigh: layer(.10),
+        surfaceHighest: surface.container,
+      );
+    });
 
 // ITheme.defaultThemes, in the original negative ID order. Keep the table in
 // the application so theme choice, previews and restore also work offline.

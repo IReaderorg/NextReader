@@ -6,7 +6,10 @@ final class EngineAppUpdates implements AppUpdates {
   const EngineAppUpdates();
 
   @override
-  Future<StableRelease> check(String installed, {required bool approved}) async {
+  Future<StableRelease> check(
+    String installed, {
+    required bool approved,
+  }) async {
     if (!approved) throw ReleaseIssue.consent;
     try {
       await ensureEngine();

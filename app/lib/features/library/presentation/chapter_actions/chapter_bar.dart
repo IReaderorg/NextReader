@@ -182,7 +182,12 @@ class ChapterRow extends StatelessWidget {
         : null;
     final matcher = highlight;
     if (matcher == null && !matchNumber) {
-      return Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: style);
+      return Text(
+        label,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
     }
     final mark = TextStyle(
       backgroundColor: colors.tertiaryContainer,
@@ -202,10 +207,12 @@ class ChapterRow extends StatelessWidget {
       }
     }
     if (start < label.length) {
-      spans.add(TextSpan(
-        text: label.substring(start),
-        style: start == 0 && matchNumber ? mark : null,
-      ));
+      spans.add(
+        TextSpan(
+          text: label.substring(start),
+          style: start == 0 && matchNumber ? mark : null,
+        ),
+      );
     }
     return Text.rich(
       TextSpan(children: spans),
@@ -224,10 +231,12 @@ class ChapterRow extends StatelessWidget {
     // The status text also names the decorative bookmark and offline icons.
     final upload = info.uploadedAtMs;
     final status = [
-      if (showUpload && upload != null && upload > 0 && upload <= 253402300799999)
-        MaterialLocalizations.of(context).formatCompactDate(
-          DateTime.fromMillisecondsSinceEpoch(upload),
-        ),
+      if (showUpload &&
+          upload != null &&
+          upload > 0 &&
+          upload <= 253402300799999)
+        MaterialLocalizations.of(context)
+            .formatCompactDate(DateTime.fromMillisecondsSinceEpoch(upload)),
       if (info.bookmarked) strings.bookmarked,
       if (info.wasRead) strings.read,
       if (info.available)

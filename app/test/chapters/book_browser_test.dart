@@ -32,7 +32,9 @@ final _linked = (
   genres: null,
   publicationStatus: null,
   summary: 'Synthetic synopsis',
-  chapters: [(title: 'Part one', uploadedAtMs: null, url: Uri.parse('$_origin/part'))],
+  chapters: [
+    (title: 'Part one', uploadedAtMs: null, url: Uri.parse('$_origin/part')),
+  ],
 );
 
 const _preview = (

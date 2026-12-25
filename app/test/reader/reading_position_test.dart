@@ -117,6 +117,35 @@ class _Opening extends _Prepared implements ReaderChapterOpener {
   }
 }
 
+class _Preloading extends _Opening implements ReaderPreloader {
+  final preparedAhead = <int>[];
+  final resumed = <int>[];
+  bool changed = false;
+
+  @override
+  Future<PreloadedReading?> preloadReading(int id, int index) async {
+    preparedAhead.add(index);
+    return (
+      bookId: id,
+      index: index,
+      identity: 'previous-edition',
+      reading: await readPrepared(id, index),
+    );
+  }
+
+  @override
+  Future<OpenedReading?> openPreloaded(PreloadedReading chapter) async {
+    resumed.add(chapter.index);
+    if (changed) return null;
+    return (
+      reading: chapter.reading,
+      position: snapshot,
+      translation: translation,
+      translationUnavailable: unavailable,
+    );
+  }
+}
+
 Future<ReadingPreferences> _open(
   WidgetTester tester,
   _Library library, {
@@ -186,11 +215,62 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'staged chapter opens with the new translation and no second preparation',
+    (tester) async {
+      final library = _Preloading();
+      final settings = await _open(tester, library);
+      await settings.update(preloadNextChapter: true, autoTranslateNext: true);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(library.preparedAhead, [1]);
+      expect(library.openings, [0]);
+      library.translation = 'A newly saved translation.';
+      await tapVisible(tester, find.byTooltip(_labels(tester).nextChapter));
+      expect(library.resumed, [1]);
+      expect(library.openings, [0]);
+      expect(library.prepared, [0, 1]);
+      expect(
+        tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
+        library.translation,
+      );
+      await _back(tester);
+    },
+  );
+
+  for (final change in ['revision', 'privacy', 'memory']) {
+    testWidgets('preload falls back to explicit open after a $change change', (
+      tester,
+    ) async {
+      final library = _Preloading();
+      final settings = await _open(tester, library);
+      await settings.update(preloadNextChapter: true);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(library.preparedAhead, [1]);
+      switch (change) {
+        case 'revision':
+          library.changed = true;
+        case 'privacy':
+          await settings.update(incognito: true);
+        case 'memory':
+          tester.binding.handleMemoryPressure();
+      }
+      await tester.pump();
+      await tapVisible(tester, find.byTooltip(_labels(tester).nextChapter));
+      expect(library.resumed, change == 'revision' ? [1] : isEmpty);
+      expect(library.openings, [0, 1]);
+      await _back(tester);
+    });
+  }
+
   testWidgets('a chapter and its translation share the same opening', (
     tester,
   ) async {
     final library = _Opening();
-    await _open(tester, library);
+    final settings = await _open(tester, library);
+    await settings.update(showTranslatedContent: true);
+    await tester.pumpAndSettle();
     String body() => tester.widget<ChapterBody>(find.byType(ChapterBody)).text;
     expect(body(), startsWith('Amanece sobre el puerto.'));
     expect(library.attempts, ['start']);

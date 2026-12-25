@@ -173,7 +173,12 @@ class _BookBadges extends StatelessWidget {
       runSpacing: 4,
       children: [
         if (options.show(ShelfDisplay.total))
-          count(strings.totalChapters, book.count, colors.primary, colors.onPrimary),
+          count(
+            strings.totalChapters,
+            book.count,
+            colors.primary,
+            colors.onPrimary,
+          ),
         if (options.show(ShelfDisplay.unread) && unread > 0)
           count(strings.unread, unread, colors.primary, colors.onPrimary),
         if (options.show(ShelfDisplay.read) && book.count > unread)

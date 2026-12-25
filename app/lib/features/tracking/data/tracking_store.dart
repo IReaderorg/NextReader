@@ -226,58 +226,50 @@ final class EngineTrackingService implements TrackingService, TrackerSync {
   );
 
   @override
-  Future<List<TrackedBook>> linked(TrackerInfo account) => _run(
-    'linked',
-    (db) async {
-      final books = await api.trackingLinked(
-        db: db,
-        tracker: _tracker(account.tracker),
-        revision: account.revision,
-      );
-      return [
-        for (final book in books)
-          (
-            id: book.bookId,
-            title: book.title,
-            chapter: book.chapter,
-            chapterCount: book.chapterCount,
-          ),
-      ];
-    },
-  );
+  Future<List<TrackedBook>> linked(TrackerInfo account) =>
+      _run('linked', (db) async {
+        final books = await api.trackingLinked(
+          db: db,
+          tracker: _tracker(account.tracker),
+          revision: account.revision,
+        );
+        return [
+          for (final book in books)
+            (
+              id: book.bookId,
+              title: book.title,
+              chapter: book.chapter,
+              chapterCount: book.chapterCount,
+            ),
+        ];
+      });
 
   @override
   Future<TrackerPolicy> syncPolicy({
     String action = 'load',
     TrackerPolicy? policy,
-  }) => _run(
-    'policy',
-    (db) async {
-      final raw = await api.trackingSyncPolicy(
-        db: db,
-        action: action,
-        enabled: policy?.enabled ?? false,
-        minutes: policy?.minutes ?? 0,
-        wifi: policy?.wifi ?? false,
-      );
-      return (
-        enabled: raw.enabled,
-        minutes: raw.minutes,
-        wifi: raw.wifi,
-        history: <TrackerEvent>[
-          for (final event in raw.history)
-            (
-              at: DateTime.fromMillisecondsSinceEpoch(event.atSeconds * 1000),
-              automatic: event.automatic,
-              success: event.success,
-            ),
-        ],
-      );
-    },
-    vault: false,
-  );
-
-
+  }) => _run('policy', (db) async {
+    final raw = await api.trackingSyncPolicy(
+      db: db,
+      action: action,
+      enabled: policy?.enabled ?? false,
+      minutes: policy?.minutes ?? 0,
+      wifi: policy?.wifi ?? false,
+    );
+    return (
+      enabled: raw.enabled,
+      minutes: raw.minutes,
+      wifi: raw.wifi,
+      history: <TrackerEvent>[
+        for (final event in raw.history)
+          (
+            at: DateTime.fromMillisecondsSinceEpoch(event.atSeconds * 1000),
+            automatic: event.automatic,
+            success: event.success,
+          ),
+      ],
+    );
+  }, vault: false);
 
   @override
   Future<void> record({

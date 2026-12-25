@@ -22,5 +22,41 @@
     "es": "No se pudo actualizar la clasificación. La actualización automática está en pausa.",
     "fa": "دریافت رتبه‌بندی ممکن نشد. به‌روزرسانی خودکار متوقف شده است.",
     "ar": "تعذّر تحديث الترتيب. توقف التحديث التلقائي مؤقتًا."
+  },
+  "leaderboardExtra.donors": {
+    "en": "All donors",
+    "es": "Todos los donantes",
+    "fa": "همهٔ حامیان",
+    "ar": "جميع المتبرعين"
+  },
+  "leaderboardExtra.rank": {
+    "en": "Your donation rank",
+    "es": "Tu puesto por donaciones",
+    "fa": "رتبهٔ حمایت مالی شما",
+    "ar": "ترتيبك في التبرعات"
+  },
+  "leaderboardExtra.total": {
+    "en": "Total donated",
+    "es": "Total donado",
+    "fa": "مجموع کمک‌ها",
+    "ar": "إجمالي التبرعات"
+  },
+  "leaderboardExtra.badges": {
+    "en": "Badges owned",
+    "es": "Insignias obtenidas",
+    "fa": "نشان‌های من",
+    "ar": "الشارات المملوكة"
+  },
+  "leaderboardExtra.rarity": {
+    "en": "Highest badge rarity",
+    "es": "Mayor rareza de insignia",
+    "fa": "کمیاب‌ترین نشان",
+    "ar": "أعلى ندرة للشارات"
+  },
+  "leaderboardExtra.unranked": {
+    "en": "Your rank is unavailable.",
+    "es": "Tu puesto no está disponible.",
+    "fa": "رتبهٔ شما در دسترس نیست.",
+    "ar": "ترتيبك غير متاح."
   }
 }

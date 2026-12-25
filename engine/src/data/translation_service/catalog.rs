@@ -3,7 +3,10 @@
 use super::{Issue, access, checked_id, provider, queue, secret, session};
 use crate::domain::reading_preferences::ReadingServer;
 use std::{
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
@@ -59,18 +62,22 @@ pub fn approve(
         let tx = conn.transaction()?;
         let (server, _) = queue::settings(&tx, revision)?;
         provider::check_key(&server, &key)?;
-        let token: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
+        let token: String =
+            tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
         tx.commit()?;
-        local.catalog.insert(token.clone(), Arc::new(Grant {
-            revision,
-            server,
-            key,
-            titles,
-            descriptions,
-            started: Instant::now(),
-            cancelled: AtomicBool::new(false),
-            active: Mutex::new(()),
-        }));
+        local.catalog.insert(
+            token.clone(),
+            Arc::new(Grant {
+                revision,
+                server,
+                key,
+                titles,
+                descriptions,
+                started: Instant::now(),
+                cancelled: AtomicBool::new(false),
+                active: Mutex::new(()),
+            }),
+        );
         Ok(token)
     })
 }
@@ -92,19 +99,29 @@ pub fn translate(
     texts: Vec<String>,
 ) -> Result<Vec<String>, String> {
     checked_id(Some(token)).map_err(Issue::public)?;
-    if texts.is_empty() || texts.len() > MAX_TITLES || (description && texts.len() != 1)
-        || texts.iter().any(|text| text.trim().is_empty() || text.contains('\0'))
+    if texts.is_empty()
+        || texts.len() > MAX_TITLES
+        || (description && texts.len() != 1)
+        || texts
+            .iter()
+            .any(|text| text.trim().is_empty() || text.contains('\0'))
     {
         return Err(Issue::Rejected.public());
     }
-    if texts.iter().any(|text| text.len() > if description { MAX_INPUT } else { 1024 })
+    if texts
+        .iter()
+        .any(|text| text.len() > if description { MAX_INPUT } else { 1024 })
         || texts.iter().map(String::len).sum::<usize>() > MAX_INPUT
     {
         return Err(Issue::TooLarge.public());
     }
     let grant = access(db, |conn, _, local| {
         let grant = local.catalog.get(token).ok_or(Issue::Stale)?;
-        if !(if description { grant.descriptions } else { grant.titles }) {
+        if !(if description {
+            grant.descriptions
+        } else {
+            grant.titles
+        }) {
             return Err(Issue::Rejected);
         }
         let tx = conn.transaction()?;
@@ -113,13 +130,16 @@ pub fn translate(
         Ok(grant.clone())
     })?;
     let _active = grant.active.try_lock().map_err(|_| Issue::Busy.public())?;
-    let output = if grant.server.on_device() ||
-        matches!(grant.server.provider.as_str(), "googleTranslate" | "huggingFace") {
+    let output = if grant.server.on_device()
+        || matches!(
+            grant.server.provider.as_str(),
+            "googleTranslate" | "huggingFace"
+        ) {
         let mut results = Vec::with_capacity(texts.len());
         for text in &texts {
-            let mut plan = crate::domain::translation_service::Plan::for_server(
-                text.clone(), &grant.server,
-            ).map_err(Issue::public)?;
+            let mut plan =
+                crate::domain::translation_service::Plan::for_server(text.clone(), &grant.server)
+                    .map_err(Issue::public)?;
             while let Some(inputs) = plan.next() {
                 let values = translate_checked(db, &grant, &inputs)?;
                 plan.accept(values).map_err(Issue::public)?;
@@ -131,10 +151,13 @@ pub fn translate(
         let values = texts.iter().map(String::as_str).collect::<Vec<_>>();
         translate_checked(db, &grant, &values)?
     };
-    if output.len() != texts.len() || output.iter().any(|value| {
-        value.trim().is_empty() || value.contains('\0') ||
-            value.len() > if description { 64 * 1024 } else { 4096 }
-    }) {
+    if output.len() != texts.len()
+        || output.iter().any(|value| {
+            value.trim().is_empty()
+                || value.contains('\0')
+                || value.len() > if description { 64 * 1024 } else { 4096 }
+        })
+    {
         return Err(Issue::BadResponse.public());
     }
     Ok(output)
@@ -149,7 +172,13 @@ fn translate_checked(db: &str, grant: &Grant, values: &[&str]) -> Result<Vec<Str
         current()?;
         return Ok(output);
     }
-    let delay = Duration::from_millis(grant.server.tuning.as_ref().map_or(3000, |t| u64::from(t.delay_ms)));
+    let delay = Duration::from_millis(
+        grant
+            .server
+            .tuning
+            .as_ref()
+            .map_or(3000, |t| u64::from(t.delay_ms)),
+    );
     let shared = session(db).map_err(Issue::public)?;
     let start = Instant::now();
     loop {
@@ -157,7 +186,9 @@ fn translate_checked(db: &str, grant: &Grant, values: &[&str]) -> Result<Vec<Str
             return Err(Issue::Cancelled.public());
         }
         let mut local = shared.lock().map_err(|_| Issue::Storage.public())?;
-        let remaining = local.last_request.map_or(Duration::ZERO, |last| delay.saturating_sub(last.elapsed()));
+        let remaining = local
+            .last_request
+            .map_or(Duration::ZERO, |last| delay.saturating_sub(last.elapsed()));
         // Yield to interactive chapter translation. Do not retry failed HTTP requests.
         if !local.active[1] && remaining.is_zero() {
             local.last_request = Some(Instant::now());
@@ -169,12 +200,14 @@ fn translate_checked(db: &str, grant: &Grant, values: &[&str]) -> Result<Vec<Str
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    let current = || access(db, |conn, _, _| {
-        let tx = conn.transaction()?;
-        grant.current(&tx)?;
-        tx.commit()?;
-        Ok(())
-    });
+    let current = || {
+        access(db, |conn, _, _| {
+            let tx = conn.transaction()?;
+            grant.current(&tx)?;
+            tx.commit()?;
+            Ok(())
+        })
+    };
     current()?;
     let output = provider::translate(&grant.server, values, &grant.key, &grant.cancelled)
         .map_err(Issue::public)?;

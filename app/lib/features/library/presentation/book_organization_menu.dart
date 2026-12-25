@@ -18,7 +18,8 @@ class BookOrganizationMenu extends PopupMenuEntry<String> {
   double get height => 2 * kMinInteractiveDimension;
 
   @override
-  bool represents(String? value) => const {'archive', 'unarchive', 'pin', 'unpin'}.contains(value);
+  bool represents(String? value) =>
+      const {'archive', 'unarchive', 'pin', 'unpin'}.contains(value);
 
   @override
   State<BookOrganizationMenu> createState() => _BookOrganizationMenuState();

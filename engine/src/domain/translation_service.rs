@@ -11,7 +11,9 @@ pub struct TranslationModel {
     pub name: String,
 }
 
+mod columns;
 mod plan;
+pub use columns::bilingual_columns;
 pub(crate) use plan::{MAX_INPUT_BYTES, Plan, validate_input};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -75,6 +77,15 @@ impl TranslationIssue {
     }
 }
 
+/// Local preview for one explicitly approved follow-up. Never return the body.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextTranslation {
+    pub chapter_index: u32,
+    pub title: String,
+    pub identity: String,
+}
+
 /// A missing text selects a background group of local chapters. A supplied
 /// text is checked against the selected chapter, or used only for speech when
 /// there is no chapter index. The secret never belongs to persisted state.
@@ -124,13 +135,18 @@ pub struct TranslationState {
     pub submitted: Vec<String>,
 }
 
-/// Preserve line breaks inside a paragraph. A blank side passes the other
-/// string through verbatim. Iterate both sides without collecting paragraphs.
-pub fn bilingual(original: String, translated: String) -> Result<String, String> {
+fn bilingual_limits(original: &str, translated: &str) -> Result<(), String> {
     const MAX_ORIGINAL: usize = 32 * 1024 * 1024;
     if original.len() > MAX_ORIGINAL || translated.len() > plan::MAX_OUTPUT_BYTES {
         return Err(TranslationIssue::TooLarge.public());
     }
+    Ok(())
+}
+
+/// Preserve line breaks inside a paragraph. A blank side passes the other
+/// string through verbatim. Iterate both sides without collecting paragraphs.
+pub fn bilingual(original: String, translated: String) -> Result<String, String> {
+    bilingual_limits(&original, &translated)?;
     static BREAK: OnceLock<regex::Regex> = OnceLock::new();
     let split = BREAK.get_or_init(|| {
         regex::Regex::new(r"\r?\n[\s\u{feff}]*\r?\n").expect("paragraph delimiter")

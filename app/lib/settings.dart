@@ -130,8 +130,9 @@ class ReadingPreferences extends ChangeNotifier {
     this._store, {
     ReaderFontRepository? fontRepository,
     bool restoreFont = true,
+    bool tablet = false,
     this.backdrop,
-  }) {
+  }) : _initialType = (tablet ? ReaderPreset.tablet : ReaderPreset.all).first {
     final repository =
         fontRepository ?? (_store == null ? null : readerFontRepository);
     fonts = repository == null
@@ -149,10 +150,17 @@ class ReadingPreferences extends ChangeNotifier {
 
   /// A player can change layout without taking ownership of file selection.
   ReadingPreferences.preview(ReadingPreferences parent)
-    : _store = null,
+    : _initialType = parent._initialType,
+      _store = null,
       backdrop = null,
       fonts = parent.fonts {
     bilingualMode = parent.bilingualMode;
+    autoSaveTranslations = parent.autoSaveTranslations;
+    applyGlossaryToTranslations = parent.applyGlossaryToTranslations;
+    showTranslatedContent = parent.showTranslatedContent;
+    readTranslatedAloud = parent.readTranslatedAloud;
+    queueNextTranslation = parent.queueNextTranslation;
+    autoTranslateNext = parent.autoTranslateNext;
     bilingualLayout = parent.bilingualLayout;
     showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
@@ -260,7 +268,9 @@ class ReadingPreferences extends ChangeNotifier {
     if (!remindLater && next is int && next > now.millisecondsSinceEpoch) {
       return false;
     }
-    final due = now.add(Duration(days: remindLater ? 7 : 1)).millisecondsSinceEpoch;
+    final due = now
+        .add(Duration(days: remindLater ? 7 : 1))
+        .millisecondsSinceEpoch;
     _nextCheck = due;
     final store = _store;
     return store == null || await store.setInt(_nextCheckKey, due);
@@ -275,10 +285,14 @@ class ReadingPreferences extends ChangeNotifier {
   static const _readingRefreshKey = 'leaderboardRealtimeEnabled.v1';
   static const _donationRefreshKey = 'donationLeaderboardRealtimeEnabled.v1';
   late bool leaderboardRefresh = _store?.get(_readingRefreshKey) == true;
-  late bool donationLeaderboardRefresh = _store?.get(_donationRefreshKey) == true;
+  late bool donationLeaderboardRefresh =
+      _store?.get(_donationRefreshKey) == true;
   bool savingLeaderboardRefresh = false;
 
-  Future<void> saveLeaderboardRefresh(bool value, {required bool donations}) async {
+  Future<void> saveLeaderboardRefresh(
+    bool value, {
+    required bool donations,
+  }) async {
     if (savingLeaderboardRefresh) return;
     final key = donations ? _donationRefreshKey : _readingRefreshKey;
     void setEnabled(bool enabled) {
@@ -336,16 +350,20 @@ class ReadingPreferences extends ChangeNotifier {
 
   SharingOptions _loadSharing() {
     final values = _store?.get(_shareKey);
-    if (values is! List<String> || (values.length != 6 && values.length != 8 && values.length != 9) ||
-        values[0].length > 12 || values[1].length > 48) {
+    if (values is! List<String> ||
+        (values.length != 6 && values.length != 8 && values.length != 9) ||
+        values[0].length > 12 ||
+        values[1].length > 48) {
       return const SharingOptions();
     }
     final rating = double.tryParse(values[2]);
     return SharingOptions(
       language: values[0],
       contributor: values[1],
-      minimumRating: rating != null && rating.isFinite && rating >= 0 && rating <= 5
-          ? rating : 0,
+      minimumRating:
+          rating != null && rating.isFinite && rating >= 0 && rating <= 5
+          ? rating
+          : 0,
       askCommunityFirst: values[3] == '1',
       offerContribution: values[4] == '1',
       aiOnly: values[5] != '0',
@@ -357,15 +375,18 @@ class ReadingPreferences extends ChangeNotifier {
 
   Future<void> saveSharing(SharingOptions value) async {
     final store = _store;
-    if (store != null && !await store.setStringList(_shareKey, [
-      value.language, value.contributor, value.minimumRating.toString(),
-      value.askCommunityFirst ? '1' : '0',
-      value.offerContribution ? '1' : '0',
-      value.aiOnly ? '1' : '0',
-      value.showContributorBadge ? '1' : '0',
-      value.showMature ? '1' : '0',
-      value.autoShare ? '1' : '0',
-    ])) {
+    if (store != null &&
+        !await store.setStringList(_shareKey, [
+          value.language,
+          value.contributor,
+          value.minimumRating.toString(),
+          value.askCommunityFirst ? '1' : '0',
+          value.offerContribution ? '1' : '0',
+          value.aiOnly ? '1' : '0',
+          value.showContributorBadge ? '1' : '0',
+          value.showMature ? '1' : '0',
+          value.autoShare ? '1' : '0',
+        ])) {
       throw StateError('Could not save translation preferences.');
     }
     sharedTranslation = value;
@@ -391,19 +412,24 @@ class ReadingPreferences extends ChangeNotifier {
         (option) => option.name == stored[3],
         orElse: () => SimilarMatch.name,
       ),
-      limit: switch (stored[4]) { '5' => 5, '15' => 15, _ => 10 },
+      limit: switch (stored[4]) {
+        '5' => 5,
+        '15' => 15,
+        _ => 10,
+      },
     );
   }
 
   Future<void> saveSimilarTitles(SimilarOptions value) async {
     final store = _store;
-    if (store != null && !await store.setStringList(_similarKey, [
-      value.enabled ? '1' : '0',
-      value.exploreOnly ? '1' : '0',
-      value.source.name,
-      value.match.name,
-      value.limit.toString(),
-    ])) {
+    if (store != null &&
+        !await store.setStringList(_similarKey, [
+          value.enabled ? '1' : '0',
+          value.exploreOnly ? '1' : '0',
+          value.source.name,
+          value.match.name,
+          value.limit.toString(),
+        ])) {
       throw StateError('Could not save similar title preferences.');
     }
     similarTitles = value;
@@ -425,12 +451,26 @@ class ReadingPreferences extends ChangeNotifier {
     orElse: () => _palette,
   );
   Palette _palette = Palette.system;
-  late double size = _store?.getDouble('size') ?? 20;
-  late double leading = _store?.getDouble('leading') ?? 1.55;
-  static const _readerKey = 'readerOptions.v1';
-  late ReaderOptions _readerOptions = ReaderOptions.restore(
-    _store?.get(_readerKey),
+  final ReaderPreset _initialType;
+  late double size = ReaderPreset.boundedSize(
+    _store?.getDouble('size') ?? _initialType.fontSize,
   );
+  late double leading = _initialLeading();
+
+  double _initialLeading() {
+    final stored = _store?.getDouble('leading');
+    final value =
+        stored ??
+        (_store?.containsKey('size') == true ? 1.55 : _initialType.lineHeight);
+    final raw = value * size;
+    final line = ReaderPreset.boundedLine(raw, size);
+    return line == raw ? value : line / size;
+  }
+
+  static const _readerKey = 'readerOptions.v1';
+  late ReaderOptions _readerOptions = _store?.containsKey(_readerKey) == true
+      ? ReaderOptions.restore(_store?.get(_readerKey))
+      : const ReaderOptions(paragraphGap: 4);
   ReaderOptions get readerOptions => _readerOptions;
   double get sideMargin =>
       readerOptions.margin?.toDouble() ?? size.clamp(12, 32);
@@ -469,8 +509,23 @@ class ReadingPreferences extends ChangeNotifier {
   late bool bilingualMode = _store?.getBool('bilingualMode') ?? false;
   late BilingualLayout bilingualLayout = BilingualLayout.values.firstWhere(
     (v) => v.name == _store?.getString('bilingualLayout.v1'),
-    orElse: () => BilingualLayout.interleaved,
+    orElse: () => _store?.containsKey('bilingualMode') == true
+        ? BilingualLayout.interleaved
+        : BilingualLayout.sideBySide,
   );
+  // Earlier releases showed a translation on initial entry. Honor any
+  // explicit bilingual or advance choice, without opting into network jobs.
+  late bool autoSaveTranslations =
+      _store?.getBool('autoSaveTranslations.v1') ?? true;
+  late bool applyGlossaryToTranslations =
+      _store?.getBool('applyGlossaryToTranslations.v1') ?? true;
+  late bool showTranslatedContent =
+      _store?.getBool('showTranslatedContent.v1') ??
+      (bilingualMode || (_store?.containsKey('autoTranslateNext') ?? false));
+  late bool readTranslatedAloud =
+      _store?.getBool('readTranslatedAloud.v1') ?? false;
+  late bool queueNextTranslation =
+      _store?.getBool('queueNextTranslation.v1') ?? false;
   late bool autoTranslateNext = _store?.getBool('autoTranslateNext') ?? false;
   late bool showHistoryTab = _store?.getBool('showHistoryTab.v1') ?? true;
   late bool maxPerformanceMode =
@@ -513,29 +568,35 @@ class ReadingPreferences extends ChangeNotifier {
   String appFontFamily(AppTypeface face) => switch (face) {
     AppTypeface.roboto => sansReaderFamily,
     AppTypeface.lora => serifReaderFamily,
-    AppTypeface.reader => fonts?.active?.family ??
-        (serif ? serifReaderFamily : sansReaderFamily),
+    AppTypeface.reader =>
+      fonts?.active?.family ?? (serif ? serifReaderFamily : sansReaderFamily),
   };
 
-  late bool downloadNewChapters = _store?.getBool('downloadNewChapters.v1') ?? false;
+  late bool downloadNewChapters =
+      _store?.getBool('downloadNewChapters.v1') ?? false;
   late bool confirmExit = _store?.getBool('confirmExit.v1') ?? false;
   late bool preloadOnWifi = _store?.getBool('preloadOnWifi.v1') ?? false;
   late bool preloadNextChapter =
       _store?.getBool('preloadNextChapter.v1') ?? false;
-  late String preferredQuoteStyle = _store?.getString('preferredQuoteStyle.v1') ?? 'gradientSunset';
+  late String preferredQuoteStyle =
+      _store?.getString('preferredQuoteStyle.v1') ?? 'gradientSunset';
 
   Future<void> savePreferredQuoteStyle(String value) async {
     if (preferredQuoteStyle == value) return;
     final store = _store;
-    if (store != null && !await store.setString('preferredQuoteStyle.v1', value)) {
+    if (store != null &&
+        !await store.setString('preferredQuoteStyle.v1', value)) {
       throw StateError('quote.style');
     }
     preferredQuoteStyle = value;
   }
 
-  late bool showCharacterArtInDetails = _store?.getBool('showCharacterArtInDetails.v1') ?? false;
-  late bool onlyUpdateOnFinding = _store?.getBool('onlyUpdateOnFinding.v1') ?? false;
-  late bool showLastUpdateTime = _store?.getBool('showLastUpdateTime.v1') ?? true;
+  late bool showCharacterArtInDetails =
+      _store?.getBool('showCharacterArtInDetails.v1') ?? false;
+  late bool onlyUpdateOnFinding =
+      _store?.getBool('onlyUpdateOnFinding.v1') ?? false;
+  late bool showLastUpdateTime =
+      _store?.getBool('showLastUpdateTime.v1') ?? true;
   late bool showLibraryFab = _store?.getBool('showLibraryFab.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
@@ -562,9 +623,13 @@ class ReadingPreferences extends ChangeNotifier {
 
   // Before per-orientation settings a saved column count applied in both
   // orientations. Keep even an explicit Auto (0) until the reader changes it.
-  late int columns = (_store?.getInt('columns') ?? defaultPortraitColumns).clamp(0, 8);
-  late int landscapeColumns = (_store?.getInt('columnsLandscape.v1') ??
-      _store?.getInt('columns') ?? defaultLandscapeColumns).clamp(0, 8);
+  late int columns = (_store?.getInt('columns') ?? defaultPortraitColumns)
+      .clamp(0, 8);
+  late int landscapeColumns =
+      (_store?.getInt('columnsLandscape.v1') ??
+              _store?.getInt('columns') ??
+              defaultLandscapeColumns)
+          .clamp(0, 8);
 
   int columnsFor(Orientation orientation) =>
       orientation == Orientation.landscape ? landscapeColumns : columns;
@@ -583,6 +648,11 @@ class ReadingPreferences extends ChangeNotifier {
     bool? incognito,
     bool? bilingualMode,
     BilingualLayout? bilingualLayout,
+    bool? autoSaveTranslations,
+    bool? applyGlossaryToTranslations,
+    bool? showTranslatedContent,
+    bool? readTranslatedAloud,
+    bool? queueNextTranslation,
     bool? autoTranslateNext,
     bool? showHistoryTab,
     bool? maxPerformanceMode,
@@ -631,13 +701,17 @@ class ReadingPreferences extends ChangeNotifier {
       _palette = palette;
       if (store != null) writes.add(store.setString('palette', palette.name));
     }
-    if (size != null) {
-      this.size = size;
-      if (store != null) writes.add(store.setDouble('size', size));
-    }
-    if (leading != null) {
-      this.leading = leading;
-      if (store != null) writes.add(store.setDouble('leading', leading));
+    if (size != null || leading != null) {
+      final nextSize = ReaderPreset.boundedSize(size ?? this.size);
+      final ratio = leading ?? this.leading;
+      final raw = nextSize * ratio;
+      final height = ReaderPreset.boundedLine(raw, nextSize);
+      this.size = nextSize;
+      this.leading = height == raw ? ratio : height / nextSize;
+      if (store != null) {
+        writes.add(store.setDouble('size', nextSize));
+        writes.add(store.setDouble('leading', this.leading));
+      }
     }
     if (trackReading != null) {
       this.trackReading = trackReading;
@@ -671,6 +745,16 @@ class ReadingPreferences extends ChangeNotifier {
       this.serif = serif;
       if (store != null) writes.add(store.setBool('serif', serif));
     }
+    // Capture the legacy defaults before writing either of the old flags.
+    // Otherwise a first toggle could look like an upgrade on the next launch.
+    if (store != null && (bilingualMode != null || autoTranslateNext != null)) {
+      if (!store.containsKey('showTranslatedContent.v1')) {
+        showTranslatedContent ??= this.showTranslatedContent;
+      }
+      if (bilingualMode != null && !store.containsKey('bilingualLayout.v1')) {
+        bilingualLayout ??= this.bilingualLayout;
+      }
+    }
     if (bilingualMode != null) {
       this.bilingualMode = bilingualMode;
       if (store != null) {
@@ -683,6 +767,49 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setString('bilingualLayout.v1', bilingualLayout.name));
       }
     }
+    if (autoSaveTranslations != null) {
+      this.autoSaveTranslations = autoSaveTranslations;
+      if (store != null) {
+        writes.add(
+          store.setBool('autoSaveTranslations.v1', autoSaveTranslations),
+        );
+      }
+    }
+    if (applyGlossaryToTranslations != null) {
+      this.applyGlossaryToTranslations = applyGlossaryToTranslations;
+      if (store != null) {
+        writes.add(
+          store.setBool(
+            'applyGlossaryToTranslations.v1',
+            applyGlossaryToTranslations,
+          ),
+        );
+      }
+    }
+    if (showTranslatedContent != null) {
+      this.showTranslatedContent = showTranslatedContent;
+      if (store != null) {
+        writes.add(
+          store.setBool('showTranslatedContent.v1', showTranslatedContent),
+        );
+      }
+    }
+    if (readTranslatedAloud != null) {
+      this.readTranslatedAloud = readTranslatedAloud;
+      if (store != null) {
+        writes.add(
+          store.setBool('readTranslatedAloud.v1', readTranslatedAloud),
+        );
+      }
+    }
+    if (queueNextTranslation != null) {
+      this.queueNextTranslation = queueNextTranslation;
+      if (store != null) {
+        writes.add(
+          store.setBool('queueNextTranslation.v1', queueNextTranslation),
+        );
+      }
+    }
     if (autoTranslateNext != null) {
       this.autoTranslateNext = autoTranslateNext;
       if (store != null) {
@@ -691,7 +818,9 @@ class ReadingPreferences extends ChangeNotifier {
     }
     if (showHistoryTab != null) {
       this.showHistoryTab = showHistoryTab;
-      if (store != null) writes.add(store.setBool('showHistoryTab.v1', showHistoryTab));
+      if (store != null) {
+        writes.add(store.setBool('showHistoryTab.v1', showHistoryTab));
+      }
     }
     if (maxPerformanceMode != null) {
       this.maxPerformanceMode = maxPerformanceMode;
@@ -762,7 +891,9 @@ class ReadingPreferences extends ChangeNotifier {
     }
     if (materialYou != null) {
       this.materialYou = materialYou;
-      if (store != null) writes.add(store.setBool('materialYou.v1', materialYou));
+      if (store != null) {
+        writes.add(store.setBool('materialYou.v1', materialYou));
+      }
     }
     if (coverTheme != null) {
       this.coverTheme = coverTheme;
@@ -797,7 +928,9 @@ class ReadingPreferences extends ChangeNotifier {
     if (downloadNewChapters != null) {
       this.downloadNewChapters = downloadNewChapters;
       if (store != null) {
-        writes.add(store.setBool('downloadNewChapters.v1', downloadNewChapters));
+        writes.add(
+          store.setBool('downloadNewChapters.v1', downloadNewChapters),
+        );
       }
     }
     if (confirmExit != null) {
@@ -821,13 +954,20 @@ class ReadingPreferences extends ChangeNotifier {
     if (showCharacterArtInDetails != null) {
       this.showCharacterArtInDetails = showCharacterArtInDetails;
       if (store != null) {
-        writes.add(store.setBool('showCharacterArtInDetails.v1', showCharacterArtInDetails));
+        writes.add(
+          store.setBool(
+            'showCharacterArtInDetails.v1',
+            showCharacterArtInDetails,
+          ),
+        );
       }
     }
     if (onlyUpdateOnFinding != null) {
       this.onlyUpdateOnFinding = onlyUpdateOnFinding;
       if (store != null) {
-        writes.add(store.setBool('onlyUpdateOnFinding.v1', onlyUpdateOnFinding));
+        writes.add(
+          store.setBool('onlyUpdateOnFinding.v1', onlyUpdateOnFinding),
+        );
       }
     }
     if (showLastUpdateTime != null) {
@@ -849,7 +989,10 @@ class ReadingPreferences extends ChangeNotifier {
     }
     if (columns != null || landscapeColumns != null) {
       // Capture the legacy fallback before writing the new portrait value.
-      this.landscapeColumns = (landscapeColumns ?? this.landscapeColumns).clamp(0, 8);
+      this.landscapeColumns = (landscapeColumns ?? this.landscapeColumns).clamp(
+        0,
+        8,
+      );
       if (store != null) {
         writes.add(store.setInt('columnsLandscape.v1', this.landscapeColumns));
       }
@@ -872,11 +1015,16 @@ class ReadingPreferences extends ChangeNotifier {
   }
 
   bool matchesPreset(ReaderPreset preset) =>
-      fonts?.active == null &&
+      (fonts?.active == null || fonts?.active?.name == preset.fontName) &&
       serif == preset.serif &&
       size == preset.fontSize &&
       (leading - preset.lineHeight).abs() < .000001 &&
       sideMargin == preset.margin &&
+      (preset.paragraphGap == null ||
+          paragraphSpace == preset.paragraphGap &&
+              readerOptions.paragraphIndent == preset.indent &&
+              readerOptions.weight == preset.weight &&
+              readerOptions.letterSpacing == preset.letterSpacing) &&
       palette == _presetPalette(preset) &&
       (!(preset.eInk || preset.oled) ||
           (readerOptions.ink == null && readerOptions.paper == null));
@@ -895,6 +1043,10 @@ class ReadingPreferences extends ChangeNotifier {
     await saveReaderOptions(
       readerOptions.copyWith(
         margin: preset.margin,
+        paragraphGap: preset.paragraphGap,
+        paragraphIndent: preset.indent,
+        weight: preset.weight,
+        letterSpacing: preset.letterSpacing,
         resetInk: resetColors,
         resetPaper: resetColors,
       ),
@@ -905,18 +1057,23 @@ class ReadingPreferences extends ChangeNotifier {
   /// language, library layout, performance, and novel info preferences intact.
   Future<void> resetReaderDefaults() async {
     await update(
-      size: 20,
-      leading: 1.55,
+      size: _initialType.fontSize,
+      leading: _initialType.lineHeight,
       serif: true,
       showPageNumber: true,
       showCurrentTime: false,
       keepScreenOn: false,
       bilingualMode: false,
-      bilingualLayout: BilingualLayout.interleaved,
+      bilingualLayout: BilingualLayout.sideBySide,
+      autoSaveTranslations: true,
+      applyGlossaryToTranslations: true,
+      showTranslatedContent: false,
+      readTranslatedAloud: false,
+      queueNextTranslation: false,
       autoTranslateNext: false,
       preloadNextChapter: false,
     );
-    await saveReaderOptions(const ReaderOptions());
+    await saveReaderOptions(const ReaderOptions(paragraphGap: 4));
   }
 
   /// Restores library shelf layout, columns, filters, sort and FAB defaults
@@ -1154,7 +1311,8 @@ extension ReaderDisplayControls on ReadingPreferences {
       subtitle: hint == null ? null : Text(hint),
       value: hint == null && keepScreenOn,
       onChanged: hint == null
-          ? (value) => savePreference(context, () => update(keepScreenOn: value))
+          ? (value) =>
+                savePreference(context, () => update(keepScreenOn: value))
           : null,
     );
   }
@@ -1196,9 +1354,8 @@ extension ReaderDisplayControls on ReadingPreferences {
           title: Text(labels.readerWifiPreload),
           subtitle: Text(labels.readerWifiPreloadHint),
           value: preloadOnWifi,
-          onChanged: (value) => savePreference(
-            context, () => update(preloadOnWifi: value),
-          ),
+          onChanged: (value) =>
+              savePreference(context, () => update(preloadOnWifi: value)),
         ),
     ];
   }
@@ -1238,8 +1395,13 @@ extension ReaderTypography on ReadingPreferences {
   );
 
   TextStyle get prose => TextStyle(
-    fontFamily: fonts?.active?.family ??
-        (serif ? serifReaderFamily : appTypeface == AppTypeface.roboto ? null : sansReaderFamily),
+    fontFamily:
+        fonts?.active?.family ??
+        (serif
+            ? serifReaderFamily
+            : appTypeface == AppTypeface.roboto
+            ? null
+            : sansReaderFamily),
     fontFamilyFallback: ReaderDesign.proseFallback,
     fontSize: size,
     height: (size * leading).round() / size,

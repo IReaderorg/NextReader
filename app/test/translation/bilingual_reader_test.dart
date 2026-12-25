@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/reader/domain/bilingual.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/translation/data/translation_service.dart';
@@ -20,6 +21,7 @@ void main() {
   Future<ReadingPreferences> open(
     WidgetTester tester, {
     bool autoNext = false,
+    bool translated = true,
   }) async {
     final library = PreviewLibrary(empty: true);
     final book = await library.saveBook('Voyage', 'Ada', [
@@ -42,7 +44,11 @@ void main() {
     }
     addTearDown(() => savedTranslations.delete(book.id));
     final settings = ReadingPreferences(null);
-    await settings.update(autoTranslateNext: autoNext);
+    await settings.update(
+      autoTranslateNext: autoNext,
+      showTranslatedContent: translated,
+      bilingualLayout: BilingualLayout.interleaved,
+    );
     await settings.saveReaderOptions(
       const ReaderOptions(mode: ReadingMode.continuous, transitions: false),
     );
@@ -69,6 +75,21 @@ void main() {
     addTearDown(() => testTranslationService = previous);
     testTranslationService = service = TranslationFixture();
   });
+
+  testWidgets(
+    'displaying a saved translation can be changed without a submission',
+    (tester) async {
+      final settings = await open(tester, translated: false);
+      expect(find.textContaining('Original one.'), findsOneWidget);
+      await settings.update(showTranslatedContent: true);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Premier.'), findsOneWidget);
+      await settings.update(showTranslatedContent: false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Original one.'), findsOneWidget);
+      expect(service.submissions, isEmpty);
+    },
+  );
 
   testWidgets(
     'bilingual text is requested once on enable and reused on rebuild',

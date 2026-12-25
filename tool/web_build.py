@@ -161,10 +161,10 @@ def main(args):
     try:
         if options.action == "ensure":
             def compile_web():
-                options = BUILD[1:]
+                build_args = BUILD[1:]
                 if cache.community_defaults().is_file():
-                    options.append("--dart-define-from-file=../.local/ireader-community.json")
-                subprocess.run([shutil.which("flutter") or "flutter", *options], cwd=cache.app, check=True,
+                    build_args.append("--dart-define-from-file=../.local/ireader-community.json")
+                subprocess.run([shutil.which("flutter") or "flutter", *build_args], cwd=cache.app, check=True,
                                stdout=sys.stderr if options.json else None)
             state = {"version": 1, "cache": "web", "action": cache.ensure(compile_web)}
         else:

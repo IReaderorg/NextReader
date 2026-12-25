@@ -20,7 +20,8 @@ TranslationService get translationService =>
     : _engine;
 
 /// The same typed calls serve native Flutter and the local web server.
-final class EngineTranslationService implements TranslationService, CatalogTranslator {
+final class EngineTranslationService
+    implements TranslationService, CatalogTranslator, FollowingTranslation {
   EngineTranslationService({String? database})
     : _location = EngineDatabase(database);
 
@@ -32,27 +33,37 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
     required bool titles,
     required bool descriptions,
     required String apiKey,
-  }) => translationCall('catalogApprove', () async => api.translationCatalogApprove(
-    db: await _location.path,
-    revision: revision,
-    titles: titles,
-    descriptions: descriptions,
-    apiKey: translationKey(apiKey),
-  ));
+  }) => translationCall(
+    'catalogApprove',
+    () async => api.translationCatalogApprove(
+      db: await _location.path,
+      revision: revision,
+      titles: titles,
+      descriptions: descriptions,
+      apiKey: translationKey(apiKey),
+    ),
+  );
 
   @override
   Future<List<String>> translateCatalog(
     String token,
     List<String> texts, {
     required bool description,
-  }) => translationCall('catalogText', () async => api.translationCatalogText(
-    db: await _location.path, token: token, texts: texts, description: description,
-  ));
+  }) => translationCall(
+    'catalogText',
+    () async => api.translationCatalogText(
+      db: await _location.path,
+      token: token,
+      texts: texts,
+      description: description,
+    ),
+  );
 
   @override
   Future<void> revokeCatalog(String token) => translationCall(
     'catalogRevoke',
-    () async => api.translationCatalogRevoke(db: await _location.path, token: token),
+    () async =>
+        api.translationCatalogRevoke(db: await _location.path, token: token),
   );
 
   TranslationSnapshot _map(wire.TranslationState state) => TranslationSnapshot(
@@ -79,6 +90,57 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
       ),
     ),
   );
+
+  @override
+  Future<NextTranslation?> reviewNext({
+    required int bookId,
+    required int chapterIndex,
+    required int revision,
+  }) => translationCall('reviewNext', () async {
+    final planned = await api.translationReviewNext(
+      db: await _location.path,
+      bookId: bookId,
+      chapterIndex: chapterIndex,
+      revision: revision,
+    );
+    return planned == null
+        ? null
+        : (
+            chapterIndex: planned.chapterIndex,
+            title: planned.title,
+            identity: planned.identity,
+          );
+  });
+
+  @override
+  Future<void> enqueueNext({
+    required TranslationTask foreground,
+    required NextTranslation approvedChapter,
+    required String apiKey,
+    required bool Function() stillApproved,
+  }) => translationCall('enqueueNext', () async {
+    final path = await _location.path;
+    if (!stillApproved()) {
+      throw const TranslationFailure(TranslationIssue.stale);
+    }
+    final state = await api.translationEnqueueNext(
+      db: path,
+      foregroundJob: foreground.id,
+      identity: approvedChapter.identity,
+      request: wire.TranslationRequest(
+        bookId: foreground.bookId,
+        chapterIndices: Uint32List.fromList([approvedChapter.chapterIndex]),
+        text: null,
+        useGlossary: foreground.useGlossary,
+        revision: foreground.revision,
+        approved: true,
+        apiKey: translationKey(apiKey),
+      ),
+    );
+    if (state.submitted.length != 1) {
+      throw const TranslationFailure(TranslationIssue.unavailable);
+    }
+  });
 
   @override
   Future<TranslationSnapshot> submit({
@@ -117,26 +179,40 @@ final class EngineTranslationService implements TranslationService, CatalogTrans
     TranslationAction action, {
     String? id,
     String? apiKey,
-  }) => translationCall(
-    action.name,
-    () async {
-      if (action == TranslationAction.resume || action == TranslationAction.retry) {
-        await DeviceTranslation.bindWorker();
-      }
-      return _map(await api.translationControl(
+  }) => translationCall(action.name, () async {
+    if (action == TranslationAction.resume ||
+        action == TranslationAction.retry) {
+      await DeviceTranslation.bindWorker();
+    }
+    return _map(
+      await api.translationControl(
         db: await _location.path,
         action: wire.TranslationAction.values.byName(action.name),
         id: id,
         apiKey: apiKey == null ? null : translationKey(apiKey),
-      ));
-    },
-  );
+      ),
+    );
+  });
 
   @override
   Future<String> result(String id) => translationCall(
     'result',
     () async => api.translationResult(db: await _location.path, id: id),
   );
+
+  @override
+  Future<List<int>> bilingualColumns(String original, String translated) =>
+      translationCall('bilingualColumns', () async {
+        await ensureEngine();
+        final bounds = await api.translationBilingualColumns(
+          original: original,
+          translated: translated,
+        );
+        if (bounds.length % 4 != 0 || bounds.length > 65536 * 4) {
+          throw const TranslationFailure(TranslationIssue.unavailable);
+        }
+        return bounds;
+      });
 
   @override
   Future<String> bilingual(String original, String translated) =>

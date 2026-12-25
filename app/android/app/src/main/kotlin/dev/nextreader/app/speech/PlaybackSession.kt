@@ -75,6 +75,24 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
         if (chapter.id == afterId && next?.id != chapter.id) queued = next
     }
 
+    fun enqueueLocal(afterId: String, next: Chapter?): Boolean {
+        if (chapter.id != afterId) return false
+        if (next == null) {
+            clearLocal()
+            return true
+        }
+        if (phase != "speaking" || queued != null || chapter.id == next.id ||
+            chapter.renderer != null || next.renderer != null ||
+            chapter.slot.isEmpty() || next.slot.isEmpty() || !chapter.remember || !next.remember ||
+            chapter.book.isEmpty() || chapter.book != next.book) return false
+        queued = next.copy(localOnly = true, mergeLimit = chapter.mergeLimit)
+        return true
+    }
+
+    fun clearLocal() {
+        if (queued?.localOnly == true) queued = null
+    }
+
     fun takeNextChapter(): Chapter? {
         if (!queue.finished) return null
         return queued.also { queued = null }

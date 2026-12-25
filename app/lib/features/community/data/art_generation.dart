@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/wire.dart' as wire;
 import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
 import '../../../bridge/picked_file.dart';
@@ -24,11 +25,41 @@ final class EngineArtworkGenerator implements ArtworkGenerator {
   @override
   Future<List<ArtworkModel>> models() async {
     await ensureEngine();
-    return [
-      for (final m in await api.artModels())
-        (provider: m.provider, address: m.address, id: m.id,
-         label: m.label, requiresKey: m.requiresKey),
-    ];
+    return (await api.artModels()).map(_model).toList(growable: false);
+  }
+
+  ArtworkModel _model(wire.ArtModel m) => (
+    provider: m.provider,
+    address: m.address,
+    id: m.id,
+    label: m.label,
+    requiresKey: m.requiresKey,
+    discoverable: m.discoverable,
+  );
+
+  @override
+  Future<List<ArtworkModel>> availableModels({
+    required String secret,
+    required bool approved,
+  }) async {
+    if (!approved || kIsWeb || secret.isEmpty) {
+      throw ArtGenerationFailure.invalid;
+    }
+    await ensureEngine();
+    try {
+      final rows = await protected.artAvailableModels(
+        secret: secret,
+        approved: approved,
+      );
+      return rows.map(_model).toList(growable: false);
+    } catch (error) {
+      final code = error is StateError ? error.message : error.toString();
+      throw switch (code) {
+        'art.busy' => ArtGenerationFailure.busy,
+        'art.invalid' => ArtGenerationFailure.invalid,
+        _ => ArtGenerationFailure.provider,
+      };
+    }
   }
 
   @override
@@ -42,8 +73,11 @@ final class EngineArtworkGenerator implements ArtworkGenerator {
     try {
       await ensureEngine();
       return await api.artPrompt(
-        address: address, character: character, book: book,
-        style: style, input: input,
+        address: address,
+        character: character,
+        book: book,
+        style: style,
+        input: input,
       );
     } catch (_) {
       throw ArtGenerationFailure.invalid;

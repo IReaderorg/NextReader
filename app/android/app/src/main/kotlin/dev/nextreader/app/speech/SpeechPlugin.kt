@@ -168,6 +168,12 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     val next = Chapter.from(args)
                     return result.success(SpeechHost.pending == null && service?.switchChapter(after, next) == true)
                 }
+                "enqueueLocal" -> {
+                    val after = requireNotNull(args["afterId"] as? String)
+                    val next = if ("id" in args) Chapter.from(args) else null
+                    return result.success(SpeechHost.pending == null &&
+                        service?.enqueueLocal(after, next) == true)
+                }
                 "enqueue" -> {
                     val after = requireNotNull(args["afterId"] as? String)
                     val next = if ("id" in args) Chapter.from(args) else null

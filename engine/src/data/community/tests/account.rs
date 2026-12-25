@@ -63,7 +63,53 @@ fn sign_in_profile_and_logout_keep_secrets_inside_the_service() {
         bearer(row, SESSION)
     }
     assert_eq!(query(&requests[1])["id"], format!("eq.{USER}"));
-    assert!(requests[4].line.starts_with("POST /auth/v1/logout "));
+    assert!(requests[4].line.starts_with("GET /rest/v1/user_titles?"));
+    assert_eq!(query(&requests[4])["user_id"], format!("eq.{USER}"));
+    assert_eq!(query(&requests[4])["is_active"], "eq.true");
+    assert!(requests[5].line.starts_with("POST /auth/v1/logout "));
+}
+
+#[test]
+fn cache_invalidations_only_cancel_hydration_for_the_matching_session() {
+    let active = signed();
+    let other = signed();
+    for same_session in [false, true] {
+        let mut invalidate = Some(if same_session {
+            active.db.clone()
+        } else {
+            other.db.clone()
+        });
+        let mut replies = profile_rows(false);
+        let first = replies.len();
+        if same_session {
+            let mut fresh = profile_rows(false);
+            fresh[0] = json(&PROFILE.replace("Núria", "Updated"));
+            replies.extend(fresh);
+        }
+        let (current, requests) = provider_with(
+            AUTH,
+            replies,
+            move || {
+                if let Some(db) = invalidate.take() {
+                    let client = Client::signed(&db, Role::Auth).expect("signed profile");
+                    profile::invalidate(&client);
+                }
+            },
+            || {
+                profile(&active.db, true)
+                    .expect("refresh")
+                    .expect("account");
+                profile(&active.db, false).expect("read").expect("account")
+            },
+        );
+        if same_session {
+            assert_eq!(current.effective_name, "Updated");
+            assert_eq!(requests.len(), first * 2);
+        } else {
+            assert_eq!(current.effective_name, "Núria");
+            assert_eq!(requests.len(), first);
+        }
+    }
 }
 
 #[test]
@@ -71,8 +117,14 @@ fn badge_joins_support_older_servers_and_user_fields_cannot_grant_admin_access()
     let lib = signed();
     let forged = r#"[{"id":"reader-7","username":"Reader","is_admin":true}]"#;
     let joined = r#"[{"badge_id":"author","is_primary":true,"badges":{"id":"author","name":"Writer","category":"Contributor"}}]"#;
-    let mut replies = vec![json(forged), reply(404), json(joined), reply(403)];
-    replies.extend([json(forged), json("[]"), json("false")]);
+    let mut replies = vec![
+        json(forged),
+        reply(404),
+        json(joined),
+        reply(403),
+        json("[]"),
+    ];
+    replies.extend([json(forged), json("[]"), json("false"), json("[]")]);
     let (_, rows) = provider(AUTH, replies, || {
         let account = profile(&lib.db, true).expect("profile").expect("account");
         assert!(account.has_developer_access && account.badges[0].is_primary);
@@ -85,7 +137,7 @@ fn badge_joins_support_older_servers_and_user_fields_cannot_grant_admin_access()
     });
     assert_eq!(query(&rows[2])["user_id"], format!("eq.{USER}"));
     assert!(query(&rows[2])["select"].contains("badges!inner"));
-    assert!(rows[6].line.contains("/rpc/is_user_admin"));
+    assert!(rows[7].line.contains("/rpc/is_user_admin"));
 }
 
 #[test]
@@ -172,7 +224,7 @@ fn split_origins_use_anonymous_public_reads_and_block_private_data() {
         rate_chapter(&lib.db, "ch-1".into(), 4).expect_err("write"),
         "community.origin"
     );
-    let auth = vec![json(PROFILE), json("false")];
+    let auth = vec![json(PROFILE), json("false"), json("[]")];
     let (((view, widgets), public), auth_rows) = provider(AUTH, auth, || {
         provider(OTHER, vec![json("[]")], || {
             provider(WIDGET, vec![reply(404)], || hub(&lib.db))
@@ -197,9 +249,10 @@ fn each_role_uses_its_own_project_key_and_public_ranks_mark_the_local_user() {
     let (_, signed) = provider(AUTH, profile_rows(false), || {
         profile(&lib.db, true).expect("profile")
     });
-    for (row, key) in signed
-        .iter()
-        .zip([PUBLIC_KEY, "same-origin-badge-key", PUBLIC_KEY])
+    for (row, key) in
+        signed
+            .iter()
+            .zip([PUBLIC_KEY, "same-origin-badge-key", PUBLIC_KEY, PUBLIC_KEY])
     {
         bearer(row, SESSION);
         assert_eq!(row.headers["apikey"], key);
@@ -334,11 +387,21 @@ fn password_change_is_bound_to_the_reviewed_account_and_keeps_secret_whitespace(
             Err("community.password".into()),
         );
         assert_eq!(
-            change_password(&lib.db, "changed", " synthetic old ".into(), " synthetic next ".into()),
+            change_password(
+                &lib.db,
+                "changed",
+                " synthetic old ".into(),
+                " synthetic next ".into()
+            ),
             Err(STALE.into()),
         );
-        change_password(&lib.db, USER, " synthetic old ".into(), " synthetic next ".into())
-            .expect("update current account");
+        change_password(
+            &lib.db,
+            USER,
+            " synthetic old ".into(),
+            " synthetic next ".into(),
+        )
+        .expect("update current account");
     });
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
@@ -357,7 +420,12 @@ fn a_mismatched_response_is_not_a_confirmed_password_change() {
     let lib = signed();
     provider(AUTH, vec![json(r#"{"id":"some-other-account"}"#)], || {
         assert_eq!(
-            change_password(&lib.db, USER, "synthetic-old".into(), "synthetic-next".into()),
+            change_password(
+                &lib.db,
+                USER,
+                "synthetic-old".into(),
+                "synthetic-next".into()
+            ),
             Err(INVALID.into()),
         );
     });

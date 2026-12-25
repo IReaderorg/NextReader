@@ -15,9 +15,12 @@ mod device;
 
 pub(super) fn check_key(server: &ReadingServer, value: &str) -> Result<(), Issue> {
     if (server.requires_key() && value.trim().is_empty())
-        || ((server.provider == "googleTranslate" || server.on_device()
-            || (server.provider == "ollama" && service_http::lan_ollama(&server.endpoint, "/api/chat").is_some()))
-            && !value.is_empty()) {
+        || ((server.provider == "googleTranslate"
+            || server.on_device()
+            || (server.provider == "ollama"
+                && service_http::lan_ollama(&server.endpoint, "/api/chat").is_some()))
+            && !value.is_empty())
+    {
         return Err(Issue::Credentials);
     }
     Ok(())
@@ -57,17 +60,22 @@ pub(super) fn translate(
     let body = serde_json::to_vec(&body).map_err(|_| Issue::Rejected)?;
     let (status, bytes) = if server.provider == "ollama" {
         service_http::ollama_bytes(
-            "POST", &server.endpoint, &headers, Some(body), RESPONSE_BYTES,
-            std::time::Duration::from_secs(120), cancelled,
+            "POST",
+            &server.endpoint,
+            &headers,
+            Some(body),
+            RESPONSE_BYTES,
+            std::time::Duration::from_secs(120),
+            cancelled,
         )
     } else {
         service_http::post_provider_json(
-        &server.endpoint,
-        &headers,
-        body,
-        RESPONSE_BYTES,
-        cancelled,
-    )
+            &server.endpoint,
+            &headers,
+            body,
+            RESPONSE_BYTES,
+            cancelled,
+        )
     }
     .map_err(|error| transport(&error))?;
     match status {
@@ -99,7 +107,8 @@ fn google(
         return Err(Issue::Rejected);
     }
     let mut endpoint = url::Url::parse(&server.endpoint).map_err(|_| Issue::Rejected)?;
-    endpoint.query_pairs_mut()
+    endpoint
+        .query_pairs_mut()
         .append_pair("client", "gtx")
         .append_pair("sl", &server.source)
         .append_pair("tl", &server.target)
@@ -109,9 +118,15 @@ fn google(
         return Err(Issue::TooLarge);
     }
     let (status, data) = service_http::provider_bytes(
-        "GET", endpoint.as_str(), &[("Accept", "application/json")], None, RESPONSE_BYTES,
-        std::time::Duration::from_secs(40), cancelled,
-    ).map_err(|error| transport(&error))?;
+        "GET",
+        endpoint.as_str(),
+        &[("Accept", "application/json")],
+        None,
+        RESPONSE_BYTES,
+        std::time::Duration::from_secs(40),
+        cancelled,
+    )
+    .map_err(|error| transport(&error))?;
     match status {
         200 => {}
         429 => return Err(Issue::Busy),
@@ -145,9 +160,7 @@ fn encode(
 ) -> Result<(Value, Option<Zeroizing<String>>), Issue> {
     let auth = |prefix| (!key.is_empty()).then(|| Zeroizing::new(format!("{prefix} {key}")));
     match server.provider.as_str() {
-        "huggingFace" if texts.len() == 1 => {
-            Ok((json!({"inputs": texts[0]}), auth("Bearer")))
-        }
+        "huggingFace" if texts.len() == 1 => Ok((json!({"inputs": texts[0]}), auth("Bearer"))),
         "libreTranslate" => {
             let mut payload = json!({
                 "q":texts,
@@ -185,8 +198,12 @@ fn encode(
             if let Some(tuning) = &server.tuning {
                 system.push_str(match tuning.style.as_str() {
                     "literary" => " Preserve literary imagery, cadence and figurative language.",
-                    "creative" => " Use idiomatic expressive language without adding events or details.",
-                    "dialogue" => " Preserve each speaker's voice, dialogue punctuation and register.",
+                    "creative" => {
+                        " Use idiomatic expressive language without adding events or details."
+                    }
+                    "dialogue" => {
+                        " Preserve each speaker's voice, dialogue punctuation and register."
+                    }
                     _ => " Translate accurately and naturally.",
                 });
                 system.push_str(match tuning.tone.as_str() {
@@ -205,18 +222,24 @@ fn encode(
             }
             let user = serde_json::to_string(texts).map_err(|_| Issue::Rejected)?;
             if server.provider == "claude" {
-                return Ok((json!({
-                    "model":server.model, "system":system,
-                    "messages":[{"role":"user","content":user}],
-                    "max_tokens":8192, "temperature":0.2
-                }), Some(Zeroizing::new(key.to_owned()))));
+                return Ok((
+                    json!({
+                        "model":server.model, "system":system,
+                        "messages":[{"role":"user","content":user}],
+                        "max_tokens":8192, "temperature":0.2
+                    }),
+                    Some(Zeroizing::new(key.to_owned())),
+                ));
             }
             if server.provider == "gemini" {
-                return Ok((json!({
-                    "systemInstruction":{"parts":[{"text":system}]},
-                    "contents":[{"role":"user","parts":[{"text":user}]}],
-                    "generationConfig":{"temperature":0.2,"responseMimeType":"application/json"}
-                }), Some(Zeroizing::new(key.to_owned()))));
+                return Ok((
+                    json!({
+                        "systemInstruction":{"parts":[{"text":system}]},
+                        "contents":[{"role":"user","parts":[{"text":user}]}],
+                        "generationConfig":{"temperature":0.2,"responseMimeType":"application/json"}
+                    }),
+                    Some(Zeroizing::new(key.to_owned())),
+                ));
             }
             let mut body = json!({
                 "model":server.model,
@@ -228,7 +251,9 @@ fn encode(
             if server.provider == "ollama" {
                 body["stream"] = json!(false);
                 body["options"] = json!({"temperature":0.2});
-                if let Some(tuning) = &server.tuning && tuning.context_tokens > 0 {
+                if let Some(tuning) = &server.tuning
+                    && tuning.context_tokens > 0
+                {
                     body["options"]["num_ctx"] = json!(tuning.context_tokens);
                 }
             } else {
@@ -293,9 +318,15 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
     let values = match provider {
         "huggingFace" => {
             let response: Value = serde_json::from_slice(data).map_err(invalid)?;
-            let item = if response.is_array() { &response[0] } else { &response };
-            let translated = item["translation_text"].as_str()
-                .or_else(|| item["generated_text"].as_str()).ok_or(Issue::BadResponse)?;
+            let item = if response.is_array() {
+                &response[0]
+            } else {
+                &response
+            };
+            let translated = item["translation_text"]
+                .as_str()
+                .or_else(|| item["generated_text"].as_str())
+                .ok_or(Issue::BadResponse)?;
             vec![translated.to_owned()]
         }
         "libreTranslate" => match serde_json::from_slice::<Libre>(data).map_err(invalid)?.text {
@@ -308,8 +339,8 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
             .into_iter()
             .map(|item| item.text)
             .collect(),
-        "openAiCompatible" | "ollama" | "openAi" | "openRouter" | "deepSeek"
-        | "nvidia" | "claude" | "gemini" => {
+        "openAiCompatible" | "ollama" | "openAi" | "openRouter" | "deepSeek" | "nvidia"
+        | "claude" | "gemini" => {
             let message = match provider {
                 "claude" | "gemini" => {
                     let response: Value = serde_json::from_slice(data).map_err(invalid)?;
@@ -318,14 +349,30 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
                     } else {
                         &response["candidates"][0]["content"]["parts"]
                     };
-                    parts.as_array().ok_or(Issue::BadResponse)?.iter()
+                    parts
+                        .as_array()
+                        .ok_or(Issue::BadResponse)?
+                        .iter()
                         .filter(|item| item["thought"] != true)
                         .filter_map(|item| item["text"].as_str())
                         .collect::<String>()
                 }
-                "ollama" => serde_json::from_slice::<Choice>(data).map_err(invalid)?.message.content,
-                _ => serde_json::from_slice::<Chat>(data).map_err(invalid)?
-                    .choices.into_iter().next().ok_or(Issue::BadResponse)?.message.content,
+                "ollama" => {
+                    serde_json::from_slice::<Choice>(data)
+                        .map_err(invalid)?
+                        .message
+                        .content
+                }
+                _ => {
+                    serde_json::from_slice::<Chat>(data)
+                        .map_err(invalid)?
+                        .choices
+                        .into_iter()
+                        .next()
+                        .ok_or(Issue::BadResponse)?
+                        .message
+                        .content
+                }
             };
             let raw = message.trim();
             let content = if raw.starts_with("```") {

@@ -226,18 +226,23 @@ type Fetch<'a> = dyn Fn(&Task, &(dyn Fn() -> bool + Sync)) -> Result<ChapterPart
 fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
     loop {
         let version = lease.version();
-        let millis = SqliteLibrary::open(db)?.connection().query_row(
-            "SELECT max(0, min(delay_ms, 10000,
+        let millis = SqliteLibrary::open(db)?
+            .connection()
+            .query_row(
+                "SELECT max(0, min(delay_ms, 10000,
                     completed_ms + delay_ms - CAST(unixepoch('subsec')*1000 AS INTEGER)))
              FROM download_pacing WHERE singleton=1",
-            [],
-            |row| row.get::<_, u64>(0),
-        ).map_err(db_error)?;
+                [],
+                |row| row.get::<_, u32>(0),
+            )
+            .map_err(db_error)?;
         let start = std::time::Instant::now();
-        let budget = Duration::from_millis(millis);
+        let budget = Duration::from_millis(u64::from(millis));
         loop {
             let remaining = budget.saturating_sub(start.elapsed());
-            if remaining.is_zero() || task.cancelled() { return Ok(()); }
+            if remaining.is_zero() || task.cancelled() {
+                return Ok(());
+            }
             // JNI may revoke a scheduled slice without signalling the lease.
             let wait = if task.deferred.is_some() {
                 remaining.min(Duration::from_millis(150))
@@ -246,7 +251,9 @@ fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
             };
             lease.wait(version, wait);
             if lease.version() != version {
-                if !task.pending(db)? { return Ok(()); }
+                if !task.pending(db)? {
+                    return Ok(());
+                }
                 break;
             }
         }

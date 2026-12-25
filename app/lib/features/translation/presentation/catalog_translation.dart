@@ -46,7 +46,8 @@ final class CatalogSession {
   bool _closed = false;
   bool get _allowed => !_closed && !_security.sealed && !_reading.incognito;
 
-  String title(String original) => _allowed ? _translated[original] ?? original : original;
+  String title(String original) =>
+      _allowed ? _translated[original] ?? original : original;
 
   void _privacyChanged() {
     if (!_allowed) close();
@@ -73,20 +74,33 @@ final class CatalogSession {
     return task;
   }
 
-  Future<void> loadTitles(Iterable<String> titlesToLoad, bool Function() current) {
+  Future<void> loadTitles(
+    Iterable<String> titlesToLoad,
+    bool Function() current,
+  ) {
     if (!titles || !_allowed) return Future<void>.value();
     final list = titlesToLoad.where((value) => value.trim().isNotEmpty).toSet();
     return _schedule(() async {
       if (!current()) return;
-      final missing = list.where((text) => !_translated.containsKey(text)).toList();
+      final missing = list
+          .where((text) => !_translated.containsKey(text))
+          .toList();
       for (var start = 0; start < missing.length; start += 16) {
         if (!_allowed || !current()) return;
         final fields = missing.skip(start).take(16).toList();
-        final result = await _service.translateCatalog(_token, fields, description: false);
+        final result = await _service.translateCatalog(
+          _token,
+          fields,
+          description: false,
+        );
         if (!_allowed || !current()) return;
-        if (result.length != fields.length) throw const TranslationFailure(TranslationIssue.badResponse);
+        if (result.length != fields.length) {
+          throw const TranslationFailure(TranslationIssue.badResponse);
+        }
         for (var i = 0; i < fields.length; i++) {
-          if (_translated.length >= 256) _translated.remove(_translated.keys.first);
+          if (_translated.length >= 256) {
+            _translated.remove(_translated.keys.first);
+          }
           _translated[fields[i]] = result[i];
         }
       }
@@ -98,7 +112,9 @@ final class CatalogSession {
     String? translated;
     await _schedule(() async {
       if (!current()) return;
-      final result = await _service.translateCatalog(_token, [text], description: true);
+      final result = await _service.translateCatalog(_token, [
+        text,
+      ], description: true);
       if (_allowed && current()) translated = result.single;
     });
     return translated;
@@ -118,9 +134,15 @@ class CatalogTranslationStatus extends StatelessWidget {
           : ListTile(
               dense: true,
               leading: const Icon(Icons.translate_rounded),
-              title: Text(s.catalogTextActive(session.origin), maxLines: 2,
-                overflow: TextOverflow.ellipsis),
-              trailing: TextButton(onPressed: session.close, child: Text(s.catalogTextStop)),
+              title: Text(
+                s.catalogTextActive(session.origin),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: TextButton(
+                onPressed: session.close,
+                child: Text(s.catalogTextStop),
+              ),
             ),
     );
   }
@@ -153,10 +175,18 @@ class CatalogTranslationTile extends StatelessWidget {
           icon: Icons.translate_outlined,
           title: s.catalogTextTitle,
           subtitle: blocked ? s.catalogTextPrivacy : s.catalogTextHint,
-          onTap: blocked ? null : () => sheet<void>(context, _CatalogApproval(
-            service: service, revision: revision, server: server,
-            security: security, reading: reading,
-          )),
+          onTap: blocked
+              ? null
+              : () => sheet<void>(
+                  context,
+                  _CatalogApproval(
+                    service: service,
+                    revision: revision,
+                    server: server,
+                    security: security,
+                    reading: reading,
+                  ),
+                ),
         );
       },
     );
@@ -165,8 +195,11 @@ class CatalogTranslationTile extends StatelessWidget {
 
 class _CatalogApproval extends StatefulWidget {
   const _CatalogApproval({
-    required this.service, required this.revision, required this.server,
-    required this.security, required this.reading,
+    required this.service,
+    required this.revision,
+    required this.server,
+    required this.security,
+    required this.reading,
   });
 
   final CatalogTranslator service;
@@ -205,12 +238,16 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
     });
     try {
       if (widget.server.provider.onDevice) {
-        final nano = widget.server.provider == TranslationProviderKind.geminiNano;
+        final nano =
+            widget.server.provider == TranslationProviderKind.geminiNano;
         final status = await DeviceTranslation.models(
-          widget.server.source, widget.server.target, nano: nano,
+          widget.server.source,
+          widget.server.target,
+          nano: nano,
         );
         if (!mounted) return;
-        if (widget.security.sealed || widget.reading.incognito ||
+        if (widget.security.sealed ||
+            widget.reading.incognito ||
             ModalRoute.of(context)?.isCurrent != true) {
           setState(() => _busy = false);
           return;
@@ -222,10 +259,14 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
         }
       }
       final token = await service.approveCatalog(
-        revision: widget.revision, titles: _titles, descriptions: _descriptions,
+        revision: widget.revision,
+        titles: _titles,
+        descriptions: _descriptions,
         apiKey: _key.text,
       );
-      if (!mounted || widget.security.sealed || widget.reading.incognito ||
+      if (!mounted ||
+          widget.security.sealed ||
+          widget.reading.incognito ||
           ModalRoute.of(context)?.isCurrent != true) {
         await service.revokeCatalog(token);
         return;
@@ -233,7 +274,13 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
       _key.clear();
       catalogSession.value?.close();
       catalogSession.value = CatalogSession._(
-        service, token, widget.security, widget.reading, widget.server.origin, _titles, _descriptions,
+        service,
+        token,
+        widget.security,
+        widget.reading,
+        widget.server.origin,
+        _titles,
+        _descriptions,
       );
       Navigator.pop(context);
     } on TranslationFailure catch (failure) {
@@ -251,47 +298,78 @@ class _CatalogApprovalState extends State<_CatalogApproval> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(s.catalogTextTitle, style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            s.catalogTextTitle,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: Space.md),
-          Text(widget.server.provider.onDevice
-              ? DeviceTranslation.supported ? s.deviceCatalog : s.deviceUnsupported
-              : s.catalogTextConsent(widget.server.origin, widget.server.target)),
+          Text(
+            widget.server.provider.onDevice
+                ? DeviceTranslation.supported
+                      ? s.deviceCatalog
+                      : s.deviceUnsupported
+                : s.catalogTextConsent(
+                    widget.server.origin,
+                    widget.server.target,
+                  ),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(s.catalogTextNames),
             value: _titles,
-            onChanged: _busy ? null : (value) => setState(() => _titles = value),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _titles = value),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(s.catalogTextDescriptions),
             value: _descriptions,
-            onChanged: _busy ? null : (value) => setState(() => _descriptions = value),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _descriptions = value),
           ),
           if (widget.server.provider.onDevice)
-            Text(widget.server.provider == TranslationProviderKind.geminiNano
-                ? s.deviceNanoManage : s.deviceManageHint)
-          else if (widget.server.provider.showLocalNetworkWarning(widget.server.endpoint))
+            Text(
+              widget.server.provider == TranslationProviderKind.geminiNano
+                  ? s.deviceNanoManage
+                  : s.deviceManageHint,
+            )
+          else if (widget.server.provider.showLocalNetworkWarning(
+            widget.server.endpoint,
+          ))
             Text(s.tuningOllamaHttp)
-          else if (widget.server.provider == TranslationProviderKind.googleTranslate)
+          else if (widget.server.provider ==
+              TranslationProviderKind.googleTranslate)
             Text(s.providerGoogleHint)
           else if (kIsWeb)
             Text(s.providerNativeKeys)
           else
             TextField(
-            controller: _key, enabled: !_busy, obscureText: true,
-            enableIMEPersonalizedLearning: false,
-            autocorrect: false, enableSuggestions: false, autofillHints: null,
-            maxLength: 512,
-            decoration: InputDecoration(labelText: s.translationApiKey, counterText: ''),
-          ),
+              controller: _key,
+              enabled: !_busy,
+              obscureText: true,
+              enableIMEPersonalizedLearning: false,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: null,
+              maxLength: 512,
+              decoration: InputDecoration(
+                labelText: s.translationApiKey,
+                counterText: '',
+              ),
+            ),
           if (_issue case final issue?) Text(translationIssueMessage(s, issue)),
           const SizedBox(height: Space.md),
           FilledButton(
-            onPressed: _busy || !(_titles || _descriptions) ||
+            onPressed:
+                _busy ||
+                    !(_titles || _descriptions) ||
                     (kIsWeb && widget.server.provider.requiresKey) ||
-                    (widget.server.provider.onDevice && !DeviceTranslation.supported)
-                ? null : _approve,
+                    (widget.server.provider.onDevice &&
+                        !DeviceTranslation.supported)
+                ? null
+                : _approve,
             child: Text(s.catalogTextEnable),
           ),
         ],

@@ -164,7 +164,18 @@ typedef ProfileComment = ({
   String createdAt,
 });
 
+typedef ProfileActivityItem = ({
+  String id,
+  String activityType,
+  String? bookId,
+  String? bookTitle,
+  int? chapterNumber,
+  String description,
+  String createdAt,
+});
+
 typedef ProfileSocial = ({
+  List<ProfileActivityItem>? recentActivity,
   int? followers,
   int? following,
   List<ProfileComment>? comments,
@@ -216,11 +227,30 @@ final class LeaderboardEntry {
   final bool isCurrentUser;
 }
 
+final class DonorBadgeInfo {
+  const DonorBadgeInfo({
+    required this.badgeId,
+    required this.badgeName,
+    required this.badgeIcon,
+    required this.badgeRarity,
+    required this.price,
+    required this.earnedAt,
+  });
+
+  final String badgeId;
+  final String badgeName;
+  final String badgeIcon;
+  final String badgeRarity;
+  final double price;
+  final String earnedAt;
+}
+
 final class DonationLeaderboardEntry {
   const DonationLeaderboardEntry({
     required this.userId,
     required this.username,
     required this.totalDonationAmount,
+    this.badges,
     required this.badgeCount,
     required this.rank,
     this.highestBadgeRarity = '',
@@ -231,6 +261,7 @@ final class DonationLeaderboardEntry {
   final String userId;
   final String username;
   final double totalDonationAmount;
+  final List<DonorBadgeInfo>? badges;
   final int badgeCount;
   final int rank;
   final String highestBadgeRarity;

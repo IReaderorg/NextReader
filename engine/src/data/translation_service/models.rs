@@ -5,22 +5,42 @@ use crate::data::{reading_rules::validate_server, service_http};
 use crate::domain::{reading_preferences::ReadingServer, translation_service::TranslationModel};
 use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
-use std::{collections::BTreeMap, sync::{Mutex, atomic::AtomicBool}, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::{Mutex, atomic::AtomicBool},
+    time::Duration,
+};
 use zeroize::Zeroizing;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_MODELS: usize = 2048;
 static LOOKUP: Mutex<()> = Mutex::new(());
 
-pub fn available(db: &str, provider: String, endpoint: String, api_key: String)
-    -> Result<Vec<TranslationModel>, String>
-{
+pub fn available(
+    db: &str,
+    provider: String,
+    endpoint: String,
+    api_key: String,
+) -> Result<Vec<TranslationModel>, String> {
     let key = secret(api_key).map_err(Issue::public)?;
     let url = destination(&provider, &endpoint, &key).map_err(Issue::public)?;
     let _guard = LOOKUP.try_lock().map_err(|_| Issue::Busy.public())?;
     // Apply the same library access policy, releasing SQLite before I/O.
     drop(super::SqliteLibrary::open(db).map_err(|_| Issue::Storage.public())?);
-    fetch(&provider, &url, &key).map_err(Issue::public)
+    let response = fetch(&provider, &url, &key).map_err(Issue::public)?;
+    decode(&provider, &response, &key).map_err(Issue::public)
+}
+
+/// Only the fixed Google endpoint and a caller-selected generation method
+/// are shared with art discovery. No translation session or library is opened.
+pub(crate) fn google_models(
+    key: &str,
+    method: fn(&str) -> Option<&'static str>,
+) -> Result<Vec<TranslationModel>, Issue> {
+    let url = destination("gemini", "https://generativelanguage.googleapis.com", key)?;
+    let _guard = LOOKUP.try_lock().map_err(|_| Issue::Busy)?;
+    let response = fetch("gemini", &url, key)?;
+    catalog("gemini", &response, key, method)
 }
 
 fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issue> {
@@ -32,8 +52,9 @@ fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issu
         "claude" => ("/v1/messages", "/v1/models?limit=1000"),
         "ollama" => ("/api/chat", "/api/tags"),
         "openRouter" => ("/api/v1/chat/completions", "/api/v1/models"),
-        "nvidia" | "openAi" | "openAiCompatible" | "deepSeek" =>
-            ("/v1/chat/completions", "/v1/models"),
+        "nvidia" | "openAi" | "openAiCompatible" | "deepSeek" => {
+            ("/v1/chat/completions", "/v1/models")
+        }
         _ => return Err(Issue::Rejected),
     };
     if !key.bytes().all(|c| c.is_ascii_graphic())
@@ -44,13 +65,23 @@ fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issu
     }
     // Reuse translation's fixed origins, paths and exact Gemini ID rules.
     let model = if provider == "gemini" {
-        endpoint.split_once(path).and_then(|(_, tail)| tail.strip_suffix(":generateContent"))
+        endpoint
+            .split_once(path)
+            .and_then(|(_, tail)| tail.strip_suffix(":generateContent"))
             .unwrap_or("gemini")
-    } else { "catalog" };
+    } else {
+        "catalog"
+    };
     let server = validate_server(ReadingServer {
-        provider: provider.into(), endpoint: endpoint.into(), model: model.into(),
-        source: "auto".into(), target: "en".into(), prompt: String::new(), tuning: None,
-    }).map_err(|_| Issue::Rejected)?;
+        provider: provider.into(),
+        endpoint: endpoint.into(),
+        model: model.into(),
+        source: "auto".into(),
+        target: "en".into(),
+        prompt: String::new(),
+        tuning: None,
+    })
+    .map_err(|_| Issue::Rejected)?;
     let (origin, _) = server.endpoint.split_once(path).ok_or(Issue::Rejected)?;
     if endpoint != server.endpoint && endpoint != origin && endpoint != format!("{origin}/") {
         return Err(Issue::Rejected);
@@ -58,7 +89,7 @@ fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issu
     Ok(format!("{origin}{list}"))
 }
 
-fn fetch(provider: &str, url: &str, key: &str) -> Result<Vec<TranslationModel>, Issue> {
+fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Issue> {
     let mut headers = vec![("Accept", "application/json")];
     let bearer;
     match provider {
@@ -79,15 +110,22 @@ fn fetch(provider: &str, url: &str, key: &str) -> Result<Vec<TranslationModel>, 
         service_http::provider_bytes
     };
     let (status, body) = send(
-        "GET", url, &headers, None, MAX_BYTES, Duration::from_secs(20), &AtomicBool::new(false),
-    ).map_err(|error| match error.as_str() {
+        "GET",
+        url,
+        &headers,
+        None,
+        MAX_BYTES,
+        Duration::from_secs(20),
+        &AtomicBool::new(false),
+    )
+    .map_err(|error| match error.as_str() {
         "service.timeout" => Issue::Timeout,
         "service.limit" => Issue::TooLarge,
         "service.invalid" => Issue::Rejected,
         _ => Issue::Unavailable,
     })?;
     match status {
-        200 => decode(provider, &body, key),
+        200 => Ok(Zeroizing::new(body)),
         401 | 403 => Err(Issue::Credentials),
         429 => Err(Issue::Busy),
         400 | 422 => Err(Issue::Rejected),
@@ -104,50 +142,110 @@ struct Catalog<'a> {
 }
 
 fn decode(provider: &str, body: &[u8], key: &str) -> Result<Vec<TranslationModel>, Issue> {
-    if body.len() > MAX_BYTES { return Err(Issue::TooLarge); }
+    let mut list = catalog(provider, body, key, |id| {
+        id.starts_with("gemini-").then_some("generateContent")
+    })?;
+    list.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    Ok(list)
+}
+
+fn catalog(
+    provider: &str,
+    body: &[u8],
+    key: &str,
+    method: fn(&str) -> Option<&'static str>,
+) -> Result<Vec<TranslationModel>, Issue> {
+    if body.len() > MAX_BYTES {
+        return Err(Issue::TooLarge);
+    }
     let catalog: Catalog<'_> = serde_json::from_slice(body).map_err(|_| Issue::BadResponse)?;
     let rows = match provider {
         "gemini" | "ollama" => catalog.models,
         _ => catalog.data,
-    }.ok_or(Issue::BadResponse)?;
-    if rows.len() > MAX_MODELS { return Err(Issue::TooLarge); }
-    let mut result = BTreeMap::new();
-    for raw in rows {
-        if raw.get().len() > 128 * 1024 { return Err(Issue::TooLarge); }
-        let row: Value = serde_json::from_str(raw.get()).map_err(|_| Issue::BadResponse)?;
-        let Some((id, name)) = model(provider, &row) else { continue };
-        if !key.is_empty() && (id.contains(key) || name.contains(key)) { continue; }
-        result.entry(id.to_owned()).or_insert_with(|| name.to_owned());
     }
-    if result.is_empty() { return Err(Issue::Empty); }
-    Ok(result.into_iter().map(|(id, name)| TranslationModel { id, name }).collect())
+    .ok_or(Issue::BadResponse)?;
+    if rows.len() > MAX_MODELS {
+        return Err(Issue::TooLarge);
+    }
+    let mut result = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in rows {
+        if raw.get().len() > 128 * 1024 {
+            return Err(Issue::TooLarge);
+        }
+        let row: Value = serde_json::from_str(raw.get()).map_err(|_| Issue::BadResponse)?;
+        let Some((id, name)) = model(provider, &row, method) else {
+            continue;
+        };
+        if !key.is_empty() && (id.contains(key) || name.contains(key)) {
+            continue;
+        }
+        if seen.insert(id.to_owned()) {
+            result.push(TranslationModel {
+                id: id.into(),
+                name: name.into(),
+            });
+        }
+    }
+    if result.is_empty() {
+        return Err(Issue::Empty);
+    }
+    Ok(result)
 }
 
-fn model<'a>(provider: &str, row: &'a Value) -> Option<(&'a str, &'a str)> {
+fn model<'a>(
+    provider: &str,
+    row: &'a Value,
+    method: fn(&str) -> Option<&'static str>,
+) -> Option<(&'a str, &'a str)> {
     let (id, name) = match provider {
         "gemini" => {
             let id = row["name"].as_str()?.strip_prefix("models/")?;
-            if !id.starts_with("gemini-") || id.contains(['/', ':'])
-                || !row["supportedGenerationMethods"].as_array()?.iter().any(|v| v == "generateContent")
-            { return None; }
+            let required = method(id)?;
+            if id.contains(['/', ':'])
+                || !row["supportedGenerationMethods"]
+                    .as_array()?
+                    .iter()
+                    .any(|v| v == required)
+            {
+                return None;
+            }
             (id, row["displayName"].as_str())
         }
-        "ollama" => (row["name"].as_str().or_else(|| row["model"].as_str())?, None),
+        "ollama" => (
+            row["name"].as_str().or_else(|| row["model"].as_str())?,
+            None,
+        ),
         "claude" => (row["id"].as_str()?, row["display_name"].as_str()),
         _ => {
             for kind in ["input_modalities", "output_modalities"] {
                 if let Some(modalities) = row["architecture"][kind].as_array()
-                    && !modalities.iter().any(|v| v == "text") { return None; }
+                    && !modalities.iter().any(|v| v == "text")
+                {
+                    return None;
+                }
             }
             (row["id"].as_str()?, row["name"].as_str())
         }
     };
-    if id.is_empty() || id.len() > 128 || id.contains("..")
-        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b)) {
+    if id.is_empty()
+        || id.len() > 128
+        || id.contains("..")
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))
+    {
         return None;
     }
-    let name = name.map(str::trim).filter(|s| !s.is_empty() && s.len() <= 384
-        && !s.chars().any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')))
+    let name = name
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 384
+                && !s.chars().any(|c| {
+                    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+        })
         .unwrap_or(id);
     Some((id, name))
 }

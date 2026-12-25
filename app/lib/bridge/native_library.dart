@@ -67,7 +67,7 @@ class NativeLibrary
         LibraryDiagnosticsReader,
         ChapterImageReader,
         PreparedChapterReader,
-        ReaderChapterOpener,
+        ReaderPreloader,
         CheckedReaderPositions,
         BackupArchive,
         CustomBackupRepository,
@@ -263,8 +263,13 @@ class NativeLibrary
       next: page.next,
       entries: [
         for (final item in page.entries)
-          (title: item.title, author: item.author, format: item.format,
-           url: item.url, host: item.host),
+          (
+            title: item.title,
+            author: item.author,
+            format: item.format,
+            url: item.url,
+            host: item.host,
+          ),
       ],
     );
   }
@@ -272,7 +277,10 @@ class NativeLibrary
   @override
   Future<Book> importOpds(OpdsEntry entry) async => _book(
     await api.importOpds(
-      db: await _db, url: entry.url, format: entry.format, title: entry.title,
+      db: await _db,
+      url: entry.url,
+      format: entry.format,
+      title: entry.title,
     ),
   );
 
@@ -323,6 +331,40 @@ class NativeLibrary
         uploadedAtMs: ch.uploadedAtMs?.toInt(),
       ),
   ];
+
+  @override
+  Future<PreloadedReading?> preloadReading(int id, int index) async {
+    final result = await api.preloadReaderChapter(
+      db: await _db,
+      id: id,
+      index: index,
+    );
+    if (result == null) return null;
+    return (
+      bookId: id,
+      index: index,
+      identity: result.identity,
+      reading: _prepared(result.reading),
+    );
+  }
+
+  @override
+  Future<OpenedReading?> openPreloaded(PreloadedReading chapter) async {
+    final result = await api.openPreloadedChapter(
+      db: await _db,
+      id: chapter.bookId,
+      index: chapter.index,
+      identity: chapter.identity,
+    );
+    if (result == null) return null;
+    final position = result.position;
+    return (
+      reading: chapter.reading,
+      position: position == null ? null : _position(position),
+      translation: result.translation,
+      translationUnavailable: result.translationUnavailable,
+    );
+  }
 
   @override
   Future<OpenedReading> openReading(int id, int index) async {

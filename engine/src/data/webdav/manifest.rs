@@ -24,30 +24,43 @@ pub(in crate::data) struct ManifestClient {
 }
 
 impl ManifestClient {
-    pub(in crate::data) fn new(url: &str, username: &str, password: String) -> Result<Self, String> {
+    pub(in crate::data) fn new(
+        url: &str,
+        username: &str,
+        password: String,
+    ) -> Result<Self, String> {
         let auth = authorization(username, password).map_err(|_| INVALID)?;
         let folder = url.strip_suffix(FILE).ok_or(INVALID)?;
         if manifest_url(folder)? != url {
             return Err(INVALID.into());
         }
-        Ok(Self { url: url.into(), auth, condition: Cell::new(None) })
+        Ok(Self {
+            url: url.into(),
+            auth,
+            condition: Cell::new(None),
+        })
     }
 
     pub(in crate::data) fn fetch(&mut self) -> Result<Option<Vec<u8>>, String> {
         self.condition.set(None);
         let (status, tag, bytes) = service_http::get_with_validator(
             &self.url,
-            &[("Authorization", self.auth.as_str()), ("Cache-Control", "no-cache, no-store"),
-              ("Accept-Encoding", "identity")],
+            &[
+                ("Authorization", self.auth.as_str()),
+                ("Cache-Control", "no-cache, no-store"),
+                ("Accept-Encoding", "identity"),
+            ],
             LIMIT,
-        ).map_err(|error| match error.as_str() {
+        )
+        .map_err(|error| match error.as_str() {
             "service.limit" => "personal.limit",
             "service.invalid" => INVALID,
             _ => "personal.network",
         })?;
         match status {
             200 if !bytes.is_empty() => {
-                self.condition.set(Some(Condition::Present(tag.ok_or(CONFLICT)?)));
+                self.condition
+                    .set(Some(Condition::Present(tag.ok_or(CONFLICT)?)));
                 Ok(Some(bytes))
             }
             200 => Err(INVALID.into()),
@@ -76,10 +89,17 @@ impl ManifestClient {
         };
         let size = bytes.len() as u64;
         let response = service_http::send(
-            "PUT", &self.url,
-            &[("Authorization", self.auth.as_str()), header, ("Content-Type", "application/json")],
-            Some((Box::new(Cursor::new(bytes)), size)), 16 * 1024,
-        ).map_err(|_| "personal.uncertain")?;
+            "PUT",
+            &self.url,
+            &[
+                ("Authorization", self.auth.as_str()),
+                header,
+                ("Content-Type", "application/json"),
+            ],
+            Some((Box::new(Cursor::new(bytes)), size)),
+            16 * 1024,
+        )
+        .map_err(|_| "personal.uncertain")?;
         match (condition, response.status) {
             (Condition::Missing, 201) | (Condition::Present(_), 200 | 204) => Ok(()),
             (_, 401 | 403) => Err("personal.account".into()),

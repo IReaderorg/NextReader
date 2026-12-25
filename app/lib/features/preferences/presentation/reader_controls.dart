@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../reader/domain/bilingual.dart' show ReaderPreset;
 import '../../reader/domain/reader_fonts.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/reader_font_choice.dart';
@@ -136,15 +137,21 @@ class PaletteChips extends StatelessWidget {
     final choices = reference ? Palette.reference : Palette.classics;
     final items = brightnessFilter == null
         ? choices
-        : choices.where((choice) =>
-            ReaderDesign.isDark(choice, platform) ==
-                (brightnessFilter == Brightness.dark)).toList(growable: false);
+        : choices
+              .where(
+                (choice) =>
+                    ReaderDesign.isDark(choice, platform) ==
+                    (brightnessFilter == Brightness.dark),
+              )
+              .toList(growable: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: Space.sm),
         Text(
-          reference ? context.l10n.referenceReaderThemes : context.l10n.referenceClassicThemes,
+          reference
+              ? context.l10n.referenceReaderThemes
+              : context.l10n.referenceClassicThemes,
           style: theme.textTheme.titleMedium,
         ),
         SizedBox(
@@ -165,14 +172,18 @@ class PaletteChips extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: swatch.surface,
                       shape: BoxShape.circle,
-                      border: Border.all(color: theme.colorScheme.outlineVariant),
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant,
+                      ),
                     ),
                     child: Icon(Icons.circle, size: 12, color: swatch.primary),
                   ),
                   label: Text(paletteLabel(context, choice)),
                   selected: choice == value,
                   onSelected: (selected) {
-                    if (selected) savePreference(context, () => onChanged(choice));
+                    if (selected) {
+                      savePreference(context, () => onChanged(choice));
+                    }
                   },
                 ),
               );
@@ -265,8 +276,14 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final size = (_size ?? widget.size).clamp(14.0, 36.0);
-    final height = (_height ?? widget.leading).clamp(1.2, 2.2);
+    final size = ReaderPreset.boundedSize(_size ?? widget.size);
+    final minLine = size > ReaderPreset.minLine ? size : ReaderPreset.minLine;
+    final maxLine = size > ReaderPreset.maxLine ? size : ReaderPreset.maxLine;
+    final line = ReaderPreset.boundedLine(
+      _height ?? size * widget.leading,
+      size,
+    );
+    final height = line / size;
     final label = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -283,10 +300,14 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                 IconButton.filled(
                   tooltip: label.readerDecreaseSize,
                   icon: const Icon(Icons.remove_rounded),
-                  onPressed: size <= 14 || _size != null ? null : () =>
-                      savePreference(context, () => widget.onChanged(
-                        size: (size - 1).clamp(14.0, 36.0).toDouble(),
-                      )),
+                  onPressed: size <= ReaderPreset.minSize || _size != null
+                      ? null
+                      : () => savePreference(
+                          context,
+                          () => widget.onChanged(
+                            size: ReaderPreset.boundedSize(size - 1),
+                          ),
+                        ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.sm),
@@ -295,10 +316,14 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                 IconButton.filled(
                   tooltip: label.readerIncreaseSize,
                   icon: const Icon(Icons.add_rounded),
-                  onPressed: size >= 36 || _size != null ? null : () =>
-                      savePreference(context, () => widget.onChanged(
-                        size: (size + 1).clamp(14.0, 36.0).toDouble(),
-                      )),
+                  onPressed: size >= ReaderPreset.maxSize || _size != null
+                      ? null
+                      : () => savePreference(
+                          context,
+                          () => widget.onChanged(
+                            size: ReaderPreset.boundedSize(size + 1),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -321,9 +346,10 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
           ),
         ),
         Slider(
-          min: 14,
-          max: 36,
-          divisions: 22,
+          key: const Key('reader-font-size'),
+          min: ReaderPreset.minSize,
+          max: ReaderPreset.maxSize,
+          divisions: (ReaderPreset.maxSize - ReaderPreset.minSize).round(),
           value: size,
           semanticFormatterCallback: (n) => label.readerOptionSemantics(
             label.fontSize,
@@ -338,47 +364,55 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         Text(
           label.readerOptionValue(
             label.lineHeight,
-            label.readerLineHeight(height),
+            label.formatNumber(line.round()),
           ),
         ),
         Slider(
-          min: 1.2,
-          max: 2.2,
-          divisions: 20,
-          value: height,
+          key: const Key('reader-line-height'),
+          min: minLine,
+          max: maxLine,
+          divisions: maxLine > minLine ? (maxLine - minLine).ceil() : null,
+          value: line,
           semanticFormatterCallback: (n) => label.readerOptionSemantics(
             label.lineHeight,
-            label.readerLineHeight(n),
+            label.formatNumber(n.round()),
           ),
           onChanged: (n) => setState(() => _height = n),
           onChangeEnd: (n) {
             setState(() => _height = null);
-            savePreference(context, () => widget.onChanged(leading: n));
+            savePreference(context, () => widget.onChanged(leading: n / size));
           },
         ),
         if (widget.options case final options?
             when widget.saveOptions != null) ...[
           _adjustment(options, true, size),
           _adjustment(options, false, size),
-          Text(context.l10n.readerOptionValue(
-            context.l10n.paragraphIndent,
-            context.l10n.formatNumber(_indent?.round() ?? options.paragraphIndent),
-          )),
+          Text(
+            context.l10n.readerOptionValue(
+              context.l10n.paragraphIndent,
+              context.l10n.formatNumber(
+                _indent?.round() ?? options.paragraphIndent,
+              ),
+            ),
+          ),
           Slider(
             key: const Key('reader-paragraph-indent'),
             max: 100,
             divisions: 50,
             value: _indent ?? options.paragraphIndent.toDouble(),
-            semanticFormatterCallback: (n) => context.l10n.readerOptionSemantics(
-              context.l10n.paragraphIndent,
-              context.l10n.formatNumber(n.round()),
-            ),
+            semanticFormatterCallback: (n) =>
+                context.l10n.readerOptionSemantics(
+                  context.l10n.paragraphIndent,
+                  context.l10n.formatNumber(n.round()),
+                ),
             onChanged: (n) => setState(() => _indent = n),
             onChangeEnd: (n) {
               setState(() => _indent = null);
               savePreference(
                 context,
-                () => widget.saveOptions!(options.copyWith(paragraphIndent: n.round())),
+                () => widget.saveOptions!(
+                  options.copyWith(paragraphIndent: n.round()),
+                ),
               );
             },
           ),
@@ -455,6 +489,8 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         const Divider(),
         Text(
           label.readerPageExample,
+          maxLines: size > 48 ? 2 : null,
+          overflow: size > 48 ? TextOverflow.ellipsis : null,
           style:
               _size == null &&
                   _height == null &&

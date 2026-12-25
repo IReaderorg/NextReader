@@ -35,6 +35,7 @@ class ListeningSettings extends StatelessWidget {
     required this.immersive,
     required this.readTranslated,
     required this.translated,
+    this.translationMissing = false,
     required this.manageRules,
     required this.awaiting,
     required this.continuous,
@@ -58,6 +59,7 @@ class ListeningSettings extends StatelessWidget {
   final ValueChanged<bool> immersive;
   final ValueChanged<bool>? readTranslated;
   final bool translated;
+  final bool translationMissing;
   final VoidCallback? manageRules;
   final bool awaiting, continuous, paged;
   final ValueChanged<bool>? setContinuous;
@@ -375,9 +377,17 @@ class ListeningSettings extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         title: Text(labels.readTranslatedText),
                         subtitle: Text(
-                          translated
-                              ? labels.speechTranslated
-                              : labels.speechOriginal,
+                          [
+                            translated
+                                ? labels.speechTranslated
+                                : labels.speechOriginal,
+                            if (translationMissing)
+                              labels.speechTranslationUnavailable
+                            else if (translated)
+                              labels.speechOnlySavedHint,
+                            if (translated && setContinuous == null)
+                              labels.speechLocalAutoNextHint,
+                          ].join('\n'),
                         ),
                         value: translated,
                         onChanged: awaiting ? null : readTranslated,
@@ -411,8 +421,12 @@ class ListeningSettings extends StatelessWidget {
                       builder: (context, _) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          settings.wakeControl(context, padding: EdgeInsets.zero),
-                          if (!paged) ReaderScrollbarControls(settings: settings),
+                          settings.wakeControl(
+                            context,
+                            padding: EdgeInsets.zero,
+                          ),
+                          if (!paged)
+                            ReaderScrollbarControls(settings: settings),
                         ],
                       ),
                     ),
@@ -491,4 +505,3 @@ class ListeningSettings extends StatelessWidget {
     );
   }
 }
-

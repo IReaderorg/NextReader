@@ -1,0 +1,56 @@
+{
+  "studio.manualServer": {
+    "en": "Multilingual speech. Set up your own Gradio server.",
+    "es": "Voz multilingüe. Configura tu propio servidor Gradio.",
+    "fa": "گفتار چندزبانه. سرور گرادیوی خود را تنظیم کنید.",
+    "ar": "نطق متعدد اللغات. أعدّ خادم Gradio الخاص بك."
+  },
+  "studio.retired": {
+    "en": "Legacy template. Replace the retired demo address before using it.",
+    "es": "Plantilla anterior. Sustituye la dirección de la demo retirada antes de usarla.",
+    "fa": "الگوی قدیمی. پیش از استفاده نشانی سرور آزمایشی غیرفعال را جایگزین کنید.",
+    "ar": "قالب قديم. استبدل عنوان العرض المتوقف قبل استخدامه."
+  },
+  "studio.instruction": {
+    "en": "Voice instruction",
+    "es": "Instrucción de voz",
+    "fa": "دستور صدا",
+    "ar": "تعليمات الصوت"
+  },
+  "studio.instructionHint": {
+    "en": "Choose a voice or describe one in up to 96 characters. This instruction goes to the voice server.",
+    "es": "Elige una voz o descríbela en hasta 96 caracteres. Esta instrucción se envía al servidor de voz.",
+    "fa": "یک صدا را انتخاب کنید یا آن را در حداکثر ۹۶ نویسه توصیف کنید. دستور به سرور صدا ارسال می‌شود.",
+    "ar": "اختر صوتًا أو صِفه في 96 محرفًا كحد أقصى. ستُرسل التعليمات إلى خادم الصوت."
+  },
+  "studio.soft": {
+    "en": "Soft female voice",
+    "es": "Voz femenina suave",
+    "fa": "صدای نرم زنانه",
+    "ar": "صوت أنثوي رقيق"
+  },
+  "studio.confident": {
+    "en": "Confident male voice",
+    "es": "Voz masculina segura",
+    "fa": "صدای مطمئن مردانه",
+    "ar": "صوت رجولي واثق"
+  },
+  "studio.warm": {
+    "en": "Warm older voice",
+    "es": "Voz mayor y cálida",
+    "fa": "صدای گرم و سالخورده",
+    "ar": "صوت دافئ لامرأة مسنّة"
+  },
+  "studio.child": {
+    "en": "Playful child",
+    "es": "Voz infantil alegre",
+    "fa": "کودک شاد و بازیگوش",
+    "ar": "صوت طفل مرح"
+  },
+  "studio.narrator": {
+    "en": "Narrator",
+    "es": "Narrador",
+    "fa": "راوی",
+    "ar": "الراوي"
+  }
+}

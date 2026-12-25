@@ -15,6 +15,14 @@ class CommunityChapter {
   final PlatformInt64 revision;
   final String endpoint;
   final String identity;
+
+  /// Stable through a translation save only. Includes the original chapter,
+  /// source classification, approved proxy and settings generation.
+  final String sourceIdentity;
+  final String savedEngine;
+
+  /// Only a new foreground translation is eligible for publish-on-save.
+  final String savedJob;
   final String title;
   final String author;
   final String chapter;
@@ -26,6 +34,9 @@ class CommunityChapter {
     required this.revision,
     required this.endpoint,
     required this.identity,
+    required this.sourceIdentity,
+    required this.savedEngine,
+    required this.savedJob,
     required this.title,
     required this.author,
     required this.chapter,
@@ -39,6 +50,9 @@ class CommunityChapter {
       revision.hashCode ^
       endpoint.hashCode ^
       identity.hashCode ^
+      sourceIdentity.hashCode ^
+      savedEngine.hashCode ^
+      savedJob.hashCode ^
       title.hashCode ^
       author.hashCode ^
       chapter.hashCode ^
@@ -54,6 +68,9 @@ class CommunityChapter {
           revision == other.revision &&
           endpoint == other.endpoint &&
           identity == other.identity &&
+          sourceIdentity == other.sourceIdentity &&
+          savedEngine == other.savedEngine &&
+          savedJob == other.savedJob &&
           title == other.title &&
           author == other.author &&
           chapter == other.chapter &&

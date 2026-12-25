@@ -99,16 +99,21 @@ fn card(text: &str, credit: &str, bg: u32, fg: u32, accent: u32, style: QuoteSty
         48
     };
     let (surface, accent) = match style {
-        QuoteStyle::Paper | QuoteStyle::Midnight | QuoteStyle::Sepia
-        | QuoteStyle::Ocean | QuoteStyle::Forest => (
+        QuoteStyle::Paper
+        | QuoteStyle::Midnight
+        | QuoteStyle::Sepia
+        | QuoteStyle::Ocean
+        | QuoteStyle::Forest => (
             format!(r##"<rect width="800" height="{height}" rx="24" fill="#{bg:06X}"/>"##),
             accent,
         ),
         // The story palettes carry the second gradient stop in the accent
         // slot. Keep legacy exports byte-compatible with their solid fills.
         _ => (
-            format!(r##"<defs><linearGradient id="story" x2="0%" y2="100%"><stop stop-color="#{bg:06X}"/><stop offset="1" stop-color="#{accent:06X}"/></linearGradient></defs>
-  <rect width="800" height="{height}" rx="24" fill="url(#story)"/>"##),
+            format!(
+                r##"<defs><linearGradient id="story" x2="0%" y2="100%"><stop stop-color="#{bg:06X}"/><stop offset="1" stop-color="#{accent:06X}"/></linearGradient></defs>
+  <rect width="800" height="{height}" rx="24" fill="url(#story)"/>"##
+            ),
             fg,
         ),
     };

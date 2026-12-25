@@ -18,6 +18,10 @@ abstract interface class PeerStore {
   Future<List<String>> discover({required bool approved});
   Future<LocalOffer> start({required bool approved});
   Future<bool> active(String id, {bool stop = false});
-  Future<LocalPreview> receive(String address, String code, {required bool approved});
+  Future<LocalPreview> receive(
+    String address,
+    String code, {
+    required bool approved,
+  });
   Future<void> finish(String id, List<String> selected);
 }

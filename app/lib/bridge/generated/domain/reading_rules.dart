@@ -73,6 +73,53 @@ class ChapterImages {
           items == other.items;
 }
 
+/// A single, display-only offline chapter. Explicit entry always takes a
+/// fresh position and translation snapshot, even after a prefetch hit.
+class ChapterPreload {
+  final PreparedChapter reading;
+  final String identity;
+
+  const ChapterPreload({required this.reading, required this.identity});
+
+  @override
+  int get hashCode => reading.hashCode ^ identity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterPreload &&
+          runtimeType == other.runtimeType &&
+          reading == other.reading &&
+          identity == other.identity;
+}
+
+class ChapterPreloadEntry {
+  final ReaderPosition? position;
+  final String? translation;
+  final bool translationUnavailable;
+
+  const ChapterPreloadEntry({
+    this.position,
+    this.translation,
+    required this.translationUnavailable,
+  });
+
+  @override
+  int get hashCode =>
+      position.hashCode ^
+      translation.hashCode ^
+      translationUnavailable.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterPreloadEntry &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          translation == other.translation &&
+          translationUnavailable == other.translationUnavailable;
+}
+
 class OpenedChapter {
   final PreparedChapter reading;
   final String? translation;

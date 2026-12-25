@@ -9,7 +9,10 @@ String translationKey(String value) {
   return value;
 }
 
-Future<T> translationCall<T>(String operation, Future<T> Function() call) async {
+Future<T> translationCall<T>(
+  String operation,
+  Future<T> Function() call,
+) async {
   try {
     return await call();
   } on TranslationFailure {

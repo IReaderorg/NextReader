@@ -88,6 +88,20 @@ DonationLeaderboardEntry _donationLeaderboardEntry(
   userId: value.userId,
   username: value.username,
   totalDonationAmount: value.totalDonationAmount,
+  badges: value.badges == null
+      ? null
+      : List.unmodifiable(
+          value.badges!.map(
+            (badge) => DonorBadgeInfo(
+              badgeId: badge.badgeId,
+              badgeName: badge.badgeName,
+              badgeIcon: badge.badgeIcon,
+              badgeRarity: badge.badgeRarity,
+              price: badge.price,
+              earnedAt: badge.earnedAt,
+            ),
+          ),
+        ),
   badgeCount: value.badgeCount,
   rank: value.rank,
   highestBadgeRarity: value.highestBadgeRarity,

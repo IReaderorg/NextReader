@@ -84,10 +84,10 @@
     "fa": "راه‌اندازی"
   },
   "studioModels.pluginSetup": {
-    "en": "NextReader cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {text} for the text input. Test a sample before reading.",
-    "es": "NextReader no ejecuta el complemento original. Introduce la URL, el método de API, las entradas ordenadas y el índice de salida de audio del servidor Gradio. Usa {text} para el texto. Prueba una muestra antes de leer.",
-    "ar": "لا يستطيع NextReader تشغيل الإضافة الأصلية. أدخل رابط خادم Gradio واسم طريقة API والمدخلات بالترتيب وفهرس مخرج الصوت. استخدم {text} لإدخال النص. جرّب عينة قبل القراءة.",
-    "fa": "NextReader افزونهٔ اصلی را اجرا نمی‌کند. نشانی، نام تابع API، ورودی‌ها به ترتیب و شمارهٔ خروجی صدا را از سرور Gradio وارد کنید. برای متن از {text} استفاده کنید. پیش از خواندن یک نمونه را امتحان کنید."
+    "en": "NextReader cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {0} for the text input. Test a sample before reading.",
+    "es": "NextReader no ejecuta el complemento original. Introduce la URL, el método de API, las entradas ordenadas y el índice de salida de audio del servidor Gradio. Usa {0} para el texto. Prueba una muestra antes de leer.",
+    "ar": "لا يستطيع NextReader تشغيل الإضافة الأصلية. أدخل رابط خادم Gradio واسم طريقة API والمدخلات بالترتيب وفهرس مخرج الصوت. استخدم {0} لإدخال النص. جرّب عينة قبل القراءة.",
+    "fa": "NextReader افزونهٔ اصلی را اجرا نمی‌کند. نشانی، نام تابع API، ورودی‌ها به ترتیب و شمارهٔ خروجی صدا را از سرور Gradio وارد کنید. برای متن از {0} استفاده کنید. پیش از خواندن یک نمونه را امتحان کنید."
   },
   "studioModels.vox": {
     "en": "High-quality speech synthesis",

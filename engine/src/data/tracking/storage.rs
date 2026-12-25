@@ -96,7 +96,8 @@ pub(super) fn append_manifest(conn: &Connection, state: &Snapshot, expected: &st
 pub(in crate::data) fn has_links(conn: &Connection) -> std::result::Result<bool, String> {
     credentials::require_unlocked(conn).map_err(|_| "tracking.storage")?;
     for tracker in Tracker::ALL {
-        let account = read_in(conn, tracker).and_then(|row| row.snapshot)
+        let account = read_in(conn, tracker)
+            .and_then(|row| row.snapshot)
             .map_err(TrackIssue::public)?;
         if account.is_some_and(|snapshot| snapshot.count() != 0) {
             return Ok(true);

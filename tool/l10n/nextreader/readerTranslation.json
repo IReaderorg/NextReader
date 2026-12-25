@@ -1,0 +1,44 @@
+{
+  "readerTranslation.origin": {
+    "en": "Origin language",
+    "es": "Idioma de origen",
+    "fa": "زبان مبدأ",
+    "ar": "اللغة الأصلية"
+  },
+  "readerTranslation.target": {
+    "en": "Target language",
+    "es": "Idioma de destino",
+    "fa": "زبان مقصد",
+    "ar": "اللغة المستهدفة"
+  },
+  "readerTranslation.custom": {
+    "en": "Enter language code",
+    "es": "Introducir código de idioma",
+    "fa": "وارد کردن کد زبان",
+    "ar": "إدخال رمز اللغة"
+  },
+  "readerTranslation.ai": {
+    "en": "AI engine",
+    "es": "Motor de IA",
+    "fa": "موتور هوش مصنوعی",
+    "ar": "محرك ذكي"
+  },
+  "readerTranslation.local": {
+    "en": "On device",
+    "es": "En el dispositivo",
+    "fa": "روی دستگاه",
+    "ar": "على الجهاز"
+  },
+  "readerTranslation.api": {
+    "en": "API",
+    "es": "API",
+    "fa": "رابط برنامه",
+    "ar": "واجهة برمجة"
+  },
+  "readerTranslation.chinese": {
+    "en": "Chinese",
+    "es": "Chino",
+    "fa": "چینی",
+    "ar": "الصينية"
+  }
+}

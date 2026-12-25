@@ -7,63 +7,68 @@ Future<bool> _confirmLibraryClear(
 ) async {
   var input = '';
   return await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) {
-      onRoute(ModalRoute.of(context)!);
-      final s = context.l10n;
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      final phrase = s.libraryClearPhrase;
-      return StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          scrollable: true,
-          icon: Icon(Icons.warning_amber_rounded, color: colors.error),
-          title: Text(s.libraryClearTitle),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                s.libraryClearCounts(counts.books, counts.archived, counts.chapters),
-                style: theme.textTheme.titleMedium,
+        context: context,
+        barrierDismissible: false,
+        builder: (context) {
+          onRoute(ModalRoute.of(context)!);
+          final s = context.l10n;
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final phrase = s.libraryClearPhrase;
+          return StatefulBuilder(
+            builder: (context, update) => AlertDialog(
+              scrollable: true,
+              icon: Icon(Icons.warning_amber_rounded, color: colors.error),
+              title: Text(s.libraryClearTitle),
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    s.libraryClearCounts(
+                      counts.books,
+                      counts.archived,
+                      counts.chapters,
+                    ),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: Space.md),
+                  Text(s.libraryClearRemove),
+                  const SizedBox(height: Space.sm),
+                  Text(s.libraryClearKeep),
+                  const SizedBox(height: Space.md),
+                  Text(s.libraryClearType(phrase)),
+                  const SizedBox(height: Space.sm),
+                  TextField(
+                    key: const ValueKey('library-clear-confirmation'),
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    decoration: InputDecoration(labelText: s.confirm),
+                    onChanged: (value) => update(() => input = value),
+                  ),
+                ],
               ),
-              const SizedBox(height: Space.md),
-              Text(s.libraryClearRemove),
-              const SizedBox(height: Space.sm),
-              Text(s.libraryClearKeep),
-              const SizedBox(height: Space.md),
-              Text(s.libraryClearType(phrase)),
-              const SizedBox(height: Space.sm),
-              TextField(
-                key: const ValueKey('library-clear-confirmation'),
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                decoration: InputDecoration(labelText: s.confirm),
-                onChanged: (value) => update(() => input = value),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(s.cancel),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(s.cancel),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                  ),
+                  onPressed: phrase.isNotEmpty && input == phrase
+                      ? () => Navigator.pop(context, true)
+                      : null,
+                  child: Text(s.libraryClearTitle),
+                ),
+              ],
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: phrase.isNotEmpty && input == phrase
-                  ? () => Navigator.pop(context, true)
-                  : null,
-              child: Text(s.libraryClearTitle),
-            ),
-          ],
-        ),
-      );
-    },
-  ) ?? false;
+          );
+        },
+      ) ??
+      false;
 }
 
 class _DangerZone extends StatelessWidget {
@@ -90,7 +95,9 @@ class _DangerZone extends StatelessWidget {
             ),
             Text(
               s.libraryClearDanger,
-              style: theme.textTheme.bodyMedium?.copyWith(color: colors.onErrorContainer),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
             ),
             const SizedBox(height: Space.sm),
             for (final action in actions)

@@ -1,0 +1,50 @@
+{
+  "preset.novel": {
+    "en": "Novel",
+    "es": "Novela",
+    "fa": "رمان",
+    "ar": "رواية"
+  },
+  "preset.novelDetail": {
+    "en": "Serif type for long stories",
+    "es": "Tipografía con serifas para historias largas",
+    "fa": "قلم سریف برای داستان‌های بلند",
+    "ar": "خط مذيّل للقصص الطويلة"
+  },
+  "preset.manga": {
+    "en": "Manga",
+    "es": "Manga",
+    "fa": "مانگا",
+    "ar": "مانغا"
+  },
+  "preset.mangaDetail": {
+    "en": "Heavier text for comics",
+    "es": "Texto más grueso para cómics",
+    "fa": "متن پررنگ‌تر برای کمیک‌ها",
+    "ar": "خط أثقل للقصص المصورة"
+  },
+  "preset.minimal": {
+    "en": "Minimal",
+    "es": "Minimalista",
+    "fa": "ساده",
+    "ar": "بسيط"
+  },
+  "preset.minimalDetail": {
+    "en": "Light type without indents",
+    "es": "Texto ligero sin sangría",
+    "fa": "قلم سبک بدون تورفتگی",
+    "ar": "خط خفيف دون مسافات بادئة"
+  },
+  "preset.font": {
+    "en": "Choose {0}",
+    "es": "Elegir {0}",
+    "fa": "انتخاب {0}",
+    "ar": "اختيار {0}"
+  },
+  "preset.fontHint": {
+    "en": "View saved styles or preview this family in Google Fonts.",
+    "es": "Ver estilos guardados o una vista previa de la familia en Google Fonts.",
+    "fa": "سبک‌های ذخیره‌شده را ببینید یا پیش‌نمایش این خانواده را در قلم‌های گوگل باز کنید.",
+    "ar": "اعرض الأنماط المحفوظة أو عاين هذه العائلة في خطوط Google."
+  }
+}

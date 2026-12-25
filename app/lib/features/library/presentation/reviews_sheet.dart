@@ -7,7 +7,8 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
-import '../../community/presentation/discord_share.dart' show shareDiscordActivity;
+import '../../community/presentation/discord_share.dart'
+    show shareDiscordActivity;
 import '../../community/presentation/community_controls.dart'
     show CommunityFeedback;
 import '../reviews_service.dart';
@@ -405,8 +406,13 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
     setState(() => _publishingRemote = true);
     try {
       final saved = await store.getBookReview(id);
-      if (!mounted || widget.bookId != id || widget.bookTitle != title ||
-          widget.store != store || widget.community != sharing) return;
+      if (!mounted ||
+          widget.bookId != id ||
+          widget.bookTitle != title ||
+          widget.store != store ||
+          !identical(widget.community, sharing)) {
+        return;
+      }
       if (saved == null || saved.spoiler || _spoiler) {
         notify(context, context.l10n.discordActivitySavedOnly);
         return;
@@ -416,7 +422,11 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
         return;
       }
       await shareDiscordActivity(
-        context, sharing: sharing, kind: 'review', title: title, number: saved.rating,
+        context,
+        sharing: sharing,
+        kind: 'review',
+        title: title,
+        number: saved.rating,
         detail: saved.body.trim().isEmpty ? saved.headline : saved.body,
       );
     } catch (_) {
@@ -667,12 +677,15 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
           ],
         ),
         const SizedBox(height: Space.sm),
-        if (widget.community case final DiscordSharing sharing when _hasSaved && !_spoiler)
+        if (widget.community case final DiscordSharing sharing
+            when _hasSaved && !_spoiler)
           ActionTile(
             icon: Icons.share_outlined,
             title: context.l10n.discordActivityReview,
             subtitle: context.l10n.discordActivitySavedOnly,
-            onTap: _publishingRemote || _writing ? null : () => _shareSavedReview(sharing),
+            onTap: _publishingRemote || _writing
+                ? null
+                : () => _shareSavedReview(sharing),
           ),
         ActionTile(
           icon: Icons.public_rounded,
@@ -902,7 +915,8 @@ Future<void> showChapterComments(
     context,
     _ChapterComments(
       store: _reviews(context, null),
-      community: AppServicesScope.maybeOf(context)?.community ?? communityRepository,
+      community:
+          AppServicesScope.maybeOf(context)?.community ?? communityRepository,
       bookId: bookId,
       bookTitle: bookTitle,
       chapterIndex: chapterIndex,
@@ -973,21 +987,27 @@ class _ChapterCommentsState extends State<_ChapterComments> {
           reviewText: publish.note,
         );
         if (!mounted) return;
-        setState(() => _remote = [
-          saved,
-          for (final item in _remote ?? const <RemoteChapterReviewItem>[])
-            if (item.id != saved.id) item,
-        ]);
+        setState(
+          () => _remote = [
+            saved,
+            for (final item in _remote ?? const <RemoteChapterReviewItem>[])
+              if (item.id != saved.id) item,
+          ],
+        );
         notify(context, context.l10n.reviewPublished);
       } else {
-        final items = await widget.community.fetchChapterReviews(widget.bookTitle);
+        final items = await widget.community.fetchChapterReviews(
+          widget.bookTitle,
+        );
         if (!mounted) return;
-        setState(() => _remote = [
-          for (final item in items)
-            if (item.chapterName.trim() == widget.chapterTitle.trim() &&
-                item.bookTitle.trim() == widget.bookTitle.trim())
-              item,
-        ]);
+        setState(
+          () => _remote = [
+            for (final item in items)
+              if (item.chapterName.trim() == widget.chapterTitle.trim() &&
+                  item.bookTitle.trim() == widget.bookTitle.trim())
+                item,
+          ],
+        );
       }
     } catch (error) {
       if (!mounted) return;
@@ -996,7 +1016,9 @@ class _ChapterCommentsState extends State<_ChapterComments> {
         context,
         error is CommunityBackendException
             ? s.communityFailure(error.issue)
-            : publish == null ? s.reviewLoadFailed : s.reviewPublishFailed,
+            : publish == null
+            ? s.reviewLoadFailed
+            : s.reviewPublishFailed,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1011,7 +1033,10 @@ class _ChapterCommentsState extends State<_ChapterComments> {
       padding: Space.sheet,
       shrinkWrap: true,
       children: [
-        Text(s.reviewImpressions, style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          s.reviewImpressions,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         Text(widget.chapterTitle, maxLines: 3, overflow: TextOverflow.ellipsis),
         FutureBuilder<ChapterReview?>(
           future: _local,
@@ -1036,12 +1061,16 @@ class _ChapterCommentsState extends State<_ChapterComments> {
                   children: [
                     FilledButton.tonalIcon(
                       onPressed: _busy ? null : _write,
-                      icon: Icon(mine == null ? Icons.add : Icons.edit_outlined),
+                      icon: Icon(
+                        mine == null ? Icons.add : Icons.edit_outlined,
+                      ),
                       label: Text(mine == null ? s.reviewWrite : s.reviewEdit),
                     ),
                     if (mine != null && mine.note.trim().isNotEmpty)
                       OutlinedButton(
-                        onPressed: _busy ? null : () => _community(publish: mine),
+                        onPressed: _busy
+                            ? null
+                            : () => _community(publish: mine),
                         child: Text(s.reviewPublish),
                       ),
                   ],
@@ -1063,7 +1092,9 @@ class _ChapterCommentsState extends State<_ChapterComments> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: _ReviewBadge(review.rating, community: true),
-              title: Text(review.username.isEmpty ? s.community : review.username),
+              title: Text(
+                review.username.isEmpty ? s.community : review.username,
+              ),
               subtitle: Text(review.reviewText),
             ),
       ],

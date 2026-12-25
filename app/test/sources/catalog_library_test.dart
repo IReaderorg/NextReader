@@ -42,7 +42,11 @@ class _Catalog extends TestCatalog implements OrderedCatalog {
   bool offline = false;
   _Catalog() {
     release.complete();
-    chapters.add((title: 'Winter', uploadedAtMs: null, url: book.url.resolve('/winter')));
+    chapters.add((
+      title: 'Winter',
+      uploadedAtMs: null,
+      url: book.url.resolve('/winter'),
+    ));
   }
 
   @override

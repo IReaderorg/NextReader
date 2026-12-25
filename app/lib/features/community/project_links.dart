@@ -29,8 +29,10 @@ Future<void> showProjectLink(
   ProjectLink link, {
   String invite = '',
 }) async {
-  final url = link == ProjectLink.discord &&
-          invite.length <= 96 && _invite.hasMatch(invite)
+  final url =
+      link == ProjectLink.discord &&
+          invite.length <= 96 &&
+          _invite.hasMatch(invite)
       ? invite
       : link.url;
   final s = context.l10n;
@@ -53,26 +55,31 @@ Future<void> showProjectLink(
             child: Text(s.communityCopyLink),
           ),
           FilledButton(
-            onPressed: opening ? null : () async {
-              if (opening) return;
-              update(() => opening = true);
-              bool opened;
-              try {
-                opened = await openExternalBrowser(Uri.parse(url));
-              } catch (_) {
-                opened = false;
-              }
-              if (!dialog.mounted || !context.mounted ||
-                  ModalRoute.of(dialog)?.isCurrent != true) return;
-              if (opened) {
-                Navigator.pop(dialog);
-              } else {
-                update(() {
-                  opening = false;
-                  failed = true;
-                });
-              }
-            },
+            onPressed: opening
+                ? null
+                : () async {
+                    if (opening) return;
+                    update(() => opening = true);
+                    bool opened;
+                    try {
+                      opened = await openExternalBrowser(Uri.parse(url));
+                    } catch (_) {
+                      opened = false;
+                    }
+                    if (!dialog.mounted ||
+                        !context.mounted ||
+                        ModalRoute.of(dialog)?.isCurrent != true) {
+                      return;
+                    }
+                    if (opened) {
+                      Navigator.pop(dialog);
+                    } else {
+                      update(() {
+                        opening = false;
+                        failed = true;
+                      });
+                    }
+                  },
             child: Text(s.open),
           ),
         ],

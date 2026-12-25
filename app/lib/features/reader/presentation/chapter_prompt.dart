@@ -33,7 +33,10 @@ Future<void> showChapterPrompt(
             if (book.isNotEmpty) Text(s.artModelsBook(book)),
             Text(s.artModelsChapterName(chapter)),
             const SizedBox(height: Space.lg),
-            Text(s.artModelsFocus, style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              s.artModelsFocus,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: Space.sm),
             Wrap(
               alignment: WrapAlignment.spaceEvenly,
@@ -143,10 +146,10 @@ class _PromptEditorState extends State<_PromptEditor> {
           builder: (context, value, _) => TextButton(
             onPressed: value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop<_PromptChoice>(
-                    context,
-                    (prompt: value.text.trim(), generate: true),
-                  ),
+                : () => Navigator.pop<_PromptChoice>(context, (
+                    prompt: value.text.trim(),
+                    generate: true,
+                  )),
             child: Text(s.artGenerate),
           ),
         ),
@@ -155,10 +158,10 @@ class _PromptEditorState extends State<_PromptEditor> {
           builder: (context, value, _) => FilledButton(
             onPressed: value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop<_PromptChoice>(
-                    context,
-                    (prompt: value.text.trim(), generate: false),
-                  ),
+                : () => Navigator.pop<_PromptChoice>(context, (
+                    prompt: value.text.trim(),
+                    generate: false,
+                  )),
             child: Text(s.copy),
           ),
         ),

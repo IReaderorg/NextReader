@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -55,6 +56,19 @@ class WebBuild(unittest.TestCase):
         self.assertIn("built", output.getvalue())
         self.assertIn("reused", output.getvalue())
         self.assertEqual(self.built, 1)
+
+    def test_configured_web_build_keeps_json_output_separate(self):
+        output = io.StringIO()
+        defaults = self.cache.community_defaults()
+        defaults.parent.mkdir(parents=True, exist_ok=True)
+        defaults.write_text("{}", encoding="utf-8")
+        with patch("web_build.Artifacts", return_value=self.cache), \
+                patch("web_build.subprocess.run", side_effect=lambda *a, **k: self.compile()) as run, \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(main(["ensure", "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue())["action"], "built")
+        self.assertIn("--dart-define-from-file=../.local/ireader-community.json", run.call_args.args[0])
+        self.assertIs(run.call_args.kwargs["stdout"], sys.stderr)
 
     def test_prepares_verified_variants_without_changing_the_web_output(self):
         def compile_web():

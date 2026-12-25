@@ -16,14 +16,17 @@ pub(super) fn dispatch(
     match method {
         "tracking_origin" => return encode(api::tracking_origin(get("address")?)?),
         "tracking_cancel" => return encode(api::tracking_cancel(db, get("attemptId")?)?),
-        "tracking_record" | "tracking_record_network" if bool_of(params, "incognito").map_err(|_| REJECTED)? => {
+        "tracking_record" | "tracking_record_network"
+            if bool_of(params, "incognito").map_err(|_| REJECTED)? =>
+        {
             return Ok(Value::Null);
         }
         _ => {}
     }
     if method == "tracking_sync_policy" {
         return encode(api::tracking_sync_policy(
-            db, get("action")?,
+            db,
+            get("action")?,
             bool_of(params, "enabled").map_err(|_| REJECTED)?,
             typed(params, "minutes").map_err(|_| REJECTED)?,
             bool_of(params, "wifi").map_err(|_| REJECTED)?,
@@ -37,9 +40,12 @@ pub(super) fn dispatch(
             Err(REJECTED.into())
         }
         "tracking_record_network" => encode(api::tracking_record_network(
-            db, typed(params, "bookId").map_err(|_| REJECTED)?,
+            db,
+            typed(params, "bookId").map_err(|_| REJECTED)?,
             typed(params, "chapter").map_err(|_| REJECTED)?,
-            typed(params, "total").map_err(|_| REJECTED)?, false, false,
+            typed(params, "total").map_err(|_| REJECTED)?,
+            false,
+            false,
         )?),
         "tracking_accounts" => encode(api::tracking_accounts(
             db,

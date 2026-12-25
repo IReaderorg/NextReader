@@ -28,7 +28,11 @@ class TestCatalog implements Catalog {
   );
   final chapters = [
     for (final name in ['Spring', 'Summer'])
-      (title: name, uploadedAtMs: null, url: Uri.parse('https://novels.example.org/tide/$name')),
+      (
+        title: name,
+        uploadedAtMs: null,
+        url: Uri.parse('https://novels.example.org/tide/$name'),
+      ),
   ];
   BookDetails get current => (
     book: book,

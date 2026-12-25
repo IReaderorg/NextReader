@@ -203,7 +203,7 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
             "revision":0,"server":{"endpoint":endpoint,"provider":"libreTranslate","model":"","source":"auto","target":"fr","prompt":""}
         }),
     );
-    let mut request = json!({"bookId":book,"chapterIndices":[0],"text":"The last ferry.","approved":false,"apiKey":"test-credential","useGlossary":false,"revision":settings["revision"]});
+    let mut request = json!({"bookId":book,"chapterIndices":[0],"text":"The last ferry.","approved":false,"apiKey":"","useGlossary":false,"revision":settings["revision"]});
     let submit = |request: &Value| json!({"db":"ignored","request":request});
     assert_eq!(
         rpc_err(addr, "translation_start", submit(&request)),
@@ -217,6 +217,36 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
         "translation.rejected"
     );
     request["approved"] = json!(true);
+    let mut with_key = request.clone();
+    with_key["apiKey"] = json!("test-credential");
+    for method in [
+        "translation_start",
+        "translation_start_exclusive",
+        "translation_enqueue_next",
+    ] {
+        let mut payload = submit(&with_key);
+        payload["replaceExisting"] = json!(false);
+        payload["foregroundJob"] = json!("job");
+        payload["identity"] = json!("identity");
+        assert_eq!(rpc_err(addr, method, payload), "translation.rejected");
+    }
+    assert_eq!(
+        rpc_err(
+            addr,
+            "translation_control",
+            json!({"action":"retry","id":"job","apiKey":"test-credential"})
+        ),
+        "translation.rejected"
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "translation_review_next",
+            json!({"bookId":book,"chapterIndex":0,"revision":settings["revision"]})
+        ),
+        Value::Null
+    );
+    assert!(provider.accept().is_err());
     rpc_ok(addr, "translation_control", json!({"action":"pause"}));
     let mut queued = request.clone();
     queued["text"] = Value::Null;
@@ -298,6 +328,14 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
         json!({"original":"The last ferry.","translated":translated}),
     );
     assert_eq!(bilingual, "The last ferry.\n\nLe dernier ferry.");
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "translation_bilingual_columns",
+            json!({"original":"🌊 Sea","translated":"Mer.\nBleu."})
+        ),
+        json!([0, 6, 0, 4, 0, 0, 5, 10])
+    );
     rpc_ok(
         addr,
         "translation_control",

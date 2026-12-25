@@ -120,9 +120,7 @@ class _BookPageState extends State<BookPage> {
       if (!mounted || request != _refreshRequest) return current;
       if (updated != null) book = updated;
       if (_selection.active) {
-        _selection.restrict(
-          _query.results(current.rows, current.prepared),
-        );
+        _selection.restrict(_query.results(current.rows, current.prepared));
       }
       return current;
     } finally {
@@ -145,7 +143,8 @@ class _BookPageState extends State<BookPage> {
       for (final collection in allCollections)
         if (memberIds.contains(collection.id)) collection.name,
     ];
-    final mapped = link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
+    final mapped =
+        link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
         <int>{};
     return (
       readCount: rows.where((chapter) => chapter.wasRead).length,
@@ -207,6 +206,7 @@ class _BookPageState extends State<BookPage> {
       _compactResume.value = _scroll.position.extentBefore > 220;
     }
   }
+
   int? _anchor;
   bool _searching = false;
   ChapterSearch _query = ChapterSearch('');
@@ -604,14 +604,17 @@ class _BookPageState extends State<BookPage> {
           final organizer = widget.library;
           if (organizer is! BookOrganizer ||
               SecurityScope.maybeOf(context)?.sealed == true ||
-              ModalRoute.isCurrentOf(context) != true) return;
+              ModalRoute.isCurrentOf(context) != true) {
+            return;
+          }
           final archiving = action == 'archive' || action == 'unarchive';
-          await organizer.organizeBooks(
+          await (organizer as BookOrganizer).organizeBooks(
             [book.id],
             archived: archiving ? action == 'archive' : null,
             pinned: archiving ? null : action == 'pin',
           );
-          if (mounted && ModalRoute.isCurrentOf(context) == true &&
+          if (mounted &&
+              ModalRoute.isCurrentOf(context) == true &&
               SecurityScope.maybeOf(context)?.sealed != true) {
             final labels = context.l10n;
             notify(context, switch (action) {
@@ -710,7 +713,7 @@ class _BookPageState extends State<BookPage> {
             '${s.source}: $sourceLabel',
             if (link != null) link.details.book.url.toString(),
             '${s.status}: $statusLabel',
-            if (_updatedLabel() case final updated?) updated,
+            ?_updatedLabel(),
             '${s.chapters}: ${current.rows.length} · ${s.read}: $readCount · ${s.downloaded}: $downloadedCount',
             if (current.categories.isNotEmpty)
               '${s.categories}: ${current.categories.join(', ')}',
@@ -955,7 +958,8 @@ class _BookPageState extends State<BookPage> {
                                 value: 'new_window',
                                 child: Text(context.l10n.bookNewWindow),
                               ),
-                            if (widget.library case final BookOrganizer organizer)
+                            if (widget.library
+                                case final BookOrganizer organizer)
                               BookOrganizationMenu(
                                 organizer: organizer,
                                 bookId: book.id,
@@ -973,20 +977,26 @@ class _BookPageState extends State<BookPage> {
                   useFab && !selecting && current != null && startChapter >= 0
                   ? ValueListenableBuilder<bool>(
                       valueListenable: _compactResume,
-                      builder: (context, compact, _) => FloatingActionButton.extended(
-                      isExtended: !compact && _anchor == null,
-                      tooltip: book.started
-                          ? context.l10n.resume
-                          : context.l10n.read,
-                      shape: const StadiumBorder(),
-                      backgroundColor: colors.primary,
-                      foregroundColor: colors.onPrimary,
-                      onPressed: busy ? null : () => _resume(current),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                      label: Text(
-                        book.started ? context.l10n.resume : context.l10n.read,
-                      ),
-                    ),
+                      builder: (context, compact, _) =>
+                          FloatingActionButton.extended(
+                            isExtended: !compact && _anchor == null,
+                            tooltip: book.started
+                                ? context.l10n.resume
+                                : context.l10n.read,
+                            shape: const StadiumBorder(),
+                            backgroundColor: colors.primary,
+                            foregroundColor: colors.onPrimary,
+                            onPressed: busy ? null : () => _resume(current),
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 22,
+                            ),
+                            label: Text(
+                              book.started
+                                  ? context.l10n.resume
+                                  : context.l10n.read,
+                            ),
+                          ),
                     )
                   : null,
               bottomNavigationBar: selecting
@@ -1132,15 +1142,19 @@ class _BookPageState extends State<BookPage> {
   String? _updatedLabel() {
     final seconds = book.lastUpdated;
     if (!widget.settings.showLastUpdateTime ||
-        !seconds.isFinite || seconds <= 0 || seconds > 253402300799) {
+        !seconds.isFinite ||
+        seconds <= 0 ||
+        seconds > 253402300799) {
       return null;
     }
     final date = DateTime.fromMillisecondsSinceEpoch((seconds * 1000).round());
     final local = MaterialLocalizations.of(context);
     return context.l10n.optionsUpdatedAt(
       local.formatMediumDate(date),
-      local.formatTimeOfDay(TimeOfDay.fromDateTime(date),
-          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
+      local.formatTimeOfDay(
+        TimeOfDay.fromDateTime(date),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
     );
   }
 
@@ -1209,7 +1223,9 @@ class _BookPageState extends State<BookPage> {
                     if (link != null) ...[
                       const SizedBox(width: Space.sm),
                       IconButton.filledTonal(
-                        onPressed: busy || selecting ? null : () => _website(link),
+                        onPressed: busy || selecting
+                            ? null
+                            : () => _website(link),
                         tooltip: context.l10n.bookWebsite,
                         icon: const Icon(Icons.public_rounded),
                       ),
@@ -1217,7 +1233,9 @@ class _BookPageState extends State<BookPage> {
                     if (current.origin != null) ...[
                       const SizedBox(width: Space.sm),
                       IconButton.filledTonal(
-                        onPressed: busy || selecting ? null : () => _action('migrate'),
+                        onPressed: busy || selecting
+                            ? null
+                            : () => _action('migrate'),
                         tooltip: context.l10n.migrate,
                         icon: const Icon(Icons.swap_horiz_rounded),
                       ),
@@ -1256,28 +1274,28 @@ class _BookPageState extends State<BookPage> {
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [
-                      TextButton.icon(
-                        onPressed: busy ? null : () => _action('refresh'),
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: Text(context.l10n.update),
+                    TextButton.icon(
+                      onPressed: busy ? null : () => _action('refresh'),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(context.l10n.update),
+                    ),
+                    TextButton.icon(
+                      onPressed: busy || (!canDownload && !downloading)
+                          ? null
+                          : downloading
+                          ? () => _action('queue')
+                          : () => _change(
+                              current,
+                              ChapterAction.download,
+                              targets: current.mapped,
+                            ),
+                      icon: const Icon(Icons.download_outlined),
+                      label: Text(
+                        downloading
+                            ? context.l10n.downloads
+                            : context.l10n.downloadAll,
                       ),
-                      TextButton.icon(
-                        onPressed: busy || (!canDownload && !downloading)
-                            ? null
-                            : downloading
-                            ? () => _action('queue')
-                            : () => _change(
-                                current,
-                                ChapterAction.download,
-                                targets: current.mapped,
-                              ),
-                        icon: const Icon(Icons.download_outlined),
-                        label: Text(
-                          downloading
-                              ? context.l10n.downloads
-                              : context.l10n.downloadAll,
-                        ),
-                      ),
+                    ),
                   ],
                 ),
               Text(
@@ -1311,7 +1329,11 @@ class _BookPageState extends State<BookPage> {
                   title: context.l10n.characterArtGallery,
                   onTap: busy || selecting
                       ? null
-                      : () => showCharacterArtGalleryPage(context),
+                      : () => showCharacterArtGalleryPage(
+                          context,
+                          bookTitle: book.title,
+                          bookAuthor: book.author,
+                        ),
                 ),
               SimilarTitles(
                 service: service,
@@ -1432,7 +1454,9 @@ class _BookAccentState extends State<_BookAccent> {
   bool _load() {
     final library = widget.library;
     final book = widget.book;
-    final enabled = !_private && widget.settings.coverTheme &&
+    final enabled =
+        !_private &&
+        widget.settings.coverTheme &&
         widget.settings.palette != Palette.ink &&
         book.hasCover &&
         library is CoverAccentReader;
@@ -1485,6 +1509,9 @@ class _BookAccentState extends State<_BookAccent> {
       secondaryContainer: accents.secondaryContainer,
       onSecondaryContainer: accents.onSecondaryContainer,
     );
-    return Theme(data: theme.copyWith(colorScheme: colors), child: widget.child);
+    return Theme(
+      data: theme.copyWith(colorScheme: colors),
+      child: widget.child,
+    );
   }
 }

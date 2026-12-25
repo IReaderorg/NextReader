@@ -25,8 +25,11 @@ Future<void> showLinkedBookMigration(
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
   final route = ModalRoute.of(context);
-  bool active() => context.mounted && route?.isCurrent == true &&
-      security?.sealed != true && security?.coverSession == session;
+  bool active() =>
+      context.mounted &&
+      route?.isCurrent == true &&
+      security?.sealed != true &&
+      security?.coverSession == session;
   if (!active()) return;
   try {
     await service.registry.load();
@@ -40,16 +43,20 @@ Future<void> showLinkedBookMigration(
       notify(context, context.l10n.migrationNone);
       return;
     }
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => _MigrationPicker(
-        service: service,
-        session: session,
-        fallback: fallback,
-        onChanged: onChanged,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _MigrationPicker(
+          service: service,
+          session: session,
+          fallback: fallback,
+          onChanged: onChanged,
+        ),
       ),
-    ));
+    );
   } catch (_) {
-    if (context.mounted && active()) notify(context, context.l10n.safeMigrationLoad);
+    if (context.mounted && active()) {
+      notify(context, context.l10n.safeMigrationLoad);
+    }
   }
 }
 
@@ -87,7 +94,8 @@ class _MigrationPickerState extends State<_MigrationPicker> {
 
   bool get _visible {
     final source = widget.source;
-    return mounted && _security?.sealed != true &&
+    return mounted &&
+        _security?.sealed != true &&
         _security?.coverSession == widget.session &&
         (source == null || identical(_registry.find(source.source.id), source));
   }
@@ -139,18 +147,20 @@ class _MigrationPickerState extends State<_MigrationPicker> {
         final end = _after + ids.length;
         next = end < fallback.length ? end : null;
       } else {
-        final page = await (library as MigrationCandidateRepository).migrationCandidates(
-          sourceId: widget.source?.source.id,
-          after: _after,
-          query: _query.text.trim(),
-        );
+        final page = await (library as MigrationCandidateRepository)
+            .migrationCandidates(
+              sourceId: widget.source?.source.id,
+              after: _after,
+              query: _query.text.trim(),
+            );
         if (!current()) return;
         if (_sourceList) {
           _groups = page.groups;
           return;
         }
         ids = page.ids;
-        if (ids.length > 64 || page.more && (ids.isEmpty || ids.last <= _after)) {
+        if (ids.length > 64 ||
+            page.more && (ids.isEmpty || ids.last <= _after)) {
           throw StateError('Invalid migration page');
         }
         next = page.more ? ids.last : null;
@@ -159,8 +169,11 @@ class _MigrationPickerState extends State<_MigrationPicker> {
       if (!current()) return;
       final expected = widget.source?.source.id;
       if (rows.length != ids.length ||
-          rows.indexed.any((row) => row.$2.id != ids[row.$1] ||
-              expected != null && row.$2.sourceId != expected)) {
+          rows.indexed.any(
+            (row) =>
+                row.$2.id != ids[row.$1] ||
+                expected != null && row.$2.sourceId != expected,
+          )) {
         throw StateError('Migration candidates changed');
       }
       _books = rows;
@@ -173,17 +186,23 @@ class _MigrationPickerState extends State<_MigrationPicker> {
   }
 
   Future<void> _chooseSource(InstalledSource source) async {
-    if (!_visible || _opening || !identical(_registry.find(source.source.id), source)) return;
+    if (!_visible ||
+        _opening ||
+        !identical(_registry.find(source.source.id), source)) {
+      return;
+    }
     setState(() => _opening = true);
     try {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => _MigrationPicker(
-          service: widget.service,
-          session: widget.session,
-          source: source,
-          onChanged: widget.onChanged,
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _MigrationPicker(
+            service: widget.service,
+            session: widget.session,
+            source: source,
+            onChanged: widget.onChanged,
+          ),
         ),
-      ));
+      );
       if (_visible) await _load();
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -196,8 +215,11 @@ class _MigrationPickerState extends State<_MigrationPicker> {
     final service = widget.service;
     final changedLibrary = widget.onChanged;
     final installations = _registry.entries;
-    bool active() => _visible && request == _generation &&
-        route?.isActive == true && identical(_registry.entries, installations) &&
+    bool active() =>
+        _visible &&
+        request == _generation &&
+        route?.isActive == true &&
+        identical(_registry.entries, installations) &&
         identical(_registry.find(source.source.id), source);
     if (_opening || !active() || route?.isCurrent != true) return;
     FocusScope.of(context).unfocus();
@@ -207,9 +229,12 @@ class _MigrationPickerState extends State<_MigrationPicker> {
       if (!active()) return;
       final link = await service.library.linkedBook(book.id);
       if (!mounted || !active() || route?.isCurrent != true) return;
-      if (origin == null || link == null || link.sourceId != book.sourceId ||
+      if (origin == null ||
+          link == null ||
+          link.sourceId != book.sourceId ||
           origin.sourceId != null && origin.sourceId != link.sourceId ||
-          origin.bookUrl != null && Uri.tryParse(origin.bookUrl!) != link.details.book.url) {
+          origin.bookUrl != null &&
+              Uri.tryParse(origin.bookUrl!) != link.details.book.url) {
         notify(context, context.l10n.sourceRecoveryUnavailable);
         await _load();
         return;
@@ -242,15 +267,24 @@ class _MigrationPickerState extends State<_MigrationPicker> {
   Widget _list(AppStrings s) {
     if (_loading) return const Center(child: LoadingSpinner());
     if (_failed) {
-      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(s.safeMigrationLoad),
-        TextButton(onPressed: _load, child: Text(s.retry)),
-      ]));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(s.safeMigrationLoad),
+            TextButton(onPressed: _load, child: Text(s.retry)),
+          ],
+        ),
+      );
     }
     if (_long) return const SizedBox.shrink();
-    final visible = {for (final item in _registry.entries) item.source.id: item};
+    final visible = {
+      for (final item in _registry.entries) item.source.id: item,
+    };
     if (_sourceList) {
-      final groups = _groups.where((row) => visible.containsKey(row.sourceId)).toList();
+      final groups = _groups
+          .where((row) => visible.containsKey(row.sourceId))
+          .toList();
       if (groups.isEmpty) return Center(child: Text(s.migrationNone));
       return ListView.builder(
         padding: const EdgeInsets.all(Space.md),
@@ -273,42 +307,54 @@ class _MigrationPickerState extends State<_MigrationPicker> {
         },
       );
     }
-    final rows = _books.where((book) => visible.containsKey(book.sourceId)).toList();
+    final rows = _books
+        .where((book) => visible.containsKey(book.sourceId))
+        .toList();
     return ListView.builder(
       key: ValueKey((_after, _query.text)),
       padding: const EdgeInsets.all(Space.md),
       itemCount: rows.length + 1,
       itemBuilder: (context, index) {
         if (index == rows.length) {
-          return Column(children: [
-            if (rows.isEmpty) Text(s.migrationNone),
-            Wrap(children: [
-              if (_previous.isNotEmpty)
-                TextButton(
-                  onPressed: _opening ? null : () {
-                    _after = _previous.removeLast();
-                    _load();
-                  },
-                  child: Text(s.migrationPickerPrevious),
-                ),
-              if (_next case final next?)
-                TextButton(
-                  onPressed: _opening ? null : () {
-                    _previous.add(_after);
-                    _after = next;
-                    _load();
-                  },
-                  child: Text(s.nextPage),
-                ),
-            ]),
-          ]);
+          return Column(
+            children: [
+              if (rows.isEmpty) Text(s.migrationNone),
+              Wrap(
+                children: [
+                  if (_previous.isNotEmpty)
+                    TextButton(
+                      onPressed: _opening
+                          ? null
+                          : () {
+                              _after = _previous.removeLast();
+                              _load();
+                            },
+                      child: Text(s.migrationPickerPrevious),
+                    ),
+                  if (_next case final next?)
+                    TextButton(
+                      onPressed: _opening
+                          ? null
+                          : () {
+                              _previous.add(_after);
+                              _after = next;
+                              _load();
+                            },
+                      child: Text(s.nextPage),
+                    ),
+                ],
+              ),
+            ],
+          );
         }
         final book = rows[index];
         final entry = visible[book.sourceId]!;
         return ListTile(
           key: ValueKey(book.id),
           title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(widget.source == null ? entry.source.name : book.author),
+          subtitle: Text(
+            widget.source == null ? entry.source.name : book.author,
+          ),
           trailing: const Icon(Icons.swap_horiz_rounded),
           onTap: _opening ? null : () => _open(book, entry),
         );
@@ -325,40 +371,46 @@ class _MigrationPickerState extends State<_MigrationPicker> {
         final valid = _visible;
         final source = valid ? widget.source : null;
         return Scaffold(
-          appBar: AppBar(title: Text(source?.source.name ?? s.sourceMigrateFrom)),
+          appBar: AppBar(
+            title: Text(source?.source.name ?? s.sourceMigrateFrom),
+          ),
           body: SafeArea(
             child: !valid
                 ? Center(child: Text(s.sourceRecoveryUnavailable))
-                : Column(children: [
-                    if (source != null)
-                      Padding(
-                        padding: const EdgeInsets.all(Space.md),
-                        child: TextField(
-                          controller: _query,
-                          enabled: !_opening,
-                          maxLength: 512,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: _search,
-                          decoration: InputDecoration(
-                            labelText: s.migrationPickerSearch,
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            counterText: '',
-                            errorText: _long ? s.migrationPickerLimit : null,
-                            suffixIcon: _query.text.isEmpty ? null : IconButton(
-                              tooltip: s.clear,
-                              icon: const Icon(Icons.clear_rounded),
-                              onPressed: () {
-                                _query.clear();
-                                _search('');
-                              },
+                : Column(
+                    children: [
+                      if (source != null)
+                        Padding(
+                          padding: const EdgeInsets.all(Space.md),
+                          child: TextField(
+                            controller: _query,
+                            enabled: !_opening,
+                            maxLength: 512,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            onChanged: _search,
+                            decoration: InputDecoration(
+                              labelText: s.migrationPickerSearch,
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              counterText: '',
+                              errorText: _long ? s.migrationPickerLimit : null,
+                              suffixIcon: _query.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: s.clear,
+                                      icon: const Icon(Icons.clear_rounded),
+                                      onPressed: () {
+                                        _query.clear();
+                                        _search('');
+                                      },
+                                    ),
                             ),
                           ),
                         ),
-                      ),
-                    if (_opening) const LoadingBar(),
-                    Expanded(child: _list(s)),
-                  ]),
+                      if (_opening) const LoadingBar(),
+                      Expanded(child: _list(s)),
+                    ],
+                  ),
           ),
         );
       },

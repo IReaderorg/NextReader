@@ -12,7 +12,18 @@ final class CommunityBackendException implements Exception {
 
 typedef DiscordTarget = ({int revision, String url, bool proxy});
 
+typedef ArtworkReceipt = ({
+  String character,
+  String title,
+  String author,
+  String description,
+  String model,
+});
+
 abstract interface class DiscordSharing {
+  /// In-memory display receipts only. No images, prompts, keys or webhooks.
+  List<ArtworkReceipt> recentArtwork(int? session);
+
   Future<DiscordTarget> discordDestination();
   Future<Uint8List?> pickArtwork();
   Future<bool> saveArtwork(Uint8List bytes);
@@ -37,7 +48,21 @@ abstract interface class AccountPassword {
   });
 }
 
+abstract interface class CharacterArtDetails {
+  Future<List<CharacterArtItem>> artForBook(
+    String bookTitle, {
+    required bool approved,
+  });
+  Future<Uint8List> artDetail(
+    String artId,
+    String approvedUrl, {
+    required bool approved,
+  });
+  Future<void> reportArt(String artId, String reason, {required bool approved});
+}
+
 abstract interface class ProfileStanding {
+  Future<DonationLeaderboardEntry?> ownDonation(String profileId);
   Future<LeaderboardEntry?> ownRank(String profileId);
   Future<int?> discordOnline();
 }
@@ -45,8 +70,21 @@ abstract interface class ProfileStanding {
 abstract interface class ProfileActivity {
   Future<ProfileSummary> localSummary(CloudProfile profile, int today);
   Future<ProfileSocial> social(String profileId);
-  Future<Uint8List> avatar(String profileId, String url, {required bool approved});
-  Future<void> postComment(String profileId, String text, {required bool approved});
+  Future<Uint8List> avatar(
+    String profileId,
+    String url, {
+    required bool approved,
+  });
+  Future<Uint8List> cover(
+    String profileId,
+    String url, {
+    required bool approved,
+  });
+  Future<void> postComment(
+    String profileId,
+    String text, {
+    required bool approved,
+  });
 }
 
 abstract interface class ReadingSpeedSharing {
@@ -83,6 +121,9 @@ abstract interface class CommunityRepository {
     String? displayName,
     String? bio,
     String? ethWalletAddress,
+    String? avatarUrl,
+    String? coverUrl,
+    String? expectedProfileId,
   });
 
   Future<List<LeaderboardEntry>> fetchReadingLeaderboard({
@@ -242,7 +283,11 @@ abstract interface class CommunityRepository {
 }
 
 typedef OwnedTitle = ({String id, String name, String rarity, bool active});
-typedef TitleShelf = ({List<OwnedTitle> owned, bool purchaseEnabled, String scope});
+typedef TitleShelf = ({
+  List<OwnedTitle> owned,
+  bool purchaseEnabled,
+  String scope,
+});
 
 /// A write uses the opaque account and ownership scope from the displayed shelf.
 abstract interface class TitleRepository {

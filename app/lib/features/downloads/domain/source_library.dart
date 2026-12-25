@@ -64,7 +64,9 @@ class SourceLibrary {
     if (_cachedId == id && _cached != null) return _cached!;
     final generation = _libraryGeneration;
     final record = await library.linkedBook(id);
-    if (record == null || generation != _libraryGeneration || _disposed) throw _missingSource;
+    if (record == null || generation != _libraryGeneration || _disposed) {
+      throw _missingSource;
+    }
     _cached = record;
     _cachedId = id;
     return record;
@@ -226,9 +228,12 @@ class SourceLibrary {
     final entry = registry.find(sourceId);
     if (entry == null || !entry.enabled || entry.source.adult) return;
     await queue.load();
-    bool allowed() => !_disposed && active() &&
+    bool allowed() =>
+        !_disposed &&
+        active() &&
         identical(registry.find(sourceId), entry) &&
-        queue.issue == null && !queue.jobs.any((job) => job.bookId == id);
+        queue.issue == null &&
+        !queue.jobs.any((job) => job.bookId == id);
     if (!allowed()) return;
     final linked = await library.linkedBook(id);
     if (!allowed() || linked == null || linked.sourceId != sourceId) return;
@@ -239,8 +244,11 @@ class SourceLibrary {
       _recheck(entry, chapter.url);
       return true;
     }
+
     final text = await (reader as QuietChapterCatalog).readQuietly(
-      entry.source, chapter, permitted,
+      entry.source,
+      chapter,
+      permitted,
     );
     if (text == null || text.isEmpty || !await permitted()) return;
     await library.storeLinked(id, linked.revision, index, chapter.url, text);
@@ -315,7 +323,8 @@ class SourceLibrary {
       throw const SourceFailure(SourceIssue.changed);
     }
     final repo = library;
-    final enqueue = repo is RefreshDownloads && downloadNewChapters?.call() == true;
+    final enqueue =
+        repo is RefreshDownloads && downloadNewChapters?.call() == true;
     final refreshBook = enqueue
         ? (repo as RefreshDownloads).refreshAndDownload
         : repo.refreshLinked;

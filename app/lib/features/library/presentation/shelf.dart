@@ -76,7 +76,8 @@ class LibraryShelf extends StatefulWidget {
 class LibraryShelfState extends State<LibraryShelf> {
   String? _query;
   bool _archiveOpen = false;
-  bool get _archived => _archiveOpen || view.filters[ShelfRule.archived] == true;
+  bool get _archived =>
+      _archiveOpen || view.filters[ShelfRule.archived] == true;
 
   void _archive(bool open) {
     if (busy || selection.active) return;
@@ -121,7 +122,8 @@ class LibraryShelfState extends State<LibraryShelf> {
       _savedView = widget.settings.shelfView;
       view = ShelfView.decode(_savedView);
     }
-    if (changed || widget.library != oldWidget.library ||
+    if (changed ||
+        widget.library != oldWidget.library ||
         widget.revision != oldWidget.revision) {
       _reload();
     }
@@ -348,8 +350,9 @@ class LibraryShelfState extends State<LibraryShelf> {
             notify(context, strings.organizeLimit);
             return;
           }
-          final archiving = action == ShelfAction.archive || action == ShelfAction.unarchive;
-          await repo.organizeBooks(
+          final archiving =
+              action == ShelfAction.archive || action == ShelfAction.unarchive;
+          await (repo as BookOrganizer).organizeBooks(
             ids.toList(),
             archived: archiving ? action == ShelfAction.archive : null,
             pinned: archiving ? null : action == ShelfAction.pin,
@@ -570,7 +573,9 @@ class LibraryShelfState extends State<LibraryShelf> {
               ignoring: busy,
               child: HomeToolbar(
                 _archiveOpen ? strings.organizeArchive : strings.library,
-                leading: _archiveOpen ? BackButton(onPressed: () => _archive(false)) : null,
+                leading: _archiveOpen
+                    ? BackButton(onPressed: () => _archive(false))
+                    : null,
                 hint: strings.shelfSearch,
                 onSearch: _search,
                 onClose: searching ? _closeSearch : null,
@@ -588,15 +593,15 @@ class LibraryShelfState extends State<LibraryShelf> {
                     ),
                   if (!_archiveOpen)
                     IconButton(
-                    tooltip: strings.filter,
-                    onPressed: showFilters,
-                    icon: Icon(
-                      Icons.tune_rounded,
-                      color: view.filters.isEmpty
-                          ? null
-                          : theme.colorScheme.primary,
+                      tooltip: strings.filter,
+                      onPressed: showFilters,
+                      icon: Icon(
+                        Icons.tune_rounded,
+                        color: view.filters.isEmpty
+                            ? null
+                            : theme.colorScheme.primary,
+                      ),
                     ),
-                  ),
                   IconButton(
                     tooltip: strings.shelfSearch,
                     icon: const Icon(Icons.search_rounded),
@@ -625,8 +630,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                         if (widget.library is BookOrganizer)
                           item(
                             _Action.archive,
-                            _archiveOpen ? Icons.library_books_outlined : Icons.archive_outlined,
-                            _archiveOpen ? strings.library : strings.organizeArchive,
+                            _archiveOpen
+                                ? Icons.library_books_outlined
+                                : Icons.archive_outlined,
+                            _archiveOpen
+                                ? strings.library
+                                : strings.organizeArchive,
                           ),
                         if (downloads != null) ...[
                           item(
@@ -636,8 +645,10 @@ class LibraryShelfState extends State<LibraryShelf> {
                           ),
                           if (widget.onRefreshBooks != null &&
                               scope.isNotEmpty &&
-                              (view.category != 0 || view.filters.isNotEmpty ||
-                                  searching || view.show(ShelfDisplay.hideCategorized)))
+                              (view.category != 0 ||
+                                  view.filters.isNotEmpty ||
+                                  searching ||
+                                  view.show(ShelfDisplay.hideCategorized)))
                             item(
                               _Action.updateVisible,
                               Icons.filter_list_rounded,
@@ -701,7 +712,8 @@ class LibraryShelfState extends State<LibraryShelf> {
               builder: (context, _) {
                 final resumeBook = _pages?.snapshot.resume;
                 final showFab =
-                    !_archived && widget.settings.showLibraryFab &&
+                    !_archived &&
+                    widget.settings.showLibraryFab &&
                     !searching &&
                     !selection.active &&
                     !widget.settings.incognito &&
@@ -768,7 +780,11 @@ class LibraryShelfState extends State<LibraryShelf> {
         : pages == null
         ? const Center(child: LoadingSpinner())
         : _books(pages);
-    if (_archiveOpen || searching || !_tabs.any((tab) => tab.id == view.category)) return page;
+    if (_archiveOpen ||
+        searching ||
+        !_tabs.any((tab) => tab.id == view.category)) {
+      return page;
+    }
     return ShelfTabs(
       tabs: _tabs,
       view: view,
@@ -783,7 +799,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     final list = _bookList(pages);
     final book = pages.snapshot.resume;
     if (book == null ||
-        _archived || searching ||
+        _archived ||
+        searching ||
         !view.show(ShelfDisplay.resume) ||
         widget.settings.incognito ||
         selection.active) {
@@ -856,7 +873,8 @@ class LibraryShelfState extends State<LibraryShelf> {
                     icon: const Icon(Icons.explore_rounded, size: 20),
                     label: Text(strings.shelfBrowseSources),
                   ),
-                  if (widget.library is BookOrganizer && pages.snapshot.libraryCount > 0)
+                  if (widget.library is BookOrganizer &&
+                      pages.snapshot.libraryCount > 0)
                     TextButton.icon(
                       onPressed: () => _archive(true),
                       icon: const Icon(Icons.archive_outlined),
@@ -879,7 +897,11 @@ class LibraryShelfState extends State<LibraryShelf> {
         controller: searching ? _searchScroll : null,
         key: searching
             ? ValueKey(_query)
-            : PageStorageKey((_archiveOpen ? 'archive' : 'library', page, widget.settings.layout)),
+            : PageStorageKey((
+                _archiveOpen ? 'archive' : 'library',
+                page,
+                widget.settings.layout,
+              )),
         layout: widget.settings.layout,
         columns: widget.settings.columnsFor(MediaQuery.orientationOf(context)),
         itemCount: pages.snapshot.ids.length,

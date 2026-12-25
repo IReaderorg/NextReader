@@ -23,19 +23,33 @@ class _StoneBalance extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(Space.xl),
-        child: Row(children: [
-          const Icon(Icons.diamond_rounded, size: 44, color: Color(0xffc48616)),
-          const SizedBox(width: Space.lg),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.communityYourBalance, style: theme.textTheme.titleMedium),
-              Text(
-                s.formatNumber(balance),
-                style: theme.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.diamond_rounded,
+              size: 44,
+              color: Color(0xffc48616),
+            ),
+            const SizedBox(width: Space.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.communityYourBalance,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    s.formatNumber(balance),
+                    style: theme.textTheme.headlineLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
-            ]),
-          ),
-        ]),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -62,18 +76,60 @@ class _TitleCatalog extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final owned = {for (final item in shelf?.owned ?? const <OwnedTitle>[]) item.id: item};
+    final owned = {
+      for (final item in shelf?.owned ?? const <OwnedTitle>[]) item.id: item,
+    };
     final scoped = shelf?.scope.isNotEmpty == true;
     final purchases = scoped && shelf?.purchaseEnabled == true;
     final catalog = <_ShopTitle>[
-      (id: 'title_bookworm', name: s.communityBookworm, rarity: 'RARE', cost: 100),
-      (id: 'title_night_owl', name: s.communityNightOwl, rarity: 'RARE', cost: 150),
-      (id: 'title_speed_reader', name: s.communitySpeedReader, rarity: 'EPIC', cost: 300),
-      (id: 'title_literary_legend', name: s.communityLegend, rarity: 'EPIC', cost: 500),
-      (id: 'title_reading_deity', name: s.communityDeity, rarity: 'LEGENDARY', cost: 1000),
-      (id: 'title_streak_master', name: s.communityStreakMaster, rarity: 'RARE', cost: 200),
-      (id: 'title_chapter_hunter', name: s.communityChapterHunter, rarity: 'COMMON', cost: 50),
-      (id: 'title_genre_explorer', name: s.communityGenreExplorer, rarity: 'COMMON', cost: 75),
+      (
+        id: 'title_bookworm',
+        name: s.communityBookworm,
+        rarity: 'RARE',
+        cost: 100,
+      ),
+      (
+        id: 'title_night_owl',
+        name: s.communityNightOwl,
+        rarity: 'RARE',
+        cost: 150,
+      ),
+      (
+        id: 'title_speed_reader',
+        name: s.communitySpeedReader,
+        rarity: 'EPIC',
+        cost: 300,
+      ),
+      (
+        id: 'title_literary_legend',
+        name: s.communityLegend,
+        rarity: 'EPIC',
+        cost: 500,
+      ),
+      (
+        id: 'title_reading_deity',
+        name: s.communityDeity,
+        rarity: 'LEGENDARY',
+        cost: 1000,
+      ),
+      (
+        id: 'title_streak_master',
+        name: s.communityStreakMaster,
+        rarity: 'RARE',
+        cost: 200,
+      ),
+      (
+        id: 'title_chapter_hunter',
+        name: s.communityChapterHunter,
+        rarity: 'COMMON',
+        cost: 50,
+      ),
+      (
+        id: 'title_genre_explorer',
+        name: s.communityGenreExplorer,
+        rarity: 'COMMON',
+        cost: 75,
+      ),
     ];
     final products = {for (final item in catalog) item.id};
     final titles = [
@@ -102,7 +158,10 @@ class _TitleCatalog extends StatelessWidget {
           );
         }
         final price = item.cost!;
-        final amount = Text(s.formatNumber(price), semanticsLabel: s.communityStones(price));
+        final amount = Text(
+          s.formatNumber(price),
+          semanticsLabel: s.communityStones(price),
+        );
         const icon = Icon(Icons.diamond_rounded, size: 15);
         if (!purchases) {
           return Chip(
@@ -114,62 +173,74 @@ class _TitleCatalog extends StatelessWidget {
         }
         return FilledButton.tonalIcon(
           key: ValueKey('purchase-${item.id}'),
-          onPressed: action == null || price > balance ? null : () => action(item),
+          onPressed: action == null || price > balance
+              ? null
+              : () => action(item),
           icon: icon,
           label: amount,
         );
       }
 
-      final compact = MediaQuery.sizeOf(context).width < 380 ||
+      final compact =
+          MediaQuery.sizeOf(context).width < 380 ||
           MediaQuery.textScalerOf(context).scale(14) > 18;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.md),
-        child: Row(children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: color.withValues(alpha: .13),
-            child: Icon(active ? Icons.verified_rounded : Icons.star_rounded, color: color),
-          ),
-          const SizedBox(width: Space.md),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(item.name, style: theme.textTheme.titleMedium),
-              const SizedBox(height: Space.xs),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: Space.sm,
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: color.withValues(alpha: .13),
+              child: Icon(
+                active ? Icons.verified_rounded : Icons.star_rounded,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (rarity.isNotEmpty)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .13),
-                        borderRadius: BorderRadius.circular(Space.sm),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
-                        child: Text(
-                          rarity,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: Color.lerp(colors.onSurface, color, .38),
-                            fontWeight: FontWeight.bold,
+                  Text(item.name, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: Space.xs),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    children: [
+                      if (rarity.isNotEmpty)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: .13),
+                            borderRadius: BorderRadius.circular(Space.sm),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.sm,
+                              vertical: Space.xs,
+                            ),
+                            child: Text(
+                              rarity,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: Color.lerp(colors.onSurface, color, .38),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  if (ownership != null)
-                    Text(active ? s.titleEquipped : s.communityOwned,
-                        style: theme.textTheme.labelMedium),
+                      if (ownership != null)
+                        Text(
+                          active ? s.titleEquipped : s.communityOwned,
+                          style: theme.textTheme.labelMedium,
+                        ),
+                    ],
+                  ),
+                  if (compact) control(),
                 ],
               ),
-              if (compact) control(),
-            ],
-          )),
-          if (!compact) ...[
-            const SizedBox(width: Space.sm),
-            control(),
+            ),
+            if (!compact) ...[const SizedBox(width: Space.sm), control()],
           ],
-        ]),
+        ),
       );
     }
 
@@ -184,7 +255,10 @@ class _TitleCatalog extends StatelessWidget {
             trailing: TextButton(onPressed: retry, child: Text(s.retry)),
           )
         else
-          Text(purchases ? s.titleHint : s.titleReadOnly, style: theme.textTheme.bodyMedium),
+          Text(
+            purchases ? s.titleHint : s.titleReadOnly,
+            style: theme.textTheme.bodyMedium,
+          ),
         const SizedBox(height: Space.sm),
         for (final item in titles) row(item),
       ],

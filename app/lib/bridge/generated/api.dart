@@ -3,7 +3,6 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import 'data/cloud_sync/manifest/incoming.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
@@ -1566,8 +1565,31 @@ Future<String> readingRulePreview({
 Future<List<TextRule>> readingCleanupPresets() =>
     RustLib.instance.api.crateApiReadingCleanupPresets();
 
+/// Prepare a single bounded local chapter without a private translation.
+Future<ChapterPreload?> preloadReaderChapter({
+  required String db,
+  required int id,
+  required int index,
+}) => RustLib.instance.api.crateApiPreloadReaderChapter(
+  db: db,
+  id: id,
+  index: index,
+);
+
+/// A changed edition or ruleset requires a regular open.
+Future<ChapterPreloadEntry?> openPreloadedChapter({
+  required String db,
+  required int id,
+  required int index,
+  required String identity,
+}) => RustLib.instance.api.crateApiOpenPreloadedChapter(
+  db: db,
+  id: id,
+  index: index,
+  identity: identity,
+);
+
 /// Read the chapter, its resume position and matching translation together.
-/// Background prefetch uses read_prepared_chapter without the private translation.
 Future<OpenedChapter> openReaderChapter({
   required String db,
   required int id,
@@ -2211,6 +2233,30 @@ Future<List<String>> translationCatalogText({
   texts: texts,
 );
 
+Future<NextTranslation?> translationReviewNext({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiTranslationReviewNext(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+  revision: revision,
+);
+
+Future<TranslationState> translationEnqueueNext({
+  required String db,
+  required TranslationRequest request,
+  required String foregroundJob,
+  required String identity,
+}) => RustLib.instance.api.crateApiTranslationEnqueueNext(
+  db: db,
+  request: request,
+  foregroundJob: foregroundJob,
+  identity: identity,
+);
+
 Future<TranslationState> translationStartExclusive({
   required String db,
   required TranslationRequest request,
@@ -2272,6 +2318,15 @@ Future<TranslationState> translationControl({
 
 Future<String> translationResult({required String db, required String id}) =>
     RustLib.instance.api.crateApiTranslationResult(db: db, id: id);
+
+/// Pairs paragraph bounds in UTF-16 code units for lazy two-column readers.
+Future<Uint32List> translationBilingualColumns({
+  required String original,
+  required String translated,
+}) => RustLib.instance.api.crateApiTranslationBilingualColumns(
+  original: original,
+  translated: translated,
+);
 
 Future<String> translationBilingual({
   required String original,
@@ -2831,6 +2886,23 @@ Future<List<CommunityTranslation>> communityTranslationRun({
 Future<CommunityHubSnapshot> communityHub({required String db}) =>
     RustLib.instance.api.crateApiCommunityHub(db: db);
 
+Future<DonationLeaderboardEntry?> communityOwnDonation({
+  required String db,
+  required String profileId,
+}) => RustLib.instance.api.crateApiCommunityOwnDonation(
+  db: db,
+  profileId: profileId,
+);
+
+Future<LeaderboardEntry?> communityOwnRank({
+  required String db,
+  required String profileId,
+}) =>
+    RustLib.instance.api.crateApiCommunityOwnRank(db: db, profileId: profileId);
+
+Future<PlatformInt64?> communityDiscordOnline({required String db}) =>
+    RustLib.instance.api.crateApiCommunityDiscordOnline(db: db);
+
 Future<ProfileSummary> communityProfileSummary({
   required String db,
   required int today,
@@ -2869,6 +2941,18 @@ Future<Uint8List> communityProfileAvatar({
   required String url,
   required bool approved,
 }) => RustLib.instance.api.crateApiCommunityProfileAvatar(
+  db: db,
+  profileId: profileId,
+  url: url,
+  approved: approved,
+);
+
+Future<Uint8List> communityProfileCover({
+  required String db,
+  required String profileId,
+  required String url,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityProfileCover(
   db: db,
   profileId: profileId,
   url: url,
@@ -3005,6 +3089,15 @@ Future<List<CharacterArtItem>> communityArt({
 
 Future<List<ArtModel>> artModels() => RustLib.instance.api.crateApiArtModels();
 
+/// Only native callers can submit a one-use Google catalog credential.
+Future<List<ArtModel>> artAvailableModels({
+  required String secret,
+  required bool approved,
+}) => RustLib.instance.api.crateApiArtAvailableModels(
+  secret: secret,
+  approved: approved,
+);
+
 Future<String> artPrompt({
   required String address,
   required String character,
@@ -3082,6 +3175,40 @@ Future<void> communityDiscordPost({
   db: db,
   post: post,
   image: image,
+);
+
+Future<List<CharacterArtItem>> communityArtForBook({
+  required String db,
+  required String bookTitle,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityArtForBook(
+  db: db,
+  bookTitle: bookTitle,
+  approved: approved,
+);
+
+Future<Uint8List> communityArtDetail({
+  required String db,
+  required String artId,
+  required String approvedUrl,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityArtDetail(
+  db: db,
+  artId: artId,
+  approvedUrl: approvedUrl,
+  approved: approved,
+);
+
+Future<void> communityReportArt({
+  required String db,
+  required String artId,
+  required String reason,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunityReportArt(
+  db: db,
+  artId: artId,
+  reason: reason,
+  approved: approved,
 );
 
 Future<Uint8List> communityArtwork({

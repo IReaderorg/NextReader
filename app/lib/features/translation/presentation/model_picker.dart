@@ -25,8 +25,10 @@ class _ModelPickerState extends State<_ModelPicker> {
   late String endpoint;
 
   bool get requiresKey => switch (widget.provider) {
-    TranslationProviderKind.gemini || TranslationProviderKind.openAi ||
-    TranslationProviderKind.deepSeek || TranslationProviderKind.claude => true,
+    TranslationProviderKind.gemini ||
+    TranslationProviderKind.openAi ||
+    TranslationProviderKind.deepSeek ||
+    TranslationProviderKind.claude => true,
     _ => false,
   };
 
@@ -58,8 +60,11 @@ class _ModelPickerState extends State<_ModelPicker> {
     final s = context.l10n;
     final destination = endpoint.trim();
     final uri = Uri.tryParse(destination);
-    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-        uri.hasQuery || uri.hasFragment ||
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
         (uri.scheme != 'https' && uri.scheme != 'http')) {
       notify(context, s.modelsAddress);
       return;
@@ -67,8 +72,11 @@ class _ModelPickerState extends State<_ModelPicker> {
     final request = ++revision;
     final catalog = widget.catalog;
     final provider = widget.provider;
-    bool current() => mounted && request == revision &&
-        identical(catalog, widget.catalog) && ModalRoute.of(context)?.isCurrent == true;
+    bool current() =>
+        mounted &&
+        request == revision &&
+        identical(catalog, widget.catalog) &&
+        ModalRoute.of(context)?.isCurrent == true;
     final key = await showDialog<String>(
       context: context,
       builder: (_) => _ModelConsent(
@@ -81,16 +89,21 @@ class _ModelPickerState extends State<_ModelPicker> {
     setState(() => loading = true);
     try {
       final result = await catalog.models(
-        provider: provider, endpoint: destination, apiKey: key,
+        provider: provider,
+        endpoint: destination,
+        apiKey: key,
       );
       if (!mounted || !current()) return;
       setState(() => models = result);
       if (result.isEmpty) notify(context, context.l10n.noResultsFound);
     } catch (error) {
       if (!mounted || !current()) return;
-      notify(context, error is TranslationFailure
-          ? translationIssueMessage(context.l10n, error.issue)
-          : context.l10n.modelsFailed);
+      notify(
+        context,
+        error is TranslationFailure
+            ? translationIssueMessage(context.l10n, error.issue)
+            : context.l10n.modelsFailed,
+      );
     } finally {
       if (mounted && revision == request) setState(() => loading = false);
     }
@@ -103,8 +116,11 @@ class _ModelPickerState extends State<_ModelPicker> {
       context: context,
       builder: (_) => _ModelSearch(models: models, current: current),
     );
-    if (!mounted || id == null || revision != request ||
-        widget.model.text != current || ModalRoute.of(context)?.isCurrent != true) {
+    if (!mounted ||
+        id == null ||
+        revision != request ||
+        widget.model.text != current ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     widget.model.text = id;
@@ -121,7 +137,10 @@ class _ModelPickerState extends State<_ModelPicker> {
           key: const Key('models-refresh'),
           onPressed: loading ? null : _refresh,
           icon: loading
-              ? const SizedBox.square(dimension: 18, child: LoadingSpinner(strokeWidth: 2))
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: LoadingSpinner(strokeWidth: 2),
+                )
               : const Icon(Icons.refresh),
           label: Text(s.modelsRefresh),
         ),
@@ -139,7 +158,9 @@ class _ModelPickerState extends State<_ModelPicker> {
 
 class _ModelConsent extends StatefulWidget {
   const _ModelConsent({
-    required this.destination, required this.provider, required this.requiresKey,
+    required this.destination,
+    required this.provider,
+    required this.requiresKey,
   });
   final String destination;
   final TranslationProviderKind provider;
@@ -161,10 +182,12 @@ class _ModelConsentState extends State<_ModelConsent> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final acceptsKey = !kIsWeb && (widget.requiresKey ||
-        widget.provider == TranslationProviderKind.openAiCompatible ||
-        widget.provider == TranslationProviderKind.openRouter ||
-        widget.provider == TranslationProviderKind.nvidia);
+    final acceptsKey =
+        !kIsWeb &&
+        (widget.requiresKey ||
+            widget.provider == TranslationProviderKind.openAiCompatible ||
+            widget.provider == TranslationProviderKind.openRouter ||
+            widget.provider == TranslationProviderKind.nvidia);
     return AlertDialog(
       scrollable: true,
       title: Text(s.modelsRefresh),
@@ -188,20 +211,28 @@ class _ModelConsentState extends State<_ModelConsent> {
               autofillHints: null,
               textDirection: TextDirection.ltr,
               decoration: InputDecoration(
-                labelText: widget.requiresKey ? s.modelsKey : s.translationApiKey,
+                labelText: widget.requiresKey
+                    ? s.modelsKey
+                    : s.translationApiKey,
               ),
             ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: secret,
           builder: (context, value, _) => FilledButton(
             key: const Key('models-confirm'),
             onPressed: widget.requiresKey && value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop(context, acceptsKey ? value.text.trim() : ''),
+                : () => Navigator.pop(
+                    context,
+                    acceptsKey ? value.text.trim() : '',
+                  ),
             child: Text(s.refresh),
           ),
         ),
@@ -233,9 +264,15 @@ class _ModelSearchState extends State<_ModelSearch> {
     final query = value.trim().toLowerCase();
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
-      visible = query.isEmpty ? widget.models : widget.models.where((entry) =>
-          entry.name.toLowerCase().contains(query) ||
-          entry.id.toLowerCase().contains(query)).toList(growable: false);
+      visible = query.isEmpty
+          ? widget.models
+          : widget.models
+                .where(
+                  (entry) =>
+                      entry.name.toLowerCase().contains(query) ||
+                      entry.id.toLowerCase().contains(query),
+                )
+                .toList(growable: false);
     });
   }
 
@@ -244,7 +281,10 @@ class _ModelSearchState extends State<_ModelSearch> {
     final s = context.l10n;
     return Dialog.fullscreen(
       child: Scaffold(
-        appBar: AppBar(title: Text(s.modelsSearch), leading: const CloseButton()),
+        appBar: AppBar(
+          title: Text(s.modelsSearch),
+          leading: const CloseButton(),
+        ),
         body: SafeArea(
           child: Column(
             children: [
@@ -266,15 +306,23 @@ class _ModelSearchState extends State<_ModelSearch> {
                     ? Center(child: Text(s.noResultsFound))
                     : ListView.builder(
                         controller: scroll,
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: visible.length,
                         itemBuilder: (context, index) {
                           final entry = visible[index];
                           final selected = widget.current == entry.id;
                           return ListTile(
-                            title: Text(entry.name.isEmpty ? entry.id : entry.name),
-                            subtitle: entry.name.isEmpty || entry.name == entry.id
-                                ? null : Text(entry.id, textDirection: TextDirection.ltr),
+                            title: Text(
+                              entry.name.isEmpty ? entry.id : entry.name,
+                            ),
+                            subtitle:
+                                entry.name.isEmpty || entry.name == entry.id
+                                ? null
+                                : Text(
+                                    entry.id,
+                                    textDirection: TextDirection.ltr,
+                                  ),
                             selected: selected,
                             trailing: selected ? const Icon(Icons.check) : null,
                             onTap: () => Navigator.pop(context, entry.id),

@@ -315,9 +315,9 @@ void main() {
       await mount(initial);
       final preview = ReadingPreferences.preview(initial);
       expect(preview.fonts, same(initial.fonts));
-      await preview.update(size: 18);
-      expect(preview.size, 18);
-      expect(initial.size, 20);
+      await preview.update(size: 22);
+      expect(preview.size, 22);
+      expect(initial.size, 18);
       final pick = find.byKey(const Key('reader-font-import'));
       expect(initial.prose.fontFamily, 'Lora');
       await tester.ensureVisible(pick);

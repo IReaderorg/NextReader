@@ -2,7 +2,7 @@ import '../../../bridge/api_client_io.dart' as api;
 import '../../../bridge/engine.dart';
 import '../domain/peer_sync.dart';
 
-final PeerStore? peerStore = _EnginePeerStore();
+final PeerStore peerStore = _EnginePeerStore();
 
 class _EnginePeerStore implements PeerStore {
   final _database = EngineDatabase();
@@ -37,7 +37,12 @@ class _EnginePeerStore implements PeerStore {
   @override
   Future<LocalOffer> start({required bool approved}) => _run((db) async {
     final offer = await api.peerStart(db: db, approved: approved);
-    return (id: offer.id, code: offer.code, address: offer.address, count: offer.count);
+    return (
+      id: offer.id,
+      code: offer.code,
+      address: offer.address,
+      count: offer.count,
+    );
   });
 
   @override
@@ -45,29 +50,35 @@ class _EnginePeerStore implements PeerStore {
       _run((db) => api.peerStatus(db: db, id: id, stop: stop));
 
   @override
-  Future<LocalPreview> receive(String address, String code, {required bool approved}) =>
-      _run((db) async {
-        final preview = await api.peerReceive(
-          db: db, address: address, code: code, approved: approved,
-        );
-        return (
-          id: preview.id,
-          positions: [
-            for (final p in preview.positions)
-              (
-                id: p.id,
-                title: p.title,
-                currentChapter: p.localChapter,
-                currentProgress: p.localProgress,
-                currentTime: p.localTimeMs,
-                incomingChapter: p.peerChapter,
-                incomingProgress: p.peerProgress,
-                incomingTime: p.peerTimeMs,
-              ),
-          ],
-          skipped: preview.skipped,
-        );
-      });
+  Future<LocalPreview> receive(
+    String address,
+    String code, {
+    required bool approved,
+  }) => _run((db) async {
+    final preview = await api.peerReceive(
+      db: db,
+      address: address,
+      code: code,
+      approved: approved,
+    );
+    return (
+      id: preview.id,
+      positions: [
+        for (final p in preview.positions)
+          (
+            id: p.id,
+            title: p.title,
+            currentChapter: p.localChapter,
+            currentProgress: p.localProgress,
+            currentTime: p.localTimeMs,
+            incomingChapter: p.peerChapter,
+            incomingProgress: p.peerProgress,
+            incomingTime: p.peerTimeMs,
+          ),
+      ],
+      skipped: preview.skipped,
+    );
+  });
 
   @override
   Future<void> finish(String id, List<String> selected) =>

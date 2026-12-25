@@ -14,7 +14,10 @@ pub(super) use input::pair as project_pair;
 
 pub(super) fn imported_personal(text: &str) -> Result<SyncProjectInput, String> {
     let profile = input::imported(text)?;
-    profile.effective(SyncProject::Auth).cloned().ok_or_else(|| INVALID.into())
+    profile
+        .effective(SyncProject::Auth)
+        .cloned()
+        .ok_or_else(|| INVALID.into())
 }
 pub(super) use legacy::{import_legacy, recovery_json};
 use rusqlite::{Connection, TransactionBehavior};
@@ -290,25 +293,40 @@ pub fn update(db: &str, revision: i64, patch: SyncSettingsPatch) -> Result<SyncC
 
 /// Test only the explicitly reviewed Auth origin. Unrelated projects,
 /// account sessions and the community relay are never part of this request.
-pub fn probe(
-    db: &str, revision: i64, url: &str, anon_key: Option<&str>,
-) -> Result<(), String> {
+pub fn probe(db: &str, revision: i64, url: &str, anon_key: Option<&str>) -> Result<(), String> {
     let url = origin(url)?;
-    let target = transaction(db, TransactionBehavior::Deferred, Some(revision), |_, state| {
-        if let Some(key) = anon_key {
-            return input::pair(SyncProject::Auth, &url, key);
-        }
-        state.ready()?.effective(SyncProject::Auth).filter(|row| row.url == url)
-            .cloned().ok_or_else(|| INVALID.into())
-    })?;
+    let target = transaction(
+        db,
+        TransactionBehavior::Deferred,
+        Some(revision),
+        |_, state| {
+            if let Some(key) = anon_key {
+                return input::pair(SyncProject::Auth, &url, key);
+            }
+            state
+                .ready()?
+                .effective(SyncProject::Auth)
+                .filter(|row| row.url == url)
+                .cloned()
+                .ok_or_else(|| INVALID.into())
+        },
+    )?;
     let unavailable = "syncConfig.unavailable";
     let (status, data) = super::service_http::send_project_bytes(
-        "GET", &format!("{}/auth/v1/settings", target.url),
+        "GET",
+        &format!("{}/auth/v1/settings", target.url),
         &[("apikey", &target.anon_key), ("Accept", "application/json")],
-        None, 64 * 1024, std::time::Duration::from_secs(12),
-    ).map_err(|_| unavailable)?;
-    transaction(db, TransactionBehavior::Deferred, Some(revision), |_, _| Ok(()))?;
-    if status != 200 { return Err(unavailable.into()); }
+        None,
+        64 * 1024,
+        std::time::Duration::from_secs(12),
+    )
+    .map_err(|_| unavailable)?;
+    transaction(db, TransactionBehavior::Deferred, Some(revision), |_, _| {
+        Ok(())
+    })?;
+    if status != 200 {
+        return Err(unavailable.into());
+    }
     let body: serde_json::Value = serde_json::from_slice(&data).map_err(|_| unavailable)?;
     // A JSON error page from a different service is not an Auth response.
     if !body["external"].is_object() || !body["disable_signup"].is_boolean() {

@@ -60,10 +60,12 @@ pub struct CommunityTranslation {
 
 // Worker v1 has no moderation column. Use only explicit labels from the local source.
 pub(crate) fn mature_genres(genres: &[String]) -> bool {
-    genres.iter().any(|label| matches!(
-        label.trim().to_ascii_lowercase().as_str(),
-        "adult" | "mature" | "nsfw" | "18+" | "r18" | "r-18" | "smut" | "erotica" | "hentai"
-    ))
+    genres.iter().any(|label| {
+        matches!(
+            label.trim().to_ascii_lowercase().as_str(),
+            "adult" | "mature" | "nsfw" | "18+" | "r18" | "r-18" | "smut" | "erotica" | "hentai"
+        )
+    })
 }
 
 // Kotlin Long.toString(16) has a leading minus sign for negative values.
@@ -83,11 +85,13 @@ fn kotlin_hash(value: &str, include_length: bool) -> String {
 }
 
 fn normalized(value: &str) -> String {
-    value.trim_matches(|c: char| {
-        matches!(c, '\t'..='\r' | '\u{1c}'..=' ' | '\u{a0}' | '\u{1680}' |
+    value
+        .trim_matches(|c: char| {
+            matches!(c, '\t'..='\r' | '\u{1c}'..=' ' | '\u{a0}' | '\u{1680}' |
             '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' |
             '\u{205f}' | '\u{3000}')
-    }).to_lowercase()
+        })
+        .to_lowercase()
 }
 
 pub(crate) fn content_hash(body: &str) -> String {
@@ -95,18 +99,20 @@ pub(crate) fn content_hash(body: &str) -> String {
 }
 
 pub(crate) fn book_hash(title: &str, author: &str) -> String {
-    kotlin_hash(&format!("{}|{}", normalized(title), normalized(author)), false)
+    kotlin_hash(
+        &format!("{}|{}", normalized(title), normalized(author)),
+        false,
+    )
 }
 
 // Wire order (including the second "have") is significant.
 const WORDS: &[&str] = &[
-    "the", "and", "that", "have", "for", "not", "with", "you", "this", "but",
-    "his", "from", "they", "were", "been", "have", "said", "each", "which", "their",
-    "will", "would", "there", "could", "other", "into", "more", "some", "time", "very",
-    "when", "come", "made", "find", "here", "many", "make", "like", "back", "only",
-    "over", "such", "year", "take", "also", "just", "know", "people", "than", "first",
-    "<p>", "</p>", "<br>", "<br/>", "<div>", "</div>", "<span>", "</span>",
-    "\n\n", "  ", "\t", ". ", ", ", "! ", "? ", ": ", "; ",
+    "the", "and", "that", "have", "for", "not", "with", "you", "this", "but", "his", "from",
+    "they", "were", "been", "have", "said", "each", "which", "their", "will", "would", "there",
+    "could", "other", "into", "more", "some", "time", "very", "when", "come", "made", "find",
+    "here", "many", "make", "like", "back", "only", "over", "such", "year", "take", "also", "just",
+    "know", "people", "than", "first", "<p>", "</p>", "<br>", "<br/>", "<div>", "</div>", "<span>",
+    "</span>", "\n\n", "  ", "\t", ". ", ", ", "! ", "? ", ": ", "; ",
 ];
 
 const INVALID: &str = "community_translation:invalid";
@@ -182,7 +188,8 @@ pub(crate) fn compress(text: &str) -> Result<Vec<u8>, String> {
     }
     // Kotlin's dictionary index 2 aliases its RLE marker. Use the supported
     // uncompressed wire representation whenever Kotlin would corrupt the text.
-    if output.len() < text.len() && decompress(output.as_bytes(), text.len()).as_deref() == Ok(text) {
+    if output.len() < text.len() && decompress(output.as_bytes(), text.len()).as_deref() == Ok(text)
+    {
         Ok(output.into_bytes())
     } else {
         Ok(text.as_bytes().to_vec())

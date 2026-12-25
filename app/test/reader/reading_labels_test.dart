@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/design/command_palette.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
@@ -136,7 +137,9 @@ void main() {
             child: ListeningAppearance(
               paper: reader,
               reader: reader,
-              style: const ListeningStyle(custom: true),
+              options: const ListeningOptions(
+                style: ListeningStyle(custom: true),
+              ),
               save: (style) async {
                 saved.add(style);
               },

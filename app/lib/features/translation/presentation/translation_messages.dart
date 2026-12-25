@@ -19,15 +19,16 @@ String translationIssueMessage(AppStrings strings, TranslationIssue? issue) =>
       TranslationIssue.storage => strings.savedTranslationStorageHint,
       null => strings.savedTranslationFailed,
     };
+
 extension DeviceModelMessages on DeviceModelState {
   String messageForModel(AppStrings s, {required bool nano}) => switch (this) {
     DeviceModelState.ready => nano ? s.deviceNanoReady : s.deviceReady,
     DeviceModelState.missing => nano ? s.deviceNanoMissing : s.deviceMissing,
     DeviceModelState.unsupported => s.deviceInvalidPair,
-    DeviceModelState.unavailable => nano ? s.deviceNanoUnavailable : s.deviceUnavailable,
+    DeviceModelState.unavailable =>
+      nano ? s.deviceNanoUnavailable : s.deviceUnavailable,
     DeviceModelState.basic => s.deviceNanoBasic,
     DeviceModelState.downloading => s.deviceNanoProgress,
     DeviceModelState.busy => s.deviceNanoBusy,
   };
 }
-

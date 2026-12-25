@@ -202,12 +202,14 @@ class _NotebookBodyState extends State<NotebookBody> {
       onAnnotate: _annotate,
       onTranslate: (passage) {
         final revision = _generation;
-        unawaited(showPassageTranslation(
-          context,
-          bookId: widget.bookId,
-          passage: passage,
-          current: () => mounted && revision == _generation,
-        ));
+        unawaited(
+          showPassageTranslation(
+            context,
+            bookId: widget.bookId,
+            passage: passage,
+            current: () => mounted && revision == _generation,
+          ),
+        );
       },
     );
     final body = widget.compose?.call(content) ?? content;
@@ -254,16 +256,24 @@ Future<void> showPassageTranslation(
       ],
     ),
   );
-  if (!context.mounted || approved != true || !current() ||
-      ModalRoute.of(context)?.isCurrent != true) return;
+  if (!context.mounted ||
+      approved != true ||
+      !current() ||
+      ModalRoute.of(context)?.isCurrent != true) {
+    return;
+  }
   final result = await showChapterTranslation(
     context,
     bookId: bookId,
     title: context.l10n.readerTranslatePassage,
     text: passage,
   );
-  if (!context.mounted || result == null || !current() ||
-      ModalRoute.of(context)?.isCurrent != true) return;
+  if (!context.mounted ||
+      result == null ||
+      !current() ||
+      ModalRoute.of(context)?.isCurrent != true) {
+    return;
+  }
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(

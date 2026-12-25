@@ -146,7 +146,10 @@ class BookFilterTile extends StatelessWidget {
       false => (Icons.indeterminate_check_box_rounded, strings.hide),
     };
     return ListTile(
-      title: Text(title, semanticsLabel: state == null ? '$title, $label' : title),
+      title: Text(
+        title,
+        semanticsLabel: state == null ? '$title, $label' : title,
+      ),
       subtitle: state == null ? null : Text(label),
       selected: state == true,
       trailing: Icon(

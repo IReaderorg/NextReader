@@ -48,12 +48,18 @@ class _ProviderCards extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Semantics(header: true, child: Text(title, style: theme.textTheme.titleMedium)),
+                      Semantics(
+                        header: true,
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
                       Text(detail, style: theme.textTheme.bodyMedium),
                       if (status != null)
-                        Text(status, style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
-                        )),
+                        Text(
+                          status,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                     ],
                   ),
                 ),

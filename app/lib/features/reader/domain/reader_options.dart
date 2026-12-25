@@ -33,6 +33,8 @@ final class ReaderOptions {
     this.paragraphIndent = 8,
     this.bionic = false,
     this.showReadingTime = false,
+    this.readingBreakReminderEnabled = false,
+    this._readingBreakInterval = defaultBreakInterval,
     this.reducedMotion = false,
     this.dragMode = DragMode.full,
     this.scrollSpeed = 1,
@@ -48,6 +50,16 @@ final class ReaderOptions {
   });
 
   final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
+  static const defaultBreakInterval = 60;
+  static const readingBreakIntervals = [30, 45, 60, 90, 120];
+  final bool readingBreakReminderEnabled;
+  final int _readingBreakInterval;
+  int get readingBreakInterval => _breakInterval(_readingBreakInterval);
+  static int _breakInterval(Object? value) =>
+      value is int && readingBreakIntervals.contains(value)
+      ? value
+      : defaultBreakInterval;
+
   final bool textShadow;
   final bool paragraphTranslation;
   final bool immersiveMode;
@@ -111,6 +123,8 @@ final class ReaderOptions {
     int? paragraphIndent,
     bool? bionic,
     bool? showReadingTime,
+    bool? readingBreakReminderEnabled,
+    int? readingBreakInterval,
     bool? reducedMotion,
     DragMode? dragMode,
     int? scrollSpeed,
@@ -168,9 +182,14 @@ final class ReaderOptions {
     selectable: selectable ?? this.selectable,
     paragraphTranslation: paragraphTranslation ?? this.paragraphTranslation,
     immersiveMode: immersiveMode ?? this.immersiveMode,
-    paragraphIndent: resetType ? 8 : paragraphIndent?.clamp(0, 100) ?? this.paragraphIndent,
+    paragraphIndent: resetType
+        ? 8
+        : paragraphIndent?.clamp(0, 100) ?? this.paragraphIndent,
     bionic: bionic ?? this.bionic,
     showReadingTime: showReadingTime ?? this.showReadingTime,
+    readingBreakReminderEnabled:
+        readingBreakReminderEnabled ?? this.readingBreakReminderEnabled,
+    readingBreakInterval: readingBreakInterval ?? this.readingBreakInterval,
     reducedMotion: reducedMotion ?? this.reducedMotion,
     dragMode: dragMode ?? this.dragMode,
     scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, maxScrollOffset),
@@ -235,6 +254,9 @@ final class ReaderOptions {
     if (paragraphIndent != 8) 'paragraphIndent': paragraphIndent,
     'bionic': bionic,
     'showReadingTime': showReadingTime,
+    if (readingBreakReminderEnabled) 'readingBreakReminderEnabled': true,
+    if (readingBreakInterval != defaultBreakInterval)
+      'readingBreakInterval': readingBreakInterval,
     'reducedMotion': reducedMotion,
     'dragMode': dragMode.name,
     'scrollSpeed': scrollSpeed,
@@ -273,7 +295,9 @@ final class ReaderOptions {
         paragraphGap: bounded('paragraphGap', 0, 24),
         ink: bounded('ink', 0xff000000, 0xffffffff),
         paper: bounded('paper', 0xff000000, 0xffffffff),
-        scrollSpeed: speed is int && speed >= 1 && speed <= maxScrollOffset ? speed : 1,
+        scrollSpeed: speed is int && speed >= 1 && speed <= maxScrollOffset
+            ? speed
+            : 1,
         autoScrollIntervalMs: bounded('autoScrollIntervalMs', 8, 40) ?? 16,
         mode: ReadingMode.values.byName(data['mode'] as String),
         alignment: ProseAlignment.values.byName(data['alignment'] as String),
@@ -295,6 +319,9 @@ final class ReaderOptions {
         paragraphIndent: bounded('paragraphIndent', 0, 100) ?? 8,
         bionic: data['bionic'] == true,
         showReadingTime: data['showReadingTime'] == true,
+        readingBreakReminderEnabled:
+            data['readingBreakReminderEnabled'] == true,
+        readingBreakInterval: _breakInterval(data['readingBreakInterval']),
         reducedMotion: data['reducedMotion'] == true,
         dragMode: DragMode.values.firstWhere(
           (mode) => mode.name == data['dragMode'],

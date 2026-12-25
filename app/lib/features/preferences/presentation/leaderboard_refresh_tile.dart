@@ -19,14 +19,19 @@ class LeaderboardRefreshTile extends StatelessWidget {
     final s = context.l10n;
     return SwitchListTile.adaptive(
       secondary: const Icon(Icons.autorenew_rounded),
-      title: Text(donations ? s.leaderboardRefreshDonations : s.leaderboardRefreshReading),
+      title: Text(
+        donations ? s.leaderboardRefreshDonations : s.leaderboardRefreshReading,
+      ),
       subtitle: Text(s.leaderboardRefreshHint),
-      value: donations ? settings.donationLeaderboardRefresh : settings.leaderboardRefresh,
+      value: donations
+          ? settings.donationLeaderboardRefresh
+          : settings.leaderboardRefresh,
       onChanged: settings.savingLeaderboardRefresh
           ? null
           : (value) => savePreference(
               context,
-              () => settings.saveLeaderboardRefresh(value, donations: donations),
+              () =>
+                  settings.saveLeaderboardRefresh(value, donations: donations),
             ),
     );
   }

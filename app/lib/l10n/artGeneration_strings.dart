@@ -1,14 +1,8 @@
 part of 'app_strings.dart';
 
 extension ArtGenerationStrings on AppStrings {
-  String get artGenerate => _text(
-    'artGeneration.generate',
-    'Generate artwork',
-  );
-  String get artReview => _text(
-    'artGeneration.review',
-    'Review image request',
-  );
+  String get artGenerate => _text('artGeneration.generate', 'Generate artwork');
+  String get artReview => _text('artGeneration.review', 'Review image request');
   String get artEndpoint => _text(
     'artGeneration.endpoint',
     'Enter the full OpenAI-compatible HTTPS endpoint ending in /v1/images/generations or /images/generations. Local servers can use HTTP at 127.0.0.1 or [::1]. The server must return b64_json.',
@@ -25,18 +19,12 @@ extension ArtGenerationStrings on AppStrings {
     'artGeneration.web',
     'On the web the app host sends requests. Only servers without keys are supported.',
   );
-  String get artPreview => _text(
-    'artGeneration.preview',
-    'Artwork preview',
-  );
+  String get artPreview => _text('artGeneration.preview', 'Artwork preview');
   String get artLocal => _text(
     'artGeneration.local',
     'Preview only. This image has not been saved or posted.',
   );
-  String get artUse => _text(
-    'artGeneration.use',
-    'Use this image',
-  );
+  String get artUse => _text('artGeneration.use', 'Use this image');
   String get artInvalid => _text(
     'artGeneration.invalid',
     'Check the full endpoint, model, prompt and optional key. Keys require HTTPS.',
@@ -61,12 +49,7 @@ extension ArtGenerationStrings on AppStrings {
     'artGeneration.saveHint',
     'Save this image as a PNG file? The prompt is not included.',
   );
-  String get artSaved => _text(
-    'artGeneration.saved',
-    'Image saved',
-  );
-  String get artSaveFailed => _text(
-    'artGeneration.saveFailed',
-    'Could not save this image.',
-  );
+  String get artSaved => _text('artGeneration.saved', 'Image saved');
+  String get artSaveFailed =>
+      _text('artGeneration.saveFailed', 'Could not save this image.');
 }

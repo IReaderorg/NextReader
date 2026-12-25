@@ -26,13 +26,16 @@ fn diagnostics_are_read_only_and_the_server_library_is_authoritative() {
     let stats = rpc_ok(addr, "reading_statistics", json!({"today":20025}));
     assert_eq!(stats["insights"]["xp"], 0);
     assert_eq!(stats["insights"]["buddy"], "start");
-    assert_eq!(
-        stats["insights"]["badges"]
-            .as_array()
-            .expect("badges")
-            .len(),
-        9
-    );
+    let badges = stats["insights"]["badges"].as_array().expect("badges");
+    assert_eq!(badges.len(), 19);
+    for (id, unit) in [
+        ("first_chapter", "chapter"),
+        ("first_book", "book"),
+        ("night_owl", "session"),
+        ("quote_collector", "quote"),
+    ] {
+        assert!(badges.iter().any(|entry| entry["id"] == id && entry["unit"] == unit));
+    }
 }
 
 #[test]

@@ -1639,8 +1639,20 @@ fn translation_rpc_checks_the_original_and_cascades_on_removal() {
     let first = open();
     assert!(first["translation"].is_null());
     assert_eq!(first["translationUnavailable"], false);
+    let staged = rpc_ok(addr, "preload_reader_chapter", json!({"id":id,"index":0}));
+    assert!(staged["identity"].is_string());
+    assert!(staged["reading"]["position"].is_null());
+    assert!(staged.get("translation").is_none());
     rpc_ok(addr, "translation_save", save("The last ferry."));
+    let resumed = rpc_ok(
+        addr,
+        "open_preloaded_chapter",
+        json!({"id":id,"index":0,"identity":staged["identity"]}),
+    );
+    assert_eq!(resumed["translation"], entry["text"]);
+    assert!(resumed.get("reading").is_none());
     let opened = open();
+    assert_eq!(resumed["position"], opened["reading"]["position"]);
     assert_eq!(opened["translation"], entry["text"]);
     assert_eq!(opened["translationUnavailable"], false);
     assert_eq!(opened["reading"], first["reading"]);

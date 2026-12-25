@@ -33,6 +33,21 @@ def _paths(script):
     raise ValueError("Missing generator manifest")
 
 
+def response_defaults(files):
+    """Only literal, per-field fallbacks from the HTTP model generator count."""
+    try:
+        for node in ast.parse(files.get(GENERATOR, "")).body:
+            if (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == "RESPONSE_DEFAULTS"):
+                values = ast.literal_eval(node.value)
+                return {(model, key): fallback for model, fields in values.items()
+                        for key, fallback in fields.items()
+                        if isinstance(fallback, str) and fallback.strip() not in ("", "null")}
+    except (AttributeError, ValueError, TypeError, SyntaxError, RecursionError):
+        pass
+    return {}
+
+
 def _version(source):
     found = re.search(r'(?m)^\s*flutter_rust_bridge\s*[:=]\s*'
                       r'(?:{[^\n]*?\bversion\s*=\s*)?["\x27]?=?(\d+\.\d+\.\d+)', source)

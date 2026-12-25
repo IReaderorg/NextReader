@@ -1,6 +1,7 @@
 part of 'native_library.dart';
 
-mixin _NativeSources implements MigrationRepository, MigrationCandidateRepository {
+mixin _NativeSources
+    implements MigrationRepository, MigrationCandidateRepository {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
 
@@ -11,7 +12,10 @@ mixin _NativeSources implements MigrationRepository, MigrationCandidateRepositor
     required String query,
   }) async {
     final result = await api.migrationCandidates(
-      db: await _db, sourceId: sourceId, after: after, query: query,
+      db: await _db,
+      sourceId: sourceId,
+      after: after,
+      query: query,
     );
     return (
       groups: [

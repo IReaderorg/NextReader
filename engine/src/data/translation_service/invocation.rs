@@ -2,7 +2,7 @@
 //! control of one attempt only, including the interval before its receipt.
 //! Neither that ID nor the cancellation callback goes to SQLite or the provider.
 use super::{
-    Action, Connection, Issue, Ordering, Request, Session, State, access, checked_id,
+    Action, Connection, Exclusive, Issue, Ordering, Request, Session, State, access, checked_id,
     control_inner, queue, submit,
 };
 
@@ -15,7 +15,12 @@ pub struct Invocation<'a> {
 
 impl Invocation<'_> {
     pub fn start(self, db: &str, request: Request) -> Result<State, String> {
-        submit(db, request, Some(self.replace_existing), Some(self))
+        submit(
+            db,
+            request,
+            Some(Exclusive::Single(self.replace_existing)),
+            Some(self),
+        )
     }
 
     pub fn retry(self, db: &str, job: String, key: Option<String>) -> Result<State, String> {

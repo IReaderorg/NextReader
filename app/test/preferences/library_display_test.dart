@@ -8,24 +8,27 @@ import 'package:nextreader/features/preferences/presentation/library_display.dar
 import 'package:nextreader/settings.dart';
 
 void main() {
-  test('old column setting applies to both orientations until changed', () async {
-    SharedPreferences.setMockInitialValues({'columns': 0});
-    final store = await SharedPreferences.getInstance();
-    final settings = ReadingPreferences(store);
-    addTearDown(settings.dispose);
-    expect(settings.columnsFor(Orientation.portrait), 0);
-    expect(settings.columnsFor(Orientation.landscape), 0);
-    await settings.update(columns: 3);
-    final next = ReadingPreferences(store);
-    addTearDown(next.dispose);
-    expect(next.columnsFor(Orientation.portrait), 3);
-    expect(next.columnsFor(Orientation.landscape), 0);
-    await next.update(landscapeColumns: 6);
-    final again = ReadingPreferences(store);
-    addTearDown(again.dispose);
-    expect(again.columnsFor(Orientation.portrait), 3);
-    expect(again.columnsFor(Orientation.landscape), 6);
-  });
+  test(
+    'old column setting applies to both orientations until changed',
+    () async {
+      SharedPreferences.setMockInitialValues({'columns': 0});
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      addTearDown(settings.dispose);
+      expect(settings.columnsFor(Orientation.portrait), 0);
+      expect(settings.columnsFor(Orientation.landscape), 0);
+      await settings.update(columns: 3);
+      final next = ReadingPreferences(store);
+      addTearDown(next.dispose);
+      expect(next.columnsFor(Orientation.portrait), 3);
+      expect(next.columnsFor(Orientation.landscape), 0);
+      await next.update(landscapeColumns: 6);
+      final again = ReadingPreferences(store);
+      addTearDown(again.dispose);
+      expect(again.columnsFor(Orientation.portrait), 3);
+      expect(again.columnsFor(Orientation.landscape), 6);
+    },
+  );
   testWidgets(
     'Display stages layout and columns until Apply and keeps filter and sort',
     (tester) async {

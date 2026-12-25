@@ -127,7 +127,12 @@ pub(super) fn insert(
                 0
             ])?;
             if linked {
-                chapter_link.execute(params![id, index, format!("{url}/{}", index + 1), None::<i64>])?;
+                chapter_link.execute(params![
+                    id,
+                    index,
+                    format!("{url}/{}", index + 1),
+                    None::<i64>
+                ])?;
             }
         }
     }

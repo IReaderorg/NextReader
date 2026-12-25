@@ -94,7 +94,9 @@ impl Snapshot {
     }
 
     pub fn links(&self) -> impl Iterator<Item = (u32, TrackingLink)> + '_ {
-        self.books.iter().map(|binding| (binding.book, binding.link()))
+        self.books
+            .iter()
+            .map(|binding| (binding.book, binding.link()))
     }
 
     pub fn link(&self, id: u32) -> Option<TrackingLink> {

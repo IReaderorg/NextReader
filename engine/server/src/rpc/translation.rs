@@ -10,6 +10,12 @@ pub(super) fn dispatch(
     method: &str,
     params: &Map<String, Value>,
 ) -> Result<Value, String> {
+    if method == "translation_bilingual_columns" {
+        return encode(api::translation_bilingual_columns(
+            string(params, "original").map_err(|_| REJECTED)?,
+            string(params, "translated").map_err(|_| REJECTED)?,
+        )?);
+    }
     if method == "translation_bilingual" {
         return encode(api::translation_bilingual(
             string(params, "original").map_err(|_| REJECTED)?,
@@ -18,7 +24,9 @@ pub(super) fn dispatch(
     }
     // A one-shot provider credential belongs only to a native client.
     // Reject it before handling either the nested start request or a retry.
-    if params.get("apiKey").into_iter()
+    if params
+        .get("apiKey")
+        .into_iter()
         .chain(params.get("request").and_then(|v| v.get("apiKey")))
         .any(|v| !v.is_null() && v.as_str() != Some(""))
     {
@@ -33,22 +41,46 @@ pub(super) fn dispatch(
             db,
             string(params, "provider").map_err(|_| REJECTED)?,
             string(params, "endpoint").map_err(|_| REJECTED)?,
-            String::new(),
+            opt_string(params, "apiKey")
+                .map_err(|_| REJECTED)?
+                .unwrap_or_default(),
         )?),
         "translation_catalog_approve" => encode(api::translation_catalog_approve(
-            db, typed(params, "revision").map_err(|_| REJECTED)?,
+            db,
+            typed(params, "revision").map_err(|_| REJECTED)?,
             typed(params, "titles").map_err(|_| REJECTED)?,
             typed(params, "descriptions").map_err(|_| REJECTED)?,
             string(params, "apiKey").map_err(|_| REJECTED)?,
         )?),
         "translation_catalog_revoke" => encode(api::translation_catalog_revoke(
-            db, string(params, "token").map_err(|_| REJECTED)?,
+            db,
+            string(params, "token").map_err(|_| REJECTED)?,
         )?),
         "translation_catalog_text" => encode(api::translation_catalog_text(
-            db, string(params, "token").map_err(|_| REJECTED)?,
+            db,
+            string(params, "token").map_err(|_| REJECTED)?,
             typed(params, "description").map_err(|_| REJECTED)?,
             typed(params, "texts").map_err(|_| REJECTED)?,
         )?),
+        "translation_review_next" => encode(api::translation_review_next(
+            db,
+            typed(params, "bookId").map_err(|_| REJECTED)?,
+            typed(params, "chapterIndex").map_err(|_| REJECTED)?,
+            typed(params, "revision").map_err(|_| REJECTED)?,
+        )?),
+        "translation_enqueue_next" => {
+            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+                typed(params, "request").map_err(|_| REJECTED)?;
+            if !request.api_key.is_empty() {
+                return Err(REJECTED.into());
+            }
+            encode(api::translation_enqueue_next(
+                db,
+                request,
+                string(params, "foregroundJob").map_err(|_| REJECTED)?,
+                string(params, "identity").map_err(|_| REJECTED)?,
+            )?)
+        }
         "translation_start_exclusive" => {
             let request: nextreader_engine::domain::translation_service::TranslationRequest =
                 typed(params, "request").map_err(|_| REJECTED)?;

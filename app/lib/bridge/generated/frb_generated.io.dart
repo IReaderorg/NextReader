@@ -9,7 +9,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 
-import 'data/cloud_sync/manifest/incoming.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
@@ -125,6 +124,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterImages dco_decode_box_autoadd_chapter_images(dynamic raw);
 
   @protected
+  ChapterPreload dco_decode_box_autoadd_chapter_preload(dynamic raw);
+
+  @protected
+  ChapterPreloadEntry dco_decode_box_autoadd_chapter_preload_entry(dynamic raw);
+
+  @protected
   ChapterQuery dco_decode_box_autoadd_chapter_query(dynamic raw);
 
   @protected
@@ -192,6 +197,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost dco_decode_box_autoadd_discord_post(dynamic raw);
 
   @protected
+  DonationLeaderboardEntry dco_decode_box_autoadd_donation_leaderboard_entry(
+    dynamic raw,
+  );
+
+  @protected
   DownloadChallenge dco_decode_box_autoadd_download_challenge(dynamic raw);
 
   @protected
@@ -219,6 +229,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LeaderboardEntry dco_decode_box_autoadd_leaderboard_entry(dynamic raw);
+
+  @protected
   LibraryDiagnosticCounts dco_decode_box_autoadd_library_diagnostic_counts(
     dynamic raw,
   );
@@ -234,6 +247,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin dco_decode_box_autoadd_migration_origin(dynamic raw);
+
+  @protected
+  NextTranslation dco_decode_box_autoadd_next_translation(dynamic raw);
 
   @protected
   PersonalReader dco_decode_box_autoadd_personal_reader(dynamic raw);
@@ -389,6 +405,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPage dco_decode_chapter_page(dynamic raw);
 
   @protected
+  ChapterPreload dco_decode_chapter_preload(dynamic raw);
+
+  @protected
+  ChapterPreloadEntry dco_decode_chapter_preload_entry(dynamic raw);
+
+  @protected
   ChapterQuery dco_decode_chapter_query(dynamic raw);
 
   @protected
@@ -520,6 +542,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DonationLeaderboardEntry dco_decode_donation_leaderboard_entry(dynamic raw);
+
+  @protected
+  DonorBadgeInfo dco_decode_donor_badge_info(dynamic raw);
 
   @protected
   DownloadAction dco_decode_download_action(dynamic raw);
@@ -706,6 +731,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DonorBadgeInfo> dco_decode_list_donor_badge_info(dynamic raw);
+
+  @protected
   List<DownloadJob> dco_decode_list_download_job(dynamic raw);
 
   @protected
@@ -758,6 +786,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProfileActivityItem> dco_decode_list_profile_activity_item(dynamic raw);
 
   @protected
   List<ProfileComment> dco_decode_list_profile_comment(dynamic raw);
@@ -930,6 +961,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModerationStatus dco_decode_moderation_status(dynamic raw);
 
   @protected
+  NextTranslation dco_decode_next_translation(dynamic raw);
+
+  @protected
   OpdsEntry dco_decode_opds_entry(dynamic raw);
 
   @protected
@@ -954,6 +988,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterImages? dco_decode_opt_box_autoadd_chapter_images(dynamic raw);
 
   @protected
+  ChapterPreload? dco_decode_opt_box_autoadd_chapter_preload(dynamic raw);
+
+  @protected
+  ChapterPreloadEntry? dco_decode_opt_box_autoadd_chapter_preload_entry(
+    dynamic raw,
+  );
+
+  @protected
   CloudFailure? dco_decode_opt_box_autoadd_cloud_failure(dynamic raw);
 
   @protected
@@ -971,6 +1013,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordLiveStatus? dco_decode_opt_box_autoadd_discord_live_status(
     dynamic raw,
   );
+
+  @protected
+  DonationLeaderboardEntry?
+  dco_decode_opt_box_autoadd_donation_leaderboard_entry(dynamic raw);
 
   @protected
   DownloadChallenge? dco_decode_opt_box_autoadd_download_challenge(dynamic raw);
@@ -997,6 +1043,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LeaderboardEntry? dco_decode_opt_box_autoadd_leaderboard_entry(dynamic raw);
+
+  @protected
   LibraryDiagnosticCounts? dco_decode_opt_box_autoadd_library_diagnostic_counts(
     dynamic raw,
   );
@@ -1009,6 +1058,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
+
+  @protected
+  NextTranslation? dco_decode_opt_box_autoadd_next_translation(dynamic raw);
 
   @protected
   PersonalReader? dco_decode_opt_box_autoadd_personal_reader(dynamic raw);
@@ -1059,7 +1111,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String>? dco_decode_opt_list_String(dynamic raw);
 
   @protected
+  List<DonorBadgeInfo>? dco_decode_opt_list_donor_badge_info(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProfileActivityItem>? dco_decode_opt_list_profile_activity_item(
+    dynamic raw,
+  );
 
   @protected
   List<ProfileComment>? dco_decode_opt_list_profile_comment(dynamic raw);
@@ -1102,6 +1162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreparedChapter dco_decode_prepared_chapter(dynamic raw);
+
+  @protected
+  ProfileActivityItem dco_decode_profile_activity_item(dynamic raw);
 
   @protected
   ProfileComment dco_decode_profile_comment(dynamic raw);
@@ -1543,6 +1606,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterPreload sse_decode_box_autoadd_chapter_preload(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterPreloadEntry sse_decode_box_autoadd_chapter_preload_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterQuery sse_decode_box_autoadd_chapter_query(
     SseDeserializer deserializer,
   );
@@ -1636,6 +1709,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost sse_decode_box_autoadd_discord_post(SseDeserializer deserializer);
 
   @protected
+  DonationLeaderboardEntry sse_decode_box_autoadd_donation_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DownloadChallenge sse_decode_box_autoadd_download_challenge(
     SseDeserializer deserializer,
   );
@@ -1671,6 +1749,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LeaderboardEntry sse_decode_box_autoadd_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibraryDiagnosticCounts sse_decode_box_autoadd_library_diagnostic_counts(
     SseDeserializer deserializer,
   );
@@ -1690,6 +1773,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin sse_decode_box_autoadd_migration_origin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NextTranslation sse_decode_box_autoadd_next_translation(
     SseDeserializer deserializer,
   );
 
@@ -1907,6 +1995,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPage sse_decode_chapter_page(SseDeserializer deserializer);
 
   @protected
+  ChapterPreload sse_decode_chapter_preload(SseDeserializer deserializer);
+
+  @protected
+  ChapterPreloadEntry sse_decode_chapter_preload_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterQuery sse_decode_chapter_query(SseDeserializer deserializer);
 
   @protected
@@ -2076,6 +2172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DonationLeaderboardEntry sse_decode_donation_leaderboard_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DonorBadgeInfo sse_decode_donor_badge_info(SseDeserializer deserializer);
 
   @protected
   DownloadAction sse_decode_download_action(SseDeserializer deserializer);
@@ -2304,6 +2403,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DonorBadgeInfo> sse_decode_list_donor_badge_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
 
   @protected
@@ -2374,6 +2478,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProfileActivityItem> sse_decode_list_profile_activity_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ProfileComment> sse_decode_list_profile_comment(
@@ -2602,6 +2711,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModerationStatus sse_decode_moderation_status(SseDeserializer deserializer);
 
   @protected
+  NextTranslation sse_decode_next_translation(SseDeserializer deserializer);
+
+  @protected
   OpdsEntry sse_decode_opds_entry(SseDeserializer deserializer);
 
   @protected
@@ -2632,6 +2744,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterPreload? sse_decode_opt_box_autoadd_chapter_preload(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterPreloadEntry? sse_decode_opt_box_autoadd_chapter_preload_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudFailure? sse_decode_opt_box_autoadd_cloud_failure(
     SseDeserializer deserializer,
   );
@@ -2653,6 +2775,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscordLiveStatus? sse_decode_opt_box_autoadd_discord_live_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DonationLeaderboardEntry?
+  sse_decode_opt_box_autoadd_donation_leaderboard_entry(
     SseDeserializer deserializer,
   );
 
@@ -2689,6 +2817,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LeaderboardEntry? sse_decode_opt_box_autoadd_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibraryDiagnosticCounts? sse_decode_opt_box_autoadd_library_diagnostic_counts(
     SseDeserializer deserializer,
   );
@@ -2705,6 +2838,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin? sse_decode_opt_box_autoadd_migration_origin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NextTranslation? sse_decode_opt_box_autoadd_next_translation(
     SseDeserializer deserializer,
   );
 
@@ -2783,7 +2921,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
+  List<DonorBadgeInfo>? sse_decode_opt_list_donor_badge_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProfileActivityItem>? sse_decode_opt_list_profile_activity_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ProfileComment>? sse_decode_opt_list_profile_comment(
@@ -2828,6 +2976,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreparedChapter sse_decode_prepared_chapter(SseDeserializer deserializer);
+
+  @protected
+  ProfileActivityItem sse_decode_profile_activity_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ProfileComment sse_decode_profile_comment(SseDeserializer deserializer);
@@ -3344,6 +3497,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_chapter_preload(
+    ChapterPreload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_chapter_preload_entry(
+    ChapterPreloadEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_chapter_query(
     ChapterQuery self,
     SseSerializer serializer,
@@ -3458,6 +3623,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_donation_leaderboard_entry(
+    DonationLeaderboardEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_download_challenge(
     DownloadChallenge self,
     SseSerializer serializer,
@@ -3503,6 +3674,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_leaderboard_entry(
+    LeaderboardEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_library_diagnostic_counts(
     LibraryDiagnosticCounts self,
     SseSerializer serializer,
@@ -3529,6 +3706,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_migration_origin(
     MigrationOrigin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_next_translation(
+    NextTranslation self,
     SseSerializer serializer,
   );
 
@@ -3800,6 +3983,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_page(ChapterPage self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_preload(
+    ChapterPreload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_preload_entry(
+    ChapterPreloadEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chapter_query(ChapterQuery self, SseSerializer serializer);
 
   @protected
@@ -4015,6 +4210,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_donation_leaderboard_entry(
     DonationLeaderboardEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_donor_badge_info(
+    DonorBadgeInfo self,
     SseSerializer serializer,
   );
 
@@ -4298,6 +4499,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_donor_badge_info(
+    List<DonorBadgeInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_download_job(
     List<DownloadJob> self,
     SseSerializer serializer,
@@ -4396,6 +4603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_activity_item(
+    List<ProfileActivityItem> self,
     SseSerializer serializer,
   );
 
@@ -4697,6 +4910,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_next_translation(
+    NextTranslation self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opds_entry(OpdsEntry self, SseSerializer serializer);
 
   @protected
@@ -4730,6 +4949,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_chapter_preload(
+    ChapterPreload? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_chapter_preload_entry(
+    ChapterPreloadEntry? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_cloud_failure(
     CloudFailure? self,
     SseSerializer serializer,
@@ -4756,6 +4987,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_discord_live_status(
     DiscordLiveStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_donation_leaderboard_entry(
+    DonationLeaderboardEntry? self,
     SseSerializer serializer,
   );
 
@@ -4799,6 +5036,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_leaderboard_entry(
+    LeaderboardEntry? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_library_diagnostic_counts(
     LibraryDiagnosticCounts? self,
     SseSerializer serializer,
@@ -4819,6 +5062,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_migration_origin(
     MigrationOrigin? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_next_translation(
+    NextTranslation? self,
     SseSerializer serializer,
   );
 
@@ -4913,8 +5162,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_donor_badge_info(
+    List<DonorBadgeInfo>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_profile_activity_item(
+    List<ProfileActivityItem>? self,
     SseSerializer serializer,
   );
 
@@ -4987,6 +5248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_prepared_chapter(
     PreparedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_activity_item(
+    ProfileActivityItem self,
     SseSerializer serializer,
   );
 

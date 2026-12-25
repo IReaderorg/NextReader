@@ -31,6 +31,7 @@ void main() {
       final saved = await library.linkSource('test', (
         book: catalog.book,
         summary: '',
+        genres: null,
         publicationStatus: status,
         chapters: catalog.chapters,
       ));

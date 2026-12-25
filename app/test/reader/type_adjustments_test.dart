@@ -22,13 +22,13 @@ void main() {
           ),
         ),
       );
-      expect(settings.paragraphSpace, 10);
+      expect(settings.paragraphSpace, 4);
       final gap = tester.widget<Slider>(
         find.byKey(const Key('reader-paragraph-space')),
       );
       gap.onChanged!(15);
       await tester.pump();
-      expect(settings.paragraphSpace, 10);
+      expect(settings.paragraphSpace, 4);
       gap.onChangeEnd!(15);
       await tester.pumpAndSettle();
       expect(ReadingPreferences(store).paragraphSpace, 15);

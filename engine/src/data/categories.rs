@@ -17,24 +17,30 @@ fn ordered(conn: &Connection, populated: Option<bool>) -> Result<Vec<Category>, 
     // no actual members, independently of temporary searches and read filters.
     let scope = match populated {
         None => "",
-        Some(false) => "WHERE EXISTS(SELECT 1 FROM membership m
+        Some(false) => {
+            "WHERE EXISTS(SELECT 1 FROM membership m
             LEFT JOIN book_organization o USING(book_id)
-            WHERE m.category_id=c.id AND coalesce(o.archived,0)=0)",
-        Some(true) => "WHERE EXISTS(SELECT 1 FROM membership m
+            WHERE m.category_id=c.id AND coalesce(o.archived,0)=0)"
+        }
+        Some(true) => {
+            "WHERE EXISTS(SELECT 1 FROM membership m
             JOIN book_organization o USING(book_id)
-            WHERE m.category_id=c.id AND o.archived=1)",
+            WHERE m.category_id=c.id AND o.archived=1)"
+        }
     };
-    conn.prepare(&format!("SELECT c.id,c.name FROM categories c {scope} ORDER BY {sort}"))
-        .map_err(db_error)?
-        .query_map([], |row| {
-            Ok(Category {
-                id: row.get(0)?,
-                name: row.get(1)?,
-            })
+    conn.prepare(&format!(
+        "SELECT c.id,c.name FROM categories c {scope} ORDER BY {sort}"
+    ))
+    .map_err(db_error)?
+    .query_map([], |row| {
+        Ok(Category {
+            id: row.get(0)?,
+            name: row.get(1)?,
         })
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(db_error)
+    })
+    .map_err(db_error)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(db_error)
 }
 
 impl CollectionRepository for SqliteLibrary {

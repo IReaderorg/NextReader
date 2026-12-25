@@ -1,0 +1,86 @@
+{
+  "chapterLanguage.show": {
+    "en": "Show translated content",
+    "es": "Mostrar contenido traducido",
+    "fa": "نمایش محتوای ترجمه‌شده",
+    "ar": "عرض المحتوى المترجم"
+  },
+  "chapterLanguage.showHint": {
+    "en": "Use the saved translation when opening a chapter. You can still switch to the original.",
+    "es": "Usa la traducción guardada al abrir un capítulo. Puedes volver al original.",
+    "fa": "هنگام باز کردن فصل از ترجمهٔ ذخیره‌شده استفاده کنید. بازگشت به متن اصلی ممکن است.",
+    "ar": "استخدم الترجمة المحفوظة عند فتح الفصل. يمكنك العودة إلى النص الأصلي."
+  },
+  "chapterLanguage.nextHint": {
+    "en": "Offer to translate one downloaded chapter after the current translation is saved. Review the chapter before starting.",
+    "es": "Ofrece traducir un capítulo descargado tras guardar la traducción actual. Revisa el capítulo antes de empezar.",
+    "fa": "پس از ذخیرهٔ ترجمهٔ فعلی، ترجمهٔ یک فصل دانلود‌شده پیشنهاد می‌شود. قبل از شروع فصل را بررسی کنید.",
+    "ar": "اعرض ترجمة فصل واحد منزّل بعد حفظ الترجمة الحالية. راجع الفصل قبل البدء."
+  },
+  "chapterLanguage.now": {
+    "en": "Translate now",
+    "es": "Traducir ahora",
+    "fa": "اکنون ترجمه کن",
+    "ar": "ترجم الآن"
+  },
+  "chapterLanguage.add": {
+    "en": "Also translate “{0}”",
+    "es": "Traducir también «{0}»",
+    "fa": "«{0}» هم ترجمه شود",
+    "ar": "ترجمة «{0}» أيضًا"
+  },
+  "chapterLanguage.disclosure": {
+    "en": "Queue this chapter with the same provider, language settings and key after saving. Only this translation is queued. Existing translations are preserved.",
+    "es": "Tras guardar, añade este capítulo a la cola con el mismo proveedor, los mismos idiomas y la misma clave. Solo se encola esta traducción. Se conservan las traducciones existentes.",
+    "fa": "پس از ذخیره، این فصل با همان سرویس، زبان‌ها و کلید به صف می‌رود. فقط همین ترجمه در صف قرار می‌گیرد. ترجمه‌های پیشین حفظ می‌شوند.",
+    "ar": "أضف هذا الفصل إلى قائمة الانتظار بعد الحفظ باستخدام نفس المزود واللغات والمفتاح. ستُدرج هذه الترجمة فقط وتُحفظ الترجمات الموجودة."
+  },
+  "chapterLanguage.queued": {
+    "en": "Next chapter queued for translation.",
+    "es": "Se añadió el capítulo siguiente a la cola de traducción.",
+    "fa": "فصل بعدی در صف ترجمه قرار گرفت.",
+    "ar": "أُضيف الفصل التالي إلى قائمة انتظار الترجمة."
+  },
+  "chapterLanguage.skipped": {
+    "en": "This translation was saved. Check the translation queue before retrying the next chapter.",
+    "es": "Se guardó esta traducción. Comprueba la cola antes de volver a intentar traducir el capítulo siguiente.",
+    "fa": "این ترجمه ذخیره شد. پیش از تلاش دوباره برای فصل بعدی صف ترجمه را بررسی کنید.",
+    "ar": "حُفظت هذه الترجمة. تحقق من قائمة الانتظار قبل إعادة محاولة ترجمة الفصل التالي."
+  },
+  "chapterLanguage.save": {
+    "en": "Save chapter translations automatically",
+    "es": "Guardar traducciones de capítulos automáticamente",
+    "fa": "ذخیرهٔ خودکار ترجمهٔ فصل‌ها",
+    "ar": "حفظ ترجمات الفصول تلقائيًا"
+  },
+  "chapterLanguage.saveHint": {
+    "en": "Keep translations for offline reading. You can change this for each chapter before translating.",
+    "es": "Conserva las traducciones para leer sin conexión. Puedes cambiarlo antes de traducir cada capítulo.",
+    "fa": "ترجمه‌ها را برای خواندن آفلاین نگه دارید. قبل از ترجمهٔ هر فصل می‌توانید این گزینه را تغییر دهید.",
+    "ar": "احتفظ بالترجمات للقراءة دون اتصال. يمكنك تغيير هذا الخيار لكل فصل قبل الترجمة."
+  },
+  "chapterLanguage.saveThis": {
+    "en": "Save this translation",
+    "es": "Guardar esta traducción",
+    "fa": "ذخیرهٔ این ترجمه",
+    "ar": "حفظ هذه الترجمة"
+  },
+  "chapterLanguage.temporary": {
+    "en": "Preview only. Leaving this chapter discards the preview and keeps any saved copy.",
+    "es": "Solo vista previa. Al salir del capítulo se descarta la vista previa y se conserva la copia guardada.",
+    "fa": "فقط پیش‌نمایش. با ترک این فصل پیش‌نمایش پاک می‌شود و نسخهٔ ذخیره‌شده باقی می‌ماند.",
+    "ar": "معاينة فقط. عند مغادرة الفصل تختفي المعاينة وتبقى أي نسخة محفوظة."
+  },
+  "chapterLanguage.closePreview": {
+    "en": "Close translation preview",
+    "es": "Cerrar vista previa de la traducción",
+    "fa": "بستن پیش‌نمایش ترجمه",
+    "ar": "إغلاق معاينة الترجمة"
+  },
+  "chapterLanguage.glossary": {
+    "en": "Apply glossary to translations",
+    "es": "Aplicar el glosario a las traducciones",
+    "fa": "اعمال واژه‌نامه بر ترجمه‌ها",
+    "ar": "تطبيق المسرد على الترجمات"
+  }
+}

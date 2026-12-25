@@ -1,4 +1,5 @@
 import 'package:nextreader/design/motion.dart';
+
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -268,7 +269,8 @@ class PagedChapterState extends State<PagedChapter> {
         pictures: widget.pictures,
         style: ChapterBody.styleOf(context),
         spacing: ChapterBody.spacingOf(context),
-        paragraphIndent: ReadingScope.maybeOf(context)?.readerOptions.paragraphIndent ?? 0,
+        paragraphIndent:
+            ReadingScope.maybeOf(context)?.readerOptions.paragraphIndent ?? 0,
         bionic: ChapterBody.bionicOf(context),
         align: ChapterBody.alignmentOf(context),
         size: size,

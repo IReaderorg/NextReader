@@ -19,8 +19,10 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
   Stream<PersonalSyncState> get changes => _events.stream;
 
   Future<T> _run<T>(
-    String action, Future<T> Function(String db) command, {bool vault = false},
-  ) async {
+    String action,
+    Future<T> Function(String db) command, {
+    bool vault = false,
+  }) async {
     try {
       final db = await _db.path;
       if (vault) await prepareCloudAccess(db);
@@ -46,8 +48,11 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
   }
 
   Future<PersonalSyncState> _state(
-    String action, Future<wire.PersonalStatus> Function(String db) command, {
-    bool notify = true, bool vault = true, int? previous,
+    String action,
+    Future<wire.PersonalStatus> Function(String db) command, {
+    bool notify = true,
+    bool vault = true,
+    int? previous,
   }) async {
     final view = await _run(action, command, vault: vault);
     final raw = view.selection;
@@ -55,113 +60,223 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
     final state = PersonalSyncState(
       revision: view.revision,
       provider: PersonalProvider.values.byName(view.provider.name),
-      destination: view.url, supabaseUrl: view.supabaseUrl, webDavUrl: view.webDavUrl,
-      hasDrive: view.hasDrive, connected: view.connected, sharedSignIn: view.sharedSignIn,
+      destination: view.url,
+      supabaseUrl: view.supabaseUrl,
+      webDavUrl: view.webDavUrl,
+      hasDrive: view.hasDrive,
+      connected: view.connected,
+      sharedSignIn: view.sharedSignIn,
       content: SyncContent(
-        books: raw.books, chapters: raw.chapters, content: raw.content,
-        progress: raw.progress, tracking: raw.tracking, reader: raw.reader,
-        launch: raw.launch, changes: raw.changes, wifi: raw.wifi,
+        books: raw.books,
+        chapters: raw.chapters,
+        content: raw.content,
+        progress: raw.progress,
+        tracking: raw.tracking,
+        reader: raw.reader,
+        launch: raw.launch,
+        changes: raw.changes,
+        wifi: raw.wifi,
       ),
-      applied: view.applied, pending: view.pending,
+      applied: view.applied,
+      pending: view.pending,
       lastSynced: view.lastSyncedMs > 0
-          ? DateTime.fromMillisecondsSinceEpoch(view.lastSyncedMs) : null,
-      reader: snapshot == null ? null : (
-        size: snapshot.fontSize, lineHeight: snapshot.lineHeight,
-        gap: snapshot.paragraphDistance, indent: snapshot.paragraphIndent,
-        immersive: snapshot.immersiveMode,
-      ),
+          ? DateTime.fromMillisecondsSinceEpoch(view.lastSyncedMs)
+          : null,
+      reader: snapshot == null
+          ? null
+          : (
+              size: snapshot.fontSize,
+              lineHeight: snapshot.lineHeight,
+              gap: snapshot.paragraphDistance,
+              indent: snapshot.paragraphIndent,
+              immersive: snapshot.immersiveMode,
+            ),
     );
-    if (notify && !_events.isClosed && previous != state.revision) _events.add(state);
+    if (notify && !_events.isClosed && previous != state.revision) {
+      _events.add(state);
+    }
     return state;
   }
 
   @override
-  Future<PersonalSyncState> load() => _state('load', (db) async {
-    final initial = await api.personalSyncStatus(db: db);
-    final needsVault = initial.provider == wire.PersonalProvider.drive && initial.hasDrive ||
-        initial.provider == wire.PersonalProvider.supabase && initial.sharedSignIn;
-    if (!initial.connected && needsVault) {
-      await prepareCloudAccess(db);
-      return api.personalSyncStatus(db: db);
-    }
-    return initial;
-  }, vault: false, notify: false);
+  Future<PersonalSyncState> load() => _state(
+    'load',
+    (db) async {
+      final initial = await api.personalSyncStatus(db: db);
+      final needsVault =
+          initial.provider == wire.PersonalProvider.drive && initial.hasDrive ||
+          initial.provider == wire.PersonalProvider.supabase &&
+              initial.sharedSignIn;
+      if (!initial.connected && needsVault) {
+        await prepareCloudAccess(db);
+        return api.personalSyncStatus(db: db);
+      }
+      return initial;
+    },
+    vault: false,
+    notify: false,
+  );
 
   @override
   Future<String> setupSql() => _run('schema', (_) => api.personalSyncSchema());
 
   @override
-  Future<PersonalSyncState> save(int revision, {String url = '', String key = '', String? config}) =>
-      _state('save', (db) => api.personalSyncConfigure(db: db, revision: revision,
-          url: url, key: key, configText: config), vault: false);
+  Future<PersonalSyncState> save(
+    int revision, {
+    String url = '',
+    String key = '',
+    String? config,
+  }) => _state(
+    'save',
+    (db) => api.personalSyncConfigure(
+      db: db,
+      revision: revision,
+      url: url,
+      key: key,
+      configText: config,
+    ),
+    vault: false,
+  );
 
   @override
-  Future<String> export(int revision) => _run('export',
-      (db) => api.personalSyncExport(db: db, revision: revision));
+  Future<String> export(int revision) => _run(
+    'export',
+    (db) => api.personalSyncExport(db: db, revision: revision),
+  );
 
   @override
-  Future<void> probe(int revision, String url, String? key) => _run('probe',
-      (db) => api.personalSyncProbe(db: db, revision: revision, url: url, key: key));
+  Future<void> probe(int revision, String url, String? key) => _run(
+    'probe',
+    (db) =>
+        api.personalSyncProbe(db: db, revision: revision, url: url, key: key),
+  );
 
   @override
-  Future<PersonalSyncState> link(int revision, String url) => _state('link',
-      (db) => api.personalSyncLink(db: db, revision: revision, approvedUrl: url));
+  Future<PersonalSyncState> link(int revision, String url) => _state(
+    'link',
+    (db) => api.personalSyncLink(db: db, revision: revision, approvedUrl: url),
+  );
 
   @override
-  Future<PersonalSyncState> signIn(PersonalSyncState current, String email, String password) => _state('signIn',
-      (db) => api.personalSyncSignIn(
-        db: db, revision: current.revision, approvedUrl: current.supabaseUrl,
-        login: wire.CommunityLogin(email: email, password: password, username: ''),
-      ));
+  Future<PersonalSyncState> signIn(
+    PersonalSyncState current,
+    String email,
+    String password,
+  ) => _state(
+    'signIn',
+    (db) => api.personalSyncSignIn(
+      db: db,
+      revision: current.revision,
+      approvedUrl: current.supabaseUrl,
+      login: wire.CommunityLogin(
+        email: email,
+        password: password,
+        username: '',
+      ),
+    ),
+  );
 
   @override
-  Future<PersonalSyncState> activate(int revision, PersonalProvider provider) => _state('activate',
-      (db) => api.personalSyncActivate(
-        db: db, revision: revision, provider: wire.PersonalProvider.values.byName(provider.name),
-      ), vault: provider != PersonalProvider.disabled);
+  Future<PersonalSyncState> activate(int revision, PersonalProvider provider) =>
+      _state(
+        'activate',
+        (db) => api.personalSyncActivate(
+          db: db,
+          revision: revision,
+          provider: wire.PersonalProvider.values.byName(provider.name),
+        ),
+        vault: provider != PersonalProvider.disabled,
+      );
 
   @override
-  Future<String> davDestination(String folder) => _run('address',
-      (_) => secure.personalSyncWebDavUrl(folder: folder));
+  Future<String> davDestination(String folder) =>
+      _run('address', (_) => secure.personalSyncWebDavUrl(folder: folder));
 
   @override
-  Future<PersonalSyncState> configureDav(int revision, String url, String username, String password) =>
-      _state('webDav', (db) => secure.personalSyncWebDav(
-        db: db, revision: revision, url: url, username: username, password: password,
-      ));
+  Future<PersonalSyncState> configureDav(
+    int revision,
+    String url,
+    String username,
+    String password,
+  ) => _state(
+    'webDav',
+    (db) => secure.personalSyncWebDav(
+      db: db,
+      revision: revision,
+      url: url,
+      username: username,
+      password: password,
+    ),
+  );
 
   @override
   Future<PersonalSyncState> disconnect(int revision, {required bool clear}) =>
-      _state('disconnect', (db) => api.personalSyncDisconnect(
-        db: db, revision: revision, clear: clear,
-      ), vault: false);
-
-  @override
-  Future<PersonalSyncState> select(PersonalSyncState current, SyncContent content) =>
-      _state('select', (db) => api.personalSyncSelect(
-        db: db, revision: current.revision, approvedUrl: current.destination,
-        selection: wire.PersonalSelection(
-          books: content.books, chapters: content.chapters, content: content.content,
-          progress: content.progress, tracking: content.tracking, reader: content.reader,
-          launch: content.launch, changes: content.changes, wifi: content.wifi,
+      _state(
+        'disconnect',
+        (db) => api.personalSyncDisconnect(
+          db: db,
+          revision: revision,
+          clear: clear,
         ),
-      ), vault: content.automatic);
+        vault: false,
+      );
 
   @override
-  Future<PersonalSyncState> sync(PersonalSyncState current, SyncTrigger trigger, ReaderSnapshot? reader) {
+  Future<PersonalSyncState> select(
+    PersonalSyncState current,
+    SyncContent content,
+  ) => _state(
+    'select',
+    (db) => api.personalSyncSelect(
+      db: db,
+      revision: current.revision,
+      approvedUrl: current.destination,
+      selection: wire.PersonalSelection(
+        books: content.books,
+        chapters: content.chapters,
+        content: content.content,
+        progress: content.progress,
+        tracking: content.tracking,
+        reader: content.reader,
+        launch: content.launch,
+        changes: content.changes,
+        wifi: content.wifi,
+      ),
+    ),
+    vault: content.automatic,
+  );
+
+  @override
+  Future<PersonalSyncState> sync(
+    PersonalSyncState current,
+    SyncTrigger trigger,
+    ReaderSnapshot? reader,
+  ) {
     final request = _epoch;
     return _state('sync', (db) async {
       if (current.content.tracking) await prepareTrackingAccess(db);
-      final wifi = current.content.wifi && trigger != SyncTrigger.manual && await onValidatedWifi();
-      if (request != _epoch) throw const PersonalFailure(PersonalIssue.cancelled, 'sync');
+      final wifi =
+          current.content.wifi &&
+          trigger != SyncTrigger.manual &&
+          await onValidatedWifi();
+      if (request != _epoch) {
+        throw const PersonalFailure(PersonalIssue.cancelled, 'sync');
+      }
       return api.personalSyncRun(
-        db: db, revision: current.revision, approvedUrl: current.destination,
-        trigger: wire.PersonalTrigger.values.byName(trigger.name), wifi: wifi,
-        reader: reader == null ? null : wire.PersonalReader(
-          fontSize: reader.size, lineHeight: reader.lineHeight,
-          paragraphDistance: reader.gap, paragraphIndent: reader.indent,
-          immersiveMode: reader.immersive,
-        ),
+        db: db,
+        revision: current.revision,
+        approvedUrl: current.destination,
+        trigger: wire.PersonalTrigger.values.byName(trigger.name),
+        wifi: wifi,
+        reader: reader == null
+            ? null
+            : wire.PersonalReader(
+                fontSize: reader.size,
+                lineHeight: reader.lineHeight,
+                paragraphDistance: reader.gap,
+                paragraphIndent: reader.indent,
+                immersiveMode: reader.immersive,
+              ),
       );
     }, previous: current.revision);
   }
@@ -176,8 +291,10 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
       if (request != _epoch) {
         throw const PersonalFailure(PersonalIssue.cancelled, 'recover');
       }
-      if (!current.connected || current.provider == PersonalProvider.disabled ||
-          !current.content.books || previewId != null && previewId.isEmpty) {
+      if (!current.connected ||
+          current.provider == PersonalProvider.disabled ||
+          !current.content.books ||
+          previewId != null && previewId.isEmpty) {
         throw const PersonalFailure(PersonalIssue.changed, 'recover');
       }
       final result = await api.personalSyncRecover(

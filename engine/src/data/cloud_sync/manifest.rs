@@ -19,9 +19,12 @@ pub(super) struct RecoveryPlan {
 }
 
 pub(super) fn recover(
-    conn: &Connection, document: &Value, options: &PersonalSelection, apply: bool,
-) -> Result<RecoveryPlan,String> {
-    recover::plan(conn,document,options,apply)
+    conn: &Connection,
+    document: &Value,
+    options: &PersonalSelection,
+    apply: bool,
+) -> Result<RecoveryPlan, String> {
+    recover::plan(conn, document, options, apply)
 }
 
 const BOOKS: usize = 2_000;
@@ -50,22 +53,39 @@ struct Book {
 // A numeric source alone does not make an arbitrary URL safe to put on the wire.
 // Keep opaque, parameterized, authenticated and private links digest-only.
 fn public_key(raw: &str) -> bool {
-    if raw.len() > 2048 || raw.contains(['?', '#', '@', '%', '\\', '|', '=', ';'])
+    if raw.len() > 2048
+        || raw.contains(['?', '#', '@', '%', '\\', '|', '=', ';'])
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return false;
     }
-    let Ok(url) = url::Url::parse(raw) else { return false };
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
     url.scheme() == "https"
-        && url.domain().is_some_and(|host| host.contains('.') && !host.ends_with(".local"))
+        && url
+            .domain()
+            .is_some_and(|host| host.contains('.') && !host.ends_with(".local"))
         && url.as_str() == raw
-        && url.path_segments().is_some_and(|mut parts| parts.all(|part| {
-            let lower = part.to_ascii_lowercase();
-            part.len() <= 120
-                && !["token","secret","signature","signed","auth","session","apikey","access_key"]
-                    .iter().any(|word| lower.contains(word))
-                && part.split(['-', '_', '.']).all(|word| word.len() <= 24)
-        }))
+        && url.path_segments().is_some_and(|mut parts| {
+            parts.all(|part| {
+                let lower = part.to_ascii_lowercase();
+                part.len() <= 120
+                    && ![
+                        "token",
+                        "secret",
+                        "signature",
+                        "signed",
+                        "auth",
+                        "session",
+                        "apikey",
+                        "access_key",
+                    ]
+                    .iter()
+                    .any(|word| lower.contains(word))
+                    && part.split(['-', '_', '.']).all(|word| word.len() <= 24)
+            })
+        })
 }
 
 fn book_sql(conn: &Connection) -> Result<&'static str, String> {
@@ -100,38 +120,62 @@ fn identity(row: &rusqlite::Row<'_>) -> rusqlite::Result<Book> {
     let digest: String = row.get(1)?;
     let source: Option<String> = row.get(2)?;
     let url: Option<String> = row.get(3)?;
-    let (source, key) = if let (Some(raw),Some(url)) = (source,url)
+    let (source, key) = if let (Some(raw), Some(url)) = (source, url)
         && let Ok(number) = raw.parse::<i64>()
-        && number != 0 && raw == number.to_string() && public_key(&url)
+        && number != 0
+        && raw == number.to_string()
+        && public_key(&url)
     {
         (number, url)
     } else {
         (0, format!("nr1-{digest}"))
     };
     Ok(Book {
-        id: row.get(0)?, source, global: format!("{source}|{key}"), key, digest,
-        chapter: row.get(4)?, progress: row.get(5)?, stamp: row.get(6)?,
+        id: row.get(0)?,
+        source,
+        global: format!("{source}|{key}"),
+        key,
+        digest,
+        chapter: row.get(4)?,
+        progress: row.get(5)?,
+        stamp: row.get(6)?,
     })
 }
 
 pub(super) fn book_key(conn: &Connection, id: u32) -> Result<String, String> {
-    let book = conn.query_row(&format!("{} WHERE b.id=?1",book_sql(conn)?), [id], identity)
+    let book = conn
+        .query_row(
+            &format!("{} WHERE b.id=?1", book_sql(conn)?),
+            [id],
+            identity,
+        )
         .map_err(storage)?;
-    if book.digest.len() != 64 { return Err(INVALID.into()); }
+    if book.digest.len() != 64 {
+        return Err(INVALID.into());
+    }
     Ok(book.global)
 }
 
 fn library(conn: &Connection) -> Result<Vec<Book>, String> {
-    let mut statement = conn.prepare(&format!("{} ORDER BY b.id LIMIT ?1",book_sql(conn)?))
+    let mut statement = conn
+        .prepare(&format!("{} ORDER BY b.id LIMIT ?1", book_sql(conn)?))
         .map_err(storage)?;
-    let rows = statement.query_map([BOOKS + 1], identity).map_err(storage)?;
+    let rows = statement
+        .query_map([BOOKS as u32 + 1], identity)
+        .map_err(storage)?;
     let mut books = Vec::new();
     let mut seen = HashSet::new();
     for row in rows {
         let book = row.map_err(storage)?;
-        if books.len() >= BOOKS { return Err(LIMIT.into()); }
-        if book.digest.len() != 64 { return Err(INVALID.into()); }
-        if !seen.insert(book.global.clone()) { return Err(CONFLICT.into()); }
+        if books.len() >= BOOKS {
+            return Err(LIMIT.into());
+        }
+        if book.digest.len() != 64 {
+            return Err(INVALID.into());
+        }
+        if !seen.insert(book.global.clone()) {
+            return Err(CONFLICT.into());
+        }
         books.push(book);
     }
     Ok(books)
@@ -140,13 +184,18 @@ fn library(conn: &Connection) -> Result<Vec<Book>, String> {
 impl Book {
     fn chapter_key(&self, ordinal: u32, link: Option<&str>) -> String {
         if let Some(raw) = link {
-            if self.source != 0 && public_key(raw)
+            if self.source != 0
+                && public_key(raw)
                 && let (Ok(book), Ok(chapter)) = (url::Url::parse(&self.key), url::Url::parse(raw))
                 && book.origin() == chapter.origin()
             {
                 return raw.to_owned();
             }
-            return format!("nr1-{}-{}", self.digest, hex_digest(&Sha256::digest(raw.as_bytes())));
+            return format!(
+                "nr1-{}-{}",
+                self.digest,
+                hex_digest(&Sha256::digest(raw.as_bytes()))
+            );
         }
         format!("nr1-{}-{ordinal}", self.digest)
     }
@@ -156,10 +205,15 @@ struct Budget(usize);
 
 impl std::io::Write for Budget {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        self.0 = self.0.checked_sub(data.len()).ok_or(std::io::ErrorKind::FileTooLarge)?;
+        self.0 = self
+            .0
+            .checked_sub(data.len())
+            .ok_or(std::io::ErrorKind::FileTooLarge)?;
         Ok(data.len())
     }
-    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Budget {
@@ -172,7 +226,11 @@ pub(super) fn project(conn: &Connection, options: &PersonalSelection) -> Result<
     outgoing::project(conn, options)
 }
 
-pub(super) fn apply(conn: &Connection, remote: &Value, options: &PersonalSelection) -> Result<u32, String> {
+pub(super) fn apply(
+    conn: &Connection,
+    remote: &Value,
+    options: &PersonalSelection,
+) -> Result<u32, String> {
     Budget(BYTES).charge(remote)?;
     incoming::apply(conn, remote, options)
 }

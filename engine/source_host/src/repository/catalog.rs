@@ -78,7 +78,7 @@ impl SourceInstaller {
     // counter survives reinstall so an old empty session cannot become valid.
     pub(super) fn session_generation(&self, id: &str) -> Result<u64, String> {
         let value: u64 = read_state(&self.generation_path(id), 20)?;
-        if value % 2 != 0 {
+        if !value.is_multiple_of(2) {
             return Err(STORAGE.into());
         }
         Ok(value)
@@ -91,7 +91,8 @@ impl SourceInstaller {
         if !super::is_valid_source_id(id) || !super::is_valid_sha256(expected_sha256) {
             return Err(CONFLICT.into());
         }
-        let source = self.installed_source_bounded(id, REGISTRY_LIMIT)
+        let source = self
+            .installed_source_bounded(id, REGISTRY_LIMIT)
             .map_err(|_| CONFLICT)?
             .filter(|s| s.id == id && s.sha256 == expected_sha256)
             .ok_or(CONFLICT)?;
@@ -100,7 +101,10 @@ impl SourceInstaller {
             return Err(CONFLICT.into());
         }
         fs::create_dir_all(self.state_dir()).map_err(|_| STORAGE)?;
-        if !fs::symlink_metadata(self.state_dir()).map_err(|_| STORAGE)?.is_dir() {
+        if !fs::symlink_metadata(self.state_dir())
+            .map_err(|_| STORAGE)?
+            .is_dir()
+        {
             return Err(STORAGE.into());
         }
         let marker = self.generation_path(id);

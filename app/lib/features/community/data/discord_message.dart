@@ -8,5 +8,10 @@ Future<String> prepareDiscordMessage({
   int number = 0,
   List<String> titles = const [],
 }) => api.communityDiscordMessage(
-  kind: kind, username: username, title: title, detail: detail, number: number, titles: titles,
+  kind: kind,
+  username: username,
+  title: title,
+  detail: detail,
+  number: number,
+  titles: titles,
 );

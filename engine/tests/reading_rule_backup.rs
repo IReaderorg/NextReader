@@ -224,18 +224,35 @@ fn remembered_models_survive_reopen_but_never_follow_a_book_to_another_library()
     };
     let before = api::reading_preferences(db.clone()).expect("initial preferences");
     let a = choice("openAi", "https://api.openai.com", "first");
-    let b = choice("gemini", "https://generativelanguage.googleapis.com", "second");
+    let b = choice(
+        "gemini",
+        "https://generativelanguage.googleapis.com",
+        "second",
+    );
     let first = api::reading_server_set(db.clone(), Some(a.clone()), before.revision)
         .expect("first choice");
     assert!(api::reading_server_set(db.clone(), Some(b.clone()), before.revision).is_err());
     let saved = api::reading_server_set(db.clone(), Some(b), first.revision).expect("switch");
     assert_eq!(saved.saved_models.len(), 2);
-    let next = ReadingServer { model: "updated".into(), ..a };
+    let next = ReadingServer {
+        model: "updated".into(),
+        ..a
+    };
     api::reading_server_set(db.clone(), Some(next), saved.revision).expect("replace one");
     let prefs = api::reading_preferences(db.clone()).expect("reopen");
     assert_eq!(prefs.saved_models.len(), 2);
-    assert!(prefs.saved_models.iter().any(|v| v.provider == "openAi" && v.model == "updated"));
-    assert!(prefs.saved_models.iter().any(|v| v.provider == "gemini" && v.model == "second"));
+    assert!(
+        prefs
+            .saved_models
+            .iter()
+            .any(|v| v.provider == "openAi" && v.model == "updated")
+    );
+    assert!(
+        prefs
+            .saved_models
+            .iter()
+            .any(|v| v.provider == "gemini" && v.model == "second")
+    );
     let choices = serde_json::to_string(&prefs.saved_models).expect("choice contract");
     assert!(!choices.contains("prompt"));
     let backup = file("private.nrb");

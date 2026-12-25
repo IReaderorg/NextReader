@@ -547,8 +547,16 @@ void main() {
     addTearDown(native.releaseIdleConnections);
     final url = Uri.parse('https://fiction.example.org/river/');
     final book = (title: 'River', author: 'Author', url: url);
-    final first = (title: 'Spring', uploadedAtMs: null, url: url.resolve('spring'));
-    final second = (title: 'Summer', uploadedAtMs: null, url: url.resolve('summer'));
+    final first = (
+      title: 'Spring',
+      uploadedAtMs: null,
+      url: url.resolve('spring'),
+    );
+    final second = (
+      title: 'Summer',
+      uploadedAtMs: null,
+      url: url.resolve('summer'),
+    );
     final source = '-8910629616352283624';
     final saved = await native.linkSource(source, (
       book: book,

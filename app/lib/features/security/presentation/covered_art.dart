@@ -22,7 +22,11 @@ class _CoveredArtState extends State<CoveredArt> {
     if (controller == null || !controller.hideArtwork) {
       return ExcludeSemantics(child: widget.child);
     }
-    final session = (controller, controller.coverSession, controller.artRevision);
+    final session = (
+      controller,
+      controller.coverSession,
+      controller.artRevision,
+    );
     if (controller.sealed) {
       return ColoredBox(color: Theme.of(context).colorScheme.surface);
     }
@@ -37,8 +41,14 @@ class _CoveredArtState extends State<CoveredArt> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          if (!mounted || controller.sealed ||
-              session != (controller, controller.coverSession, controller.artRevision)) {
+          if (!mounted ||
+              controller.sealed ||
+              session !=
+                  (
+                    controller,
+                    controller.coverSession,
+                    controller.artRevision,
+                  )) {
             return;
           }
           setState(() => _revealed = session);
@@ -53,7 +63,9 @@ class _CoveredArtState extends State<CoveredArt> {
                   child: widget.child,
                 ),
               ),
-            ColoredBox(color: colors.surface.withValues(alpha: opaque ? 1 : .6)),
+            ColoredBox(
+              color: colors.surface.withValues(alpha: opaque ? 1 : .6),
+            ),
             Center(
               child: Icon(
                 Icons.visibility_off_outlined,

@@ -127,6 +127,7 @@ class SpeechService : MediaSessionService() {
     }
 
     internal fun detachServer() {
+        playback?.clearLocal()
         if (server != null) end("The speech server session closed. Reopen the player to reconnect.")
     }
 
@@ -205,6 +206,13 @@ class SpeechService : MediaSessionService() {
 
     internal fun configure(previous: SpeechOptions, resetTimer: Boolean) {
         val next = SpeechHost.options
+        if (next.online) {
+            playback?.clearLocal()
+            if (playback?.chapter?.localOnly == true) {
+                end()
+                return
+            }
+        }
         if (resetTimer) scheduleTimer()
         if (previous.copy(minutes = next.minutes) == next) return
         server?.let {
@@ -254,6 +262,17 @@ class SpeechService : MediaSessionService() {
 
     internal fun enqueue(after: String, next: Chapter?) {
         playback?.enqueue(after, next)
+    }
+
+    private fun localVoice(): Boolean {
+        if (!initialized || server != null || SpeechHost.options.online) return false
+        val voice = runCatching { engine?.voice?.describe() }.getOrNull() ?: return false
+        return !voice.online && voice.installed && voice.id == SpeechHost.options.voice
+    }
+
+    internal fun enqueueLocal(after: String, next: Chapter?): Boolean {
+        if (next != null && !localVoice()) return false
+        return playback?.enqueueLocal(after, next) == true
     }
 
     internal fun seek(forward: Boolean) {
@@ -326,6 +345,10 @@ class SpeechService : MediaSessionService() {
             return
         }
         val part = session.next() ?: return
+        if (session.chapter.localOnly && !localVoice()) {
+            end()
+            return
+        }
         if (!audio.acquire()) {
             end("Another app has audio focus. Try again when it finishes.")
             return
@@ -380,7 +403,7 @@ class SpeechService : MediaSessionService() {
                 main.removeCallbacks(stalled)
                 if (session.phase == "idle") {
                     val next = session.takeNextChapter()
-                    if (next == null) {
+                    if (next == null || next.localOnly && !localVoice()) {
                         end()
                         return@post
                     }

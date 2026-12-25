@@ -61,7 +61,9 @@ macro_rules! service_client {
 
 pub(crate) mod gradio;
 mod provider;
-pub(crate) use provider::{lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events, trusted_endpoint};
+pub(crate) use provider::{
+    lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events, trusted_endpoint,
+};
 
 fn client() -> Result<&'static Client, String> {
     static CLIENT: OnceLock<Client> = OnceLock::new();
@@ -138,7 +140,12 @@ pub(super) fn get_with_validator(
     limit: usize,
 ) -> Result<(u16, Option<String>, Vec<u8>), String> {
     let response = request(
-        "GET", destination(url)?, headers, None, limit, transfer_timeout(limit, 0),
+        "GET",
+        destination(url)?,
+        headers,
+        None,
+        limit,
+        transfer_timeout(limit, 0),
     )?;
     let status = response.status().as_u16();
     if status != 200 {
@@ -148,15 +155,23 @@ pub(super) fn get_with_validator(
         let all = response.headers().get_all("etag");
         let mut tags = all.iter();
         let first = tags.next().and_then(|v| v.to_str().ok());
-        first.filter(|s| {
-            tags.next().is_none() && (2..=1024).contains(&s.len())
-                && s.starts_with('"') && s.ends_with('"')
-                && s.as_bytes()[1..s.len()-1].iter().all(|&b| b == 33 || (35..=126).contains(&b))
-        }).map(str::to_owned)
+        first
+            .filter(|s| {
+                tags.next().is_none()
+                    && (2..=1024).contains(&s.len())
+                    && s.starts_with('"')
+                    && s.ends_with('"')
+                    && s.as_bytes()[1..s.len() - 1]
+                        .iter()
+                        .all(|&b| b == 33 || (35..=126).contains(&b))
+            })
+            .map(str::to_owned)
     };
     let expected = response.content_length();
     let mut bytes = Vec::new();
-    Bounded::new(response, limit).read_to_end(&mut bytes).map_err(stream_error)?;
+    Bounded::new(response, limit)
+        .read_to_end(&mut bytes)
+        .map_err(stream_error)?;
     if expected.is_some_and(|size| size != bytes.len() as u64) {
         return Err(NETWORK.into());
     }
@@ -312,10 +327,18 @@ pub(crate) fn project_head_range(
     headers: &[(&str, &str)],
     timeout: Duration,
 ) -> Result<(u16, Option<String>), String> {
-    let response = request("HEAD", project_destination(url)?, headers, None, 1024, timeout)?;
+    let response = request(
+        "HEAD",
+        project_destination(url)?,
+        headers,
+        None,
+        1024,
+        timeout,
+    )?;
     let values = response.headers().get_all("content-range");
     let mut ranges = values.iter();
-    let range = ranges.next()
+    let range = ranges
+        .next()
         .and_then(|value| value.to_str().ok())
         .filter(|value| value.len() <= 64 && ranges.next().is_none())
         .map(str::to_owned);

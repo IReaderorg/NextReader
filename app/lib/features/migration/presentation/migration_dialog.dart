@@ -22,8 +22,11 @@ Future<bool> showMigration(
   bool Function()? active,
 }) async {
   final sources = await service.migrationSources();
-  if (!context.mounted || active?.call() == false ||
-      ModalRoute.of(context)?.isCurrent != true) return false;
+  if (!context.mounted ||
+      active?.call() == false ||
+      ModalRoute.of(context)?.isCurrent != true) {
+    return false;
+  }
   return await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -42,7 +45,11 @@ Future<bool> showMigration(
       false;
 }
 
-Widget _guardMigration(SourceLibrary service, bool Function()? active, Widget child) {
+Widget _guardMigration(
+  SourceLibrary service,
+  bool Function()? active,
+  Widget child,
+) {
   if (active == null) return child;
   return StreamBuilder<void>(
     stream: service.registry.changes,
@@ -51,7 +58,9 @@ Widget _guardMigration(SourceLibrary service, bool Function()? active, Widget ch
       if (security?.sealed != true && active()) return child;
       final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (route != null && route.isActive) route.navigator?.removeRoute(route);
+        if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
       });
       return const SizedBox.shrink();
     },
@@ -140,7 +149,11 @@ class _MigrateState extends State<_Migrate> {
     final current = review!;
     final choice = await sheet<int>(
       context,
-      _guardMigration(widget.service, widget.active, _MatchPicker(current, row)),
+      _guardMigration(
+        widget.service,
+        widget.active,
+        _MatchPicker(current, row),
+      ),
     );
     if (!mounted || choice == null) return;
     await _perform(() async {
@@ -165,7 +178,9 @@ class _MigrateState extends State<_Migrate> {
     if (!confirmed || !mounted) return;
     await _perform(() async {
       await widget.service.undoMigration(
-        widget.book.id, widget.undoRevision!, active: widget.active,
+        widget.book.id,
+        widget.undoRevision!,
+        active: widget.active,
       );
     }, apply: true);
   }
@@ -281,7 +296,10 @@ class _MigrateState extends State<_Migrate> {
                         onPressed: busy || plan.plan.matched == 0
                             ? null
                             : () => _perform(() async {
-                                await widget.service.migrate(plan, active: widget.active);
+                                await widget.service.migrate(
+                                  plan,
+                                  active: widget.active,
+                                );
                               }, apply: true),
                         child: Text(s.migrate),
                       )

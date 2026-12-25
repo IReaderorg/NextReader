@@ -14,8 +14,8 @@ import 'domain/storage_cleanup.dart';
 
 StorageMaintenance? maintenanceFor(LinkedLibrary library) =>
     library is NativeLibrary
-        ? EngineStorageMaintenance(library.database, library.importBook, library)
-        : null;
+    ? EngineStorageMaintenance(library.database, library.importBook, library)
+    : null;
 
 SourceLibrary createDownloads(
   LinkedLibrary library, {

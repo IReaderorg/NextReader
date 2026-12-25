@@ -57,7 +57,35 @@ TranslationSnapshot snapshot({
 );
 
 /// A scripted engine port. Tests supply snapshots and observe user actions.
-final class TranslationFixture implements TranslationService {
+final class TranslationFixture
+    implements TranslationService, FollowingTranslation {
+  NextTranslation? following;
+  final nextRequests = <({String job, NextTranslation chapter})>[];
+  int nextReviews = 0;
+
+  @override
+  Future<NextTranslation?> reviewNext({
+    required int bookId,
+    required int chapterIndex,
+    required int revision,
+  }) async {
+    nextReviews++;
+    return following;
+  }
+
+  @override
+  Future<void> enqueueNext({
+    required TranslationTask foreground,
+    required NextTranslation approvedChapter,
+    required String apiKey,
+    required bool Function() stillApproved,
+  }) async {
+    if (!stillApproved()) {
+      throw const TranslationFailure(TranslationIssue.stale);
+    }
+    nextRequests.add((job: foreground.id, chapter: approvedChapter));
+  }
+
   TranslationSnapshot current = const TranslationSnapshot();
   final submissions =
       <
@@ -121,6 +149,15 @@ final class TranslationFixture implements TranslationService {
     results.add(id);
     return await onResult?.call() ?? 'Bonjour Soleil';
   }
+
+  @override
+  Future<List<int>> bilingualColumns(String original, String translated) async {
+    columnRequests.add((original, translated));
+    return await onColumns?.call() ?? const [];
+  }
+
+  final columnRequests = <(String, String)>[];
+  Future<List<int>> Function()? onColumns;
 
   @override
   Future<String> bilingual(String original, String translated) async {

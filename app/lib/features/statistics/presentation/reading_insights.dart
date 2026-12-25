@@ -55,8 +55,9 @@ extension _ReadingLabels on AppStrings {
     BadgeUnit.day => insightDaysProgress(item.current, item.target),
     BadgeUnit.minute => insightMinutesProgress(item.current, item.target),
     BadgeUnit.word => insightWordsProgress(item.current, item.target),
-    BadgeUnit.book || BadgeUnit.quote || BadgeUnit.session =>
-      statsProgress(item.current, item.target),
+    BadgeUnit.book ||
+    BadgeUnit.quote ||
+    BadgeUnit.session => statsProgress(item.current, item.target),
   };
 
   String shareText(ReadingInsights profile, ReadingStatistics value) =>
@@ -107,7 +108,11 @@ class _BadgesSection extends StatelessWidget {
     final strings = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     const extras = {
-      'page_turner', 'hour_reader', 'deep_diver', 'audio_explorer', 'wordsmith',
+      'page_turner',
+      'hour_reader',
+      'deep_diver',
+      'audio_explorer',
+      'wordsmith',
     };
     final main = profile.badges.where((b) => !extras.contains(b.id)).toList();
     final bonus = profile.badges.where((b) => extras.contains(b.id)).toList();
@@ -129,7 +134,9 @@ class _BadgesSection extends StatelessWidget {
       title: strings.insightBadges,
       action: Text(
         strings.insightBadgeCount(main.length - pending.length, main.length),
-        style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -159,7 +166,10 @@ class _BadgesSection extends StatelessWidget {
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(context),
-                                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+                                child: Text(
+                                  MaterialLocalizations.of(context)
+                                      .closeButtonLabel,
+                                ),
                               ),
                             ],
                           ),
@@ -173,7 +183,8 @@ class _BadgesSection extends StatelessWidget {
                                 'early_bird' => Icons.wb_sunny_rounded,
                                 'streak_3' || 'streak_7' || 'streak_30' =>
                                   Icons.local_fire_department_rounded,
-                                'first_chapter' || 'first_book' => Icons.menu_book_rounded,
+                                'first_chapter' ||
+                                'first_book' => Icons.menu_book_rounded,
                                 _ => Icons.workspace_premium_rounded,
                               },
                               size: 36,
@@ -181,8 +192,13 @@ class _BadgesSection extends StatelessWidget {
                               semanticLabel: strings.insightUnlocked,
                             ),
                             const SizedBox(height: Space.xs),
-                            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center, style: theme.textTheme.labelMedium),
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelMedium,
+                            ),
                           ],
                         ),
                       ),
@@ -213,10 +229,12 @@ class _BadgesSection extends StatelessWidget {
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: Text(strings.statsExtra),
-              trailing: Text(strings.insightBadgeCount(
-                bonus.where((b) => b.unlocked).length,
-                bonus.length,
-              )),
+              trailing: Text(
+                strings.insightBadgeCount(
+                  bonus.where((b) => b.unlocked).length,
+                  bonus.length,
+                ),
+              ),
               children: [cards(bonus)],
             ),
         ],
@@ -329,7 +347,10 @@ class _ReadingBuddyCard extends StatelessWidget {
                   child: Chip(
                     avatar: const Icon(Icons.star_rounded),
                     label: Text(
-                      strings.insightLevel(profile.level, strings.rankLabel(profile.rank)),
+                      strings.insightLevel(
+                        profile.level,
+                        strings.rankLabel(profile.rank),
+                      ),
                       softWrap: true,
                     ),
                   ),
@@ -349,7 +370,8 @@ class _ReadingBuddyCard extends StatelessWidget {
             ExcludeSemantics(
               child: Text(
                 switch (profile.buddy) {
-                  ReadingPrompt.goalReached || ReadingPrompt.goalStreak => '\u{1F929}',
+                  ReadingPrompt.goalReached ||
+                  ReadingPrompt.goalStreak => '\u{1F929}',
                   ReadingPrompt.start => '\u{1F430}',
                   _ => '\u{1F4D6}',
                 },
@@ -365,17 +387,22 @@ class _ReadingBuddyCard extends StatelessWidget {
                 padding: const EdgeInsets.all(Space.md),
                 child: Column(
                   children: [
-                    Text(strings.buddyLabel(profile, value),
-                      textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+                    Text(
+                      strings.buddyLabel(profile, value),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium,
+                    ),
                     const SizedBox(height: Space.xs),
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: Space.sm,
                       children: [
                         Text(strings.today),
-                        Text(value.sessions == 0
-                            ? strings.insightNoSessions
-                            : strings.insightDuration(value.todaySeconds)),
+                        Text(
+                          value.sessions == 0
+                              ? strings.insightNoSessions
+                              : strings.insightDuration(value.todaySeconds),
+                        ),
                       ],
                     ),
                   ],

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
-import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/shelf/shelf_queries.dart';

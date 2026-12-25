@@ -7,7 +7,7 @@ import '../domain/shared_translation.dart';
 
 final class EngineSharedTranslations implements SharedTranslations {
   EngineSharedTranslations(this.config, {String? database})
-      : _database = EngineDatabase(database);
+    : _database = EngineDatabase(database);
 
   final SyncConfigStore config;
   final EngineDatabase _database;
@@ -32,28 +32,44 @@ final class EngineSharedTranslations implements SharedTranslations {
   }
 
   @override
-  Future<String> endpoint() => _run((db) => api.communityTranslationEndpoint(db: db));
+  Future<String> endpoint() =>
+      _run((db) => api.communityTranslationEndpoint(db: db));
 
   @override
   Future<void> health(String approvedEndpoint) => _run(
-    (db) => api.communityTranslationHealth(db: db, approvedEndpoint: approvedEndpoint),
+    (db) => api.communityTranslationHealth(
+      db: db,
+      approvedEndpoint: approvedEndpoint,
+    ),
   );
 
   @override
-  Future<SharedChapter> prepare(int bookId, int chapterIndex) => _run((db) async {
-    final chapter = await api.communityTranslationPrepare(
-      db: db, dir: await wasmSourcesDirectory(), bookId: bookId, chapterIndex: chapterIndex,
-    );
-    return (
-      bookId: bookId, chapterIndex: chapterIndex,
-      revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
-      mature: chapter.mature, unclassified: chapter.unclassified,
-      sourceIdentity: chapter.sourceIdentity,
-      savedJob: chapter.savedJob, savedEngine: chapter.savedEngine,
-      title: chapter.title, author: chapter.author, chapter: chapter.chapter,
-      savedText: chapter.saved?.text, savedLanguage: chapter.saved?.targetLang,
-    );
-  });
+  Future<SharedChapter> prepare(int bookId, int chapterIndex) =>
+      _run((db) async {
+        final chapter = await api.communityTranslationPrepare(
+          db: db,
+          dir: await wasmSourcesDirectory(),
+          bookId: bookId,
+          chapterIndex: chapterIndex,
+        );
+        return (
+          bookId: bookId,
+          chapterIndex: chapterIndex,
+          revision: chapter.revision,
+          endpoint: chapter.endpoint,
+          identity: chapter.identity,
+          mature: chapter.mature,
+          unclassified: chapter.unclassified,
+          sourceIdentity: chapter.sourceIdentity,
+          savedJob: chapter.savedJob,
+          savedEngine: chapter.savedEngine,
+          title: chapter.title,
+          author: chapter.author,
+          chapter: chapter.chapter,
+          savedText: chapter.saved?.text,
+          savedLanguage: chapter.saved?.targetLang,
+        );
+      });
 
   @override
   Future<List<SharedEdition>> run(
@@ -68,35 +84,56 @@ final class EngineSharedTranslations implements SharedTranslations {
     final dir = await wasmSourcesDirectory();
     if (stillApproved?.call() == false ||
         foregroundJob != null &&
-        (stillApproved == null || action != SharingAction.share || !options.autoShare ||
-            chapter.sourceIdentity.isEmpty || foregroundJob.isEmpty ||
-            foregroundJob != chapter.savedJob || chapter.mature ||
-            chapter.unclassified || options.contributor.trim().isEmpty)) {
+            (stillApproved == null ||
+                action != SharingAction.share ||
+                !options.autoShare ||
+                chapter.sourceIdentity.isEmpty ||
+                foregroundJob.isEmpty ||
+                foregroundJob != chapter.savedJob ||
+                chapter.mature ||
+                chapter.unclassified ||
+                options.contributor.trim().isEmpty)) {
       throw const SharingFailure(SharingIssue.denied);
     }
     final rows = await api.communityTranslationRun(
-      db: db, dir: dir,
+      db: db,
+      dir: dir,
       request: wire.CommunityTranslationRequest(
-        allowMature: options.showMature && (chapter.mature || chapter.unclassified),
-        bookId: chapter.bookId, chapterIndex: chapter.chapterIndex,
-        revision: chapter.revision, endpoint: chapter.endpoint, identity: chapter.identity,
+        allowMature:
+            options.showMature && (chapter.mature || chapter.unclassified),
+        bookId: chapter.bookId,
+        chapterIndex: chapter.chapterIndex,
+        revision: chapter.revision,
+        endpoint: chapter.endpoint,
+        identity: chapter.identity,
         targetLanguage: target,
         action: foregroundJob == null ? action.name : 'shareSaved',
         id: foregroundJob ?? edition?.id ?? '',
-        contributorName: action == SharingAction.share ? options.contributor : '',
+        contributorName: action == SharingAction.share
+            ? options.contributor
+            : '',
         minimumRating: options.minimumRating,
         previewHash: foregroundJob != null
             ? chapter.sourceIdentity
-            : action == SharingAction.save ? edition?.previewHash ?? '' : '',
+            : action == SharingAction.save
+            ? edition?.previewHash ?? ''
+            : '',
         approved: true,
       ),
     );
     return [
-      for (final row in rows) (
-        id: row.id, engine: row.engineId, from: row.sourceLanguage,
-        to: row.targetLanguage, rating: row.rating, downloads: row.downloadCount,
-        contributor: row.contributorName, text: row.text, previewHash: row.previewHash,
-      ),
+      for (final row in rows)
+        (
+          id: row.id,
+          engine: row.engineId,
+          from: row.sourceLanguage,
+          to: row.targetLanguage,
+          rating: row.rating,
+          downloads: row.downloadCount,
+          contributor: row.contributorName,
+          text: row.text,
+          previewHash: row.previewHash,
+        ),
     ];
   });
 }

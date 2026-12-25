@@ -1,7 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-enum DeviceModelState { ready, missing, unsupported, unavailable, basic, busy, downloading }
+enum DeviceModelState {
+  ready,
+  missing,
+  unsupported,
+  unavailable,
+  basic,
+  busy,
+  downloading,
+}
 
 /// Thin Android model manager. Chapter data stays on the native worker.
 abstract final class DeviceTranslation {
@@ -30,9 +38,15 @@ abstract final class DeviceTranslation {
     try {
       final result = await _channel.invokeMethod<String>(
         approvedDownload ? 'download' : 'status',
-        {'source': source, 'target': target, 'approved': approvedDownload, 'nano': nano},
+        {
+          'source': source,
+          'target': target,
+          'approved': approvedDownload,
+          'nano': nano,
+        },
       );
-      return DeviceModelState.values.asNameMap()[result] ?? DeviceModelState.unavailable;
+      return DeviceModelState.values.asNameMap()[result] ??
+          DeviceModelState.unavailable;
     } on PlatformException {
       return DeviceModelState.unavailable;
     } on MissingPluginException {

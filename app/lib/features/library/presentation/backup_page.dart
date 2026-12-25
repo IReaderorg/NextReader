@@ -1,4 +1,5 @@
 import 'package:nextreader/design/motion.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -263,7 +264,9 @@ class _BackupPageState extends State<_BackupView> {
     final owner = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final route = ModalRoute.of(context);
-    if (busy || route == null || !route.isCurrent || owner?.sealed == true) return;
+    if (busy || route == null || !route.isCurrent || owner?.sealed == true) {
+      return;
+    }
     if (reading?.incognito == true) {
       notify(context, context.l10n.backupPrivate);
       return;
@@ -272,8 +275,13 @@ class _BackupPageState extends State<_BackupView> {
     void watch() {
       if (owner?.sealed == true || reading?.incognito == true) revoked = true;
     }
-    bool active() => mounted && !revoked && route.isCurrent &&
-        identical(widget.library, archive) && identical(SecurityScope.maybeOf(context), owner) &&
+
+    bool active() =>
+        mounted &&
+        !revoked &&
+        route.isCurrent &&
+        identical(widget.library, archive) &&
+        identical(SecurityScope.maybeOf(context), owner) &&
         identical(ReadingScope.maybeOf(context), reading);
     owner?.addListener(watch);
     reading?.addListener(watch);
@@ -282,11 +290,17 @@ class _BackupPageState extends State<_BackupView> {
       final selection = await chooseBackupSections(context);
       if (selection == null || !active()) return;
       final saved = await archive.backupCustom(selection, active);
-      if (saved && active()) notify(context, context.l10n.backupSaved);
+      if (mounted && saved && active()) {
+        notify(context, context.l10n.backupSaved);
+      }
     } catch (error) {
-      if (active()) {
-        notify(context, error is BackupWriteUnconfirmed
-            ? context.l10n.backupWriteUnconfirmed : context.l10n.backupSaveFailed);
+      if (mounted && active()) {
+        notify(
+          context,
+          error is BackupWriteUnconfirmed
+              ? context.l10n.backupWriteUnconfirmed
+              : context.l10n.backupSaveFailed,
+        );
       }
     } finally {
       owner?.removeListener(watch);
@@ -347,8 +361,7 @@ class _BackupPageState extends State<_BackupView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (busy && _pending?.reviewing != true)
-                    const LoadingBar(),
+                  if (busy && _pending?.reviewing != true) const LoadingBar(),
                   if (folders)
                     ActionTile(
                       icon: Icons.folder_outlined,

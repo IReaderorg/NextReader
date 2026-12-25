@@ -106,7 +106,9 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                     children: [
                       if (AppServicesScope.bookWindowsOf(context).supported)
                         _WindowPreference(
-                          store: AppServicesScope.maybeOf(context)?.platformSettings ??
+                          store:
+                              AppServicesScope.maybeOf(context)
+                                  ?.platformSettings ??
                               platformSettingsStore,
                         ),
                       if (security != null)
@@ -246,26 +248,27 @@ class _WindowPreferenceState extends State<_WindowPreference> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<PlatformAutomationSettings>(
-    future: _load,
-    builder: (context, state) {
-      final s = context.l10n;
-      if (state.hasError) {
-        return ListTile(
-          title: Text(s.readerWindowUnavailable),
-          trailing: TextButton(
-            onPressed: () => setState(() => _load = widget.store.load()),
-            child: Text(s.retry),
-          ),
-        );
-      }
-      return SwitchListTile.adaptive(
-        secondary: const Icon(Icons.window_rounded),
-        title: Text(s.optionsNewWindow),
-        subtitle: Text(s.readerWindowHint),
-        value: state.data?.openBooksInNewWindow ?? false,
-        onChanged: _saving || !state.hasData ? null : _set,
+  Widget build(BuildContext context) =>
+      FutureBuilder<PlatformAutomationSettings>(
+        future: _load,
+        builder: (context, state) {
+          final s = context.l10n;
+          if (state.hasError) {
+            return ListTile(
+              title: Text(s.readerWindowUnavailable),
+              trailing: TextButton(
+                onPressed: () => setState(() => _load = widget.store.load()),
+                child: Text(s.retry),
+              ),
+            );
+          }
+          return SwitchListTile.adaptive(
+            secondary: const Icon(Icons.window_rounded),
+            title: Text(s.optionsNewWindow),
+            subtitle: Text(s.readerWindowHint),
+            value: state.data?.openBooksInNewWindow ?? false,
+            onChanged: _saving || !state.hasData ? null : _set,
+          );
+        },
       );
-    },
-  );
 }

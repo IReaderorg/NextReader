@@ -9,4 +9,3 @@ export 'domain/community_repository.dart';
 final CommunityRepository communityRepository = EngineCommunityRepository(
   settings: syncConfigStore,
 );
-

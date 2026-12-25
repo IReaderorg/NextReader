@@ -16,6 +16,7 @@ class Narration {
     this.chapterIndex,
     this.remember = true,
     this.server,
+    this.translated = false,
   });
 
   factory Narration.forChapter(
@@ -23,18 +24,23 @@ class Narration {
     int index,
     Chapter part, {
     required bool remember,
+    bool translated = false,
   }) => Narration(
     title: '${book.title} · ${part.title}',
     text: part.text,
     bookId: book.id,
     chapterIndex: index,
     remember: remember,
+    translated: translated,
   );
 
   final int? bookId, chapterIndex;
   bool get scoped => remember && bookId != null && chapterIndex != null;
 
   final bool remember;
+  // Only for reconnecting the controls to an accepted text variant. Keep
+  // positions and platform identity bound to the exact spoken text.
+  final bool translated;
   final SpeechServer? server;
 
   Narration using(SpeechServer destination) => Narration(
@@ -44,6 +50,7 @@ class Narration {
     chapterIndex: chapterIndex,
     remember: remember,
     server: destination,
+    translated: translated,
   );
 
   final String title;

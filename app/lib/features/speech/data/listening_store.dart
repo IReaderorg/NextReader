@@ -29,8 +29,8 @@ final class LocalListeningStore implements ListeningStore {
 
     int merge(Object? value) =>
         value is int && ListeningOptions.mergePresets.contains(value)
-            ? value
-            : 0;
+        ? value
+        : 0;
     final size = json['size'];
     return ListeningOptions(
       immersive: json['immersive'] == true,

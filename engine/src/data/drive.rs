@@ -14,11 +14,11 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 
 pub(crate) use account::credential_flags;
-pub(in crate::data) use manifest::ManifestClient;
 pub use account::{
     begin, cancel_authorization, configure, disconnect, exchange, refresh, save_token,
 };
 pub use files::{delete, list, preview, upload};
+pub(in crate::data) use manifest::ManifestClient;
 pub use transfer::{apply, cancel, discard, progress};
 
 const INVALID: &str = "drive.invalid";

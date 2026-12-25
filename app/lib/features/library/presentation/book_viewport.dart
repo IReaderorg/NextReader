@@ -44,13 +44,16 @@ class BookViewport extends StatelessWidget {
           ? null
           : _grid(box.maxWidth, scaler);
       final split =
-          grid != null && grid.crossAxisCount > 1 &&
+          grid != null &&
+          grid.crossAxisCount > 1 &&
           !MediaQuery.accessibleNavigationOf(context) &&
           !MediaQuery.disableAnimationsOf(context);
       final children = SliverChildBuilderDelegate((context, index) {
         final book = itemBuilder(context, index, effective);
         final canDefer = canDeferBuild;
-        if (grid == null || canDefer == null || index % grid.crossAxisCount == 0) {
+        if (grid == null ||
+            canDefer == null ||
+            index % grid.crossAxisCount == 0) {
           return book;
         }
         var offscreen = false;
@@ -101,7 +104,9 @@ class BookViewport extends StatelessWidget {
     const spacing = Space.shelfGap;
     final area = math.max(1.0, available - 2 * Space.shelfMargin);
     final count = Space.gridColumns(available, columns);
-    final ratio = layout == ShelfLayout.compact ? Space.compactCoverRatio : Space.coverRatio;
+    final ratio = layout == ShelfLayout.compact
+        ? Space.compactCoverRatio
+        : Space.coverRatio;
     final width = (area - (count - 1) * spacing) / count;
     final caption = layout == ShelfLayout.comfortable
         ? 10 + scaler.scale(56)

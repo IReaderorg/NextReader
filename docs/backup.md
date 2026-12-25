@@ -161,7 +161,7 @@ The backup contains one review per book and one per reviewed chapter. Restore ma
 
 ## Saved translations
 
-The export includes saved translations even if you have not opened **Saved translations** since upgrading. Restore assigns each translation to the corresponding chapter in the destination library. When a book is already present, matching chapters keep the newer translation. A changed original can prevent a translation from being reused. API keys stay out of the archive.
+The export includes saved translations even if you have not opened **Saved translations** since upgrading. Restore assigns each translation to the corresponding chapter in the destination library. When a book is already present, matching chapters keep the newer translation. A changed original can prevent a translation from being reused. API keys and active translation-job identities stay out of the archive. Restoring a saved translation never authorizes publication or another translation request.
 
 ## Reading sessions and goals
 

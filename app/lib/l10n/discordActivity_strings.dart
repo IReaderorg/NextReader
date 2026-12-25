@@ -1,10 +1,8 @@
 part of 'app_strings.dart';
 
 extension DiscordActivityStrings on AppStrings {
-  String get discordActivityPreview => _text(
-    'discordActivity.preview',
-    'Preview message',
-  );
+  String get discordActivityPreview =>
+      _text('discordActivity.preview', 'Preview message');
   String get discordActivityAlias => _text(
     'discordActivity.alias',
     'Enter a public username without spaces or an email address. It appears in the post. No account lookup is needed.',
@@ -21,22 +19,14 @@ extension DiscordActivityStrings on AppStrings {
     'discordActivity.favorites',
     'Share up to five favorites on Discord',
   );
-  String get discordActivityLevel => _text(
-    'discordActivity.level',
-    'Share level on Discord',
-  );
-  String get discordActivityStreak => _text(
-    'discordActivity.streak',
-    'Share streak on Discord',
-  );
-  String get discordActivityAchievement => _text(
-    'discordActivity.achievement',
-    'Share achievement on Discord',
-  );
-  String get discordActivityReview => _text(
-    'discordActivity.review',
-    'Share saved review on Discord',
-  );
+  String get discordActivityLevel =>
+      _text('discordActivity.level', 'Share level on Discord');
+  String get discordActivityStreak =>
+      _text('discordActivity.streak', 'Share streak on Discord');
+  String get discordActivityAchievement =>
+      _text('discordActivity.achievement', 'Share achievement on Discord');
+  String get discordActivityReview =>
+      _text('discordActivity.review', 'Share saved review on Discord');
   String get discordActivitySavedOnly => _text(
     'discordActivity.savedOnly',
     'Preview the saved star rating and up to 280 characters of your review. Spoilers and unsaved edits are excluded.',

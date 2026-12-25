@@ -143,6 +143,22 @@ class SpeechEngine::Impl {
     }
   }
 
+  bool EnqueueLocal(const std::string& after_id, std::optional<SpeechChapter> chapter) {
+    if (!session_ || state_.chapter_id != after_id) return false;
+    if (!chapter) {
+      if (queued_ && queued_->local_only) queued_.reset();
+      return true;
+    }
+    // A renderer change always starts a new session and clears the queue.
+    // WinRT voices are device-only. Never stage a translation for a renderer.
+    if (server_.Active() || paused_ || session_->Finished() || queued_ || !scoped_ ||
+        chapter->id == after_id || !chapter->remember || chapter->slot.empty() ||
+        book_key_.empty() || chapter->book != book_key_) return false;
+    Enqueue(after_id, std::move(chapter));
+    queued_->local_only = true;
+    return true;
+  }
+
   void Configure(std::optional<double> rate, std::optional<double> pitch,
                  std::optional<std::string> voice, std::optional<int> minutes) {
     if ((rate && !Valid(*rate)) || (pitch && !Valid(*pitch)) ||
@@ -306,6 +322,7 @@ class SpeechEngine::Impl {
     std::string book;
     SpeechSession session;
     bool scoped;
+    bool local_only = false;
   };
 
   static winrt::hstring Validate(const std::string& id, const std::string& title,
@@ -617,6 +634,10 @@ bool SpeechEngine::SwitchChapter(const std::string& after_id, SpeechChapter chap
 }
 void SpeechEngine::Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter) {
   impl_->Enqueue(after_id, std::move(chapter));
+}
+
+bool SpeechEngine::EnqueueLocal(const std::string& after_id, std::optional<SpeechChapter> chapter) {
+  return impl_->EnqueueLocal(after_id, std::move(chapter));
 }
 void SpeechEngine::Control(SpeechCommand command) { impl_->Control(command); }
 void SpeechEngine::Configure(std::optional<double> rate, std::optional<double> pitch,

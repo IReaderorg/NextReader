@@ -38,8 +38,7 @@ final class WebSpeechController implements SpeechBackend {
     DateTime Function()? clock,
     this._server,
     this.mergeLimit,
-  })
-    : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   static const _engineId = 'browser';
   static const _engineName = 'Browser Speech';

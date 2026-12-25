@@ -37,6 +37,19 @@ abstract interface class ReaderChapterOpener {
   Future<OpenedReading> openReading(int id, int index);
 }
 
+typedef PreloadedReading = ({
+  int bookId,
+  int index,
+  String identity,
+  PreparedReading reading,
+});
+
+/// A preload must never establish the baseline for a position write.
+abstract interface class ReaderPreloader implements ReaderChapterOpener {
+  Future<PreloadedReading?> preloadReading(int id, int index);
+  Future<OpenedReading?> openPreloaded(PreloadedReading chapter);
+}
+
 abstract interface class ChapterImageReader {
   Future<Uint8List> readChapterImage(
     int id,
@@ -149,7 +162,10 @@ enum BackupSection {
 }
 
 abstract interface class CustomBackupRepository {
-  Future<bool> backupCustom(Set<BackupSection> sections, bool Function() stillApproved);
+  Future<bool> backupCustom(
+    Set<BackupSection> sections,
+    bool Function() stillApproved,
+  );
 }
 
 typedef LegacyRecovery = ({int books, int chapters});

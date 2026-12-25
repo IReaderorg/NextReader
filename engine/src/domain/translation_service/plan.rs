@@ -45,9 +45,15 @@ impl Plan {
         // bounded query. Reserve room for separators and language codes.
         if server.provider == "googleTranslate" {
             let items = server.tuning.as_ref().map_or(0, |t| t.paragraphs);
-            return Self::with_limits(text, 400, if items == 0 { BATCH_ITEMS } else {
-                (items as usize).min(BATCH_ITEMS)
-            });
+            return Self::with_limits(
+                text,
+                400,
+                if items == 0 {
+                    BATCH_ITEMS
+                } else {
+                    (items as usize).min(BATCH_ITEMS)
+                },
+            );
         }
         if server.provider == "geminiNano" {
             // Bound the prompt and leave room for the generated translation.
@@ -56,7 +62,9 @@ impl Plan {
         if server.provider == "huggingFace" {
             return Self::with_limits(text, BATCH_UNITS, 1);
         }
-        let Some(options) = &server.tuning else { return Self::new(text) };
+        let Some(options) = &server.tuning else {
+            return Self::new(text);
+        };
         let chat = server.uses_model();
         let items = match options.paragraphs {
             0 if chat => 12,

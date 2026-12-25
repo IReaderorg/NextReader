@@ -16,10 +16,12 @@ import 'presentation/catalog_translation.dart';
 import 'presentation/saved_translations_page.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
+import 'presentation/reader_translation_controls.dart';
 import 'presentation/shared_chapter.dart';
 
 export 'data/translation_service.dart' show translationService;
-export 'presentation/catalog_translation.dart' show catalogSession, CatalogTranslationStatus;
+export 'presentation/catalog_translation.dart'
+    show catalogSession, CatalogTranslationStatus;
 
 final _revision = ValueNotifier<int>(0);
 final _settings = createReadingSettings(() {
@@ -31,18 +33,25 @@ final SavedTranslationRepository savedTranslations =
 
 Listenable get readingRulesChanged => _revision;
 
+Widget readerTranslationControls() =>
+    ReaderTranslationControls(repository: _settings, changes: _revision);
+
 SharedTranslations _shared(BuildContext context) => EngineSharedTranslations(
   AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore,
 );
 
 Future<String?> showCommunityTranslation(
   BuildContext context, {
-  required int bookId, required int chapterIndex,
+  required int bookId,
+  required int chapterIndex,
 }) async {
   final language = Localizations.localeOf(context).languageCode;
   final choice = await openSharedChapter(
-    context, repository: _shared(context),
-    bookId: bookId, chapterIndex: chapterIndex, language: language,
+    context,
+    repository: _shared(context),
+    bookId: bookId,
+    chapterIndex: chapterIndex,
+    language: language,
   );
   return choice?.text;
 }
@@ -128,6 +137,7 @@ Future<int> showBatchChapterTranslation(
       service: translationService,
       bookId: bookId,
       chapterIndices: chapterIndices,
+      reading: ReadingScope.maybeOf(context),
     ),
   );
   return receipt?.queued ?? 0;
@@ -139,16 +149,25 @@ Future<String?> showChapterTranslation(
   required String title,
   required String text,
   int? chapterIndex,
+  VoidCallback? onPreview,
 }) async {
   final reading = ReadingScope.maybeOf(context);
   final options = reading?.sharedTranslation;
-  if (chapterIndex != null && options?.askCommunityFirst == true && reading?.incognito != true) {
+  if (chapterIndex != null &&
+      options?.askCommunityFirst == true &&
+      reading?.incognito != true) {
     final language = Localizations.localeOf(context).languageCode;
     final choice = await openSharedChapter(
-      context, repository: _shared(context), bookId: bookId,
-      chapterIndex: chapterIndex, language: language, offerProvider: true,
+      context,
+      repository: _shared(context),
+      bookId: bookId,
+      chapterIndex: chapterIndex,
+      language: language,
+      offerProvider: true,
     );
-    if (!context.mounted || choice == null || !choice.provider) return choice?.text;
+    if (!context.mounted || choice == null || !choice.provider) {
+      return choice?.text;
+    }
   }
   bool? savedWithChat;
   final receipt = await sheet<TranslationReceipt>(
@@ -159,8 +178,12 @@ Future<String?> showChapterTranslation(
       bookId: bookId,
       chapterIndices: [?chapterIndex],
       onSaved: (chat) => savedWithChat = chat,
-      publication: chapterIndex != null && options?.autoShare == true &&
-              options!.contributor.trim().isNotEmpty && reading?.incognito == false
+      onPreview: onPreview,
+      publication:
+          chapterIndex != null &&
+              options?.autoShare == true &&
+              options!.contributor.trim().isNotEmpty &&
+              reading?.incognito == false
           ? _shared(context)
           : null,
       reading: reading,
@@ -171,19 +194,33 @@ Future<String?> showChapterTranslation(
   if (receipt != null && receipt.queued > 0 && context.mounted) {
     notify(context, context.l10n.readingRuleQueued(receipt.queued));
   }
-  if (context.mounted && chapterIndex != null && savedWithChat != null &&
-      receipt?.text != null && options != null && options.offerContribution &&
+  if (context.mounted &&
+      chapterIndex != null &&
+      savedWithChat != null &&
+      receipt?.text != null &&
+      options != null &&
+      options.offerContribution &&
       identical(options, reading?.sharedTranslation) &&
-      (!options.aiOnly || savedWithChat == true) && reading?.incognito != true) {
+      (!options.aiOnly || savedWithChat == true) &&
+      reading?.incognito != true) {
     final s = context.l10n;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(s.sharingOfferQuestion),
-      action: SnackBarAction(label: s.share, onPressed: () {
-        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
-          showCommunityTranslation(context, bookId: bookId, chapterIndex: chapterIndex);
-        }
-      }),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(s.sharingOfferQuestion),
+        action: SnackBarAction(
+          label: s.share,
+          onPressed: () {
+            if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+              showCommunityTranslation(
+                context,
+                bookId: bookId,
+                chapterIndex: chapterIndex,
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
   return receipt?.text;
 }

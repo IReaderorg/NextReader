@@ -124,7 +124,8 @@ class _ReaderTopBarState extends State<ReaderTopBar> {
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
     );
     final height = (MediaQuery.textScalerOf(context).scale(16) * 3 + 8)
-        .clamp(kToolbarHeight, 104.0).toDouble();
+        .clamp(kToolbarHeight, 104.0)
+        .toDouble();
     Widget shortcut(String key, String label, IconData icon) => IconButton(
       tooltip: label,
       icon: Icon(icon),
@@ -163,9 +164,11 @@ class _ReaderTopBarState extends State<ReaderTopBar> {
                     tooltip: widget.bookmarked
                         ? s.readerRemoveBookmark
                         : s.readerBookmarkChapter,
-                    icon: Icon(widget.bookmarked
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded),
+                    icon: Icon(
+                      widget.bookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                    ),
                   ),
                   IconButton(
                     onPressed: widget.onReload,
@@ -179,9 +182,11 @@ class _ReaderTopBarState extends State<ReaderTopBar> {
                       onPressed: widget.onAction == null
                           ? null
                           : () => setState(() => _expanded = !show),
-                      icon: Icon(show
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded),
+                      icon: Icon(
+                        show
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                      ),
                     ),
                   ),
                 ],
@@ -193,15 +198,31 @@ class _ReaderTopBarState extends State<ReaderTopBar> {
                 child: Wrap(
                   alignment: WrapAlignment.spaceEvenly,
                   children: [
-                    shortcut('search', s.readerSearchChapter, Icons.search_rounded),
+                    shortcut(
+                      'search',
+                      s.readerSearchChapter,
+                      Icons.search_rounded,
+                    ),
                     if (widget.canTranslate)
-                      shortcut('translate', s.translate, Icons.translate_rounded),
+                      shortcut(
+                        'translate',
+                        s.translate,
+                        Icons.translate_rounded,
+                      ),
                     if (widget.canGenerateArt)
                       shortcut('art', s.readerArtPrompt, Icons.brush_rounded),
                     if (widget.canReport)
-                      shortcut('book_website', s.bookWebsite, Icons.public_rounded),
+                      shortcut(
+                        'book_website',
+                        s.bookWebsite,
+                        Icons.public_rounded,
+                      ),
                     if (widget.canReport)
-                      shortcut('source_report', s.sourceReportTitle, Icons.report_rounded),
+                      shortcut(
+                        'source_report',
+                        s.sourceReportTitle,
+                        Icons.report_rounded,
+                      ),
                     PopupMenuButton<String>(
                       tooltip: s.moreOptions,
                       icon: const Icon(Icons.more_horiz_rounded),
@@ -273,8 +294,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final canSwitch = widget.jumpToChapter != null && widget.count > 1 &&
-        widget.seek != null;
+    final canSwitch =
+        widget.jumpToChapter != null && widget.count > 1 && widget.seek != null;
     final chapters = canSwitch && !_withinChapter;
     final last = widget.count - 1;
     int preview(double value) => (value * last).round().clamp(0, last).toInt();
@@ -293,13 +314,24 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
             ),
             child: ListenableBuilder(
-              listenable: chapters ? _drag : Listenable.merge([widget.progress, _drag]),
+              listenable: chapters
+                  ? _drag
+                  : Listenable.merge([widget.progress, _drag]),
               builder: (_, _) => Slider(
-                key: Key(chapters ? 'reader-chapter-slider' : 'reader-progress'),
-                value: (_drag.value ?? (chapters ? widget.index / last : widget.progress.value))
-                    .clamp(0.0, 1.0),
+                key: Key(
+                  chapters ? 'reader-chapter-slider' : 'reader-progress',
+                ),
+                value:
+                    (_drag.value ??
+                            (chapters
+                                ? widget.index / last
+                                : widget.progress.value))
+                        .clamp(0.0, 1.0),
                 semanticFormatterCallback: (candidate) => chapters
-                    ? labels.chapterPosition(preview(candidate) + 1, widget.count)
+                    ? labels.chapterPosition(
+                        preview(candidate) + 1,
+                        widget.count,
+                      )
                     : labels.readerProgressPercent((candidate * 100).round()),
                 onChanged: widget.seek == null ? null : (n) => _drag.value = n,
                 onChangeEnd: widget.seek == null
@@ -311,7 +343,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                           return;
                         }
                         final target = preview(n);
-                        if (target != widget.index) widget.jumpToChapter?.call(target);
+                        if (target != widget.index) {
+                          widget.jumpToChapter?.call(target);
+                        }
                       },
               ),
             ),
@@ -471,8 +505,11 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             ValueListenableBuilder<double?>(
               valueListenable: _drag,
               builder: (context, drag, _) {
-                final target = drag != null && chapters ? preview(drag) : widget.index;
-                final name = widget.titleAt?.call(target) ?? widget.chapterTitle;
+                final target = drag != null && chapters
+                    ? preview(drag)
+                    : widget.index;
+                final name =
+                    widget.titleAt?.call(target) ?? widget.chapterTitle;
                 return Padding(
                   padding: const EdgeInsetsDirectional.only(start: 6),
                   child: Row(
@@ -481,7 +518,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                         child: Text(
                           name.isNotEmpty
                               ? name
-                              : labels.bookOrdinal(labels.formatNumber(target + 1)),
+                              : labels.bookOrdinal(
+                                  labels.formatNumber(target + 1),
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelLarge?.copyWith(
@@ -491,27 +530,36 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                       ),
                       const SizedBox(width: Space.xs),
                       Tooltip(
-                        message: chapters ? labels.readerSeekText : labels.readerSeekChapter,
+                        message: chapters
+                            ? labels.readerSeekText
+                            : labels.readerSeekChapter,
                         child: TextButton.icon(
-                        onPressed: canSwitch
-                            ? () => setState(() {
-                                _drag.value = null;
-                                _withinChapter = !_withinChapter;
-                              })
-                            : null,
-                        icon: canSwitch
-                            ? Icon(chapters ? Icons.menu_book_rounded : Icons.subject_rounded,
-                                size: 16)
-                            : null,
-                        label: Text(
-                          labels.chapterRatio(target + 1, widget.count),
-                          semanticsLabel: labels.chapterPosition(target + 1, widget.count),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
+                          onPressed: canSwitch
+                              ? () => setState(() {
+                                  _drag.value = null;
+                                  _withinChapter = !_withinChapter;
+                                })
+                              : null,
+                          icon: canSwitch
+                              ? Icon(
+                                  chapters
+                                      ? Icons.menu_book_rounded
+                                      : Icons.subject_rounded,
+                                  size: 16,
+                                )
+                              : null,
+                          label: Text(
+                            labels.chapterRatio(target + 1, widget.count),
+                            semanticsLabel: labels.chapterPosition(
+                              target + 1,
+                              widget.count,
+                            ),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
                       ),
                     ],
                   ),

@@ -7,7 +7,10 @@ use jni::{
     sys::{JNI_FALSE, JNI_TRUE, jboolean},
 };
 use std::{
-    sync::{OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -29,12 +32,21 @@ fn unavailable(_: jni::errors::Error) -> Issue {
 }
 
 pub(super) fn translate(
-    server: &ReadingServer, texts: &[&str], cancelled: &AtomicBool,
+    server: &ReadingServer,
+    texts: &[&str],
+    cancelled: &AtomicBool,
 ) -> Result<Vec<String>, Issue> {
     let nano = server.provider == "geminiNano";
     if (nano && (server.endpoint != "device://gemini-nano" || texts.len() != 1))
-        || (!nano && server.endpoint != "device://mlkit") || texts.is_empty() || texts.len() > 32
-        || texts.iter().map(|text| text.encode_utf16().count()).sum::<usize>() > 2000 {
+        || (!nano && server.endpoint != "device://mlkit")
+        || texts.is_empty()
+        || texts.len() > 32
+        || texts
+            .iter()
+            .map(|text| text.encode_utf16().count())
+            .sum::<usize>()
+            > 2000
+    {
         return Err(Issue::Rejected);
     }
     let prompt;
@@ -65,19 +77,24 @@ pub(super) fn translate(
 }
 
 fn run(
-    env: &mut JNIEnv<'_>, sdk: &GlobalRef, server: &ReadingServer,
-    texts: &[&str], cancelled: &AtomicBool,
+    env: &mut JNIEnv<'_>,
+    sdk: &GlobalRef,
+    server: &ReadingServer,
+    texts: &[&str],
+    cancelled: &AtomicBool,
 ) -> Result<Vec<String>, Issue> {
     if cancelled.load(Ordering::Acquire) {
         return Err(Issue::Cancelled);
     }
     let from = env.new_string(&server.source).map_err(unavailable)?;
     let to = env.new_string(&server.target).map_err(unavailable)?;
-    let inputs = env.new_object_array(texts.len() as i32, "java/lang/String", JObject::null())
+    let inputs = env
+        .new_object_array(texts.len() as i32, "java/lang/String", JObject::null())
         .map_err(unavailable)?;
     for (index, value) in texts.iter().enumerate() {
         let text = env.new_string(*value).map_err(unavailable)?;
-        env.set_object_array_element(&inputs, index as i32, text).map_err(unavailable)?;
+        env.set_object_array_element(&inputs, index as i32, text)
+            .map_err(unavailable)?;
     }
     let batch = env.call_method(
         sdk.as_obj(), "begin",
@@ -95,7 +112,10 @@ fn run(
 }
 
 fn poll(
-    env: &mut JNIEnv<'_>, batch: &JObject<'_>, count: usize, cancelled: &AtomicBool,
+    env: &mut JNIEnv<'_>,
+    batch: &JObject<'_>,
+    count: usize,
+    cancelled: &AtomicBool,
 ) -> Result<Vec<String>, Issue> {
     let start = Instant::now();
     loop {
@@ -105,8 +125,10 @@ fn poll(
         if start.elapsed() >= Duration::from_secs(60) {
             return Err(Issue::Timeout);
         }
-        let result = env.call_method(batch, "poll", "()[Ljava/lang/String;", &[])
-            .and_then(|value| value.l()).map_err(unavailable)?;
+        let result = env
+            .call_method(batch, "poll", "()[Ljava/lang/String;", &[])
+            .and_then(|value| value.l())
+            .map_err(unavailable)?;
         if result.is_null() {
             std::thread::sleep(Duration::from_millis(25));
             continue;
@@ -117,8 +139,10 @@ fn poll(
         }
         let mut output = Vec::with_capacity(count);
         for index in 0..count {
-            let text = JString::from(env.get_object_array_element(&results, index as i32)
-                .map_err(unavailable)?);
+            let text = JString::from(
+                env.get_object_array_element(&results, index as i32)
+                    .map_err(unavailable)?,
+            );
             output.push(env.get_string(&text).map_err(unavailable)?.into());
         }
         return Ok(output);

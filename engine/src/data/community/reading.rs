@@ -3,7 +3,10 @@ use super::{
     remote::{self, Select},
     *,
 };
-use crate::domain::community::{DonationLeaderboardEntry, LeaderboardEntry, ProfileSummary, reader_tier, reading_progress};
+use crate::domain::community::{LeaderboardEntry, ProfileSummary, reader_tier, reading_progress};
+
+mod donations;
+pub use donations::{donation_leaderboard, own_donation};
 
 /// This projection stays on-device. Viewing it never publishes local totals.
 pub fn profile_summary(
@@ -14,8 +17,13 @@ pub fn profile_summary(
 ) -> Result<ProfileSummary> {
     crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
     let mut repo = crate::data::statistics::open(db).map_err(|_| STORAGE)?;
-    let stats = crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?;
-    Ok(ProfileSummary::from_activity(&stats, account_level, account_xp))
+    let stats =
+        crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?;
+    Ok(ProfileSummary::from_activity(
+        &stats,
+        account_level,
+        account_xp,
+    ))
 }
 
 pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<LeaderboardEntry>> {
@@ -32,13 +40,22 @@ pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<Lead
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
-            reader_entry(row, offset + index + 1, offset + rows.len(),
-                client.session().map(|session| session.user_id.as_str()))
+            reader_entry(
+                row,
+                offset + index + 1,
+                offset + rows.len(),
+                client.session().map(|session| session.user_id.as_str()),
+            )
         })
         .collect())
 }
 
-fn reader_entry(row: &Value, rank: usize, size: usize, viewer: Option<&str>) -> Option<LeaderboardEntry> {
+fn reader_entry(
+    row: &Value,
+    rank: usize,
+    size: usize,
+    viewer: Option<&str>,
+) -> Option<LeaderboardEntry> {
     let user_id = field(row, "user_id")?;
     let minutes = int(row, "total_reading_time_minutes").max(0);
     let (level, xp, xp_to_next_level) = reading_progress(minutes);
@@ -61,14 +78,21 @@ fn reader_entry(row: &Value, rank: usize, size: usize, viewer: Option<&str>) -> 
     })
 }
 
-/// Explicit account action only. The public timer never calls this function.
-pub fn own_rank(db: &str, profile_id: &str) -> Result<Option<LeaderboardEntry>> {
+fn signed_rankings<'a>(db: &'a str, profile_id: &str) -> Result<Client<'a>> {
     let client = profile::own_profile(db, profile_id)?;
     if client.endpoint(Role::Analytics, false)?.url != client.endpoint(Role::Auth, false)?.url {
         return Err(ORIGIN.into());
     }
+    Ok(client)
+}
+
+/// Explicit account action only. The public timer never calls this function.
+pub fn own_rank(db: &str, profile_id: &str) -> Result<Option<LeaderboardEntry>> {
+    let client = signed_rankings(db, profile_id)?;
     let rows = Select::new(remote::LEADERBOARD)
-        .eq("user_id", client.user()?).limit(2).load(&client)?;
+        .eq("user_id", client.user()?)
+        .limit(2)
+        .load(&client)?;
     let row = match rows.as_slice() {
         [] => return Ok(None),
         [row] if field(row, "user_id") == Some(profile_id) => row,
@@ -77,7 +101,9 @@ pub fn own_rank(db: &str, profile_id: &str) -> Result<Option<LeaderboardEntry>> 
     let minutes = match &row["total_reading_time_minutes"] {
         Value::String(value) => value.parse::<i64>().ok(),
         value => value.as_i64(),
-    }.filter(|n| (0..=9_007_199_254_740_991).contains(n)).ok_or(INVALID)?;
+    }
+    .filter(|n| (0..=9_007_199_254_740_991).contains(n))
+    .ok_or(INVALID)?;
     let above = client.reader_count(Some(minutes))?;
     let size = client.reader_count(None)?;
     own_entry(row, profile_id, above, size).map(Some)
@@ -96,7 +122,7 @@ fn own_entry(row: &Value, viewer: &str, above: usize, size: usize) -> Result<Lea
 fn own_position_is_one_plus_the_number_strictly_ahead() {
     let row = json!({"user_id":"reader", "total_reading_time_minutes":120});
     for (above, size) in [(0, 3), (142, 200)] {
-        let entry = own_entry(&row, "reader", above, size).unwrap();
+        let entry = own_entry(&row, "reader", above, size).expect("resolve personal standing");
         assert_eq!(entry.rank, (above + 1) as i64);
         assert!(entry.is_current_user);
         assert_eq!(entry.total_reading_time_minutes, 120);
@@ -104,37 +130,6 @@ fn own_position_is_one_plus_the_number_strictly_ahead() {
     }
     assert!(own_entry(&row, "other", 0, 3).is_err());
     assert!(own_entry(&row, "reader", 3, 3).is_err());
-}
-
-pub fn donation_leaderboard(
-    db: &str,
-    limit: i32,
-    offset: i32,
-) -> Result<Vec<DonationLeaderboardEntry>> {
-    let (limit, offset) = page(limit, offset)?;
-    let client = Client::public_with_refresh(db, Role::Analytics, false)?;
-    let rows = values::rows(client.rpc(
-        remote::DONATIONS,
-        json!({"p_limit":limit,"p_offset":offset}),
-    )?)?;
-    Ok(rows
-        .iter()
-        .take(limit)
-        .enumerate()
-        .filter_map(|(index, row)| {
-            let user_id = field(row, "user_id")?;
-            Some(DonationLeaderboardEntry {
-                user_id: user_id.into(),
-                username: text(row, "username"),
-                total_donation_amount: row["total_donation_amount"].as_f64().unwrap_or_default(),
-                badge_count: int(row, "badge_count"),
-                rank: (offset + index + 1) as i64,
-                highest_badge_rarity: text(row, "highest_badge_rarity"),
-                avatar_url: values::safe_url(&text(row, "avatar_url")),
-                is_current_user: client.session().is_some_and(|s| s.user_id == user_id),
-            })
-        })
-        .collect())
 }
 
 pub fn sync_reading_stats(db: &str, today: u32, approved: bool) -> Result<()> {

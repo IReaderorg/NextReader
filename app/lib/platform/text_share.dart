@@ -1,5 +1,6 @@
 import 'text_share_native.dart'
-    if (dart.library.js_interop) 'text_share_web.dart' as platform;
+    if (dart.library.js_interop) 'text_share_web.dart'
+    as platform;
 
 /// A handoff is never evidence that a recipient received the text.
 enum TextShareResult { handedOff, cancelled, unavailable }

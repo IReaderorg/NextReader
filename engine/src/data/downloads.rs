@@ -145,8 +145,13 @@ pub(super) fn replaceable_links(
 }
 
 pub fn delay(db: &str) -> Result<u32, String> {
-    SqliteLibrary::open(db)?.connection()
-        .query_row("SELECT delay_ms FROM download_pacing WHERE singleton=1", [], |row| row.get(0))
+    SqliteLibrary::open(db)?
+        .connection()
+        .query_row(
+            "SELECT delay_ms FROM download_pacing WHERE singleton=1",
+            [],
+            |row| row.get(0),
+        )
         .map_err(|_| STORAGE.into())
 }
 
@@ -156,14 +161,19 @@ pub fn set_delay(db: &str, expected: u32, milliseconds: u32) -> Result<(), Strin
     }
     coordinated_edit(db, || {
         write(db, |tx| {
-            let changed = tx.execute(
-                "UPDATE download_pacing SET delay_ms=?1 WHERE singleton=1 AND delay_ms=?2",
-                [milliseconds, expected],
-            ).map_err(db_error)?;
-            if changed == 0 { return Err("downloads.stale".into()); }
+            let changed = tx
+                .execute(
+                    "UPDATE download_pacing SET delay_ms=?1 WHERE singleton=1 AND delay_ms=?2",
+                    [milliseconds, expected],
+                )
+                .map_err(db_error)?;
+            if changed == 0 {
+                return Err("downloads.stale".into());
+            }
             Ok(())
         })
-    }).map_err(public_error)
+    })
+    .map_err(public_error)
 }
 
 pub fn load(db: &str) -> Result<DownloadQueue, String> {
@@ -234,9 +244,14 @@ pub fn refresh_and_download(
     let target = crate::domain::linked::canonical_book(details).map_err(|_| "refresh.invalid")?;
     coordinated_edit(db, || {
         write(db, |tx| {
-            super::migration::require_revision(tx, book_id, revision).map_err(|_| "refresh.stale")?;
+            super::migration::require_revision(tx, book_id, revision)
+                .map_err(|_| "refresh.stale")?;
             let saved = super::linked::save_link(tx, &target, Some(book_id)).map_err(|cause| {
-                if cause == super::linked::CHANGED_SOURCE { "refresh.stale" } else { "refresh.storage" }
+                if cause == super::linked::CHANGED_SOURCE {
+                    "refresh.stale"
+                } else {
+                    "refresh.storage"
+                }
             })?;
             if saved.added != 0 {
                 let end = saved.book.chapter_count;

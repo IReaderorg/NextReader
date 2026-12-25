@@ -11,6 +11,7 @@ typedef RefreshTarget = ({
   RemoteBook book,
 });
 typedef RefreshResult = ({Book book, int added});
+
 abstract interface class RefreshDownloads {
   Future<RefreshResult> refreshAndDownload(
     int id,

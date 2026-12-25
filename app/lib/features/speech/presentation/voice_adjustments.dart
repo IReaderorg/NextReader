@@ -25,25 +25,33 @@ class VoiceAdjustments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final pitch = server == null || Theme.of(context).platform == TargetPlatform.android;
+    final pitch =
+        server == null || Theme.of(context).platform == TargetPlatform.android;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _VoiceSlider(
           label: s.readingSpeed,
           value: state.rate,
-          onChanged: awaiting ? null : (v) => run(() => repository.configure(rate: v)),
+          onChanged: awaiting
+              ? null
+              : (v) => run(() => repository.configure(rate: v)),
         ),
         if (pitch)
           _VoiceSlider(
             label: s.pitch,
             value: state.pitch,
-            onChanged: awaiting ? null : (v) => run(() => repository.configure(pitch: v)),
+            onChanged: awaiting
+                ? null
+                : (v) => run(() => repository.configure(pitch: v)),
           ),
         TextButton.icon(
-          onPressed: awaiting || (state.rate == 1 && (!pitch || state.pitch == 1))
+          onPressed:
+              awaiting || (state.rate == 1 && (!pitch || state.pitch == 1))
               ? null
-              : () => run(() => repository.configure(rate: 1, pitch: pitch ? 1 : null)),
+              : () => run(
+                  () => repository.configure(rate: 1, pitch: pitch ? 1 : null),
+                ),
           icon: const Icon(Icons.restore_rounded),
           label: Text(pitch ? s.listeningReset : s.listeningResetRate),
         ),

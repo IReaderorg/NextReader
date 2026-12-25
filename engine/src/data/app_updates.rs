@@ -21,11 +21,15 @@ pub fn check(current_version: &str, approved: bool) -> Result<ReleaseCheck, Stri
     let (status, bytes) = super::service_http::send_bytes_timeout(
         "GET",
         LATEST,
-        &[("Accept", "application/vnd.github+json"), ("User-Agent", "NextReader")],
+        &[
+            ("Accept", "application/vnd.github+json"),
+            ("User-Agent", "NextReader"),
+        ],
         None,
         1024 * 1024,
         Duration::from_secs(12),
-    ).map_err(|error| match error.as_str() {
+    )
+    .map_err(|error| match error.as_str() {
         "service.limit" => "update.response",
         _ => "update.network",
     })?;
@@ -40,6 +44,10 @@ pub fn check(current_version: &str, approved: bool) -> Result<ReleaseCheck, Stri
     if release.draft || release.prerelease {
         return Err("update.missing".into());
     }
-    ReleaseCheck::stable(&current, &release.tag_name, release.body.as_deref().unwrap_or(""))
-        .ok_or_else(|| "update.response".into())
+    ReleaseCheck::stable(
+        &current,
+        &release.tag_name,
+        release.body.as_deref().unwrap_or(""),
+    )
+    .ok_or_else(|| "update.response".into())
 }

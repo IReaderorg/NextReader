@@ -126,8 +126,13 @@ class BookHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 22, color: icon == Icons.favorite_rounded
-                    ? colors.error : colors.primary),
+                Icon(
+                  icon,
+                  size: 22,
+                  color: icon == Icons.favorite_rounded
+                      ? colors.error
+                      : colors.primary,
+                ),
                 const SizedBox(height: Space.xs),
               ],
               Text(value, textAlign: TextAlign.center, style: type.titleSmall),
@@ -274,9 +279,17 @@ class BookHeader extends StatelessWidget {
                       icon: Icons.menu_book_rounded,
                     ),
                     if (inLibrary)
-                      stat(strings.inLibrary, strings.status, icon: Icons.favorite_rounded)
+                      stat(
+                        strings.inLibrary,
+                        strings.status,
+                        icon: Icons.favorite_rounded,
+                      )
                     else
-                      stat(strings.formatNumber(read), strings.read, icon: Icons.done_all_rounded),
+                      stat(
+                        strings.formatNumber(read),
+                        strings.read,
+                        icon: Icons.done_all_rounded,
+                      ),
                     stat(
                       tracked ? context.l10n.tracked : context.l10n.notTracked,
                       context.l10n.tracking,

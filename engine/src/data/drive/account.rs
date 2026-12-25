@@ -87,11 +87,16 @@ impl Session {
         }
         let tokens = decode(Some(&raw))?;
         // A pre-upgrade grant receives its existing fingerprint on the next refresh.
-        let grant = if tokens.grant.is_empty() { &self.fingerprint } else { &tokens.grant };
+        let grant = if tokens.grant.is_empty() {
+            &self.fingerprint
+        } else {
+            &tokens.grant
+        };
         Ok(Sha256::new()
             .chain_update(b"nextreader/drive/manifest/v1\0")
             .chain_update(grant.as_bytes())
-            .finalize().into())
+            .finalize()
+            .into())
     }
 
     pub fn load(db: &str) -> Result<Self, String> {

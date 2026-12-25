@@ -20,7 +20,10 @@ Future<void> showVoiceBench(BuildContext context, SpeechServer? server) =>
 
 class StudioVoiceBench extends StatefulWidget {
   const StudioVoiceBench({
-    super.key, this.name, required this.server, this.enabled = true,
+    super.key,
+    this.name,
+    required this.server,
+    this.enabled = true,
   });
   final SpeechServer? server;
   final String? name;
@@ -43,13 +46,20 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     super.initState();
     _subscription = speechRepository.changes.listen(
       (state) {
-        if (widget.name != null && _state?.phase == state.phase &&
-            _state?.chapterId == state.chapterId && _state?.rate == state.rate &&
-            _state?.pitch == state.pitch && _state?.online == state.online) return;
+        if (widget.name != null &&
+            _state?.phase == state.phase &&
+            _state?.chapterId == state.chapterId &&
+            _state?.rate == state.rate &&
+            _state?.pitch == state.pitch &&
+            _state?.online == state.online) {
+          return;
+        }
         if (mounted) setState(() => _state = state);
       },
       onError: (Object _) {
-        if (mounted) setState(() => _state = const SpeechState(phase: SpeechPhase.failed));
+        if (mounted) {
+          setState(() => _state = const SpeechState(phase: SpeechPhase.failed));
+        }
       },
     );
   }
@@ -64,12 +74,15 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   }
 
   bool get _ours => _preview != null && _state?.chapterId == _preview;
-  bool get _idle => _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
+  bool get _idle =>
+      _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
 
   @override
   void dispose() {
     if (_ours && !_idle) {
-      unawaited(speechRepository.command(SpeechAction.stop).catchError((Object _) {}));
+      unawaited(
+        speechRepository.command(SpeechAction.stop).catchError((Object _) {}),
+      );
     }
     unawaited(_subscription.cancel());
     _sample.dispose();
@@ -103,12 +116,22 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     if (server != null) {
       if (!await confirmSynthesis(context, server, sample: true)) return;
     } else if (_state?.online == true) {
-      if (!await confirmReaderAction(context, s.listeningBench, s.speechShareSample, action: s.play)) {
+      if (!await confirmReaderAction(
+        context,
+        s.listeningBench,
+        s.speechShareSample,
+        action: s.play,
+      )) {
         return;
       }
     }
     if (!mounted || !_idle) return;
-    final sample = Narration(title: s.listeningBench, text: text, remember: false, server: server);
+    final sample = Narration(
+      title: s.listeningBench,
+      text: text,
+      remember: false,
+      server: server,
+    );
     _preview = sample.id;
     await speechRepository.play(sample, offset: 0);
   }
@@ -123,7 +146,8 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     if (widget.name case final name?) {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
-      final canPitch = server == null || theme.platform == TargetPlatform.android;
+      final canPitch =
+          server == null || theme.platform == TargetPlatform.android;
       return Card(
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -133,16 +157,24 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(name, style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimary)),
+              Text(
+                name,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: colors.onPrimary,
+                ),
+              ),
               const SizedBox(height: Space.sm),
               TextField(
                 controller: _sample,
                 enabled: !_busy && _idle && widget.enabled,
-                minLines: 1, maxLines: 3, maxLength: 320,
+                minLines: 1,
+                maxLines: 3,
+                maxLength: 320,
                 decoration: InputDecoration(
                   labelText: s.speechSample,
                   counterText: '',
-                  filled: true, fillColor: colors.surface,
+                  filled: true,
+                  fillColor: colors.surface,
                 ),
               ),
               const SizedBox(height: Space.sm),
@@ -153,23 +185,38 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   if (state != null)
                     Text(
                       canPitch
-                          ? s.studioRatePitch(state.rate.toStringAsFixed(2), state.pitch.toStringAsFixed(2))
+                          ? s.studioRatePitch(
+                              state.rate.toStringAsFixed(2),
+                              state.pitch.toStringAsFixed(2),
+                            )
                           : s.studioRate(state.rate.toStringAsFixed(2)),
-                      style: theme.textTheme.bodyMedium?.copyWith(color: colors.onPrimary),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onPrimary,
+                      ),
                     ),
                   TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: colors.onPrimary),
-                    onPressed: !widget.enabled || _busy || blocked || state == null
-                        ? null : () => _run(_previewVoice),
-                    icon: Icon(_idle ? Icons.play_arrow_rounded : Icons.stop_rounded),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onPrimary,
+                    ),
+                    onPressed:
+                        !widget.enabled || _busy || blocked || state == null
+                        ? null
+                        : () => _run(_previewVoice),
+                    icon: Icon(
+                      _idle ? Icons.play_arrow_rounded : Icons.stop_rounded,
+                    ),
                     label: Text(_ours && !_idle ? s.stop : s.studioTest),
                   ),
                 ],
               ),
               if (state?.phase == SpeechPhase.failed || blocked)
                 Text(
-                  blocked ? s.speechStopToChange : state?.serverIssue?.message(s) ?? s.speechUnavailable,
-                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onPrimary),
+                  blocked
+                      ? s.speechStopToChange
+                      : state?.serverIssue?.message(s) ?? s.speechUnavailable,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onPrimary,
+                  ),
                 ),
             ],
           ),
@@ -193,7 +240,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     ActionTile(
                       icon: Icons.record_voice_over_outlined,
                       title: s.voice,
-                      subtitle: state.voice.isEmpty ? s.systemDefault : state.voices[state.voice] ?? state.voice,
+                      subtitle: state.voice.isEmpty
+                          ? s.systemDefault
+                          : state.voices[state.voice] ?? state.voice,
                       onTap: _busy || !_idle
                           ? null
                           : () => showVoicePicker(
@@ -206,11 +255,13 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   else if (server != null)
                     ListTile(
                       title: Text(server.kind.label(s)),
-                      subtitle: Text([
-                        server.address,
-                        if (server.model.isNotEmpty) server.model,
-                        if (server.speaker.isNotEmpty) server.speaker,
-                      ].join('\n')),
+                      subtitle: Text(
+                        [
+                          server.address,
+                          if (server.model.isNotEmpty) server.model,
+                          if (server.speaker.isNotEmpty) server.speaker,
+                        ].join('\n'),
+                      ),
                     ),
                   TextField(
                     controller: _sample,
@@ -224,8 +275,12 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   if (state.phase == SpeechPhase.failed)
                     Text(state.serverIssue?.message(s) ?? s.speechUnavailable),
                   FilledButton.icon(
-                    onPressed: _busy || blocked ? null : () => _run(_previewVoice),
-                    icon: Icon(_idle ? Icons.play_arrow_rounded : Icons.stop_rounded),
+                    onPressed: _busy || blocked
+                        ? null
+                        : () => _run(_previewVoice),
+                    icon: Icon(
+                      _idle ? Icons.play_arrow_rounded : Icons.stop_rounded,
+                    ),
                     label: Text(_idle ? s.play : s.stop),
                   ),
                   VoiceAdjustments(
@@ -269,7 +324,10 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SelectableText(widget.server.address, textDirection: TextDirection.ltr),
+              SelectableText(
+                widget.server.address,
+                textDirection: TextDirection.ltr,
+              ),
               Text(s.listeningKeyScope),
               TextField(
                 onChanged: (value) => secret = value,
@@ -283,10 +341,19 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.cancel),
+            ),
             if (saved)
-              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(s.remove)),
-            FilledButton(onPressed: () => Navigator.pop(context, false), child: Text(s.save)),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s.remove),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s.save),
+            ),
           ],
         ),
       );
@@ -303,7 +370,9 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    if (!speechKeys.supports(widget.server)) return Text(s.listeningKeyUnavailable);
+    if (!speechKeys.supports(widget.server)) {
+      return Text(s.listeningKeyUnavailable);
+    }
     return FutureBuilder<bool>(
       future: _saved,
       builder: (context, snapshot) => ActionTile(
@@ -311,7 +380,9 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
         title: s.listeningKey,
         subtitle: snapshot.hasError
             ? s.speechStorage
-            : snapshot.data == true ? s.listeningKeySaved : s.listeningKeyScope,
+            : snapshot.data == true
+            ? s.listeningKeySaved
+            : s.listeningKeyScope,
         onTap: snapshot.hasData ? () => _edit(snapshot.requireData) : null,
       ),
     );

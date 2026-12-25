@@ -72,11 +72,21 @@ extension RuleIssueMessage on RuleIssue {
   };
 }
 
+/// An unsaved provider or language selection from the reader. A change to
+/// the underlying preferences while the editor is open invalidates the draft.
+typedef TranslationChoice = ({
+  TranslationProviderKind provider,
+  String source,
+  String target,
+  bool Function() current,
+});
+
 Future<bool?> configureServer(
   BuildContext context,
   TranslationRepository repository,
   TranslationServer? server, {
   Map<TranslationProviderKind, SavedTranslationModel> savedModels = const {},
+  TranslationChoice? choice,
 }) async {
   // A changed endpoint also invalidates the reader's previous API-key approval.
   var stale = false;
@@ -86,6 +96,7 @@ Future<bool?> configureServer(
       repository: repository,
       server: server,
       savedModels: savedModels,
+      choice: choice,
       onConflict: () async {
         stale = true;
       },
@@ -95,13 +106,17 @@ Future<bool?> configureServer(
 }
 
 typedef SuitePanels = ({
-  Widget actions, Widget glossary, Widget cleanup, VoidCallback refresh,
+  Widget actions,
+  Widget glossary,
+  Widget cleanup,
+  VoidCallback refresh,
 });
 
 class TranslationServerEditor extends StatefulWidget {
   const TranslationServerEditor({
     super.key,
     this.panels,
+    this.choice,
     this.savedModels = const {},
     required this.repository,
     required this.server,
@@ -109,6 +124,7 @@ class TranslationServerEditor extends StatefulWidget {
   });
   final TranslationRepository repository;
   final TranslationServer? server;
+  final TranslationChoice? choice;
   final Map<TranslationProviderKind, SavedTranslationModel> savedModels;
   final SuitePanels? panels;
   final Future<void> Function() onConflict;
@@ -119,34 +135,60 @@ class TranslationServerEditor extends StatefulWidget {
 
 class _ServerEditorState extends State<TranslationServerEditor> {
   late TranslationProviderKind provider =
-      widget.server?.provider ?? (widget.panels == null
+      widget.server?.provider ??
+      (widget.panels == null
           ? TranslationProviderKind.libreTranslate
           : TranslationProviderKind.googleTranslate);
-  late TranslationTuning tuning = widget.server?.tuning ??
+  late TranslationTuning tuning =
+      widget.server?.tuning ??
       (widget.server == null
           ? const TranslationTuning()
           : const TranslationTuning(delayMs: 0, preserveNovelStyle: false));
   late final address = TextEditingController(
     text: provider.fixed || provider == TranslationProviderKind.huggingFace
-        ? widget.server?.origin ?? provider.address : widget.server?.endpoint,
+        ? widget.server?.origin ?? provider.address
+        : widget.server?.endpoint,
   );
   final _drafts = <TranslationProviderKind, (String, String, String)>{};
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.choice case final choice?) {
+      if (choice.provider != provider) _select(choice.provider);
+      source.text = choice.source;
+      target.text = choice.target;
+    }
+  }
+
   void _switch(TranslationProviderKind? value) {
     if (value == null || value == provider) return;
+    setState(() => _select(value));
+  }
+
+  void _select(TranslationProviderKind value) {
     _drafts[provider] = (address.text, model.text, prompt.text);
     final previous = _drafts[value];
     final saved = widget.savedModels[value];
-    final savedAddress = value.fixed || value == TranslationProviderKind.huggingFace
-        ? saved?.origin : saved?.endpoint;
-    setState(() {
-      provider = value;
-      address.text = previous?.$1 ?? savedAddress ?? value.address;
-      model.text = previous?.$2 ?? saved?.model ?? value.presets.firstOrNull ?? '';
-      // Do not implicitly send another provider's custom instructions.
-      prompt.text = previous?.$3 ?? '';
-    });
+    final savedAddress =
+        value.fixed || value == TranslationProviderKind.huggingFace
+        ? saved?.origin
+        : saved?.endpoint;
+    provider = value;
+    address.text = previous?.$1 ?? savedAddress ?? value.address;
+    model.text =
+        previous?.$2 ?? saved?.model ?? value.presets.firstOrNull ?? '';
+    // Do not implicitly send another provider's custom instructions.
+    prompt.text = previous?.$3 ?? '';
   }
+
+  Future<void> _saveServer(TranslationServer? next) {
+    if (widget.choice?.current() == false) {
+      throw const RuleFailure(RuleIssue.stale);
+    }
+    return widget.repository.setServer(next);
+  }
+
   late final model = TextEditingController(text: widget.server?.model ?? '');
   late final prompt = TextEditingController(text: widget.server?.prompt ?? '');
   late final source = TextEditingController(
@@ -187,13 +229,21 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         s.readingRuleDeepLUrl,
         s.readingRuleDeepLHint,
       ),
-      TranslationProviderKind.googleTranslate => (provider.address, s.providerGoogleHint),
-      TranslationProviderKind.huggingFace => (provider.address, s.providerHelsinkiHint),
+      TranslationProviderKind.googleTranslate => (
+        provider.address,
+        s.providerGoogleHint,
+      ),
+      TranslationProviderKind.huggingFace => (
+        provider.address,
+        s.providerHelsinkiHint,
+      ),
       TranslationProviderKind.mlKit => (
-        '', DeviceTranslation.supported ? s.deviceLocal : s.deviceUnsupported,
+        '',
+        DeviceTranslation.supported ? s.deviceLocal : s.deviceUnsupported,
       ),
       TranslationProviderKind.geminiNano => (
-        '', DeviceTranslation.supported ? s.deviceNanoHint : s.deviceUnsupported,
+        '',
+        DeviceTranslation.supported ? s.deviceNanoHint : s.deviceUnsupported,
       ),
       _ => (provider.address, s.providerCloudHint),
     };
@@ -228,7 +278,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
       title: widget.panels == null ? s.readingRuleServer : s.suiteModel,
       isServer: true,
       onConflict: widget.onConflict,
-      save: () => widget.repository.setServer(
+      save: () => _saveServer(
         TranslationServer(
           address.text,
           source: source.text,
@@ -239,83 +289,95 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           tuning: local ? null : tuning,
         ),
       ),
-      remove: widget.server == null
+      remove: widget.server == null || widget.choice != null
           ? null
-          : () => widget.repository.setServer(null),
+          : () => _saveServer(null),
       children: [
         if (widget.panels != null)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final kind in const [
-                TranslationProviderKind.mlKit, TranslationProviderKind.geminiNano,
-                TranslationProviderKind.googleTranslate,
-                TranslationProviderKind.gemini, TranslationProviderKind.claude,
-                TranslationProviderKind.openAi, TranslationProviderKind.deepSeek,
-                TranslationProviderKind.openRouter, TranslationProviderKind.nvidia,
-                TranslationProviderKind.ollama, TranslationProviderKind.libreTranslate,
-                TranslationProviderKind.huggingFace, TranslationProviderKind.openAiCompatible,
-                TranslationProviderKind.deepL,
-              ])
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                  child: ChoiceChip(
-                    key: ValueKey(kind),
-                    label: Text(kind.localizedLabel(s)),
-                    selected: provider == kind,
-                    onSelected: (_) {
-                      if (kind.onDevice && !DeviceTranslation.supported) {
-                        notify(context, s.deviceUnsupported);
-                      } else {
-                        _switch(kind);
-                      }
-                    },
+            child: Row(
+              children: [
+                for (final kind in const [
+                  TranslationProviderKind.mlKit,
+                  TranslationProviderKind.geminiNano,
+                  TranslationProviderKind.googleTranslate,
+                  TranslationProviderKind.gemini,
+                  TranslationProviderKind.claude,
+                  TranslationProviderKind.openAi,
+                  TranslationProviderKind.deepSeek,
+                  TranslationProviderKind.openRouter,
+                  TranslationProviderKind.nvidia,
+                  TranslationProviderKind.ollama,
+                  TranslationProviderKind.libreTranslate,
+                  TranslationProviderKind.huggingFace,
+                  TranslationProviderKind.openAiCompatible,
+                  TranslationProviderKind.deepL,
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                    child: ChoiceChip(
+                      key: ValueKey(kind),
+                      label: Text(kind.localizedLabel(s)),
+                      selected: provider == kind,
+                      onSelected: (_) {
+                        if (kind.onDevice && !DeviceTranslation.supported) {
+                          notify(context, s.deviceUnsupported);
+                        } else {
+                          _switch(kind);
+                        }
+                      },
+                    ),
                   ),
-                ),
-            ]),
+              ],
+            ),
           )
         else
-        DropdownButtonFormField<TranslationProviderKind>(
-          key: const ValueKey('server-provider'),
-          initialValue: provider,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: s.readingRuleEngine),
-          items: [
-            for (final kind in TranslationProviderKind.values)
-              DropdownMenuItem(
-                value: kind,
-                enabled: !kind.onDevice || DeviceTranslation.supported,
-                child: Text(
-                  kind.onDevice && !DeviceTranslation.supported
-                      ? s.deviceUnsupported : kind.localizedLabel(s),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          DropdownButtonFormField<TranslationProviderKind>(
+            key: const ValueKey('server-provider'),
+            initialValue: provider,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: s.readingRuleEngine),
+            items: [
+              for (final kind in TranslationProviderKind.values)
+                DropdownMenuItem(
+                  value: kind,
+                  enabled: !kind.onDevice || DeviceTranslation.supported,
+                  child: Text(
+                    kind.onDevice && !DeviceTranslation.supported
+                        ? s.deviceUnsupported
+                        : kind.localizedLabel(s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-          ],
-          onChanged: _switch,
-        ),
-        Text(engineHint),
-        if (!local) TextField(
-          key: const ValueKey('server-url'),
-          controller: address,
-          readOnly: provider.fixed,
-          autocorrect: false,
-          enableSuggestions: false,
-          keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
-          textInputAction: TextInputAction.next,
-          maxLength: 512,
-          decoration: InputDecoration(
-            labelText: s.readingRuleUrl,
-            hintText: urlHint,
-            helperText: provider.fixed ? null
-                : provider == TranslationProviderKind.ollama
-                ? s.tuningOllamaAddress : s.readingRuleUrlHint,
-            helperMaxLines: 5,
-            counterText: '',
+            ],
+            onChanged: _switch,
           ),
-        ),
+        Text(engineHint),
+        if (!local)
+          TextField(
+            key: const ValueKey('server-url'),
+            controller: address,
+            readOnly: provider.fixed,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.next,
+            maxLength: 512,
+            decoration: InputDecoration(
+              labelText: s.readingRuleUrl,
+              hintText: urlHint,
+              helperText: provider.fixed
+                  ? null
+                  : provider == TranslationProviderKind.ollama
+                  ? s.tuningOllamaAddress
+                  : s.readingRuleUrlHint,
+              helperMaxLines: 5,
+              counterText: '',
+            ),
+          ),
         if (usesModel) ...[
           if (provider.presets.isNotEmpty)
             Wrap(
@@ -337,7 +399,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             maxLength: 128,
             decoration: InputDecoration(
               labelText: s.readingRuleModel,
-              hintText: provider.presets.firstOrNull ?? s.readingRuleModelExample,
+              hintText:
+                  provider.presets.firstOrNull ?? s.readingRuleModelExample,
               helperText: s.readingRuleModelHint,
               helperMaxLines: 5,
               counterText: '',
@@ -359,7 +422,9 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             labelText: s.readingRuleFrom,
-            helperText: local ? s.devicePairHint : s.readingRuleFromHint,
+            helperText: local || provider == TranslationProviderKind.huggingFace
+                ? s.devicePairHint
+                : s.readingRuleFromHint,
             helperMaxLines: 4,
             counterText: '',
           ),
@@ -370,7 +435,9 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           maxLength: 12,
           decoration: InputDecoration(
             labelText: s.readingRuleTo,
-            helperText: local ? s.devicePairHint : s.readingRuleToHint,
+            helperText: local || provider == TranslationProviderKind.huggingFace
+                ? s.devicePairHint
+                : s.readingRuleToHint,
             helperMaxLines: 4,
             counterText: '',
           ),
@@ -380,7 +447,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             _DeviceModels(
               key: ValueKey(provider),
               nano: provider == TranslationProviderKind.geminiNano,
-              source: source, target: target,
+              source: source,
+              target: target,
             ),
         ] else if (widget.panels == null)
           ...styleFields
@@ -393,7 +461,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => DefaultTabController.of(context).animateTo(1),
           ),
-        if (!local && provider != TranslationProviderKind.googleTranslate &&
+        if (!local &&
+            provider != TranslationProviderKind.googleTranslate &&
             provider != TranslationProviderKind.ollama)
           Text(kIsWeb ? s.providerNativeKeys : s.readingRuleApiKeyHint),
       ],
@@ -439,22 +508,20 @@ class _RuleEditorState extends State<RuleEditor> {
   }
 
   TextRule _draft() => TextRule(
-      id: widget.entry?.id ?? '',
-      source: source.text,
-      target: target.text,
-      kind: widget.kind,
-      bookId: widget.bookId,
-      matchCase: matchCase,
-      isRegex: isRegex,
-      type: type,
-      note: note.text,
-      enabled: widget.entry?.enabled ?? true,
-    );
-
-  Future<void> _save() => widget.repository.putRule(
-    _draft(),
-    revision: widget.revision,
+    id: widget.entry?.id ?? '',
+    source: source.text,
+    target: target.text,
+    kind: widget.kind,
+    bookId: widget.bookId,
+    matchCase: matchCase,
+    isRegex: isRegex,
+    type: type,
+    note: note.text,
+    enabled: widget.entry?.enabled ?? true,
   );
+
+  Future<void> _save() =>
+      widget.repository.putRule(_draft(), revision: widget.revision);
 
   Future<void> _presets(RuleTools tools) async {
     final s = context.l10n;
@@ -464,7 +531,11 @@ class _RuleEditorState extends State<RuleEditor> {
     );
     if (!mounted || preset == null) return;
     if (source.text.isNotEmpty &&
-        !await confirmReaderAction(context, s.cleanupReplace, s.cleanupReplaceHint) ||
+            !await confirmReaderAction(
+              context,
+              s.cleanupReplace,
+              s.cleanupReplaceHint,
+            ) ||
         !mounted) {
       return;
     }
@@ -510,7 +581,8 @@ class _RuleEditorState extends State<RuleEditor> {
             },
             helperText: switch (widget.kind) {
               RuleKind.glossary => null,
-              RuleKind.replacement => isRegex ? s.cleanupRegex : s.readingRuleLiteral,
+              RuleKind.replacement =>
+                isRegex ? s.cleanupRegex : s.readingRuleLiteral,
               RuleKind.filter => s.readingRuleFilterHint,
             },
             helperMaxLines: 6,
@@ -582,18 +654,21 @@ class _RuleEditorState extends State<RuleEditor> {
             onChanged: (value) => setState(() => matchCase = value),
           ),
           SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(s.readingRuleRegex),
-              subtitle: Text(filter ? s.readingRuleRegexHint : s.cleanupRegex),
-              value: isRegex,
-              onChanged: (value) => setState(() => isRegex = value),
-            ),
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.readingRuleRegex),
+            subtitle: Text(filter ? s.readingRuleRegexHint : s.cleanupRegex),
+            value: isRegex,
+            onChanged: (value) => setState(() => isRegex = value),
+          ),
         ],
         if (widget.repository case final RuleTools tools)
           OutlinedButton.icon(
             icon: const Icon(Icons.preview_outlined),
             label: Text(s.cleanupPreview),
-            onPressed: () => sheet<void>(context, _RulePreview(tools: tools, entry: _draft())),
+            onPressed: () => sheet<void>(
+              context,
+              _RulePreview(tools: tools, entry: _draft()),
+            ),
           ),
         TextField(
           controller: note,
@@ -693,67 +768,69 @@ class _EditorFrameState extends State<_EditorFrame> {
       final RuleIssue value => value.message(s),
     };
     Widget form(String title, List<Widget> fields, {Widget? footer}) =>
-      SingleChildScrollView(
-        key: PageStorageKey(title),
-        primary: widget.panels == null ? null : false,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: Space.sheet,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            for (final field in fields) ...[
-              const SizedBox(height: Space.lg),
-              IgnorePointer(ignoring: saving, child: field),
-            ],
-            if (message != null) ...[
-              const SizedBox(height: Space.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ],
-            const SizedBox(height: Space.lg),
-            if (saving) const LinearProgressIndicator(),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: Space.sm,
-              runSpacing: Space.xs,
-              children: [
-                if (conflict)
-                  FilledButton(
-                    onPressed: saving ? null : () => _done(),
-                    child: Text(
-                      widget.isServer ? s.close : s.readingRuleReviewRules,
-                    ),
-                  )
-                else ...[
-                  if (widget.remove != null)
-                    TextButton(
-                      onPressed: saving ? null : () => _submit(remove: true),
-                      child: Text(s.delete),
-                    ),
-                  TextButton(
-                    onPressed: saving ? null : () => _done(),
-                    child: Text(s.cancel),
-                  ),
-                  FilledButton(
-                    onPressed: saving ? null : () => _submit(),
-                    child: Text(s.save),
-                  ),
-                ],
+        SingleChildScrollView(
+          key: PageStorageKey(title),
+          primary: widget.panels == null ? null : false,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: Space.sheet,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              for (final field in fields) ...[
+                const SizedBox(height: Space.lg),
+                IgnorePointer(ignoring: saving, child: field),
               ],
-            ),
-            if (footer != null) ...[
-              const SizedBox(height: Space.section),
-              footer,
+              if (message != null) ...[
+                const SizedBox(height: Space.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: Space.lg),
+              if (saving) const LinearProgressIndicator(),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: Space.sm,
+                runSpacing: Space.xs,
+                children: [
+                  if (conflict)
+                    FilledButton(
+                      onPressed: saving ? null : () => _done(),
+                      child: Text(
+                        widget.isServer ? s.close : s.readingRuleReviewRules,
+                      ),
+                    )
+                  else ...[
+                    if (widget.remove != null)
+                      TextButton(
+                        onPressed: saving ? null : () => _submit(remove: true),
+                        child: Text(s.delete),
+                      ),
+                    TextButton(
+                      onPressed: saving ? null : () => _done(),
+                      child: Text(s.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: saving ? null : () => _submit(),
+                      child: Text(s.save),
+                    ),
+                  ],
+                ],
+              ),
+              if (footer != null) ...[
+                const SizedBox(height: Space.section),
+                footer,
+              ],
             ],
-          ],
-        ),
-      );
+          ),
+        );
     final panels = widget.panels;
     return PopScope(
       canPop: !saving,
@@ -761,12 +838,14 @@ class _EditorFrameState extends State<_EditorFrame> {
           ? form(widget.title, widget.children)
           : AbsorbPointer(
               absorbing: saving,
-              child: TabBarView(children: [
-                form(widget.title, widget.children, footer: panels.actions),
-                form(s.suiteStyle, widget.styleFields),
-                panels.glossary,
-                panels.cleanup,
-              ]),
+              child: TabBarView(
+                children: [
+                  form(widget.title, widget.children, footer: panels.actions),
+                  form(s.suiteStyle, widget.styleFields),
+                  panels.glossary,
+                  panels.cleanup,
+                ],
+              ),
             ),
     );
   }

@@ -1,10 +1,10 @@
 //! Gradio's three requests use one approved origin, deadline, and cancellation
 //! token. Treat both the event ID and returned file location as untrusted.
 use super::{BAD_RESPONSE, MAX_WAVE, Request, SpeechServer, settings::token};
+pub(super) use crate::data::service_http::gradio::root;
+use crate::data::service_http::gradio::{Completion, file_url};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use crate::data::service_http::gradio::{Completion, file_url};
-pub(super) use crate::data::service_http::gradio::root;
 
 const MAX_EVENT: usize = 128 * 1024;
 const TEMPLATE: &str = "speech.parameters";
@@ -46,7 +46,9 @@ pub(super) fn render(
     }
     let url = format!("{}/{}", server.address, job.event_id);
     let mut event = Completion::default();
-    let stream = request.events(&url, MAX_EVENT, |bytes| event.consume(bytes).map_err(|_| BAD_RESPONSE.to_owned()))?;
+    let stream = request.events(&url, MAX_EVENT, |bytes| {
+        event.consume(bytes).map_err(|_| BAD_RESPONSE.to_owned())
+    })?;
     let payload = event.finish(&stream).map_err(|_| BAD_RESPONSE)?;
     let files: Vec<Value> = serde_json::from_slice(&payload).map_err(|_| BAD_RESPONSE)?;
     let file = files

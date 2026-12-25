@@ -24,12 +24,18 @@ class PreferencesSheet extends StatefulWidget {
     this.bookTitle,
     this.copyQuote,
     this.translateNext,
+    this.translateNow,
+    this.isTranslationVisible,
+    this.displayTranslation,
     this.openBookWebsite,
   });
   final int? bookId;
   final String? bookTitle;
   final VoidCallback? copyQuote;
   final VoidCallback? translateNext;
+  final VoidCallback? translateNow;
+  final bool Function()? isTranslationVisible;
+  final ValueChanged<bool>? displayTranslation;
   final VoidCallback? openBookWebsite;
   final ReadingPreferences settings;
   final List<Widget> Function(BuildContext, ReadingPreferences)? navigation;
@@ -41,6 +47,8 @@ class PreferencesSheet extends StatefulWidget {
 class _PreferencesSheetState extends State<PreferencesSheet> {
   static const _pages = 4;
   final _fontSearch = TextEditingController();
+  String? _presetFamily;
+  int _fontRequest = 0;
 
   @override
   void dispose() {
@@ -59,13 +67,16 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final scroll = box.maxWidth < 320 ||
+        final scroll =
+            box.maxWidth < 320 ||
             MediaQuery.textScalerOf(context).scale(14) > 17 ||
             labels.any((label) => label.length > 10);
         return TabBar(
           isScrollable: scroll,
           tabAlignment: scroll ? TabAlignment.start : TabAlignment.fill,
-          labelPadding: EdgeInsets.symmetric(horizontal: scroll ? Space.md : Space.xs),
+          labelPadding: EdgeInsets.symmetric(
+            horizontal: scroll ? Space.md : Space.xs,
+          ),
           labelColor: colors.onSurface,
           unselectedLabelColor: colors.onSurfaceVariant,
           indicatorColor: colors.primary,
@@ -83,6 +94,11 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final colors = theme.colorScheme;
     final strings = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(16);
+    final presets = MediaQuery.sizeOf(context).shortestSide >= Space.tablet
+        ? ReaderPreset.tablet
+        : ReaderPreset.all;
+    final selectedPreset = presets.where(settings.matchesPreset).firstOrNull;
+    final family = selectedPreset?.fontName;
     return [
       Text(
         strings.readerPresets,
@@ -95,10 +111,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         height: 28 + 4 * scale,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: ReaderPreset.all.length,
+          itemCount: presets.length,
           separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
           itemBuilder: (context, i) {
-            final preset = ReaderPreset.all[i];
+            final preset = presets[i];
             final selected = settings.matchesPreset(preset);
             final (name, description) = switch (preset.id) {
               ReaderPresetId.standard => (
@@ -112,6 +128,18 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               ReaderPresetId.compact => (
                 strings.readerPresetCompact,
                 strings.readerCompactDetail,
+              ),
+              ReaderPresetId.novel => (
+                strings.presetNovel,
+                strings.presetNovelDetail,
+              ),
+              ReaderPresetId.manga => (
+                strings.presetManga,
+                strings.presetMangaDetail,
+              ),
+              ReaderPresetId.minimal => (
+                strings.presetMinimal,
+                strings.presetMinimalDetail,
               ),
               ReaderPresetId.eInk => (
                 strings.readerInk,
@@ -202,6 +230,26 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         Text(strings.readerPresetFontKept, style: theme.textTheme.bodySmall),
         const SizedBox(height: Space.sm),
       ],
+      if (family != null &&
+          family != serifReaderFamily &&
+          family != sansReaderFamily &&
+          settings.fonts?.catalog != null &&
+          settings.fonts?.active == null)
+        ListTile(
+          key: const Key('reader-preset-font'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.font_download_outlined),
+          title: Text(strings.presetFont(family)),
+          subtitle: Text(strings.presetFontHint),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () {
+            setState(() {
+              _presetFamily = family;
+              _fontRequest++;
+            });
+            DefaultTabController.of(context).animateTo(3);
+          },
+        ),
       settings.typeControls,
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
@@ -224,6 +272,44 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.sm),
+      readerTranslationControls(),
+      SwitchListTile.adaptive(
+        key: const Key('reader-save-translations'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.chapterLanguageSave),
+        subtitle: Text(strings.chapterLanguageSaveHint),
+        value: settings.autoSaveTranslations,
+        onChanged: (enabled) => savePreference(
+          context,
+          () => settings.update(autoSaveTranslations: enabled),
+        ),
+      ),
+      SwitchListTile.adaptive(
+        key: const Key('reader-use-glossary'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.chapterLanguageGlossary),
+        value: settings.applyGlossaryToTranslations,
+        onChanged: (enabled) => savePreference(
+          context,
+          () => settings.update(applyGlossaryToTranslations: enabled),
+        ),
+      ),
+      SwitchListTile.adaptive(
+        key: const Key('reader-show-translation'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.chapterLanguageShow),
+        subtitle: Text(strings.chapterLanguageShowHint),
+        value:
+            widget.isTranslationVisible?.call() ??
+            settings.showTranslatedContent,
+        onChanged: (enabled) {
+          widget.displayTranslation?.call(enabled);
+          savePreference(
+            context,
+            () => settings.update(showTranslatedContent: enabled),
+          );
+        },
+      ),
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: Text(strings.bilingualMode),
@@ -262,6 +348,27 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         value: settings.autoTranslateNext,
         onChanged: (v) => settings.update(autoTranslateNext: v),
       ),
+      SwitchListTile.adaptive(
+        key: const Key('reader-queue-following'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.autoTranslateNextChapter),
+        subtitle: Text(strings.chapterLanguageNextHint),
+        value: settings.queueNextTranslation,
+        onChanged: (enabled) => savePreference(
+          context,
+          () => settings.update(queueNextTranslation: enabled),
+        ),
+      ),
+      if (widget.translateNow != null)
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.translate),
+          label: Text(strings.chapterLanguageNow),
+          onPressed: () {
+            final translate = widget.translateNow!;
+            Navigator.pop(context);
+            translate();
+          },
+        ),
       if (widget.translateNext != null)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -320,6 +427,17 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               glossary: glossary,
             ),
           ),
+      SwitchListTile.adaptive(
+        key: const Key('reader-read-translated'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.readTranslatedText),
+        subtitle: Text(strings.useTranslatedTextForText),
+        value: settings.readTranslatedAloud,
+        onChanged: (enabled) => savePreference(
+          context,
+          () => settings.update(readTranslatedAloud: enabled),
+        ),
+      ),
       if (widget.copyQuote != null)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -489,7 +607,13 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ],
     );
     if (tab == 3 && fonts != null && fonts.catalog != null) {
-      return FontBrowser(fonts: fonts, catalog: fonts.catalog!, builtins: page);
+      return FontBrowser(
+        key: ValueKey(_fontRequest),
+        fonts: fonts,
+        catalog: fonts.catalog!,
+        builtins: page,
+        initialFamily: _presetFamily,
+      );
     }
     return page;
   }

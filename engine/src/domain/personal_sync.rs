@@ -19,8 +19,15 @@ pub struct PersonalSelection {
 impl Default for PersonalSelection {
     fn default() -> Self {
         Self {
-            books: true, chapters: true, content: false, progress: true,
-            tracking: false, reader: false, launch: false, changes: false, wifi: false,
+            books: true,
+            chapters: true,
+            content: false,
+            progress: true,
+            tracking: false,
+            reader: false,
+            launch: false,
+            changes: false,
+            wifi: false,
         }
     }
 }
@@ -45,19 +52,24 @@ pub struct PersonalReader {
 
 impl PersonalReader {
     pub(crate) fn valid(&self) -> bool {
-        (1..=300).contains(&self.font_size) && self.line_height <= 500
-            && self.paragraph_distance <= 500 && self.paragraph_indent <= 500
+        (1..=300).contains(&self.font_size)
+            && self.line_height <= 500
+            && self.paragraph_distance <= 500
+            && self.paragraph_indent <= 500
     }
 
     /// Keep the full v1 range on the wire. The local baseline must reflect
     /// what our layout can actually display, or each timer tick sees an edit.
     pub(crate) fn for_nextreader(self) -> Self {
-        let font_size = self.font_size.clamp(14, 36);
-        let line_height = self.line_height.clamp(
-            (font_size * 12 + 5) / 10, (font_size * 22 + 5) / 10,
-        );
+        let font_size = self.font_size.clamp(8, 180);
+        // IReader stores absolute line heights. A large type size still
+        // needs at least one full glyph line even beyond the regular slider.
+        let line_height = self
+            .line_height
+            .clamp(font_size.max(20), font_size.max(100));
         Self {
-            font_size, line_height,
+            font_size,
+            line_height,
             paragraph_distance: self.paragraph_distance.min(24),
             paragraph_indent: self.paragraph_indent.min(100),
             ..self
@@ -67,11 +79,31 @@ impl PersonalReader {
     pub(crate) fn merged(self, baseline: Option<Self>, remote: Self) -> Self {
         let Some(old) = baseline else { return remote };
         Self {
-            font_size: if old.font_size == self.font_size { remote.font_size } else { self.font_size },
-            line_height: if old.line_height == self.line_height { remote.line_height } else { self.line_height },
-            paragraph_distance: if old.paragraph_distance == self.paragraph_distance { remote.paragraph_distance } else { self.paragraph_distance },
-            paragraph_indent: if old.paragraph_indent == self.paragraph_indent { remote.paragraph_indent } else { self.paragraph_indent },
-            immersive_mode: if old.immersive_mode == self.immersive_mode { remote.immersive_mode } else { self.immersive_mode },
+            font_size: if old.font_size == self.font_size {
+                remote.font_size
+            } else {
+                self.font_size
+            },
+            line_height: if old.line_height == self.line_height {
+                remote.line_height
+            } else {
+                self.line_height
+            },
+            paragraph_distance: if old.paragraph_distance == self.paragraph_distance {
+                remote.paragraph_distance
+            } else {
+                self.paragraph_distance
+            },
+            paragraph_indent: if old.paragraph_indent == self.paragraph_indent {
+                remote.paragraph_indent
+            } else {
+                self.paragraph_indent
+            },
+            immersive_mode: if old.immersive_mode == self.immersive_mode {
+                remote.immersive_mode
+            } else {
+                self.immersive_mode
+            },
         }
     }
 }

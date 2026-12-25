@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart' show ActionTile, notify;
 import '../../community/presentation/stories_gallery_page.dart';
-import '../../translation/translation.dart' show catalogSession, CatalogTranslationStatus;
+import '../../translation/translation.dart'
+    show catalogSession, CatalogTranslationStatus;
+
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
@@ -75,16 +77,30 @@ class _DetailsPageState extends State<DetailsPage> {
     }
   }
 
-  Future<void> _translate(Future<CatalogVisit> request, BookDetails detail) async {
+  Future<void> _translate(
+    Future<CatalogVisit> request,
+    BookDetails detail,
+  ) async {
     final session = catalogSession.value;
-    if (session == null || widget.match.source.adult || identical(request, _translatedVisit)) return;
+    if (session == null ||
+        widget.match.source.adult ||
+        identical(request, _translatedVisit)) {
+      return;
+    }
     final registry = DownloadScope.of(context).registry;
     final source = widget.match.source;
     bool current() {
-      if (!mounted || !identical(request, _catalog) || !identical(session, catalogSession.value)) return false;
+      if (!mounted ||
+          !identical(request, _catalog) ||
+          !identical(session, catalogSession.value)) {
+        return false;
+      }
       final installed = registry.find(source.id);
-      return installed != null && installed.enabled && identical(installed.source, source);
+      return installed != null &&
+          installed.enabled &&
+          identical(installed.source, source);
     }
+
     if (!current()) return;
     _translatedVisit = request;
     _translatedSummary = null;
@@ -95,11 +111,14 @@ class _DetailsPageState extends State<DetailsPage> {
       final text = await session.loadDescription(detail.summary, current);
       if (current() && text != null) setState(() => _translatedSummary = text);
     } catch (_) {
-      if (mounted && identical(request, _catalog) && ModalRoute.of(context)?.isCurrent == true) {
+      if (mounted &&
+          identical(request, _catalog) &&
+          ModalRoute.of(context)?.isCurrent == true) {
         notify(context, context.l10n.catalogTextFailed);
       }
     }
   }
+
   final _selected = <Uri>{};
   bool _selecting = false;
   bool _busy = false;
@@ -205,7 +224,8 @@ class _DetailsPageState extends State<DetailsPage> {
         );
         return;
       }
-      if (current == null && !widget.fromSearch &&
+      if (current == null &&
+          !widget.fromSearch &&
           ReadingScope.maybeOf(context)?.onlyUpdateOnFinding == true) {
         notify(context, context.l10n.readerOnlyUpdateHint);
         return;
@@ -298,7 +318,9 @@ class _DetailsPageState extends State<DetailsPage> {
     final link = view.link;
     final s = context.l10n;
     final preferences = ReadingScope.maybeOf(context);
-    final requireSearch = link == null && !widget.fromSearch &&
+    final requireSearch =
+        link == null &&
+        !widget.fromSearch &&
         preferences?.onlyUpdateOnFinding == true;
     final book = detail.book;
     final theme = Theme.of(context);
@@ -318,9 +340,13 @@ class _DetailsPageState extends State<DetailsPage> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (!widget.match.source.adult) const CatalogTranslationStatus(),
+                    if (!widget.match.source.adult)
+                      const CatalogTranslationStatus(),
                     BookHeader(
-                      title: widget.match.source.adult ? book.title : catalogSession.value?.title(book.title) ?? book.title,
+                      title: widget.match.source.adult
+                          ? book.title
+                          : catalogSession.value?.title(book.title) ??
+                                book.title,
                       onSearch: _busy || _selecting
                           ? null
                           : () => _afterBrowse(
@@ -372,7 +398,8 @@ class _DetailsPageState extends State<DetailsPage> {
                                 ? () => _afterBrowse(
                                     showSourceSearch(
                                       context,
-                                      registry: DownloadScope.of(context).registry,
+                                      registry: DownloadScope.of(context)
+                                          .registry,
                                       onSave: widget.onSave,
                                       initialQuery: book.title,
                                     ),

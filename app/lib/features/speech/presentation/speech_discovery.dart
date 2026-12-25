@@ -29,7 +29,10 @@ class _DiscoveryButtons extends StatelessWidget {
                 ),
           ],
         ),
-        Text(s.speechOptionalList, style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          s.speechOptionalList,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
     );
   }
@@ -42,7 +45,9 @@ Future<bool?> _approveDiscovery(
 ) async {
   final url = Uri.parse(server.address).replace(path: catalog.path);
   final hasKey = speechKeys.supports(server) && await speechKeys.has(server);
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return null;
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+    return null;
+  }
   var useKey = false;
   return showDialog<bool>(
     context: context,
@@ -117,15 +122,18 @@ class _CatalogPickerState extends State<_CatalogPicker> {
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
                   labelText: widget.catalog == SpeechCatalog.models
-                      ? s.speechServerModels : s.speechServerVoices,
+                      ? s.speechServerModels
+                      : s.speechServerVoices,
                 ),
                 onChanged: (value) {
                   final query = value.trim().toLowerCase();
                   setState(() {
-                    _items = query.isEmpty ? widget.items : [
-                      for (final item in widget.items)
-                        if (item.toLowerCase().contains(query)) item,
-                    ];
+                    _items = query.isEmpty
+                        ? widget.items
+                        : [
+                            for (final item in widget.items)
+                              if (item.toLowerCase().contains(query)) item,
+                          ];
                   });
                 },
               ),

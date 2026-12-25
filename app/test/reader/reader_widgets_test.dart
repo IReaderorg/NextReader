@@ -50,6 +50,7 @@ void main() {
   testWidgets('the session indicator is monotonic and disposes its timer', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     int seconds = 0;
     await tester.pumpWidget(
       MaterialApp(

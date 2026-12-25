@@ -1,93 +1,213 @@
 part of 'leaderboard_profile_page.dart';
 
-class _ProfileAvatar extends StatefulWidget {
-  const _ProfileAvatar({
-    super.key,
+/// A saved URL never starts a request by itself. Each approval belongs to
+/// one signed-in profile and one foreground session.
+class _ProfileImage extends StatefulWidget {
+  const _ProfileImage({
     required this.profile,
     required this.repository,
+    this.foreground,
   });
+
   final CloudProfile profile;
   final CommunityRepository repository;
+  final Widget? foreground;
+
+  bool get cover => foreground != null;
+  String get url => cover ? profile.coverUrl : profile.avatarUrl;
 
   @override
-  State<_ProfileAvatar> createState() => _ProfileAvatarState();
+  State<_ProfileImage> createState() => _ProfileImageState();
 }
 
-class _ProfileAvatarState extends State<_ProfileAvatar> {
+class _ProfileImageState extends State<_ProfileImage> {
   Uint8List? _image;
   bool _loading = false;
+  int _revision = 0;
+  SecurityController? _security;
+  int? _session;
+  int? _artRevision;
 
-  Future<void> _load(ProfileActivity activity, String host) async {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    if (!identical(_security, security) ||
+        _session != security?.coverSession ||
+        _artRevision != security?.artRevision ||
+        security?.sealed == true) {
+      _forget();
+      _security = security;
+      _session = security?.coverSession;
+      _artRevision = security?.artRevision;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ProfileImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.profile.id != oldWidget.profile.id ||
+        widget.url != oldWidget.url ||
+        !identical(widget.repository, oldWidget.repository)) {
+      _forget();
+    }
+  }
+
+  void _forget() {
+    _revision++;
+    _loading = false;
+    final bytes = _image;
+    _image = null;
+    if (bytes != null) unawaited(MemoryImage(bytes).evict());
+  }
+
+  @override
+  void dispose() {
+    _forget();
+    super.dispose();
+  }
+
+  Future<void> _load(
+    ProfileActivity activity,
+    String host,
+    String label,
+  ) async {
+    if (_loading || _security?.sealed == true) return;
+    final revision = _revision;
+    final route = ModalRoute.of(context);
+    bool active() =>
+        mounted &&
+        revision == _revision &&
+        _security?.sealed != true &&
+        _session == _security?.coverSession &&
+        _artRevision == _security?.artRevision &&
+        route?.isCurrent == true;
+    if (!active()) return;
     final s = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      s.profileLoadAvatar,
-      s.profileAvatarNotice(host),
-      action: s.profileLoadAvatar,
-    );
-    if (!mounted || !approved || _loading ||
-        SecurityScope.maybeOf(context)?.sealed == true) return;
-    setState(() => _loading = true);
     try {
-      final bytes = await activity.avatar(
-        widget.profile.id,
-        widget.profile.avatarUrl,
-        approved: approved,
+      final approved = await confirmReaderAction(
+        context,
+        label,
+        s.profileAvatarNotice(host),
+        action: label,
       );
-      if (mounted) setState(() => _image = bytes);
+      if (!approved || !active()) return;
+      setState(() => _loading = true);
+      final load = widget.cover ? activity.cover : activity.avatar;
+      final bytes = await load(widget.profile.id, widget.url, approved: true);
+      if (active()) _image = bytes;
     } catch (error) {
-      if (mounted) notify(context, s.communityFailure(communityIssue(error)));
+      if (mounted && active()) {
+        notify(context, context.l10n.communityFailure(communityIssue(error)));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && revision == _revision && _loading) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final host = Uri.tryParse(widget.profile.avatarUrl)?.host ?? '';
     final colors = Theme.of(context).colorScheme;
-    final fallback = Text(
-      s.accountName(widget.profile).characters.first.toUpperCase(),
-      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-        color: colors.onPrimary,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-    if (_image case final bytes?) {
-      return ClipOval(
-        child: Image.memory(
-          bytes,
-          width: 56,
-          height: 56,
-          fit: BoxFit.cover,
-          semanticLabel: s.accountName(widget.profile),
-          errorBuilder: (_, _, _) => CircleAvatar(radius: 28, child: fallback),
-        ),
+    final activity = switch (widget.repository) {
+      ProfileActivity service => service,
+      _ => null,
+    };
+    final host = Uri.tryParse(widget.url)?.host ?? '';
+    final label = widget.cover ? s.profileMediaLoadCover : s.profileLoadAvatar;
+    final image = _image;
+    final button =
+        activity != null &&
+            host.isNotEmpty &&
+            _security?.sealed != true &&
+            image == null
+        ? IconButton.filledTonal(
+            tooltip: label,
+            onPressed: _loading ? null : () => _load(activity, host, label),
+            icon: _loading
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(),
+                  )
+                : Icon(
+                    widget.cover
+                        ? Icons.panorama_outlined
+                        : Icons.account_circle_outlined,
+                  ),
+          )
+        : null;
+    if (widget.foreground case final content?) {
+      if (button == null && image == null) return content;
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (image != null)
+            Positioned.fill(
+              child: Image.memory(
+                image,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          if (image != null)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      colors.primary.withValues(alpha: .74),
+                      colors.primary.withValues(alpha: .96),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          KeyedSubtree(key: const ValueKey('profile-content'), child: content),
+          if (button != null)
+            PositionedDirectional(top: Space.sm, end: Space.md, child: button),
+        ],
       );
     }
-    return CircleAvatar(
+    final name = s.accountName(widget.profile);
+    final fallback = CircleAvatar(
       radius: 28,
       backgroundColor: colors.primary,
       foregroundColor: colors.onPrimary,
-      child: switch (widget.repository) {
-        ProfileActivity activity when host.isNotEmpty => IconButton(
-          tooltip: s.profileLoadAvatar,
-          color: colors.onPrimary,
-          onPressed: _loading ? null : () => _load(activity, host),
-          icon: _loading
-              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator())
-              : const Icon(Icons.account_circle_outlined, size: 32),
-        ),
-        _ => fallback,
-      },
+      child:
+          button ??
+          Text(
+            name.characters.first.toUpperCase(),
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              color: colors.onPrimary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+    );
+    if (image == null) return fallback;
+    return ClipOval(
+      child: Image.memory(
+        image,
+        width: 56,
+        height: 56,
+        fit: BoxFit.cover,
+        semanticLabel: name,
+        errorBuilder: (_, _, _) => fallback,
+      ),
     );
   }
 }
 
 class _ProfileFavorites extends StatefulWidget {
   const _ProfileFavorites({
-    super.key, required this.library, required this.username, required this.repository,
+    super.key,
+    required this.library,
+    required this.username,
+    required this.repository,
   });
   final LibraryRepository library;
   final String username;
@@ -119,7 +239,8 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
       open: (book, _) async {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) => BookPage(book: book, library: library, settings: settings),
+            builder: (_) =>
+                BookPage(book: book, library: library, settings: settings),
           ),
         );
         if (mounted) setState(() => _books = _load());
@@ -157,7 +278,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                   icon: const Icon(Icons.share_outlined),
                   label: Text(s.discordActivityFavorites),
                   onPressed: () => shareDiscordActivity(
-                    context, sharing: sharing, kind: 'favorites', username: widget.username,
+                    context,
+                    sharing: sharing,
+                    kind: 'favorites',
+                    username: widget.username,
                     titles: [for (final book in books.take(5)) book.title],
                   ),
                 ),
@@ -178,7 +302,15 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                           : null,
                       child: Column(
                         children: [
-                          Expanded(child: Center(child: BookCover(book: book, library: library, width: 88))),
+                          Expanded(
+                            child: Center(
+                              child: BookCover(
+                                book: book,
+                                library: library,
+                                width: 88,
+                              ),
+                            ),
+                          ),
                           const SizedBox(height: Space.xs),
                           Text(
                             book.title,
@@ -247,17 +379,29 @@ class _ProfileSocialState extends State<_ProfileSocial> {
 
   Future<void> _comment() async {
     final s = context.l10n;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
     final result = await showInputPrompt(
       context,
       title: s.profileComment,
       hint: s.profileCommentAudience,
       action: s.profilePost,
       fields: [PromptField('profile-comment', s.profileComment, lines: 4)],
-      submit: (values) => widget.activity.postComment(
-        widget.profileId,
-        values.single,
-        approved: true,
-      ),
+      submit: (values) {
+        if (!mounted ||
+            security?.sealed == true ||
+            security?.coverSession != session) {
+          throw const CommunityBackendException(
+            CommunityIssue.stale,
+            operation: 'post_profile_comment',
+          );
+        }
+        return widget.activity.postComment(
+          widget.profileId,
+          values.single,
+          approved: true,
+        );
+      },
       errorText: communityErrorText,
     );
     if (mounted && result != null) {
@@ -280,9 +424,13 @@ class _ProfileSocialState extends State<_ProfileSocial> {
           children: [
             ActionTile(
               icon: Icons.forum_outlined,
-              title: s.profileSocial,
+              title: s.profileMediaSocial,
               subtitle: _error == null
-                  ? _busy ? s.loading : data == null ? s.profileLoadSocial : s.refresh
+                  ? _busy
+                        ? s.loading
+                        : data == null
+                        ? s.profileMediaSocialRequest
+                        : s.refresh
                   : s.communityFailure(_error!),
               onTap: _busy ? null : _load,
             ),
@@ -300,7 +448,13 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                     ],
                   ),
                 ),
+              if (data.recentActivity case final items? when items.isNotEmpty)
+                _RecentActivity(items: items),
               if (data.comments case final comments?) ...[
+                SectionHeader(
+                  s.profileMediaComments,
+                  icon: Icons.forum_outlined,
+                ),
                 for (final comment in comments)
                   ListTile(
                     title: Text(
@@ -319,12 +473,18 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                           ),
                       ],
                     ),
-                    trailing: comment.likes == 0 ? null : Chip(
-                      avatar: const Icon(Icons.favorite_outline, size: 16),
-                      label: Text(s.formatNumber(comment.likes)),
-                    ),
+                    trailing: comment.likes == 0
+                        ? null
+                        : Chip(
+                            avatar: const Icon(
+                              Icons.favorite_outline,
+                              size: 16,
+                            ),
+                            label: Text(s.formatNumber(comment.likes)),
+                          ),
                   ),
-                if (comments.isEmpty) ListTile(title: Text(s.profileNoComments)),
+                if (comments.isEmpty)
+                  ListTile(title: Text(s.profileNoComments)),
                 ActionTile(
                   icon: Icons.add_comment_outlined,
                   title: s.profileComment,
@@ -337,6 +497,121 @@ class _ProfileSocialState extends State<_ProfileSocial> {
         ),
         const SizedBox(height: Space.lg),
       ],
+    );
+  }
+}
+
+class _RecentActivity extends StatelessWidget {
+  const _RecentActivity({required this.items});
+  final List<ProfileActivityItem> items;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.md,
+      vertical: Space.sm,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          context.l10n.profileMediaRecent,
+          icon: Icons.history_rounded,
+        ),
+        for (final item in items.take(12))
+          _ActivityRow(key: ValueKey(item.id), item: item),
+      ],
+    ),
+  );
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({super.key, required this.item});
+  final ProfileActivityItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (label, icon, accent) = switch (item.activityType) {
+      'ACHIEVEMENT' => (
+        s.profileMediaUnlocked,
+        Icons.emoji_events_outlined,
+        colors.primary,
+      ),
+      'REVIEW' => (s.profileMediaReviewed, Icons.star_outline, colors.tertiary),
+      'VOTE' => (
+        s.profileMediaVoted,
+        Icons.how_to_vote_outlined,
+        colors.secondary,
+      ),
+      'READING' => (s.reading, Icons.menu_book_outlined, colors.primary),
+      _ => (s.readingActivity, Icons.history_rounded, colors.secondary),
+    };
+    final book = item.bookTitle?.trim() ?? '';
+    final description = item.description.trim();
+    final title = description.isEmpty ? label : description;
+    final chapter = item.chapterNumber;
+    final details = [
+      if (book.isNotEmpty && !title.contains(book)) book,
+      if (chapter != null) s.profileMediaChapter(s.formatNumber(chapter)),
+      if (item.createdAt.isNotEmpty) _calendarDate(context, item.createdAt),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.sm),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(Space.md),
+        ),
+        child: Row(
+          children: [
+            Container(width: 4, height: 48, color: accent),
+            const SizedBox(width: Space.sm),
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: accent.withValues(alpha: .12),
+              foregroundColor: accent,
+              child: Icon(
+                icon,
+                size: 20,
+                semanticLabel: title == label ? null : label,
+              ),
+            ),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  end: Space.sm,
+                  top: Space.sm,
+                  bottom: Space.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    if (details.isNotEmpty)
+                      Text(
+                        details.reduce(s.communityPair),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

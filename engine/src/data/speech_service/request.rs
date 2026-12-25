@@ -124,9 +124,15 @@ impl Request {
             headers.push(("Authorization", value));
         }
         let (status, bytes) = service_http::provider_bytes(
-            "GET", url, &headers, None, 256 * 1024,
-            self.remaining()?.min(Duration::from_secs(10)), &self.cancelled,
-        ).map_err(public_error)?;
+            "GET",
+            url,
+            &headers,
+            None,
+            256 * 1024,
+            self.remaining()?.min(Duration::from_secs(10)),
+            &self.cancelled,
+        )
+        .map_err(public_error)?;
         self.remaining()?;
         if status != 200 {
             return Err(UNAVAILABLE.into());
@@ -145,7 +151,10 @@ impl Request {
         let (status, bytes) = service_http::provider_bytes(
             "POST",
             url,
-            &[("Content-Type", "application/json; charset=utf-8"), ("Authorization", bearer)],
+            &[
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Authorization", bearer),
+            ],
             Some(body),
             limit,
             self.remaining()?,

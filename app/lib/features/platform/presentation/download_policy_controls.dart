@@ -85,13 +85,27 @@ class _DownloadControlsState extends State<_DownloadControls> {
       leading: Icon(start ? Icons.bedtime_outlined : Icons.wb_sunny_outlined),
       title: Text(title),
       trailing: Text(initial.format(context)),
-      onTap: busy ? null : () async {
-        final value = await showTimePicker(context: context, initialTime: initial, helpText: title);
-        if (value == null || !mounted) return;
-        await _saveQuiet(start
-            ? choices.copyWith(quietStartHour: value.hour, quietStartMinute: value.minute)
-            : choices.copyWith(quietEndHour: value.hour, quietEndMinute: value.minute));
-      },
+      onTap: busy
+          ? null
+          : () async {
+              final value = await showTimePicker(
+                context: context,
+                initialTime: initial,
+                helpText: title,
+              );
+              if (value == null || !mounted) return;
+              await _saveQuiet(
+                start
+                    ? choices.copyWith(
+                        quietStartHour: value.hour,
+                        quietStartMinute: value.minute,
+                      )
+                    : choices.copyWith(
+                        quietEndHour: value.hour,
+                        quietEndMinute: value.minute,
+                      ),
+              );
+            },
     );
   }
 
@@ -284,16 +298,31 @@ class _DownloadControlsState extends State<_DownloadControls> {
                   notification: true,
                 ),
                 SwitchListTile.adaptive(
-                  title: Text(s.optionsQuiet(
-                    TimeOfDay(hour: choices.quietStartHour, minute: choices.quietStartMinute).format(context),
-                    TimeOfDay(hour: choices.quietEndHour, minute: choices.quietEndMinute).format(context),
-                  )),
-                  subtitle: Text(choices.quietHoursEnabled &&
-                      choices.quietStartHour == choices.quietEndHour &&
-                      choices.quietStartMinute == choices.quietEndMinute
-                      ? s.optionsQuietAllDay : s.optionsQuietHint),
+                  title: Text(
+                    s.optionsQuiet(
+                      TimeOfDay(
+                        hour: choices.quietStartHour,
+                        minute: choices.quietStartMinute,
+                      ).format(context),
+                      TimeOfDay(
+                        hour: choices.quietEndHour,
+                        minute: choices.quietEndMinute,
+                      ).format(context),
+                    ),
+                  ),
+                  subtitle: Text(
+                    choices.quietHoursEnabled &&
+                            choices.quietStartHour == choices.quietEndHour &&
+                            choices.quietStartMinute == choices.quietEndMinute
+                        ? s.optionsQuietAllDay
+                        : s.optionsQuietHint,
+                  ),
                   value: choices.quietHoursEnabled,
-                  onChanged: busy ? null : (value) => _saveQuiet(choices.copyWith(quietHoursEnabled: value)),
+                  onChanged: busy
+                      ? null
+                      : (value) => _saveQuiet(
+                          choices.copyWith(quietHoursEnabled: value),
+                        ),
                 ),
                 if (choices.quietHoursEnabled) ...[
                   _quietTime(choices, true, busy),

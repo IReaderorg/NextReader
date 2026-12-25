@@ -1,7 +1,8 @@
 //! Offline reading milestones are a projection of one library snapshot.
 //! No separate profile, credentials or upload is involved.
 use super::{
-    BadgeUnit, ReadingBadge, ReadingInsights, ReadingMilestones, ReadingPrompt, ReadingRank, ReadingStatistics,
+    BadgeUnit, ReadingBadge, ReadingInsights, ReadingMilestones, ReadingPrompt, ReadingRank,
+    ReadingStatistics,
 };
 
 fn badges(stats: &ReadingStatistics, history: &ReadingMilestones) -> Vec<ReadingBadge> {
@@ -80,10 +81,7 @@ fn prompt(stats: &ReadingStatistics) -> (ReadingPrompt, u32) {
     )
 }
 
-pub(super) fn summarize(
-    stats: &ReadingStatistics,
-    history: &ReadingMilestones,
-) -> ReadingInsights {
+pub(super) fn summarize(stats: &ReadingStatistics, history: &ReadingMilestones) -> ReadingInsights {
     let badges = badges(stats, history);
     let unlocked_badges = badges.iter().filter(|badge| badge.unlocked).count() as u32;
     let xp = i64::from(stats.chapters) * 10
@@ -115,7 +113,8 @@ pub(super) fn summarize(
         average_daily_seconds: total.checked_div(stats.active_days).unwrap_or_default(),
         average_session_seconds: total.checked_div(stats.sessions).unwrap_or_default(),
         unlocked_badges,
-        favorite_genres: (!history.favorite_genres.is_empty()).then(|| history.favorite_genres.clone()),
+        favorite_genres: (!history.favorite_genres.is_empty())
+            .then(|| history.favorite_genres.clone()),
         currently_reading: Some(history.currently_reading),
         badges,
     }

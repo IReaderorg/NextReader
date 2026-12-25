@@ -1,5 +1,7 @@
 //! Native-only, explicitly paired transfers. No invitation or opaque book
 //! identity is included in a position preview.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerOffer {
     pub id: String,
     pub code: String,
@@ -7,12 +9,16 @@ pub struct PeerOffer {
     pub count: u32,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerPreview {
     pub id: String,
     pub skipped: u32,
     pub positions: Vec<PeerPosition>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerPosition {
     pub id: String,
     pub title: String,

@@ -649,8 +649,8 @@ Add the commit identifier after a milestone is committed. Record tests actually 
 
 ### Batch 4 · coding only, based on fa785f9
 
-Uncommitted work covers OPDS, source upload dates, automatic chapter downloads, Library display settings, reader margins and listening controls. See PARITY.md. Native and HTTP bindings and locale bundles generated. Tests, analysis, platform runs and milestone commit deferred to the end of coding by request. The Android profile cache repair remains pending.
+Draft work from this batch covers OPDS, source upload dates, automatic chapter downloads, Library display settings, reader margins and listening controls. See PARITY.md. Native and HTTP bindings and locale bundles generated. Tests, analysis, platform runs and milestone commit deferred to the end of coding by request. The Android profile cache repair remains pending.
 
 ### Batch 5 · coding only, same working tree
 
-See [parity](../../PARITY.md) for the UI, sync, community and maintenance changes. SQLite through v39 and optional portable v16 fields are in development. No deployment, live sharing, purchases, source additions, tests or release claims. Preserve the previous local drafts. Generate bindings and catalogs after shared model edits. Run verification on the combined tree only after all coding is finished. Include the wired Storage → Diagnostics shortcut and older-device performance in the eventual pass.
+Earlier drafts were recorded in `ed799a9`, `81a5086` and `49055cb`. These commits have no combined verification evidence here. See [parity](../../PARITY.md) for reader, listening, library, appearance, sync, community and maintenance changes. Schema 40 remembers provider models and 41 binds saved translations to their jobs. Portable v16 fields are optional. Bindings and locale bundles regenerated. No live posting, deployment, purchases or new sources. Check the combined tree at the end of coding, including Storage → Diagnostics, older-device performance and native playback.

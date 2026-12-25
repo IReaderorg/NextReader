@@ -8,9 +8,10 @@ import '../../storage/domain/destination.dart';
 import '../domain/storage_cleanup.dart';
 import 'download_errors.dart';
 
-final class EngineStorageMaintenance implements StorageMaintenance, CategoryResetStore, LibraryClearStore {
+final class EngineStorageMaintenance
+    implements StorageMaintenance, CategoryResetStore, LibraryClearStore {
   EngineStorageMaintenance(String? database, this.importBook, this._archive)
-      : _database = EngineDatabase(database);
+    : _database = EngineDatabase(database);
 
   final CustomBackupRepository _archive;
 
@@ -21,7 +22,10 @@ final class EngineStorageMaintenance implements StorageMaintenance, CategoryRese
     required Future<bool> Function(LibraryClearCounts counts) approve,
   }) async {
     if (!active()) return null;
-    final saved = await _archive.backupCustom(BackupSection.values.toSet(), active);
+    final saved = await _archive.backupCustom(
+      BackupSection.values.toSet(),
+      active,
+    );
     if (!saved || !active() || !await selectBackup() || !active()) return null;
     try {
       final db = await _database.path;
@@ -37,44 +41,66 @@ final class EngineStorageMaintenance implements StorageMaintenance, CategoryRese
       ) async {
         if (!active()) return null;
         if (!name.toLowerCase().endsWith('.nrb')) {
-          throw const LibraryClearFailure(LibraryClearIssue.backup, FormatException());
+          throw const LibraryClearFailure(
+            LibraryClearIssue.backup,
+            FormatException(),
+          );
         }
         final preview = await request(null);
         if (!active()) return null;
         if (preview.books == 0) return counts(preview);
-        if (preview.previewId.isEmpty || preview.books < 0 ||
-            preview.chapters < 0 || preview.archived < 0 || preview.archived > preview.books) {
-          throw const LibraryClearFailure(LibraryClearIssue.changed, FormatException());
+        if (preview.previewId.isEmpty ||
+            preview.books < 0 ||
+            preview.chapters < 0 ||
+            preview.archived < 0 ||
+            preview.archived > preview.books) {
+          throw const LibraryClearFailure(
+            LibraryClearIssue.changed,
+            FormatException(),
+          );
         }
         if (!await approve(counts(preview)) || !active()) return null;
-        return platformBackupSchedule.duringRestore<LibraryClearCounts?>(() async {
-          if (!active()) return null;
-          return counts(await request(preview.previewId));
-        });
+        return platformBackupSchedule.duringRestore<LibraryClearCounts?>(
+          () async {
+            if (!active()) return null;
+            return counts(await request(preview.previewId));
+          },
+        );
       }
 
       return await pickLibraryDocument<LibraryClearCounts?>(
         backup: true,
-        local: (path) => review(path, (token) => api.storageClearBooks(
-          db: db, path: path, previewId: token,
-        )),
-        bytes: (name, bytes) => review(name, (token) => api.storageClearBooksUpload(
-          db: db, name: name, bytes: bytes, previewId: token,
-        )),
+        local: (path) => review(
+          path,
+          (token) =>
+              api.storageClearBooks(db: db, path: path, previewId: token),
+        ),
+        bytes: (name, bytes) => review(
+          name,
+          (token) => api.storageClearBooksUpload(
+            db: db,
+            name: name,
+            bytes: bytes,
+            previewId: token,
+          ),
+        ),
       );
     } on LibraryClearFailure {
       rethrow;
     } on BackupScheduleUnconfirmed {
       rethrow;
     } catch (error, stack) {
-      final issue = error == RestoreIssue.limit ? LibraryClearIssue.limit : switch (error.toString()) {
-        'libraryClear.changed' => LibraryClearIssue.changed,
-        'libraryClear.backup' => LibraryClearIssue.backup,
-        'libraryClear.busy' => LibraryClearIssue.busy,
-        'libraryClear.protected' => LibraryClearIssue.protected,
-        'libraryClear.limit' || 'transfer.limit' => LibraryClearIssue.limit,
-        _ => LibraryClearIssue.storage,
-      };
+      final issue = error == RestoreIssue.limit
+          ? LibraryClearIssue.limit
+          : switch (error.toString()) {
+              'libraryClear.changed' => LibraryClearIssue.changed,
+              'libraryClear.backup' => LibraryClearIssue.backup,
+              'libraryClear.busy' => LibraryClearIssue.busy,
+              'libraryClear.protected' => LibraryClearIssue.protected,
+              'libraryClear.limit' ||
+              'transfer.limit' => LibraryClearIssue.limit,
+              _ => LibraryClearIssue.storage,
+            };
       Error.throwWithStackTrace(LibraryClearFailure(issue, error), stack);
     }
   }
@@ -100,7 +126,9 @@ final class EngineStorageMaintenance implements StorageMaintenance, CategoryRese
   @override
   Future<void> applyCategories(CategoryReset review) => checkedDownload(
     () async => api.categoryResetApply(
-      db: await _database.path, previewId: review.previewId, undo: review.undo,
+      db: await _database.path,
+      previewId: review.previewId,
+      undo: review.undo,
     ),
   );
 
@@ -119,7 +147,8 @@ final class EngineStorageMaintenance implements StorageMaintenance, CategoryRese
 
   @override
   Future<int> clearAllDownloads(String previewId) => checkedDownload(
-    () async => api.storageClearAll(db: await _database.path, previewId: previewId),
+    () async =>
+        api.storageClearAll(db: await _database.path, previewId: previewId),
   );
 
   @override
@@ -127,8 +156,12 @@ final class EngineStorageMaintenance implements StorageMaintenance, CategoryRese
       api.coverCacheSize(db: await _database.path, clear: clear);
 
   @override
-  Future<void> reindex({required bool categories, required bool approved}) async =>
-      api.storageReindex(
-        db: await _database.path, categories: categories, approved: approved,
-      );
+  Future<void> reindex({
+    required bool categories,
+    required bool approved,
+  }) async => api.storageReindex(
+    db: await _database.path,
+    categories: categories,
+    approved: approved,
+  );
 }

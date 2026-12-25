@@ -13,6 +13,7 @@ class ArtModel {
   final String id;
   final String label;
   final bool requiresKey;
+  final bool discoverable;
 
   const ArtModel({
     required this.provider,
@@ -20,6 +21,7 @@ class ArtModel {
     required this.id,
     required this.label,
     required this.requiresKey,
+    required this.discoverable,
   });
 
   @override
@@ -28,7 +30,8 @@ class ArtModel {
       address.hashCode ^
       id.hashCode ^
       label.hashCode ^
-      requiresKey.hashCode;
+      requiresKey.hashCode ^
+      discoverable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -39,5 +42,6 @@ class ArtModel {
           address == other.address &&
           id == other.id &&
           label == other.label &&
-          requiresKey == other.requiresKey;
+          requiresKey == other.requiresKey &&
+          discoverable == other.discoverable;
 }

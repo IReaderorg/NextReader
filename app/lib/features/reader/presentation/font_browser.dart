@@ -19,10 +19,12 @@ class FontBrowser extends StatefulWidget {
     required this.fonts,
     required this.catalog,
     required this.builtins,
+    this.initialFamily,
   });
   final ReaderFonts fonts;
   final FontCatalog catalog;
   final Widget builtins;
+  final String? initialFamily;
 
   @override
   State<FontBrowser> createState() => _FontBrowserState();
@@ -49,6 +51,18 @@ class _FontBrowserState extends State<FontBrowser> {
   int _revision = 0, _total = 0;
   bool _loading = false, _failed = false, _favorites = false, _busy = false;
   Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    final family = widget.initialFamily;
+    if (family == null || family.isEmpty) return;
+    _search.text = family;
+    _section = _Section.google;
+    // The local catalog includes saved variants. Opening the preset family
+    // starts no preview request or download.
+    unawaited(_load());
+  }
 
   @override
   void dispose() {

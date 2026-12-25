@@ -257,7 +257,11 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Export quote card'));
+      await tester.tap(find.byType(PopupMenuButton<VoidCallback>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<VoidCallback>, 'Export quote card'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Export quote card'), findsOneWidget);
       expect(find.text('Copy Markdown blockquote'), findsOneWidget);

@@ -21,6 +21,7 @@ final class PlaybackControls {
     this.available,
     this.preferences,
     this.book,
+    this.allowLocal,
     NarrationSequence? sequence,
   }) : _selected = opened,
        sequence = sequence ?? NarrationSequence(repository);
@@ -32,21 +33,37 @@ final class PlaybackControls {
   final bool Function(int offset)? available;
   final ListeningPreferences? preferences;
   final ListeningBook? book;
+  final bool Function()? allowLocal;
 
   Narration _selected;
   Narration get selected => _selected;
   int _offset = 0;
   int get offset => _offset;
   int? _requested;
-  late bool? _continuous = preferences?.value.autoNext;
+  bool? _continuous;
   bool _detached = false;
   SpeechState _state = const SpeechState();
   SpeechPassages? _passages;
 
   bool get translated => book?.isTranslated == true;
   bool get continued => sequence.owns(opened.id, _state.chapterId);
+  // The narration sequence uses identity to revoke only this player's queue.
+  late final bool Function() _localGate = _canQueueLocally;
+
+  bool _canQueueLocally() =>
+      !_detached &&
+      repository is LocalSpeechQueue &&
+      book?.saved != null &&
+      book?.remember == true &&
+      !_state.online &&
+      allowLocal?.call() == true;
+  bool get canContinue => load != null && (!translated || _localGate());
   bool get automatic =>
-      !translated && (_continuous ?? (continued && sequence.automatic));
+      canContinue &&
+      (!translated || !continued || !sequence.loadFailed) &&
+      (preferences?.value.autoNext ??
+          _continuous ??
+          (continued && sequence.automatic));
   SpeechAction get action => _state.actionFor(selected);
   bool get active => action != SpeechAction.start;
   SpeechPassages get passages => _passages ??= SpeechPassages(selected.text);
@@ -59,7 +76,8 @@ final class PlaybackControls {
     if (!continued) return;
     final current = sequence.playing(state.chapterId);
     if (current != null) {
-      _select(current, sequence.offsetFor(opened.id, state.chapterId));
+      final at = sequence.offsetFor(opened.id, state.chapterId);
+      if (book?.follow(current, at) != false) _select(current, at);
     }
   }
 
@@ -71,43 +89,89 @@ final class PlaybackControls {
     _requested = null;
   }
 
-  void detach() => _detached = true;
+  void revokeLocal() => sequence.revokeLocal(_localGate);
 
-  Future<void> toggle({SpeechServer? server}) async {
-    if (_detached) return;
+  void detach() {
+    _detached = true;
+    revokeLocal();
+  }
+
+  Future<void> toggle({
+    SpeechServer? server,
+    bool Function()? permitted,
+  }) async {
+    if (_detached || permitted?.call() == false) return;
     final chapter = selected;
     final starting = action == SpeechAction.start;
     final state = _state;
     if (starting) await sequence.disable();
-    if (_detached) return;
+    if (_detached || permitted?.call() == false || selected.id != chapter.id) {
+      return;
+    }
     await ToggleNarration(repository)(
       server != null && starting ? chapter.using(server) : chapter,
       state,
       offset: _requested,
     );
-    if (!starting) return;
+    if (!starting || _detached || permitted?.call() == false) return;
     _requested = null;
     if (load != null && (automatic || offset != 0 || chapter.id != opened.id)) {
       unawaited(_bind(chapter, automatic));
     }
   }
 
-  Future<void> _bind(Narration chapter, bool auto, {SpeechState? current}) =>
-      sequence.enable(
-        chapter.id,
-        load!,
-        origin: opened.id,
-        offset: offset,
-        automatic: auto,
-        selected: chapter,
-        current: current,
-      );
+  Future<Narration?> _localNext(int target) async {
+    final source = book!;
+    final playing = sequence.playing(sequence.latest?.chapterId);
+    if (playing == null ||
+        !_localGate() ||
+        !source.follow(playing, target - 1)) {
+      throw PlaybackFailure.stale;
+    }
+    if (source.index + target >= source.chapters.length) return null;
+    final next = await source.translatedJump(
+      target,
+      current: () =>
+          sequence.ownsLocal(_localGate) &&
+          _localGate() &&
+          sequence.latest?.chapterId == playing.id,
+    );
+    if (next == null) throw const MissingListeningTranslation();
+    return next.narration;
+  }
 
-  Future<void> setContinuous(bool value) async {
-    if (_detached || load == null || translated) return;
+  Future<void> _bind(Narration chapter, bool auto, {SpeechState? current}) {
+    final local = auto && chapter.translated;
+    return sequence.enable(
+      chapter.id,
+      local ? _localNext : load!,
+      origin: opened.id,
+      offset: offset,
+      automatic: auto,
+      selected: chapter,
+      current: current,
+      localAllowed: local ? _localGate : null,
+    );
+  }
+
+  Future<void> setContinuous(bool value, {bool Function()? permitted}) async {
+    if (_detached ||
+        load == null ||
+        (value && !canContinue) ||
+        permitted?.call() == false) {
+      return;
+    }
+    final before = selected;
+    if (!value) revokeLocal();
     await preferences?.update(autoNext: value);
     _continuous = value;
-    if (_detached || !active) return;
+    if (_detached ||
+        !active ||
+        (value && !canContinue) ||
+        permitted?.call() == false ||
+        selected.id != before.id) {
+      return;
+    }
     if (value || offset != 0 || selected.id != opened.id) {
       await _bind(selected, value, current: _state);
     } else {
@@ -121,11 +185,47 @@ final class PlaybackControls {
       load != null &&
       available?.call(target) == true;
 
-  Future<void> jump(int target) async {
+  Future<void> jump(int target, {bool Function()? permitted}) async {
     if (!canJump(target)) return;
-    if (!active) {
+    final before = selected;
+    final at = offset;
+    final playing = active;
+    bool current() =>
+        !_detached &&
+        permitted?.call() != false &&
+        offset == at &&
+        selected.id == before.id &&
+        active == playing;
+    if (!current()) return;
+    if (translated) {
+      final source = book!;
+      final next = await source.translatedJump(target, current: current);
+      if (!current()) throw PlaybackFailure.stale;
+      if (next == null) throw const MissingListeningTranslation();
+      if (playing) {
+        final accepted = await sequence.replace(
+          origin: opened.id,
+          after: before.id,
+          target: next.narration,
+          offset: target,
+          load: load!,
+          automatic: false,
+          active: current,
+          onAccepted: () => source.activate(next),
+        );
+        if (!accepted) throw PlaybackFailure.stale;
+      } else {
+        source.activate(next);
+      }
+      if (!_detached) _select(next.narration, target);
+      if (playing && automatic && permitted?.call() != false) {
+        await _bind(next.narration, true);
+      }
+      return;
+    }
+    if (!playing) {
       final part = await load!(target);
-      if (_detached) return;
+      if (!current()) return;
       if (part != null &&
           canJump(target) &&
           part.text.trim().isNotEmpty &&
@@ -140,7 +240,7 @@ final class PlaybackControls {
       load: load!,
       available: available!,
       automatic: automatic,
-      active: () => !_detached,
+      active: current,
     )) {
       return;
     }
@@ -207,16 +307,24 @@ final class PlaybackControls {
     required bool useTranslation,
     String? added,
     bool rulesChanged = false,
+    bool Function()? permitted,
   }) async {
     if (_detached || book == null) return;
     final at = offset;
     final before = selected;
+    final playing = active;
     final changed = await ChangeNarrationText(book!, sequence)(
       offset: at,
       before: before,
       playback: _state,
-      active: () => !_detached && offset == at && before.id == selected.id,
-      automatic: _continuous ?? sequence.automatic,
+      active: () =>
+          !_detached &&
+          permitted?.call() != false &&
+          offset == at &&
+          before.id == selected.id &&
+          active == playing,
+      automatic:
+          preferences?.value.autoNext ?? _continuous ?? sequence.automatic,
       translated: useTranslation,
       added: added,
       rulesChanged: rulesChanged,
@@ -224,5 +332,8 @@ final class PlaybackControls {
     if (_detached) return;
     if (changed == null) throw PlaybackFailure.stale;
     _select(changed, at);
+    if (playing && translated && automatic && permitted?.call() != false) {
+      await _bind(changed, true);
+    }
   }
 }

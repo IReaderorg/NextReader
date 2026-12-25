@@ -134,15 +134,19 @@ impl SqliteLibrary {
                 if item.book_id == 0 || !item.time.is_finite() || item.time <= 0.0 {
                     return Err("collection.invalid".into());
                 }
-                if by_book && newer
-                    .query_row(params![item.book_id, item.time], |row| row.get::<_, bool>(0))
-                    .map_err(db_error)?
+                if by_book
+                    && newer
+                        .query_row(params![item.book_id, item.time], |row| {
+                            row.get::<_, bool>(0)
+                        })
+                        .map_err(db_error)?
                 {
                     return Err("history.stale".into());
                 }
                 if remove
                     .execute(params![item.book_id, item.index, item.time])
-                    .map_err(db_error)? == 0
+                    .map_err(db_error)?
+                    == 0
                 {
                     return Err("history.stale".into());
                 }

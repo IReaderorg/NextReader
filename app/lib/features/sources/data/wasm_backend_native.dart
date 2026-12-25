@@ -61,11 +61,17 @@ final class NativeWasmBackend
   }
 
   @override
-  Future<void> clearSession(Source source, {required bool Function() approved}) async {
+  Future<void> clearSession(
+    Source source, {
+    required bool Function() approved,
+  }) async {
     try {
       final directory = await _dir();
       if (source.sha256.isEmpty || !approved()) {
-        throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.cookies);
+        throw const SourceFailure(
+          SourceIssue.changed,
+          operation: SourceOperation.cookies,
+        );
       }
       await api.wasmSourceClearSession(
         dir: directory,
@@ -574,12 +580,16 @@ final class NativeWasmBackend
   });
 
   @override
-  Future<String> read(Source source, RemoteChapter chapter) =>
-      _withChallenge(SourceOperation.read, source.id,
-          () async => _readChapter(await _dir(), source, chapter));
+  Future<String> read(Source source, RemoteChapter chapter) => _withChallenge(
+    SourceOperation.read,
+    source.id,
+    () async => _readChapter(await _dir(), source, chapter),
+  );
 
   Future<String> _readChapter(
-    String directory, Source source, RemoteChapter chapter,
+    String directory,
+    Source source,
+    RemoteChapter chapter,
   ) async {
     final pages = await api.wasmSourceChapterContent(
       dir: directory,

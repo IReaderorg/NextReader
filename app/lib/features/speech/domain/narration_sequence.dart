@@ -19,6 +19,9 @@ class NarrationSequence {
   String? _current;
   Narration? _queued;
   Narration? _confirmed;
+  bool Function()? _local;
+  bool _preparing = false;
+  bool ownsLocal(bool Function() owner) => identical(_local, owner);
 
   /// Never expose speculative text until its native chapter ID is confirmed.
   Narration? playing(String? id) {
@@ -64,11 +67,27 @@ class NarrationSequence {
     int offset = 0,
     bool automatic = true,
     Narration? selected,
+    bool Function()? localAllowed,
   }) async {
     if (_subscription != null) await disable();
+    if (localAllowed?.call() == false) return;
     _bind(origin ?? id, id, offset, load, automatic, current);
     _confirmed = selected?.id == id ? selected : null;
-    if (automatic) await _prepare();
+    if (!automatic) return;
+    if (selected?.translated == true) {
+      final queue = _repository;
+      if (queue is! LocalSpeechQueue || localAllowed == null) {
+        _automatic = false;
+        _load = null;
+        return;
+      }
+      _local = localAllowed;
+      final native = queue.latestSpeech;
+      if (native?.chapterId == id) _latest = native;
+      _advanceLocal();
+    } else {
+      await _prepare();
+    }
   }
 
   void _bind(
@@ -172,8 +191,50 @@ class NarrationSequence {
   Future<void> disable() async {
     final id = _current;
     final clear = _queued != null;
+    final local = _local != null;
     _reset();
-    if (id != null && clear) await _repository.enqueue(id, null);
+    if (id != null && clear) {
+      if (local) {
+        await (_repository as LocalSpeechQueue).enqueueLocal(id, null);
+      } else {
+        await _repository.enqueue(id, null);
+      }
+    }
+  }
+
+  /// A translated successor belongs to this open player only. Leave the
+  /// current chapter and any unrelated player's queue untouched.
+  void revokeLocal(bool Function() owner) {
+    if (!ownsLocal(owner)) return;
+    final id = _current;
+    final clear = _queued != null;
+    _generation++;
+    _preparing = false;
+    _local = null;
+    _load = null;
+    _automatic = false;
+    _queued = null;
+    _loadFailed = true;
+    if (id != null && clear) {
+      unawaited((_repository as LocalSpeechQueue).enqueueLocal(id, null));
+    }
+    _updates.add(null);
+  }
+
+  void _advanceLocal() {
+    final allowed = _local;
+    if (allowed == null) return;
+    if (!allowed() || _latest?.online == true) {
+      revokeLocal(allowed);
+      return;
+    }
+    if (!_preparing &&
+        _queued == null &&
+        _load != null &&
+        _latest?.chapterId == _current &&
+        _latest?.phase == SpeechPhase.speaking) {
+      unawaited(_prepare());
+    }
   }
 
   void _onPlayback(SpeechState state) {
@@ -185,42 +246,79 @@ class NarrationSequence {
       return;
     }
     _latest = state;
-    if (id == _current || id == _switching) return;
+    if (id == _current || id == _switching) {
+      if (id == _current && _switching == null) _advanceLocal();
+      return;
+    }
     if (id != _queued?.id) {
       _reset();
       return;
     }
     _current = id;
     _confirmed = _queued;
+    // Very short chapters can finish before the enqueue acknowledgement.
+    // The native transition supersedes that pending response.
+    _generation++;
+    _preparing = false;
     _offset++;
     _updates.add(null);
     _queued = null;
-    unawaited(_prepare());
+    if (_local != null) {
+      _advanceLocal();
+    } else {
+      unawaited(_prepare());
+    }
   }
 
   Future<void> _prepare() async {
     final generation = ++_generation;
     final id = _current!;
+    _preparing = true;
     try {
       final chapter = await _load!(_offset + 1);
       if (generation != _generation) return;
+      final allowed = _local;
+      if (allowed != null && (!allowed() || _latest?.online == true)) {
+        revokeLocal(allowed);
+        return;
+      }
+      if (allowed != null &&
+          (_latest?.chapterId != id ||
+              _latest?.phase != SpeechPhase.speaking)) {
+        return;
+      }
       if (chapter == null) {
         _lastChapter = true;
         _load = null;
         return;
       }
-      if (!_valid(chapter, id)) {
+      if (!_valid(chapter, id) || chapter.translated != (allowed != null)) {
         throw const FormatException('Invalid next chapter');
       }
       _queued = chapter;
-      await _repository.enqueue(id, chapter);
+      if (allowed == null) {
+        await _repository.enqueue(id, chapter);
+      } else {
+        final accepted = await (_repository as LocalSpeechQueue).enqueueLocal(
+          id,
+          chapter,
+        );
+        if (generation != _generation) return;
+        if (!accepted) {
+          _queued = null;
+          if (_latest?.phase != SpeechPhase.paused) revokeLocal(allowed);
+        }
+      }
     } catch (_) {
       if (generation != _generation) return;
       _loadFailed = true;
       _queued = null;
       _load = null;
     } finally {
-      if (generation == _generation) _updates.add(null);
+      if (generation == _generation) {
+        _preparing = false;
+        _updates.add(null);
+      }
     }
   }
 
@@ -233,6 +331,8 @@ class NarrationSequence {
     _automatic = false;
     _latest = null;
     _load = null;
+    _local = null;
+    _preparing = false;
     _offset = 0;
     _loadFailed = _lastChapter = false;
     _updates.add(null);

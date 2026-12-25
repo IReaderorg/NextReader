@@ -44,7 +44,11 @@ Future<T?> pickLibraryDocument<T>({
     }
   }
   final file = await pickInputFile(
-    backup ? null : extension == null ? const ['txt', 'md', 'epub', 'pdf'] : [extension],
+    backup
+        ? null
+        : extension == null
+        ? const ['txt', 'md', 'epub', 'pdf']
+        : [extension],
   );
   if (file == null) return null;
   return withPickedFile(file, snapshot: backup, local: local, bytes: bytes);
@@ -60,13 +64,20 @@ Future<Stream<List<int>>?> pickFontStream() =>
 
 const maxArtworkBytes = 10 * 1024 * 1024;
 
-Future<Stream<List<int>>?> pickReaderBackdropStream({bool artwork = false}) async {
+Future<Stream<List<int>>?> pickReaderBackdropStream({
+  bool artwork = false,
+}) async {
   if (!_android) {
-    final file = await pickInputFile(artwork ? const ['png', 'jpg', 'jpeg', 'webp'] : const ['png', 'jpg', 'jpeg']);
+    final file = await pickInputFile(
+      artwork
+          ? const ['png', 'jpg', 'jpeg', 'webp']
+          : const ['png', 'jpg', 'jpeg'],
+    );
     if (file == null) return null;
     // Reject known oversized files before fetching even the first slice.
     // The store still limits streamed bytes when metadata is absent or wrong.
-    if ((file.lengthSync() ?? 0) > (artwork ? maxArtworkBytes : ReaderBackdropStore.maxBytes)) {
+    if ((file.lengthSync() ?? 0) >
+        (artwork ? maxArtworkBytes : ReaderBackdropStore.maxBytes)) {
       throw const BackdropFailure(
         BackdropIssue.tooLarge,
         BackdropOperation.pick,
@@ -74,7 +85,9 @@ Future<Stream<List<int>>?> pickReaderBackdropStream({bool artwork = false}) asyn
     }
     return file.readAsByteStream();
   }
-  final bytes = await _documents.invokeMethod<Uint8List>(artwork ? 'pickArtwork' : 'pick');
+  final bytes = await _documents.invokeMethod<Uint8List>(
+    artwork ? 'pickArtwork' : 'pick',
+  );
   return bytes == null ? null : Stream.value(bytes);
 }
 

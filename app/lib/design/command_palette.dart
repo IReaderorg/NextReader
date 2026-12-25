@@ -44,7 +44,10 @@ Future<void> showCommandPalette(
   final chosen = await showDialog<CommandAction>(
     context: context,
     builder: (_) => CommandPaletteDialog(
-      actions: actions, search: search, active: active, policy: policy,
+      actions: actions,
+      search: search,
+      active: active,
+      policy: policy,
     ),
   );
   if (chosen == null) return;
@@ -137,7 +140,11 @@ class _ShortcutRow extends StatelessWidget {
 
 class CommandPaletteDialog extends StatefulWidget {
   const CommandPaletteDialog({
-    super.key, required this.actions, this.search, this.active, this.policy,
+    super.key,
+    required this.actions,
+    this.search,
+    this.active,
+    this.policy,
   });
   final List<CommandAction> actions;
   final Future<CommandPage> Function(String)? search;
@@ -161,8 +168,11 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
   Future<CommandPage> Function()? _next;
   ModalRoute<dynamic>? _route;
 
-  bool get _active => mounted && !_closed &&
-      widget.active?.call() != false && _route?.isCurrent == true;
+  bool get _active =>
+      mounted &&
+      !_closed &&
+      widget.active?.call() != false &&
+      _route?.isCurrent == true;
 
   @override
   void initState() {
@@ -199,7 +209,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     });
     final route = _route;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && route?.isActive == true) route!.navigator?.removeRoute(route);
+      if (mounted && route?.isActive == true) {
+        route!.navigator?.removeRoute(route);
+      }
     });
   }
 
@@ -247,7 +259,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
       return ListTile(
         title: Text(labels.shelfLoadFailed),
         trailing: IconButton(
-          icon: const Icon(Icons.refresh), tooltip: labels.retry, onPressed: _load,
+          icon: const Icon(Icons.refresh),
+          tooltip: labels.retry,
+          onPressed: _load,
         ),
       );
     }
@@ -294,7 +308,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
 
   @override
   Widget build(BuildContext context) {
-    if (_closed || widget.active?.call() == false) return const SizedBox.shrink();
+    if (_closed || widget.active?.call() == false) {
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final labels = context.l10n;
@@ -313,15 +329,21 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     ];
     final count = filtered.length + _results.length;
     CommandAction itemAt(int index) => index < filtered.length
-        ? filtered[index] : _results[index - filtered.length];
+        ? filtered[index]
+        : _results[index - filtered.length];
     void submit() {
-      if (count > 0) _pick(itemAt(_selected >= 0 && _selected < count ? _selected : 0));
+      if (count > 0) {
+        _pick(itemAt(_selected >= 0 && _selected < count ? _selected : 0));
+      }
     }
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): submit,
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1, count),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1, count),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _move(1, count),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _move(-1, count),
       },
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),

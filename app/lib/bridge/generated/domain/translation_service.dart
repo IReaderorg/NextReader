@@ -7,6 +7,32 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Local preview for one explicitly approved follow-up. Never return the body.
+class NextTranslation {
+  final int chapterIndex;
+  final String title;
+  final String identity;
+
+  const NextTranslation({
+    required this.chapterIndex,
+    required this.title,
+    required this.identity,
+  });
+
+  @override
+  int get hashCode =>
+      chapterIndex.hashCode ^ title.hashCode ^ identity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NextTranslation &&
+          runtimeType == other.runtimeType &&
+          chapterIndex == other.chapterIndex &&
+          title == other.title &&
+          identity == other.identity;
+}
+
 enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
 
 enum TranslationIssue {

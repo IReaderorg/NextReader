@@ -1,5 +1,9 @@
 enum QuoteStyle {
-  paper, midnight, sepia, ocean, forest,
+  paper,
+  midnight,
+  sepia,
+  ocean,
+  forest,
   gradientSunset,
   gradientOcean,
   gradientForest,

@@ -1,7 +1,7 @@
 //! Shared local storage report and explicit cleanup of linked offline copies.
-mod selection;
 #[cfg(test)]
 mod all_downloads_tests;
+mod selection;
 
 use super::{INVALID, LIMIT, STORAGE, coordinated_edit, public_error, replaceable_links, write};
 use crate::{
@@ -32,10 +32,12 @@ pub fn reindex(db: &str, categories: bool, approved: bool) -> Result<(), String>
     }
     coordinated_edit(db, || {
         let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
-        let tx = library.connection()
+        let tx = library
+            .connection()
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| STORAGE)?;
-        let version: u32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))
+        let version: u32 = tx
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|_| STORAGE)?;
         if version != report.schema_version {
             return Err(STALE.into());
@@ -44,7 +46,8 @@ pub fn reindex(db: &str, categories: bool, approved: bool) -> Result<(), String>
             tx.execute_batch("REINDEX main.membership_by_category;")
         } else {
             tx.execute_batch("REINDEX main.offline_chapters; REINDEX main.chapter_read_flags;")
-        }.map_err(|_| STORAGE)?;
+        }
+        .map_err(|_| STORAGE)?;
         tx.commit().map_err(|_| STORAGE.into())
     })
 }

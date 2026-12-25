@@ -15,7 +15,6 @@ import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/backup_preview.dart';
 import '../../security/security_controller.dart';
 import '../../tracking/tracking.dart';
-import '../data/webdav_store.dart';
 import '../storage_scope.dart';
 import 'community_server.dart';
 import 'personal_panel.dart';
@@ -92,15 +91,26 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         option: config.wifiSyncEnabled ? s.providersStopWifi : null,
         onOption: (value) => stopPeer = value,
       );
-      if (!mounted || !approved || _config != config || _saving ||
+      if (!mounted ||
+          !approved ||
+          _config != config ||
+          _saving ||
           ModalRoute.isCurrentOf(context) != true ||
-          SecurityScope.maybeOf(context)?.sealed == true) return;
+          SecurityScope.maybeOf(context)?.sealed == true) {
+        return;
+      }
       final stopped = await disableAutomaticPersonalSync(context);
-      if (mounted && stopped && stopPeer && config.wifiSyncEnabled &&
-          _config == config && !_saving &&
+      if (mounted &&
+          stopped &&
+          stopPeer &&
+          config.wifiSyncEnabled &&
+          _config == config &&
+          !_saving &&
           ModalRoute.isCurrentOf(context) == true &&
           SecurityScope.maybeOf(context)?.sealed != true) {
-        await _save(() => _store.update(config.revision, wifiSyncEnabled: false));
+        await _save(
+          () => _store.update(config.revision, wifiSyncEnabled: false),
+        );
       }
     } finally {
       if (mounted) setState(() => _disabling = false);
@@ -305,10 +315,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
-            onPressed: () => copyText(
-              context,
-              'https://github.com/IReaderorg/IReader',
-            ),
+            onPressed: () =>
+                copyText(context, 'https://github.com/IReaderorg/IReader'),
             icon: const Icon(Icons.copy_rounded),
             label: Text(s.syncCopyRepository),
           ),
@@ -324,12 +332,15 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
             _Actions([
               if (canShareText)
                 TextButton.icon(
-                  onPressed: _saving ? null : () async {
-                    final result = await shareText(url);
-                    if (mounted && result == TextShareResult.unavailable) {
-                      notify(context, s.statsShareUnavailable);
-                    }
-                  },
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          final result = await shareText(url);
+                          if (mounted &&
+                              result == TextShareResult.unavailable) {
+                            notify(context, s.statsShareUnavailable);
+                          }
+                        },
                   icon: const Icon(Icons.share_outlined),
                   label: Text(s.syncShareUrl),
                 ),
@@ -470,7 +481,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             _ProviderCards(
                               drive: _drive,
                               personal: _personal,
-                              webDav: widget.library == null ? _personal : _webDav,
+                              webDav: widget.library == null
+                                  ? _personal
+                                  : _webDav,
                               wifi: _wifi,
                               wifiEnabled: config.wifiSyncEnabled,
                               disable: _saving || _disabling
@@ -479,7 +492,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             ),
                             KeyedSubtree(
                               key: _personal,
-                              child: PersonalSyncPanel(config: config, onChanged: widget.onChanged),
+                              child: PersonalSyncPanel(
+                                config: config,
+                                onChanged: widget.onChanged,
+                              ),
                             ),
                           ],
                           KeyedSubtree(key: _wifi, child: _network(config)),
@@ -513,7 +529,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             KeyedSubtree(
                               key: _webDav,
                               child: WebDavControls(
-                                store: const EngineWebDavStore(),
+                                store: webDavStore,
                                 onChanged: widget.onChanged,
                               ),
                             ),

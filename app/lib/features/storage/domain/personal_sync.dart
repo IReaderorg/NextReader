@@ -1,6 +1,20 @@
 enum PersonalProvider { disabled, supabase, drive, webDav }
+
 enum SyncTrigger { manual, launch, change }
-enum PersonalIssue { invalid, storage, network, schema, limit, changed, account, conflict, busy, cancelled, uncertain }
+
+enum PersonalIssue {
+  invalid,
+  storage,
+  network,
+  schema,
+  limit,
+  changed,
+  account,
+  conflict,
+  busy,
+  cancelled,
+  uncertain,
+}
 
 final class PersonalFailure implements Exception {
   const PersonalFailure(this.issue, this.operation);
@@ -9,22 +23,39 @@ final class PersonalFailure implements Exception {
 }
 
 typedef ReaderSnapshot = ({
-  int size, int lineHeight, int gap, int indent, bool immersive,
+  int size,
+  int lineHeight,
+  int gap,
+  int indent,
+  bool immersive,
 });
 
 final class SyncContent {
   const SyncContent({
-    required this.books, required this.chapters, required this.content,
-    required this.progress, required this.tracking, required this.reader,
-    required this.launch, required this.changes, required this.wifi,
+    required this.books,
+    required this.chapters,
+    required this.content,
+    required this.progress,
+    required this.tracking,
+    required this.reader,
+    required this.launch,
+    required this.changes,
+    required this.wifi,
   });
   final bool books, chapters, content, progress, tracking, reader;
   final bool launch, changes, wifi;
   bool get automatic => launch || changes;
 
   SyncContent copyWith({
-    bool? books, bool? chapters, bool? content, bool? progress, bool? tracking,
-    bool? reader, bool? launch, bool? changes, bool? wifi,
+    bool? books,
+    bool? chapters,
+    bool? content,
+    bool? progress,
+    bool? tracking,
+    bool? reader,
+    bool? launch,
+    bool? changes,
+    bool? wifi,
   }) => SyncContent(
     books: books ?? this.books,
     chapters: chapters ?? this.chapters,
@@ -40,10 +71,18 @@ final class SyncContent {
 
 final class PersonalSyncState {
   const PersonalSyncState({
-    required this.revision, required this.provider, required this.destination,
-    required this.supabaseUrl, required this.webDavUrl, required this.hasDrive,
-    required this.connected, required this.sharedSignIn, required this.content,
-    required this.lastSynced, required this.applied, required this.pending,
+    required this.revision,
+    required this.provider,
+    required this.destination,
+    required this.supabaseUrl,
+    required this.webDavUrl,
+    required this.hasDrive,
+    required this.connected,
+    required this.sharedSignIn,
+    required this.content,
+    required this.lastSynced,
+    required this.applied,
+    required this.pending,
     required this.reader,
   });
   final int revision;
@@ -78,17 +117,38 @@ abstract interface class PersonalSyncStore {
   Stream<PersonalSyncState> get changes;
   Future<PersonalSyncState> load();
   Future<String> setupSql();
-  Future<PersonalSyncState> save(int revision, {String url = '', String key = '', String? config});
+  Future<PersonalSyncState> save(
+    int revision, {
+    String url = '',
+    String key = '',
+    String? config,
+  });
   Future<String> export(int revision);
   Future<void> probe(int revision, String url, String? key);
   Future<PersonalSyncState> link(int revision, String url);
-  Future<PersonalSyncState> signIn(PersonalSyncState current, String email, String password);
+  Future<PersonalSyncState> signIn(
+    PersonalSyncState current,
+    String email,
+    String password,
+  );
   Future<PersonalSyncState> activate(int revision, PersonalProvider provider);
   Future<String> davDestination(String folder);
-  Future<PersonalSyncState> configureDav(int revision, String url, String username, String password);
+  Future<PersonalSyncState> configureDav(
+    int revision,
+    String url,
+    String username,
+    String password,
+  );
   Future<PersonalSyncState> disconnect(int revision, {required bool clear});
-  Future<PersonalSyncState> select(PersonalSyncState current, SyncContent content);
-  Future<PersonalSyncState> sync(PersonalSyncState current, SyncTrigger trigger, ReaderSnapshot? reader);
+  Future<PersonalSyncState> select(
+    PersonalSyncState current,
+    SyncContent content,
+  );
+  Future<PersonalSyncState> sync(
+    PersonalSyncState current,
+    SyncTrigger trigger,
+    ReaderSnapshot? reader,
+  );
   Future<void> cancel();
   void dispose();
 }

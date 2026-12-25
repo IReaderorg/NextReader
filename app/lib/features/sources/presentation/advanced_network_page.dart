@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
@@ -55,42 +55,52 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
         builder: (_) => StreamBuilder<void>(
           stream: widget.registry.changes,
           builder: (_, _) => ListenableBuilder(
-          listenable: Listenable.merge([owner]),
-          builder: (dialog, _) {
-            final s = dialog.l10n;
-            final security = SecurityScope.maybeOf(dialog);
-            final valid = security?.sealed != true && visible();
-            return AlertDialog(
-              scrollable: true,
-              title: Text(s.networkClear),
-              content: !valid
-                  ? Text(s.catalogChanged)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(source.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        Text(s.sourceReportId(source.id), textDirection: TextDirection.ltr),
-                        Text(s.sourceReportVersion(source.version)),
-                        Text(s.sourceReportBase(source.base.origin)),
-                        Text(s.sourceReportFingerprint(source.sha256), textDirection: TextDirection.ltr),
-                        const Divider(),
-                        Text(s.networkClearHint),
-                        Text(s.networkBrowser),
-                      ],
-                    ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialog, false),
-                  child: Text(s.cancel),
-                ),
-                if (valid)
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialog, true),
-                    child: Text(s.networkClear),
+            listenable: Listenable.merge([owner]),
+            builder: (dialog, _) {
+              final s = dialog.l10n;
+              final security = SecurityScope.maybeOf(dialog);
+              final valid = security?.sealed != true && visible();
+              return AlertDialog(
+                scrollable: true,
+                title: Text(s.networkClear),
+                content: !valid
+                    ? Text(s.catalogChanged)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            source.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            s.sourceReportId(source.id),
+                            textDirection: TextDirection.ltr,
+                          ),
+                          Text(s.sourceReportVersion(source.version)),
+                          Text(s.sourceReportBase(source.base.origin)),
+                          Text(
+                            s.sourceReportFingerprint(source.sha256),
+                            textDirection: TextDirection.ltr,
+                          ),
+                          const Divider(),
+                          Text(s.networkClearHint),
+                          Text(s.networkBrowser),
+                        ],
+                      ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: Text(s.cancel),
                   ),
-              ],
-            );
-          },
+                  if (valid)
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: Text(s.networkClear),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       );
@@ -100,9 +110,12 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
     } catch (error) {
       if (mounted && approved()) {
         final s = context.l10n;
-        notify(context, error is SourceFailure && error.issue == SourceIssue.changed
-            ? s.catalogChanged
-            : s.networkFailed);
+        notify(
+          context,
+          error is SourceFailure && error.issue == SourceIssue.changed
+              ? s.catalogChanged
+              : s.networkFailed,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -123,7 +136,8 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
             if (load.hasError) {
               return Center(
                 child: TextButton(
-                  onPressed: () => setState(() => _loaded = widget.registry.reload()),
+                  onPressed: () =>
+                      setState(() => _loaded = widget.registry.reload()),
                   child: Text(s.retry),
                 ),
               );
@@ -135,7 +149,9 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
               stream: widget.registry.changes,
               builder: (context, _) {
                 final sources = security?.session.adultLocked == true
-                    ? widget.registry.entries.where((e) => !e.source.adult).toList()
+                    ? widget.registry.entries
+                          .where((e) => !e.source.adult)
+                          .toList()
                     : widget.registry.entries;
                 return ListView.builder(
                   itemCount: 2 + (sources.isEmpty ? 1 : sources.length),
@@ -155,7 +171,10 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
                             trailing: result.hasError
                                 ? IconButton(
                                     tooltip: s.retry,
-                                    onPressed: () => setState(() => _agent = widget.backend.hostUserAgent()),
+                                    onPressed: () => setState(
+                                      () => _agent = widget.backend
+                                          .hostUserAgent(),
+                                    ),
                                     icon: const Icon(Icons.refresh),
                                   )
                                 : agent == null
@@ -179,14 +198,24 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
                         ],
                       );
                     }
-                    if (sources.isEmpty) return ListTile(title: Text(s.noSources));
+                    if (sources.isEmpty) {
+                      return ListTile(title: Text(s.noSources));
+                    }
                     final entry = sources[index - 2];
                     final source = entry.source;
                     final identified = source.sha256.length == 64;
                     return ListTile(
                       leading: SourceBadge(source.name),
-                      title: Text(source.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(identified ? sourceSubtitle(source) : s.sourceReportMissing),
+                      title: Text(
+                        source.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        identified
+                            ? sourceSubtitle(source)
+                            : s.sourceReportMissing,
+                      ),
                       trailing: const Icon(Icons.delete_outline),
                       enabled: identified && !_busy,
                       onTap: () => _clear(entry),

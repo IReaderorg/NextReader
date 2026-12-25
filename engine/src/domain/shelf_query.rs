@@ -191,7 +191,10 @@ impl ShelfScope {
     pub fn new(mut query: ShelfQuery, categories: Vec<Category>) -> Self {
         let mut tabs = Vec::new();
         let mut indices = HashMap::new();
-        let archived = query.filters.iter().any(|item| item.filter == ShelfFilter::Archived && item.include);
+        let archived = query
+            .filters
+            .iter()
+            .any(|item| item.filter == ShelfFilter::Archived && item.include);
         if archived {
             // Recovery must include categorized books even when the ordinary
             // shelf hides its All tab or restricts it to uncategorized books.
@@ -246,7 +249,13 @@ impl ShelfScope {
         self.observe_organized(book, memberships, false, 0);
     }
 
-    pub fn observe_organized(&mut self, book: BookSummary, memberships: &[u32], archived: bool, pinned_order: u64) {
+    pub fn observe_organized(
+        &mut self,
+        book: BookSummary,
+        memberships: &[u32],
+        archived: bool,
+        pinned_order: u64,
+    ) {
         self.library_count += 1;
         if archived != self.archived {
             return;
@@ -332,7 +341,11 @@ impl ShelfScope {
         };
         self.candidates.push(Candidate {
             id: book.id,
-            pin_order: if pinned_order == 0 { u64::MAX } else { pinned_order },
+            pin_order: if pinned_order == 0 {
+                u64::MAX
+            } else {
+                pinned_order
+            },
             text,
             number,
             resume_time,
@@ -350,7 +363,10 @@ impl ShelfScope {
             } else {
                 primary.reverse()
             };
-            a.pin_order.cmp(&b.pin_order).then(ordered).then_with(|| a.id.cmp(&b.id))
+            a.pin_order
+                .cmp(&b.pin_order)
+                .then(ordered)
+                .then_with(|| a.id.cmp(&b.id))
         });
         // max_by returns the last equal element. Reverse to prefer the first
         // visible book when two saved positions have identical timestamps.

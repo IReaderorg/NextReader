@@ -6,7 +6,7 @@ use super::{
 };
 use crate::domain::community::{
     CharacterArtItem, CommunityArtDraft, CommunityBookDraft, CommunityBookItem,
-    CommunityChapterItem, ModerationStatus, validation,
+    CommunityChapterItem, validation,
 };
 use std::collections::HashSet;
 
@@ -183,9 +183,27 @@ pub(super) fn artwork_row(row: &Value) -> Option<CharacterArtItem> {
 
 pub fn art(db: &str, limit: i32) -> Result<Vec<CharacterArtItem>> {
     let (limit, _) = page(limit, 0)?;
+    gallery(db, limit, None)
+}
+
+pub fn art_for_book(db: &str, book_title: String, approved: bool) -> Result<Vec<CharacterArtItem>> {
+    if !approved {
+        return Err("community.consent".into());
+    }
+    let title = bounded(&book_title, 512)?;
+    if title.is_empty() || title.chars().any(char::is_control) {
+        return Err(REJECTED.into());
+    }
+    gallery(db, 50, Some(title))
+}
+
+fn gallery(db: &str, limit: usize, title: Option<&str>) -> Result<Vec<CharacterArtItem>> {
     let client = Client::public(db, Role::Library)?;
-    let rows = Select::new(remote::ART)
-        .eq("status", "APPROVED")
+    let mut selection = Select::new(remote::ART).eq("status", "APPROVED");
+    if let Some(title) = title {
+        selection = selection.eq("book_title", title);
+    }
+    let rows = selection
         .order("submitted_at.desc")
         .limit(limit)
         .load(&client)?;
@@ -206,10 +224,14 @@ pub fn art(db: &str, limit: i32) -> Result<Vec<CharacterArtItem>> {
         .iter()
         .filter_map(|row| field(row, "art_id"))
         .collect();
+    client.current()?;
     Ok(rows
         .iter()
+        .filter(|row| {
+            field(row, "status") == Some("APPROVED")
+                && title.is_none_or(|title| field(row, "book_title") == Some(title))
+        })
         .filter_map(artwork_row)
-        .filter(|item| item.status == ModerationStatus::Approved)
         .map(|mut item| {
             item.liked_by_me = liked.contains(item.id.as_str());
             item
@@ -217,27 +239,82 @@ pub fn art(db: &str, limit: i32) -> Result<Vec<CharacterArtItem>> {
         .collect())
 }
 
-/// Only a server-confirmed approved item can authorize the external download.
-/// Decoding uses the same bounded raster policy as search thumbnails.
-pub fn artwork(db: &str, art_id: String) -> Result<Vec<u8>> {
-    let art_id = id(&art_id)?;
-    let client = Client::new(db)?;
+fn approved_art(client: &Client<'_>, art_id: &str) -> Result<Value> {
     let rows = Select::new(remote::ART)
         .fields("id,status,image_url,thumbnail_url")
         .eq("id", art_id)
         .eq("status", "APPROVED")
         .limit(1)
-        .load(&client)?;
-    let row = rows.first().ok_or(ABSENT)?;
-    if field(row, "id") != Some(art_id) || values::status(row) != ModerationStatus::Approved {
+        .load(client)?;
+    let row = rows.into_iter().next().ok_or(ABSENT)?;
+    if field(&row, "id") != Some(art_id) || field(&row, "status") != Some("APPROVED") {
         return Err(ABSENT.into());
     }
-    let raw = field(row, "thumbnail_url")
-        .or_else(|| field(row, "image_url"))
+    Ok(row)
+}
+
+/// Only a server-confirmed approved item can authorize the external download.
+/// Decoding uses the same bounded raster policy as search thumbnails.
+pub fn artwork(db: &str, art_id: String) -> Result<Vec<u8>> {
+    let art_id = id(&art_id)?;
+    let client = Client::new(db)?;
+    let row = approved_art(&client, art_id)?;
+    let raw = field(&row, "thumbnail_url")
+        .or_else(|| field(&row, "image_url"))
         .ok_or(INVALID)?;
     let url = https(raw, true)?;
     let bytes = client.external(url, 4 * 1024 * 1024, Duration::from_secs(15))?;
     crate::data::cover::thumbnail(&bytes).map_err(|_| INVALID.into())
+}
+
+pub fn art_detail(
+    db: &str,
+    art_id: String,
+    approved_url: String,
+    approved: bool,
+) -> Result<Vec<u8>> {
+    if !approved {
+        return Err("community.consent".into());
+    }
+    let art_id = id(&art_id)?;
+    let expected = https(bounded(&approved_url, 4096)?, true)?;
+    let client = Client::new(db)?;
+    let row = approved_art(&client, art_id)?;
+    let raw = field(&row, "image_url")
+        .or_else(|| field(&row, "thumbnail_url"))
+        .ok_or(INVALID)?;
+    let url = https(raw, true)?;
+    if url != expected {
+        return Err(STALE.into());
+    }
+    // Same still-image budget and metadata-free PNG as an explicit save.
+    let bytes = client.external(url, 10 * 1024 * 1024, Duration::from_secs(15))?;
+    let pixels = discord_image(&bytes)?;
+    client.current()?;
+    Ok(pixels)
+}
+
+pub fn report_art(db: &str, art_id: String, reason: String, approved: bool) -> Result<()> {
+    if !approved {
+        return Err("community.consent".into());
+    }
+    let art_id = id(&art_id)?;
+    let reason = bounded(&reason, 512)?;
+    if reason.is_empty() || reason.chars().any(char::is_control) {
+        return Err(REJECTED.into());
+    }
+    let client = Client::signed(db, Role::Library)?;
+    approved_art(&client, art_id)?;
+    let report = json!({"art_id":art_id,"reporter_id":client.user()?,"reason":reason});
+    // Reports have no client idempotency key. A lost acknowledgement must
+    // not cause a second insert.
+    client
+        .insert(remote::ART_REPORTS, report, None, false)
+        .map_err(|error| match error.as_str() {
+            TIMEOUT | UNAVAILABLE => PARTIAL.into(),
+            _ => error,
+        })?;
+    Ok(())
 }
 
 pub fn submit_art(db: &str, input: CommunityArtDraft) -> Result<CharacterArtItem> {

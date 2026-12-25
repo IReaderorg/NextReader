@@ -2,8 +2,8 @@
 //! not advance cloud_state.revision on edits. Recheck each outgoing batch,
 //! the complete manifest and the final report against their exact inputs.
 use super::{
-    BATCH, Client, CloudSyncState, LIMIT, MAX_CHANGES, MAX_DATA, REMOTE, STORAGE, db_error, transaction,
-    valid_text,
+    BATCH, Client, CloudSyncState, LIMIT, MAX_CHANGES, MAX_DATA, REMOTE, STORAGE, db_error,
+    transaction, valid_text,
 };
 use crate::{
     data::cloud_sync::{STALE, now},
@@ -138,7 +138,8 @@ impl Client<'_> {
         verify: impl FnOnce(&Connection) -> Result<(), String>,
     ) -> Result<(), String> {
         let mut url = self.url("synced_books")?;
-        url.query_pairs_mut().append_pair("on_conflict", "user_id,book_id");
+        url.query_pairs_mut()
+            .append_pair("on_conflict", "user_id,book_id");
         let bytes = serde_json::to_vec(value).map_err(|_| LIMIT)?;
         self.send_checked(
             "POST",
@@ -177,12 +178,15 @@ impl Client<'_> {
         });
         match rows.as_slice() {
             [] => (),
-            [row] if row.user_id == self.account.user && row.manifest == manifest => return Ok(None),
+            [row] if row.user_id == self.account.user && row.manifest == manifest => {
+                return Ok(None);
+            }
             _ => return Err(MANIFEST_CONFLICT.into()),
         }
         let body = serde_json::to_vec(&json!({
             "user_id": self.account.user, "manifest": manifest, "updated_at": now()?,
-        })).map_err(|_| LIMIT)?;
+        }))
+        .map_err(|_| LIMIT)?;
         if body.len() > MAX_DATA {
             return Err(LIMIT.into());
         }
@@ -210,9 +214,7 @@ impl Client<'_> {
                         .collect(),
                 )
             };
-            self.upload_books(&body, |conn| {
-                verify(conn, chunk, Some(chunk[0].id))
-            })?;
+            self.upload_books(&body, |conn| verify(conn, chunk, Some(chunk[0].id)))?;
         }
         let remote = self.pull(true)?;
         if let Some(body) = manifest {

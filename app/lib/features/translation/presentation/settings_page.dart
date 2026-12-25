@@ -52,6 +52,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
   void _rulesChanged(TranslationSettings next) {
     if (mounted) setState(() => _changed = next);
   }
+
   _GlossarySync? _syncing;
   bool _resetting = false;
 
@@ -146,7 +147,8 @@ class _SettingsState extends State<TranslationSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final scrollTabs = MediaQuery.sizeOf(context).width < 380 ||
+    final scrollTabs =
+        MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(14) > 17;
     return DefaultTabController(
       length: 4,
@@ -156,147 +158,167 @@ class _SettingsState extends State<TranslationSettingsPage> {
           bottom: TabBar(
             isScrollable: scrollTabs,
             tabAlignment: scrollTabs ? TabAlignment.start : TabAlignment.fill,
-            labelPadding: EdgeInsets.symmetric(horizontal: scrollTabs ? Space.md : Space.xs),
+            labelPadding: EdgeInsets.symmetric(
+              horizontal: scrollTabs ? Space.md : Space.xs,
+            ),
             tabs: [
-              for (final name in [s.suiteModels, s.suiteStyle, s.glossary, s.suiteCleanup])
-                Tab(height: 58, child: Text(name, maxLines: 2, textAlign: TextAlign.center)),
+              for (final name in [
+                s.suiteModels,
+                s.suiteStyle,
+                s.glossary,
+                s.suiteCleanup,
+              ])
+                Tab(
+                  height: 58,
+                  child: Text(name, maxLines: 2, textAlign: TextAlign.center),
+                ),
             ],
           ),
         ),
-      body: SafeArea(
-        child: FutureBuilder(
-          future: _settings,
-          builder: (context, result) {
-            if (result.connectionState != ConnectionState.done || _resetting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final data = _changed ?? result.data;
-            if (result.hasError || data == null) {
-              return EmptyPanel(
-                title: s.readingRuleLoadFailed,
-                message: s.readingRuleLoadHint,
-                action: Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: _reset,
-                      child: Text(s.readingRuleResetSettings),
-                    ),
-                    FilledButton(onPressed: _refresh, child: Text(s.retry)),
-                  ],
-                ),
-              );
-            }
-            final server = data.server;
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: TranslationServerEditor(
-                  repository: widget.repository,
-                  server: server,
-                  savedModels: data.savedModels,
-                  onConflict: () async {
-                    if (mounted) notify(context, context.l10n.readingRuleServerConflict);
-                  },
-                  panels: (
-                    refresh: _refresh,
-                    actions: SettingsGroup(
-                      children: [
-                        if ((widget.service, server) case (final CatalogTranslator translator, final TranslationServer provider))
-                          CatalogTranslationTile(
-                            service: translator,
-                            server: provider,
-                            revision: data.rules.revision,
-                          ),
-                        if ((widget.shared, ReadingScope.maybeOf(context)) case (final shared?, final reading?))
-                          ActionTile(
-                            icon: Icons.people_outline_rounded,
-                            title: s.sharingTitle,
-                            subtitle: s.sharingSettingsHint,
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => CommunityTranslationSettings(
-                                  repository: shared, reading: reading,
+        body: SafeArea(
+          child: FutureBuilder(
+            future: _settings,
+            builder: (context, result) {
+              if (result.connectionState != ConnectionState.done ||
+                  _resetting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final data = _changed ?? result.data;
+              if (result.hasError || data == null) {
+                return EmptyPanel(
+                  title: s.readingRuleLoadFailed,
+                  message: s.readingRuleLoadHint,
+                  action: Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: _reset,
+                        child: Text(s.readingRuleResetSettings),
+                      ),
+                      FilledButton(onPressed: _refresh, child: Text(s.retry)),
+                    ],
+                  ),
+                );
+              }
+              final server = data.server;
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: TranslationServerEditor(
+                    repository: widget.repository,
+                    server: server,
+                    savedModels: data.savedModels,
+                    onConflict: () async {
+                      if (mounted) {
+                        notify(context, context.l10n.readingRuleServerConflict);
+                      }
+                    },
+                    panels: (
+                      refresh: _refresh,
+                      actions: SettingsGroup(
+                        children: [
+                          if ((widget.service, server) case (
+                            final CatalogTranslator translator,
+                            final TranslationServer provider,
+                          ))
+                            CatalogTranslationTile(
+                              service: translator,
+                              server: provider,
+                              revision: data.rules.revision,
+                            ),
+                          if ((widget.shared, ReadingScope.maybeOf(context))
+                              case (final shared?, final reading?))
+                            ActionTile(
+                              icon: Icons.people_outline_rounded,
+                              title: s.sharingTitle,
+                              subtitle: s.sharingSettingsHint,
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => CommunityTranslationSettings(
+                                    repository: shared,
+                                    reading: reading,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (widget.savedRepository != null &&
-                            widget.service != null)
-                          FutureBuilder<TranslationSnapshot>(
-                            future: _queue ??= widget.service!.state(),
-                            builder: (context, state) {
-                              final count =
-                                  state.data
-                                      ?.background(bookId: widget.bookId)
-                                      .where((task) => task.isActive)
-                                      .length ??
-                                  0;
-                              return ActionTile(
-                                icon: Icons.bookmarks_outlined,
-                                title: s.readingRuleSavedQueue,
-                                subtitle: count == 0
-                                    ? s.readingRuleSavedQueueHint
-                                    : s.readingRuleQueued(count),
-                                onTap: () async {
-                                  await Navigator.of(context).push<void>(
-                                    MaterialPageRoute(
-                                      builder: (_) => SavedTranslationsPage(
-                                      shared: widget.shared,
-                                        savedRepository:
-                                            widget.savedRepository!,
-                                        service: widget.service!,
-                                        repository: widget.repository,
-                                        bookId: widget.bookId,
+                          if (widget.savedRepository != null &&
+                              widget.service != null)
+                            FutureBuilder<TranslationSnapshot>(
+                              future: _queue ??= widget.service!.state(),
+                              builder: (context, state) {
+                                final count =
+                                    state.data
+                                        ?.background(bookId: widget.bookId)
+                                        .where((task) => task.isActive)
+                                        .length ??
+                                    0;
+                                return ActionTile(
+                                  icon: Icons.bookmarks_outlined,
+                                  title: s.readingRuleSavedQueue,
+                                  subtitle: count == 0
+                                      ? s.readingRuleSavedQueueHint
+                                      : s.readingRuleQueued(count),
+                                  onTap: () async {
+                                    await Navigator.of(context).push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => SavedTranslationsPage(
+                                          shared: widget.shared,
+                                          savedRepository:
+                                              widget.savedRepository!,
+                                          service: widget.service!,
+                                          repository: widget.repository,
+                                          bookId: widget.bookId,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                  if (mounted) {
-                                    _queue = null;
-                                    setState(() {});
-                                  }
-                                },
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                    glossary: ReadingRuleList(
-                      repository: widget.repository,
-                      rules: data.rules,
-                      kind: RuleKind.glossary,
-                      bookId: widget.bookId,
-                      bookTitle: widget.bookTitle,
-                      onUpdated: _rulesChanged,
-                      extra: SettingsGroup(children: [
-                        ActionTile(
-                          icon: Icons.cloud_sync_outlined,
-                          title: s.readingRuleSync,
-                          subtitle: s.readingRuleSyncHint,
-                          onTap: _syncing != null
-                              ? null
-                              : () => _syncGlossaries(data.rules.revision),
+                                    );
+                                    if (mounted) {
+                                      _queue = null;
+                                      setState(() {});
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                      glossary: ReadingRuleList(
+                        repository: widget.repository,
+                        rules: data.rules,
+                        kind: RuleKind.glossary,
+                        bookId: widget.bookId,
+                        bookTitle: widget.bookTitle,
+                        onUpdated: _rulesChanged,
+                        extra: SettingsGroup(
+                          children: [
+                            ActionTile(
+                              icon: Icons.cloud_sync_outlined,
+                              title: s.readingRuleSync,
+                              subtitle: s.readingRuleSyncHint,
+                              onTap: _syncing != null
+                                  ? null
+                                  : () => _syncGlossaries(data.rules.revision),
+                            ),
+                            if (_syncing == _GlossarySync.uploading)
+                              const LinearProgressIndicator(),
+                          ],
                         ),
-                        if (_syncing == _GlossarySync.uploading)
-                          const LinearProgressIndicator(),
-                      ]),
-                    ),
-                    cleanup: ReadingRuleList(
-                      repository: widget.repository,
-                      rules: data.rules,
-                      kind: RuleKind.replacement,
-                      bookId: widget.bookId,
-                      bookTitle: widget.bookTitle,
-                      onUpdated: _rulesChanged,
+                      ),
+                      cleanup: ReadingRuleList(
+                        repository: widget.repository,
+                        rules: data.rules,
+                        kind: RuleKind.replacement,
+                        bookId: widget.bookId,
+                        bookTitle: widget.bookTitle,
+                        onUpdated: _rulesChanged,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
-    ),
     );
   }
 }
@@ -327,7 +349,8 @@ class ReadingRuleList extends StatefulWidget {
 class _ReadingRuleListState extends State<ReadingRuleList> {
   late ReadingRules rules = widget.rules;
   late Future<List<TextRule>>? _presets = switch (widget.repository) {
-    final RuleTools tools when widget.kind == RuleKind.replacement && widget.onUpdated != null =>
+    final RuleTools tools
+        when widget.kind == RuleKind.replacement && widget.onUpdated != null =>
       tools.cleanupPresets(),
     _ => null,
   };
@@ -342,13 +365,17 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ReadingRuleList(
-          repository: widget.repository, rules: rules, kind: RuleKind.filter,
-          bookId: scope, bookTitle: scopeTitle,
+          repository: widget.repository,
+          rules: rules,
+          kind: RuleKind.filter,
+          bookId: scope,
+          bookTitle: scopeTitle,
         ),
       ),
     );
     await _reload();
   }
+
   late int? scope = widget.bookId;
   late String? scopeTitle = widget.bookTitle;
 
@@ -363,6 +390,7 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
       scopeTitle = book.title;
     });
   }
+
   String search = '';
   bool get glossary => widget.kind == RuleKind.glossary;
   bool get filter => widget.kind == RuleKind.filter;
@@ -436,20 +464,22 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
         )
         .toList();
     return Scaffold(
-      appBar: widget.onUpdated != null ? null : AppBar(
-        title: Text(switch (widget.kind) {
-          RuleKind.glossary => s.glossary,
-          RuleKind.replacement => s.readingRuleReplacements,
-          RuleKind.filter => s.readingRuleFilters,
-        }),
-        actions: [
-          IconButton(
-            tooltip: widget.kind.addLabel(s),
-            onPressed: _busy || _reloadFailed ? null : () => _edit(),
-            icon: const Icon(Icons.add_rounded),
-          ),
-        ],
-      ),
+      appBar: widget.onUpdated != null
+          ? null
+          : AppBar(
+              title: Text(switch (widget.kind) {
+                RuleKind.glossary => s.glossary,
+                RuleKind.replacement => s.readingRuleReplacements,
+                RuleKind.filter => s.readingRuleFilters,
+              }),
+              actions: [
+                IconButton(
+                  tooltip: widget.kind.addLabel(s),
+                  onPressed: _busy || _reloadFailed ? null : () => _edit(),
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
+            ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -467,7 +497,8 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
                 : ListView.builder(
                     key: PageStorageKey(widget.kind),
                     primary: false,
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(
                       Space.page,
                       Space.sm,
@@ -577,8 +608,15 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(s.cleanupPresets, style: Theme.of(context).textTheme.titleMedium),
-                Text(scope == null ? s.readingRuleGlobalHint : s.readingRuleBookHint),
+                Text(
+                  s.cleanupPresets,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  scope == null
+                      ? s.readingRuleGlobalHint
+                      : s.readingRuleBookHint,
+                ),
                 for (final preset in rows) _preset(preset),
               ],
             ),
@@ -590,10 +628,16 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
 
   Widget _preset(TextRule preset) {
     final s = context.l10n;
-    final current = rules.entries.where((rule) =>
-        rule.kind == RuleKind.filter && rule.bookId == scope &&
-        rule.source == preset.source && rule.isRegex == preset.isRegex &&
-        rule.matchCase == preset.matchCase).firstOrNull;
+    final current = rules.entries
+        .where(
+          (rule) =>
+              rule.kind == RuleKind.filter &&
+              rule.bookId == scope &&
+              rule.source == preset.source &&
+              rule.isRegex == preset.isRegex &&
+              rule.matchCase == preset.matchCase,
+        )
+        .firstOrNull;
     final (label, hint) = switch (preset.id) {
       'navigation' => (s.cleanupNavigation, s.suiteNavigation),
       'promotion' => (s.cleanupPromotion, s.suitePromotion),
@@ -607,14 +651,26 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
       subtitle: Text(hint),
       contentPadding: EdgeInsets.zero,
       value: current?.enabled ?? false,
-      onChanged: _busy || _reloadFailed ? null : (enabled) {
-        final rule = current?.toggle() ?? TextRule(
-          id: '', source: preset.source, target: preset.target,
-          kind: preset.kind, bookId: scope, enabled: enabled,
-          isRegex: preset.isRegex, matchCase: preset.matchCase,
-        );
-        _change((revision) => widget.repository.putRule(rule, revision: revision));
-      },
+      onChanged: _busy || _reloadFailed
+          ? null
+          : (enabled) {
+              final rule =
+                  current?.toggle() ??
+                  TextRule(
+                    id: '',
+                    source: preset.source,
+                    target: preset.target,
+                    kind: preset.kind,
+                    bookId: scope,
+                    enabled: enabled,
+                    isRegex: preset.isRegex,
+                    matchCase: preset.matchCase,
+                  );
+              _change(
+                (revision) =>
+                    widget.repository.putRule(rule, revision: revision),
+              );
+            },
     );
   }
 
@@ -625,21 +681,25 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
       children: [
         if (widget.onUpdated != null) ...[
           if (_presets case final presets?) _presetGroup(presets),
-          Row(children: [
-            Expanded(
-              child: Text(glossary ? s.suiteDictionary : s.suiteReplacements,
-                style: Theme.of(context).textTheme.titleMedium),
-            ),
-            const SizedBox(width: Space.xs),
-            Flexible(
-              fit: FlexFit.loose,
-              child: FilledButton.icon(
-                onPressed: _busy || _reloadFailed ? null : () => _edit(),
-                icon: const Icon(Icons.add),
-                label: Text(widget.kind.addLabel(s)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  glossary ? s.suiteDictionary : s.suiteReplacements,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            ),
-          ]),
+              const SizedBox(width: Space.xs),
+              Flexible(
+                fit: FlexFit.loose,
+                child: FilledButton.icon(
+                  onPressed: _busy || _reloadFailed ? null : () => _edit(),
+                  icon: const Icon(Icons.add),
+                  label: Text(widget.kind.addLabel(s)),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: Space.sm),
         ],
         if (widget.bookId != null || widget.repository is RuleTools) ...[
@@ -695,7 +755,7 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
             subtitle: s.readingRuleFiltersHint,
             onTap: _busy ? null : _filters,
           ),
-        if (widget.extra case final extra?) extra,
+        ?widget.extra,
         if (_busy) const LinearProgressIndicator(),
         if (empty) ...[
           const SizedBox(height: Space.section),

@@ -276,8 +276,11 @@ void main() {
       final native = StreamController<SpeechState>.broadcast(sync: true);
       addTearDown(native.close);
       final speech = TestSpeech(stream: native.stream);
-      final settings = ReadingPreferences(null);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'readTranslatedAloud.v1': true});
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      addTearDown(settings.dispose);
+      expect(settings.readTranslatedAloud, isTrue);
       final prefs = ListeningPreferences(LocalListeningStore());
       await prefs.load();
       await tester.pumpWidget(
@@ -308,6 +311,7 @@ void main() {
       final replacement = speech.switches.single;
       expect(replacement.$1, source.opened.id);
       expect(replacement.$2.text, first.text.toUpperCase());
+      expect(ReadingPreferences(store).readTranslatedAloud, isFalse);
       native.add(
         SpeechState(chapterId: replacement.$2.id, phase: SpeechPhase.paused),
       );

@@ -24,7 +24,10 @@ class _Catalog extends TestSettingsStore implements TranslationModelCatalog {
   }
 }
 
-Future<_Catalog> _open(WidgetTester tester, TranslationProviderKind provider) async {
+Future<_Catalog> _open(
+  WidgetTester tester,
+  TranslationProviderKind provider,
+) async {
   final store = _Catalog();
   await tester.pumpWidget(
     MaterialApp(
@@ -58,40 +61,45 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
-  testWidgets('refresh needs approval and search fills only the editable model', (tester) async {
-    const provider = TranslationProviderKind.ollama;
-    final catalog = await _open(tester, provider);
-    await _tap(tester, 'models-refresh');
-    expect(find.byKey(const Key('models-api-key')), findsNothing);
-    expect(find.text(provider.address), findsWidgets);
-    await tester.tap(find.text('Cancel').last);
-    await tester.pumpAndSettle();
-    expect(catalog.calls, isEmpty);
-    catalog.pending.complete(const [
-      TranslationModel('alpha', 'First'),
-      TranslationModel('beta', 'Second'),
-    ]);
-    await _tap(tester, 'models-refresh');
-    await _tap(tester, 'models-confirm');
-    expect(catalog.calls, [(provider, provider.address, '')]);
-    expect(find.text('manual-model'), findsOneWidget);
-    await _tap(tester, 'models-search');
-    final search = find.byKey(const Key('models-filter'));
-    await tester.enterText(search, 'BEta');
-    await tester.pump();
-    expect(find.text('First'), findsNothing);
-    await tester.enterText(search, 'sec');
-    await tester.pump();
-    await tester.tap(find.text('Second'));
-    await tester.pumpAndSettle();
-    expect(find.text('beta'), findsOneWidget);
-    expect(find.text('Keep my prompt'), findsOneWidget);
-    expect(find.text(provider.address), findsWidgets);
-    expect(catalog.settings.server, isNull);
-    expect(catalog.calls, hasLength(1));
-  });
+  testWidgets(
+    'refresh needs approval and search fills only the editable model',
+    (tester) async {
+      const provider = TranslationProviderKind.ollama;
+      final catalog = await _open(tester, provider);
+      await _tap(tester, 'models-refresh');
+      expect(find.byKey(const Key('models-api-key')), findsNothing);
+      expect(find.text(provider.address), findsWidgets);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(catalog.calls, isEmpty);
+      catalog.pending.complete(const [
+        TranslationModel('alpha', 'First'),
+        TranslationModel('beta', 'Second'),
+      ]);
+      await _tap(tester, 'models-refresh');
+      await _tap(tester, 'models-confirm');
+      expect(catalog.calls, [(provider, provider.address, '')]);
+      expect(find.text('manual-model'), findsOneWidget);
+      await _tap(tester, 'models-search');
+      final search = find.byKey(const Key('models-filter'));
+      await tester.enterText(search, 'BEta');
+      await tester.pump();
+      expect(find.text('First'), findsNothing);
+      await tester.enterText(search, 'sec');
+      await tester.pump();
+      await tester.tap(find.text('Second'));
+      await tester.pumpAndSettle();
+      expect(find.text('beta'), findsOneWidget);
+      expect(find.text('Keep my prompt'), findsOneWidget);
+      expect(find.text(provider.address), findsWidgets);
+      expect(catalog.settings.server, isNull);
+      expect(catalog.calls, hasLength(1));
+    },
+  );
 
-  testWidgets('a changed server drops the previous in-flight model list', (tester) async {
+  testWidgets('a changed server drops the previous in-flight model list', (
+    tester,
+  ) async {
     final catalog = await _open(tester, TranslationProviderKind.ollama);
     await _tap(tester, 'models-refresh');
     await tester.tap(find.byKey(const Key('models-confirm')));
@@ -121,7 +129,12 @@ void main() {
     await _tap(tester, 'models-refresh');
     final keyField = find.byKey(const Key('models-api-key'));
     expect(tester.widget<TextField>(keyField).obscureText, isTrue);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('models-confirm'))).onPressed, isNull);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('models-confirm')))
+          .onPressed,
+      isNull,
+    );
     await tester.enterText(keyField, 'synthetic');
     await _tap(tester, 'models-confirm');
     expect(catalog.calls, [(provider, provider.address, 'synthetic')]);

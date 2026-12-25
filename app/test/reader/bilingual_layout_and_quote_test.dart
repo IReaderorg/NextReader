@@ -17,31 +17,62 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../translation/translation_fixture.dart';
 
 void main() {
-  test('pairBilingualParagraphs skips blanks and handles uneven counts', () {
-    final equal = pairBilingualParagraphs(
-      'First.\n\nSecond.\r\n',
-      'Premier.\nDeuxieme.',
-    );
-    expect(equal, [
-      (original: 'First.', translated: 'Premier.'),
-      (original: 'Second.', translated: 'Deuxieme.'),
-    ]);
+  test(
+    'fresh translation choices remain independent across a restart',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      await settings.update(autoTranslateNext: true, bilingualMode: true);
+      for (final prefs in [settings, ReadingPreferences(store)]) {
+        expect(prefs.showTranslatedContent, isFalse);
+        expect(prefs.autoTranslateNext, isTrue);
+        expect(prefs.bilingualLayout, BilingualLayout.sideBySide);
+        expect(prefs.queueNextTranslation, isFalse);
+        prefs.dispose();
+      }
+    },
+  );
 
-    final uneven = pairBilingualParagraphs('Only one.', 'Un.\nDeux.\n\n');
-    expect(uneven, [
-      (original: 'Only one.', translated: 'Un.'),
-      (original: '', translated: 'Deux.'),
-    ]);
+  test(
+    'an existing bilingual reader keeps the old layout and visibility',
+    () async {
+      SharedPreferences.setMockInitialValues({'bilingualMode': true});
+      final store = await SharedPreferences.getInstance();
+      final settings = ReadingPreferences(store);
+      await settings.update(bilingualMode: false);
+      final restored = ReadingPreferences(store);
+      expect(restored.bilingualLayout, BilingualLayout.interleaved);
+      expect(restored.showTranslatedContent, isTrue);
+      expect(restored.queueNextTranslation, isFalse);
+      settings.dispose();
+      restored.dispose();
+    },
+  );
 
-    expect(pairBilingualParagraphs('   \n  ', ''), isEmpty);
+  test('column bounds preserve Unicode and a missing side', () {
+    const rows = BilingualRows('🌊 Sea', 'Mer.\nBleu.', [
+      0,
+      6,
+      0,
+      4,
+      0,
+      0,
+      5,
+      10,
+    ]);
+    expect(rows.length, 2);
+    expect(rows[0], (original: '🌊 Sea', translated: 'Mer.'));
+    expect(rows[1], (original: '', translated: 'Bleu.'));
   });
 
   testWidgets(
-    'side-by-side bilingual layout skips engine pairing and switches back to interleaved',
+    'side-by-side reads bounds once and switches back to interleaved',
     (tester) async {
       final previous = testTranslationService;
       addTearDown(() => testTranslationService = previous);
       final service = TranslationFixture()
+        ..onColumns = (() async => const [0, 11, 0, 15, 13, 25, 17, 32])
         ..onBilingual = () async => 'Interleaved engine.';
       testTranslationService = service;
 
@@ -72,6 +103,7 @@ void main() {
 
       await settings.update(
         bilingualMode: true,
+        showTranslatedContent: true,
         bilingualLayout: BilingualLayout.sideBySide,
       );
 
@@ -100,6 +132,10 @@ void main() {
       expect(find.text('First line.'), findsOneWidget);
       expect(find.text('Premiere ligne.'), findsOneWidget);
       expect(service.bilingualRequests, isEmpty);
+      expect(service.columnRequests, hasLength(1));
+      await settings.update(size: 24);
+      await tester.pumpAndSettle();
+      expect(service.columnRequests, hasLength(1));
 
       // Persistence check
       final reloaded = ReadingPreferences(store);
@@ -201,13 +237,26 @@ void main() {
 
     final editor = find.byType(QuoteEditorSheet);
     expect(editor, findsOneWidget);
+    final s = tester.element(editor).l10n;
     expect(
       find.descendant(
         of: editor,
-        matching: find.text('Lanterns glowed along the pier.'),
+        matching: find.text(
+          s.statsQuotePreview('Lanterns glowed along the pier.'),
+        ),
       ),
-      findsNWidgets(2),
+      findsOneWidget,
     );
+    await tester.ensureVisible(find.byKey(const Key('edit-quote-text')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-quote-text')));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextFormField>(
+      find.byKey(const Key('quote-text')),
+    );
+    expect(field.initialValue, 'Lanterns glowed along the pier.');
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
     expect(
       find.descendant(of: editor, matching: find.text('Starlight')),
       findsAtLeastNWidgets(1),

@@ -29,10 +29,12 @@ pub extern "system" fn expired(
 ) -> jint {
     let decision = catch_unwind(AssertUnwindSafe(|| {
         let len = env.get_array_length(&entries).ok()?;
-        if !(2..=62).contains(&len) || len % 2 != 0 ||
-            !(1..=30).contains(&maximum) ||
-            !matches!(days, 0 | 7 | 30 | 90 | 180 | 365) ||
-            !matches!(mib, 0 | 128 | 256 | 512 | 1024 | 2048) {
+        if !(2..=62).contains(&len)
+            || len % 2 != 0
+            || !(1..=30).contains(&maximum)
+            || !matches!(days, 0 | 7 | 30 | 90 | 180 | 365)
+            || !matches!(mib, 0 | 128 | 256 | 512 | 1024 | 2048)
+        {
             return None;
         }
         let mut metadata = [0i64; 62];

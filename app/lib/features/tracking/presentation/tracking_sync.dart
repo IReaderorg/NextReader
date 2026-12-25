@@ -29,7 +29,11 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     });
     try {
       final policy = await widget.sync.syncPolicy(
-        action: clear ? 'clear' : save == null ? 'load' : 'save',
+        action: clear
+            ? 'clear'
+            : save == null
+            ? 'load'
+            : 'save',
         policy: save,
       );
       if (!mounted) return;
@@ -46,21 +50,28 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
 
   Future<void> _save({bool? enabled, int? minutes, bool? wifi}) async {
     final old = _policy!;
-    if (enabled == true || wifi == false || (minutes ?? old.minutes) < old.minutes) {
+    if (enabled == true ||
+        wifi == false ||
+        (minutes ?? old.minutes) < old.minutes) {
       final s = context.l10n;
       if (!await confirmReaderAction(
-        context,
-        s.trackingExtraAuto,
-        s.trackingExtraConsent,
-        action: s.save,
-      ) || !mounted) return;
+            context,
+            s.trackingExtraAuto,
+            s.trackingExtraConsent,
+            action: s.save,
+          ) ||
+          !mounted) {
+        return;
+      }
     }
-    await _update(save: (
-      enabled: enabled ?? old.enabled,
-      minutes: minutes ?? old.minutes,
-      wifi: wifi ?? old.wifi,
-      history: old.history,
-    ));
+    await _update(
+      save: (
+        enabled: enabled ?? old.enabled,
+        minutes: minutes ?? old.minutes,
+        wifi: wifi ?? old.wifi,
+        history: old.history,
+      ),
+    );
   }
 
   Future<void> _manual(TrackerInfo account) async {
@@ -140,8 +151,11 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final policy = _policy;
-    final wifiSupported = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    final linked = _accounts.where((account) => account.connected && account.count > 0);
+    final wifiSupported =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final linked = _accounts.where(
+      (account) => account.connected && account.count > 0,
+    );
     return Scaffold(
       appBar: AppBar(title: Text(s.trackingExtraSettings)),
       body: SafeArea(
@@ -168,16 +182,31 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                     onChanged: _busy ? null : (v) => _save(enabled: v),
                   ),
                   InputDecorator(
-                    decoration: InputDecoration(labelText: s.trackingExtraInterval),
+                    decoration: InputDecoration(
+                      labelText: s.trackingExtraInterval,
+                    ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<int>(
                         value: policy.minutes,
                         isExpanded: true,
                         items: [
-                          for (final m in const [0, 15, 30, 60, 180, 360, 720, 1440])
+                          for (final m in const [
+                            0,
+                            15,
+                            30,
+                            60,
+                            180,
+                            360,
+                            720,
+                            1440,
+                          ])
                             DropdownMenuItem(
                               value: m,
-                              child: Text(m == 0 ? s.trackingExtraImmediate : s.communityMinutes(m)),
+                              child: Text(
+                                m == 0
+                                    ? s.trackingExtraImmediate
+                                    : s.communityMinutes(m),
+                              ),
                             ),
                         ],
                         onChanged: _busy || !policy.enabled
@@ -189,28 +218,38 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                   Text(s.trackingExtraIntervalHint),
                   SwitchListTile.adaptive(
                     title: Text(s.trackingExtraWifi),
-                    subtitle: wifiSupported ? null : Text(s.trackingExtraUnsupported),
+                    subtitle: wifiSupported
+                        ? null
+                        : Text(s.trackingExtraUnsupported),
                     value: policy.wifi,
                     onChanged: _busy || (!wifiSupported && !policy.wifi)
                         ? null
                         : (v) => _save(wifi: v),
                   ),
                   const Divider(),
-                  Text(s.trackingExtraManual, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    s.trackingExtraManual,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   Text(s.trackingExtraReview),
                   if (linked.isEmpty) Text(s.trackingExtraEmpty),
                   for (final account in linked)
                     ActionTile(
                       icon: Icons.menu_book_rounded,
                       title: account.tracker.display(s),
-                      subtitle: s.trackerAccount(account.name, s.trackerLinked(account.count)),
+                      subtitle: s.trackerAccount(
+                        account.name,
+                        s.trackerLinked(account.count),
+                      ),
                       onTap: _busy ? null : () => _manual(account),
                     ),
                   const Divider(),
                   ListTile(
                     title: Text(s.trackingExtraLast),
                     subtitle: Text(
-                      policy.history.isEmpty ? s.trackingExtraNone : _time(policy.history.first),
+                      policy.history.isEmpty
+                          ? s.trackingExtraNone
+                          : _time(policy.history.first),
                     ),
                   ),
                   if (policy.history.isNotEmpty) ...[
@@ -219,25 +258,37 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                       children: [
                         for (final event in policy.history)
                           ListTile(
-                            title: Text(event.automatic ? s.trackingExtraAuto : s.trackingExtraManual),
+                            title: Text(
+                              event.automatic
+                                  ? s.trackingExtraAuto
+                                  : s.trackingExtraManual,
+                            ),
                             subtitle: Text(_time(event)),
                             trailing: Icon(
-                              event.success ? Icons.check_circle_outline : Icons.error_outline,
-                              semanticLabel: event.success ? s.done : s.trackerLoadFailed,
+                              event.success
+                                  ? Icons.check_circle_outline
+                                  : Icons.error_outline,
+                              semanticLabel: event.success
+                                  ? s.done
+                                  : s.trackerLoadFailed,
                             ),
                           ),
                       ],
                     ),
                     TextButton(
-                      onPressed: _busy ? null : () async {
-                        final confirmed = await confirmReaderAction(
-                          context,
-                          s.trackingExtraClear,
-                          s.trackingExtraClearHint,
-                          action: s.remove,
-                        );
-                        if (confirmed && mounted) await _update(clear: true);
-                      },
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final confirmed = await confirmReaderAction(
+                                context,
+                                s.trackingExtraClear,
+                                s.trackingExtraClearHint,
+                                action: s.remove,
+                              );
+                              if (confirmed && mounted) {
+                                await _update(clear: true);
+                              }
+                            },
                       child: Text(s.trackingExtraClear),
                     ),
                   ],

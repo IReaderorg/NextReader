@@ -58,11 +58,36 @@ void main() {
     return tester.element(find.byType(AudioStudioPage)).l10n;
   }
 
+  for (final preset in [voxStudioPreset, inflectStudioPreset]) {
+    testWidgets(
+      'opening ${preset.name} prepares the IReader inputs with no traffic',
+      (tester) async {
+        final s = await open(tester, language: 'es');
+        await tap(tester, find.text(s.studioModels));
+        await tap(tester, find.text(preset.name).first);
+        final fields = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .map((field) => field.controller?.text)
+            .toList();
+        expect(fields, contains(preset.server.address));
+        expect(fields, contains('generate'));
+        expect(fields, contains(preset.server.parameters));
+        if (preset == voxStudioPreset) {
+          expect(fields, contains(preset.server.speaker));
+          expect(find.text(s.studioInstruction), findsOneWidget);
+        }
+        expect(store.revisions, isEmpty);
+        expect(selections, isEmpty);
+        expect(probe.calls, isEmpty);
+      },
+    );
+  }
+
   testWidgets(
     'a saved profile is inert until activation and confirmation of each test',
     (tester) async {
       final s = await open(tester);
-      expect(find.text('Audio Studio'), findsOneWidget);
+      expect(find.text(s.studioTitle), findsOneWidget);
       await tap(tester, find.text('Add neural engine'));
       expect(find.text('Add neural TTS engine'), findsOneWidget);
       await tap(tester, find.text('Save engine'));

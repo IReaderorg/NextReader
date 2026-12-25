@@ -31,13 +31,19 @@ class _WebDavControlsState extends State<WebDavControls> {
         title: action,
         hint: s.davHelp,
         fields: [
-          PromptField('dav-address', upload ? s.davFolder : s.davFile,
-              keyboardType: TextInputType.url),
+          PromptField(
+            'dav-address',
+            upload ? s.davFolder : s.davFile,
+            keyboardType: TextInputType.url,
+          ),
         ],
         action: s.continueAction,
       );
       if (!mounted || input == null) return;
-      final url = await widget.store.destination(input.single.trim(), upload: upload);
+      final url = await widget.store.destination(
+        input.single.trim(),
+        upload: upload,
+      );
       if (!mounted) return;
       final credentials = await showInputPrompt(
         context,
@@ -52,10 +58,15 @@ class _WebDavControlsState extends State<WebDavControls> {
       if (!mounted || credentials == null) return;
       final onChanged = widget.onChanged;
       final transfer = widget.store.transfer(
-        url: url, username: credentials.first, password: credentials.last,
-        approved: true, upload: upload,
+        url: url,
+        username: credentials.first,
+        password: credentials.last,
+        approved: true,
+        upload: upload,
         approveRestore: (report) async {
-          if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+          if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+            return false;
+          }
           final approved = await showBackupPreview(context, report);
           return mounted && approved;
         },

@@ -61,7 +61,11 @@ TextStyle listeningMark(ListeningStyle style, ColorScheme colors) => TextStyle(
 );
 
 class ListeningPalette extends StatelessWidget {
-  const ListeningPalette({super.key, required this.options, required this.save});
+  const ListeningPalette({
+    super.key,
+    required this.options,
+    required this.save,
+  });
 
   final ListeningOptions options;
   final Future<void> Function(ListeningStyle) save;
@@ -144,7 +148,9 @@ class ListeningPalette extends StatelessWidget {
         Text(labels.listeningPreview, style: theme.textTheme.titleSmall),
         const SizedBox(height: Space.sm),
         Material(
-          color: style.custom ? Color(style.background) : theme.colorScheme.surface,
+          color: style.custom
+              ? Color(style.background)
+              : theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(Space.md),
           child: Padding(
             padding: const EdgeInsets.all(Space.md),
@@ -163,7 +169,9 @@ class ListeningPalette extends StatelessWidget {
               ),
               style: theme.textTheme.bodyLarge?.copyWith(
                 fontSize: style.size.toDouble(),
-                color: style.custom ? Color(style.other) : theme.colorScheme.onSurface,
+                color: style.custom
+                    ? Color(style.other)
+                    : theme.colorScheme.onSurface,
               ),
             ),
           ),

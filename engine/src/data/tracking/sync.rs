@@ -11,27 +11,42 @@ const KEY: &str = "tracking.syncLimits.v1";
 const LAST: &str = "tracking.lastAutomaticAttempt.v1";
 const EVENTS: usize = 32;
 
-pub fn linked(db: &str, tracker: Tracker, revision: &str) -> Result<Vec<TrackingLinkedBook>, String> {
+pub fn linked(
+    db: &str,
+    tracker: Tracker,
+    revision: &str,
+) -> Result<Vec<TrackingLinkedBook>, String> {
     let row = storage::read(db, tracker).map_err(|e| e.public())?;
     if row.revision != revision {
         return Err(Stale.public());
     }
-    let account = row.snapshot.map_err(|e| e.public())?.ok_or_else(|| Stale.public())?;
+    let account = row
+        .snapshot
+        .map_err(|e| e.public())?
+        .ok_or_else(|| Stale.public())?;
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
-    let mut query = library.connection().prepare(
-        "SELECT substr(title,1,512),
+    let mut query = library
+        .connection()
+        .prepare(
+            "SELECT substr(title,1,512),
             COALESCE((SELECT MAX(ordinal)+1 FROM chapters WHERE book_id=books.id AND was_read=1),0),
             (SELECT COUNT(*) FROM chapters WHERE book_id=books.id)
          FROM books WHERE id=?1",
-    ).map_err(|_| Storage.public())?;
+        )
+        .map_err(|_| Storage.public())?;
     let mut items = Vec::new();
     for book_id in account.linked_ids() {
-        let book = query.query_row([book_id], |r| Ok(TrackingLinkedBook {
-            book_id,
-            title: r.get(0)?,
-            chapter: r.get(1)?,
-            chapter_count: r.get(2)?,
-        })).optional().map_err(|_| Storage.public())?;
+        let book = query
+            .query_row([book_id], |r| {
+                Ok(TrackingLinkedBook {
+                    book_id,
+                    title: r.get(0)?,
+                    chapter: r.get(1)?,
+                    chapter_count: r.get(2)?,
+                })
+            })
+            .optional()
+            .map_err(|_| Storage.public())?;
         if let Some(book) = book {
             items.push(book);
         }
@@ -41,9 +56,14 @@ pub fn linked(db: &str, tracker: Tracker, revision: &str) -> Result<Vec<Tracking
 }
 
 fn read(conn: &Connection) -> Result<TrackingSyncPolicy, String> {
-    let stored: Option<String> = conn.query_row(
-        "SELECT substr(value_json,1,16384) FROM app_kv WHERE key=?1", [KEY], |row| row.get(0)
-    ).optional().map_err(|_| Storage.public())?;
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT substr(value_json,1,16384) FROM app_kv WHERE key=?1",
+            [KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| Storage.public())?;
     let Some(value) = stored else {
         // Existing users already approved specific links. Never enable a link
         // simply because the global limit permits automatic updates.
@@ -69,7 +89,9 @@ fn update(
     edit: impl FnOnce(&mut TrackingSyncPolicy),
 ) -> Result<TrackingSyncPolicy, String> {
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
-    let tx = library.connection().transaction_with_behavior(TransactionBehavior::Immediate)
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| Storage.public())?;
     let mut policy = read(&tx)?;
     edit(&mut policy);
@@ -81,7 +103,8 @@ fn update(
          ON CONFLICT(key) DO UPDATE SET value_type='String',value_json=excluded.value_json,
          updated_at=excluded.updated_at",
         params![KEY, value],
-    ).map_err(|_| Storage.public())?;
+    )
+    .map_err(|_| Storage.public())?;
     tx.commit().map_err(|_| Storage.public())?;
     Ok(policy)
 }
@@ -111,7 +134,8 @@ pub fn sync_policy(
 }
 
 fn now() -> u32 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| time.as_secs().min(u64::from(u32::MAX)) as u32)
 }
 
@@ -123,16 +147,23 @@ pub(super) fn allowed(db: &str, wifi_connected: bool) -> bool {
 // burst of manual refreshes cannot accidentally permit a new automatic send.
 fn reserve(db: &str, wifi_connected: bool) -> Result<bool, String> {
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
-    let tx = library.connection().transaction_with_behavior(TransactionBehavior::Immediate)
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| Storage.public())?;
     let policy = read(&tx)?;
     if !policy.enabled || (policy.wifi && !wifi_connected) {
         return Ok(false);
     }
     let stamp = now();
-    let last: Option<u32> = tx.query_row(
-        "SELECT CAST(value_json AS INTEGER) FROM app_kv WHERE key=?1", [LAST], |row| row.get(0)
-    ).optional().map_err(|_| Storage.public())?;
+    let last: Option<u32> = tx
+        .query_row(
+            "SELECT CAST(value_json AS INTEGER) FROM app_kv WHERE key=?1",
+            [LAST],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| Storage.public())?;
     if last.is_some_and(|t| stamp.saturating_sub(t) < policy.minutes * 60) {
         return Ok(false);
     }
@@ -142,7 +173,8 @@ fn reserve(db: &str, wifi_connected: bool) -> Result<bool, String> {
          ON CONFLICT(key) DO UPDATE SET value_type='int',value_json=excluded.value_json,
          updated_at=excluded.updated_at",
         params![LAST, stamp.to_string()],
-    ).map_err(|_| Storage.public())?;
+    )
+    .map_err(|_| Storage.public())?;
     tx.commit().map_err(|_| Storage.public())?;
     Ok(true)
 }
@@ -151,7 +183,14 @@ pub(super) fn log(db: &str, automatic: bool, success: bool) {
     // Recording a result must never turn a completed remote write into a
     // retry, including when a local disk is full.
     let _ = update(db, |policy| {
-        policy.history.insert(0, TrackingSyncEvent { at_seconds: now(), automatic, success });
+        policy.history.insert(
+            0,
+            TrackingSyncEvent {
+                at_seconds: now(),
+                automatic,
+                success,
+            },
+        );
         policy.history.truncate(EVENTS);
     });
 }

@@ -30,7 +30,7 @@ class ChangeNarrationText {
     final chapter = replacement.narration;
     final playing = playback.actionFor(before) != SpeechAction.start;
     final queue = automatic && !translated;
-    void accept() => source.activate(replacement);
+    void accept() => source.activate(replacement, rulesChanged: rulesChanged);
     if (playing && before.id != chapter.id) {
       final switched = await sequence.replace(
         origin: source.opened.id,

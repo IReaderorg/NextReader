@@ -20,9 +20,15 @@ void main() {
   test('the original pairs preserve IDs and all palettes pass WCAG AA', () {
     expect(Palette.classics, hasLength(20));
     expect(Palette.reference, hasLength(40));
-    expect(Palette.reference.map((p) => p.iReaderId), List.generate(40, (i) => -i - 1));
+    expect(
+      Palette.reference.map((p) => p.iReaderId),
+      List.generate(40, (i) => -i - 1),
+    );
     expect(Palette.classics.every((p) => p.iReaderId == null), isTrue);
-    expect([...Palette.classics, ...Palette.reference], unorderedEquals(Palette.values));
+    expect([
+      ...Palette.classics,
+      ...Palette.reference,
+    ], unorderedEquals(Palette.values));
     for (final choice in Palette.reference) {
       for (final platform in Brightness.values) {
         expect(ReaderDesign.isDark(choice, platform), choice.iReaderId!.isEven);
@@ -145,15 +151,21 @@ void main() {
       expect(find.text('Tachiyomi Light'), findsNothing);
       expect(find.text('Tachiyomi Dark'), findsOneWidget);
       Future<void> revealClassic(String name, Brightness brightness) async {
-        final rail = find.byKey(PageStorageKey(('theme-chips', false, brightness)));
+        final rail = find.byKey(
+          PageStorageKey(('theme-chips', false, brightness)),
+        );
         await tester.ensureVisible(rail);
         await tester.scrollUntilVisible(
           find.text(name),
           160,
-          scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
+          scrollable: find.descendant(
+            of: rail,
+            matching: find.byType(Scrollable),
+          ),
         );
         await tester.pumpAndSettle();
       }
+
       await revealClassic('Catppuccin', Brightness.dark);
       expect(find.text('Catppuccin'), findsOneWidget);
 

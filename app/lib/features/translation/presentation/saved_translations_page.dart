@@ -369,10 +369,15 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
               item.charCount,
             ),
           ),
-          onTap: widget.shared == null || _editing ? null : () => openSharedChapter(
-            context, repository: widget.shared!, bookId: item.bookId,
-            chapterIndex: item.chapterIndex, language: item.targetLang,
-          ),
+          onTap: widget.shared == null || _editing
+              ? null
+              : () => openSharedChapter(
+                  context,
+                  repository: widget.shared!,
+                  bookId: item.bookId,
+                  chapterIndex: item.chapterIndex,
+                  language: item.targetLang,
+                ),
           trailing: IconButton(
             tooltip: context.l10n.savedTranslationDelete,
             icon: const Icon(Icons.delete_outline_rounded),

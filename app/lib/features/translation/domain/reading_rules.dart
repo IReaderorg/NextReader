@@ -77,7 +77,6 @@ typedef PrepareText = Future<String> Function(
   required bool glossary,
 });
 
-
 typedef RuleBook = ({int id, String title, String author, int count});
 
 abstract interface class RuleTools {

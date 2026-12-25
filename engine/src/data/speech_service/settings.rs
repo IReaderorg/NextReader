@@ -84,6 +84,20 @@ pub(super) fn check(input: SpeechServer) -> Result<Checked, String> {
             // selected controls separate in persisted profiles and cache keys.
             for item in &mut template {
                 match item.as_str() {
+                    Some("{studio.instruction}") => {
+                        // This value occupies a scalar input, never a URL, a
+                        // file name, the passage slot or a JSON expression.
+                        let instruction = input.speaker.trim();
+                        if instruction.is_empty()
+                            || instruction.chars().count() > 96
+                            || instruction.chars().any(char::is_control)
+                            || instruction.contains(['{', '}'])
+                        {
+                            return Err("speech.parameters".into());
+                        }
+                        server.speaker = instruction.to_owned();
+                        *item = Value::String(server.speaker.clone());
+                    }
                     Some("{studio.voice}") => {
                         let voice = input.speaker.trim();
                         // Bark uses v2/en_speaker_N. This is data, never a URL.
@@ -151,12 +165,20 @@ mod tests {
             ..server()
         };
         let edge = check(draft(r#"["{text}","{studio.voice}","{studio.speed}"]"#)).expect("Edge");
-        assert_eq!(edge.template, vec![serde_json::json!("{text}"), serde_json::json!("en-US-AriaNeural"), serde_json::json!(1.25)]);
+        assert_eq!(
+            edge.template,
+            vec![
+                serde_json::json!("{text}"),
+                serde_json::json!("en-US-AriaNeural"),
+                serde_json::json!(1.25)
+            ]
+        );
         assert_eq!(check(edge.server).expect("reopen").template, edge.template);
         let bark = check(SpeechServer {
             speaker: "v2/en_speaker_6".into(),
             ..draft(r#"["{text}","{studio.voice}"]"#)
-        }).expect("Bark");
+        })
+        .expect("Bark");
         assert_eq!(bark.template[1], "v2/en_speaker_6");
         assert_eq!(bark.server.speed, 1.0);
         let omni = check(SpeechServer {
@@ -167,12 +189,61 @@ mod tests {
         assert_eq!(omni.template[1], "Auto");
         assert_eq!(omni.template[5], 1.25);
         assert!(omni.server.speaker.is_empty());
-        assert!(check(SpeechServer {
-            speed: 2.1, ..draft(r#"["{text}","{studio.speed}"]"#)
-        }).is_err());
-        assert!(check(SpeechServer {
-            speaker: "../private".into(), ..draft(r#"["{text}","{studio.voice}"]"#)
-        }).is_err());
+        assert!(
+            check(SpeechServer {
+                speed: 2.1,
+                ..draft(r#"["{text}","{studio.speed}"]"#)
+            })
+            .is_err()
+        );
+        assert!(
+            check(SpeechServer {
+                speaker: "../private".into(),
+                ..draft(r#"["{text}","{studio.voice}"]"#)
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn vox_reference_audio_stays_empty_and_nano_needs_only_a_passage() {
+        let inputs = r#"["{text}","{studio.instruction}",null,false,"",2.0,false,false]"#;
+        let draft = |instruction: &str| SpeechServer {
+            kind: Kind::Gradio,
+            api_name: "/generate".into(),
+            parameters: inputs.into(),
+            speaker: instruction.into(),
+            ..server()
+        };
+        let request = check(draft("Calm narrator")).expect("validate speech server");
+        assert_eq!(
+            request.template,
+            vec![
+                Value::String("{text}".into()),
+                Value::String("Calm narrator".into()),
+                Value::Null,
+                Value::Bool(false),
+                Value::String(String::new()),
+                serde_json::json!(2.0),
+                Value::Bool(false),
+                Value::Bool(false),
+            ]
+        );
+        assert_eq!(
+            check(request.server)
+                .expect("validate speech server")
+                .template,
+            request.template
+        );
+        assert!(check(draft("{text}")).is_err());
+        assert!(check(draft(&"x".repeat(97))).is_err());
+        let nano = check(SpeechServer {
+            parameters: r#"["{text}"]"#.into(),
+            ..draft("previous")
+        })
+        .expect("validate speech server");
+        assert_eq!(nano.template, [Value::String("{text}".into())]);
+        assert!(nano.server.speaker.is_empty());
     }
 
     #[test]

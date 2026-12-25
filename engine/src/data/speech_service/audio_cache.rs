@@ -1,7 +1,11 @@
 //! Only explicit downloads populate this profile-local, disposable WAV cache.
 //! Offline reads never enter the transport, even on a miss or damaged file.
-use super::{BAD_RESPONSE, CANCELLED, MAX_WAVE, REJECTED, SpeechServer, TOO_LARGE, validate_passage, validate_payload};
+use super::{
+    BAD_RESPONSE, CANCELLED, MAX_WAVE, REJECTED, SpeechServer, TOO_LARGE, validate_passage,
+    validate_payload,
+};
 use crate::data::ownership;
+use crate::domain::hex_digest;
 use crate::domain::speech_service::{MAX_PASSAGE_UTF16, passage_ends};
 use sha2::{Digest, Sha256};
 use std::{
@@ -19,13 +23,21 @@ static GENERATION: Mutex<u64> = Mutex::new(0);
 
 fn directory(db: &str) -> Result<PathBuf, String> {
     let path = Path::new(db);
-    if !path.is_absolute() || !path.symlink_metadata().is_ok_and(|m| m.is_file() && !ownership::link(&m)) {
+    if !path.is_absolute()
+        || !path
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && !ownership::link(&m))
+    {
         return Err(STORAGE.into());
     }
     let name = path.file_name().and_then(|n| n.to_str()).ok_or(STORAGE)?;
-    let root = path.parent().ok_or(STORAGE)?.canonicalize().map_err(|_| STORAGE)?;
+    let root = path
+        .parent()
+        .ok_or(STORAGE)?
+        .canonicalize()
+        .map_err(|_| STORAGE)?;
     let digest = Sha256::digest(name.as_bytes());
-    let dir = root.join(format!("speech-cache-v1-{digest:x}"));
+    let dir = root.join(format!("speech-cache-v1-{}", hex_digest(&digest)));
     let builder = fs::DirBuilder::new();
     #[cfg(unix)]
     let builder = {
@@ -39,7 +51,10 @@ fn directory(db: &str) -> Result<PathBuf, String> {
     {
         return Err(STORAGE.into());
     }
-    if !dir.symlink_metadata().is_ok_and(|m| m.is_dir() && !ownership::link(&m)) {
+    if !dir
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && !ownership::link(&m))
+    {
         return Err(STORAGE.into());
     }
     Ok(dir)
@@ -90,7 +105,9 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
         Err(_) => return Err(STORAGE.into()),
     };
     let mut bytes = Vec::new();
-    file.take(MAX_WAVE as u64 + 1).read_to_end(&mut bytes).map_err(|_| STORAGE)?;
+    file.take(MAX_WAVE as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| STORAGE)?;
     validate_payload(&bytes).map_err(|_| BAD_RESPONSE)?;
     Ok(Some(bytes))
 }
@@ -127,7 +144,7 @@ pub(super) fn cached(
         .chain_update(passage.as_bytes())
         .finalize();
     let dir = directory(db)?;
-    let path = dir.join(format!("{key:x}.wav"));
+    let path = dir.join(format!("{}.wav", hex_digest(&key)));
     let generation = {
         let guard = GENERATION.lock().map_err(|_| STORAGE)?;
         match read(&path) {
@@ -173,7 +190,9 @@ pub fn cache_plan(passage: &str, platform: &str) -> Result<Vec<u32>, String> {
     let line = |c| matches!(c, 10 | 13 | 0x2028 | 0x2029);
     let space = |c: u16| match platform {
         "windows" => matches!(c, 9..=13 | 32 | 0x2028 | 0x2029),
-        "android" => matches!(c, 9..=13 | 28..=32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000),
+        "android" => {
+            matches!(c, 9..=13 | 28..=32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
+        }
         _ => c <= 32 || c == 0xfeff || char::from_u32(c.into()).is_some_and(char::is_whitespace),
     };
     let mut result = Vec::new();

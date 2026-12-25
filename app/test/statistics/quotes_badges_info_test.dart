@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
 import 'package:nextreader/features/more/presentation/info_pages.dart';
 import 'package:nextreader/features/statistics/data/quotes_store.dart';
 import 'package:nextreader/features/statistics/domain/quotes.dart';
 import 'package:nextreader/features/statistics/presentation/quotes_page.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'statistics_fixture.dart';
@@ -86,8 +88,114 @@ class _RecordingQuotes extends MemoryQuoteStore {
   }
 }
 
+Future<void> _tapQuote(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _quoteAction(WidgetTester tester, String action) async {
+  await _tapQuote(
+    tester,
+    find.descendant(
+      of: find.byType(QuoteCard).first,
+      matching: find.byType(PopupMenuButton<VoidCallback>),
+    ),
+  );
+  await _tapQuote(
+    tester,
+    find.widgetWithText(PopupMenuItem<VoidCallback>, action),
+  );
+}
+
+Future<void> _enterQuoteField(
+  WidgetTester tester,
+  String key,
+  String value,
+) async {
+  await _tapQuote(tester, find.byKey(ValueKey('edit-quote-$key')));
+  await tester.enterText(find.byKey(ValueKey('quote-$key')), value);
+  await _tapQuote(
+    tester,
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    ),
+  );
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('compact phones use staggered cards without preparing exports', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(340, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final quotes = _RecordingQuotes();
+    await quotes.save(const SavedQuote(text: 'Last', bookTitle: 'Third'));
+    await quotes.save(
+      SavedQuote(text: 'Clouds over the harbor. ' * 30, bookTitle: 'Second'),
+    );
+    await quotes.save(const SavedQuote(text: 'First', bookTitle: 'First'));
+    await tester.pumpWidget(MaterialApp(home: QuotesPage(repository: quotes)));
+    await tester.pumpAndSettle();
+    Rect card(String book) => tester.getRect(
+      find.byWidgetPredicate((w) => w is QuoteCard && w.bookTitle == book),
+    );
+    final first = card('First');
+    final second = card('Second');
+    final third = card('Third');
+    expect(first.top, second.top);
+    expect(second.left - first.right, closeTo(12, .5));
+    expect(third.left, first.left);
+    expect(third.top, lessThan(second.bottom));
+    expect(quotes.prepared, 0);
+  });
+
+  testWidgets(
+    'swiping remembers a style without saving the draft or preparing an export',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = await SharedPreferences.getInstance();
+      final preferences = ReadingPreferences(store);
+      addTearDown(preferences.dispose);
+      await preferences.savePreferredQuoteStyle(QuoteStyle.cyberpunk.name);
+      final quotes = _RecordingQuotes();
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: preferences,
+          child: MaterialApp(home: QuotesPage(repository: quotes)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tapQuote(tester, find.byTooltip('New quote'));
+      final s = tester.element(find.byType(QuoteEditorSheet)).l10n;
+      expect(find.text(s.quoteCyberpunk), findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('quote-styles')),
+        const Offset(-320, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(s.quoteRoseGold), findsOneWidget);
+      expect(
+        store.getString('preferredQuoteStyle.v1'),
+        QuoteStyle.roseGold.name,
+      );
+      await _tapQuote(tester, find.byTooltip(s.close));
+      expect(await quotes.count(), 0);
+      await _tapQuote(tester, find.byTooltip(s.quoteNew));
+      expect(find.text(s.quoteRoseGold), findsOneWidget);
+      await _enterQuoteField(tester, 'text', '  A standalone line  ');
+      await _tapQuote(tester, find.byKey(const Key('quote-save')));
+      expect(quotes.submitted!.text, 'A standalone line');
+      expect(quotes.submitted!.bookTitle, s.general);
+      expect(quotes.submitted!.style, QuoteStyle.roseGold);
+      expect(quotes.prepared, 0);
+    },
+  );
 
   testWidgets('a failed quote count does not hide reading statistics', (
     tester,
@@ -115,7 +223,7 @@ void main() {
 
   for (final lang in ['ar', 'fa']) {
     testWidgets(
-      'only visible quote cards prepare exports on narrow RTL screens in $lang',
+      'narrow RTL gallery builds visible cards and exports only on demand in $lang',
       (tester) async {
         final quotes = _RecordingQuotes();
         for (var i = 0; i < 500; i++) {
@@ -142,14 +250,16 @@ void main() {
         final strings = context.l10n;
         expect(Directionality.of(context), TextDirection.rtl);
         expect(
-          find.text(
-            lang == 'ar' ? 'الاقتباسات المحفوظة' : 'نقل‌قول‌های ذخیره‌شده',
-          ),
+          find.text(lang == 'ar' ? 'اقتباساتي' : 'نقل‌قول‌های من'),
           findsOneWidget,
         );
-        expect(quotes.prepared, inInclusiveRange(1, 20));
-        await tester.tap(find.byTooltip(strings.quoteExport).first);
-        await tester.pumpAndSettle();
+        expect(
+          find.byType(QuoteCard).evaluate().length,
+          inInclusiveRange(1, 20),
+        );
+        expect(quotes.prepared, 0);
+        await _quoteAction(tester, strings.quoteExport);
+        expect(quotes.prepared, 1);
         expect(find.text(strings.quoteCopyPlain), findsOneWidget);
         expect(find.text(strings.quoteCopyMarkdown), findsOneWidget);
         expect(find.text(strings.quoteCopySvg), findsOneWidget);
@@ -195,7 +305,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(quotes.loads, 0);
-    await tester.scrollUntilVisible(find.text('Saved quotes'), 200);
+    await tester.scrollUntilVisible(find.text('My Quotes'), 200);
     expect(find.text('2 saved quote cards'), findsOneWidget);
   });
 
@@ -236,14 +346,14 @@ void main() {
         MaterialApp(home: QuotesPage(repository: quotes)),
       );
       await tester.pumpAndSettle();
+      expect(quotes.prepared, 0);
+      await _quoteAction(tester, 'Export quote card');
       expect(
         find.text('Could not prepare this quote for export.'),
         findsOneWidget,
       );
+      expect(quotes.prepared, 1);
       quotes.failExport = false;
-      await tester.tap(find.byTooltip('Retry'));
-      await tester.pumpAndSettle();
-      expect(quotes.palette, (0xFF0D2538, 0xFFE6F4FA, 0xFF64B5F6));
       final messenger = tester.binding.defaultBinaryMessenger;
       String? copied;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -255,31 +365,39 @@ void main() {
       addTearDown(
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
-      await tester.tap(find.byTooltip('Copy quote'));
-      await tester.pumpAndSettle();
+      await _quoteAction(tester, 'Copy quote');
+      expect(quotes.palette, (0xFF0D2538, 0xFFE6F4FA, 0xFF64B5F6));
       expect(copied, 'Engine-rendered text');
-      await tester.tap(find.byTooltip('Export quote card'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Copy Markdown blockquote'));
-      await tester.pumpAndSettle();
+      await _quoteAction(tester, 'Export quote card');
+      expect(quotes.prepared, 3);
+      await _tapQuote(tester, find.text('Copy Markdown blockquote'));
       expect(copied, '> Engine-rendered text');
       expect(find.text('Copy Markdown blockquote'), findsNothing);
       expect(find.text('Markdown quote copied.'), findsOneWidget);
+      await _tapQuote(tester, find.byTooltip('Search quotes'));
       await tester.enterText(find.byType(TextField), '  LIGHTS  ');
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(quotes.query, '  LIGHTS  ');
       quotes.failDelete = true;
-      await tester.tap(find.byTooltip('Delete quote'));
-      await tester.pumpAndSettle();
+      await _quoteAction(tester, 'Delete quote');
+      expect(await quotes.count(), 1);
+      await _tapQuote(
+        tester,
+        find.widgetWithText(FilledButton, 'Delete quote'),
+      );
       expect(
         find.text('Could not delete this quote. Refresh and try again.'),
         findsOneWidget,
       );
       expect(await quotes.count(), 1);
       quotes.failDelete = false;
-      await tester.tap(find.byTooltip('Delete quote'));
-      await tester.pumpAndSettle();
+      await _quoteAction(tester, 'Delete quote');
+      expect(await quotes.count(), 1);
+      await _tapQuote(
+        tester,
+        find.widgetWithText(FilledButton, 'Delete quote'),
+      );
       expect(await quotes.count(), 0);
     },
   );
@@ -295,28 +413,18 @@ void main() {
         MaterialApp(home: QuotesPage(repository: quotes)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Edit quote'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('quote-text')),
-        'Edited moon',
-      );
+      await _quoteAction(tester, 'Edit quote');
+      await _enterQuoteField(tester, 'text', 'Edited moon');
       quotes.failSave = true;
-      await tester.ensureVisible(find.text('Save quote'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save quote'));
-      await tester.pumpAndSettle();
+      await _tapQuote(tester, find.byKey(const Key('quote-save')));
       expect(quotes.submitted!.id, saved.id);
       expect(quotes.submitted!.updatedAtMs, saved.updatedAtMs);
       expect(quotes.submitted!.createdAtMs, saved.createdAtMs);
       expect(find.textContaining('private engine detail'), findsNothing);
       expect(find.textContaining('Could not save this quote.'), findsOneWidget);
-      expect(find.text('Edited moon'), findsWidgets);
+      expect(find.text('“Edited moon”'), findsOneWidget);
       quotes.failSave = false;
-      await tester.ensureVisible(find.text('Save quote'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save quote'));
-      await tester.pumpAndSettle();
+      await _tapQuote(tester, find.byKey(const Key('quote-save')));
       expect((await quotes.load()).single.text, 'Edited moon');
     },
   );
@@ -337,38 +445,34 @@ void main() {
 
     expect(find.text('Reading badges'), findsOneWidget);
     expect(find.text('First Chapter'), findsOneWidget);
-    expect(find.text('Saved quotes'), findsOneWidget);
+    expect(find.text('My Quotes'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('New quote'), 200);
     await tester.tap(find.text('New quote'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const ValueKey('quote-text')),
+    await _enterQuoteField(
+      tester,
+      'text',
       'A pale green flare rose into the fog.',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('quote-book')),
-      'Harbor Signals',
-    );
-    await tester.ensureVisible(find.text('Forest'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Forest'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Save quote'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save quote'));
-    await tester.pumpAndSettle();
+    await _enterQuoteField(tester, 'book', 'Harbor Signals');
+    await _tapQuote(tester, find.byKey(const Key('quote-style')));
+    await _tapQuote(tester, find.widgetWithText(PopupMenuItem<int>, 'Forest'));
+    await _tapQuote(tester, find.byKey(const Key('quote-save')));
 
+    expect(quotes.submitted!.style, QuoteStyle.gradientForest);
     expect(quotes.submitted!.id, isEmpty);
     expect(quotes.submitted!.createdAtMs, 0);
     expect(quotes.submitted!.updatedAtMs, 0);
     expect(find.text('1 saved quote card'), findsOneWidget);
 
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
+    await _tapQuote(tester, find.text('Open'));
     expect(find.byType(QuoteCard), findsOneWidget);
-    expect(find.text('A pale green flare rose into the fog.'), findsOneWidget);
+    expect(
+      find.text('“A pale green flare rose into the fog.”'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('AboutPage navigates to Changelog and Help & FAQ', (

@@ -326,34 +326,34 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                           ),
                         ],
-                          const SizedBox(height: Space.md),
-                          Material(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: Space.card,
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: colors.tertiaryContainer,
-                                foregroundColor: colors.onTertiaryContainer,
-                                child: const Icon(Icons.forum_outlined),
-                              ),
-                              title: Text(
-                                discord == null || discord.guildName.isEmpty
-                                    ? l10n.communityDiscord
-                                    : discord.guildName,
-                              ),
-                              subtitle: Text(
-                                discord == null
-                                    ? l10n.aboutInvite
-                                    : l10n.communityMembers(discord.onlineCount),
-                              ),
-                              trailing: const Icon(Icons.open_in_new_rounded),
-                              onTap: () => showProjectLink(
-                                context,
-                                ProjectLink.discord,
-                                invite: discord?.inviteUrl ?? '',
-                              ),
+                        const SizedBox(height: Space.md),
+                        Material(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: Space.card,
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: colors.tertiaryContainer,
+                              foregroundColor: colors.onTertiaryContainer,
+                              child: const Icon(Icons.forum_outlined),
+                            ),
+                            title: Text(
+                              discord == null || discord.guildName.isEmpty
+                                  ? l10n.communityDiscord
+                                  : discord.guildName,
+                            ),
+                            subtitle: Text(
+                              discord == null
+                                  ? l10n.aboutInvite
+                                  : l10n.communityMembers(discord.onlineCount),
+                            ),
+                            trailing: const Icon(Icons.open_in_new_rounded),
+                            onTap: () => showProjectLink(
+                              context,
+                              ProjectLink.discord,
+                              invite: discord?.inviteUrl ?? '',
                             ),
                           ),
+                        ),
                         if (snap != null && snap.announcements.isNotEmpty) ...[
                           const SizedBox(height: Space.lg),
                           SectionHeader(

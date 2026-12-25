@@ -1,6 +1,14 @@
 enum SharingAction { lookup, download, save, share }
 
-enum SharingIssue { unconfigured, changed, exists, denied, invalid, unavailable, partial }
+enum SharingIssue {
+  unconfigured,
+  changed,
+  exists,
+  denied,
+  invalid,
+  unavailable,
+  partial,
+}
 
 final class SharingFailure implements Exception {
   const SharingFailure(this.issue, [this.cause]);

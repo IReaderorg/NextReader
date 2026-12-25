@@ -254,6 +254,54 @@ void main() {
   );
 
   test(
+    'preloading keeps entry state fresh without sending the chapter back',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client(
+          (call) => switch (call.method) {
+            'preload_reader_chapter' => {
+              'identity': 'proof',
+              'reading': {'title': 'Pier', 'original': 'Boat', 'display': null},
+            },
+            'open_preloaded_chapter' when call.params['identity'] == 'proof' =>
+              {
+                'position': null,
+                'translation': 'Fähre',
+                'translationUnavailable': false,
+              },
+            'open_preloaded_chapter' => null,
+            _ => throw StateError(call.method),
+          },
+          log: calls,
+        ),
+      );
+      const db = 'private.db';
+      final staged = await api.preloadReaderChapter(db: db, id: 8, index: 2);
+      expect(staged!.reading.original, 'Boat');
+      expect(calls.single.params, {'id': 8, 'index': 2});
+      final current = await api.openPreloadedChapter(
+        db: db,
+        id: 8,
+        index: 2,
+        identity: staged.identity,
+      );
+      expect(calls.last.params, {'id': 8, 'index': 2, 'identity': 'proof'});
+      expect(current!.translation, 'Fähre');
+      expect(current.translationUnavailable, isFalse);
+      expect(
+        await api.openPreloadedChapter(
+          db: db,
+          id: 8,
+          index: 2,
+          identity: 'old',
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
     'only an older server without reader open can fall back to prose',
     () async {
       final calls = <_Call>[];
@@ -2516,14 +2564,22 @@ void main() {
         expect(call.params.containsKey('db'), isFalse);
         final submitted =
             call.method == 'translation_start' ||
+            call.method == 'translation_enqueue_next' ||
             call.method == 'translation_start_exclusive';
         return switch (call.method) {
+          'translation_bilingual_columns' => [0, 5, 0, 3],
+          'translation_review_next' => {
+            'chapterIndex': 3,
+            'title': 'Pier',
+            'identity': 'identity',
+          },
           'translation_bilingual' => 'Ferry\n\nBac',
           'translation_result' =>
             call.params['id'] == 'gone'
                 ? const _Failure('translation.stale')
                 : 'Bac',
           'translation_start' ||
+          'translation_enqueue_next' ||
           'translation_start_exclusive' ||
           'translation_inspect' ||
           'translation_state' ||
@@ -2560,7 +2616,7 @@ void main() {
         useGlossary: true,
         revision: 15,
         approved: true,
-        apiKey: 'transient',
+        apiKey: '',
       ),
     );
     expect(state.submitted, ['t']);
@@ -2572,7 +2628,7 @@ void main() {
       'useGlossary': true,
       'revision': 15,
       'approved': true,
-      'apiKey': 'transient',
+      'apiKey': '',
     });
     final inspection = await api.translationInspect(
       db: db,
@@ -2602,26 +2658,67 @@ void main() {
     );
     expect(exclusive.submitted, ['t']);
     final beforeSecret = calls.length;
+    const secret = 'synthetic-private';
+    final withKey = wire.TranslationRequest(
+      bookId: 9,
+      chapterIndices: Uint32List.fromList([3]),
+      useGlossary: false,
+      revision: 15,
+      approved: true,
+      apiKey: secret,
+    );
+    final refused = throwsA(
+      isA<api.RpcFailure>().having(
+        (error) => error.message,
+        'privacy refusal',
+        'translation.rejected',
+      ),
+    );
     await expectLater(
       api.translationStartExclusive(
         db: db,
-        request: wire.TranslationRequest(
-          bookId: 9,
-          chapterIndices: Uint32List.fromList([3]),
-          useGlossary: false,
-          revision: 15,
-          approved: true,
-          apiKey: 'synthetic-private',
-        ),
+        request: withKey,
         replaceExisting: false,
       ),
-      throwsA(
-        isA<api.RpcFailure>().having(
-          (error) => error.message,
-          'privacy refusal',
-          'translation.rejected',
-        ),
+      refused,
+    );
+    await expectLater(api.translationStart(db: db, request: withKey), refused);
+    await expectLater(
+      api.translationControl(
+        db: db,
+        action: wire.TranslationAction.retry,
+        id: 't',
+        apiKey: secret,
       ),
+      refused,
+    );
+    await expectLater(
+      api.translationEnqueueNext(
+        db: db,
+        request: withKey,
+        foregroundJob: 't',
+        identity: 'identity',
+      ),
+      refused,
+    );
+    await expectLater(
+      api.translationModels(
+        db: db,
+        provider: 'openAi',
+        endpoint: '',
+        apiKey: secret,
+      ),
+      refused,
+    );
+    await expectLater(
+      api.translationCatalogApprove(
+        db: db,
+        revision: 15,
+        titles: true,
+        descriptions: false,
+        apiKey: secret,
+      ),
+      refused,
     );
     expect(calls.length, beforeSecret);
     expect(calls.last.method, 'translation_start_exclusive');
@@ -2638,13 +2735,9 @@ void main() {
       db: db,
       action: wire.TranslationAction.retry,
       id: 't',
-      apiKey: 'retry',
+      apiKey: '',
     );
-    expect(calls.last.params, {
-      'action': 'retry',
-      'id': 't',
-      'apiKey': 'retry',
-    });
+    expect(calls.last.params, {'action': 'retry', 'id': 't', 'apiKey': ''});
     expect(await api.translationResult(db: db, id: 't'), 'Bac');
     await expectLater(
       api.translationResult(db: db, id: 'gone'),
@@ -2660,6 +2753,33 @@ void main() {
       await api.translationBilingual(original: 'Ferry', translated: 'Bac'),
       'Ferry\n\nBac',
     );
+    expect(
+      await api.translationBilingualColumns(
+        original: 'Ferry',
+        translated: 'Bac',
+      ),
+      [0, 5, 0, 3],
+    );
+    final reviewed = await api.translationReviewNext(
+      db: db,
+      bookId: 9,
+      chapterIndex: 2,
+      revision: 15,
+    );
+    expect(reviewed!.chapterIndex, 3);
+    expect(calls.last.params, {'bookId': 9, 'chapterIndex': 2, 'revision': 15});
+    final next = await api.translationEnqueueNext(
+      db: db,
+      request: request,
+      foregroundJob: 't',
+      identity: reviewed.identity,
+    );
+    expect(next.submitted, ['t']);
+    expect(calls.last.params, {
+      'request': request.toJson(),
+      'foregroundJob': 't',
+      'identity': 'identity',
+    });
   });
 
   test('speech web adapter carries only selected passages, profiling and revisions', () async {

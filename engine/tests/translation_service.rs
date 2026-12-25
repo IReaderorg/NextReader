@@ -24,6 +24,9 @@ use std::{
 
 const WAIT: Duration = Duration::from_secs(10);
 
+#[path = "translation_service/following.rs"]
+mod following;
+
 struct Fixture {
     _root: tempfile::TempDir,
     db: String,

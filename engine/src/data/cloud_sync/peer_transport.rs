@@ -28,14 +28,17 @@ pub(super) fn random<const N: usize>() -> Result<[u8; N]> {
 }
 
 pub(super) fn private(text: &str) -> Result<Ipv4Addr> {
-    text.parse::<Ipv4Addr>().ok().filter(Ipv4Addr::is_private)
+    text.parse::<Ipv4Addr>()
+        .ok()
+        .filter(Ipv4Addr::is_private)
         .filter(|ip| ip.to_string() == text)
         .ok_or_else(|| INVALID.into())
 }
 
 fn key(secret: &[u8]) -> Result<LessSafeKey> {
     UnboundKey::new(&AES_128_GCM, secret)
-        .map(LessSafeKey::new).map_err(|_| INVALID.into())
+        .map(LessSafeKey::new)
+        .map_err(|_| INVALID.into())
 }
 
 fn receive_exact(socket: &mut TcpStream, mut buf: &mut [u8]) -> Result<()> {
@@ -44,7 +47,9 @@ fn receive_exact(socket: &mut TcpStream, mut buf: &mut [u8]) -> Result<()> {
         let remaining = end.checked_duration_since(Instant::now()).ok_or(IO)?;
         socket.set_read_timeout(Some(remaining)).map_err(|_| IO)?;
         let n = socket.read(buf).map_err(|_| IO)?;
-        if n == 0 { return Err(IO.into()); }
+        if n == 0 {
+            return Err(IO.into());
+        }
         buf = &mut buf[n..];
     }
     Ok(())
@@ -57,23 +62,43 @@ fn context(server: &[u8; 16], client: &[u8; 12]) -> Vec<u8> {
 fn serve(socket: &mut TcpStream, secret: &LessSafeKey, payload: &[u8], live: &Live) -> Result<()> {
     socket.set_write_timeout(Some(TIMEOUT)).map_err(|_| IO)?;
     let server = random::<16>()?;
-    socket.write_all(&[MAGIC.as_slice(), &server].concat()).map_err(|_| IO)?;
+    socket
+        .write_all(&[MAGIC.as_slice(), &server].concat())
+        .map_err(|_| IO)?;
     let mut proof = [0u8; 28];
     receive_exact(socket, &mut proof)?;
     let (client, tag) = proof.split_first_chunk_mut::<12>().ok_or(DENIED)?;
-    if client[0] != 0 { return Err(DENIED.into()); }
+    if client[0] != 0 {
+        return Err(DENIED.into());
+    }
     let aad = context(&server, client);
-    secret.open_in_place(Nonce::assume_unique_for_key(*client), Aad::from(aad.as_slice()), tag)
+    secret
+        .open_in_place(
+            Nonce::assume_unique_for_key(*client),
+            Aad::from(aad.as_slice()),
+            tag,
+        )
         .map_err(|_| DENIED)?;
-    if !live.ready() { return Err(DENIED.into()); }
+    if !live.ready() {
+        return Err(DENIED.into());
+    }
     // Disjoint nonce spaces for the empty proof and the one snapshot.
     let mut nonce = random::<12>()?;
     nonce[0] = 1;
     let mut frame = Zeroizing::new(payload.to_vec());
-    secret.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(aad.as_slice()), &mut *frame)
+    secret
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(aad.as_slice()),
+            &mut *frame,
+        )
         .map_err(|_| IO)?;
-    if !live.ready() { return Err(DENIED.into()); }
-    socket.write_all(&(frame.len() as u32).to_be_bytes()).map_err(|_| IO)?;
+    if !live.ready() {
+        return Err(DENIED.into());
+    }
+    socket
+        .write_all(&(frame.len() as u32).to_be_bytes())
+        .map_err(|_| IO)?;
     socket.write_all(&nonce).map_err(|_| IO)?;
     socket.write_all(&frame).map_err(|_| IO)?;
     Ok(())
@@ -81,33 +106,59 @@ fn serve(socket: &mut TcpStream, secret: &LessSafeKey, payload: &[u8], live: &Li
 
 pub(super) fn receive(ip: Ipv4Addr, port: u16, code: String) -> Result<Bytes> {
     let code = Zeroizing::new(code);
-    if code.len() != 22 { return Err(INVALID.into()); }
-    let raw = Zeroizing::new(URL_SAFE_NO_PAD.decode(code.as_bytes()).map_err(|_| INVALID)?);
+    if code.len() != 22 {
+        return Err(INVALID.into());
+    }
+    let raw = Zeroizing::new(
+        URL_SAFE_NO_PAD
+            .decode(code.as_bytes())
+            .map_err(|_| INVALID)?,
+    );
     let secret = key(&raw)?;
-    let mut socket = TcpStream::connect_timeout(&SocketAddr::new(ip.into(), port), TIMEOUT)
-        .map_err(|_| IO)?;
+    let mut socket =
+        TcpStream::connect_timeout(&SocketAddr::new(ip.into(), port), TIMEOUT).map_err(|_| IO)?;
     socket.set_write_timeout(Some(TIMEOUT)).map_err(|_| IO)?;
     let mut hello = [0u8; 24];
     receive_exact(&mut socket, &mut hello)?;
-    let server: &[u8; 16] = hello.strip_prefix(MAGIC).and_then(|b| b.try_into().ok()).ok_or(DENIED)?;
+    let server: &[u8; 16] = hello
+        .strip_prefix(MAGIC)
+        .and_then(|b| b.try_into().ok())
+        .ok_or(DENIED)?;
     let mut client = random::<12>()?;
     client[0] = 0;
     let aad = context(server, &client);
     let mut proof = Vec::new();
-    secret.seal_in_place_append_tag(Nonce::assume_unique_for_key(client), Aad::from(aad.as_slice()), &mut proof)
+    secret
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(client),
+            Aad::from(aad.as_slice()),
+            &mut proof,
+        )
         .map_err(|_| IO)?;
-    socket.write_all(&[client.as_slice(), &proof].concat()).map_err(|_| IO)?;
+    socket
+        .write_all(&[client.as_slice(), &proof].concat())
+        .map_err(|_| IO)?;
     let mut size = [0; 4];
     receive_exact(&mut socket, &mut size).map_err(|_| DENIED)?;
     let n = u32::from_be_bytes(size) as usize;
-    if !(16..=MAX_FRAME).contains(&n) { return Err(INVALID.into()); }
+    if !(16..=MAX_FRAME).contains(&n) {
+        return Err(INVALID.into());
+    }
     let mut nonce = [0u8; 12];
     receive_exact(&mut socket, &mut nonce)?;
-    if nonce[0] != 1 { return Err(DENIED.into()); }
+    if nonce[0] != 1 {
+        return Err(DENIED.into());
+    }
     let mut bytes = Zeroizing::new(vec![0u8; n]);
     receive_exact(&mut socket, &mut bytes)?;
-    let len = secret.open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(aad.as_slice()), &mut bytes)
-        .map_err(|_| DENIED)?.len();
+    let len = secret
+        .open_in_place(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(aad.as_slice()),
+            &mut bytes,
+        )
+        .map_err(|_| DENIED)?
+        .len();
     bytes.truncate(len);
     Ok(bytes)
 }
@@ -126,9 +177,11 @@ impl Live {
     }
 
     fn stop(&self) {
-        self.stopped.store(true, std::sync::atomic::Ordering::Release);
+        self.stopped
+            .store(true, std::sync::atomic::Ordering::Release);
         if let Ok(mut slot) = self.socket.lock()
-            && let Some(socket) = slot.take() {
+            && let Some(socket) = slot.take()
+        {
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
@@ -151,7 +204,8 @@ pub(super) fn status(db: &str, id: &str, stop: bool) -> Result<bool> {
 
 pub(crate) fn close(db: &str) {
     if let Ok(mut slot) = ACTIVE.lock()
-        && let Some(live) = slot.as_ref().filter(|v| v.db == db) {
+        && let Some(live) = slot.as_ref().filter(|v| v.db == db)
+    {
         live.stop();
         *slot = None;
     }
@@ -172,19 +226,28 @@ pub(super) fn discover(port: u16) -> Result<Vec<String>> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|_| IO)?;
     socket.set_broadcast(true).map_err(|_| IO)?;
     socket.set_ttl(1).map_err(|_| IO)?;
-    socket.set_read_timeout(Some(Duration::from_millis(220))).map_err(|_| IO)?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(220)))
+        .map_err(|_| IO)?;
     let query = random::<16>()?;
     let request = [QUERY.as_slice(), &query].concat();
     let reply = [HERE.as_slice(), &query].concat();
     let mut found = BTreeSet::new();
     let mut bytes = [0u8; 25];
     // Single broadcast per explicit refresh. No subnet scanning or polling.
-    socket.send_to(&request, (Ipv4Addr::BROADCAST, port)).map_err(|_| IO)?;
+    socket
+        .send_to(&request, (Ipv4Addr::BROADCAST, port))
+        .map_err(|_| IO)?;
     let end = Instant::now() + Duration::from_secs(2);
     for _ in 0..96 {
-        if Instant::now() >= end || found.len() >= 16 { break; }
+        if Instant::now() >= end || found.len() >= 16 {
+            break;
+        }
         if let Ok((size, SocketAddr::V4(addr))) = socket.recv_from(&mut bytes)
-            && bytes[..size] == reply && addr.ip().is_private() && addr.port() == port {
+            && bytes[..size] == reply
+            && addr.ip().is_private()
+            && addr.port() == port
+        {
             found.insert(addr.ip().to_string());
         }
     }
@@ -194,29 +257,47 @@ pub(super) fn discover(port: u16) -> Result<Vec<String>> {
 fn answer(socket: &UdpSocket) {
     let mut query = [0u8; 25];
     if let Ok((24, SocketAddr::V4(from))) = socket.recv_from(&mut query)
-        && from.ip().is_private() && query.starts_with(QUERY) && from.port() >= 1024 {
+        && from.ip().is_private()
+        && query.starts_with(QUERY)
+        && from.port() >= 1024
+    {
         query[..8].copy_from_slice(HERE);
         let _ = socket.send_to(&query[..24], from);
     }
 }
 
 fn listen(
-    live: Arc<Live>, listener: TcpListener, udp: Option<UdpSocket>,
-    secret: LessSafeKey, payload: Bytes,
+    live: Arc<Live>,
+    listener: TcpListener,
+    udp: Option<UdpSocket>,
+    secret: LessSafeKey,
+    payload: Bytes,
 ) {
     let mut failures = 0;
     while live.ready() && failures < 8 {
-        if let Some(socket) = udp.as_ref() { answer(socket); }
+        if let Some(socket) = udp.as_ref() {
+            answer(socket);
+        }
         match listener.accept() {
             Ok((mut socket, SocketAddr::V4(peer))) if peer.ip().is_private() => {
-                let Ok(copy) = socket.try_clone() else { break; };
+                let Ok(copy) = socket.try_clone() else {
+                    break;
+                };
                 if let Ok(mut slot) = live.socket.lock() {
-                    if !live.ready() { break; }
+                    if !live.ready() {
+                        break;
+                    }
                     *slot = Some(copy);
-                } else { break; }
+                } else {
+                    break;
+                }
                 let sent = serve(&mut socket, &secret, &payload, &live).is_ok();
-                if let Ok(mut slot) = live.socket.lock() { *slot = None; }
-                if sent { break; }
+                if let Ok(mut slot) = live.socket.lock() {
+                    *slot = None;
+                }
+                if sent {
+                    break;
+                }
                 failures += 1;
             }
             Err(err) if err.kind() != std::io::ErrorKind::WouldBlock => break,
@@ -229,13 +310,19 @@ fn listen(
 }
 
 pub(super) fn start(db: &str, port: u16, count: u32, payload: Bytes) -> Result<PeerOffer> {
-    if payload.len() + 16 > MAX_FRAME { return Err(LIMIT.into()); }
+    if payload.len() + 16 > MAX_FRAME {
+        return Err(LIMIT.into());
+    }
     let mut slot = ACTIVE.lock().map_err(|_| IO)?;
-    if slot.as_ref().is_some_and(|s| s.ready()) { return Err("cloud.peerBusy".into()); }
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).map_err(|_| "cloud.peerBusy")?;
+    if slot.as_ref().is_some_and(|s| s.ready()) {
+        return Err("cloud.peerBusy".into());
+    }
+    let listener =
+        TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).map_err(|_| "cloud.peerBusy")?;
     listener.set_nonblocking(true).map_err(|_| IO)?;
     // Some networks block discovery. Pairing by private address still works.
-    let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).ok()
+    let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))
+        .ok()
         .filter(|s| s.set_nonblocking(true).is_ok());
     let raw = Zeroizing::new(random::<16>()?);
     let secret = key(&*raw)?;
@@ -253,8 +340,10 @@ pub(super) fn start(db: &str, port: u16, count: u32, payload: Bytes) -> Result<P
         count,
     };
     let owner = live.clone();
-    thread::Builder::new().name("reader-transfer".into())
-        .spawn(move || listen(owner, listener, udp, secret, payload)).map_err(|_| IO)?;
+    thread::Builder::new()
+        .name("reader-transfer".into())
+        .spawn(move || listen(owner, listener, udp, secret, payload))
+        .map_err(|_| IO)?;
     *slot = Some(live);
     Ok(offer)
 }

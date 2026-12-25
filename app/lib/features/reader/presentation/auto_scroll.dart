@@ -170,7 +170,9 @@ class AutomaticScrollBar extends StatelessWidget {
           IconButton(
             key: const Key('reader-faster'),
             tooltip: strings.increaseSpeed,
-            onPressed: speed < ReaderOptions.maxScrollOffset ? () => change(speed + 1) : null,
+            onPressed: speed < ReaderOptions.maxScrollOffset
+                ? () => change(speed + 1)
+                : null,
             icon: const Icon(Icons.add_rounded),
           ),
           IconButton.filledTonal(

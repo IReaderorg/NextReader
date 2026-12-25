@@ -32,9 +32,12 @@ Future<void> shareDiscordActivity(
   final settings = ReadingScope.maybeOf(context);
   final route = ModalRoute.of(context);
   final session = security?.coverSession;
-  bool allowed() => context.mounted && route?.isCurrent == true &&
+  bool allowed() =>
+      context.mounted &&
+      route?.isCurrent == true &&
       security?.coverSession == session &&
-      security?.sealed == false && settings?.incognito == false;
+      security?.sealed == false &&
+      settings?.incognito == false;
   if (!allowed()) {
     notify(context, context.l10n.discordRestricted);
     return;
@@ -54,16 +57,26 @@ Future<void> shareDiscordActivity(
       username = alias.single;
     }
     final message = await prepareDiscordMessage(
-      kind: kind, username: username, title: title,
-      detail: detail, number: number, titles: titles,
+      kind: kind,
+      username: username,
+      title: title,
+      detail: detail,
+      number: number,
+      titles: titles,
     );
-    if (!allowed()) return;
+    if (!context.mounted || !allowed()) return;
     await shareToDiscord(
-      context, sharing: sharing, kind: 'share', image: Uint8List(0),
-      title: '', text: message,
+      context,
+      sharing: sharing,
+      kind: 'share',
+      image: Uint8List(0),
+      title: '',
+      text: message,
     );
   } catch (_) {
-    if (allowed()) notify(context, context.l10n.discordActivityInvalid);
+    if (context.mounted && allowed()) {
+      notify(context, context.l10n.discordActivityInvalid);
+    }
   } finally {
     _sharingActivity = false;
   }
@@ -81,14 +94,20 @@ Future<bool> shareToDiscord(
   String prompt = '',
   DiscordSharing? sharing,
 }) async {
-  final repository = sharing ?? AppServicesScope.maybeOf(context)?.community ?? communityRepository;
+  final repository =
+      sharing ??
+      AppServicesScope.maybeOf(context)?.community ??
+      communityRepository;
   final security = SecurityScope.maybeOf(context);
   final settings = ReadingScope.maybeOf(context);
   final route = ModalRoute.of(context);
   final session = security?.coverSession;
-  bool allowed() => context.mounted && route?.isCurrent == true &&
+  bool allowed() =>
+      context.mounted &&
+      route?.isCurrent == true &&
       security?.coverSession == session &&
-      security?.sealed != true && settings?.incognito != true;
+      security?.sealed != true &&
+      settings?.incognito != true;
   if (repository is! DiscordSharing || !allowed()) {
     notify(context, context.l10n.discordRestricted);
     return false;
@@ -96,7 +115,7 @@ Future<bool> shareToDiscord(
   var sending = false;
   try {
     final destination = await repository.discordDestination();
-    if (!allowed()) return false;
+    if (!context.mounted || !allowed()) return false;
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) {
@@ -107,20 +126,38 @@ Future<bool> shareToDiscord(
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(kind == 'share' ? s.discordActivityAudience : s.discordAudience),
+              Text(
+                kind == 'share' ? s.discordActivityAudience : s.discordAudience,
+              ),
               const SizedBox(height: Space.sm),
-              SelectableText(destination.url, textDirection: TextDirection.ltr,
-                style: Theme.of(context).textTheme.bodySmall),
+              SelectableText(
+                destination.url,
+                textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               const SizedBox(height: Space.md),
               if (kind == 'share')
                 SelectableText(text)
               else
-                Image.memory(image, height: 190, cacheHeight: 420, fit: BoxFit.contain),
-              for (final value in [character, title, author, text, model, prompt])
-                if (kind != 'share' && value.isNotEmpty) Padding(
-                  padding: const EdgeInsets.only(top: Space.sm),
-                  child: Text(value),
+                Image.memory(
+                  image,
+                  height: 190,
+                  cacheHeight: 420,
+                  fit: BoxFit.contain,
                 ),
+              for (final value in [
+                character,
+                title,
+                author,
+                text,
+                model,
+                prompt,
+              ])
+                if (kind != 'share' && value.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.sm),
+                    child: Text(value),
+                  ),
               if (text.characters.length > 2000) Text(s.discordExcerpt),
             ],
           ),
@@ -140,33 +177,49 @@ Future<bool> shareToDiscord(
     if (approved != true || !allowed()) return false;
     sending = true;
     await repository.postToDiscord(
-      destination: destination, kind: kind, image: image, title: title,
-      author: author, text: text, character: character, model: model, prompt: prompt,
+      destination: destination,
+      kind: kind,
+      image: image,
+      title: title,
+      author: author,
+      text: text,
+      character: character,
+      model: model,
+      prompt: prompt,
     );
-    if (allowed()) notify(context, context.l10n.discordSent);
+    if (context.mounted && allowed()) notify(context, context.l10n.discordSent);
     return true;
   } catch (error) {
-    if (allowed()) {
+    if (context.mounted && allowed()) {
       final issue = communityIssue(error);
-      notify(context, sending && {
-        CommunityIssue.partial, CommunityIssue.timeout,
-        CommunityIssue.stale, CommunityIssue.unavailable,
-      }.contains(issue) ? context.l10n.discordUncertain : context.l10n.communityFailure(issue));
+      notify(
+        context,
+        sending &&
+                {
+                  CommunityIssue.partial,
+                  CommunityIssue.timeout,
+                  CommunityIssue.stale,
+                  CommunityIssue.unavailable,
+                }.contains(issue)
+            ? context.l10n.discordUncertain
+            : context.l10n.communityFailure(issue),
+      );
     }
     return false;
   }
 }
 
-typedef ArtworkReceipt = ({
-  String character,
-  String title,
-  String author,
-  String description,
-  String model,
-});
-
 class DiscordArtPage extends StatefulWidget {
-  const DiscordArtPage({super.key, required this.sharing, this.onPosted});
+  const DiscordArtPage({
+    super.key,
+    required this.sharing,
+    this.onPosted,
+    this.bookTitle = '',
+    this.bookAuthor = '',
+  });
+
+  final String bookTitle;
+  final String bookAuthor;
 
   final DiscordSharing sharing;
   final ValueChanged<ArtworkReceipt>? onPosted;
@@ -178,8 +231,8 @@ class DiscordArtPage extends StatefulWidget {
 class _DiscordArtPageState extends State<DiscordArtPage> {
   final _character = TextEditingController();
   final _description = TextEditingController();
-  final _book = TextEditingController();
-  final _author = TextEditingController();
+  late final _book = TextEditingController(text: widget.bookTitle);
+  late final _author = TextEditingController(text: widget.bookAuthor);
   final _preview = GlobalKey();
   Uint8List? _image;
   String _model = '';
@@ -261,14 +314,21 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final posted = await shareToDiscord(
-      context, sharing: widget.sharing, kind: 'character_art',
-      image: image, title: receipt.title, author: receipt.author,
-      character: receipt.character, model: receipt.model,
+      context,
+      sharing: widget.sharing,
+      kind: 'character_art',
+      image: image,
+      title: receipt.title,
+      author: receipt.author,
+      character: receipt.character,
+      model: receipt.model,
       prompt: _includePrompt ? _prompt : '',
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    if (posted && route?.isCurrent == true && security?.coverSession == session &&
+    if (posted &&
+        route?.isCurrent == true &&
+        security?.coverSession == session &&
         security?.sealed != true) {
       widget.onPosted?.call(receipt);
       Navigator.pop(context);
@@ -284,28 +344,41 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              Icon(icon, color: theme.colorScheme.primary),
-              const SizedBox(width: Space.sm),
-              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-            ]),
-            for (final child in children) ...[const SizedBox(height: Space.md), child],
+            Row(
+              children: [
+                Icon(icon, color: theme.colorScheme.primary),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            for (final child in children) ...[
+              const SizedBox(height: Space.md),
+              child,
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _field(TextEditingController controller, String label, int max, {int lines = 1}) =>
-      TextField(
-        enabled: !_blocked,
-        controller: controller,
-        maxLength: max,
-        minLines: lines,
-        maxLines: lines,
-        textInputAction: lines == 1 ? TextInputAction.next : TextInputAction.newline,
-        decoration: InputDecoration(labelText: label, counterText: ''),
-      );
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    int max, {
+    int lines = 1,
+  }) => TextField(
+    enabled: !_blocked,
+    controller: controller,
+    maxLength: max,
+    minLines: lines,
+    maxLines: lines,
+    textInputAction: lines == 1
+        ? TextInputAction.next
+        : TextInputAction.newline,
+    decoration: InputDecoration(labelText: label, counterText: ''),
+  );
 
   Widget _pick(AppStrings s, ThemeData theme) {
     final colors = theme.colorScheme;
@@ -323,10 +396,22 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.add_photo_alternate_outlined, size: 60, color: colors.primary),
+              Icon(
+                Icons.add_photo_alternate_outlined,
+                size: 60,
+                color: colors.primary,
+              ),
               const SizedBox(height: Space.sm),
-              Text(s.artModelsPick, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-              Text(s.artModelsFormats, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+              Text(
+                s.artModelsPick,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                s.artModelsFormats,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
             ],
           ),
         ),
@@ -341,19 +426,33 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(children: [
-          Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
-          const SizedBox(width: Space.sm),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.artModelsUpload, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-              Text(s.artModelsSubtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall),
-            ],
-          )),
-        ]),
+        title: Row(
+          children: [
+            Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.artModelsUpload,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    s.artModelsSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       body: SafeArea(
         child: Align(
@@ -368,74 +467,112 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(value: false, icon: const Icon(Icons.folder_outlined), label: Text(s.discordPick)),
-                    ButtonSegment(value: true, icon: const Icon(Icons.auto_awesome), label: Text(s.artModelsAi)),
-                  ],
-                  selected: {_generate},
-                  showSelectedIcon: false,
-                  onSelectionChanged: _blocked ? null : (v) => setState(() => _generate = v.single),
-                ),
-                const SizedBox(height: Space.lg),
-                if (_busy) const LinearProgressIndicator(),
-                if (_image case final bytes?) ...[
-                  Image.memory(bytes, key: _preview, fit: BoxFit.contain, height: 280,
-                    cacheHeight: 640, semanticLabel: s.artPreview),
-                  if (_model.isNotEmpty) Text(_model, textAlign: TextAlign.center),
-                  if (_prompt.isNotEmpty && _prompt.length <= 500)
-                    SwitchListTile(
-                      value: _includePrompt,
-                      title: Text(s.discordPrompt),
-                      subtitle: _includePrompt ? Text(_prompt) : null,
-                      onChanged: _blocked ? null : (v) => setState(() => _includePrompt = v),
-                    ),
-                  OverflowBar(
-                    alignment: MainAxisAlignment.center,
-                    children: [
-                      if (!_generate) TextButton(onPressed: _blocked ? null : _select, child: Text(s.discordPick)),
-                      TextButton(onPressed: _blocked ? null : _save, child: Text(s.save)),
-                      TextButton(
-                        onPressed: _blocked ? null : () => setState(() {
-                          _image = null;
-                          _prompt = _model = '';
-                          _includePrompt = false;
-                        }),
-                        child: Text(s.remove),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        icon: const Icon(Icons.folder_outlined),
+                        label: Text(s.discordPick),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        icon: const Icon(Icons.auto_awesome),
+                        label: Text(s.artModelsAi),
                       ),
                     ],
+                    selected: {_generate},
+                    showSelectedIcon: false,
+                    onSelectionChanged: _blocked
+                        ? null
+                        : (v) => setState(() => _generate = v.single),
                   ),
-                ] else if (!_generate) _pick(s, theme),
-                const SizedBox(height: Space.lg),
-                _group(Icons.person, s.artModelsCharacter, [
-                  _field(_character, s.communityCharacterName, 256),
-                  _field(_description, s.artModelsDescription, 1200, lines: 2),
-                ]),
-                const SizedBox(height: Space.lg),
-                _group(Icons.menu_book_rounded, s.bookInfo, [
-                  _field(_book, s.bookTitle, 512),
-                  _field(_author, s.author, 256),
-                ]),
-                if (_generate) ...[
                   const SizedBox(height: Space.lg),
-                  AbsorbPointer(
-                    absorbing: _busy,
-                    child: ArtworkComposer(
-                      key: const ValueKey('character-generator'),
-                      character: _character,
-                      book: _book,
-                      initialPrompt: _description.text,
-                      onBusy: (busy) => setState(() => _generating = busy),
-                      onResult: (result) => _use(result.bytes, model: result.model, prompt: result.prompt),
+                  if (_busy) const LinearProgressIndicator(),
+                  if (_image case final bytes?) ...[
+                    Image.memory(
+                      bytes,
+                      key: _preview,
+                      fit: BoxFit.contain,
+                      height: 280,
+                      cacheHeight: 640,
+                      semanticLabel: s.artPreview,
                     ),
+                    if (_model.isNotEmpty)
+                      Text(_model, textAlign: TextAlign.center),
+                    if (_prompt.isNotEmpty && _prompt.length <= 500)
+                      SwitchListTile(
+                        value: _includePrompt,
+                        title: Text(s.discordPrompt),
+                        subtitle: _includePrompt ? Text(_prompt) : null,
+                        onChanged: _blocked
+                            ? null
+                            : (v) => setState(() => _includePrompt = v),
+                      ),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.center,
+                      children: [
+                        if (!_generate)
+                          TextButton(
+                            onPressed: _blocked ? null : _select,
+                            child: Text(s.discordPick),
+                          ),
+                        TextButton(
+                          onPressed: _blocked ? null : _save,
+                          child: Text(s.save),
+                        ),
+                        TextButton(
+                          onPressed: _blocked
+                              ? null
+                              : () => setState(() {
+                                  _image = null;
+                                  _prompt = _model = '';
+                                  _includePrompt = false;
+                                }),
+                          child: Text(s.remove),
+                        ),
+                      ],
+                    ),
+                  ] else if (!_generate)
+                    _pick(s, theme),
+                  const SizedBox(height: Space.lg),
+                  _group(Icons.person, s.artModelsCharacter, [
+                    _field(_character, s.communityCharacterName, 256),
+                    _field(
+                      _description,
+                      s.artModelsDescription,
+                      1200,
+                      lines: 2,
+                    ),
+                  ]),
+                  const SizedBox(height: Space.lg),
+                  _group(Icons.menu_book_rounded, s.bookInfo, [
+                    _field(_book, s.bookTitle, 512),
+                    _field(_author, s.author, 256),
+                  ]),
+                  if (_generate) ...[
+                    const SizedBox(height: Space.lg),
+                    AbsorbPointer(
+                      absorbing: _busy,
+                      child: ArtworkComposer(
+                        key: const ValueKey('character-generator'),
+                        character: _character,
+                        book: _book,
+                        initialPrompt: _description.text,
+                        onBusy: (busy) => setState(() => _generating = busy),
+                        onResult: (result) => _use(
+                          result.bytes,
+                          model: result.model,
+                          prompt: result.prompt,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: Space.lg),
+                  FilledButton.icon(
+                    onPressed: _blocked || _image == null ? null : _post,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: Text(s.discordReview),
                   ),
-                ],
-                const SizedBox(height: Space.lg),
-                FilledButton.icon(
-                  onPressed: _blocked || _image == null ? null : _post,
-                  icon: const Icon(Icons.cloud_upload_outlined),
-                  label: Text(s.discordReview),
-                ),
                 ],
               ),
             ),

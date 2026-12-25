@@ -27,6 +27,9 @@ pub struct CommunityProfilePatch {
     pub display_name: Option<String>,
     pub bio: Option<String>,
     pub eth_wallet_address: Option<String>,
+    pub avatar_url: Option<String>,
+    pub cover_url: Option<String>,
+    pub expected_profile_id: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -215,7 +218,20 @@ pub struct ProfileComment {
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ProfileActivityItem {
+    pub id: String,
+    pub activity_type: String,
+    pub book_id: Option<String>,
+    pub book_title: Option<String>,
+    pub chapter_number: Option<i32>,
+    pub description: String,
+    pub created_at: String,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProfileSocial {
+    pub recent_activity: Option<Vec<ProfileActivityItem>>,
     pub followers: Option<u32>,
     pub following: Option<u32>,
     pub comments: Option<Vec<ProfileComment>>,
@@ -260,9 +276,8 @@ pub struct ProfileSummary {
 
 // IReader ReaderLevel uses whole hours within the current tier as XP.
 const HOURS: [i64; 20] = [
-    0, 2, 10, 30, 100, 1_000, 2_500, 5_000, 10_000, 20_000,
-    40_000, 70_000, 110_000, 160_000, 220_000, 300_000,
-    400_000, 520_000, 660_000, 820_000,
+    0, 2, 10, 30, 100, 1_000, 2_500, 5_000, 10_000, 20_000, 40_000, 70_000, 110_000, 160_000,
+    220_000, 300_000, 400_000, 520_000, 660_000, 820_000,
 ];
 
 pub(crate) fn reader_level(minutes: i64) -> u32 {
@@ -273,7 +288,10 @@ pub(crate) fn reader_level(minutes: i64) -> u32 {
 pub(crate) fn reading_progress(minutes: i64) -> (u32, i64, i64) {
     let level = reader_level(minutes);
     let start = HOURS[level as usize - 1];
-    let next = HOURS.get(level as usize).copied().unwrap_or(start + 200_000);
+    let next = HOURS
+        .get(level as usize)
+        .copied()
+        .unwrap_or(start + 200_000);
     (level, minutes.max(0) / 60 - start, next - start)
 }
 
@@ -326,7 +344,20 @@ impl ProfileSummary {
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DonorBadgeInfo {
+    pub badge_id: String,
+    pub badge_name: String,
+    pub badge_icon: String,
+    pub badge_rarity: String,
+    pub price: f64,
+    pub earned_at: String,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DonationLeaderboardEntry {
+    /// Public rows and projects lacking the badge RPC omit the private list.
+    pub badges: Option<Vec<DonorBadgeInfo>>,
     pub user_id: String,
     pub username: String,
     pub total_donation_amount: f64,
@@ -633,6 +664,7 @@ redacted!(
     BadgeCatalogItem,
     CloudProfile,
     ProfileComment,
+    ProfileActivityItem,
     ProfileSocial,
     ProfileSummary,
     LeaderboardEntry,

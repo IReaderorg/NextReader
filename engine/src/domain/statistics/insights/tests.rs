@@ -83,21 +83,24 @@ fn every_level_starts_at_its_threshold_and_the_last_stays_full() {
         );
     }
     assert_eq!(rank(3500), (GrandChronicler, 5, 1, 1));
-    let large = super::summarize(&ReadingStatistics {
-        books: 50,
-        chapters: u32::MAX,
-        total_seconds: u32::MAX,
-        listening_seconds: 1800,
-        longest_streak: 30,
-        words: 50_000,
-        ..Default::default()
-    }, &ReadingMilestones {
-        longest_session_minutes: 120,
-        early_bird: true,
-        night_owl: true,
-        quotes: 10,
-        ..Default::default()
-    });
+    let large = super::summarize(
+        &ReadingStatistics {
+            books: 50,
+            chapters: u32::MAX,
+            total_seconds: u32::MAX,
+            listening_seconds: 1800,
+            longest_streak: 30,
+            words: 50_000,
+            ..Default::default()
+        },
+        &ReadingMilestones {
+            longest_session_minutes: 120,
+            early_bird: true,
+            night_owl: true,
+            quotes: 10,
+            ..Default::default()
+        },
+    );
     let maximum = i64::from(u32::MAX);
     assert_eq!(large.xp, maximum * 10 + (maximum / 60) * 2 + 950);
     assert_eq!(large.rank, GrandChronicler);

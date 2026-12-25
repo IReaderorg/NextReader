@@ -60,12 +60,16 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
     final landscape = orientation == Orientation.landscape;
     final size = MediaQuery.sizeOf(context);
     final width = landscape ? size.longestSide : size.shortestSide;
-    final columns = _preview ?? (landscape ? widget.landscapeColumns : widget.columns);
+    final columns =
+        _preview ?? (landscape ? widget.landscapeColumns : widget.columns);
     final colors = Theme.of(context).colorScheme;
     String title(Orientation value) => value == Orientation.landscape
-        ? strings.shelfGridLandscape : strings.shelfGridPortrait;
+        ? strings.shelfGridLandscape
+        : strings.shelfGridPortrait;
     String count(int n) => n == 0
-        ? strings.shelfGridAuto(strings.formatNumber(Space.gridColumns(width, 0)))
+        ? strings.shelfGridAuto(
+            strings.formatNumber(Space.gridColumns(width, 0)),
+          )
         : strings.formatNumber(n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,7 +96,9 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                   controlAffinity: ListTileControlAffinity.trailing,
                   selected: layout == widget.layout,
                   selectedTileColor: colors.surfaceContainerLow,
-                  shape: const RoundedRectangleBorder(borderRadius: Space.control),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: Space.control,
+                  ),
                 ),
             ],
           ),
@@ -121,9 +127,11 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                             child: Text(title(item)),
                           ),
                       ],
-                      icon: Icon(landscape
-                          ? Icons.stay_current_landscape_rounded
-                          : Icons.stay_current_portrait_rounded),
+                      icon: Icon(
+                        landscape
+                            ? Icons.stay_current_landscape_rounded
+                            : Icons.stay_current_portrait_rounded,
+                      ),
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -132,7 +140,8 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: Space.md, vertical: Space.xs,
+                          horizontal: Space.md,
+                          vertical: Space.xs,
                         ),
                         child: Text(
                           count(columns),
@@ -147,8 +156,10 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                   max: 8,
                   divisions: 8,
                   value: columns.toDouble(),
-                  semanticFormatterCallback: (v) =>
-                      strings.shelfGridColumns(count(v.round()), title(orientation)),
+                  semanticFormatterCallback: (v) => strings.shelfGridColumns(
+                    count(v.round()),
+                    title(orientation),
+                  ),
                   onChanged: (v) => setState(() => _preview = v.round()),
                   onChangeEnd: (v) {
                     setState(() => _preview = null);
@@ -168,27 +179,27 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
 }
 
 Map<ShelfOrder, String> libraryOrders(AppStrings s) => {
-      ShelfOrder.title: s.title,
-      ShelfOrder.lastRead: s.lastRead,
-      ShelfOrder.lastUpdated: s.lastUpdated,
-      ShelfOrder.unread: s.unread,
-      ShelfOrder.dateAdded: s.dateAdded,
-      ShelfOrder.dateFetched: s.shelfDateFetched,
-      ShelfOrder.total: s.totalChapters,
-      ShelfOrder.source: s.source,
-      ShelfOrder.author: s.author,
-      ShelfOrder.progress: s.progress,
-    };
+  ShelfOrder.title: s.title,
+  ShelfOrder.lastRead: s.lastRead,
+  ShelfOrder.lastUpdated: s.lastUpdated,
+  ShelfOrder.unread: s.unread,
+  ShelfOrder.dateAdded: s.dateAdded,
+  ShelfOrder.dateFetched: s.shelfDateFetched,
+  ShelfOrder.total: s.totalChapters,
+  ShelfOrder.source: s.source,
+  ShelfOrder.author: s.author,
+  ShelfOrder.progress: s.progress,
+};
 
 List<Widget> libraryBadgeControls(
   AppStrings s,
   Widget Function(ShelfDisplay flag, String title) toggle,
 ) => [
-          toggle(ShelfDisplay.total, s.totalChapters),
-          toggle(ShelfDisplay.read, s.readChapters),
-          toggle(ShelfDisplay.unread, s.unreadChapters),
-          toggle(ShelfDisplay.downloaded, s.downloadedChapters),
-          toggle(ShelfDisplay.shortcut, s.goToLastChapter),
-          toggle(ShelfDisplay.local, s.bookLocal),
-          toggle(ShelfDisplay.language, s.language),
+  toggle(ShelfDisplay.total, s.totalChapters),
+  toggle(ShelfDisplay.read, s.readChapters),
+  toggle(ShelfDisplay.unread, s.unreadChapters),
+  toggle(ShelfDisplay.downloaded, s.downloadedChapters),
+  toggle(ShelfDisplay.shortcut, s.goToLastChapter),
+  toggle(ShelfDisplay.local, s.bookLocal),
+  toggle(ShelfDisplay.language, s.language),
 ];

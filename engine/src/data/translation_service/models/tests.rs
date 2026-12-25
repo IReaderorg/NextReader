@@ -6,29 +6,70 @@ fn endpoints_are_derived_only_from_canonical_translation_destinations() {
     for (provider, origin, path, key) in [
         ("openAi", "https://api.openai.com", "/v1/models", "sample"),
         ("openRouter", "https://openrouter.ai", "/api/v1/models", ""),
-        ("nvidia", "https://integrate.api.nvidia.com", "/v1/models", ""),
-        ("claude", "https://api.anthropic.com", "/v1/models?limit=1000", "sample"),
-        ("deepSeek", "https://api.deepseek.com", "/v1/models", "sample"),
+        (
+            "nvidia",
+            "https://integrate.api.nvidia.com",
+            "/v1/models",
+            "",
+        ),
+        (
+            "claude",
+            "https://api.anthropic.com",
+            "/v1/models?limit=1000",
+            "sample",
+        ),
+        (
+            "deepSeek",
+            "https://api.deepseek.com",
+            "/v1/models",
+            "sample",
+        ),
         ("ollama", "http://127.0.0.1:11434", "/api/tags", ""),
-        ("openAiCompatible", "https://fixture.example", "/v1/models", "sample"),
+        (
+            "openAiCompatible",
+            "https://fixture.example",
+            "/v1/models",
+            "sample",
+        ),
     ] {
-        assert_eq!(destination(provider, origin, key).unwrap(), format!("{origin}{path}"));
+        assert_eq!(
+            destination(provider, origin, key).expect("resolve destination"),
+            format!("{origin}{path}")
+        );
     }
-    let gemini = "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent";
-    assert_eq!(destination("gemini", gemini, "sample").unwrap(),
-        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
+    let gemini =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent";
+    assert_eq!(
+        destination("gemini", gemini, "sample").expect("resolve destination"),
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+    );
     for endpoint in [
-        "https://api.openai.com.example", "https://api.openai.com/v1/models",
-        "https://reader@api.openai.com", "https://api.openai.com?leak=1",
+        "https://api.openai.com.example",
+        "https://api.openai.com/v1/models",
+        "https://reader@api.openai.com",
+        "https://api.openai.com?leak=1",
     ] {
-        assert_eq!(destination("openAi", endpoint, "sample"), Err(Issue::Rejected));
+        assert_eq!(
+            destination("openAi", endpoint, "sample"),
+            Err(Issue::Rejected)
+        );
     }
-    for endpoint in ["http://127.1", "https://fixture.example/a/../", "http://192.168.1.1"] {
+    for endpoint in [
+        "http://127.1",
+        "https://fixture.example/a/../",
+        "http://192.168.1.1",
+    ] {
         assert!(destination("openAiCompatible", endpoint, "").is_err());
     }
-    assert_eq!(destination("ollama", "http://127.0.0.1:11434", "sample"), Err(Issue::Credentials));
+    assert_eq!(
+        destination("ollama", "http://127.0.0.1:11434", "sample"),
+        Err(Issue::Credentials)
+    );
     assert_eq!(destination("gemini", gemini, ""), Err(Issue::Credentials));
-    assert_eq!(destination("openAiCompatible", "https://fixture.example", "bad\r\nkey"), Err(Issue::Credentials));
+    assert_eq!(
+        destination("openAiCompatible", "https://fixture.example", "bad\r\nkey"),
+        Err(Issue::Credentials)
+    );
 }
 
 #[test]
@@ -39,7 +80,7 @@ fn gemini_only_offers_generation_and_preserves_canonical_ids() {
         {"name":"models/other","supportedGenerationMethods":["generateContent"]},
         {"name":"models/gemini-../unsafe","supportedGenerationMethods":["generateContent"]}
     ]});
-    let rows = decode("gemini", body.to_string().as_bytes(), "sample").unwrap();
+    let rows = decode("gemini", body.to_string().as_bytes(), "sample").expect("decode fixture");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, "gemini-test");
     assert_eq!(rows[0].name, "Example");
@@ -52,14 +93,114 @@ fn catalogs_are_bounded_and_do_not_return_reflected_keys_or_unsafe_names() {
         {"id":"sample"}, {"id":"unexpected","name":"Bearer sample"},
         {"id":"unsafe\nname"}, {"id":"image","architecture":{"output_modalities":["image"]}}
     ]});
-    let rows = decode("openRouter", body.to_string().as_bytes(), "sample").unwrap();
+    let rows = decode("openRouter", body.to_string().as_bytes(), "sample").expect("decode fixture");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, "org/model:free");
     assert_eq!(rows[0].name, "Real name");
-    let local = decode("ollama", br#"{"models":[{"name":"local:8b"}]}"#, "").unwrap();
+    let local =
+        decode("ollama", br#"{"models":[{"name":"local:8b"}]}"#, "").expect("decode fixture");
     assert_eq!(local[0].id, "local:8b");
     let many = json!({"data":vec![json!({"id":"example"}); MAX_MODELS + 1]});
-    assert!(matches!(decode("openAi", many.to_string().as_bytes(), ""), Err(Issue::TooLarge)));
-    assert!(matches!(decode("ollama", b"{}", ""), Err(Issue::BadResponse)));
-    assert!(matches!(decode("nvidia", br#"{"data":[]}"#, ""), Err(Issue::Empty)));
+    assert!(matches!(
+        decode("openAi", many.to_string().as_bytes(), ""),
+        Err(Issue::TooLarge)
+    ));
+    assert!(matches!(
+        decode("ollama", b"{}", ""),
+        Err(Issue::BadResponse)
+    ));
+    assert!(matches!(
+        decode("nvidia", br#"{"data":[]}"#, ""),
+        Err(Issue::Empty)
+    ));
+}
+
+#[test]
+fn google_images_have_a_single_approved_key_only_catalog_lookup() {
+    use crate::data::{
+        art_generation::available_models,
+        service_fixture::{json as reply, provider},
+    };
+    use crate::domain::art_generation::{GOOGLE, POLLINATIONS, supports};
+
+    let key = "test-header-only";
+    for (secret, approved) in [(key, false), ("", true), ("bad\r\nheader", true)] {
+        assert!(matches!(
+            available_models(secret.into(), approved),
+            Err(error) if error == "art.invalid"
+        ));
+    }
+
+    let mut entries = vec![
+        ("imagen-4.0-fast-generate-001", "Fast", "predict"),
+        ("gemini-3-future-image", "First", "generateContent"),
+        ("gemini-3-future-image", "Duplicate", "generateContent"),
+        ("gemini-2.5-flash-image", "Old label", "generateContent"),
+        ("imagen-4.0-ultra-generate-001", "Ultra", "predict"),
+        ("nano-banana-pro-preview", "Nano", "generateContent"),
+        ("gemini-text-only", "Nano Banana", "generateContent"),
+        ("gemini-other-image", "Wrong method", "predict"),
+        ("imagen-4.0-generate-001", "Wrong method", "generateContent"),
+        ("imagen-3.0-upscale-001", "Upscaler", "predict"),
+        (
+            "gemini-image-test-header-only",
+            "Reflected ID",
+            "generateContent",
+        ),
+        ("gemini-image-future", key, "generateContent"),
+        ("gemini-evil:action-image", "Unsafe", "generateContent"),
+        ("gemini-evil/image", "Unsafe path", "generateContent"),
+    ]
+    .into_iter()
+    .map(|(id, name, method)| {
+        json!({
+            "name":format!("models/{id}"),"displayName":name,
+            "supportedGenerationMethods":[method],
+        })
+    })
+    .collect::<Vec<_>>();
+    for i in 0..80 {
+        entries.push(json!({
+            "name":format!("models/imagen-3.0-generate-{i}"),
+            "supportedGenerationMethods":["predict"],
+        }));
+    }
+    let body = json!({"models":entries}).to_string();
+    let (result, requests) = provider(
+        "https://generativelanguage.googleapis.com",
+        vec![reply(&body)],
+        || available_models(key.into(), true),
+    );
+    let request = &requests[0];
+    assert!(
+        request
+            .line
+            .starts_with("GET /v1beta/models?pageSize=1000 ")
+    );
+    assert!(!request.line.contains(key));
+    assert_eq!(request.headers["x-goog-api-key"], key);
+    assert!(!request.headers.contains_key("authorization"));
+    assert!(request.bytes.is_empty());
+    let rows = result.expect("image choices");
+    assert_eq!(rows.len(), 64);
+    assert_eq!(rows[0].label, "Nano Banana");
+    assert_eq!(rows[1].label, "Nano Banana Pro");
+    assert_eq!(rows[2].label, "First");
+    assert_eq!(rows[3].label, "Imagen 4 Ultra");
+    assert_eq!(rows[4].label, "Imagen 4 Fast");
+    assert_eq!(rows[5].id, "imagen-3.0-generate-0");
+    assert!(rows.iter().all(|model| {
+        model.discoverable
+            && model.requires_key
+            && model.address == GOOGLE
+            && supports(GOOGLE, &model.id)
+            && !supports(POLLINATIONS, &model.id)
+            && !model.id.contains(key)
+            && !model.label.contains(key)
+    }));
+    assert!(
+        rows.iter()
+            .skip(5)
+            .all(|row| row.id.starts_with("imagen-3.0-generate-"))
+    );
 }

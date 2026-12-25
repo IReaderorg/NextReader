@@ -13,10 +13,8 @@ extension AppUpdateStrings on AppStrings {
     'appUpdate.unknownBuild',
     'This build has no comparable version number. Check the releases page manually.',
   );
-  String get appUpdateMissing => _text(
-    'appUpdate.missing',
-    'No public stable release was found.',
-  );
+  String get appUpdateMissing =>
+      _text('appUpdate.missing', 'No public stable release was found.');
   String get appUpdateLimited => _text(
     'appUpdate.limited',
     'GitHub restricted this request. Try again later.',
@@ -29,22 +27,15 @@ extension AppUpdateStrings on AppStrings {
     'appUpdate.invalid',
     'The release information could not be read. Check the releases page manually.',
   );
-  String appUpdateAvailable(String version) => _text(
-    'appUpdate.available',
-    'NextReader {0} is available',
-    [version],
-  );
-  String get appUpdateCurrent => _text(
-    'appUpdate.current',
-    'No newer stable release',
-  );
+  String appUpdateAvailable(String version) =>
+      _text('appUpdate.available', 'NextReader {0} is available', [version]);
+  String get appUpdateCurrent =>
+      _text('appUpdate.current', 'No newer stable release');
   String appUpdateVersions(String installed, String latest) => _text(
     'appUpdate.versions',
     'Installed {0} · Latest stable {1}',
     [installed, latest],
   );
-  String get appUpdateNoNotes => _text(
-    'appUpdate.noNotes',
-    'No release notes were published.',
-  );
+  String get appUpdateNoNotes =>
+      _text('appUpdate.noNotes', 'No release notes were published.');
 }

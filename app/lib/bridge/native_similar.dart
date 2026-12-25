@@ -65,6 +65,13 @@ mixin _NativeSimilar implements SimilarTitleRepository, SimilarCatalog {
     required SimilarOptions options,
   }) async => api.similarTitles(
     db: await _db,
-    query: _query(title, sourceId, visibleSources, options, bookId: bookId, genres: genres),
+    query: _query(
+      title,
+      sourceId,
+      visibleSources,
+      options,
+      bookId: bookId,
+      genres: genres,
+    ),
   );
 }

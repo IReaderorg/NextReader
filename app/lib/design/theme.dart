@@ -144,7 +144,7 @@ abstract final class Space {
       page = 20,
       xl = 24,
       section = 32;
-  static const double target = 48, rail = 760, maxWidth = 1180;
+  static const double target = 48, tablet = 600, rail = 760, maxWidth = 1180;
   // IReader uses 8 dp of outer grid padding and 2 dp around each card.
   static const double shelfMargin = 10,
       shelfGap = 4,
@@ -158,6 +158,7 @@ abstract final class Space {
     final automatic = (inner / 160).floor();
     return (requested == 0 ? automatic : requested).clamp(1, maximum);
   }
+
   static const BorderRadius book = BorderRadius.all(Radius.circular(4));
   static const EdgeInsets gutter = EdgeInsets.symmetric(horizontal: page);
   static const EdgeInsets sheet = EdgeInsets.fromLTRB(page, sm, page, xl);
@@ -304,15 +305,14 @@ abstract final class ReaderDesign {
     final accents = !ink && systemAccents?.length == 6 ? systemAccents : null;
     final offset = baseSpec.dark ? 3 : 0;
     final primary = accents == null ? customPrimary : Color(accents[offset]);
-    final secondary = accents == null ? customSecondary : Color(accents[offset + 1]);
+    final secondary = accents == null
+        ? customSecondary
+        : Color(accents[offset + 1]);
     final seeded = primary != null && !ink
         ? ColorScheme.fromSeed(seedColor: primary, brightness: brightness)
         : null;
     final secondarySeed = secondary != null && !ink
-        ? ColorScheme.fromSeed(
-            seedColor: secondary,
-            brightness: brightness,
-          )
+        ? ColorScheme.fromSeed(seedColor: secondary, brightness: brightness)
         : null;
     final spec = _PaletteSpec(
       dark: baseSpec.dark,
@@ -335,16 +335,25 @@ abstract final class ReaderDesign {
     final scheme = ColorScheme.fromSeed(
       seedColor: spec.primary,
       brightness: spec.dark ? Brightness.dark : Brightness.light,
-      surface: amoled ? Colors.black : reference?.surface.base ?? spec.background,
+      surface: amoled
+          ? Colors.black
+          : reference?.surface.base ?? spec.background,
       onSurface: spec.foreground,
       onSurfaceVariant: spec.foregroundMuted,
       primary: spec.primary,
       onPrimary: spec.onPrimary,
       primaryContainer: spec.fill,
       onPrimaryContainer: spec.onFill,
-      secondary: secondarySeed?.primary ?? seeded?.secondary ?? reference?.secondary.base ?? spec.primary,
+      secondary:
+          secondarySeed?.primary ??
+          seeded?.secondary ??
+          reference?.secondary.base ??
+          spec.primary,
       onSecondary:
-          secondarySeed?.onPrimary ?? seeded?.onSecondary ?? reference?.secondary.onBase ?? spec.onPrimary,
+          secondarySeed?.onPrimary ??
+          seeded?.onSecondary ??
+          reference?.secondary.onBase ??
+          spec.onPrimary,
       secondaryContainer:
           secondarySeed?.primaryContainer ??
           seeded?.secondaryContainer ??
@@ -359,23 +368,29 @@ abstract final class ReaderDesign {
           ? Colors.black
           : accents != null
           ? Color(accents[offset + 2])
-          : reference?.tertiary.base ?? Color(spec.dark ? 0xff7adc77 : 0xff006e17),
+          : reference?.tertiary.base ??
+                Color(spec.dark ? 0xff7adc77 : 0xff006e17),
       onTertiary: ink
           ? Colors.white
           : accents != null
           ? (spec.dark ? Colors.black : Colors.white)
-          : reference?.tertiary.onBase ?? Color(spec.dark ? 0xff003907 : 0xffffffff),
+          : reference?.tertiary.onBase ??
+                Color(spec.dark ? 0xff003907 : 0xffffffff),
       tertiaryContainer: ink
           ? Colors.black
-          : reference?.tertiary.container ?? Color(spec.dark ? 0xff00530d : 0xff95f990),
+          : reference?.tertiary.container ??
+                Color(spec.dark ? 0xff00530d : 0xff95f990),
       onTertiaryContainer: ink
           ? Colors.white
-          : reference?.tertiary.onContainer ?? Color(spec.dark ? 0xff95f990 : 0xff002202),
+          : reference?.tertiary.onContainer ??
+                Color(spec.dark ? 0xff95f990 : 0xff002202),
       surfaceContainerLow: spec.surfaceLow,
       surfaceContainer: spec.surfaceContainer,
       surfaceContainerHigh: spec.surfaceHigh,
       surfaceContainerHighest: spec.surfaceHighest,
-      outline: ink ? Colors.black : reference?.outline ?? Color(spec.dark ? 0xff938f99 : 0xff79747e),
+      outline: ink
+          ? Colors.black
+          : reference?.outline ?? Color(spec.dark ? 0xff938f99 : 0xff79747e),
       inverseSurface: reference?.inverseSurface,
       onInverseSurface: reference?.onInverseSurface,
       inversePrimary: reference?.inversePrimary,
@@ -384,8 +399,13 @@ abstract final class ReaderDesign {
       outlineVariant: ink
           ? Colors.black
           : Color(spec.dark ? 0xff49454f : 0xffcac4d0),
-      error: ink ? Colors.black : reference?.error.base ?? Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
-      onError: ink ? Colors.white : reference?.error.onBase ?? Color(spec.dark ? 0xff601410 : 0xffffffff),
+      error: ink
+          ? Colors.black
+          : reference?.error.base ?? Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
+      onError: ink
+          ? Colors.white
+          : reference?.error.onBase ??
+                Color(spec.dark ? 0xff601410 : 0xffffffff),
     );
     final toolbar = ink
         ? null
@@ -415,7 +435,9 @@ abstract final class ReaderDesign {
       appBarTheme: AppBarThemeData(
         backgroundColor: toolbar ?? spec.background,
         foregroundColor: onToolbar,
-        actionsIconTheme: toolbar == null ? null : IconThemeData(color: onToolbar),
+        actionsIconTheme: toolbar == null
+            ? null
+            : IconThemeData(color: onToolbar),
         scrolledUnderElevation: 0,
         toolbarHeight: 64,
         centerTitle: false,
@@ -435,7 +457,9 @@ abstract final class ReaderDesign {
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
-      listTileTheme: base.listTileTheme.copyWith(enableFeedback: !disableFeedback),
+      listTileTheme: base.listTileTheme.copyWith(
+        enableFeedback: !disableFeedback,
+      ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(enableFeedback: !disableFeedback),
       ),

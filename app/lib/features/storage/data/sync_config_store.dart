@@ -5,7 +5,8 @@ import '../domain/sync_config.dart';
 
 /// Thin boundary for native and web calls. Only build inputs and explicit
 /// replacement requests carry keys into the engine.
-final class EngineSyncConfigStore implements SyncConfigStore, SyncDefaultsRestorer, SyncConfigTester {
+final class EngineSyncConfigStore
+    implements SyncConfigStore, SyncDefaultsRestorer, SyncConfigTester {
   EngineSyncConfigStore({String? database})
     : _database = EngineDatabase(database);
 
@@ -14,19 +15,33 @@ final class EngineSyncConfigStore implements SyncConfigStore, SyncDefaultsRestor
   static final _defaults = _buildDefaults();
 
   @override
-  bool get canRestoreDefaults => _defaults?.projects.any((item) =>
-      item.project == wire.SyncProject.auth || item.project == wire.SyncProject.single) ?? false;
+  bool get canRestoreDefaults =>
+      _defaults?.projects.any(
+        (item) =>
+            item.project == wire.SyncProject.auth ||
+            item.project == wire.SyncProject.single,
+      ) ??
+      false;
 
   @override
   Future<SyncConfig> restoreDefaults(int revision) => _view(
     'restoreDefaults',
-    (db) => api.syncConfigRestoreDefaults(db: db, revision: revision, defaults: _defaults!),
+    (db) => api.syncConfigRestoreDefaults(
+      db: db,
+      revision: revision,
+      defaults: _defaults!,
+    ),
   );
 
   @override
   Future<void> probe(int revision, String url, {String? anonKey}) => _run<void>(
     'probe',
-    (db) => api.syncConfigProbe(db: db, revision: revision, url: url, anonKey: anonKey),
+    (db) => api.syncConfigProbe(
+      db: db,
+      revision: revision,
+      url: url,
+      anonKey: anonKey,
+    ),
   );
 
   static wire.SyncDefaults? _buildDefaults() {

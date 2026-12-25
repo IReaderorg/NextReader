@@ -17,8 +17,11 @@ use std::collections::HashMap;
 
 mod account;
 mod content;
+#[path = "reading/donation_tests.rs"]
+mod donation_tests;
 mod forms;
 mod glossary;
+mod profile_activity;
 mod store;
 
 const AUTH: &str = "https://auth.example";
@@ -120,6 +123,7 @@ fn profile_rows(admin: bool) -> Vec<Reply> {
         json(PROFILE),
         json("[]"),
         json(if admin { "true" } else { "false" }),
+        json("[]"), // No equipped user_titles row.
     ]
 }
 fn body(request: &Received) -> Value {

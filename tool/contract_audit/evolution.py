@@ -2,7 +2,7 @@
 from . import API, DART, RPC, TERMINAL, Findings, bindings, clients, rust
 
 
-def _model(name, old, new, findings):
+def _model(name, old, new, findings, previous_defaults, current_defaults):
     if old.kind != new.kind:
         findings.change("modelKindChanged", name, new.path, breaking=True)
         return
@@ -20,8 +20,12 @@ def _model(name, old, new, findings):
                 findings.issue("unknownVariant", new.path,
                                f"Exercise older clients with the new {member} value before enabling it.",
                                new.line, warning=True)
-            elif current.type.startswith("Option<"):
-                findings.change("optionalFieldAdded", member, new.path)
+            elif (current.type.startswith("Option<")
+                  or (current.default and (name, key) in current_defaults)):
+                # Non-null DTO fields can be absent on the wire only when both
+                # serde and the generated HTTP reader explicitly handle omission.
+                kind = "optionalFieldAdded" if current.type.startswith("Option<") else "defaultedFieldAdded"
+                findings.change(kind, member, new.path)
                 if old.strict:
                     findings.issue("strictReader", new.path,
                                    f"Older strict readers reject {member} unless this field is omitted.",
@@ -30,6 +34,7 @@ def _model(name, old, new, findings):
                 findings.change("requiredFieldAdded", member, new.path, breaking=True)
         elif (previous.type != current.type or previous.name != current.name
               or previous.default and not current.default
+              or (name, key) in previous_defaults and (name, key) not in current_defaults
               or set(previous.aliases) - set(current.aliases)):
             findings.change("variantChanged" if enum else "fieldChanged", member, new.path, breaking=True)
     # Native enum indices are positional, even when JSON uses variant names.
@@ -54,8 +59,10 @@ def compare(old, files, api, models, findings):
         old_fn, new_fn = before[name], api[name]
         if old_fn.returns != new_fn.returns or old_fn.args != new_fn.args:
             findings.change("signatureChanged", name, API, breaking=True)
+    previous_defaults = bindings.response_defaults(old)
+    current_defaults = bindings.response_defaults(files)
     for name in sorted(types.keys() & models.keys()):
-        _model(name, types[name], models[name], findings)
+        _model(name, types[name], models[name], findings, previous_defaults, current_defaults)
 
     prior = clients.routes(old, previous)
     current = clients.routes(files, Findings())

@@ -1,0 +1,26 @@
+{
+  "speech.translationUnavailable": {
+    "en": "No matching saved translation for this chapter.",
+    "es": "No hay una traducción guardada que coincida con este capítulo.",
+    "fa": "ترجمهٔ ذخیره‌شدهٔ مطابق این فصل وجود ندارد.",
+    "ar": "لا توجد ترجمة محفوظة مطابقة لهذا الفصل."
+  },
+  "speech.onlySavedHint": {
+    "en": "Only chapters with a saved translation in this language are available.",
+    "es": "Solo están disponibles los capítulos con una traducción guardada en este idioma.",
+    "fa": "فقط فصل‌هایی که ترجمهٔ ذخیره‌شده به این زبان دارند در دسترس هستند.",
+    "ar": "تتوفر فقط الفصول التي لها ترجمة محفوظة بهذه اللغة."
+  },
+  "speech.localAutoNextHint": {
+    "en": "Auto-next uses saved translations in this language with an offline device voice while the player is open.",
+    "es": "Mientras el reproductor esté abierto, el avance automático usa traducciones guardadas en este idioma y una voz sin conexión del dispositivo.",
+    "fa": "وقتی پخش‌کننده باز است، ادامهٔ خودکار با ترجمه‌های ذخیره‌شده به این زبان و صدای آفلاین دستگاه انجام می‌شود.",
+    "ar": "أثناء فتح المشغّل، يستخدم الانتقال التلقائي الترجمات المحفوظة بهذه اللغة وصوتًا يعمل على الجهاز دون اتصال."
+  },
+  "speech.localAutoNextStopped": {
+    "en": "Auto-next stopped. Check the saved translation and offline device voice.",
+    "es": "El avance automático se detuvo. Comprueba la traducción guardada y la voz sin conexión del dispositivo.",
+    "fa": "ادامهٔ خودکار متوقف شد. ترجمهٔ ذخیره‌شده و صدای آفلاین دستگاه را بررسی کنید.",
+    "ar": "توقّف الانتقال التلقائي. تحقّق من الترجمة المحفوظة وصوت الجهاز المتاح دون اتصال."
+  }
+}

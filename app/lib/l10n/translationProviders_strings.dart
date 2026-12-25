@@ -1,38 +1,21 @@
 part of 'app_strings.dart';
 
 extension TranslationProvidersStrings on AppStrings {
-  String get providerOpenAi => _text(
-    'translationProviders.openAi',
-    'OpenAI (ChatGPT)',
-  );
-  String get providerRouter => _text(
-    'translationProviders.router',
-    'OpenRouter',
-  );
-  String get providerDeepSeek => _text(
-    'translationProviders.deepSeek',
-    'DeepSeek',
-  );
-  String get providerNvidia => _text(
-    'translationProviders.nvidia',
-    'NVIDIA NIM',
-  );
-  String get providerClaude => _text(
-    'translationProviders.claude',
-    'Claude (Anthropic)',
-  );
-  String get providerGemini => _text(
-    'translationProviders.gemini',
-    'Gemini',
-  );
-  String get providerGoogle => _text(
-    'translationProviders.google',
-    'Google Translate (public)',
-  );
-  String get providerHelsinki => _text(
-    'translationProviders.helsinki',
-    'Hugging Face (Helsinki-NLP)',
-  );
+  String get providerOpenAi =>
+      _text('translationProviders.openAi', 'OpenAI (ChatGPT)');
+  String get providerRouter =>
+      _text('translationProviders.router', 'OpenRouter');
+  String get providerDeepSeek =>
+      _text('translationProviders.deepSeek', 'DeepSeek');
+  String get providerNvidia =>
+      _text('translationProviders.nvidia', 'NVIDIA NIM');
+  String get providerClaude =>
+      _text('translationProviders.claude', 'Claude (Anthropic)');
+  String get providerGemini => _text('translationProviders.gemini', 'Gemini');
+  String get providerGoogle =>
+      _text('translationProviders.google', 'Google Translate (public)');
+  String get providerHelsinki =>
+      _text('translationProviders.helsinki', 'Hugging Face (Helsinki-NLP)');
   String get providerGoogleHint => _text(
     'translationProviders.googleHint',
     'No key required. Google receives approved text in the HTTPS request URL, which the service may log. Large texts use multiple requests. Availability and rate limits vary.',

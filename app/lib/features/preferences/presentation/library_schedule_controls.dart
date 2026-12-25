@@ -14,7 +14,8 @@ class LibraryScheduleControls extends StatefulWidget {
   static bool get supported => LibrarySchedule.supported;
 
   @override
-  State<LibraryScheduleControls> createState() => _LibraryScheduleControlsState();
+  State<LibraryScheduleControls> createState() =>
+      _LibraryScheduleControlsState();
 }
 
 String _interval(AppStrings labels, int hours) => switch (hours) {
@@ -133,47 +134,52 @@ class _LibraryScheduleControlsState extends State<LibraryScheduleControls>
     super.build(context);
     final s = context.l10n;
     final owner = SecurityScope.maybeOf(context);
-    final blocked = owner == null || owner.sealed || owner.profile.protected ||
+    final blocked =
+        owner == null ||
+        owner.sealed ||
+        owner.profile.protected ||
         ReadingScope.maybeOf(context)?.incognito == true;
     final current = _saved;
     final active = current?.enabled == true;
-    return SettingsGroup(children: [
-      if (_failed) ...[
-        ActionTile(
-          icon: Icons.refresh_rounded,
-          title: s.retry,
-          subtitle: s.scheduleFailure,
-          onTap: _busy ? null : _load,
-        ),
-        TextButton(
-          onPressed: _busy ? null : () => _change(false),
-          child: Text(s.disable),
-        ),
-      ] else if (current == null)
-        Text(s.loading)
-      else ...[
-        SwitchListTile.adaptive(
-          title: Text(s.scheduleLibrary),
-          subtitle: Text(blocked ? s.schedulePrivacy : s.scheduleHint),
-          value: active,
-          onChanged: _busy || blocked && !active ? null : _change,
-        ),
-        if (active)
+    return SettingsGroup(
+      children: [
+        if (_failed) ...[
           ActionTile(
-            icon: Icons.schedule_rounded,
-            title: _interval(s, current.intervalHours),
-            subtitle: [
-              [s.all, s.completed, s.ongoing][current.completed.clamp(0, 2)],
-              if (current.wifiOnly) s.trackingExtraWifi,
-              if (current.charging) s.optionsCharging,
-              if (current.skipEmpty) s.scheduleSkip,
-              if (current.queueNew) s.scheduleQueue,
-              if (current.notifications) s.scheduleAlerts,
-            ].join('\n'),
-            onTap: _busy || blocked ? null : () => _change(true),
+            icon: Icons.refresh_rounded,
+            title: s.retry,
+            subtitle: s.scheduleFailure,
+            onTap: _busy ? null : _load,
           ),
+          TextButton(
+            onPressed: _busy ? null : () => _change(false),
+            child: Text(s.disable),
+          ),
+        ] else if (current == null)
+          Text(s.loading)
+        else ...[
+          SwitchListTile.adaptive(
+            title: Text(s.scheduleLibrary),
+            subtitle: Text(blocked ? s.schedulePrivacy : s.scheduleHint),
+            value: active,
+            onChanged: _busy || blocked && !active ? null : _change,
+          ),
+          if (active)
+            ActionTile(
+              icon: Icons.schedule_rounded,
+              title: _interval(s, current.intervalHours),
+              subtitle: [
+                [s.all, s.completed, s.ongoing][current.completed.clamp(0, 2)],
+                if (current.wifiOnly) s.trackingExtraWifi,
+                if (current.charging) s.optionsCharging,
+                if (current.skipEmpty) s.scheduleSkip,
+                if (current.queueNew) s.scheduleQueue,
+                if (current.notifications) s.scheduleAlerts,
+              ].join('\n'),
+              onTap: _busy || blocked ? null : () => _change(true),
+            ),
+        ],
       ],
-    ]);
+    );
   }
 }
 
@@ -198,14 +204,18 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final heading = Theme.of(context).textTheme.titleMedium;
-    Widget toggle(String label, bool value, ValueChanged<bool> change, {String? hint}) =>
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: Text(label),
-          subtitle: hint == null ? null : Text(hint),
-          value: value,
-          onChanged: (next) => setState(() => change(next)),
-        );
+    Widget toggle(
+      String label,
+      bool value,
+      ValueChanged<bool> change, {
+      String? hint,
+    }) => SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      subtitle: hint == null ? null : Text(hint),
+      value: value,
+      onChanged: (next) => setState(() => change(next)),
+    );
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.all(Space.lg),
@@ -237,19 +247,27 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
           ],
         ),
         toggle(s.scheduleSkip, skipEmpty, (v) => skipEmpty = v),
-        toggle(s.scheduleQueue, queue, (v) => queue = v, hint: s.scheduleQueueHint),
+        toggle(
+          s.scheduleQueue,
+          queue,
+          (v) => queue = v,
+          hint: s.scheduleQueueHint,
+        ),
         toggle(s.scheduleAlerts, alerts, (v) => alerts = v),
         FilledButton(
-          onPressed: () => Navigator.pop(context, LibrarySchedule(
-            enabled: true,
-            intervalHours: interval,
-            completed: completed,
-            wifiOnly: wifi,
-            charging: charging,
-            skipEmpty: skipEmpty,
-            queueNew: queue,
-            notifications: alerts,
-          )),
+          onPressed: () => Navigator.pop(
+            context,
+            LibrarySchedule(
+              enabled: true,
+              intervalHours: interval,
+              completed: completed,
+              wifiOnly: wifi,
+              charging: charging,
+              skipEmpty: skipEmpty,
+              queueNew: queue,
+              notifications: alerts,
+            ),
+          ),
           child: Text(s.continueAction),
         ),
       ],

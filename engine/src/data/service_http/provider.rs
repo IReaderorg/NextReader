@@ -113,7 +113,11 @@ pub(crate) fn ollama_bytes(
     let Some(canonical) = lan_ollama(raw, path) else {
         return provider_bytes(method, raw, headers, body, max_bytes, timeout, cancelled);
     };
-    if canonical != raw || headers.iter().any(|(key, _)| !matches!(*key, "Accept" | "Content-Type")) {
+    if canonical != raw
+        || headers
+            .iter()
+            .any(|(key, _)| !matches!(*key, "Accept" | "Content-Type"))
+    {
         return Err(INVALID.into());
     }
     let url = Url::parse(&canonical).map_err(|_| INVALID)?;
@@ -129,7 +133,15 @@ pub(crate) fn provider_bytes(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<(u16, Vec<u8>), String> {
-    request_bytes(method, provider_url(raw)?, headers, body, max_bytes, timeout, cancelled)
+    request_bytes(
+        method,
+        provider_url(raw)?,
+        headers,
+        body,
+        max_bytes,
+        timeout,
+        cancelled,
+    )
 }
 
 fn request_bytes(

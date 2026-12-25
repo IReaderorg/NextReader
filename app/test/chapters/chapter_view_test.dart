@@ -71,9 +71,15 @@ void main() {
     const view = ChapterView(order: ChapterOrder.uploaded);
     expect(view.prepare(rows), [2, 5, 0, 3, 1, 4]);
     final reversed = view.copyWith(descending: true);
-    expect(ChapterView.restore(reversed.encode()).prepare(rows), [0, 3, 5, 2, 1, 4]);
+    expect(ChapterView.restore(reversed.encode()).prepare(rows), [
+      0,
+      3,
+      5,
+      2,
+      1,
+      4,
+    ]);
   });
-
 
   test('matches title queries and three-state filters while preserving original ordinals', () {
     const initial = ChapterView();

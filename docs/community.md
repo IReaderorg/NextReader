@@ -42,6 +42,20 @@ Public service URLs require HTTPS. Local development with a Supabase
 fixture also permits an explicit HTTP loopback project. In server mode
 loopback is the machine running NextReader.
 
+**Profile and rankings.** Updating a profile image stores its public HTTPS
+address. Loading an avatar or cover is separate. Personal donor standing
+uses the existing `get_user_donation_rank` and `get_user_donation_badges`
+functions. Without an explicit rank, the reader looks for the account among
+the first 1,000 donors. Missing rank data stays unknown. Automatic refresh
+updates public lists only.
+
+**Artwork.** The Discord relay can submit images but cannot read the channel.
+The gallery shows submission details from the current session. Open the
+community collection separately to view approved Supabase artwork. A
+book-specific search sends the title after confirmation. The native Google
+model picker sends the supplied key to list available models. The prompt,
+book and character stay local until the user requests generation.
+
 **Spirit Stones.** Owned titles use the existing IReader `user_titles`
 records. The original debit function can charge for duplicate ownership.
 The optional [guarded title purchase migration](../supabase/nextreader_title_purchase.sql)

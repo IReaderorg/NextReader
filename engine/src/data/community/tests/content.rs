@@ -72,9 +72,9 @@ fn publishing_validates_before_io_and_reports_partial_remote_success() {
     replies.extend([json(r#"[{"id":"new","title":"Night"}]"#), reply(503)]);
     let (result, r) = provider(AUTH, replies, || publish_book(&lib.db, input));
     assert_eq!(result.expect_err("partial creation"), "community.partial");
-    assert_eq!(body(&r[3])["genres"], value!(["fantasy", "月"]));
-    assert_eq!(body(&r[3])["contributor_name"], "Núria");
-    assert_eq!(body(&r[4])["book_id"], "new");
+    assert_eq!(body(&r[4])["genres"], value!(["fantasy", "月"]));
+    assert_eq!(body(&r[4])["contributor_name"], "Núria");
+    assert_eq!(body(&r[5])["book_id"], "new");
 }
 
 #[test]
@@ -153,6 +153,184 @@ fn gallery_renders_only_verified_approved_public_images_without_auth_headers() {
 }
 
 #[test]
+fn book_art_requires_one_specific_approved_title_and_keeps_likes() {
+    let lib = signed();
+    let title = "A&B, Sky#1";
+    assert_eq!(
+        art_for_book(&lib.db, title.into(), false)
+            .expect_err("reject invalid request to get artwork for book"),
+        "community.consent"
+    );
+    assert!(art_for_book(&lib.db, " ".into(), true).is_err());
+    assert_eq!(
+        art_for_book(&lib.db, "x".repeat(513), true)
+            .expect_err("reject invalid request to get artwork for book"),
+        LIMIT
+    );
+    let rows = value!([
+        {"id":"a","character_name":"Artist","book_title":title,"status":"APPROVED"},
+        {"id":"b","character_name":"Wrong book","book_title":"A&B, Sky#2","status":"APPROVED"},
+        {"id":"c","character_name":"Hidden","book_title":title,"status":"PENDING"},
+    ]);
+    let replies = vec![json(&rows.to_string()), json(r#"[{"art_id":"a"}]"#)];
+    let (gallery, requests) = provider(AUTH, replies, || art_for_book(&lib.db, title.into(), true));
+    let gallery = gallery.expect("book gallery");
+    assert_eq!(gallery.len(), 1);
+    assert_eq!(gallery[0].id, "a");
+    assert!(gallery[0].liked_by_me);
+    let book_query = query(&requests[0]);
+    assert_eq!(book_query["book_title"], format!("eq.{title}"));
+    assert_eq!(book_query["status"], "eq.APPROVED");
+    assert_eq!(book_query["limit"], "50");
+    assert_eq!(book_query["order"], "submitted_at.desc");
+    assert_eq!(query(&requests[1])["user_id"], format!("eq.{USER}"));
+}
+
+#[test]
+fn art_detail_pins_the_approved_full_image_and_falls_back_to_preview_only_if_missing() {
+    let lib = project();
+    let full = format!("{OTHER}/full.png");
+    let thumb = format!("{OTHER}/thumb.png");
+    let mut image = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(1500, 100)
+        .write_to(&mut image, image::ImageFormat::Png)
+        .expect("write image fixture");
+    let mut bytes = image.into_inner();
+    // A PNG tEXt chunk after IHDR, with the CRC for this exact comment.
+    // Appending bytes after IEND would make the input invalid.
+    bytes.splice(
+        33..33,
+        *b"\0\0\0\x18tEXtComment\0private-metadata\x6f\x83\x7b\xb1",
+    );
+    let mut malformed = bytes.clone();
+    malformed.extend_from_slice(b"trailing-data");
+    let art = value!([{"id":"a","status":"APPROVED","image_url":full,"thumbnail_url":thumb}]);
+    let preview = value!([{"id":"a","status":"APPROVED","thumbnail_url":thumb}]);
+    let replies = vec![
+        json(&art.to_string()),
+        json(&preview.to_string()),
+        json(&art.to_string()),
+    ];
+    let external = vec![
+        Reply(200, bytes.clone(), None),
+        Reply(200, bytes, None),
+        Reply(200, malformed, None),
+    ];
+    let (((), images), requests) = provider(AUTH, replies, || {
+        provider(OTHER, external, || {
+            for url in [full.clone(), thumb] {
+                let result = art_detail(&lib.db, "a".into(), url, true).expect("image");
+                assert!(result.starts_with(b"\x89PNG"));
+                assert!(
+                    !result
+                        .windows(b"private-metadata".len())
+                        .any(|part| part == b"private-metadata")
+                );
+                assert_eq!(
+                    image::load_from_memory(&result)
+                        .expect("decode fixture image")
+                        .width(),
+                    960
+                );
+            }
+            assert_eq!(
+                art_detail(&lib.db, "a".into(), full, true).expect_err("trailing bytes"),
+                INVALID
+            );
+        })
+    });
+    for request in &requests {
+        assert_eq!(query(request)["id"], "eq.a");
+        assert_eq!(query(request)["status"], "eq.APPROVED");
+    }
+    assert!(images[0].line.starts_with("GET /full.png "));
+    assert!(images[1].line.starts_with("GET /thumb.png "));
+    for request in &images {
+        assert!(!request.headers.contains_key("authorization"));
+        assert!(!request.headers.contains_key("apikey"));
+    }
+}
+
+#[test]
+fn art_detail_declines_changed_private_or_unapproved_images_and_redirects() {
+    let lib = project();
+    let full = format!("{OTHER}/full.png");
+    assert_eq!(
+        art_detail(&lib.db, "a".into(), full.clone(), false)
+            .expect_err("reject invalid request to load approved artwork"),
+        "community.consent"
+    );
+    assert!(art_detail(&lib.db, "a".into(), "https://127.0.0.1/local".into(), true).is_err());
+    let replies = [
+        value!([{"id":"b","status":"APPROVED","image_url":full}]),
+        value!([{"id":"a","status":"PENDING","image_url":full}]),
+        value!([{"id":"a","status":"APPROVED","image_url":format!("{OTHER}/changed")}]),
+        value!([{"id":"a","status":"APPROVED","image_url":full}]),
+    ]
+    .map(|row| json(&row.to_string()));
+    let redirect = Reply(302, vec![], Some(format!("{AUTH}/unapproved")));
+    let (((), images), _) = provider(AUTH, replies.into(), || {
+        provider(OTHER, vec![redirect], || {
+            for expected in [ABSENT, ABSENT, STALE] {
+                assert_eq!(
+                    art_detail(&lib.db, "a".into(), full.clone(), true)
+                        .expect_err("reject invalid request to load approved artwork"),
+                    expected
+                );
+            }
+            assert!(art_detail(&lib.db, "a".into(), full.clone(), true).is_err());
+        })
+    });
+    assert_eq!(images.len(), 1);
+}
+
+#[test]
+fn report_uses_current_account_and_never_resubmits_or_reports_withdrawn_art() {
+    let lib = signed();
+    let report = |reason: &str, approved| report_art(&lib.db, "a".into(), reason.into(), approved);
+    assert_eq!(
+        report("Incorrect", false).expect_err("reject invalid request to submit artwork report"),
+        "community.consent"
+    );
+    assert!(report(" ", true).is_err());
+    assert_eq!(
+        report(&"x".repeat(513), true)
+            .expect_err("reject invalid request to submit artwork report"),
+        LIMIT
+    );
+    let approved = r#"[{"id":"a","status":"APPROVED"}]"#;
+    let replies = vec![
+        json(r#"[{"id":"a","status":"REJECTED"}]"#),
+        json(approved),
+        reply(503),
+        json(approved),
+        json(""),
+    ];
+    let (_, requests) = provider(AUTH, replies, || {
+        assert_eq!(
+            report("Incorrect", true).expect_err("reject invalid request to submit artwork report"),
+            ABSENT
+        );
+        assert_eq!(
+            report("Incorrect", true).expect_err("reject invalid request to submit artwork report"),
+            PARTIAL
+        );
+        report(" Incorrect ", true).expect("explicit retry");
+    });
+    for post in [&requests[2], &requests[4]] {
+        assert!(
+            post.line
+                .starts_with("POST /rest/v1/character_art_reports ")
+        );
+        assert_eq!(
+            body(post),
+            value!({"art_id":"a","reporter_id":USER,"reason":"Incorrect"})
+        );
+        bearer(post, SESSION);
+    }
+}
+
+#[test]
 fn art_mutations_require_identity_and_use_fixed_like_paths() {
     let lib = signed();
     let mut rows = profile_rows(false);
@@ -180,10 +358,10 @@ fn art_mutations_require_identity_and_use_fixed_like_paths() {
         assert!(toggle_like(&lib.db, "art2".into()).expect("like"));
         assert!(!toggle_like(&lib.db, "art2".into()).expect("unlike"));
     });
-    assert_eq!(body(&r[3])["submitter_id"], USER);
+    assert_eq!(body(&r[4])["submitter_id"], USER);
     assert!(
-        r[8].line
+        r[9].line
             .starts_with("DELETE /rest/v1/character_art_likes?")
     );
-    assert_eq!(query(&r[8])["user_id"], format!("eq.{USER}"));
+    assert_eq!(query(&r[9])["user_id"], format!("eq.{USER}"));
 }

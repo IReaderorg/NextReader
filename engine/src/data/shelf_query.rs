@@ -1,18 +1,20 @@
 //! One read snapshot for tab counts and ordered IDs, then bounded metadata
 //! pages in the caller's captured order. No connection-local snapshot cache.
 use super::categories;
-use super::sqlite::{FIELDS, SqliteLibrary, db_error, shelf_fields, summary};
+use super::sqlite::{FIELDS, SqliteLibrary, db_error, pinned_order, shelf_fields, summary};
 use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,
     collection_page::{INVALID, LIMIT},
     shelf,
     shelf_query::{
-        BookOrganization, LOCAL_SOURCE, MAX_PAGE, ShelfFilter, ShelfInfo, ShelfOrder, ShelfQuery, ShelfScope,
-        ShelfSnapshot,
+        BookOrganization, LOCAL_SOURCE, MAX_PAGE, ShelfFilter, ShelfInfo, ShelfOrder, ShelfQuery,
+        ShelfScope, ShelfSnapshot,
     },
 };
-use rusqlite::{Connection, OptionalExtension, Row, Rows, TransactionBehavior, params, params_from_iter};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Rows, TransactionBehavior, params, params_from_iter,
+};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,26 +23,41 @@ pub(super) const STALE: &str = "shelf.stale";
 
 #[test]
 fn shelf_pages_keep_pin_and_archive_status_independent() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("temporary library directory");
     let path = temp.path().join("library.db");
-    let db = path.to_str().unwrap();
-    let add = |title: &str| crate::api::save_book(
-        db.into(), title.into(), "Synthetic".into(),
-        vec![crate::domain::Chapter { title: "Opening".into(), text: title.into() }],
-    ).unwrap().id;
+    let db = path.to_str().expect("UTF-8 test path");
+    let add = |title: &str| {
+        crate::api::save_book(
+            db.into(),
+            title.into(),
+            "Synthetic".into(),
+            vec![crate::domain::Chapter {
+                title: "Opening".into(),
+                text: title.into(),
+            }],
+        )
+        .expect("save book")
+        .id
+    };
     let first = add("First book");
     let second = add("Second book");
-    organize(db, vec![first], Some(true), Some(true)).unwrap();
-    let books = page(db, vec![second, first]).unwrap();
+    organize(db, vec![first], Some(true), Some(true)).expect("organize selected books");
+    let books = page(db, vec![second, first]).expect("read page");
     assert!(!books[0].pinned && !books[0].archived);
     assert!(books[1].pinned && books[1].archived);
-    organize(db, vec![first], Some(false), None).unwrap();
-    let books = page(db, vec![first]).unwrap();
+    organize(db, vec![first], Some(false), None).expect("organize selected books");
+    let books = page(db, vec![first]).expect("read page");
     assert!(books[0].pinned && !books[0].archived);
-    let mut previous = serde_json::to_value(&books[0]).unwrap();
-    previous.as_object_mut().unwrap().remove("archived");
-    previous.as_object_mut().unwrap().remove("pinned");
-    let old: BookSummary = serde_json::from_value(previous).unwrap();
+    let mut previous = serde_json::to_value(&books[0]).expect("serialize fixture");
+    previous
+        .as_object_mut()
+        .expect("mutable object")
+        .remove("archived");
+    previous
+        .as_object_mut()
+        .expect("mutable object")
+        .remove("pinned");
+    let old: BookSummary = serde_json::from_value(previous).expect("deserialize fixture");
     assert!(!old.pinned && !old.archived);
 }
 
@@ -48,43 +65,67 @@ const ORGANIZATION: &str = "SELECT coalesce(o.archived,0),coalesce(o.pinned_orde
     FROM books b LEFT JOIN book_organization o ON o.book_id=b.id WHERE b.id=?1";
 
 pub fn organization(db: &str, book_id: u32) -> Result<BookOrganization, String> {
-    if book_id == 0 { return Err(INVALID.into()); }
-    SqliteLibrary::open(db)?.connection()
-        .query_row(ORGANIZATION, [book_id], |row| Ok(BookOrganization {
-            book_id,
-            archived: row.get(0)?,
-            pinned: row.get::<_,i64>(1)? > 0,
-        }))
-        .optional().map_err(db_error)?.ok_or_else(|| STALE.into())
+    if book_id == 0 {
+        return Err(INVALID.into());
+    }
+    SqliteLibrary::open(db)?
+        .connection()
+        .query_row(ORGANIZATION, [book_id], |row| {
+            Ok(BookOrganization {
+                book_id,
+                archived: row.get(0)?,
+                pinned: row.get::<_, i64>(1)? > 0,
+            })
+        })
+        .optional()
+        .map_err(db_error)?
+        .ok_or_else(|| STALE.into())
 }
 
 pub fn organize(
-    db: &str, book_ids: Vec<u32>, archived: Option<bool>, pinned: Option<bool>,
+    db: &str,
+    book_ids: Vec<u32>,
+    archived: Option<bool>,
+    pinned: Option<bool>,
 ) -> Result<(), String> {
     // Keep the same bulk limit as shelf filing. Preserve the user's selection
     // order for newly pinned titles. Repeating an edit never moves an old pin.
-    if book_ids.len() > 10_000 { return Err(LIMIT.into()); }
-    if archived.is_none() && pinned.is_none() { return Err(INVALID.into()); }
+    if book_ids.len() > 10_000 {
+        return Err(LIMIT.into());
+    }
+    if archived.is_none() && pinned.is_none() {
+        return Err(INVALID.into());
+    }
     shelf::validate(&book_ids).map_err(|_| INVALID)?;
     let mut library = SqliteLibrary::open(db)?;
-    let tx = library.connection().transaction_with_behavior(TransactionBehavior::Immediate)
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
     {
-        let mut last = if pinned == Some(true) {
-            tx.query_row(
+        let mut last =
+            if pinned == Some(true) {
+                tx.query_row(
                 "SELECT coalesce(max(pinned_order),0) FROM book_organization WHERE pinned_order>0",
                 [], |row| row.get::<_,i64>(0),
             ).map_err(db_error)?
-        } else { 0 };
+            } else {
+                0
+            };
         let mut current = tx.prepare(ORGANIZATION).map_err(db_error)?;
-        let mut clear = tx.prepare("DELETE FROM book_organization WHERE book_id=?1").map_err(db_error)?;
+        let mut clear = tx
+            .prepare("DELETE FROM book_organization WHERE book_id=?1")
+            .map_err(db_error)?;
         let mut save = tx.prepare(
             "INSERT INTO book_organization(book_id,archived,pinned_order) VALUES(?1,?2,?3)
              ON CONFLICT(book_id) DO UPDATE SET archived=excluded.archived,pinned_order=excluded.pinned_order"
         ).map_err(db_error)?;
         for id in book_ids {
-            let (prior, order): (bool, i64) = current.query_row([id], |r| Ok((r.get(0)?,r.get(1)?)))
-                .optional().map_err(db_error)?.ok_or(STALE)?;
+            let (prior, order): (bool, i64) = current
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(db_error)?
+                .ok_or(STALE)?;
             let archive = archived.unwrap_or(prior);
             let position = match pinned {
                 Some(false) => 0,
@@ -94,11 +135,14 @@ pub fn organize(
                 }
                 _ => order,
             };
-            if archive == prior && position == order { continue; }
+            if archive == prior && position == order {
+                continue;
+            }
             if !archive && position == 0 {
                 clear.execute([id]).map_err(db_error)?;
             } else {
-                save.execute(params![id,archive,position]).map_err(db_error)?;
+                save.execute(params![id, archive, position])
+                    .map_err(db_error)?;
             }
         }
     }
@@ -182,7 +226,10 @@ pub(super) fn scan(
         .iter()
         .any(|constraint| constraint.filter == ShelfFilter::Completed);
     let categories = if grouped {
-        let archived = query.filters.iter().any(|item| item.filter == ShelfFilter::Archived && item.include);
+        let archived = query
+            .filters
+            .iter()
+            .any(|item| item.filter == ShelfFilter::Archived && item.include);
         categories::shelf_in(conn, archived)?
     } else {
         Vec::new()
@@ -211,7 +258,7 @@ pub(super) fn scan(
             } else {
                 summary(row)
             }?;
-            Ok((book, row.get::<_, Option<u64>>("pinned_order")?))
+            Ok((book, pinned_order(row)?))
         })
         .map_err(db_error)?;
     for row in rows {
@@ -243,7 +290,11 @@ pub(super) fn hydrate(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut sql = format!("{} WHERE id IN ({})", shelf_fields(conn)?, placeholders(ids.len()));
+    let mut sql = format!(
+        "{} WHERE id IN ({})",
+        shelf_fields(conn)?,
+        placeholders(ids.len())
+    );
     if shelf_db.is_some() {
         sql = with_info(conn, &sql)?;
     }

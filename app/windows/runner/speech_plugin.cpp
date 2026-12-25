@@ -106,6 +106,12 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
             const auto* offset = args ? Find<int>(*args, "offset") : nullptr;
             if (!offset) throw std::invalid_argument("Expected speech position.");
             result->Success(Value(engine_.SeekTo(Required(*args, "id"), *offset)));
+          } else if (call.method_name() == "enqueueLocal") {
+            const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+            if (!args) throw std::invalid_argument("Expected speech arguments.");
+            std::optional<SpeechChapter> next;
+            if (Find<std::string>(*args, "id")) next = Chapter(*args);
+            result->Success(Value(engine_.EnqueueLocal(Required(*args, "afterId"), std::move(next))));
           } else if (call.method_name() == "switchChapter") {
             const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
             if (!args) throw std::invalid_argument("Expected speech arguments.");

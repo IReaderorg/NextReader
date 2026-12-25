@@ -17,7 +17,15 @@ enum _Access { public, optional, account }
 /// Only typed requests and display values cross the native/web boundary.
 /// Rust owns sessions, project routing, validation and remote operations.
 final class EngineCommunityRepository
-    implements CommunityRepository, ProfileStanding, AccountPassword, TitleRepository, DiscordSharing, ReadingSpeedSharing, ProfileActivity {
+    implements
+        CommunityRepository,
+        ProfileStanding,
+        AccountPassword,
+        TitleRepository,
+        DiscordSharing,
+        ReadingSpeedSharing,
+        ProfileActivity,
+        CharacterArtDetails {
   EngineCommunityRepository({String? database, required this._settings})
     : _database = EngineDatabase(database);
 
@@ -25,9 +33,21 @@ final class EngineCommunityRepository
   final SyncConfigStore _settings;
   Future<void>? _ready;
   int _generation = 0;
+  int? _artSession;
+  final _recentArtwork = <ArtworkReceipt>[];
+
+  @override
+  List<ArtworkReceipt> recentArtwork(int? session) {
+    if (_artSession != session) {
+      _artSession = session;
+      _recentArtwork.clear();
+    }
+    return _recentArtwork;
+  }
 
   @override
   void invalidateCache() {
+    _recentArtwork.clear();
     _generation++;
   }
 
@@ -102,36 +122,41 @@ final class EngineCommunityRepository
   }
 
   @override
-  Future<ProfileSummary> localSummary(CloudProfile profile, int today) => _run(
-    'profile_summary',
-    (db) async {
-      final result = await api.communityProfileSummary(
-        db: db,
-        today: today,
-        accountLevel: profile.level,
-        accountXp: profile.xp,
-      );
-      return (
-        hours: result.hours,
-        books: result.books,
-        chapters: result.chapters,
-        streak: result.streak,
-        level: result.level,
-        xp: result.xp,
-        progress: result.progress,
-      );
-    },
-    access: _Access.public,
-  );
+  Future<ProfileSummary> localSummary(CloudProfile profile, int today) =>
+      _run('profile_summary', (db) async {
+        final result = await api.communityProfileSummary(
+          db: db,
+          today: today,
+          accountLevel: profile.level,
+          accountXp: profile.xp,
+        );
+        return (
+          hours: result.hours,
+          books: result.books,
+          chapters: result.chapters,
+          streak: result.streak,
+          level: result.level,
+          xp: result.xp,
+          progress: result.progress,
+        );
+      }, access: _Access.public);
 
   @override
-  Future<LeaderboardEntry?> ownRank(String profileId) => _run(
-    'own_rank',
-    (db) async {
-      final result = await api.communityOwnRank(db: db, profileId: profileId);
-      return result == null ? null : _leaderboardEntry(result);
-    },
-  );
+  Future<DonationLeaderboardEntry?> ownDonation(String profileId) =>
+      _run('own_donation', (db) async {
+        final result = await api.communityOwnDonation(
+          db: db,
+          profileId: profileId,
+        );
+        return result == null ? null : _donationLeaderboardEntry(result);
+      });
+
+  @override
+  Future<LeaderboardEntry?> ownRank(String profileId) =>
+      _run('own_rank', (db) async {
+        final result = await api.communityOwnRank(db: db, profileId: profileId);
+        return result == null ? null : _leaderboardEntry(result);
+      });
 
   @override
   Future<int?> discordOnline() => _run(
@@ -141,69 +166,113 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<ProfileSocial> social(String profileId) => _run(
-    'profile_social',
-    (db) async {
-      final result = await api.communityProfileSocial(db: db, profileId: profileId);
-      return (
-        followers: result.followers,
-        following: result.following,
-        comments: result.comments?.map<ProfileComment>((item) => (
-          author: item.author,
-          own: item.own,
-          text: item.text,
-          likes: item.likes,
-          createdAt: item.createdAt,
-        )).toList(growable: false),
-      );
-    },
+  Future<ProfileSocial> social(String profileId) =>
+      _run('profile_social', (db) async {
+        final result = await api.communityProfileSocial(
+          db: db,
+          profileId: profileId,
+        );
+        return (
+          followers: result.followers,
+          following: result.following,
+          recentActivity: result.recentActivity
+              ?.map<ProfileActivityItem>(
+                (item) => (
+                  id: item.id,
+                  activityType: item.activityType,
+                  bookId: item.bookId,
+                  bookTitle: item.bookTitle,
+                  chapterNumber: item.chapterNumber,
+                  description: item.description,
+                  createdAt: item.createdAt,
+                ),
+              )
+              .toList(growable: false),
+          comments: result.comments
+              ?.map<ProfileComment>(
+                (item) => (
+                  author: item.author,
+                  own: item.own,
+                  text: item.text,
+                  likes: item.likes,
+                  createdAt: item.createdAt,
+                ),
+              )
+              .toList(growable: false),
+        );
+      });
+
+  @override
+  Future<Uint8List> avatar(
+    String profileId,
+    String url, {
+    required bool approved,
+  }) => _run(
+    'profile_avatar',
+    (db) => api.communityProfileAvatar(
+      db: db,
+      profileId: profileId,
+      url: url,
+      approved: approved,
+    ),
   );
 
   @override
-  Future<Uint8List> avatar(String profileId, String url, {required bool approved}) =>
-      _run('profile_avatar', (db) => api.communityProfileAvatar(
-        db: db,
-        profileId: profileId,
-        url: url,
-        approved: approved,
-      ));
-
-  @override
-  Future<void> postComment(String profileId, String text, {required bool approved}) =>
-      _run('post_profile_comment', (db) => api.communityPostProfileComment(
-        db: db,
-        profileId: profileId,
-        text: text,
-        approved: approved,
-      ));
-
-  @override
-  Future<DiscordTarget> discordDestination() => _run(
-    'discord_destination',
-    (db) async {
-      final target = await api.communityDiscordDestination(db: db);
-      return (url: target.url, revision: target.revision, proxy: target.proxy);
-    },
-    access: _Access.public,
+  Future<Uint8List> cover(
+    String profileId,
+    String url, {
+    required bool approved,
+  }) => _run(
+    'profile_cover',
+    (db) => api.communityProfileCover(
+      db: db,
+      profileId: profileId,
+      url: url,
+      approved: approved,
+    ),
   );
 
   @override
-  Future<Uint8List?> pickArtwork() => _run(
-    'pick_artwork',
-    (_) async {
-      final stream = await pickReaderBackdropStream(artwork: true);
-      if (stream == null) return null;
-      final image = await readBoundedBytes(
-        stream, maxBytes: 4 * 1024 * 1024,
-        overflow: const CommunityBackendException(CommunityIssue.tooLarge, operation: 'pick_artwork'),
-      );
-      return api.communityDiscordImage(image: image);
-    },
-    access: _Access.public,
+  Future<void> postComment(
+    String profileId,
+    String text, {
+    required bool approved,
+  }) => _run(
+    'post_profile_comment',
+    (db) => api.communityPostProfileComment(
+      db: db,
+      profileId: profileId,
+      text: text,
+      approved: approved,
+    ),
   );
 
   @override
-  Future<bool> saveArtwork(Uint8List bytes) => const DocumentSaver().artwork(bytes);
+  Future<DiscordTarget> discordDestination() => _run('discord_destination', (
+    db,
+  ) async {
+    final target = await api.communityDiscordDestination(db: db);
+    return (url: target.url, revision: target.revision, proxy: target.proxy);
+  }, access: _Access.public);
+
+  @override
+  Future<Uint8List?> pickArtwork() => _run('pick_artwork', (_) async {
+    final stream = await pickReaderBackdropStream(artwork: true);
+    if (stream == null) return null;
+    final image = await readBoundedBytes(
+      stream,
+      maxBytes: 4 * 1024 * 1024,
+      overflow: const CommunityBackendException(
+        CommunityIssue.tooLarge,
+        operation: 'pick_artwork',
+      ),
+    );
+    return api.communityDiscordImage(image: image);
+  }, access: _Access.public);
+
+  @override
+  Future<bool> saveArtwork(Uint8List bytes) =>
+      const DocumentSaver().artwork(bytes);
 
   @override
   Future<void> postToDiscord({
@@ -223,10 +292,18 @@ final class EngineCommunityRepository
       image: image,
       post: wire.DiscordPost(
         destination: wire.DiscordDestination(
-          url: destination.url, revision: destination.revision, proxy: destination.proxy,
+          url: destination.url,
+          revision: destination.revision,
+          proxy: destination.proxy,
         ),
-        approved: true, kind: kind, title: title, author: author, text: text,
-        character: character, model: model, prompt: prompt,
+        approved: true,
+        kind: kind,
+        title: title,
+        author: author,
+        text: text,
+        character: character,
+        model: model,
+        prompt: prompt,
       ),
     ),
     access: _Access.public,
@@ -321,6 +398,9 @@ final class EngineCommunityRepository
     String? displayName,
     String? bio,
     String? ethWalletAddress,
+    String? avatarUrl,
+    String? coverUrl,
+    String? expectedProfileId,
   }) => _run(
     'update_profile',
     (db) async => _cloudProfile(
@@ -331,6 +411,9 @@ final class EngineCommunityRepository
           displayName: displayName,
           bio: bio,
           ethWalletAddress: ethWalletAddress,
+          avatarUrl: avatarUrl,
+          coverUrl: coverUrl,
+          expectedProfileId: expectedProfileId,
         ),
       ),
     ),
@@ -478,6 +561,53 @@ final class EngineCommunityRepository
       );
 
   @override
+  Future<List<CharacterArtItem>> artForBook(
+    String bookTitle, {
+    required bool approved,
+  }) => _run(
+    'art_for_book',
+    (db) async => List<CharacterArtItem>.unmodifiable(
+      (await api.communityArtForBook(
+        db: db,
+        bookTitle: bookTitle,
+        approved: approved,
+      )).map(_characterArtItem),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<Uint8List> artDetail(
+    String artId,
+    String approvedUrl, {
+    required bool approved,
+  }) => _run(
+    'art_detail',
+    (db) => api.communityArtDetail(
+      db: db,
+      artId: artId,
+      approvedUrl: approvedUrl,
+      approved: approved,
+    ),
+    access: _Access.public,
+  );
+
+  @override
+  Future<void> reportArt(
+    String artId,
+    String reason, {
+    required bool approved,
+  }) => _run(
+    'report_art',
+    (db) => api.communityReportArt(
+      db: db,
+      artId: artId,
+      reason: reason,
+      approved: approved,
+    ),
+  );
+
+  @override
   Future<Uint8List> artwork(String artId) => _run(
     'artwork',
     (db) => api.communityArtwork(db: db, artId: artId),
@@ -556,12 +686,16 @@ final class EngineCommunityRepository
     return (
       scope: result.scope,
       purchaseEnabled: result.purchaseEnabled,
-      owned: List<OwnedTitle>.unmodifiable(result.owned.map((item) => (
-        id: item.id,
-        name: item.name,
-        rarity: item.rarity,
-        active: item.active,
-      ))),
+      owned: List<OwnedTitle>.unmodifiable(
+        result.owned.map(
+          (item) => (
+            id: item.id,
+            name: item.name,
+            rarity: item.rarity,
+            active: item.active,
+          ),
+        ),
+      ),
     );
   });
 

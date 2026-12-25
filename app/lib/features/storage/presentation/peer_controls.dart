@@ -15,7 +15,8 @@ class _PeerControls extends StatefulWidget {
   State<_PeerControls> createState() => _PeerControlsState();
 }
 
-class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserver {
+class _PeerControlsState extends State<_PeerControls>
+    with WidgetsBindingObserver {
   final _address = TextEditingController();
   final _code = TextEditingController();
   final _selected = <String>{};
@@ -43,7 +44,10 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final private = ReadingScope.maybeOf(context)?.incognito ?? false;
-    final hidden = private || security?.sealed == true || security?.session.adultLocked == true;
+    final hidden =
+        private ||
+        security?.sealed == true ||
+        security?.session.adultLocked == true;
     if (hidden && !_hidden) _end();
     _hidden = hidden;
   }
@@ -113,8 +117,11 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
   Future<void> _discover() async {
     final epoch = _epoch;
     final s = context.l10n;
-    if (_busy || !await _confirm(context, s.peerDiscover, s.peerBroadcast, s.start) ||
-        !_valid(epoch)) return;
+    if (_busy ||
+        !await _confirm(context, s.peerDiscover, s.peerBroadcast, s.start) ||
+        !_valid(epoch)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _discovering = true;
@@ -155,8 +162,11 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
     final epoch = _epoch;
     final store = widget.store;
     final s = context.l10n;
-    if (_busy || !await _confirm(context, s.peerSend, s.peerConsent, s.start) ||
-        !_valid(epoch)) return;
+    if (_busy ||
+        !await _confirm(context, s.peerSend, s.peerConsent, s.start) ||
+        !_valid(epoch)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _ended = false;
@@ -187,14 +197,23 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
       _error(PeerIssue.invalid);
       return;
     }
-    if (!await _confirm(context, s.peerReceive, s.peerRequest(peer, widget.port.toString()), s.connect) ||
-        !_valid(epoch)) return;
+    if (!await _confirm(
+          context,
+          s.peerReceive,
+          s.peerRequest(peer, widget.port.toString()),
+          s.connect,
+        ) ||
+        !_valid(epoch)) {
+      return;
+    }
     _code.clear();
     setState(() => _busy = true);
     try {
       final preview = await store.receive(peer, code, approved: true);
       if (!_valid(epoch)) {
-        if (preview.positions.isNotEmpty) await store.finish(preview.id, const []);
+        if (preview.positions.isNotEmpty) {
+          await store.finish(preview.id, const []);
+        }
         return;
       }
       setState(() {
@@ -212,9 +231,17 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
     final epoch = _epoch;
     final s = context.l10n;
     final ids = _selected.toList(growable: false);
-    if (_busy || ids.isEmpty || !await _confirm(
-      context, s.peerReview, s.peerApply(ids.length.toString()), s.apply,
-    ) || !_valid(epoch)) return;
+    if (_busy ||
+        ids.isEmpty ||
+        !await _confirm(
+          context,
+          s.peerReview,
+          s.peerApply(ids.length.toString()),
+          s.apply,
+        ) ||
+        !_valid(epoch)) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.store.finish(preview.id, ids);
@@ -251,10 +278,12 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.devices_outlined),
             title: Text(address, textDirection: TextDirection.ltr),
-            onTap: _busy ? null : () => setState(() {
-              _address.text = address;
-              _code.clear();
-            }),
+            onTap: _busy
+                ? null
+                : () => setState(() {
+                    _address.text = address;
+                    _code.clear();
+                  }),
             trailing: _bookmark(address),
           ),
       ],
@@ -266,9 +295,9 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
     return IconButton(
       tooltip: saved ? context.l10n.peerForget : context.l10n.peerBookmark,
       icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline),
-      onPressed: _busy || address.isEmpty ? null : () => _loadSaved(
-        address: address, save: !saved,
-      ),
+      onPressed: _busy || address.isEmpty
+          ? null
+          : () => _loadSaved(address: address, save: !saved),
     );
   }
 
@@ -289,9 +318,13 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
     final s = context.l10n;
     return _Section(s.peerReview, [
       Text(s.peerSkipped(preview.skipped.toString())),
-      if (preview.positions.isEmpty) Text(s.peerNoMatch) else ...[
+      if (preview.positions.isEmpty)
+        Text(s.peerNoMatch)
+      else ...[
         SizedBox(
-          height: (MediaQuery.sizeOf(context).height * .5).clamp(180.0, 460.0).toDouble(),
+          height: (MediaQuery.sizeOf(context).height * .5)
+              .clamp(180.0, 460.0)
+              .toDouble(),
           child: ListView.builder(
             primary: false,
             itemCount: preview.positions.length,
@@ -300,21 +333,35 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
               return CheckboxListTile(
                 key: ValueKey(p.id),
                 contentPadding: EdgeInsets.zero,
-                title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text(s.peerCompare(
-                  s.cloudPosition(p.currentChapter + 1, (p.currentProgress * 100).round()),
-                  _when(p.currentTime),
-                  s.cloudPosition(p.incomingChapter + 1, (p.incomingProgress * 100).round()),
-                  _when(p.incomingTime),
-                )),
+                title: Text(
+                  p.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  s.peerCompare(
+                    s.cloudPosition(
+                      p.currentChapter + 1,
+                      (p.currentProgress * 100).round(),
+                    ),
+                    _when(p.currentTime),
+                    s.cloudPosition(
+                      p.incomingChapter + 1,
+                      (p.incomingProgress * 100).round(),
+                    ),
+                    _when(p.incomingTime),
+                  ),
+                ),
                 value: _selected.contains(p.id),
-                onChanged: _busy ? null : (checked) => setState(() {
-                  if (checked == true) {
-                    _selected.add(p.id);
-                  } else {
-                    _selected.remove(p.id);
-                  }
-                }),
+                onChanged: _busy
+                    ? null
+                    : (checked) => setState(() {
+                        if (checked == true) {
+                          _selected.add(p.id);
+                        } else {
+                          _selected.remove(p.id);
+                        }
+                      }),
               );
             },
           ),
@@ -327,7 +374,9 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
         ),
         if (preview.positions.isNotEmpty)
           FilledButton(
-            onPressed: _busy || _selected.isEmpty ? null : () => _apply(preview),
+            onPressed: _busy || _selected.isEmpty
+                ? null
+                : () => _apply(preview),
             child: Text(s.peerSelected(_selected.length.toString())),
           ),
       ]),
@@ -347,10 +396,12 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
         ],
         selected: {_sending},
         showSelectedIcon: false,
-        onSelectionChanged: _busy || _offer != null ? null : (choice) => setState(() {
-          _end();
-          _sending = choice.single;
-        }),
+        onSelectionChanged: _busy || _offer != null
+            ? null
+            : (choice) => setState(() {
+                _end();
+                _sending = choice.single;
+              }),
       ),
       const SizedBox(height: Space.md),
       if (_busy) const LinearProgressIndicator(),
@@ -358,13 +409,18 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
         if (_offer case final offer?) ...[
           Text(s.peerSharing(offer.count.toString(), widget.port.toString())),
           if (offer.address case final ip?)
-            Text(ip, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              ip,
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
           const SizedBox(height: Space.sm),
           Text(s.peerInvitation),
           Text(
             offer.code,
             textDirection: TextDirection.ltr,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontFamily: 'monospace'),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontFamily: 'monospace'),
           ),
           const SizedBox(height: Space.md),
           OutlinedButton.icon(
@@ -401,7 +457,9 @@ class _PeerControlsState extends State<_PeerControls> with WidgetsBindingObserve
           textDirection: TextDirection.ltr,
           autocorrect: false,
           enableSuggestions: false,
-          onChanged: (_) => setState(() { _code.clear(); }),
+          onChanged: (_) => setState(() {
+            _code.clear();
+          }),
           decoration: InputDecoration(
             labelText: s.peerAddress,
             suffixIcon: _bookmark(_address.text.trim()),

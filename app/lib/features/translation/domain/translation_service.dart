@@ -75,6 +75,22 @@ final class TranslationSnapshot {
   );
 }
 
+typedef NextTranslation = ({int chapterIndex, String title, String identity});
+
+abstract interface class FollowingTranslation {
+  Future<NextTranslation?> reviewNext({
+    required int bookId,
+    required int chapterIndex,
+    required int revision,
+  });
+  Future<void> enqueueNext({
+    required TranslationTask foreground,
+    required NextTranslation approvedChapter,
+    required String apiKey,
+    required bool Function() stillApproved,
+  });
+}
+
 abstract interface class TranslationService {
   /// Only submit on explicit approval of the settings revision shown.
   /// A foreground request carries [text]. A queue request uses local indices.
@@ -95,8 +111,10 @@ abstract interface class TranslationService {
   });
   Future<String> result(String id);
   Future<String> bilingual(String original, String translated);
-}
 
+  /// Half-open UTF-16 bounds on each side, four offsets per visible pair.
+  Future<List<int>> bilingualColumns(String original, String translated);
+}
 
 /// A temporary grant is scoped to the exact provider configuration shown.
 abstract interface class CatalogTranslator {

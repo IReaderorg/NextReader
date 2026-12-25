@@ -33,10 +33,12 @@ class CommunityTranslationSettings extends StatefulWidget {
   final ReadingPreferences reading;
 
   @override
-  State<CommunityTranslationSettings> createState() => _CommunityTranslationSettingsState();
+  State<CommunityTranslationSettings> createState() =>
+      _CommunityTranslationSettingsState();
 }
 
-class _CommunityTranslationSettingsState extends State<CommunityTranslationSettings> {
+class _CommunityTranslationSettingsState
+    extends State<CommunityTranslationSettings> {
   late final _options = widget.reading.sharedTranslation;
   late final _name = TextEditingController(text: _options.contributor);
   late final _language = TextEditingController(text: _options.language);
@@ -57,7 +59,10 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_store != null) return;
-    _store = widget.store ?? AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
+    _store =
+        widget.store ??
+        AppServicesScope.maybeOf(context)?.syncConfig ??
+        syncConfigStore;
     _loadProject();
   }
 
@@ -95,12 +100,21 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
   Future<void> _health(String url) async {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool allowed() => mounted && !widget.reading.incognito && security?.sealed != true &&
+    bool allowed() =>
+        mounted &&
+        !widget.reading.incognito &&
+        security?.sealed != true &&
         session == security?.coverSession;
     if (_busy || !allowed()) return;
     final s = context.l10n;
-    if (!await confirmReaderAction(context, s.sharingHealth, s.sharingHealthHint(url)) ||
-        !allowed()) return;
+    if (!await confirmReaderAction(
+          context,
+          s.sharingHealth,
+          s.sharingHealthHint(url),
+        ) ||
+        !allowed()) {
+      return;
+    }
     setState(() {
       _busy = true;
       _online = null;
@@ -119,13 +133,19 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await widget.reading.saveSharing(SharingOptions(
-        contributor: _name.text.trim(), language: _language.text.trim(),
-        askCommunityFirst: _first, minimumRating: _rating,
-        offerContribution: _offer, aiOnly: _aiOnly,
-        autoShare: _automatic && _name.text.trim().isNotEmpty,
-        showContributorBadge: _badge, showMature: _mature,
-      ));
+      await widget.reading.saveSharing(
+        SharingOptions(
+          contributor: _name.text.trim(),
+          language: _language.text.trim(),
+          askCommunityFirst: _first,
+          minimumRating: _rating,
+          offerContribution: _offer,
+          aiOnly: _aiOnly,
+          autoShare: _automatic && _name.text.trim().isNotEmpty,
+          showContributorBadge: _badge,
+          showMature: _mature,
+        ),
+      );
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) notify(context, context.l10n.readingRuleStorage);
@@ -140,31 +160,43 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
     final colors = Theme.of(context).colorScheme;
     final security = SecurityScope.maybeOf(context);
     final locked = security?.session.adultLocked == true;
-    final blocked = _busy || widget.reading.incognito || security?.sealed == true;
+    final blocked =
+        _busy || widget.reading.incognito || security?.sealed == true;
 
-    Widget panel(IconData icon, String title, List<Widget> children, Color color) =>
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Material(
-            color: color,
-            borderRadius: Space.card,
-            child: Padding(
-              padding: const EdgeInsets.all(Space.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget panel(
+      IconData icon,
+      String title,
+      List<Widget> children,
+      Color color,
+    ) => Padding(
+      padding: const EdgeInsets.only(bottom: Space.lg),
+      child: Material(
+        color: color,
+        borderRadius: Space.card,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Row(children: [
-                    Icon(icon, color: colors.primary),
-                    const SizedBox(width: Space.md),
-                    Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-                  ]),
-                  const SizedBox(height: Space.md),
-                  ...children,
+                  Icon(icon, color: colors.primary),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: Space.md),
+              ...children,
+            ],
           ),
-        );
+        ),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(s.sharingTitle)),
       body: SafeArea(
@@ -180,10 +212,12 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
                   const SizedBox(height: Space.md),
                   if (_configFailed)
                     OutlinedButton(
-                      onPressed: _busy ? null : () {
-                        setState(() => _configFailed = false);
-                        _loadProject();
-                      },
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              setState(() => _configFailed = false);
+                              _loadProject();
+                            },
                       child: Text(s.retry),
                     )
                   else if (_config case final config?)
@@ -201,102 +235,169 @@ class _CommunityTranslationSettingsState extends State<CommunityTranslationSetti
                   else
                     const LinearProgressIndicator(),
                 ], colors.primaryContainer.withValues(alpha: .42)),
-                panel(Icons.person_outline_rounded, s.sharingContributorSettings, [
-                  TextField(
-                    controller: _name, maxLength: 48, enabled: !_busy,
-                    onChanged: (value) => setState(() {
-                      if (value.trim().isEmpty) _automatic = false;
-                    }),
-                    decoration: InputDecoration(labelText: s.sharingName,
-                      prefixIcon: const Icon(Icons.person_outline),
-                      helperText: s.sharingNameHint, helperMaxLines: 4),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.sharingOffer), subtitle: Text(s.sharingOfferHint),
-                    value: _offer, onChanged: _busy ? null : (value) => setState(() => _offer = value),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.autoShareSetting),
-                    subtitle: Text(s.autoShareSettingHint),
-                    value: _automatic,
-                    onChanged: blocked || _name.text.trim().isEmpty
-                        ? null : (value) => setState(() => _automatic = value),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.autoShareAiOnly),
-                    value: _aiOnly, onChanged: _busy || (!_offer && !_automatic) ? null : (value) => setState(() => _aiOnly = value),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.sharingFirst), subtitle: Text(s.sharingFirstHint),
-                    value: _first, onChanged: _busy ? null : (value) => setState(() => _first = value),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.sharingBadge), subtitle: Text(s.sharingBadgeHint),
-                    value: _badge, onChanged: _busy ? null : (value) => setState(() => _badge = value),
-                  ),
-                ], colors.secondaryContainer.withValues(alpha: .48)),
-                if (_config != null || _configFailed)
-                  Builder(builder: (context) => FutureBuilder<String>(
-                  future: _endpoint ??= widget.repository.endpoint(),
-                  builder: (context, result) {
-                    final url = result.data;
-                    final loading = result.connectionState != ConnectionState.done;
-                    final connected = result.hasData && result.data == _online;
-                    return Material(
-                      color: colors.primaryContainer,
-                      borderRadius: Space.card,
-                      child: ExpansionTile(
-                        leading: Icon(connected ? Icons.cloud_done_outlined : Icons.cloud_outlined),
-                        title: Text(s.sharingWorker),
-                        subtitle: Text(result.connectionState != ConnectionState.done ? s.loading
-                            : connected ? s.sharingConnected : result.hasData ? s.sharingConfigured
-                            : sharingError(s, result.error)),
-                        childrenPadding: const EdgeInsets.all(Space.lg),
-                        children: [
-                          Text(s.sharingWorkerDetails),
-                          const SizedBox(height: Space.md),
-                          Text(s.sharingWorkerHint),
-                          const SizedBox(height: Space.md),
-                          if (loading) const LinearProgressIndicator()
-                          else if (url == null) Text(sharingError(s, result.error))
-                          else SelectableText(url, textDirection: TextDirection.ltr),
-                          const SizedBox(height: Space.md),
-                          FilledButton.tonalIcon(
-                            onPressed: blocked || loading ? null : url == null
-                                ? () => setState(() => _endpoint = widget.repository.endpoint())
-                                : () => _health(url),
-                            icon: const Icon(Icons.network_check_rounded),
-                            label: Text(url == null ? s.retry : s.sharingHealth),
-                          ),
-                        ],
+                panel(
+                  Icons.person_outline_rounded,
+                  s.sharingContributorSettings,
+                  [
+                    TextField(
+                      controller: _name,
+                      maxLength: 48,
+                      enabled: !_busy,
+                      onChanged: (value) => setState(() {
+                        if (value.trim().isEmpty) _automatic = false;
+                      }),
+                      decoration: InputDecoration(
+                        labelText: s.sharingName,
+                        prefixIcon: const Icon(Icons.person_outline),
+                        helperText: s.sharingNameHint,
+                        helperMaxLines: 4,
                       ),
-                    );
-                  },
-                )),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.sharingOffer),
+                      subtitle: Text(s.sharingOfferHint),
+                      value: _offer,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _offer = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.autoShareSetting),
+                      subtitle: Text(s.autoShareSettingHint),
+                      value: _automatic,
+                      onChanged: blocked || _name.text.trim().isEmpty
+                          ? null
+                          : (value) => setState(() => _automatic = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.autoShareAiOnly),
+                      value: _aiOnly,
+                      onChanged: _busy || (!_offer && !_automatic)
+                          ? null
+                          : (value) => setState(() => _aiOnly = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.sharingFirst),
+                      subtitle: Text(s.sharingFirstHint),
+                      value: _first,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _first = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.sharingBadge),
+                      subtitle: Text(s.sharingBadgeHint),
+                      value: _badge,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _badge = value),
+                    ),
+                  ],
+                  colors.secondaryContainer.withValues(alpha: .48),
+                ),
+                if (_config != null || _configFailed)
+                  Builder(
+                    builder: (context) => FutureBuilder<String>(
+                      future: _endpoint ??= widget.repository.endpoint(),
+                      builder: (context, result) {
+                        final url = result.data;
+                        final loading =
+                            result.connectionState != ConnectionState.done;
+                        final connected =
+                            result.hasData && result.data == _online;
+                        return Material(
+                          color: colors.primaryContainer,
+                          borderRadius: Space.card,
+                          child: ExpansionTile(
+                            leading: Icon(
+                              connected
+                                  ? Icons.cloud_done_outlined
+                                  : Icons.cloud_outlined,
+                            ),
+                            title: Text(s.sharingWorker),
+                            subtitle: Text(
+                              result.connectionState != ConnectionState.done
+                                  ? s.loading
+                                  : connected
+                                  ? s.sharingConnected
+                                  : result.hasData
+                                  ? s.sharingConfigured
+                                  : sharingError(s, result.error),
+                            ),
+                            childrenPadding: const EdgeInsets.all(Space.lg),
+                            children: [
+                              Text(s.sharingWorkerDetails),
+                              const SizedBox(height: Space.md),
+                              Text(s.sharingWorkerHint),
+                              const SizedBox(height: Space.md),
+                              if (loading)
+                                const LinearProgressIndicator()
+                              else if (url == null)
+                                Text(sharingError(s, result.error))
+                              else
+                                SelectableText(
+                                  url,
+                                  textDirection: TextDirection.ltr,
+                                ),
+                              const SizedBox(height: Space.md),
+                              FilledButton.tonalIcon(
+                                onPressed: blocked || loading
+                                    ? null
+                                    : url == null
+                                    ? () => setState(
+                                        () => _endpoint = widget.repository
+                                            .endpoint(),
+                                      )
+                                    : () => _health(url),
+                                icon: const Icon(Icons.network_check_rounded),
+                                label: Text(
+                                  url == null ? s.retry : s.sharingHealth,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 const SizedBox(height: Space.lg),
                 panel(Icons.language_rounded, s.sharingContent, [
                   TextField(
-                    controller: _language, maxLength: 12, enabled: !_busy,
-                    decoration: InputDecoration(labelText: s.sharingPreferredLanguage,
-                      helperText: s.sharingLanguage, helperMaxLines: 3),
+                    controller: _language,
+                    maxLength: 12,
+                    enabled: !_busy,
+                    decoration: InputDecoration(
+                      labelText: s.sharingPreferredLanguage,
+                      helperText: s.sharingLanguage,
+                      helperMaxLines: 3,
+                    ),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(s.sharingMature), subtitle: Text(locked ? s.sharingLocked : s.sharingMatureHint),
+                    title: Text(s.sharingMature),
+                    subtitle: Text(
+                      locked ? s.sharingLocked : s.sharingMatureHint,
+                    ),
                     value: !locked && _mature,
-                    onChanged: _busy || locked ? null : (value) => setState(() => _mature = value),
+                    onChanged: _busy || locked
+                        ? null
+                        : (value) => setState(() => _mature = value),
                   ),
                   const Divider(),
                   Text(s.sharingRating(_rating.toStringAsFixed(1))),
                   Slider(
-                    value: _rating, max: 5, divisions: 10,
+                    value: _rating,
+                    max: 5,
+                    divisions: 10,
                     label: _rating.toStringAsFixed(1),
-                    onChanged: _busy ? null : (value) => setState(() => _rating = value),
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() => _rating = value),
                   ),
                 ], colors.secondaryContainer.withValues(alpha: .48)),
                 Material(

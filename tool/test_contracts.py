@@ -391,6 +391,31 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
         self.write(API, "pub fn other() -> String { value() }")
         self.failure("contracts.breaking", operation="diff", base=base)
 
+    def test_omitted_non_null_fields_require_both_decoders_and_cannot_lose_fallbacks(self):
+        base = self.baseline()
+        generator = (self.root / GENERATOR).read_text(encoding="utf-8")
+        fallback = generator + 'RESPONSE_DEFAULTS = {"Book": {"isPinned": "false"}}\n'
+        added = MODELS.replace("pub id:", "pub is_pinned: bool,\n    pub id:")
+        defaulted = added.replace("pub is_pinned:", "#[serde(default)]\n    pub is_pinned:")
+        for model, script in ((added, fallback), (defaulted, generator),
+                              (defaulted, fallback.replace("isPinned", "other")),
+                              (defaulted, fallback.replace("false", "null"))):
+            with self.subTest(model=model, script=script):
+                self.write(DOMAIN, model)
+                self.write(GENERATOR, script)
+                self.failure("contracts.breaking", operation="diff", base=base)
+        self.write(DOMAIN, defaulted)
+        self.write(GENERATOR, fallback)
+        body = self.result("diff", base=base)
+        self.assertTrue(body["ok"], body)
+        self.assertIn("defaultedFieldAdded", {row["kind"] for row in body["changes"]})
+        updated = self.baseline()
+        self.write(GENERATOR, generator)
+        self.failure("contracts.breaking", operation="diff", base=updated)
+        self.write(GENERATOR, fallback)
+        self.write(DOMAIN, added)
+        self.failure("contracts.breaking", operation="diff", base=updated)
+
     def test_stamp_write_is_explicit_idempotent_and_preserves_unrelated_data(self):
         def run(*args):
             output = io.StringIO()

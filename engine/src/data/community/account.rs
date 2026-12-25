@@ -108,12 +108,33 @@ pub fn change_password(
 
 pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudProfile> {
     let mut patch = serde_json::Map::new();
+    let edits_images = input.avatar_url.is_some() || input.cover_url.is_some();
+    for (column, value) in [
+        ("avatar_url", input.avatar_url),
+        ("cover_image_url", input.cover_url),
+    ] {
+        if let Some(value) = value {
+            let address = profile::image_address(&value)?;
+            patch.insert(
+                column.into(),
+                if address.is_empty() {
+                    Value::Null
+                } else {
+                    json!(address)
+                },
+            );
+        }
+    }
     if let Some(name) = input.username {
         validation::username(&name)?;
         let value = name.trim();
         patch.insert(
             "username".into(),
-            if value.is_empty() { Value::Null } else { json!(value) },
+            if value.is_empty() {
+                Value::Null
+            } else {
+                json!(value)
+            },
         );
     }
     if let Some(name) = input.display_name {
@@ -134,26 +155,15 @@ pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudPro
             },
         );
     }
-    let client = Client::signed(db, Role::Auth)?;
+    let client = match input.expected_profile_id.as_deref() {
+        Some(profile_id) => profile::own_profile(db, profile_id)?,
+        None if edits_images => return Err(STALE.into()),
+        None => Client::signed(db, Role::Auth)?,
+    };
     if patch.is_empty() {
         return profile::hydrate(&client);
     }
     client.patch_profile(Value::Object(patch.clone()))?;
     profile::invalidate(&client);
-    // PostgREST return=minimal can succeed with zero rows under RLS.
-    // Report success only when the authenticated projection matches.
-    let updated = profile::hydrate(&client)?;
-    for (field, expected) in patch {
-        let actual = match field.as_str() {
-            "username" => &updated.username,
-            "display_name" => &updated.display_name,
-            "bio" => &updated.bio,
-            "eth_wallet_address" => &updated.eth_wallet_address,
-            _ => return Err(INVALID.into()),
-        };
-        if actual.as_str() != expected.as_str().unwrap_or_default() {
-            return Err(REJECTED.into());
-        }
-    }
-    Ok(updated)
+    profile::hydrate_after_patch(&client, &patch)
 }

@@ -88,7 +88,11 @@ void translationTests() {
       tester,
     ) async {
       final page = Uri.parse('https://fiction.example.org/sea/');
-      final chapter = (title: 'Tide', uploadedAtMs: null, url: page.resolve('tide'));
+      final chapter = (
+        title: 'Tide',
+        uploadedAtMs: null,
+        url: page.resolve('tide'),
+      );
       final book = await library.linkSource('-8910629616352283624', (
         book: (title: 'Sea', author: 'Ada', url: page),
         genres: null,

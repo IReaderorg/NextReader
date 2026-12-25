@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
+import 'package:nextreader/features/translation/domain/shared_translation.dart';
 import 'package:nextreader/features/translation/domain/translation_service.dart';
+import 'package:nextreader/settings.dart';
 import 'package:nextreader/features/translation/presentation/translation_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +37,9 @@ void main() {
     WidgetTester tester, {
     bool batch = false,
     bool speech = false,
+    ReadingPreferences? reading,
+    VoidCallback? onPreview,
+    SharedTranslations? publication,
     String language = 'en',
   }) async {
     await tester.pumpWidget(
@@ -51,6 +56,9 @@ void main() {
                   TranslationSheet(
                     repository: store,
                     service: service,
+                    reading: reading,
+                    onPreview: onPreview,
+                    publication: publication,
                     bookId: 3,
                     chapterIndices: batch ? [0, 3, 5] : [if (!speech) 0],
                     title: batch ? null : 'Chapter one',
@@ -67,6 +75,202 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, 'Open');
   }
+
+  testWidgets(
+    'a temporary chapter keeps glossary choice without saving or queueing',
+    (tester) async {
+      final reading = ReadingPreferences(null);
+      addTearDown(reading.dispose);
+      await reading.update(
+        autoSaveTranslations: false,
+        applyGlossaryToTranslations: false,
+        queueNextTranslation: true,
+      );
+      var preview = false;
+      service.current = snapshot(saved: false);
+      await open(tester, reading: reading, onPreview: () => preview = true);
+      expect(find.byKey(const Key('save-chapter-translation')), findsOneWidget);
+      expect(find.byKey(const Key('translate-following')), findsNothing);
+      expect(service.nextReviews, 0);
+      await tap(tester, 'Translate');
+      final submission = service.submissions.single;
+      expect(submission.text, 'Dear Sun');
+      expect(submission.bookId, 3);
+      expect(submission.chapterIndices, isEmpty);
+      expect(submission.useGlossary, isFalse);
+      expect(preview, isTrue);
+      expect(answer?.text, 'Bonjour Soleil');
+      expect(service.nextRequests, isEmpty);
+    },
+  );
+
+  final next = find.byKey(const Key('translate-following'));
+  const following = (
+    chapterIndex: 1,
+    title: 'Chapter two',
+    identity: 'snapshot',
+  );
+
+  Future<ReadingPreferences> offerFollowing(WidgetTester tester) async {
+    service.following = following;
+    final reading = ReadingPreferences(null);
+    addTearDown(reading.dispose);
+    await reading.update(queueNextTranslation: true);
+    await open(tester, reading: reading);
+    return reading;
+  }
+
+  Future<void> approveFollowing(WidgetTester tester) async {
+    final box = find.descendant(of: next, matching: find.byType(Checkbox));
+    await tester.ensureVisible(box);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'reviewing the next chapter alone never authorizes a second request',
+    (tester) async {
+      await offerFollowing(tester);
+      expect(find.textContaining('Chapter two'), findsOneWidget);
+      await tap(tester, 'Translate');
+      expect(service.nextReviews, 1);
+      expect(service.nextRequests, isEmpty);
+    },
+  );
+
+  testWidgets('one follow-up is bound to the reviewed chapter and saved job', (
+    tester,
+  ) async {
+    await offerFollowing(tester);
+    await approveFollowing(tester);
+    await tap(tester, 'Translate');
+    expect(answer?.text, 'Bonjour Soleil');
+    expect(service.submissions.single.chapterIndices, [0]);
+    expect(service.nextRequests, [(job: 'task-1', chapter: following)]);
+  });
+
+  for (final change in ['revoked', 'unsaved', 'stale']) {
+    testWidgets(
+      'a $change foreground translation cannot enqueue a second chapter',
+      (tester) async {
+        final reading = await offerFollowing(tester);
+        await approveFollowing(tester);
+        service.onSubmit = () async {
+          if (change == 'revoked') {
+            await reading.update(queueNextTranslation: false);
+          }
+          return snapshot(
+            saved: change != 'unsaved',
+            revision: change == 'stale' ? 9 : 8,
+          );
+        };
+        await tap(tester, 'Translate');
+        expect(answer?.text, 'Bonjour Soleil');
+        expect(service.nextRequests, isEmpty);
+      },
+    );
+  }
+
+  for (final kind in ['selection', 'batch', 'disabled']) {
+    testWidgets('no follow-up review in $kind mode', (tester) async {
+      final reading = ReadingPreferences(null);
+      addTearDown(reading.dispose);
+      await reading.update(queueNextTranslation: kind != 'disabled');
+      service.following = following;
+      await open(
+        tester,
+        reading: reading,
+        speech: kind == 'selection',
+        batch: kind == 'batch',
+      );
+      expect(service.nextReviews, 0);
+      expect(next, findsNothing);
+    });
+  }
+
+  final publish = find.byKey(const Key('publish-after-save'));
+  Future<ReadingPreferences> offerSharing(
+    WidgetTester tester,
+    _Publication repository,
+  ) async {
+    final reading = ReadingPreferences(null);
+    addTearDown(reading.dispose);
+    await reading.saveSharing(
+      const SharingOptions(
+        contributor: 'Translator',
+        autoShare: true,
+        aiOnly: false,
+      ),
+    );
+    await open(tester, reading: reading, publication: repository);
+    return reading;
+  }
+
+  Future<void> optIn(WidgetTester tester) async {
+    final checkbox = find.descendant(
+      of: publish,
+      matching: find.byType(Checkbox),
+    );
+    await tester.ensureVisible(checkbox);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a saved preference still requires a chapter-specific opt-in', (
+    tester,
+  ) async {
+    final repository = _Publication();
+    await offerSharing(tester, repository);
+    expect(tester.widget<CheckboxListTile>(publish).value, isFalse);
+    await tap(tester, 'Translate');
+    expect(answer?.text, 'Bonjour Soleil');
+    expect(repository.published, isEmpty);
+  });
+
+  testWidgets('publication binds consent to the foreground result', (
+    tester,
+  ) async {
+    final repository = _Publication();
+    await offerSharing(tester, repository);
+    await optIn(tester);
+    expect(repository.published, isEmpty);
+    await tap(tester, 'Translate');
+    expect(answer?.text, 'Bonjour Soleil');
+    expect(repository.published, ['task-1']);
+  });
+
+  for (final change in ['chapter', 'job', 'settings']) {
+    testWidgets(
+      'a change to the $change keeps the completed translation local',
+      (tester) async {
+        final repository = _Publication();
+        final reading = await offerSharing(tester, repository);
+        await optIn(tester);
+        if (change == 'chapter') repository.source = 'changed';
+        if (change == 'job') repository.job = 'older';
+        if (change == 'settings') {
+          service.onSubmit = () async {
+            await reading.saveSharing(const SharingOptions());
+            return snapshot();
+          };
+        }
+        await tap(tester, 'Translate');
+        expect(answer?.text, 'Bonjour Soleil');
+        expect(repository.published, isEmpty);
+      },
+    );
+  }
+
+  testWidgets('unclassified chapters do not offer automatic publication', (
+    tester,
+  ) async {
+    final repository = _Publication()..unclassified = true;
+    await offerSharing(tester, repository);
+    expect(publish, findsNothing);
+    await tap(tester, 'Translate');
+    expect(answer?.text, 'Bonjour Soleil');
+    expect(repository.published, isEmpty);
+  });
 
   testWidgets(
     'only an approved chapter and settings revision reach the engine',
@@ -276,4 +480,53 @@ void main() {
     expect(service.submissions, isEmpty);
     expect(tester.takeException(), isNull);
   });
+}
+
+final class _Publication extends Fake implements SharedTranslations {
+  int _reads = 0;
+  bool unclassified = false;
+  String source = 'original';
+  String job = 'task-1';
+  final published = <String>[];
+
+  @override
+  Future<SharedChapter> prepare(int bookId, int chapterIndex) async {
+    final saved = _reads++ > 0;
+    return (
+      bookId: bookId,
+      chapterIndex: chapterIndex,
+      revision: 1,
+      sourceIdentity: source,
+      identity: saved ? 'updated' : 'initial',
+      endpoint: 'https://worker.example',
+      mature: false,
+      unclassified: unclassified,
+      title: 'Book',
+      author: 'Writer',
+      chapter: 'Chapter one',
+      savedText: saved ? 'Bonjour Soleil' : null,
+      savedLanguage: saved ? 'fr' : null,
+      savedJob: saved ? job : '',
+      savedEngine: saved ? 'libretranslate' : '',
+    );
+  }
+
+  @override
+  Future<List<SharedEdition>> run(
+    SharedChapter chapter, {
+    required SharingAction action,
+    required String target,
+    required SharingOptions options,
+    SharedEdition? edition,
+    String? foregroundJob,
+    bool Function()? stillApproved,
+  }) async {
+    expect(stillApproved?.call(), isTrue);
+    expect(action, SharingAction.share);
+    expect(target, 'fr');
+    expect(options.contributor, 'Translator');
+    expect(chapter.identity, 'updated');
+    published.add(foregroundJob!);
+    return const [];
+  }
 }

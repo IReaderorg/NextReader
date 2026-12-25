@@ -163,10 +163,10 @@ def historical(root: Path, base: str):
     tree = comparison_tree(root, base)
     if tree is None:
         return {}
-    entries = git(root, "ls-tree", "-r", "-l", "-z", tree, "--", API, DART, RPC, *_RUST)
+    entries = git(root, "ls-tree", "-r", "-l", "-z", tree, "--", API, DART, GENERATOR, RPC, *_RUST)
     def included(entry):
         path = entry.partition(b"\t")[2]
-        return (path == DART.encode() or path.endswith(b".rs")
+        return (path in (DART.encode(), GENERATOR.encode()) or path.endswith(b".rs")
                 and (not path.startswith(b"engine/src/data/") or path.count(b"/") == 3))
     return historical_blobs(root, b"\0".join(e for e in entries.split(b"\0") if included(e)))
 

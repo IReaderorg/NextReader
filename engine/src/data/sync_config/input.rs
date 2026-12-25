@@ -85,7 +85,11 @@ fn public_key(raw: &str) -> Result<String, String> {
     Ok(key.to_owned())
 }
 
-pub(in crate::data) fn pair(project: Role, url: &str, key: &str) -> Result<SyncProjectInput, String> {
+pub(in crate::data) fn pair(
+    project: Role,
+    url: &str,
+    key: &str,
+) -> Result<SyncProjectInput, String> {
     Ok(SyncProjectInput {
         project,
         url: origin(url)?,

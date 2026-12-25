@@ -67,6 +67,7 @@ fn registration_requires_an_authoritative_developer_badge_or_admin() {
         json(PROFILE),
         json(r#"[{"badge_id":"dev-1","badge_name":"Writer"}]"#),
         json("false"),
+        json("[]"),
         json(r#"[{"plugin_id":"abc.dev","plugin_name":"Example"}]"#),
         json("[]"),
     ]);
@@ -86,8 +87,8 @@ fn registration_requires_an_authoritative_developer_badge_or_admin() {
         assert_eq!(plugin.id, "abc.dev");
         assert!(developer_plugins(&lib.db).expect("mine").is_empty());
     });
-    assert_eq!(body(&r[6])["is_published"], false);
-    assert_eq!(body(&r[6])["developer_id"], USER);
+    assert_eq!(body(&r[8])["is_published"], false);
+    assert_eq!(body(&r[8])["developer_id"], USER);
 }
 
 #[test]
@@ -193,7 +194,7 @@ fn decisions_only_change_pending_items_and_stale_reviews_never_grant_a_badge() {
             PARTIAL
         );
     });
-    for index in [3, 7, 11] {
+    for index in [4, 9, 14] {
         assert_eq!(query(&rows[index])["status"], "eq.PENDING");
         assert_eq!(query(&rows[index])["id"], "eq.entry");
     }
@@ -242,6 +243,7 @@ fn local_statistics_need_consent_and_only_a_missing_rpc_triggers_legacy_fallback
     ];
     replies.extend(profile_rows(false));
     replies.push(json(""));
+    replies.push(json("{}"));
     let (_, rows) = provider(AUTH, replies, || {
         let board = reading_leaderboard(&lib.db, 10, 20).expect("ranks");
         assert_eq!(board[0].rank, 21);
@@ -254,19 +256,34 @@ fn local_statistics_need_consent_and_only_a_missing_rpc_triggers_legacy_fallback
             sync_reading_stats(&lib.db, 20000, false).expect_err("approval"),
             "community.consent"
         );
+        for (totals, speed) in [(true, false), (false, true)] {
+            assert_eq!(
+                sync_reading_stats_with_speed(&lib.db, 20000, totals, speed)
+                    .expect_err("both approvals required"),
+                "community.consent"
+            );
+        }
         assert_eq!(
             sync_reading_stats(&lib.db, 20000, true).expect_err("offline"),
             "community.unavailable"
         );
         sync_reading_stats(&lib.db, 20000, true).expect("fallback");
+        sync_reading_stats_with_speed(&lib.db, 20000, true, true).expect("approved speed");
     });
-    let totals = value!({"p_minutes":2,"p_chapters":1,"p_books":1,"p_streak":1,"p_longest":1,"p_avg_wpm":0,"p_genres":0});
+    let mut totals =
+        value!({"p_minutes":2,"p_chapters":1,"p_books":1,"p_streak":1,"p_longest":1,"p_genres":0});
     assert_eq!(body(&rows[2]), totals);
     assert_eq!(body(&rows[3]), totals);
-    assert_eq!(query(&rows[7])["on_conflict"], "user_id");
-    assert_eq!(body(&rows[7])["username"], "Núria");
-    assert_eq!(body(&rows[7])["total_reading_time_minutes"], 2);
-    assert_eq!(body(&rows[7])["total_chapters_read"], 1);
+    assert_eq!(query(&rows[8])["on_conflict"], "user_id");
+    assert_eq!(
+        body(&rows[8]),
+        value!({
+            "user_id":USER, "username":"Reader", "total_reading_time_minutes":2,
+            "total_chapters_read":1, "books_completed":1, "reading_streak":1
+        })
+    );
+    totals["p_avg_wpm"] = value!(1); // Three words read in 133 seconds.
+    assert_eq!(body(&rows[9]), totals);
     assert!(!rows.iter().any(|row| {
         String::from_utf8_lossy(&row.bytes)
             .to_lowercase()

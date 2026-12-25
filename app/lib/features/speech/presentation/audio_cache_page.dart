@@ -99,7 +99,10 @@ class _CachePageState extends State<_CachePage> {
     });
     try {
       if (download) {
-        await _cache.download(widget.server!, widget.chapter!.text, (done, total) {
+        await _cache.download(widget.server!, widget.chapter!.text, (
+          done,
+          total,
+        ) {
           if (!mounted) return;
           setState(() {
             _completed = done;
@@ -142,9 +145,14 @@ class _CachePageState extends State<_CachePage> {
               padding: Space.sheet,
               children: [
                 if (chapter != null) ...[
-                  Text(chapter.title, style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    chapter.title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: Space.md),
-                  if (server == null || !chapter.remember || !speechServersSupported)
+                  if (server == null ||
+                      !chapter.remember ||
+                      !speechServersSupported)
                     Text(s.listeningUnsupported)
                   else ...[
                     Text(server.address, textDirection: TextDirection.ltr),
@@ -155,7 +163,8 @@ class _CachePageState extends State<_CachePage> {
                       value: server.offline,
                       onChanged: _busy
                           ? null
-                          : (v) => Navigator.pop(context, server.withOffline(v)),
+                          : (v) =>
+                                Navigator.pop(context, server.withOffline(v)),
                     ),
                     FilledButton.icon(
                       onPressed: _busy ? null : () => _run(download: true),
@@ -164,7 +173,8 @@ class _CachePageState extends State<_CachePage> {
                     ),
                     if (_saved)
                       TextButton(
-                        onPressed: () => Navigator.pop(context, server.withOffline(true)),
+                        onPressed: () =>
+                            Navigator.pop(context, server.withOffline(true)),
                         child: Text(s.listeningUseOffline),
                       ),
                   ],
@@ -177,17 +187,16 @@ class _CachePageState extends State<_CachePage> {
                     semanticsLabel: s.loading,
                   ),
                   if (_downloading)
-                    TextButton(
-                      onPressed: _cache.cancel,
-                      child: Text(s.cancel),
-                    ),
+                    TextButton(onPressed: _cache.cancel, child: Text(s.cancel)),
                 ],
                 if (issue != null)
                   Text(
                     issue == SpeechIssue.tooLarge
                         ? s.listeningLimit
                         : issue.message(s),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ActionTile(
                   icon: Icons.delete_outline,

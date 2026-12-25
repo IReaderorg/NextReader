@@ -157,13 +157,17 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     }
     notify(context, context.l10n.speechSaved(savedName));
     if (previous != null && previous.id.isEmpty) {
-      final added = result.items.where(
-        (item) => !profiles.items.any((old) => old.id == item.id),
-      ).firstOrNull;
-      if (added != null && await confirmReaderAction(
-        context, context.l10n.studioUseModel,
-        [added.name, added.server.address].join('\n'), action: context.l10n.select,
-      ) && mounted) {
+      final added = result.items
+          .where((item) => !profiles.items.any((old) => old.id == item.id))
+          .firstOrNull;
+      if (added != null &&
+          await confirmReaderAction(
+            context,
+            context.l10n.studioUseModel,
+            [added.name, added.server.address].join('\n'),
+            action: context.l10n.select,
+          ) &&
+          mounted) {
         await _activate(added);
       }
     }
@@ -221,7 +225,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                   )
                 : profiles == null
                 ? const Center(child: CircularProgressIndicator())
-                  : ListView(
+                : ListView(
                     padding: Space.sheet,
                     children: [
                       if (speechSupported)
@@ -251,89 +255,100 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                       const SizedBox(height: Space.md),
                       if (_tab == 1)
                         _CloudModels(
-                          profiles: profiles, editable: editable,
-                          edit: _edit, select: _activate, remove: _delete,
+                          profiles: profiles,
+                          editable: editable,
+                          edit: _edit,
+                          select: _activate,
+                          remove: _delete,
                         )
                       else if (_tab >= 2)
                         _PlaybackDefaults(key: ValueKey(_tab), section: _tab)
                       else ...[
-                      ActionTile(
-                        icon: Icons.record_voice_over_outlined,
-                        title: labels.listeningBench,
-                        subtitle: active?.name ?? labels.speechDefaultVoice,
-                        onTap: editable && speechSupported
-                            ? () => showVoiceBench(context, active?.server)
-                            : null,
-                      ),
-                      if (active?.server.kind == ServerKind.openai)
-                        SpeechKeyTile(key: ObjectKey(active!.server), server: active.server),
-                      const SizedBox(height: Space.lg),
-                      SectionHeader(labels.speechEngines),
-                      SettingsGroup(
-                        children: [
-                          for (final profile in [null, ...profiles.items])
-                            ListTile(
-                              selected: active == profile,
-                              enabled: editable,
-                              leading: Icon(
-                                active == profile
-                                    ? Icons.radio_button_checked_rounded
-                                    : Icons.radio_button_unchecked_rounded,
-                              ),
-                              title: Text(
-                                profile?.name ?? labels.speechDefaultVoice,
-                              ),
-                              subtitle: Text(
-                                profile == null
-                                    ? labels.speechSystemHint
-                                    : _description(profile, labels),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: editable ? () => _activate(profile) : null,
-                              trailing: profile == null
-                                  ? null
-                                  : PopupMenuButton<_ProfileAction>(
-                                      enabled: editable,
-                                      tooltip: labels.speechOptions,
-                                      onSelected: (action) => switch (action) {
-                                        _ProfileAction.edit => _edit(profile),
-                                        _ProfileAction.remove => _delete(
-                                          profile,
-                                        ),
-                                      },
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: _ProfileAction.edit,
-                                          child: Text(labels.edit),
-                                        ),
-                                        PopupMenuItem(
-                                          value: _ProfileAction.remove,
-                                          child: Text(labels.remove),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: Space.md),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FilledButton.tonalIcon(
-                          onPressed: editable ? _edit : null,
-                          icon: const Icon(Icons.add_rounded),
-                          label: Text(labels.speechAdd),
+                        ActionTile(
+                          icon: Icons.record_voice_over_outlined,
+                          title: labels.listeningBench,
+                          subtitle: active?.name ?? labels.speechDefaultVoice,
+                          onTap: editable && speechSupported
+                              ? () => showVoiceBench(context, active?.server)
+                              : null,
                         ),
-                      ),
-                      if (active != null) ...[
+                        if (active?.server.kind == ServerKind.openai)
+                          SpeechKeyTile(
+                            key: ObjectKey(active!.server),
+                            server: active.server,
+                          ),
                         const SizedBox(height: Space.lg),
-                        SectionHeader(labels.speechSampleTest),
-                        _SamplePanel(
-                          server: active.server,
-                          probe: widget.probe,
-                          enabled: editable,
+                        SectionHeader(labels.speechEngines),
+                        SettingsGroup(
+                          children: [
+                            for (final profile in [null, ...profiles.items])
+                              ListTile(
+                                selected: active == profile,
+                                enabled: editable,
+                                leading: Icon(
+                                  active == profile
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                ),
+                                title: Text(
+                                  profile?.name ?? labels.speechDefaultVoice,
+                                ),
+                                subtitle: Text(
+                                  profile == null
+                                      ? labels.speechSystemHint
+                                      : _description(profile, labels),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: editable
+                                    ? () => _activate(profile)
+                                    : null,
+                                trailing: profile == null
+                                    ? null
+                                    : PopupMenuButton<_ProfileAction>(
+                                        enabled: editable,
+                                        tooltip: labels.speechOptions,
+                                        onSelected: (action) =>
+                                            switch (action) {
+                                              _ProfileAction.edit => _edit(
+                                                profile,
+                                              ),
+                                              _ProfileAction.remove => _delete(
+                                                profile,
+                                              ),
+                                            },
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(
+                                            value: _ProfileAction.edit,
+                                            child: Text(labels.edit),
+                                          ),
+                                          PopupMenuItem(
+                                            value: _ProfileAction.remove,
+                                            child: Text(labels.remove),
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                          ],
                         ),
-                      ],
+                        const SizedBox(height: Space.md),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FilledButton.tonalIcon(
+                            onPressed: editable ? _edit : null,
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(labels.speechAdd),
+                          ),
+                        ),
+                        if (active != null) ...[
+                          const SizedBox(height: Space.lg),
+                          SectionHeader(labels.speechSampleTest),
+                          _SamplePanel(
+                            server: active.server,
+                            probe: widget.probe,
+                            enabled: editable,
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -496,6 +511,7 @@ class _SamplePanelState extends State<_SamplePanel> {
     );
   }
 }
+
 class _PlaybackDefaults extends StatefulWidget {
   const _PlaybackDefaults({super.key, this.section});
   final int? section;
@@ -532,28 +548,31 @@ class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final options = _prefs.value;
-    Widget presets(String title, int current, Future<void> Function(int) save) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget presets(
+      String title,
+      int current,
+      Future<void> Function(int) save,
+    ) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        Wrap(
+          spacing: Space.sm,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
-            Wrap(
-              spacing: Space.sm,
-              children: [
-                for (final limit in ListeningOptions.mergePresets)
-                  ChoiceChip(
-                    label: Text(limit == 0 ? s.off : s.formatNumber(limit)),
-                    selected: limit == current,
-                    onSelected: _saving
-                        ? null
-                        : (selected) {
-                            if (selected) _save(() => save(limit));
-                          },
-                  ),
-              ],
-            ),
+            for (final limit in ListeningOptions.mergePresets)
+              ChoiceChip(
+                label: Text(limit == 0 ? s.off : s.formatNumber(limit)),
+                selected: limit == current,
+                onSelected: _saving
+                    ? null
+                    : (selected) {
+                        if (selected) _save(() => save(limit));
+                      },
+              ),
           ],
-        );
+        ),
+      ],
+    );
     Widget toggle(
       String title,
       bool enabled,
@@ -568,65 +587,57 @@ class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.section != 3) ...[
-                toggle(
-                  s.autoNextChapter,
-                  options.autoNext,
-                  (v) => _prefs.update(autoNext: v),
-                ),
-                toggle(
-                  s.speechFollow,
-                  options.followSpeech,
-                  (v) => _prefs.update(followSpeech: v),
-                ),
-                toggle(
-                  s.ttsPauseOnExit,
-                  options.pauseOnExit,
-                  (v) => _prefs.update(pauseOnExit: v),
-                ),
-                toggle(
-                  s.pageMode,
-                  options.paged,
-                  (v) => _prefs.update(paged: v),
-                ),
-                toggle(
-                  s.immersiveMode,
-                  options.immersive,
-                  (v) => _prefs.update(immersive: v),
-                ),
-                const Divider(),
-                Text(s.listeningMergeHint),
-                const SizedBox(height: Space.md),
-                presets(
-                  s.listeningNativeMerge,
-                  options.nativeMerge,
-                  (v) => _prefs.update(nativeMerge: v),
-                ),
-                presets(
-                  s.listeningRemoteMerge,
-                  options.remoteMerge,
-                  (v) => _prefs.update(remoteMerge: v),
-                ),
-                const Divider(),
-                ActionTile(
-                  icon: Icons.audio_file_outlined,
-                  title: s.listeningCache,
-                  onTap: () => showAudioCache(context),
-                ),
+          toggle(
+            s.autoNextChapter,
+            options.autoNext,
+            (v) => _prefs.update(autoNext: v),
+          ),
+          toggle(
+            s.speechFollow,
+            options.followSpeech,
+            (v) => _prefs.update(followSpeech: v),
+          ),
+          toggle(
+            s.ttsPauseOnExit,
+            options.pauseOnExit,
+            (v) => _prefs.update(pauseOnExit: v),
+          ),
+          toggle(s.pageMode, options.paged, (v) => _prefs.update(paged: v)),
+          toggle(
+            s.immersiveMode,
+            options.immersive,
+            (v) => _prefs.update(immersive: v),
+          ),
+          const Divider(),
+          Text(s.listeningMergeHint),
+          const SizedBox(height: Space.md),
+          presets(
+            s.listeningNativeMerge,
+            options.nativeMerge,
+            (v) => _prefs.update(nativeMerge: v),
+          ),
+          presets(
+            s.listeningRemoteMerge,
+            options.remoteMerge,
+            (v) => _prefs.update(remoteMerge: v),
+          ),
+          const Divider(),
+          ActionTile(
+            icon: Icons.audio_file_outlined,
+            title: s.listeningCache,
+            onTap: () => showAudioCache(context),
+          ),
         ],
         if (widget.section != 2) ...[
-                HighlightControls(
-                  prefs: _prefs,
-                  awaiting: _saving,
-                  run: _save,
-                ),
-                const Divider(),
-                AbsorbPointer(
-                  absorbing: _saving,
-                  child: ListeningPalette(
-                    options: options,
-                    save: (style) => _save(() => _prefs.update(style: style)),
-                  ),
-                ),
+          HighlightControls(prefs: _prefs, awaiting: _saving, run: _save),
+          const Divider(),
+          AbsorbPointer(
+            absorbing: _saving,
+            child: ListeningPalette(
+              options: options,
+              save: (style) => _save(() => _prefs.update(style: style)),
+            ),
+          ),
         ],
       ],
     );

@@ -12,8 +12,8 @@ mod remote;
 mod reviews;
 mod session;
 mod titles;
-pub use titles::{titles, equip_title, purchase_title};
 pub(super) use session::Session as ProjectSession;
+pub use titles::{equip_title, purchase_title, titles};
 #[cfg(test)]
 mod tests;
 mod values;
@@ -27,11 +27,17 @@ pub use catalog::{
     transactions,
 };
 pub use content::{
-    art, artwork, books, chapter_content, chapters, publish_book, rate_chapter, submit_art,
-    toggle_like,
+    art, art_detail, art_for_book, artwork, books, chapter_content, chapters, publish_book,
+    rate_chapter, report_art, submit_art, toggle_like,
 };
-pub use profile::{discord_online, hub, post_profile_comment, profile, profile_avatar, profile_social};
-pub use reading::{own_rank, profile_summary, donation_leaderboard, reading_leaderboard, sync_reading_stats, sync_reading_stats_with_speed};
+pub use profile::{
+    discord_online, hub, post_profile_comment, profile, profile_avatar, profile_cover,
+    profile_social,
+};
+pub use reading::{
+    donation_leaderboard, own_donation, own_rank, profile_summary, reading_leaderboard,
+    sync_reading_stats, sync_reading_stats_with_speed,
+};
 pub use reviews::{
     achievements, book_reviews, chapter_reviews, evaluate_achievements, my_glossary,
     public_glossary, submit_book_review, submit_chapter_review, sync_glossary,
@@ -57,11 +63,18 @@ pub(super) fn personal_grant(
     refresh: &str,
 ) -> Result<ProjectSession> {
     let (action, data) = match login {
-        Some((email, password)) => (remote::AuthAction::Login, json!({"email":email,"password":password})),
-        None if !refresh.is_empty() => (remote::AuthAction::Refresh, json!({"refresh_token":refresh})),
+        Some((email, password)) => (
+            remote::AuthAction::Login,
+            json!({"email":email,"password":password}),
+        ),
+        None if !refresh.is_empty() => (
+            remote::AuthAction::Refresh,
+            json!({"refresh_token":refresh}),
+        ),
         None => return Err(CREDENTIALS.into()),
     };
-    let (status, reply) = remote::project_request(target, action, Some(data), None, Duration::from_secs(15))?;
+    let (status, reply) =
+        remote::project_request(target, action, Some(data), None, Duration::from_secs(15))?;
     remote::success(status)?;
     ProjectSession::from_grant(&reply, &target.url, refresh)
 }

@@ -8,13 +8,15 @@ import '../../../design/controls.dart' show notify;
 import '../../../l10n/app_strings.dart';
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../settings.dart';
+import '../../reader/domain/bilingual.dart' show ReaderPreset;
 import '../../security/security_controller.dart';
 import '../domain/personal_sync.dart';
 
 bool personalSyncHidden(BuildContext context) {
   final security = SecurityScope.maybeOf(context);
   return ReadingScope.maybeOf(context)?.incognito == true ||
-      security?.sealed == true || security?.session.adultLocked == true;
+      security?.sealed == true ||
+      security?.session.adultLocked == true;
 }
 
 ReaderSnapshot _reader(ReadingPreferences settings) => (
@@ -32,22 +34,34 @@ Future<PersonalSyncState> performPersonalSync(
   ReadingPreferences? settings,
   bool Function() current,
 ) async {
-  final before = state.content.reader && settings != null ? _reader(settings) : null;
+  final before = state.content.reader && settings != null
+      ? _reader(settings)
+      : null;
   final result = await store.sync(state, trigger, before);
   final incoming = result.reader;
   // Do not change the page underneath an edit made during a request.
-  if (current() && settings != null && incoming != null && before == _reader(settings)) {
-    final size = incoming.size.clamp(14, 36).toDouble();
-    final height = (incoming.lineHeight / size).clamp(1.2, 2.2).toDouble();
+  if (current() &&
+      settings != null &&
+      incoming != null &&
+      before == _reader(settings)) {
+    final size = ReaderPreset.boundedSize(incoming.size.toDouble());
+    final height =
+        ReaderPreset.boundedLine(incoming.lineHeight.toDouble(), size) / size;
     await settings.update(size: size, leading: height);
     if (!current()) return result;
     final options = settings.readerOptions;
-    if (before == null || options.paragraphIndent != before.indent ||
-        options.immersiveMode != before.immersive) return result;
-    await settings.saveReaderOptions(options.copyWith(
-      paragraphGap: incoming.gap, paragraphIndent: incoming.indent,
-      immersiveMode: incoming.immersive,
-    ));
+    if (before == null ||
+        options.paragraphIndent != before.indent ||
+        options.immersiveMode != before.immersive) {
+      return result;
+    }
+    await settings.saveReaderOptions(
+      options.copyWith(
+        paragraphGap: incoming.gap,
+        paragraphIndent: incoming.indent,
+        immersiveMode: incoming.immersive,
+      ),
+    );
   }
   return result;
 }
@@ -55,7 +69,11 @@ Future<PersonalSyncState> performPersonalSync(
 /// One cheap local status read after startup. Only an opted-in, foreground
 /// window schedules further work. The Rust owner coalesces writes and gates IO.
 class PersonalSyncSchedule extends StatefulWidget {
-  const PersonalSyncSchedule({super.key, required this.onChanged, required this.child});
+  const PersonalSyncSchedule({
+    super.key,
+    required this.onChanged,
+    required this.child,
+  });
   final Widget child;
   final VoidCallback onChanged;
 
@@ -63,7 +81,8 @@ class PersonalSyncSchedule extends StatefulWidget {
   State<PersonalSyncSchedule> createState() => _PersonalSyncScheduleState();
 }
 
-class _PersonalSyncScheduleState extends State<PersonalSyncSchedule> with WidgetsBindingObserver {
+class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
+    with WidgetsBindingObserver {
   PersonalSyncStore? _store;
   PersonalSyncState? _status;
   ReadingPreferences? _settings;
@@ -128,7 +147,11 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule> with Widget
 
   void _schedule({bool retry = false}) {
     _timer?.cancel();
-    if (!_visible || _status?.connected != true || _status?.content.changes != true) return;
+    if (!_visible ||
+        _status?.connected != true ||
+        _status?.content.changes != true) {
+      return;
+    }
     _timer = Timer(Duration(minutes: retry ? 5 : 1), _tick);
   }
 
@@ -149,22 +172,35 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule> with Widget
       _status = status;
       final atLaunch = !_opened && status.content.launch;
       _opened = true;
-      if (!status.connected || (kIsWeb && status.provider == PersonalProvider.webDav)) return;
+      if (!status.connected ||
+          (kIsWeb && status.provider == PersonalProvider.webDav)) {
+        return;
+      }
       if (!atLaunch && !status.content.changes) return;
       if (!atLaunch && !status.pending && !status.content.reader) return;
       final after = await performPersonalSync(
-        store, status, atLaunch ? SyncTrigger.launch : SyncTrigger.change, _settings, current,
+        store,
+        status,
+        atLaunch ? SyncTrigger.launch : SyncTrigger.change,
+        _settings,
+        current,
       );
       if (!current()) return;
       _status = after;
       _failures = 0;
-      if (after.revision != status.revision && after.applied > 0) widget.onChanged();
+      if (after.revision != status.revision && after.applied > 0) {
+        widget.onChanged();
+      }
     } on PersonalFailure catch (failure) {
       // Only a transient, pre-write failure is eligible for a delayed retry.
-      if (!current()) return;
-      retry = (failure.issue == PersonalIssue.network || failure.issue == PersonalIssue.busy) && _failures++ < 2;
+      if (!mounted || !current()) return;
+      retry =
+          (failure.issue == PersonalIssue.network ||
+              failure.issue == PersonalIssue.busy) &&
+          _failures++ < 2;
       if (!retry) {
-        if (_status?.content.automatic == true && failure.issue != PersonalIssue.cancelled) {
+        if (_status?.content.automatic == true &&
+            failure.issue != PersonalIssue.cancelled) {
           notify(context, context.l10n.personalAutomaticError);
         }
         _status = null;

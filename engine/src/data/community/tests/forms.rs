@@ -50,7 +50,7 @@ fn malformed_grants_cannot_reflect_tokens_into_profile_fields() {
 #[test]
 fn confirmed_signup_creates_profile_and_profile_edits_may_remove_wallet() {
     let lib = project();
-    let mut replies = vec![json("{}"), grant(), json(PROFILE)];
+    let mut replies = vec![json("{}"), grant(), json("[]"), json("")];
     replies.extend(profile_rows(false));
     replies.push(json(""));
     replies.extend(profile_rows(false));
@@ -76,16 +76,50 @@ fn confirmed_signup_creates_profile_and_profile_edits_may_remove_wallet() {
     });
     assert!(rows[0].line.starts_with("POST /auth/v1/recover "));
     assert_eq!(body(&rows[0]), value!({"email":"reader@example.test"}));
-    assert_eq!(query(&rows[2])["on_conflict"], "id");
-    assert_eq!(body(&rows[2])["username"], "Reader");
-    assert_eq!(body(&rows[2])["id"], USER);
-    assert_eq!(query(&rows[6])["id"], format!("eq.{USER}"));
+    assert!(rows[1].line.starts_with("POST /auth/v1/signup "));
+    assert!(rows[2].line.starts_with("GET /rest/v1/users?"));
+    assert_eq!(query(&rows[2])["select"], "id");
+    assert_eq!(query(&rows[2])["id"], format!("eq.{USER}"));
+    assert!(rows[3].line.starts_with("POST /rest/v1/users "));
+    assert_eq!(rows[3].headers["prefer"], "return=minimal");
     assert_eq!(
-        body(&rows[6]),
+        body(&rows[3]),
+        value!({"id":USER, "username":"Reader", "email":"reader@example.test"})
+    );
+    assert!(rows[8].line.starts_with("PATCH /rest/v1/users?"));
+    assert_eq!(query(&rows[8])["id"], format!("eq.{USER}"));
+    assert_eq!(
+        body(&rows[8]),
         value!({"display_name":"Núria","eth_wallet_address":null})
     );
     for row in &rows[2..] {
         bearer(row, SESSION);
+    }
+}
+
+#[test]
+fn confirmed_signup_keeps_a_profile_created_by_the_server() {
+    let lib = project();
+    let mut replies = vec![grant(), json(&value!([{"id":USER}]).to_string())];
+    replies.extend(profile_rows(false));
+    let (account, rows) = provider(AUTH, replies, || {
+        sign_up(
+            &lib.db,
+            CommunityLogin {
+                username: "Alternative".into(),
+                ..login()
+            },
+        )
+        .expect("signup")
+        .expect("authorized account")
+    });
+    assert_eq!(account.username, "Reader");
+    assert_eq!(query(&rows[1])["id"], format!("eq.{USER}"));
+    for row in &rows[1..] {
+        bearer(row, SESSION);
+        if row.line.contains("/rest/v1/users") {
+            assert!(row.line.starts_with("GET "));
+        }
     }
 }
 

@@ -23,7 +23,8 @@ enum TranslationProviderKind {
     _ => false,
   };
 
-  bool get usesModel => requiresKey || this == openAiCompatible || this == ollama;
+  bool get usesModel =>
+      requiresKey || this == openAiCompatible || this == ollama;
   bool get fixed => requiresKey || this == googleTranslate;
 
   String get address => switch (this) {
@@ -46,7 +47,8 @@ enum TranslationProviderKind {
   bool showLocalNetworkWarning(String endpoint) {
     if (this != ollama) return false;
     final address = Uri.tryParse(endpoint.trim());
-    return address != null && address.scheme == 'http' &&
+    return address != null &&
+        address.scheme == 'http' &&
         !const {'127.0.0.1', '::1', 'localhost'}.contains(address.host);
   }
 
@@ -119,7 +121,11 @@ final class SavedTranslationModel {
 }
 
 final class TranslationSettings {
-  const TranslationSettings(this.rules, this.server, {this.savedModels = const {}});
+  const TranslationSettings(
+    this.rules,
+    this.server, {
+    this.savedModels = const {},
+  });
 
   final Map<TranslationProviderKind, SavedTranslationModel> savedModels;
   final ReadingRules rules;

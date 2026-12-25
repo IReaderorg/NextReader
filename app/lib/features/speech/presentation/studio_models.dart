@@ -18,16 +18,27 @@ class _CloudModels extends StatelessWidget {
   Future<void> _configure(BuildContext context, String name) async {
     final s = context.l10n;
     if (!await confirmReaderAction(
-      context, name, s.studioPluginSetup, action: s.studioSetup,
-    ) || !context.mounted) return;
-    await edit(AudioEngineProfile(
-      id: '',
-      name: name,
-      server: const SpeechServer(kind: ServerKind.gradio, address: ''),
-    ));
+          context,
+          name,
+          s.studioPluginSetup,
+          action: s.studioSetup,
+        ) ||
+        !context.mounted) {
+      return;
+    }
+    await edit(
+      AudioEngineProfile(
+        id: '',
+        name: name,
+        server: const SpeechServer(kind: ServerKind.gradio, address: ''),
+      ),
+    );
   }
 
-  Future<void> _choose(BuildContext context, List<AudioEngineProfile> choices) async {
+  Future<void> _choose(
+    BuildContext context,
+    List<AudioEngineProfile> choices,
+  ) async {
     final s = context.l10n;
     final chosen = await showDialog<AudioEngineProfile>(
       context: context,
@@ -39,7 +50,10 @@ class _CloudModels extends StatelessWidget {
               onPressed: () => Navigator.pop(context, profile),
               child: ListTile(
                 title: Text(profile.name),
-                subtitle: Text(profile.server.address, textDirection: TextDirection.ltr),
+                subtitle: Text(
+                  profile.server.address,
+                  textDirection: TextDirection.ltr,
+                ),
               ),
             ),
           SimpleDialogOption(
@@ -62,19 +76,34 @@ class _CloudModels extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final configs = profiles.items.where((p) => p.server.kind == ServerKind.gradio).toList();
+    final configs = profiles.items
+        .where((p) => p.server.kind == ServerKind.gradio)
+        .toList();
     final online = profiles.active?.server.kind == ServerKind.gradio;
     final choices = [
       ...configs,
-      if (!configs.any((p) =>
-          Uri.parse(p.server.address).origin == coquiStudioPreset.server.address &&
-          p.server.apiName == coquiStudioPreset.server.apiName))
+      if (!configs.any(
+        (p) =>
+            Uri.parse(p.server.address).origin ==
+                coquiStudioPreset.server.address &&
+            p.server.apiName == coquiStudioPreset.server.apiName,
+      ))
         coquiStudioPreset,
+      for (final preset in [voxStudioPreset, inflectStudioPreset])
+        if (!configs.any(
+          (profile) =>
+              Uri.parse(profile.server.address).origin ==
+                  preset.server.address &&
+              profile.server.apiName == preset.server.apiName,
+        ))
+          preset,
     ];
-    final templates = [
-      ('VoxCPM TTS (Gradio)', s.studioVox),
-      ('Inflect Nano v1 (Gradio)', s.studioInflect),
-      ('Fish Speech (Gradio)', s.studioFish),
+    final templates = <(String, String, AudioEngineProfile?)>[
+      (voxStudioPreset.name, s.studioVox, voxStudioPreset),
+      (inflectStudioPreset.name, s.studioInflect, inflectStudioPreset),
+      ('Fish Speech (Gradio)', s.studioManualServer, null),
+      for (final preset in legacyStudioPresets)
+        (preset.name, s.studioRetired, preset),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,25 +119,40 @@ class _CloudModels extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.storefront_outlined, color: colors.onSecondaryContainer),
+                    Icon(
+                      Icons.storefront_outlined,
+                      color: colors.onSecondaryContainer,
+                    ),
                     const SizedBox(width: Space.sm),
-                    Expanded(child: Text(s.studioPlugins, style: theme.textTheme.titleLarge)),
+                    Expanded(
+                      child: Text(
+                        s.studioPlugins,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
                     IconButton.filled(
                       tooltip: s.speechAddEngine,
-                      onPressed: editable ? () => edit(const AudioEngineProfile(
-                        id: '', name: '',
-                        server: SpeechServer(
-                          kind: ServerKind.gradio, address: '', apiName: 'predict',
-                          parameters: '["{text}","{studio.speed}"]',
-                        ),
-                      )) : null,
+                      onPressed: editable
+                          ? () => edit(
+                              const AudioEngineProfile(
+                                id: '',
+                                name: '',
+                                server: SpeechServer(
+                                  kind: ServerKind.gradio,
+                                  address: '',
+                                  apiName: 'predict',
+                                  parameters: '["{text}","{studio.speed}"]',
+                                ),
+                              ),
+                            )
+                          : null,
                       icon: const Icon(Icons.add),
                     ),
                   ],
                 ),
                 const SizedBox(height: Space.sm),
                 Text(s.studioPluginHint),
-                for (final (name, hint) in templates)
+                for (final (name, hint, preset) in templates)
                   Padding(
                     padding: const EdgeInsets.only(top: Space.sm),
                     child: Material(
@@ -120,7 +164,11 @@ class _CloudModels extends StatelessWidget {
                         title: Text(name, style: theme.textTheme.titleSmall),
                         subtitle: Text(hint),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: editable ? () => _configure(context, name) : null,
+                        onTap: !editable
+                            ? null
+                            : () => preset == null
+                                  ? _configure(context, name)
+                                  : edit(preset),
                       ),
                     ),
                   ),
@@ -136,7 +184,10 @@ class _CloudModels extends StatelessWidget {
             for (final preset in communityStudioPresets)
               ListTile(
                 title: Text(preset.name),
-                subtitle: Text(preset.server.address, textDirection: TextDirection.ltr),
+                subtitle: Text(
+                  preset.server.address,
+                  textDirection: TextDirection.ltr,
+                ),
                 trailing: const Icon(Icons.tune_rounded),
                 onTap: editable ? () => edit(preset) : null,
               ),
@@ -154,12 +205,20 @@ class _CloudModels extends StatelessWidget {
         ),
         for (final profile in choices)
           ListTile(
-            leading: Icon(profile.id == profiles.activeId
-                ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+            leading: Icon(
+              profile.id == profiles.activeId
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+            ),
             title: Text(profile.name),
-            subtitle: Text(profile.server.address, textDirection: TextDirection.ltr),
+            subtitle: Text(
+              profile.server.address,
+              textDirection: TextDirection.ltr,
+            ),
             selected: profile.id == profiles.activeId,
-            onTap: !editable ? null : () => profile.id.isEmpty ? edit(profile) : select(profile),
+            onTap: !editable
+                ? null
+                : () => profile.id.isEmpty ? edit(profile) : select(profile),
             trailing: profile.id.isEmpty
                 ? const Icon(Icons.add_circle_outline)
                 : PopupMenuButton<_ProfileAction>(
@@ -170,8 +229,14 @@ class _CloudModels extends StatelessWidget {
                       _ProfileAction.remove => remove(profile),
                     },
                     itemBuilder: (_) => [
-                      PopupMenuItem(value: _ProfileAction.edit, child: Text(s.edit)),
-                      PopupMenuItem(value: _ProfileAction.remove, child: Text(s.remove)),
+                      PopupMenuItem(
+                        value: _ProfileAction.edit,
+                        child: Text(s.edit),
+                      ),
+                      PopupMenuItem(
+                        value: _ProfileAction.remove,
+                        child: Text(s.remove),
+                      ),
                     ],
                   ),
           ),

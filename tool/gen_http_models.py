@@ -215,6 +215,7 @@ def needs_required(type_name: str) -> bool:
 # Mirror the engine's additive response defaults for older local servers.
 # Unexpected nulls and malformed values still fail the typed decoder.
 RESPONSE_DEFAULTS = {
+    "ArtModel": {"discoverable": "false"},
     "BookSummary": {"pinned": "false", "archived": "false"},
     "CloudProfile": {"activeTitleId": "''", "activeTitleName": "''"},
     "CommunityChapter": {"sourceIdentity": "''", "savedEngine": "''", "savedJob": "''"},

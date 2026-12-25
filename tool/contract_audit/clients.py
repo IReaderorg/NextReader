@@ -28,7 +28,7 @@ def _private(name):
         "speech_discover_authenticated",
         "personal_sync_web_dav_url", "personal_sync_web_dav",
         "webdav_source", "webdav_target", "webdav_upload", "webdav_preview", "webdav_finish",
-        "import_cloud_credential", "tracking_import", "art_generate_authenticated",
+        "import_cloud_credential", "tracking_import", "art_generate_authenticated", "art_available_models",
         "speech_authenticated", "speech_probe_authenticated",
     }
 

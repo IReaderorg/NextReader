@@ -3,8 +3,11 @@ part of 'app_strings.dart';
 extension AccountPasswordStrings on AppStrings {
   String get accountPasswordChange =>
       _text('accountPassword.change', 'Change password');
-  String accountPasswordPrompt(String v0) =>
-      _text('accountPassword.prompt', 'Update the Supabase password for {0}.', [v0]);
+  String accountPasswordPrompt(String v0) => _text(
+    'accountPassword.prompt',
+    'Update the Supabase password for {0}.',
+    [v0],
+  );
   String get accountPasswordCurrent =>
       _text('accountPassword.current', 'Current password');
   String get accountPasswordNext =>

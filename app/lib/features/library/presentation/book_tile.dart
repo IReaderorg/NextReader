@@ -87,8 +87,11 @@ class BookTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AspectRatio(
-                    aspectRatio: 1 / (layout == ShelfLayout.compact
-                        ? Space.compactCoverRatio : Space.coverRatio),
+                    aspectRatio:
+                        1 /
+                        (layout == ShelfLayout.compact
+                            ? Space.compactCoverRatio
+                            : Space.coverRatio),
                     child: ClipRRect(
                       borderRadius: Space.book,
                       child: Stack(
@@ -167,10 +170,14 @@ class BookCaption extends StatelessWidget {
         MetadataLabel(
           title,
           maxLines: overlay ? 1 : 2,
-          style: (overlay ? theme.textTheme.labelSmall : theme.textTheme.labelLarge)?.copyWith(
-            fontWeight: overlay ? FontWeight.bold : FontWeight.w600,
-            color: color,
-          ),
+          style:
+              (overlay
+                      ? theme.textTheme.labelSmall
+                      : theme.textTheme.labelLarge)
+                  ?.copyWith(
+                    fontWeight: overlay ? FontWeight.bold : FontWeight.w600,
+                    color: color,
+                  ),
         ),
         if (author.trim().isNotEmpty)
           MetadataLabel(

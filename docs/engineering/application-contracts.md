@@ -11,6 +11,17 @@ model controls stay on their supported platforms. The web client sends
 backup bytes through the upload adapter. A missing review token only opens
 a preview. No new terminal command authorizes sharing, spending or a reset.
 
+`preload_reader_chapter` prepares display data only. Call `open_preloaded_chapter`
+on explicit entry. A missing or changed snapshot falls back to
+`open_reader_chapter`. `translation_bilingual_columns` returns UTF-16 ranges
+in groups of four. `translation_review_next` and `translation_enqueue_next`
+bind one optional successor to an approved foreground result. The HTTP
+adapter rejects provider keys. Avatar, cover, artwork and report calls
+recheck identity or approval. Personal donor ranking is a signed-in call.
+Image model discovery with a key is native only. None of these UI-specific
+operations extends the terminal allowlist. Older installations can retain
+their existing reader calls. Update the server to use the new capabilities.
+
 ## Run the checks
 
 Run `nextreader dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.
@@ -60,7 +71,7 @@ Treat a zero as an absence of recognized references. Dynamic dispatch, indirect 
 1. Add the typed application operation and targeted behavior tests. Keep service-specific details and credentials inside their existing owners.
 2. Select the applicable clients explicitly. For a web operation, register its route and align the Dart named arguments, nullable types, request keys and result type. If the operation uses a new wire module, list it in the HTTP generator's owned `SOURCES` manifest. Give terminal calls a reviewed allowlist entry and a localized error mapping.
 3. Exercise the same success and failure through native and HTTP callers. Include missing optional fields, unexpected values, prior versions, authorization denial and interruption where relevant. Check representative CLI invocations and the corresponding UI controls.
-4. Review the diff before enabling a new sender. Keep old operations and required fields available through the supported transition period. Adding an optional field is additive for readers that accept unknown keys. A strict reader may require omission until upgraded. A new enum value produces a review warning because earlier clients may reject it. Preserve wire names and native variant order. Handle unknown values with the project's safe failure or explicit compatibility policy.
+4. Review the diff before enabling a new sender. Keep old operations and required fields available through the supported transition period. Adding an optional field is additive for readers that accept unknown keys. For a non-null field that older servers omit, both a Rust deserialization default and a matching field in the HTTP generator’s `RESPONSE_DEFAULTS` must exist. Removing either fallback is breaking. Exercise omitted fields with real decoder fixtures as well. A strict reader may require omission until upgraded. A new enum value produces a review warning because earlier clients may reject it. Preserve wire names and native variant order. Handle unknown values with the project's safe failure or explicit compatibility policy.
 5. Regenerate and verify the release inputs. A removed operation, removed route, changed signature, incompatible field, removed variant or newly strict reader is a breaking change. Retain a compatible entry point or coordinate a versioned migration.
 
 The scanner follows the project's regular public Rust declarations, named fields, unit enums, hand-written Dart HTTP functions and explicit Rust match arms. For checked backup restore it follows the chosen upload mode through preview validation, confirmation and apply on the shared restore operation. A new macro, generic wire shape or dispatch pattern needs its own parser test. The tool checks structural consistency. Compiler checks, request-level tests and the release generation job establish behavior.

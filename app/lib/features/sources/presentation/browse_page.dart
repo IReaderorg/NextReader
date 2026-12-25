@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart' show notify, sheet;
-import '../../translation/translation.dart' show catalogSession, CatalogTranslationStatus;
+import '../../translation/translation.dart'
+    show catalogSession, CatalogTranslationStatus;
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
@@ -122,23 +123,33 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Future<void> _translate(int request, int start) async {
     final session = catalogSession.value;
-    if (session == null || !session.titles || start >= _feed.matches.length) return;
-    bool current() => mounted && !_expired && request == _catalogRequest &&
-        identical(catalogSession.value, session) && widget.sources.every(_allowed);
+    if (session == null || !session.titles || start >= _feed.matches.length) {
+      return;
+    }
+    bool current() =>
+        mounted &&
+        !_expired &&
+        request == _catalogRequest &&
+        identical(catalogSession.value, session) &&
+        widget.sources.every(_allowed);
     if (!current()) return;
-    final titles = _feed.matches.skip(start)
+    final titles = _feed.matches
+        .skip(start)
         .where((match) => !match.source.adult)
         .map((match) => match.book.title);
     try {
       await session.loadTitles(titles, current);
       if (current()) setState(() {});
     } catch (_) {
-      if (mounted && !_expired && request == _catalogRequest &&
+      if (mounted &&
+          !_expired &&
+          request == _catalogRequest &&
           ModalRoute.of(context)?.isCurrent == true) {
         notify(context, context.l10n.catalogTextFailed);
       }
     }
   }
+
   ShelfLayout? _localLayout;
   String? _resultSource;
   bool get _globalSearch => widget.searchOnly || widget.sources.length > 1;
@@ -377,9 +388,13 @@ class _BrowsePageState extends State<BrowsePage> {
                         ),
                       ],
               ),
-              if (!_expired && !_searching && widget.sources.any((s) => !s.adult))
+              if (!_expired &&
+                  !_searching &&
+                  widget.sources.any((s) => !s.adult))
                 const CatalogTranslationStatus(),
-              if (!_expired && widget.sources.length > 1 && _feed.matches.isNotEmpty)
+              if (!_expired &&
+                  widget.sources.length > 1 &&
+                  _feed.matches.isNotEmpty)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: Space.md),
@@ -387,7 +402,8 @@ class _BrowsePageState extends State<BrowsePage> {
                     children: [
                       _sourceChip(null, strings.readerAllSources),
                       for (final source in widget.sources)
-                        if (_feed.forSource(source.id).isNotEmpty && _allowed(source))
+                        if (_feed.forSource(source.id).isNotEmpty &&
+                            _allowed(source))
                           _sourceChip(source.id, source.name),
                     ],
                   ),
@@ -412,7 +428,13 @@ class _BrowsePageState extends State<BrowsePage> {
               Expanded(
                 child: _expired
                     ? Center(child: SourceMessage(strings.catalogChanged))
-                    : _content(layout, settings?.columnsFor(MediaQuery.orientationOf(context)) ?? 0),
+                    : _content(
+                        layout,
+                        settings?.columnsFor(
+                              MediaQuery.orientationOf(context),
+                            ) ??
+                            0,
+                      ),
               ),
             ],
           ),
@@ -522,7 +544,13 @@ class _BrowsePageState extends State<BrowsePage> {
     return RefreshIndicator(
       onRefresh: () => _load(query: _feed.query),
       child: BookViewport(
-        key: ValueKey((_feed.query, _feed.order, _feed.filters, layout, _resultSource)),
+        key: ValueKey((
+          _feed.query,
+          _feed.order,
+          _feed.filters,
+          layout,
+          _resultSource,
+        )),
         controller: _scroll,
         layout: layout,
         columns: columns,
@@ -537,7 +565,9 @@ class _BrowsePageState extends State<BrowsePage> {
     padding: const EdgeInsetsDirectional.only(end: Space.sm),
     child: ChoiceChip(
       selected: _resultSource == id,
-      label: Text(context.l10n.readerSourceCount(label, _feed.forSource(id).length)),
+      label: Text(
+        context.l10n.readerSourceCount(label, _feed.forSource(id).length),
+      ),
       onSelected: (_) {
         if (_resultSource == id || _expired) return;
         setState(() => _resultSource = id);
@@ -549,7 +579,9 @@ class _BrowsePageState extends State<BrowsePage> {
   Widget _tile(BookMatch match, ShelfLayout layout) {
     final book = match.book;
     final key = (match.source.id, book.url);
-    final title = match.source.adult ? book.title : catalogSession.value?.title(book.title) ?? book.title;
+    final title = match.source.adult
+        ? book.title
+        : catalogSession.value?.title(book.title) ?? book.title;
     final author = [
       if (book.author.isNotEmpty) book.author,
       if (_globalSearch) match.source.name,

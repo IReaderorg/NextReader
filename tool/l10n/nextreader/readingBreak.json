@@ -1,0 +1,92 @@
+{
+  "readingBreak.title": {
+    "en": "Reading break reminder",
+    "es": "Recordatorio de descanso",
+    "fa": "یادآور استراحت هنگام مطالعه",
+    "ar": "تذكير باستراحة القراءة"
+  },
+  "readingBreak.enable": {
+    "en": "Enable reminders",
+    "es": "Activar recordatorios",
+    "fa": "فعال کردن یادآورها",
+    "ar": "تفعيل التذكيرات"
+  },
+  "readingBreak.hint": {
+    "en": "Get a reminder to rest your eyes while reading.",
+    "es": "Recibe un aviso para descansar la vista mientras lees.",
+    "fa": "هنگام مطالعه برای استراحت چشم‌ها یادآوری دریافت کنید.",
+    "ar": "احصل على تذكير لإراحة عينيك أثناء القراءة."
+  },
+  "readingBreak.interval": {
+    "en": "Reminder interval",
+    "es": "Intervalo entre recordatorios",
+    "fa": "فاصلهٔ یادآوری‌ها",
+    "ar": "الفاصل بين التذكيرات"
+  },
+  "readingBreak.minutes": {
+    "en": "{0} minutes",
+    "es": "{0} minutos",
+    "fa": "{0} دقیقه",
+    "ar": "{0} دقيقة"
+  },
+  "readingBreak.active": {
+    "en": "Only time spent in the open reader counts toward the next reminder.",
+    "es": "Solo cuenta el tiempo que pasas leyendo con el libro abierto.",
+    "fa": "فقط زمانی که صفحهٔ مطالعه باز و فعال است حساب می‌شود.",
+    "ar": "يُحتسب فقط الوقت الذي تقضيه في شاشة القراءة النشطة."
+  },
+  "readingBreak.prompt": {
+    "en": "Time for a break",
+    "es": "Es hora de descansar",
+    "fa": "وقت استراحت است",
+    "ar": "حان وقت الاستراحة"
+  },
+  "readingBreak.elapsed": {
+    "en": "You’ve been reading for {0} minutes.",
+    "es": "Llevas {0} minutos leyendo.",
+    "fa": "{0} دقیقه است که مطالعه می‌کنید.",
+    "ar": "مضت {0} دقيقة على بدء القراءة."
+  },
+  "readingBreak.rest": {
+    "en": "Stretch a little and rest your eyes.",
+    "es": "Estírate un poco y descansa la vista.",
+    "fa": "کمی بدن‌تان را کش بدهید و به چشم‌هایتان استراحت بدهید.",
+    "ar": "تمدّد قليلًا وأرح عينيك."
+  },
+  "readingBreak.countdown": {
+    "en": "Continuing in {0} s",
+    "es": "La lectura se reanudará en {0} s",
+    "fa": "ادامهٔ مطالعه تا {0} ثانیهٔ دیگر",
+    "ar": "تُستأنف القراءة بعد {0} ث"
+  },
+  "readingBreak.take": {
+    "en": "Take a break",
+    "es": "Descansar",
+    "fa": "استراحت",
+    "ar": "أخذ استراحة"
+  },
+  "readingBreak.snooze": {
+    "en": "Snooze",
+    "es": "Posponer",
+    "fa": "بعداً یادآوری کن",
+    "ar": "تأجيل"
+  },
+  "readingBreak.later": {
+    "en": "Snooze reminder",
+    "es": "Posponer recordatorio",
+    "fa": "تعویق یادآوری",
+    "ar": "تأجيل التذكير"
+  },
+  "readingBreak.again": {
+    "en": "Remind me again in",
+    "es": "Volver a avisarme en",
+    "fa": "یادآوری دوباره پس از",
+    "ar": "ذكّرني مرة أخرى بعد"
+  },
+  "readingBreak.paused": {
+    "en": "Reading paused",
+    "es": "Lectura en pausa",
+    "fa": "مطالعه متوقف شده است",
+    "ar": "القراءة متوقفة مؤقتًا"
+  }
+}

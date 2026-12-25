@@ -71,7 +71,11 @@ class SpeechPassages {
     return (start: first.start, end: end);
   }
 
-  SpokenRange? highlightAt(int offset, int? mergedEnd, {required bool sentence}) {
+  SpokenRange? highlightAt(
+    int offset,
+    int? mergedEnd, {
+    required bool sentence,
+  }) {
     if (offset >= 0 &&
         mergedEnd != null &&
         mergedEnd > offset &&

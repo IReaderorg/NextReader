@@ -77,9 +77,5 @@ final class ShelfCategoryEdits {
 abstract interface class BookOrganizer {
   Future<({bool archived, bool pinned})> bookOrganization(int bookId);
 
-  Future<void> organizeBooks(
-    List<int> bookIds, {
-    bool? archived,
-    bool? pinned,
-  });
+  Future<void> organizeBooks(List<int> bookIds, {bool? archived, bool? pinned});
 }

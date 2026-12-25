@@ -79,6 +79,14 @@ pub(super) fn db_error(error: rusqlite::Error) -> String {
     format!("Could not access the library: {error}")
 }
 
+pub(super) fn pinned_order(row: &Row<'_>) -> rusqlite::Result<Option<u64>> {
+    row.get::<_, Option<i64>>(12)?
+        .map(|order| {
+            u64::try_from(order).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(12, order))
+        })
+        .transpose()
+}
+
 pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
     Ok(BookSummary {
         id: row.get(0)?,
@@ -93,7 +101,7 @@ pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
         unread: row.get(9)?,
         downloaded: row.get(10)?,
         archived: row.get::<_, Option<bool>>(11)?.unwrap_or_default(),
-        pinned: row.get::<_, Option<u64>>(12)?.unwrap_or_default() > 0,
+        pinned: pinned_order(row)?.unwrap_or_default() > 0,
         shelf: None,
     })
 }
@@ -118,7 +126,9 @@ pub(super) fn shelf_fields(conn: &Connection) -> Result<&'static str, String> {
     if schema_version(conn, false)? >= 37 {
         Ok(FIELDS)
     } else {
-        Ok(book_projection!("NULL AS archived,NULL AS pinned_order FROM books"))
+        Ok(book_projection!(
+            "NULL AS archived,NULL AS pinned_order FROM books"
+        ))
     }
 }
 
@@ -538,20 +548,24 @@ impl SqliteLibrary {
             }
             if current < 28 {
                 for table in ["linked_chapters", "migration_undo_chapters"] {
-                    let present = txn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
+                    let present = txn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
                          WHERE name='uploaded_at_ms' AND upper(type)='INTEGER'
                          AND [notnull]=0 AND dflt_value IS NULL)",
-                        [table],
-                        |row| row.get::<_, bool>(0),
-                    ).map_err(db_error)?;
+                            [table],
+                            |row| row.get::<_, bool>(0),
+                        )
+                        .map_err(db_error)?;
                     if !present {
                         txn.execute_batch(&format!(
                             "ALTER TABLE {table} ADD COLUMN uploaded_at_ms INTEGER;"
-                        )).map_err(db_error)?;
+                        ))
+                        .map_err(db_error)?;
                     }
                 }
-                txn.pragma_update(None, "user_version", 28).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 28)
+                    .map_err(db_error)?;
             }
             if current < 29 {
                 // Older profiles restrict provider names with a CHECK constraint.
@@ -563,7 +577,8 @@ impl SqliteLibrary {
                 if !tuned {
                     txn.execute_batch("ALTER TABLE reading_server RENAME TO reading_server_v28;")
                         .map_err(db_error)?;
-                    txn.execute_batch(include_str!("reading_rules.sql")).map_err(db_error)?;
+                    txn.execute_batch(include_str!("reading_rules.sql"))
+                        .map_err(db_error)?;
                     txn.execute_batch(
                         "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt)
                          SELECT singleton,endpoint,source,target,provider,model,prompt FROM reading_server_v28;
@@ -578,38 +593,51 @@ impl SqliteLibrary {
                         completed_ms INTEGER NOT NULL DEFAULT 0
                     );
                     INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,1000);",
-                ).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 29).map_err(db_error)?;
+                )
+                .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 29)
+                    .map_err(db_error)?;
             }
             if current < 30 {
                 super::similar_titles::upgrade(&txn)?;
-                txn.pragma_update(None, "user_version", 30).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 30)
+                    .map_err(db_error)?;
             }
             if current < 31 {
                 // A saved address is a local shortcut, never an authorization.
-                txn.execute_batch("CREATE TABLE IF NOT EXISTS peer_addresses(
+                txn.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS peer_addresses(
                     address TEXT PRIMARY KEY CHECK(length(address) BETWEEN 7 AND 15)
-                ) WITHOUT ROWID;").map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 31).map_err(db_error)?;
+                ) WITHOUT ROWID;",
+                )
+                .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 31)
+                    .map_err(db_error)?;
             }
             if current < 32 {
                 if current >= 29 {
                     txn.execute_batch("ALTER TABLE reading_server RENAME TO reading_server_v31;")
                         .map_err(db_error)?;
-                    txn.execute_batch(include_str!("reading_rules.sql")).map_err(db_error)?;
+                    txn.execute_batch(include_str!("reading_rules.sql"))
+                        .map_err(db_error)?;
                     txn.execute_batch(
                         "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt,tuning)
                          SELECT singleton,endpoint,source,target,provider,model,prompt,tuning FROM reading_server_v31;
                          DROP TABLE reading_server_v31;"
                     ).map_err(db_error)?;
                 }
-                txn.pragma_update(None, "user_version", 32).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 32)
+                    .map_err(db_error)?;
             }
             if current < 33 {
                 if current >= 15 {
-                    txn.execute_batch("ALTER TABLE saved_quotes RENAME TO saved_quotes_v32;
-                        DROP INDEX IF EXISTS quotes_recent;").map_err(db_error)?;
-                    txn.execute_batch(include_str!("quotes.sql")).map_err(db_error)?;
+                    txn.execute_batch(
+                        "ALTER TABLE saved_quotes RENAME TO saved_quotes_v32;
+                        DROP INDEX IF EXISTS quotes_recent;",
+                    )
+                    .map_err(db_error)?;
+                    txn.execute_batch(include_str!("quotes.sql"))
+                        .map_err(db_error)?;
                     txn.execute_batch(
                         "INSERT INTO saved_quotes(id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms)
                          SELECT id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms
@@ -617,41 +645,56 @@ impl SqliteLibrary {
                          DROP TABLE saved_quotes_v32;"
                     ).map_err(db_error)?;
                 }
-                txn.pragma_update(None, "user_version", 33).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 33)
+                    .map_err(db_error)?;
             }
             if current < 34 {
-                txn.execute_batch(include_str!("cloud_sync/personal.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 34).map_err(db_error)?;
+                txn.execute_batch(include_str!("cloud_sync/personal.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 34)
+                    .map_err(db_error)?;
             }
             if current < 35 {
-                txn.execute_batch(include_str!("downloads/worker/scheduled/periodic.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 35).map_err(db_error)?;
+                txn.execute_batch(include_str!("downloads/worker/scheduled/periodic.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 35)
+                    .map_err(db_error)?;
             }
             if current < 36 {
-                txn.execute_batch(include_str!("default_category.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 36).map_err(db_error)?;
+                txn.execute_batch(include_str!("default_category.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 36)
+                    .map_err(db_error)?;
             }
             if current < 37 {
-                txn.execute_batch(include_str!("book_organization.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 37).map_err(db_error)?;
+                txn.execute_batch(include_str!("book_organization.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 37)
+                    .map_err(db_error)?;
             }
             if current < 38 {
-                txn.execute_batch(include_str!("category_rules/recovery.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 38).map_err(db_error)?;
+                txn.execute_batch(include_str!("category_rules/recovery.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 38)
+                    .map_err(db_error)?;
             }
             if current < 39 {
-                txn.execute_batch(include_str!("category_rules/order.sql")).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 39).map_err(db_error)?;
+                txn.execute_batch(include_str!("category_rules/order.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 39)
+                    .map_err(db_error)?;
             }
             if current < 40 {
                 txn.execute_batch(include_str!("translation_service/saved_models.sql"))
                     .map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 40).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 40)
+                    .map_err(db_error)?;
             }
             if current < 41 {
                 txn.execute_batch(include_str!("translation_service/attribution.sql"))
                     .map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 41).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 41)
+                    .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }
@@ -850,7 +893,10 @@ impl LibraryRepository for SqliteLibrary {
     fn list(&self) -> Result<Vec<BookSummary>, String> {
         let mut query = self
             .conn()
-            .prepare(&format!("{} ORDER BY last_read DESC,id DESC", shelf_fields(self.conn())?))
+            .prepare(&format!(
+                "{} ORDER BY last_read DESC,id DESC",
+                shelf_fields(self.conn())?
+            ))
             .map_err(db_error)?;
         query
             .query_map([], summary)
@@ -871,9 +917,11 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .conn()
-            .prepare("SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0),uploaded_at_ms
+            .prepare(
+                "SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0),uploaded_at_ms
                  FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
-                 WHERE book_id=? ORDER BY ordinal")
+                 WHERE book_id=? ORDER BY ordinal",
+            )
             .map_err(db_error)?;
         stmt.query_map([id], |r| {
             Ok(ChapterInfo {

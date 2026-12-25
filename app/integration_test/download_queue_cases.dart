@@ -16,7 +16,11 @@ void downloadQueueTests() {
     late int book;
     final url = Uri.parse('https://fiction.example.org/canal/');
     final first = (title: 'Lock', uploadedAtMs: null, url: url.resolve('lock'));
-    final second = (title: 'Tide', uploadedAtMs: null, url: url.resolve('tide'));
+    final second = (
+      title: 'Tide',
+      uploadedAtMs: null,
+      url: url.resolve('tide'),
+    );
 
     EngineDownloads store(NativeLibrary db) => EngineDownloads(
       database: db.database,
@@ -75,7 +79,9 @@ void downloadQueueTests() {
             genres: null,
             publicationStatus: null,
             summary: 'Changed',
-            chapters: [(title: 'Extra', uploadedAtMs: null, url: url.resolve('third'))],
+            chapters: [
+              (title: 'Extra', uploadedAtMs: null, url: url.resolve('third')),
+            ],
           )),
           isNull,
         );

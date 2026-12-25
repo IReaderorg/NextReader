@@ -2,8 +2,8 @@
 //! cursor. A render submits only the selected short passage to one provider.
 mod audio_cache;
 mod discovery;
-pub use discovery::{discover, discover_authenticated};
 pub use audio_cache::{cache, cache_plan, cache_size};
+pub use discovery::{discover, discover_authenticated};
 mod gradio;
 mod request;
 mod settings;
@@ -85,9 +85,9 @@ pub fn authenticated(
     match action {
         "render" => synthesize_with_key(server, &passage, approved, request_id, Some(&key))
             .map(|(audio, _)| audio),
-        "download" if approved => audio_cache::cached(
-            db, server, passage, true, request_id, Some(&key),
-        ),
+        "download" if approved => {
+            audio_cache::cached(db, server, passage, true, request_id, Some(&key))
+        }
         _ => Err(REJECTED.into()),
     }
 }

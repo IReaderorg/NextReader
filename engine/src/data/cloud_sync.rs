@@ -5,9 +5,9 @@ mod changes;
 mod drive;
 mod legacy;
 mod manifest;
-pub mod personal;
 pub mod peer;
 mod peer_transport;
+pub mod personal;
 mod remote;
 #[cfg(test)]
 mod tests;

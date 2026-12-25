@@ -34,14 +34,24 @@ impl ReadingServer {
     }
 
     pub(crate) fn uses_model(&self) -> bool {
-        matches!(self.provider.as_str(),
-            "openAiCompatible" | "ollama" | "openAi" | "openRouter" | "deepSeek"
-            | "nvidia" | "claude" | "gemini")
+        matches!(
+            self.provider.as_str(),
+            "openAiCompatible"
+                | "ollama"
+                | "openAi"
+                | "openRouter"
+                | "deepSeek"
+                | "nvidia"
+                | "claude"
+                | "gemini"
+        )
     }
 
     pub(crate) fn requires_key(&self) -> bool {
-        matches!(self.provider.as_str(),
-            "openAi" | "openRouter" | "deepSeek" | "nvidia" | "claude" | "gemini")
+        matches!(
+            self.provider.as_str(),
+            "openAi" | "openRouter" | "deepSeek" | "nvidia" | "claude" | "gemini"
+        )
     }
 }
 

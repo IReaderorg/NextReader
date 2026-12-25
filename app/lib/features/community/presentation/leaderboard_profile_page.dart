@@ -30,6 +30,9 @@ import 'discord_share.dart' show shareDiscordActivity;
 part 'profile_activity.dart';
 part 'profile_header.dart';
 part 'hall_reader_detail.dart';
+part 'donation_standing.dart';
+
+enum _ProfileAction { edit, refresh, password, signOut }
 
 enum _PasswordError { different, confirmation }
 
@@ -275,14 +278,20 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     }
   }
 
-  Future<void> _changePassword(CloudProfile profile, AccountPassword account) async {
+  Future<void> _changePassword(
+    CloudProfile profile,
+    AccountPassword account,
+  ) async {
     if (_busy) return;
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool active() => mounted && identical(_profile, profile) &&
+    bool active() =>
+        mounted &&
+        identical(_profile, profile) &&
         identical(account, widget.repository) &&
-        security?.sealed != true && security?.coverSession == session;
+        security?.sealed != true &&
+        security?.coverSession == session;
     if (!active()) return;
     final changed = await showInputPrompt(
       context,
@@ -292,8 +301,16 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       ),
       action: s.accountPasswordChange,
       fields: [
-        PromptField('profile-password-current', s.accountPasswordCurrent, secret: true),
-        PromptField('profile-password-next', s.accountPasswordNext, secret: true),
+        PromptField(
+          'profile-password-current',
+          s.accountPasswordCurrent,
+          secret: true,
+        ),
+        PromptField(
+          'profile-password-next',
+          s.accountPasswordNext,
+          secret: true,
+        ),
         PromptField('profile-password-repeat', s.confirmPassword, secret: true),
       ],
       submit: (values) async {
@@ -324,11 +341,23 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
 
   Future<void> _editProfile(CloudProfile profile) async {
     final s = context.l10n;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final repository = widget.repository;
+    bool active() =>
+        mounted &&
+        !_busy &&
+        !_loading &&
+        identical(_profile, profile) &&
+        identical(widget.repository, repository) &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+    if (!active()) return;
     CloudProfile? updated;
     final result = await showInputPrompt(
       context,
       title: s.communityEditProfile,
-      hint: s.communityProfileAudience,
+      hint: s.profileMediaEditHint,
       action: s.save,
       fields: [
         PromptField(
@@ -352,20 +381,48 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           s.communityEthWallet,
           initial: profile.ethWalletAddress,
         ),
+        PromptField(
+          'profile-avatar-url',
+          s.profileMediaAvatarUrl,
+          initial: profile.avatarUrl,
+          keyboardType: TextInputType.url,
+        ),
+        PromptField(
+          'profile-cover-url',
+          s.profileMediaCoverUrl,
+          initial: profile.coverUrl,
+          keyboardType: TextInputType.url,
+        ),
       ],
       submit: (values) async {
-        // The hardened IReader schema grants username and wallet edits only.
-        // Don't include untouched optional columns in the same PATCH.
+        if (!active()) {
+          throw const CommunityBackendException(
+            CommunityIssue.stale,
+            operation: 'update_profile',
+          );
+        }
+        // Some deployments permit only username and wallet edits. Send
+        // untouched columns as absent and explicit image removals as empty.
         String? changed(int index, String saved) =>
             values[index].trim() == saved.trim() ? null : values[index];
         final username = changed(0, profile.username);
         final displayName = changed(1, profile.displayName);
         final bio = changed(2, profile.bio);
         final wallet = changed(3, profile.ethWalletAddress);
-        if (username == null && displayName == null && bio == null && wallet == null) {
+        final avatar = changed(4, profile.avatarUrl)?.trim();
+        final cover = changed(5, profile.coverUrl)?.trim();
+        if (username == null &&
+            displayName == null &&
+            bio == null &&
+            wallet == null &&
+            avatar == null &&
+            cover == null) {
           return;
         }
-        updated = await widget.repository.updateProfile(
+        updated = await repository.updateProfile(
+          expectedProfileId: profile.id,
+          avatarUrl: avatar,
+          coverUrl: cover,
           username: username,
           displayName: displayName,
           bio: bio,
@@ -374,7 +431,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       },
       errorText: communityErrorText,
     );
-    if (!mounted || result == null || updated == null) return;
+    if (!mounted || !active() || result == null || updated?.id != profile.id) {
+      return;
+    }
     setState(() => _profile = updated);
     notify(context, context.l10n.communityProfileSaved);
   }
@@ -382,6 +441,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
+    final security = SecurityScope.maybeOf(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -390,23 +450,71 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       appBar: AppBar(
         title: profile == null ? Text(l10n.profile) : null,
         leading: profile != null && Navigator.canPop(context)
-            ? Center(child: IconButton.filledTonal(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => Navigator.maybePop(context),
-              ))
+            ? Center(
+                child: IconButton.filledTonal(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              )
             : null,
         scrolledUnderElevation: profile == null ? null : 0,
         backgroundColor: profile == null ? null : colors.primary,
         foregroundColor: profile == null ? null : colors.onPrimary,
         actions: [
-          if (_syncConfig.configured)
-            IconButton(
-              tooltip: l10n.refresh,
-              style: profile == null ? null : IconButton.styleFrom(
+          if (profile != null)
+            PopupMenuButton<_ProfileAction>(
+              enabled: !_loading && !_busy,
+              tooltip: l10n.moreOptions,
+              style: IconButton.styleFrom(
                 backgroundColor: colors.secondaryContainer,
                 foregroundColor: colors.onSecondaryContainer,
               ),
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) {
+                if (!mounted ||
+                    _busy ||
+                    _loading ||
+                    !identical(profile, _profile) ||
+                    SecurityScope.maybeOf(context)?.sealed == true) {
+                  return;
+                }
+                switch (action) {
+                  case _ProfileAction.edit:
+                    _editProfile(profile);
+                  case _ProfileAction.refresh:
+                    _load(forceRefresh: true);
+                  case _ProfileAction.password:
+                    if (widget.repository case final AccountPassword account) {
+                      _changePassword(profile, account);
+                    }
+                  case _ProfileAction.signOut:
+                    _signOut();
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: _ProfileAction.edit,
+                  child: Text(l10n.communityEditProfile),
+                ),
+                PopupMenuItem(
+                  value: _ProfileAction.refresh,
+                  child: Text(l10n.refresh),
+                ),
+                if (widget.repository is AccountPassword)
+                  PopupMenuItem(
+                    value: _ProfileAction.password,
+                    child: Text(l10n.accountPasswordChange),
+                  ),
+                PopupMenuItem(
+                  value: _ProfileAction.signOut,
+                  child: Text(l10n.signOut),
+                ),
+              ],
+            )
+          else if (_syncConfig.configured)
+            IconButton(
+              tooltip: l10n.refresh,
               icon: const Icon(Icons.refresh_rounded),
               onPressed: _loading || _busy
                   ? null
@@ -587,149 +695,193 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                 social: _social,
                                 profile: profile,
                                 repository: widget.repository,
-                                edit: _busy ? null : () => _editProfile(profile),
+                                edit: _busy
+                                    ? null
+                                    : () => _editProfile(profile),
                                 claim: _busy ? null : _checkIn,
-                                wallet: _busy ? null : () async {
-                                  await showSpiritStonesPage(context, repository: widget.repository);
-                                  if (mounted) await _load(forceRefresh: true);
-                                },
+                                wallet: _busy
+                                    ? null
+                                    : () async {
+                                        await showSpiritStonesPage(
+                                          context,
+                                          repository: widget.repository,
+                                        );
+                                        if (mounted) {
+                                          await _load(forceRefresh: true);
+                                        }
+                                      },
                               ),
                               Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Space.md,
+                                ),
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                              SectionHeader(
-                                l10n.badges,
-                                icon: Icons.workspace_premium_outlined,
-                                count: profile.badges.length,
-                              ),
-                              SettingsGroup(
-                                children: [
-                                  if (profile.badges.isEmpty)
-                                    ListTile(
-                                      title: Text(l10n.communityNoBadges),
-                                      subtitle: Text(
-                                        l10n.communityNoBadgesHint,
-                                      ),
-                                    )
-                                  else
-                                    for (final badge in profile.badges)
-                                      ListTile(
-                                        leading: const Icon(
-                                          Icons.military_tech_outlined,
-                                        ),
-                                        title: Text(badge.name),
-                                        subtitle: Text(
-                                          l10n.communityPair(
-                                            badge.rarity,
-                                            badge.description,
+                                    SectionHeader(
+                                      l10n.badges,
+                                      icon: Icons.workspace_premium_outlined,
+                                      count: profile.badges.length,
+                                    ),
+                                    SettingsGroup(
+                                      children: [
+                                        if (profile.badges.isEmpty)
+                                          ListTile(
+                                            title: Text(l10n.communityNoBadges),
+                                            subtitle: Text(
+                                              l10n.communityNoBadgesHint,
+                                            ),
+                                          )
+                                        else
+                                          for (final badge in profile.badges)
+                                            ListTile(
+                                              leading: const Icon(
+                                                Icons.military_tech_outlined,
+                                              ),
+                                              title: Text(badge.name),
+                                              subtitle: Text(
+                                                l10n.communityPair(
+                                                  badge.rarity,
+                                                  badge.description,
+                                                ),
+                                              ),
+                                              trailing: badge.isPrimary
+                                                  ? Chip(
+                                                      label: Text(
+                                                        l10n.communityPrimary,
+                                                      ),
+                                                    )
+                                                  : null,
+                                            ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: Space.lg),
+                                    SectionHeader(
+                                      l10n.achievements,
+                                      icon: Icons.emoji_events_outlined,
+                                      count: _achievements.length,
+                                    ),
+                                    SettingsGroup(
+                                      children: [
+                                        if (_achievementsIssue != null)
+                                          ListTile(
+                                            title: Text(
+                                              l10n.communityFailure(
+                                                _achievementsIssue!,
+                                              ),
+                                            ),
+                                            trailing: IconButton(
+                                              tooltip: l10n.retry,
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                              ),
+                                              onPressed: _busy ? null : _load,
+                                            ),
+                                          )
+                                        else if (_achievements.isEmpty)
+                                          ListTile(
+                                            title: Text(
+                                              l10n.communityNoAchievements,
+                                            ),
+                                            subtitle: Text(
+                                              l10n.communityNoAchievementsHint,
+                                            ),
+                                          )
+                                        else
+                                          _AchievementsStrip(
+                                            items: _achievements,
+                                            username: profile.username,
+                                            repository: widget.repository,
+                                          ),
+                                        ListTile(
+                                          leading: const Icon(
+                                            Icons.sync_rounded,
+                                          ),
+                                          title: Text(
+                                            l10n.communityEvaluateAchievements,
+                                          ),
+                                          subtitle: Text(
+                                            l10n.communityEvaluateHint,
+                                          ),
+                                          onTap: _busy
+                                              ? null
+                                              : _evaluateAchievements,
+                                          trailing: const Icon(
+                                            Icons.chevron_right_rounded,
                                           ),
                                         ),
-                                        trailing: badge.isPrimary
-                                            ? Chip(
-                                                label: Text(
-                                                  l10n.communityPrimary,
-                                                ),
-                                              )
-                                            : null,
+                                      ],
+                                    ),
+                                    const SizedBox(height: Space.lg),
+                                    if (widget.library case final library?
+                                        when SecurityScope.maybeOf(context)
+                                                ?.sealed !=
+                                            true)
+                                      _ProfileFavorites(
+                                        key: ObjectKey(library),
+                                        library: library,
+                                        username: profile.username,
+                                        repository: widget.repository,
                                       ),
-                                ],
-                              ),
-                              const SizedBox(height: Space.lg),
-                              SectionHeader(
-                                l10n.achievements,
-                                icon: Icons.emoji_events_outlined,
-                                count: _achievements.length,
-                              ),
-                              SettingsGroup(
-                                children: [
-                                  if (_achievementsIssue != null)
-                                    ListTile(
-                                      title: Text(
-                                        l10n.communityFailure(
-                                          _achievementsIssue!,
+                                    if (widget.repository
+                                        case final ProfileActivity activity
+                                        when security?.sealed != true)
+                                      _ProfileSocial(
+                                        key: ValueKey((
+                                          activity,
+                                          profile.id,
+                                          security?.coverSession,
+                                        )),
+                                        activity: activity,
+                                        profileId: profile.id,
+                                        onChanged: (data) {
+                                          if (mounted &&
+                                              _profile?.id == profile.id) {
+                                            setState(() => _social = data);
+                                          }
+                                        },
+                                      ),
+                                    Card.filled(
+                                      color: colors.primaryContainer,
+                                      child: ListTile(
+                                        leading: const Icon(
+                                          Icons.forum_rounded,
+                                        ),
+                                        title: Text(l10n.profileConversation),
+                                        subtitle: Text(l10n.communityDiscord),
+                                        trailing: FilledButton(
+                                          onPressed: () => showProjectLink(
+                                            context,
+                                            ProjectLink.discord,
+                                          ),
+                                          child: Text(l10n.open),
                                         ),
                                       ),
-                                      trailing: IconButton(
-                                        tooltip: l10n.retry,
-                                        icon: const Icon(Icons.refresh_rounded),
-                                        onPressed: _busy ? null : _load,
+                                    ),
+                                    const SizedBox(height: Space.md),
+                                    if (widget.repository
+                                        case final AccountPassword account) ...[
+                                      OutlinedButton.icon(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _changePassword(
+                                                profile,
+                                                account,
+                                              ),
+                                        icon: const Icon(
+                                          Icons.password_outlined,
+                                        ),
+                                        label: Text(l10n.accountPasswordChange),
                                       ),
-                                    )
-                                  else if (_achievements.isEmpty)
-                                    ListTile(
-                                      title: Text(l10n.communityNoAchievements),
-                                      subtitle: Text(
-                                        l10n.communityNoAchievementsHint,
-                                      ),
-                                    )
-                                  else
-                                    _AchievementsStrip(
-                                      items: _achievements,
-                                      username: profile.username,
-                                      repository: widget.repository,
+                                      const SizedBox(height: Space.sm),
+                                    ],
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ? null : _signOut,
+                                      icon: const Icon(Icons.logout_rounded),
+                                      label: Text(l10n.signOut),
                                     ),
-                                  ListTile(
-                                    leading: const Icon(Icons.sync_rounded),
-                                    title: Text(
-                                      l10n.communityEvaluateAchievements,
-                                    ),
-                                    subtitle: Text(l10n.communityEvaluateHint),
-                                    onTap: _busy ? null : _evaluateAchievements,
-                                    trailing: const Icon(
-                                      Icons.chevron_right_rounded,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: Space.lg),
-                              if (widget.library case final library?
-                                  when SecurityScope.maybeOf(context)?.sealed != true)
-                                _ProfileFavorites(
-                                  key: ObjectKey(library),
-                                  library: library,
-                                  username: profile.username,
-                                  repository: widget.repository,
-                                ),
-                              if (widget.repository case final ProfileActivity activity)
-                                _ProfileSocial(
-                                  key: ValueKey((activity, profile.id)),
-                                  activity: activity,
-                                  profileId: profile.id,
-                                  onChanged: (data) {
-                                    if (mounted && _profile?.id == profile.id) {
-                                      setState(() => _social = data);
-                                    }
-                                  },
-                                ),
-                              Card.filled(
-                                color: colors.primaryContainer,
-                                child: ListTile(
-                                  leading: const Icon(Icons.forum_rounded),
-                                  title: Text(l10n.profileConversation),
-                                  subtitle: Text(l10n.communityDiscord),
-                                  trailing: FilledButton(
-                                    onPressed: () => showProjectLink(context, ProjectLink.discord),
-                                    child: Text(l10n.open),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: Space.md),
-                              if (widget.repository case final AccountPassword account) ...[
-                                OutlinedButton.icon(
-                                  onPressed: _busy ? null : () => _changePassword(profile, account),
-                                  icon: const Icon(Icons.password_outlined),
-                                  label: Text(l10n.accountPasswordChange),
-                                ),
-                                const SizedBox(height: Space.sm),
-                              ],
-                              OutlinedButton.icon(
-                                onPressed: _busy ? null : _signOut,
-                                icon: const Icon(Icons.logout_rounded),
-                                label: Text(l10n.signOut),
-                              ),
-                              const SizedBox(height: Space.md),
+                                    const SizedBox(height: Space.md),
                                   ],
                                 ),
                               ),
@@ -783,15 +935,16 @@ Color _medal(ColorScheme colors, int rank) => switch (rank) {
 };
 
 class _RankAvatar extends StatelessWidget {
-  const _RankAvatar(this.entry, {this.size = 40});
-  final LeaderboardEntry entry;
+  const _RankAvatar(this.username, this.rank, {this.size = 40});
+  final String username;
+  final int rank;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final edge = _medal(colors, entry.rank);
-    final name = entry.username.trim();
+    final edge = _medal(colors, rank);
+    final name = username.trim();
     return Container(
       alignment: Alignment.center,
       width: size,
@@ -803,9 +956,15 @@ class _RankAvatar extends StatelessWidget {
       ),
       child: ExcludeSemantics(
         child: Text(
-          name.isEmpty ? context.l10n.communityReader.characters.first : name.characters.first.toUpperCase(),
+          name.isEmpty
+              ? context.l10n.communityReader.characters.first
+              : name.characters.first.toUpperCase(),
           maxLines: 1,
-          style: TextStyle(color: colors.onSurface, fontSize: size * .39, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: size * .39,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -813,61 +972,92 @@ class _RankAvatar extends StatelessWidget {
 }
 
 class _Podium extends StatelessWidget {
-  const _Podium(this.entries);
-  final List<LeaderboardEntry> entries;
+  const _Podium(this.readers) : donors = const [];
+  const _Podium.donations(this.donors) : readers = const [];
+  final List<LeaderboardEntry> readers;
+  final List<DonationLeaderboardEntry> donors;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final s = context.l10n;
-    Widget position(LeaderboardEntry entry) {
-      final medal = _medal(colors, entry.rank);
-      return Expanded(
-        child: _HallTarget(
-          entry: entry,
-          placement: 'podium',
-          child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-          child: Column(children: [
-            if (entry.rank == 1) Icon(Icons.emoji_events, color: medal),
-            _RankAvatar(entry, size: entry.rank == 1 ? 64 : 48),
+    Widget position(int rank) {
+      final reader = readers.where((entry) => entry.rank == rank).firstOrNull;
+      final donor = donors.where((entry) => entry.rank == rank).firstOrNull;
+      if (reader == null && donor == null) return const SizedBox.shrink();
+      final username = reader?.username ?? donor!.username;
+      final isCurrentUser = reader?.isCurrentUser ?? donor!.isCurrentUser;
+      final label = reader != null
+          ? s.communityLevelShort(s.formatNumber(reader.level))
+          : s.communityDollars(donor!.totalDonationAmount.toStringAsFixed(2));
+      final medal = _medal(colors, rank);
+      final place = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+        child: Column(
+          children: [
+            if (rank == 1) Icon(Icons.emoji_events, color: medal),
+            _RankAvatar(username, rank, size: rank == 1 ? 64 : 48),
             const SizedBox(height: Space.sm),
             Text(
-              _rankName(s, entry.username, entry.isCurrentUser),
+              _rankName(s, username, isCurrentUser),
               style: theme.textTheme.titleSmall,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            Text(s.communityLevelShort(s.formatNumber(entry.level)), style: theme.textTheme.labelLarge),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelLarge,
+            ),
             const SizedBox(height: Space.sm),
             Container(
-              height: switch (entry.rank) { 1 => 124, 2 => 94, _ => 75 },
+              height: switch (rank) {
+                1 => 124,
+                2 => 94,
+                _ => 75,
+              },
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(14),
+                ),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [medal, Color.alphaBlend(medal.withValues(alpha: .44), colors.surface)],
+                  colors: [
+                    medal,
+                    Color.alphaBlend(
+                      medal.withValues(alpha: .44),
+                      colors.surface,
+                    ),
+                  ],
                 ),
               ),
-              child: Text(s.communityRank(entry.rank), style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              )),
+              child: Text(
+                s.communityRank(rank),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
             ),
-          ]),
-        ),
+          ],
         ),
       );
+      return Expanded(
+        child: reader == null
+            ? place
+            : _HallTarget(entry: reader, placement: 'podium', child: place),
+      );
     }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        for (final rank in const [2, 1, 3])
-          if (entries.where((e) => e.rank == rank).firstOrNull case final entry?)
-            position(entry),
+        for (final rank in const [2, 1, 3]) position(rank),
       ],
     );
   }
@@ -883,10 +1073,16 @@ class _ReadingRankRow extends StatelessWidget {
     final s = context.l10n;
     final colors = Theme.of(context).colorScheme;
     final highlight = pinned || entry.isCurrentUser;
-    final background = pinned ? colors.primary
-        : highlight ? colors.tertiaryContainer : colors.surfaceContainerLow;
-    final foreground = pinned ? colors.onPrimary
-        : highlight ? colors.onTertiaryContainer : colors.onSurface;
+    final background = pinned
+        ? colors.primary
+        : highlight
+        ? colors.tertiaryContainer
+        : colors.surfaceContainerLow;
+    final foreground = pinned
+        ? colors.onPrimary
+        : highlight
+        ? colors.onTertiaryContainer
+        : colors.onSurface;
     final level = s.communityLevelShort(s.formatNumber(entry.level));
     return Material(
       color: background,
@@ -895,41 +1091,58 @@ class _ReadingRankRow extends StatelessWidget {
         entry: entry,
         placement: pinned ? 'pinned' : 'rank',
         child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-        child: DefaultTextStyle(
-          style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: foreground),
-          child: Row(children: [
-            Text(s.communityRank(entry.rank), style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(width: Space.sm),
-            _RankAvatar(entry),
-            const SizedBox(width: Space.sm),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: Space.sm,
+          ),
+          child: DefaultTextStyle(
+            style: Theme.of(context).textTheme.bodyMedium!
+                .copyWith(color: foreground),
+            child: Row(
               children: [
                 Text(
-                  _rankName(s, entry.username, entry.isCurrentUser),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  s.communityRank(entry.rank),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                Text(s.communityPair(level, _hallTitle(s, entry))),
-                if (_hallTier(s, entry.tier) case final tier? when pinned)
-                  Text(tier),
-                Text(_readingSummary(s, entry), style: const TextStyle(fontSize: 12)),
+                const SizedBox(width: Space.sm),
+                _RankAvatar(entry.username, entry.rank),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _rankName(s, entry.username, entry.isCurrentUser),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(s.communityPair(level, _hallTitle(s, entry))),
+                      if (_hallTier(s, entry.tier) case final tier? when pinned)
+                        Text(tier),
+                      Text(
+                        _readingSummary(s, entry),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 88),
+                  child: Text(
+                    s.communityMinutes(entry.totalReadingTimeMinutes),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
-            )),
-            const SizedBox(width: Space.sm),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 88),
-              child: Text(
-                s.communityMinutes(entry.totalReadingTimeMinutes),
-                textAlign: TextAlign.end,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
             ),
-          ]),
+          ),
         ),
-      ),
       ),
     );
   }
@@ -938,6 +1151,7 @@ class _ReadingRankRow extends StatelessWidget {
 class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     with WidgetsBindingObserver {
   LeaderboardEntry? _standing;
+  DonationLeaderboardEntry? _personalDonation;
   int _standingRevision = 0;
   int? _session;
   LeaderboardKind _kind = LeaderboardKind.reading;
@@ -960,19 +1174,23 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _load();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visible = ModalRoute.isCurrentOf(context) == true && TickerMode.valuesOf(context).enabled;
+    _visible =
+        ModalRoute.isCurrentOf(context) == true &&
+        TickerMode.valuesOf(context).enabled;
     final security = SecurityScope.maybeOf(context);
     if (!_visible) _standingRevision++;
     if (security?.sealed == true || _session != security?.coverSession) {
       _standingRevision++;
       _standing = null;
+      _personalDonation = null;
     }
     _session = security?.coverSession;
     _readPreference();
@@ -1014,8 +1232,13 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
 
   void _schedule() {
     if (!mounted) return;
-    if (!_foreground || !_visible || !_automatic || _syncing || _loading ||
-        _error != null || _paused) {
+    if (!_foreground ||
+        !_visible ||
+        !_automatic ||
+        _syncing ||
+        _loading ||
+        _error != null ||
+        _paused) {
       _visibilityRevision++;
       _timer?.cancel();
       _timer = null;
@@ -1029,17 +1252,40 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     });
   }
 
-  Future<void> _loadStanding(CloudProfile profile, ProfileStanding repository) async {
+  Future<void> _loadStanding(
+    CloudProfile profile,
+    ProfileStanding repository,
+  ) async {
     final security = SecurityScope.maybeOf(context);
     final revision = _standingRevision;
-    bool active() => mounted && _foreground && _visible &&
-        revision == _standingRevision && _profile?.id == profile.id &&
-        security?.sealed != true && security?.coverSession == _session &&
+    final kind = _kind;
+    bool active() =>
+        mounted &&
+        _foreground &&
+        _visible &&
+        kind == _kind &&
+        revision == _standingRevision &&
+        _profile?.id == profile.id &&
+        security?.sealed != true &&
+        security?.coverSession == _session &&
         identical(repository, widget.repository);
     if (!active()) return;
     try {
+      if (kind == LeaderboardKind.donations) {
+        final donor = await repository.ownDonation(profile.id);
+        if (active() &&
+            donor != null &&
+            donor.userId == profile.id &&
+            donor.isCurrentUser) {
+          setState(() => _personalDonation = donor);
+        }
+        return;
+      }
       final rank = await repository.ownRank(profile.id);
-      if (active() && rank != null && rank.userId == profile.id && rank.rank > 0) {
+      if (active() &&
+          rank != null &&
+          rank.userId == profile.id &&
+          rank.rank > 0) {
         setState(() => _standing = rank);
       }
     } catch (_) {
@@ -1051,13 +1297,16 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     final request = ++_request;
     final kind = _kind;
     final visibility = _visibilityRevision;
-    bool current() => mounted && request == _request &&
+    bool current() =>
+        mounted &&
+        request == _request &&
         (!automatic || visibility == _visibilityRevision);
     if (automatic) {
       _refreshing = true;
     } else {
       _standingRevision++;
       _standing = null;
+      _personalDonation = null;
       setState(() {
         _loading = true;
         _error = null;
@@ -1076,27 +1325,31 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
       }
       if (!current()) return;
       if (kind == LeaderboardKind.reading) {
-        final entries = await widget.repository.fetchReadingLeaderboard(limit: 100);
+        final entries = await widget.repository.fetchReadingLeaderboard(
+          limit: 100,
+        );
         if (!current()) return;
         setState(() {
           _profile = profile;
           _readingEntries = entries;
           _loading = false;
         });
-        final signed = profile;
-        if (!automatic && signed != null) {
-          if (widget.repository case final ProfileStanding repository) {
-            unawaited(_loadStanding(signed, repository));
-          }
-        }
       } else {
-        final entries = await widget.repository.fetchDonationLeaderboard(limit: 100);
+        final entries = await widget.repository.fetchDonationLeaderboard(
+          limit: 100,
+        );
         if (!current()) return;
         setState(() {
           _profile = profile;
           _donationEntries = entries;
           _loading = false;
         });
+      }
+      final signed = profile;
+      if (!automatic && signed != null) {
+        if (widget.repository case final ProfileStanding repository) {
+          unawaited(_loadStanding(signed, repository));
+        }
       }
     } catch (error) {
       if (!current()) return;
@@ -1123,39 +1376,42 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     try {
       final repository = widget.repository;
       var includeSpeed = false;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: Text(s.communitySyncStats),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(s.communityShareStats),
-                if (repository is ReadingSpeedSharing)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(s.communityShareSpeed),
-                    value: includeSpeed,
-                    onChanged: (value) => update(() => includeSpeed = value == true),
+      final approved =
+          await showDialog<bool>(
+            context: context,
+            builder: (dialog) => StatefulBuilder(
+              builder: (context, update) => AlertDialog(
+                title: Text(s.communitySyncStats),
+                scrollable: true,
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(s.communityShareStats),
+                    if (repository is ReadingSpeedSharing)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(s.communityShareSpeed),
+                        value: includeSpeed,
+                        onChanged: (value) =>
+                            update(() => includeSpeed = value == true),
+                      ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: Text(s.cancel),
                   ),
-              ],
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: Text(s.communitySyncStats),
+                  ),
+                ],
+              ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: Text(s.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(s.communitySyncStats),
-              ),
-            ],
-          ),
-        ),
-      ) ?? false;
+          ) ??
+          false;
       if (!mounted || !approved || repository != widget.repository) return;
       final today = readingDay(DateTime.now());
       if (repository case final ReadingSpeedSharing speed when includeSpeed) {
@@ -1188,18 +1444,36 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final s = context.l10n;
+    final ownDonor =
+        !_loading && _error == null && _kind == LeaderboardKind.donations
+        ? _personalDonation ??
+              _donationEntries
+                  .where(
+                    (entry) =>
+                        entry.isCurrentUser && entry.userId == _profile?.id,
+                  )
+                  .firstOrNull
+        : null;
     final own = !_loading && _error == null && _kind == LeaderboardKind.reading
-        ? _standing ?? _readingEntries.where((entry) => entry.isCurrentUser).firstOrNull
+        ? _standing ??
+              _readingEntries.where((entry) => entry.isCurrentUser).firstOrNull
         : null;
     return Scaffold(
       bottomNavigationBar: own == null
           ? null
           : Material(
               color: colors.primary,
-              child: SafeArea(top: false, child: _ReadingRankRow(own, pinned: true)),
+              child: SafeArea(
+                top: false,
+                child: _ReadingRankRow(own, pinned: true),
+              ),
             ),
       appBar: AppBar(
-        title: Text(_kind == LeaderboardKind.reading ? s.communityHall : s.communityDonations),
+        title: Text(
+          _kind == LeaderboardKind.reading
+              ? s.communityHall
+              : s.communityDonations,
+        ),
         centerTitle: true,
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
@@ -1208,7 +1482,10 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                 preferredSize: const Size.fromHeight(34),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: Text(s.communityRankBasis, style: TextStyle(color: colors.onPrimary)),
+                  child: Text(
+                    s.communityRankBasis,
+                    style: TextStyle(color: colors.onPrimary),
+                  ),
                 ),
               )
             : null,
@@ -1235,118 +1512,150 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.all(Space.page),
-                  sliver: SliverList.list(children: [
-                SegmentedButton<LeaderboardKind>(
-                  segments: [
-                    for (final k in LeaderboardKind.values)
-                      ButtonSegment(
-                        value: k,
-                        label: Text(
-                          k == LeaderboardKind.reading
-                              ? s.reading
-                              : s.communityDonations,
-                        ),
+                  sliver: SliverList.list(
+                    children: [
+                      SegmentedButton<LeaderboardKind>(
+                        segments: [
+                          for (final k in LeaderboardKind.values)
+                            ButtonSegment(
+                              value: k,
+                              label: Text(
+                                k == LeaderboardKind.reading
+                                    ? s.reading
+                                    : s.communityDonations,
+                              ),
+                            ),
+                        ],
+                        selected: {_kind},
+                        onSelectionChanged: (next) {
+                          if (next.first == _kind) return;
+                          setState(() => _kind = next.first);
+                          _readPreference();
+                          _load();
+                        },
                       ),
-                  ],
-                  selected: {_kind},
-                  onSelectionChanged: (next) {
-                    if (next.first == _kind) return;
-                    setState(() => _kind = next.first);
-                    _readPreference();
-                    _load();
-                  },
-                ),
-                if (ReadingScope.maybeOf(context) case final settings?)
-                  LeaderboardRefreshTile(
-                    settings: settings,
-                    donations: _kind == LeaderboardKind.donations,
+                      if (ownDonor != null) ...[
+                        const SizedBox(height: Space.md),
+                        _DonationStanding(ownDonor),
+                      ],
+                      if (ReadingScope.maybeOf(context) case final settings?)
+                        LeaderboardRefreshTile(
+                          settings: settings,
+                          donations: _kind == LeaderboardKind.donations,
+                        ),
+                      if (_paused)
+                        ListTile(
+                          leading: const Icon(Icons.cloud_off_outlined),
+                          title: Text(s.leaderboardRefreshPaused),
+                          trailing: TextButton(
+                            onPressed: _load,
+                            child: Text(s.retry),
+                          ),
+                        ),
+                      const SizedBox(height: Space.lg),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.all(Space.xl),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_error != null)
+                        CommunityErrorPanel(
+                          title: s.communityRankingFailed,
+                          issue: _error!,
+                          retry: _load,
+                        )
+                      else if (_kind == LeaderboardKind.reading)
+                        if (_readingEntries.isEmpty)
+                          EmptyPanel(
+                            icon: Icons.leaderboard_outlined,
+                            title: s.communityNoRanking,
+                            message: s.communityNoRankingHint,
+                          )
+                        else ...[
+                          if (_readingEntries.first.rank <= 3)
+                            _Podium(_readingEntries),
+                          SectionHeader(
+                            s.communityAllReaders,
+                            count: _readingEntries.length,
+                            icon: Icons.leaderboard_outlined,
+                          ),
+                        ]
+                      else if (_donationEntries.isEmpty)
+                        EmptyPanel(
+                          icon: Icons.volunteer_activism_outlined,
+                          title: s.communityNoDonors,
+                          message: s.communityNoDonorsHint,
+                        )
+                      else ...[
+                        if (_donationEntries.length >= 3)
+                          _Podium.donations(_donationEntries),
+                        SectionHeader(
+                          s.leaderboardExtraDonors,
+                          count: _donationEntries.length,
+                          icon: Icons.volunteer_activism_outlined,
+                        ),
+                      ],
+                    ],
                   ),
-                if (_paused)
-                  ListTile(
-                    leading: const Icon(Icons.cloud_off_outlined),
-                    title: Text(s.leaderboardRefreshPaused),
-                    trailing: TextButton(onPressed: _load, child: Text(s.retry)),
-                  ),
-                const SizedBox(height: Space.lg),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(Space.xl),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_error != null)
-                  CommunityErrorPanel(
-                    title: s.communityRankingFailed,
-                    issue: _error!,
-                    retry: _load,
-                  )
-                else if (_kind == LeaderboardKind.reading)
-                  if (_readingEntries.isEmpty)
-                    EmptyPanel(
-                      icon: Icons.leaderboard_outlined,
-                      title: s.communityNoRanking,
-                      message: s.communityNoRankingHint,
-                    )
-                  else ...[
-                    if (_readingEntries.first.rank <= 3) _Podium(_readingEntries),
-                    SectionHeader(
-                      s.communityAllReaders,
-                      count: _readingEntries.length,
-                      icon: Icons.leaderboard_outlined,
-                    ),
-                  ]
-                else if (_donationEntries.isEmpty)
-                  EmptyPanel(
-                    icon: Icons.volunteer_activism_outlined,
-                    title: s.communityNoDonors,
-                    message: s.communityNoDonorsHint,
-                  ),
-                  ]),
                 ),
                 if (!_loading && _error == null)
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.page),
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.page,
+                      0,
+                      Space.page,
+                      Space.page,
+                    ),
                     sliver: _kind == LeaderboardKind.reading
-                      ? SliverList.builder(
-                          itemCount: _readingEntries.length,
-                          itemBuilder: (_, index) => Padding(
-                            padding: const EdgeInsets.only(bottom: Space.sm),
-                            child: _ReadingRankRow(_readingEntries[index]),
-                          ),
-                        )
-                      : SliverSettingsGroup(
-                        itemCount: _donationEntries.length,
-                        itemBuilder: (_, index) {
-                          final donor = _donationEntries[index];
-                          return ListTile(
-                          tileColor: donor.isCurrentUser
-                              ? colors.primaryContainer.withValues(alpha: .42)
-                              : null,
-                          leading: CircleAvatar(
-                            child: Text(s.communityRank(donor.rank)),
-                          ),
-                          title: Text(
-                            _rankName(s, donor.username, donor.isCurrentUser),
-                          ),
-                          subtitle: Text(
-                            donor.highestBadgeRarity.isEmpty
-                                ? s.communityBadges(donor.badgeCount)
-                                : s.communityPair(
-                                    s.communityBadges(donor.badgeCount),
-                                    donor.highestBadgeRarity,
+                        ? SliverList.builder(
+                            itemCount: _readingEntries.length,
+                            itemBuilder: (_, index) => Padding(
+                              padding: const EdgeInsets.only(bottom: Space.sm),
+                              child: _ReadingRankRow(_readingEntries[index]),
+                            ),
+                          )
+                        : SliverSettingsGroup(
+                            itemCount: _donationEntries.length,
+                            itemBuilder: (_, index) {
+                              final donor = _donationEntries[index];
+                              return ListTile(
+                                tileColor: donor.isCurrentUser
+                                    ? colors.primaryContainer.withValues(
+                                        alpha: .42,
+                                      )
+                                    : null,
+                                leading: CircleAvatar(
+                                  child: Text(s.communityRank(donor.rank)),
+                                ),
+                                title: Text(
+                                  _rankName(
+                                    s,
+                                    donor.username,
+                                    donor.isCurrentUser,
                                   ),
+                                ),
+                                subtitle: Text(
+                                  donor.highestBadgeRarity.isEmpty
+                                      ? s.communityBadges(donor.badgeCount)
+                                      : s.communityPair(
+                                          s.communityBadges(donor.badgeCount),
+                                          donor.highestBadgeRarity,
+                                        ),
+                                ),
+                                trailing: Text(
+                                  s.communityDollars(
+                                    donor.totalDonationAmount.toStringAsFixed(
+                                      2,
+                                    ),
+                                  ),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          trailing: Text(
-                            s.communityDollars(
-                              donor.totalDonationAmount.toStringAsFixed(2),
-                            ),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          );
-                        },
-                      ),
                   ),
               ],
             ),

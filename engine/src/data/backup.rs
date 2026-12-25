@@ -8,6 +8,8 @@ mod consent;
 mod downloads;
 mod folder;
 mod images;
+#[cfg(test)]
+mod organization_tests;
 mod quotes;
 mod reading_rules;
 mod reviews;
@@ -15,8 +17,6 @@ mod reviews;
 mod scheduled;
 mod statistics;
 mod translations;
-#[cfg(test)]
-mod organization_tests;
 use annotations::BackupAnnotation;
 pub use folder::{export_to_folder, write_to_folder};
 pub(in crate::data) use images::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS};
@@ -211,7 +211,9 @@ impl BackupLink {
             &self.synopsis,
             chapters.len(),
         )?;
-        if origin.as_str() != self.book_url || !crate::domain::similar_titles::valid_genres(&self.genres) {
+        if origin.as_str() != self.book_url
+            || !crate::domain::similar_titles::valid_genres(&self.genres)
+        {
             return Err(INVALID.into());
         }
         let mut keys = HashSet::new();
@@ -639,8 +641,16 @@ pub struct BackupSelection {
 impl BackupSelection {
     fn full(covers: bool) -> Self {
         Self {
-            covers, annotations: true, translations: true, reviews: true, quotes: true,
-            reading_rules: true, statistics: true, categories: true, downloads: true, cloud: true,
+            covers,
+            annotations: true,
+            translations: true,
+            reviews: true,
+            quotes: true,
+            reading_rules: true,
+            statistics: true,
+            categories: true,
+            downloads: true,
+            cloud: true,
         }
     }
 
@@ -754,11 +764,27 @@ fn write_snapshot_in<W: Write>(
         Vec::new()
     };
     let counts = LibraryCounts {
-        quotes: if selection.quotes { super::quotes::count_in(txn)? } else { 0 },
-        rules: if selection.categories { super::category_rules::count_in(txn)? } else { 0 },
+        quotes: if selection.quotes {
+            super::quotes::count_in(txn)?
+        } else {
+            0
+        },
+        rules: if selection.categories {
+            super::category_rules::count_in(txn)?
+        } else {
+            0
+        },
         text_rules: text_rules.len() as u32,
-        downloads: if selection.downloads { downloads::count(txn)? } else { 0 },
-        cloud: if selection.cloud { cloud_sync::count(txn)? } else { 0 },
+        downloads: if selection.downloads {
+            downloads::count(txn)?
+        } else {
+            0
+        },
+        cloud: if selection.cloud {
+            cloud_sync::count(txn)?
+        } else {
+            0
+        },
     };
     // Old readers must reject features they cannot preserve.
     let mut images = images::Writer::inspect(txn)?;
@@ -779,12 +805,14 @@ fn write_snapshot_in<W: Write>(
                     |row| row.get::<_, bool>(0),
                 )
                 .map_err(db_error)?;
-    let organized: bool = txn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM book_organization o JOIN books b ON b.id=o.book_id
+    let organized: bool = txn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM book_organization o JOIN books b ON b.id=o.book_id
                         WHERE o.archived<>0 OR o.pinned_order<>0)",
-        [],
-        |row| row.get(0),
-    ).map_err(db_error)?;
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
     let category_layout = selection.categories && txn.query_row(
         "SELECT EXISTS(SELECT 1 FROM category_order o JOIN categories c ON c.id=o.category_id)
              OR EXISTS(SELECT 1 FROM category_display WHERE singleton=1 AND show_empty=0)",
@@ -832,12 +860,24 @@ fn write_snapshot_in<W: Write>(
     if images.has_sets() {
         return Err(INVALID.into());
     }
-    if selection.statistics { statistics::write(txn, &mut out)?; }
-    if selection.quotes { quotes::write(txn, &mut out, counts.quotes)?; }
-    if selection.categories { category_rules::write(txn, &mut out, counts.rules)?; }
-    if selection.reading_rules { reading_rules::write(txn, &mut out, text_rules)?; }
-    if selection.downloads { downloads::write(txn, &mut out, counts.downloads)?; }
-    if selection.cloud { cloud_sync::write(txn, &mut out, counts.cloud)?; }
+    if selection.statistics {
+        statistics::write(txn, &mut out)?;
+    }
+    if selection.quotes {
+        quotes::write(txn, &mut out, counts.quotes)?;
+    }
+    if selection.categories {
+        category_rules::write(txn, &mut out, counts.rules)?;
+    }
+    if selection.reading_rules {
+        reading_rules::write(txn, &mut out, text_rules)?;
+    }
+    if selection.downloads {
+        downloads::write(txn, &mut out, counts.downloads)?;
+    }
+    if selection.cloud {
+        cloud_sync::write(txn, &mut out, counts.cloud)?;
+    }
     let data = out.stream.finish().map_err(backup_write_error)?;
     Ok(data.inner)
 }
@@ -876,7 +916,9 @@ fn write_catalog(
                     sessions: if selection.statistics { r.get(2)? } else { 0 },
                     goals: if selection.statistics {
                         super::statistics::goals(conn)?.map(Into::into)
-                    } else { None },
+                    } else {
+                        None
+                    },
                     quotes: counts.quotes,
                     rules: counts.rules,
                     text_rules: counts.text_rules,
@@ -890,8 +932,10 @@ fn write_catalog(
     header.validate()?;
     out.put(&header)?;
     let mut collections = conn
-        .prepare("SELECT c.id,c.name,coalesce(o.position,0) FROM categories c
-                  LEFT JOIN category_order o ON o.category_id=c.id WHERE ?1 ORDER BY c.id")
+        .prepare(
+            "SELECT c.id,c.name,coalesce(o.position,0) FROM categories c
+                  LEFT JOIN category_order o ON o.category_id=c.id WHERE ?1 ORDER BY c.id",
+        )
         .map_err(db_error)?;
     for row in collections
         .query_map([selection.categories], |r| {
@@ -911,7 +955,10 @@ fn write_catalog(
                 "{SOURCES} WHERE book_id IS NULL ORDER BY source_id,book_key"
             ))
             .map_err(db_error)?;
-        for row in staged.query_map([], |r| selection.source(r)).map_err(db_error)? {
+        for row in staged
+            .query_map([], |r| selection.source(r))
+            .map_err(db_error)?
+        {
             let source = row.map_err(db_error)?;
             source.validate()?;
             out.put(&source)?;
@@ -999,7 +1046,11 @@ fn write_snapshot(
                         source: None,
                         annotation_count: if selection.annotations { r.get(13)? } else { 0 },
                         migrated: r.get(14)?,
-                        translation_count: if selection.translations { r.get(15)? } else { 0 },
+                        translation_count: if selection.translations {
+                            r.get(15)?
+                        } else {
+                            0
+                        },
                         review_count: if selection.reviews { r.get(16)? } else { 0 },
                         publication_status: r.get(18)?,
                         last_updated: r.get(19)?,
@@ -1010,7 +1061,8 @@ fn write_snapshot(
                                 source_id,
                                 book_url: r.get(11)?,
                                 synopsis: r.get(12)?,
-                                genres: super::similar_titles::decode(r.get(20)?)?.unwrap_or_default(),
+                                genres: super::similar_titles::decode(r.get(20)?)?
+                                    .unwrap_or_default(),
                             }),
                             None => None,
                         },
@@ -1167,7 +1219,10 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         if collection.name.trim().is_empty()
             || collection.name.len() > 64 * 1024
             || collection.position < 0
-            || (collection.position > 0 && positions.insert(collection.position, collection.id).is_some())
+            || (collection.position > 0
+                && positions
+                    .insert(collection.position, collection.id)
+                    .is_some())
             || collections.insert(collection.id, collection.name).is_some()
         {
             return Err(INVALID.into());
@@ -1205,7 +1260,9 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         for index in 0..book.count {
             let chapter: BackupChapter = frames.get()?;
             if chapter.image_count > 0 {
-                if (magic != IMAGES_MAGIC && magic != PUBLICATION_MAGIC && magic != ORGANIZATION_MAGIC)
+                if (magic != IMAGES_MAGIC
+                    && magic != PUBLICATION_MAGIC
+                    && magic != ORGANIZATION_MAGIC)
                     || !book.migrated && book.source.is_some()
                 {
                     return Err(INVALID.into());
@@ -1265,8 +1322,11 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     };
     let reading = header.sessions > 0 || header.goals.is_some();
     let log = statistics::read(&mut frames, header, &books)?;
-    let expected = if hide_empty_categories || !positions.is_empty()
-        || books.iter().any(|e| e.book.archived || e.book.pinned_order > 0)
+    let expected = if hide_empty_categories
+        || !positions.is_empty()
+        || books
+            .iter()
+            .any(|e| e.book.archived || e.book.pinned_order > 0)
     {
         ORGANIZATION_MAGIC
     } else if pending.iter().any(SourceBook::has_publication)
@@ -1364,6 +1424,7 @@ fn insert(
         updated,
     ])?;
     let id = conn.last_insert_rowid();
+    let book_id = u32::try_from(id).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, id))?;
     if let Some(source) = &book.source {
         source.save(conn, Some(id))?;
     }
@@ -1375,7 +1436,7 @@ fn insert(
             link.synopsis
         ])?;
         if !link.genres.is_empty() {
-            super::similar_titles::save_genres(conn, id, Some(&link.genres))
+            super::similar_titles::save_genres(conn, book_id, Some(&link.genres))
                 .map_err(|_| rusqlite::Error::InvalidQuery)?;
         }
     }
@@ -1405,8 +1466,12 @@ fn insert(
             .execute(params![chapter.visited_at, id, i as u32])?;
         }
         if let Some(url) = &chapter.link_url {
-            conn.prepare_cached(INSERT_CHAPTER_LINK)?
-                .execute(params![id, i as u32, url, chapter.uploaded_at_ms])?;
+            conn.prepare_cached(INSERT_CHAPTER_LINK)?.execute(params![
+                id,
+                i as u32,
+                url,
+                chapter.uploaded_at_ms
+            ])?;
         }
         if let Some(source) = &chapter.source {
             conn.prepare_cached(INSERT_SOURCE_CHAPTER)?
@@ -1425,7 +1490,7 @@ fn insert(
     for mark in marks {
         mark.insert(conn, id)?;
     }
-    u32::try_from(id).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, id))
+    Ok(book_id)
 }
 
 /// Duplicate linked or imported books can have a different chapter order.
@@ -1506,13 +1571,18 @@ fn merge_organization(
     rows.sort_by_key(|row| row.0);
     let pins = &rows[rows.partition_point(|row| row.0 == 0)..];
     let mut append = pins.windows(2).any(|pair| pair[0].0 == pair[1].0)
-        || pins.last().is_some_and(|row| row.0 >= i64::MAX - MAX_BOOKS as i64);
+        || pins
+            .last()
+            .is_some_and(|row| row.0 >= i64::MAX - MAX_BOOKS as i64);
     let mut last = 0i64;
     if !pins.is_empty() && table_exists(conn, "book_organization").map_err(db_error)? {
-        last = conn.query_row(
-            "SELECT coalesce(max(pinned_order),0) FROM book_organization WHERE pinned_order>0",
-            [], |r| r.get(0),
-        ).map_err(db_error)?;
+        last = conn
+            .query_row(
+                "SELECT coalesce(max(pinned_order),0) FROM book_organization WHERE pinned_order>0",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
         let mut occupied = conn.prepare(
             "SELECT EXISTS(SELECT 1 FROM book_organization WHERE pinned_order>0 AND pinned_order=?)",
         ).map_err(db_error)?;
@@ -1520,7 +1590,9 @@ fn merge_organization(
             if append || order > last {
                 break;
             }
-            append = occupied.query_row([order], |r| r.get(0)).map_err(db_error)?;
+            append = occupied
+                .query_row([order], |r| r.get(0))
+                .map_err(db_error)?;
         }
     }
     if append && last >= i64::MAX - pins.len() as i64 {
@@ -1534,7 +1606,10 @@ fn merge_organization(
         if let Some(id) = book {
             conn.prepare_cached(
                 "INSERT INTO book_organization(book_id,archived,pinned_order) VALUES(?,?,?)",
-            ).map_err(db_error)?.execute(params![id, archived, order]).map_err(db_error)?;
+            )
+            .map_err(db_error)?
+            .execute(params![id, archived, order])
+            .map_err(db_error)?;
         }
     }
     Ok(())
@@ -1591,13 +1666,20 @@ fn merge(
             "INSERT INTO category_order(category_id,position) SELECT id,?2 FROM categories WHERE name=?1",
         ).map_err(db_error)?;
         for (position, id) in &backup.positions {
-            if rank.execute(params![backup.collections[id], position]).map_err(db_error)? != 1 {
+            if rank
+                .execute(params![backup.collections[id], position])
+                .map_err(db_error)?
+                != 1
+            {
                 return Err(INVALID.into());
             }
         }
         if backup.hide_empty_categories {
-            conn.execute("INSERT INTO category_display(singleton,show_empty) VALUES(1,0)", [])
-                .map_err(db_error)?;
+            conn.execute(
+                "INSERT INTO category_display(singleton,show_empty) VALUES(1,0)",
+                [],
+            )
+            .map_err(db_error)?;
         }
     }
     let mut seen = HashSet::new();
@@ -1685,7 +1767,11 @@ fn merge(
             resolved_books.push(None);
         }
         if book.archived || book.pinned_order > 0 {
-            organization.push((book.pinned_order, book.archived, resolved_books.last().copied().flatten()));
+            organization.push((
+                book.pinned_order,
+                book.archived,
+                resolved_books.last().copied().flatten(),
+            ));
         }
     }
     merge_organization(conn, organization)?;

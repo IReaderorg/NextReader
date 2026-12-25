@@ -24,7 +24,9 @@ pub(super) fn dispatch(
             encode(api::sync_config_load(db, defaults)?)
         }
         "sync_config_restore_defaults" => encode(api::sync_config_restore_defaults(
-            db, revision()?, typed(params, "defaults").map_err(|_| INVALID)?,
+            db,
+            revision()?,
+            typed(params, "defaults").map_err(|_| INVALID)?,
         )?),
         "sync_config_update" => encode(api::sync_config_update(
             db,
@@ -34,7 +36,10 @@ pub(super) fn dispatch(
         "sync_config_probe" => {
             drop(_guard);
             encode(api::sync_config_probe(
-                db, revision()?, get("url")?, opt_string(params, "anonKey").map_err(|_| INVALID)?,
+                db,
+                revision()?,
+                get("url")?,
+                opt_string(params, "anonKey").map_err(|_| INVALID)?,
             )?)
         }
         "sync_config_project" => encode(api::sync_config_project(

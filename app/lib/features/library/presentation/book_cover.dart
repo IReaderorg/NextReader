@@ -37,7 +37,13 @@ class BookCover extends StatelessWidget {
       return MissingBookCover(seed: book.id, label: missingLabel);
     }
     return BookArtwork(
-      identity: (library, book.id, book.hasCover, book.fetchedAt, book.lastUpdated),
+      identity: (
+        library,
+        book.id,
+        book.hasCover,
+        book.fetchedAt,
+        book.lastUpdated,
+      ),
       seed: book.id,
       width: width,
       missingLabel: missingLabel,
@@ -70,12 +76,25 @@ class BookArtwork extends StatefulWidget {
 }
 
 class _BookArtworkState extends State<BookArtwork> {
-  late Future<Uint8List?>? _bytes = widget.load?.call();
+  Future<Uint8List?>? _bytes;
+  bool _waiting = false;
 
   @override
   void didUpdateWidget(BookArtwork old) {
     super.didUpdateWidget(old);
-    if (old.identity != widget.identity) _bytes = widget.load?.call();
+    if (old.identity != widget.identity) _bytes = null;
+  }
+
+  // Image.memory defers decoding during a fling. Avoid starting the earlier
+  // library read for tiles that scroll out of the cache before it slows.
+  void _retry(Duration _) {
+    if (!mounted || !_waiting) return;
+    if (Scrollable.recommendDeferredLoadingForContext(context)) {
+      WidgetsBinding.instance.scheduleFrameCallback(_retry);
+      return;
+    }
+    // Let layout discard a departing tile or supply its new book first.
+    setState(() => _waiting = false);
   }
 
   @override
@@ -85,6 +104,25 @@ class _BookArtworkState extends State<BookArtwork> {
       seed: widget.seed,
       label: widget.missingLabel,
     );
+    final load = widget.load;
+    if (_bytes == null && load != null) {
+      if (w == null) {
+        if (!TickerMode.valuesOf(context).enabled) {
+          _waiting = false;
+          return fallback;
+        }
+        if (Scrollable.recommendDeferredLoadingForContext(context) &&
+            !MediaQuery.accessibleNavigationOf(context)) {
+          if (!_waiting) {
+            _waiting = true;
+            WidgetsBinding.instance.scheduleFrameCallback(_retry);
+          }
+          return fallback;
+        }
+      }
+      _waiting = false;
+      _bytes = load();
+    }
     if (w == null) {
       // Only a stored image needs the tile's width for its decode budget.
       if (_bytes == null) return fallback;

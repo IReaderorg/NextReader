@@ -9,9 +9,12 @@ use super::{
 use crate::data::service_http;
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use url::Url;
@@ -41,7 +44,9 @@ impl Lease {
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
-        if self.1.load(Ordering::Acquire) { return Err("personal.cancelled".into()); }
+        if self.1.load(Ordering::Acquire) {
+            return Err("personal.cancelled".into());
+        }
         Ok(())
     }
 

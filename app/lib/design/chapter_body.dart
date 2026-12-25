@@ -401,7 +401,11 @@ class ChapterBody extends StatefulWidget {
 // Keep independent shaping runs bounded without estimating any scroll extent.
 // A block ends at a real paragraph break. The next span already contains the
 // complete raised first grapheme, as in the single-editable layout.
-List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text, ParagraphIndent indent) {
+List<TextSpan>? _paragraphBlocks(
+  List<TextSpan> spans,
+  String text,
+  ParagraphIndent indent,
+) {
   final units = text.length;
   const minimum = 4096;
   const maxBlocks = 16;
@@ -453,10 +457,12 @@ List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text, ParagraphInd
 /// All persisted and externally visible ranges stay in original UTF-16 units.
 class ParagraphIndent {
   ParagraphIndent(this.text, int amount, ({String text, int offset})? source)
-      : padding = ' ' * (amount.clamp(0, 100) ~/ 2) {
+    : padding = ' ' * (amount.clamp(0, 100) ~/ 2) {
     if (padding.isEmpty) return;
     var start = 0;
-    final first = source == null || source.offset == 0 ||
+    final first =
+        source == null ||
+        source.offset == 0 ||
         source.text.codeUnitAt(source.offset - 1) == 10;
     while (start < text.length) {
       final unit = text.codeUnitAt(start);
@@ -515,12 +521,18 @@ class ParagraphIndent {
       while (next < _starts.length && _starts[next] < end) {
         final split = _starts[next++] - offset;
         if (split > from) {
-          result.add(TextSpan(text: value.substring(from, split), style: span.style));
+          result.add(
+            TextSpan(text: value.substring(from, split), style: span.style),
+          );
         }
         result.add(prefix);
         from = split;
       }
-      result.add(from == 0 ? span : TextSpan(text: value.substring(from), style: span.style));
+      result.add(
+        from == 0
+            ? span
+            : TextSpan(text: value.substring(from), style: span.style),
+      );
       offset = end;
     }
     return result;
@@ -639,7 +651,9 @@ class _ChapterBodyState extends State<ChapterBody> {
     final annotate = widget.onAnnotate;
     final raw = state.textEditingValue.selection;
     final selection = _range(raw);
-    if ((!_indent.active && annotate == null) || !raw.isValid || raw.isCollapsed) {
+    if ((!_indent.active && annotate == null) ||
+        !raw.isValid ||
+        raw.isCollapsed) {
       return AdaptiveTextSelectionToolbar.editableText(
         editableTextState: state,
       );
@@ -658,8 +672,12 @@ class _ChapterBodyState extends State<ChapterBody> {
             )
           else
             item,
-        if (!selection.isCollapsed && widget.onTranslate != null &&
-            ReadingScope.maybeOf(this.context)?.readerOptions.paragraphTranslation == true &&
+        if (!selection.isCollapsed &&
+            widget.onTranslate != null &&
+            ReadingScope.maybeOf(this.context)
+                    ?.readerOptions
+                    .paragraphTranslation ==
+                true &&
             selection.end <= widget.text.length)
           ContextMenuButtonItem(
             label: context.l10n.translate,
@@ -683,12 +701,12 @@ class _ChapterBodyState extends State<ChapterBody> {
           ),
         if (annotate != null && !selection.isCollapsed)
           ContextMenuButtonItem(
-          label: context.l10n.noteAdd,
-          onPressed: () {
-            state.hideToolbar();
-            annotate(TextRange(start: selection.start, end: selection.end));
-          },
-        ),
+            label: context.l10n.noteAdd,
+            onPressed: () {
+              state.hideToolbar();
+              annotate(TextRange(start: selection.start, end: selection.end));
+            },
+          ),
       ],
     );
   }
@@ -708,10 +726,14 @@ class _ChapterBodyState extends State<ChapterBody> {
     final bionic = options?.bionic ?? false;
     final source = widget._source;
     final amount = options?.paragraphIndent ?? 0;
-    final first = source == null || source.offset == 0 ||
+    final first =
+        source == null ||
+        source.offset == 0 ||
         source.text.codeUnitAt(source.offset - 1) == 10;
-    if (_indentText != widget.text || _indentAmount != amount ||
-        _indentOffset != source?.offset || _firstIndented != first) {
+    if (_indentText != widget.text ||
+        _indentAmount != amount ||
+        _indentOffset != source?.offset ||
+        _firstIndented != first) {
       _selection = null;
       _indentText = widget.text;
       _indentAmount = amount;
@@ -719,15 +741,17 @@ class _ChapterBodyState extends State<ChapterBody> {
       _firstIndented = first;
       _indent = ParagraphIndent(widget.text, amount, source);
     }
-    final spans = _indent.apply(ChapterBody.layoutSpans(
-      widget.text,
-      base,
-      MediaQuery.textScalerOf(context),
-      ChapterBody.spacingOf(context),
-      marks: widget._visibleMarks,
-      bionic: bionic,
-      source: widget._source,
-    ));
+    final spans = _indent.apply(
+      ChapterBody.layoutSpans(
+        widget.text,
+        base,
+        MediaQuery.textScalerOf(context),
+        ChapterBody.spacingOf(context),
+        marks: widget._visibleMarks,
+        bionic: bionic,
+        source: widget._source,
+      ),
+    );
     final defaults = DefaultTextStyle.of(context);
     final heights =
         defaults.textHeightBehavior ??
@@ -819,7 +843,9 @@ class _ChapterBodyState extends State<ChapterBody> {
               CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
                 onInvoke: (_) {
                   final selection = _selection;
-                  if (selection != null && selection.isValid) _copy(_range(selection));
+                  if (selection != null && selection.isValid) {
+                    _copy(_range(selection));
+                  }
                   return null;
                 },
               ),

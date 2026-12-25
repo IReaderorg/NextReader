@@ -72,10 +72,18 @@ pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, Stri
                 provider: row.get(3)?,
                 model: row.get(4)?,
                 prompt: row.get(5)?,
-                tuning: row.get::<_, Option<String>>(6)?
-                    .map(|raw| serde_json::from_str(&raw).map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(error))
-                    })).transpose()?,
+                tuning: row
+                    .get::<_, Option<String>>(6)?
+                    .map(|raw| {
+                        serde_json::from_str(&raw).map_err(|error| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                6,
+                                rusqlite::types::Type::Text,
+                                Box::new(error),
+                            )
+                        })
+                    })
+                    .transpose()?,
             })
         },
     )
@@ -99,7 +107,12 @@ fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String
             server.provider,
             server.model,
             server.prompt,
-            server.tuning.as_ref().map(serde_json::to_string).transpose().map_err(|_| SERVER)?,
+            server
+                .tuning
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|_| SERVER)?,
         ],
     )
     .map_err(db_error)?;
@@ -110,19 +123,23 @@ fn saved_models(conn: &Connection) -> Result<Vec<SavedTranslationModel>, String>
     let mut statement = conn
         .prepare("SELECT provider,endpoint,model FROM translation_model_choices ORDER BY provider")
         .map_err(db_error)?;
-    let choices = statement.query_map([], |row| {
-        Ok(SavedTranslationModel {
-            provider: row.get(0)?,
-            endpoint: row.get(1)?,
-            model: row.get(2)?,
+    let choices = statement
+        .query_map([], |row| {
+            Ok(SavedTranslationModel {
+                provider: row.get(0)?,
+                endpoint: row.get(1)?,
+                model: row.get(2)?,
+            })
         })
-    }).map_err(db_error)?;
+        .map_err(db_error)?;
     choices.collect::<rusqlite::Result<_>>().map_err(db_error)
 }
 
 fn forget_servers(conn: &Connection) -> Result<(), String> {
-    conn.execute("DELETE FROM reading_server", []).map_err(db_error)?;
-    conn.execute("DELETE FROM translation_model_choices", []).map_err(db_error)?;
+    conn.execute("DELETE FROM reading_server", [])
+        .map_err(db_error)?;
+    conn.execute("DELETE FROM translation_model_choices", [])
+        .map_err(db_error)?;
     Ok(())
 }
 
@@ -229,23 +246,29 @@ pub fn books(
         return Err("rules.invalid".into());
     }
     let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
-    let mut statement = library.connection().prepare_cached(
-        "SELECT b.id,substr(b.title,1,512),substr(b.author,1,256),coalesce(r.n,0) AS entries
+    let mut statement = library
+        .connection()
+        .prepare_cached(
+            "SELECT b.id,substr(b.title,1,512),substr(b.author,1,256),coalesce(r.n,0) AS entries
          FROM books b LEFT JOIN
          (SELECT book_id,count(*) AS n FROM reading_rules WHERE kind=?1 GROUP BY book_id) r
          ON b.id=r.book_id
          WHERE ?2='' OR instr(lower(b.title), lower(?2))>0 OR instr(lower(b.author), lower(?2))>0
          ORDER BY entries DESC,b.title COLLATE NOCASE,b.id LIMIT 51 OFFSET ?3",
-    ).map_err(|_| STORAGE)?;
-    statement.query_map(params![kind.key(), query.trim(), offset], |row| {
-        Ok(reading_rules::RuleBook {
-            id: row.get(0)?,
-            title: row.get(1)?,
-            author: row.get(2)?,
-            count: row.get(3)?,
+        )
+        .map_err(|_| STORAGE)?;
+    statement
+        .query_map(params![kind.key(), query.trim(), offset], |row| {
+            Ok(reading_rules::RuleBook {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                author: row.get(2)?,
+                count: row.get(3)?,
+            })
         })
-    }).map_err(|_| STORAGE)?
-        .collect::<Result<Vec<_>, _>>().map_err(|_| STORAGE.into())
+        .map_err(|_| STORAGE)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| STORAGE.into())
 }
 
 pub fn load(db: &str) -> Result<ReadingPreferences, String> {
@@ -427,8 +450,12 @@ pub(crate) fn validate_server(mut server: ReadingServer) -> Result<ReadingServer
         || !language(&server.target)
         || server.source == server.target
         || (server.uses_model() && server.model.is_empty())
-        || (server.requires_key() && (server.model.contains("..")
-            || !server.model.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))))
+        || (server.requires_key()
+            && (server.model.contains("..")
+                || !server
+                    .model
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))))
         || server.model.encode_utf16().count() > 128
         || server.prompt.encode_utf16().count() > 512
     {
@@ -438,27 +465,44 @@ pub(crate) fn validate_server(mut server: ReadingServer) -> Result<ReadingServer
         && (!matches!(tuning.context_tokens, 0 | 2048..=131_072)
             || tuning.paragraphs > 32
             || tuning.delay_ms > 60_000
-            || !matches!(tuning.style.as_str(), "general" | "literary" | "creative" | "dialogue")
-            || !matches!(tuning.tone.as_str(), "neutral" | "formal" | "casual" | "humorous"))
+            || !matches!(
+                tuning.style.as_str(),
+                "general" | "literary" | "creative" | "dialogue"
+            )
+            || !matches!(
+                tuning.tone.as_str(),
+                "neutral" | "formal" | "casual" | "humorous"
+            ))
     {
         return Err(SERVER.into());
     }
     server.endpoint = if server.on_device() {
-        let endpoint = if server.provider == "geminiNano" { "device://gemini-nano" } else { "device://mlkit" };
-        if server.endpoint != endpoint || !server.model.is_empty() || !server.prompt.is_empty()
-            || [&server.source, &server.target].iter().any(|tag| {
-                tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase())
-            }) {
+        let endpoint = if server.provider == "geminiNano" {
+            "device://gemini-nano"
+        } else {
+            "device://mlkit"
+        };
+        if server.endpoint != endpoint
+            || !server.model.is_empty()
+            || !server.prompt.is_empty()
+            || [&server.source, &server.target]
+                .iter()
+                .any(|tag| tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase()))
+        {
             return Err(SERVER.into());
         }
         server.endpoint
     } else if server.provider == "huggingFace" {
-        if [&server.source, &server.target].iter().any(|tag| {
-            tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase())
-        }) {
+        if [&server.source, &server.target]
+            .iter()
+            .any(|tag| tag.len() != 2 || !tag.bytes().all(|b| b.is_ascii_lowercase()))
+        {
             return Err(SERVER.into());
         }
-        let path = format!("/models/Helsinki-NLP/opus-mt-{}-{}", server.source, server.target);
+        let path = format!(
+            "/models/Helsinki-NLP/opus-mt-{}-{}",
+            server.source, server.target
+        );
         super::service_http::trusted_endpoint(&server.endpoint, &path).map_err(|_| SERVER)?
     } else {
         provider_endpoint(&server.endpoint, &server.provider, &server.model)?
@@ -476,12 +520,20 @@ fn provider_endpoint(address: &str, provider: &str, model: &str) -> Result<Strin
         "claude" => Some(("https://api.anthropic.com", "/v1/messages")),
         "googleTranslate" => Some(("https://translate.googleapis.com", "/translate_a/single")),
         "gemini" => {
-            if model.is_empty() || model.len() > 128 || model.contains("..")
-                || !model.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+            if model.is_empty()
+                || model.len() > 128
+                || model.contains("..")
+                || !model
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            {
                 return Err(SERVER.into());
             }
             gemini_path = format!("/v1beta/models/{model}:generateContent");
-            Some(("https://generativelanguage.googleapis.com", gemini_path.as_str()))
+            Some((
+                "https://generativelanguage.googleapis.com",
+                gemini_path.as_str(),
+            ))
         }
         _ => None,
     };

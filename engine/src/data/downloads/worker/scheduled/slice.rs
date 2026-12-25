@@ -58,9 +58,16 @@ impl Slice {
 
     #[cfg(target_os = "android")]
     pub(super) fn guard_anonymous<T: HttpTransport>(
-        &self, transport: T, deadline: Instant,
+        &self,
+        transport: T,
+        deadline: Instant,
     ) -> impl HttpTransport + use<T> {
-        Guarded { transport, deadline, id: self.id, anonymous: true }
+        Guarded {
+            transport,
+            deadline,
+            id: self.id,
+            anonymous: true,
+        }
     }
 }
 
@@ -91,10 +98,13 @@ impl<T: HttpTransport> HttpTransport for Guarded<T> {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
-        if self.anonymous && headers.iter().any(|(name,_)| {
-            name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
-                || name.eq_ignore_ascii_case("proxy-authorization")
-        }) {
+        if self.anonymous
+            && headers.iter().any(|(name, _)| {
+                name.eq_ignore_ascii_case("cookie")
+                    || name.eq_ignore_ascii_case("authorization")
+                    || name.eq_ignore_ascii_case("proxy-authorization")
+            })
+        {
             return Err("downloads.stale".into());
         }
         let stop = ACTIVE

@@ -10,6 +10,8 @@ internal data class Chapter(
     val renderer: String? = null,
     val slot: String = "",
     val mergeLimit: Int = 0,
+    // Set only by the guarded local queue, never by a start request.
+    val localOnly: Boolean = false,
 ) {
     val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
 

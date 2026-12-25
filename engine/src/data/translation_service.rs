@@ -2,12 +2,14 @@
 //! one sequential background worker. Keep process-only data separate from
 //! resumable work. A database transaction never spans a provider request.
 pub mod catalog;
-pub mod models;
+mod following;
 mod invocation;
+pub mod models;
 mod provider;
 mod queue;
 mod worker;
 
+pub use following::{enqueue_next, review_next};
 pub use invocation::{Invocation, cancel_invocation, poll_invocation};
 
 use super::{
@@ -63,6 +65,7 @@ struct Foreground {
     fragments: Vec<String>,
     result: Option<String>,
     settled: Option<Instant>,
+    queued_next: bool,
 }
 
 impl Foreground {
@@ -202,7 +205,9 @@ fn session(db: &str) -> Result<Shared, Issue> {
         sessions.retain(|_, entry| {
             Arc::strong_count(entry) > 1
                 || entry.try_lock().map_or(true, |s| {
-                    !s.permits.is_empty() || s.views.values().any(|v| !v.expired()) || s.catalog.values().any(|v| v.valid())
+                    !s.permits.is_empty()
+                        || s.views.values().any(|v| !v.expired())
+                        || s.catalog.values().any(|v| v.valid())
                 })
         });
     }
@@ -251,13 +256,19 @@ pub fn start_exclusive(
     request: Request,
     replace_existing: bool,
 ) -> Result<State, String> {
-    submit(db, request, Some(replace_existing), None)
+    submit(db, request, Some(Exclusive::Single(replace_existing)), None)
+}
+
+#[derive(Clone, Copy)]
+enum Exclusive<'a> {
+    Single(bool),
+    Following { job: &'a str, identity: &'a str },
 }
 
 fn submit(
     db: &str,
     mut request: Request,
-    exclusive: Option<bool>,
+    exclusive: Option<Exclusive<'_>>,
     invocation: Option<Invocation<'_>>,
 ) -> Result<State, String> {
     let key = secret(std::mem::take(&mut request.api_key)).map_err(Issue::public)?;
@@ -289,18 +300,28 @@ fn submit(
         if let Some(attempt) = invocation {
             attempt.check(local)?;
         }
-        if let Some(replace) = exclusive {
+        if let Some(mode) = exclusive {
+            let replace = matches!(mode, Exclusive::Single(true));
             queue::exclusive_slot(&tx, request.book_id, request.chapter_indices[0], replace)?;
         }
         let submitted = queue::enqueue(&tx, &local.owner, &request)?;
         if exclusive.is_some() && submitted.added.len() != 1 {
             return Err(Issue::Busy);
         }
+        if let Some(Exclusive::Following { job, identity }) = exclusive {
+            following::authorize(&tx, local, job, identity, &submitted.added[0])?;
+        }
         let state = queue::snapshot(&tx, &local.owner, submitted.ids)?;
         if !submitted.added.is_empty() && (foreground || !state.paused) {
             worker::launch(db, shared, local, foreground)?;
         }
         tx.commit()?;
+        if let Some(Exclusive::Following { job, .. }) = exclusive
+            && let Some(view) = local.views.get_mut(job)
+        {
+            // A cancellation or a deleted translation does not renew consent.
+            view.queued_next = true;
+        }
         for id in submitted.added {
             if foreground {
                 let speech = if request.chapter_indices.is_empty() {
@@ -343,7 +364,7 @@ pub fn inspect(
     super::collection_page::read(db, |conn| {
         let slot = match (book_id, chapter_index) {
             (Some(book), Some(index)) if book > 0 => {
-                queue::preview(conn, book, index, replace_existing)
+                queue::preview(conn, book, index, replace_existing).map(drop)
             }
             (None, None) => Ok(()),
             _ => Err(Issue::Rejected),

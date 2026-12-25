@@ -23,9 +23,7 @@ fn exact_count(range: Option<&str>) -> Result<usize> {
         return Err(INVALID.into());
     }
     let count = raw.parse::<usize>().map_err(|_| INVALID)?;
-    if count as u64 > 9_007_199_254_740_991
-        || page != if count == 0 { "*" } else { "0-0" }
-    {
+    if count as u64 > 9_007_199_254_740_991 || page != if count == 0 { "*" } else { "0-0" } {
         return Err(INVALID.into());
     }
     Ok(count)
@@ -33,10 +31,21 @@ fn exact_count(range: Option<&str>) -> Result<usize> {
 
 #[test]
 fn exact_position_requires_a_single_valid_range_and_total() {
-    assert_eq!(exact_count(Some("*/0")).unwrap(), 0);
-    assert_eq!(exact_count(Some("0-0/1234")).unwrap(), 1234);
-    for invalid in [None, Some("0-0/*"), Some("0-0/0"), Some("*/42"), Some("0-3/15"),
-        Some("0-0/-1"), Some("0-0/9007199254740992"), Some("0-0/4,0-0/5")] {
+    assert_eq!(exact_count(Some("*/0")).expect("parse exact count"), 0);
+    assert_eq!(
+        exact_count(Some("0-0/1234")).expect("parse exact count"),
+        1234
+    );
+    for invalid in [
+        None,
+        Some("0-0/*"),
+        Some("0-0/0"),
+        Some("*/42"),
+        Some("0-3/15"),
+        Some("0-0/-1"),
+        Some("0-0/9007199254740992"),
+        Some("0-0/4,0-0/5"),
+    ] {
         assert!(exact_count(invalid).is_err());
     }
 }
@@ -61,6 +70,7 @@ pub(super) const USERS: Route = Route::new(Auth, "users", false);
 pub(super) const USER_TITLES: Route = Route::new(Auth, "user_titles", false);
 pub(super) const TITLE_PURCHASE: Route = Route::new(Auth, "rpc/nextreader_title_purchase", false);
 pub(super) const FOLLOWS: Route = Route::new(Auth, "user_follows", false);
+pub(super) const READING_ACTIVITY: Route = Route::new(Auth, "reading_activity", false);
 pub(super) const COMMENTS: Route = Route::new(Auth, "profile_comments", false);
 pub(super) const USER_BADGES: Route = Route::new(Badges, "user_badges", false);
 pub(super) const BADGES: Route = Route::new(Badges, "badges", true);
@@ -72,6 +82,7 @@ pub(super) const ANNOUNCEMENTS: Route = Route::new(Analytics, "community_announc
 pub(super) const BOOKS: Route = Route::new(Analytics, "community_books", true);
 pub(super) const CHAPTERS: Route = Route::new(Analytics, "community_chapters", true);
 pub(super) const ART: Route = Route::new(Library, "character_art", true);
+pub(super) const ART_REPORTS: Route = Route::new(Library, "character_art_reports", false);
 pub(super) const LIKES: Route = Route::new(Library, "character_art_likes", false);
 pub(super) const BOOK_REVIEWS: Route = Route::new(BookReviews, "book_reviews", true);
 pub(super) const CHAPTER_REVIEWS: Route = Route::new(ChapterReviews, "chapter_reviews", true);
@@ -82,6 +93,8 @@ pub(super) const ACHIEVEMENTS: Route = Route::new(Auth, "user_achievements", fal
 
 pub(super) const GET_BADGES: Route = Route::new(Badges, "rpc/get_user_badges", false);
 pub(super) const IS_ADMIN: Route = Route::new(Auth, "rpc/is_user_admin", false);
+pub(super) const DONOR_RANK: Route = Route::new(Analytics, "rpc/get_user_donation_rank", false);
+pub(super) const DONOR_BADGES: Route = Route::new(Analytics, "rpc/get_user_donation_badges", false);
 pub(super) const DONATIONS: Route = Route::new(Analytics, "rpc/get_donation_leaderboard", true);
 pub(super) const SYNC_STATS: Route = Route::new(Auth, "rpc/sync_reading_stats", false);
 pub(super) const RATE: Route = Route::new(Analytics, "rpc/rate_chapter", false);
@@ -234,12 +247,17 @@ impl<'db> Client<'db> {
     }
 
     pub(super) fn reader_count(&self, above: Option<i64>) -> Result<usize> {
-        let mut query = vec![("select", "total_reading_time_minutes".to_owned()), ("limit", "1".into())];
+        let mut query = vec![
+            ("select", "total_reading_time_minutes".to_owned()),
+            ("limit", "1".into()),
+        ];
         if let Some(minutes) = above {
             query.push(("total_reading_time_minutes", format!("gt.{minutes}")));
         }
         self.rest(LEADERBOARD, "HEAD", &query, None, Some("count=exact"))?
-            .as_u64().and_then(|value| usize::try_from(value).ok()).ok_or_else(|| INVALID.into())
+            .as_u64()
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or_else(|| INVALID.into())
     }
 
     fn rest(
@@ -276,9 +294,9 @@ impl<'db> Client<'db> {
         let batch_write = prefer.is_some() && body.as_ref().is_some_and(Value::is_array);
         self.current()?;
         if method == "HEAD" {
-            let (status, range) = service_http::project_head_range(
-                url.as_str(), &headers, self.remaining(REQUEST)?,
-            ).map_err(network)?;
+            let (status, range) =
+                service_http::project_head_range(url.as_str(), &headers, self.remaining(REQUEST)?)
+                    .map_err(network)?;
             self.current()?;
             success(status)?;
             return Ok(Value::from(exact_count(range.as_deref())?));
@@ -351,7 +369,10 @@ impl<'db> Client<'db> {
             &[
                 ("user_id", format!("eq.{}", self.user()?)),
                 ("title_id", format!("eq.{title}")),
-                ("is_active", if active { "not.is.true" } else { "is.true" }.into()),
+                (
+                    "is_active",
+                    if active { "not.is.true" } else { "is.true" }.into(),
+                ),
                 ("select", "user_id,title_id,is_active".into()),
             ],
             Some(json!({"is_active":active})),

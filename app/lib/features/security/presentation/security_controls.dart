@@ -228,10 +228,7 @@ class SecurityControls extends StatelessWidget {
               value: profile.hideCovers,
               onChanged: saving
                   ? null
-                  : (value) => _save(
-                      context,
-                      controller.setHideCovers(value),
-                    ),
+                  : (value) => _save(context, controller.setHideCovers(value)),
             ),
           ],
         ),

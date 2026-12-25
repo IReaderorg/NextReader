@@ -16,7 +16,9 @@ import 'fixtures.dart';
 
 class _RegistryStore extends Store {
   @override
-  Future<List<InstalledSource>> load() async => [InstalledSource(testSource, null, true)];
+  Future<List<InstalledSource>> load() async => [
+    InstalledSource(testSource, null, true),
+  ];
 }
 
 class _Search extends TestCatalog {
@@ -30,7 +32,8 @@ class _Search extends TestCatalog {
   }
 }
 
-class _Library extends ChapterLibrary implements SimilarCatalog, SimilarTitleRepository {
+class _Library extends ChapterLibrary
+    implements SimilarCatalog, SimilarTitleRepository {
   @override
   Future<List<int>> similarTitleIds({
     required int? bookId,
@@ -62,7 +65,10 @@ class _Library extends ChapterLibrary implements SimilarCatalog, SimilarTitleRep
 
 Future<SourceLibrary> _show(WidgetTester tester, _Search catalog) async {
   final service = SourceLibrary(
-    _Library(), SourceRegistry(_RegistryStore()), catalog, QueueProbe(),
+    _Library(),
+    SourceRegistry(_RegistryStore()),
+    catalog,
+    QueueProbe(),
   );
   addTearDown(service.dispose);
   final settings = ReadingPreferences(null)
@@ -94,7 +100,9 @@ Future<SourceLibrary> _show(WidgetTester tester, _Search catalog) async {
 
 void main() {
   const search = Key('similar-source-confirm');
-  testWidgets('only the approved term is searched once, on the first page', (tester) async {
+  testWidgets('only the approved term is searched once, on the first page', (
+    tester,
+  ) async {
     final catalog = _Search();
     await _show(tester, catalog);
     await tester.tap(find.text('Tide'));
@@ -110,7 +118,9 @@ void main() {
     expect(find.text(catalog.book.title), findsNothing);
   });
 
-  testWidgets('registry changes revoke an in-flight source search', (tester) async {
+  testWidgets('registry changes revoke an in-flight source search', (
+    tester,
+  ) async {
     final catalog = _Search();
     final service = await _show(tester, catalog);
     await tester.tap(find.byKey(search));

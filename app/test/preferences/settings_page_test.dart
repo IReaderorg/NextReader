@@ -152,7 +152,9 @@ void main() {
       expect(settings.layout, ShelfLayout.list);
       await select(tester, 'Compact Layout');
       final slider = tester.widget<Slider>(find.byType(Slider));
-      final orientation = MediaQuery.orientationOf(tester.element(find.byType(Slider)));
+      final orientation = MediaQuery.orientationOf(
+        tester.element(find.byType(Slider)),
+      );
       final before = settings.columnsFor(orientation);
       slider.onChanged!(6);
       await tester.pump();

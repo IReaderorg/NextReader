@@ -23,17 +23,23 @@ class _CleanupPresetsState extends State<_CleanupPresets> {
             title: s.readingRuleLoadFailed,
             message: s.readingRuleLoadHint,
             action: TextButton(
-              onPressed: () => setState(() => _presets = widget.tools.cleanupPresets()),
+              onPressed: () =>
+                  setState(() => _presets = widget.tools.cleanupPresets()),
               child: Text(s.retry),
             ),
           );
         }
-        if (rows == null) return const Center(child: CircularProgressIndicator());
+        if (rows == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
         return ListView(
           padding: Space.sheet,
           shrinkWrap: true,
           children: [
-            Text(s.cleanupPresets, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              s.cleanupPresets,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: Space.md),
             Text(s.cleanupHint),
             for (final preset in rows)
@@ -108,10 +114,17 @@ class _RulePreviewState extends State<_RulePreview> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   FilledButton(
-                    onPressed: busy ? null : () {
-                      FocusScope.of(context).unfocus();
-                      setState(() => _result = widget.tools.previewRule(widget.entry, _text.text));
-                    },
+                    onPressed: busy
+                        ? null
+                        : () {
+                            FocusScope.of(context).unfocus();
+                            setState(
+                              () => _result = widget.tools.previewRule(
+                                widget.entry,
+                                _text.text,
+                              ),
+                            );
+                          },
                     child: Text(s.cleanupPreview),
                   ),
                   const SizedBox(height: Space.md),
@@ -121,8 +134,13 @@ class _RulePreviewState extends State<_RulePreview> {
                       liveRegion: true,
                       child: error != null
                           ? Text(
-                              (error is RuleFailure ? error.issue : RuleIssue.storage).message(s),
-                              style: TextStyle(color: Theme.of(context).colorScheme.error),
+                              (error is RuleFailure
+                                      ? error.issue
+                                      : RuleIssue.storage)
+                                  .message(s),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                             )
                           : output == null || output == _text.text
                           ? Text(s.cleanupUnchanged)

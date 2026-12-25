@@ -44,7 +44,9 @@ class LibrarySchedule {
 
   static Future<LibrarySchedule> load() async => !supported
       ? const LibrarySchedule()
-      : _read(await _channel.invokeMapMethod<String, Object?>('librarySchedule'));
+      : _read(
+          await _channel.invokeMapMethod<String, Object?>('librarySchedule'),
+        );
 
   Map<String, Object> get _options => {
     'intervalHours': intervalHours,
@@ -58,9 +60,12 @@ class LibrarySchedule {
 
   Future<LibrarySchedule> prepare() async {
     if (!supported) throw PlatformException(code: 'unavailable');
-    return _read(await _channel.invokeMapMethod<String, Object?>(
-      'prepareLibrarySchedule', _options,
-    ));
+    return _read(
+      await _channel.invokeMapMethod<String, Object?>(
+        'prepareLibrarySchedule',
+        _options,
+      ),
+    );
   }
 
   Future<void> save({
@@ -72,7 +77,8 @@ class LibrarySchedule {
       throw PlatformException(code: 'changed');
     }
     if (notifications &&
-        await _channel.invokeMethod<bool>('requestLibraryNotifications') != true) {
+        await _channel.invokeMethod<bool>('requestLibraryNotifications') !=
+            true) {
       throw PlatformException(code: 'permission');
     }
     await _channel.invokeMethod<void>('saveLibrarySchedule', {

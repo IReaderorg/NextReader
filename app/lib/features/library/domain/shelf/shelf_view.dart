@@ -95,10 +95,8 @@ final class ShelfView {
     category: category ?? this.category,
   );
 
-  ShelfView get archive => _copy(
-    category: 0,
-    filters: const {ShelfRule.archived: true},
-  );
+  ShelfView get archive =>
+      _copy(category: 0, filters: const {ShelfRule.archived: true});
 
   ShelfView inCategory(int id) => _copy(category: id);
   ShelfView toggleDisplay(ShelfDisplay option) {

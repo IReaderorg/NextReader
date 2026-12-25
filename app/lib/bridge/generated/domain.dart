@@ -99,6 +99,24 @@ class Category {
           name == other.name;
 }
 
+class Chapter {
+  final String title;
+  final String text;
+
+  const Chapter({required this.title, required this.text});
+
+  @override
+  int get hashCode => title.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Chapter &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          text == other.text;
+}
+
 class ChapterInfo {
   final String title;
   final bool bookmarked;

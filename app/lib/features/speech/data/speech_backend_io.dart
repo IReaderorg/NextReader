@@ -5,5 +5,4 @@ import 'speech_backend_interface.dart';
 SpeechBackend createSpeechBackend(
   ServerSession servers, {
   int Function(bool remote)? mergeLimit,
-}) =>
-    PlatformSpeech(servers: servers, mergeLimit: mergeLimit);
+}) => PlatformSpeech(servers: servers, mergeLimit: mergeLimit);

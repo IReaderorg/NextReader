@@ -1,0 +1,68 @@
+{
+  "artGallery.discord": {
+    "en": "Character art on Discord",
+    "es": "Ilustraciones de personajes en Discord",
+    "fa": "هنر شخصیت‌ها در دیسکورد",
+    "ar": "رسوم الشخصيات على ديسكورد"
+  },
+  "artGallery.description": {
+    "en": "Share a character or see what other readers have made. Reactions and moderation happen in Discord.",
+    "es": "Comparte un personaje o descubre las creaciones de otros lectores. Las reacciones y la moderación están en Discord.",
+    "fa": "شخصیتی را به اشتراک بگذارید یا آثار خوانندگان دیگر را ببینید. واکنش‌ها و نظارت در دیسکورد انجام می‌شود.",
+    "ar": "شارك شخصية أو شاهد أعمال القراء الآخرين. التفاعلات والإشراف على ديسكورد."
+  },
+  "artGallery.open": {
+    "en": "View in Discord",
+    "es": "Ver en Discord",
+    "fa": "مشاهده در دیسکورد",
+    "ar": "عرض في ديسكورد"
+  },
+  "artGallery.empty": {
+    "en": "Your recent posts will appear here.",
+    "es": "Tus publicaciones recientes aparecerán aquí.",
+    "fa": "پست‌های اخیر شما اینجا نمایش داده می‌شوند.",
+    "ar": "ستظهر منشوراتك الأخيرة هنا."
+  },
+  "artGallery.approved": {
+    "en": "Approved artwork",
+    "es": "Ilustraciones aprobadas",
+    "fa": "آثار تأییدشده",
+    "ar": "الرسوم المعتمدة"
+  },
+  "artGallery.titleSearch": {
+    "en": "Find art for this book",
+    "es": "Buscar ilustraciones de este libro",
+    "fa": "یافتن آثار این کتاب",
+    "ar": "البحث عن رسوم لهذا الكتاب"
+  },
+  "artGallery.titleConsent": {
+    "en": "Search for “{0}” in the configured Supabase gallery? This sends the book title. The gallery can return up to 50 approved images.",
+    "es": "¿Buscar «{0}» en la galería de Supabase configurada? Se enviará el título del libro. La galería puede devolver hasta 50 imágenes aprobadas.",
+    "fa": "«{0}» در گالری سوپابیس جستجو شود؟ عنوان کتاب ارسال می‌شود. حداکثر ۵۰ تصویر تأییدشده نمایش داده می‌شود.",
+    "ar": "هل تريد البحث عن «{0}» في معرض Supabase المحدد؟ سيرسل هذا عنوان الكتاب. يمكن عرض ما يصل إلى 50 صورة معتمدة."
+  },
+  "artGallery.detail": {
+    "en": "View artwork",
+    "es": "Ver ilustración",
+    "fa": "مشاهده اثر",
+    "ar": "عرض الرسم"
+  },
+  "artGallery.session": {
+    "en": "Only details of your last 50 posts are kept while the app stays unlocked. Removing an entry leaves the public Discord post in place.",
+    "es": "Solo se guardan los datos de las últimas 50 publicaciones mientras la aplicación esté desbloqueada. Eliminar una entrada conserva la publicación pública en Discord.",
+    "fa": "فقط جزئیات ۵۰ پست اخیر تا زمانی که قفل برنامه باز است نگه داشته می‌شود. حذف مورد از اینجا پست عمومی دیسکورد را حذف نمی‌کند.",
+    "ar": "تُحفظ تفاصيل آخر 50 منشورًا فقط ما دام التطبيق مفتوح القفل. إزالة عنصر لا تحذف المنشور العام في ديسكورد."
+  },
+  "artGallery.found": {
+    "en": "Image models available · {0}",
+    "es": "Modelos de imagen disponibles · {0}",
+    "fa": "مدل‌های تصویر در دسترس · {0}",
+    "ar": "نماذج الصور المتاحة · {0}"
+  },
+  "artGallery.refreshFailed": {
+    "en": "Could not refresh image models. You can still use the current list.",
+    "es": "No se pudieron actualizar los modelos de imagen. Puedes usar la lista actual.",
+    "fa": "تازه‌سازی مدل‌های تصویر انجام نشد. هنوز می‌توانید از فهرست کنونی استفاده کنید.",
+    "ar": "تعذر تحديث نماذج الصور. لا يزال بإمكانك استخدام القائمة الحالية."
+  }
+}

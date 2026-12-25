@@ -135,7 +135,8 @@ class AboutPage extends StatelessWidget {
                       icon: Icons.system_update_alt_rounded,
                       title: s.aboutReleases,
                       subtitle: s.aboutReleasesDetail,
-                      onTap: () => showProjectLink(context, ProjectLink.releases),
+                      onTap: () =>
+                          showProjectLink(context, ProjectLink.releases),
                     ),
                     ActionTile(
                       icon: Icons.new_releases_outlined,
@@ -151,12 +152,14 @@ class AboutPage extends StatelessWidget {
                       icon: Icons.forum_outlined,
                       title: s.communityDiscord,
                       subtitle: s.aboutInvite,
-                      onTap: () => showProjectLink(context, ProjectLink.discord),
+                      onTap: () =>
+                          showProjectLink(context, ProjectLink.discord),
                     ),
                     ActionTile(
                       icon: Icons.code_rounded,
                       title: s.aboutProject,
-                      onTap: () => showProjectLink(context, ProjectLink.repository),
+                      onTap: () =>
+                          showProjectLink(context, ProjectLink.repository),
                     ),
                     ActionTile(
                       icon: Icons.bug_report_outlined,
@@ -167,7 +170,8 @@ class AboutPage extends StatelessWidget {
                       icon: Icons.favorite_border_rounded,
                       title: s.communityDonationLink,
                       subtitle: ProjectLink.donations.url,
-                      onTap: () => showProjectLink(context, ProjectLink.donations),
+                      onTap: () =>
+                          showProjectLink(context, ProjectLink.donations),
                     ),
                     ActionTile(
                       icon: Icons.help_outline_rounded,

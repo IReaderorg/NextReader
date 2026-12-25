@@ -15,6 +15,13 @@ abstract interface class SpeechRepository {
   });
 }
 
+/// Only native playback that can reject a stale chapter and any remote
+/// renderer or network voice at the point of enqueue implements this port.
+abstract interface class LocalSpeechQueue implements SpeechRepository {
+  SpeechState? get latestSpeech;
+  Future<bool> enqueueLocal(String afterId, Narration? chapter);
+}
+
 typedef OlderListeningPosition = ({int offset, bool ambiguous});
 
 /// Device-local, read-only recovery. Browsers have no native listening store.

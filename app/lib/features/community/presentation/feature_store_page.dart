@@ -325,7 +325,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                       if (_profile case final profile?)
                         ListTile(
                           leading: const Icon(Icons.diamond_outlined),
-                          title: Text(l10n.communityStones(profile.spiritStones)),
+                          title: Text(
+                            l10n.communityStones(profile.spiritStones),
+                          ),
                           subtitle: Text(l10n.accountName(profile)),
                         ),
                       if (_badgeError != null)
@@ -425,6 +427,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
       _load();
     }
   }
+
   List<SpiritStoneTransaction> _transactions = const [];
   List<BadgeCatalogItem> _purchasableBadges = const [];
   bool _loading = true;
@@ -441,7 +444,6 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
 
   Future<void> _load() async {
     final request = ++_request;
-    final repository = widget.repository;
     setState(() {
       _loading = true;
       _error = null;
@@ -458,7 +460,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
       TitleShelf? titles;
       CommunityIssue? titleIssue;
       if (profile != null) {
-        if (repository is TitleRepository) {
+        if (widget.repository case TitleRepository repository) {
           try {
             titles = await repository.fetchTitles();
           } catch (error) {
@@ -507,23 +509,36 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   }
 
   Future<void> _changeTitle(_ShopTitle item) async {
-    final repository = widget.repository;
+    final Object repository = widget.repository;
     final profile = _profile;
     final shelf = _titles;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    if (_busy || _loading || repository is! TitleRepository ||
-        profile == null || shelf == null || shelf.scope.isEmpty) return;
+    if (_busy ||
+        _loading ||
+        repository is! TitleRepository ||
+        profile == null ||
+        shelf == null ||
+        shelf.scope.isEmpty) {
+      return;
+    }
     final request = _request;
-    bool current() => mounted && request == _request &&
+    bool current() =>
+        mounted &&
+        request == _request &&
         identical(repository, widget.repository) &&
         ModalRoute.isCurrentOf(context) == true &&
-        security?.sealed != true && security?.coverSession == session;
+        security?.sealed != true &&
+        security?.coverSession == session;
     if (!current()) return;
     final owned = shelf.owned.where((row) => row.id == item.id).firstOrNull;
     final price = item.cost ?? 0;
-    if (owned == null && (!shelf.purchaseEnabled ||
-        price <= 0 || price > profile.spiritStones)) return;
+    if (owned == null &&
+        (!shelf.purchaseEnabled ||
+            price <= 0 ||
+            price > profile.spiritStones)) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       final s = context.l10n;
@@ -549,12 +564,20 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
             cost: price,
           );
           if (mounted && current()) {
-            notify(context, s.communityUnlockedBadge(item.name, s.communityStones(balance)));
+            notify(
+              context,
+              s.communityUnlockedBadge(item.name, s.communityStones(balance)),
+            );
           }
         }
       } catch (error) {
         if (mounted && current()) {
-          notify(context, owned == null ? s.titleCheckBalance : s.communityFailure(communityIssue(error)));
+          notify(
+            context,
+            owned == null
+                ? s.titleCheckBalance
+                : s.communityFailure(communityIssue(error)),
+          );
         }
       }
       // A transport failure can follow a committed change. Never replay a
@@ -731,7 +754,9 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                             ListTile(
                               leading: const Icon(Icons.local_fire_department),
                               title: Text(s.communityDailyReward),
-                              subtitle: Text(s.communityStreak(profile.checkinStreak)),
+                              subtitle: Text(
+                                s.communityStreak(profile.checkinStreak),
+                              ),
                               trailing: FilledButton(
                                 onPressed: _busy ? null : _checkIn,
                                 child: Text(s.communityCheckIn),
@@ -740,10 +765,15 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                             ActionTile(
                               icon: Icons.military_tech_outlined,
                               title: s.badgeStore,
-                              onTap: _busy ? null : () async {
-                                await showFeatureStorePage(context, repository: widget.repository);
-                                if (mounted) await _load();
-                              },
+                              onTap: _busy
+                                  ? null
+                                  : () async {
+                                      await showFeatureStorePage(
+                                        context,
+                                        repository: widget.repository,
+                                      );
+                                      if (mounted) await _load();
+                                    },
                             ),
                           ],
                         ),

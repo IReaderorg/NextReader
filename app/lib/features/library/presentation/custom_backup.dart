@@ -20,7 +20,10 @@ Future<Set<BackupSection>?> chooseBackupSections(BuildContext context) {
             children: [
               Text(s.backupRequiredData),
               const SizedBox(height: Space.md),
-              Text(s.backupOptionalData, style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                s.backupOptionalData,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               for (final section in BackupSection.values)
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -55,7 +58,10 @@ Future<Set<BackupSection>?> chooseBackupSections(BuildContext context) {
               child: Text(s.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, Set<BackupSection>.unmodifiable(chosen)),
+              onPressed: () => Navigator.pop(
+                context,
+                Set<BackupSection>.unmodifiable(chosen),
+              ),
               child: Text(s.backupSaveAs),
             ),
           ],

@@ -66,10 +66,12 @@ pub(super) fn append_chapters(
         .map_err(db_error)?;
     let mut insert = conn.prepare(INSERT_CHAPTER).map_err(db_error)?;
     let mut link = conn.prepare(INSERT_CHAPTER_LINK).map_err(db_error)?;
-    let mut date = conn.prepare(
-        "UPDATE linked_chapters SET uploaded_at_ms=?1
+    let mut date = conn
+        .prepare(
+            "UPDATE linked_chapters SET uploaded_at_ms=?1
          WHERE book_id=?2 AND ordinal=?3 AND uploaded_at_ms IS NOT ?1",
-    ).map_err(db_error)?;
+        )
+        .map_err(db_error)?;
     let mut next = occupied;
     for chapter in chapters {
         let uploaded = chapter.uploaded_at_ms.filter(|date| *date > 0);
@@ -225,7 +227,11 @@ impl LinkedRepository for SqliteLibrary {
 pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
     let version = super::sqlite::schema_version(txn, false)?;
     let genres = if version >= 30 { "genres_json" } else { "NULL" };
-    let uploaded = if version >= 28 { "uploaded_at_ms" } else { "NULL" };
+    let uploaded = if version >= 28 {
+        "uploaded_at_ms"
+    } else {
+        "NULL"
+    };
     let publication = if version >= 27 {
         "NULLIF(publication_status,0)"
     } else {

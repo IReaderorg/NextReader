@@ -7,9 +7,8 @@ import '../domain/library.dart';
 import '../domain/opds.dart';
 
 Future<Book?> showOpdsCatalog(BuildContext context, OpdsCatalog catalog) =>
-    Navigator.of(context).push<Book>(
-      MaterialPageRoute(builder: (_) => _Browser(catalog)),
-    );
+    Navigator.of(context)
+        .push<Book>(MaterialPageRoute(builder: (_) => _Browser(catalog)));
 
 class _Browser extends StatefulWidget {
   const _Browser(this.catalog);
@@ -92,7 +91,11 @@ class _BrowserState extends State<_Browser> {
         final s = context.l10n;
         return AlertDialog(
           scrollable: true,
-          title: Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+          title: Text(
+            entry.title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -123,9 +126,8 @@ class _BrowserState extends State<_Browser> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _importing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.opdsImportFailed)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.opdsImportFailed)));
     }
   }
 
@@ -157,8 +159,10 @@ class _BrowserState extends State<_Browser> {
               Expanded(
                 child: ListView.builder(
                   controller: _scroll,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: 1 + (page?.entries.length ?? 0) + (next == null ? 0 : 1),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount:
+                      1 + (page?.entries.length ?? 0) + (next == null ? 0 : 1),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return Padding(
@@ -179,7 +183,9 @@ class _BrowserState extends State<_Browser> {
                                 labelText: s.opdsAddress,
                                 suffixIcon: IconButton(
                                   tooltip: s.open,
-                                  onPressed: _busy ? null : () => _open(_address.text),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _open(_address.text),
                                   icon: const Icon(Icons.arrow_forward_rounded),
                                 ),
                               ),
@@ -208,8 +214,14 @@ class _BrowserState extends State<_Browser> {
                     final browse = entry.format == 'browse';
                     return ListTile(
                       enabled: !_busy,
-                      leading: Icon(browse ? Icons.folder_outlined : Icons.book_outlined),
-                      title: Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+                      leading: Icon(
+                        browse ? Icons.folder_outlined : Icons.book_outlined,
+                      ),
+                      title: Text(
+                        entry.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       subtitle: Text(
                         [
                           if (entry.author.isNotEmpty) entry.author,
@@ -219,7 +231,9 @@ class _BrowserState extends State<_Browser> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: Icon(browse ? Icons.chevron_right : Icons.download_outlined),
+                      trailing: Icon(
+                        browse ? Icons.chevron_right : Icons.download_outlined,
+                      ),
                       onTap: _busy ? null : () => _select(entry),
                     );
                   },

@@ -64,6 +64,12 @@ fn community_uses_the_library_project_and_keeps_login_tokens_private() {
                 "/rest/v1/users"=>json!([{"id":"reader-7","display_name":"Núria","level":4,"is_admin":true}]),
                 "/rest/v1/rpc/is_user_admin"=>json!(false),
                 "/rest/v1/rpc/get_user_badges"=>json!([]),
+                "/rest/v1/user_titles"=>{
+                    assert!(first.starts_with("GET "));
+                    assert!(first.contains("user_id=eq.reader-7"));
+                    assert!(first.contains("is_active=eq.true"));
+                    json!([{"user_id":"reader-7","title_id":"title_wanderer","title_name":"Wanderer","rarity":"rare","is_active":true}])
+                }
                 "/rest/v1/community_books"=>json!([{"id":"story","title":"A Winter Passage"}]),
                 "/auth/v1/logout"=>json!({}),
                 _=>panic!("unexpected project route {path}"),
@@ -89,6 +95,8 @@ fn community_uses_the_library_project_and_keeps_login_tokens_private() {
     );
     assert_eq!(profile["effectiveName"], "Núria");
     assert_eq!(profile["isAdmin"], false);
+    assert_eq!(profile["activeTitleId"], "title_wanderer");
+    assert_eq!(profile["activeTitleName"], "Wanderer");
     for secret in [
         "sample-private",
         "sample-renewal",
@@ -115,6 +123,13 @@ fn community_uses_the_library_project_and_keeps_login_tokens_private() {
     assert!(rpc_ok(addr, "community_profile", read).is_null());
     let routes = fixture.join().expect("provider");
     assert_eq!(routes.iter().filter(|s| *s == "/rest/v1/users").count(), 1);
+    assert_eq!(
+        routes
+            .iter()
+            .filter(|s| *s == "/rest/v1/user_titles")
+            .count(),
+        1
+    );
 }
 
 #[test]

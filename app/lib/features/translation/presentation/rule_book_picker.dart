@@ -17,11 +17,8 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
   int _offset = 0;
   late Future<List<RuleBook>> _books = _load();
 
-  Future<List<RuleBook>> _load() => widget.tools.booksForRules(
-    widget.kind,
-    query: _applied,
-    offset: _offset,
-  );
+  Future<List<RuleBook>> _load() =>
+      widget.tools.booksForRules(widget.kind, query: _applied, offset: _offset);
 
   void _page(int offset) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -50,7 +47,9 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
     return FutureBuilder(
       future: _books,
       builder: (context, result) {
-        final rows = result.connectionState == ConnectionState.done ? result.data : null;
+        final rows = result.connectionState == ConnectionState.done
+            ? result.data
+            : null;
         final count = rows == null ? 0 : rows.length.clamp(0, _size);
         return ListView.builder(
           controller: _scroll,
@@ -61,7 +60,10 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(s.cleanupBooks, style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    s.cleanupBooks,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: Space.md),
                   TextField(
                     controller: _query,
@@ -111,8 +113,14 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
             final book = rows![index - 1];
             return ListTile(
               key: ValueKey(book.id),
-              contentPadding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-              leading: Icon(Icons.menu_book, color: Theme.of(context).colorScheme.primary),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.sm,
+              ),
+              leading: Icon(
+                Icons.menu_book,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               title: MetadataLabel(book.title, maxLines: 2),
               subtitle: Text(s.cleanupCount(book.count.toString())),
               trailing: const Icon(Icons.chevron_right),

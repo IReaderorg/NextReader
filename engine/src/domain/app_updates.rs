@@ -25,13 +25,18 @@ impl ReleaseCheck {
         // The build metadata in Flutter versions does not affect precedence.
         let update_available = latest.cmp_precedence(current).is_gt();
         let mut characters = notes.trim().chars().filter(|ch| {
-            matches!(*ch, '\n' | '\t') || (!ch.is_control()
-                && !matches!(*ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            matches!(*ch, '\n' | '\t')
+                || (!ch.is_control()
+                    && !matches!(*ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         });
         let mut notes: String = characters.by_ref().take(12_000).collect();
         if characters.next().is_some() {
             notes.push('…');
         }
-        Some(Self { version: latest.to_string(), notes, update_available })
+        Some(Self {
+            version: latest.to_string(),
+            notes,
+            update_available,
+        })
     }
 }

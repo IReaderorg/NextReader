@@ -148,8 +148,9 @@ final class ChapterView {
         }
       }
       final result = switch (order) {
-        ChapterOrder.uploaded =>
-          rows[a].uploadedAtMs!.compareTo(rows[b].uploadedAtMs!),
+        ChapterOrder.uploaded => rows[a].uploadedAtMs!.compareTo(
+          rows[b].uploadedAtMs!,
+        ),
         ChapterOrder.number => switch ((numbers[a], numbers[b])) {
           (final x?, final y?) => x.compareTo(y),
           (_?, null) => -1,
@@ -199,7 +200,8 @@ final class ChapterSearch {
   late final int? number = positiveInteger(
     term.startsWith('#') ? term.substring(1) : term,
   );
-  late final RegExp? pattern = term.isEmpty || (number != null && term.startsWith('#'))
+  late final RegExp? pattern =
+      term.isEmpty || (number != null && term.startsWith('#'))
       ? null
       : RegExp(RegExp.escape(term), caseSensitive: false, unicode: true);
 

@@ -1,15 +1,47 @@
 //! Snapshot the original and scoped rules together, then release SQLite
 //! before running any user-authored matching work.
 use super::chapter_images::{Manifest, manifest_in};
-use super::collection_page::STORAGE;
+use super::collection_page::{self, STORAGE};
 use super::reading_rules::rules_in;
 use super::sqlite::{SqliteLibrary, chapter_in, db_error};
 use super::translations;
-use crate::domain::reading_rules::{
-    ChapterImageLocation, ChapterImages, OpenedChapter, PreparedChapter, apply, apply_with_offsets,
+use crate::domain::{
+    Chapter, ReaderPosition, hex_digest,
+    reading_rules::{
+        ChapterImageLocation, ChapterImages, ChapterPreload, ChapterPreloadEntry, OpenedChapter,
+        PreparedChapter, TextRule, apply, apply_with_offsets,
+    },
+    valid_position_revision,
 };
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
 
 pub(crate) mod position;
+#[cfg(test)]
+mod preload_tests;
+
+const PRELOAD_BYTES: usize = 512 * 1024;
+
+struct Snapshot {
+    raw: Chapter,
+    rules: Vec<TextRule>,
+    manifest: Option<Manifest>,
+}
+
+fn snapshot(conn: &Connection, id: u32, index: u32) -> Result<Snapshot, String> {
+    let raw = chapter_in(conn, id, index)?;
+    let manifest = manifest_in(conn, id, index, &raw.text)?;
+    if raw.text.is_empty() && manifest.is_none() {
+        return Err(STORAGE.into());
+    }
+    // A damaged or oversized rule must not make an offline book unreadable.
+    let rules = rules_in(conn, Some(id)).unwrap_or_default();
+    Ok(Snapshot {
+        raw,
+        rules,
+        manifest,
+    })
+}
 
 pub(crate) fn chapter(db: &str, id: u32, index: u32) -> Result<PreparedChapter, String> {
     Ok(open(db, id, index, false)?.reading)
@@ -21,20 +53,70 @@ pub(crate) fn open(
     index: u32,
     include_translation: bool,
 ) -> Result<OpenedChapter, String> {
-    let (raw, rules, position, manifest, saved) = {
-        let mut library = SqliteLibrary::open(db)?;
+    let (snapshot, entry) = enter(db, id, index, include_translation, None)?.ok_or(STORAGE)?;
+    Ok(OpenedChapter {
+        reading: prepare_chapter(snapshot, id, entry.position)?,
+        translation: entry.translation,
+        translation_unavailable: entry.translation_unavailable,
+    })
+}
+
+/// Read-only and bounded. No history, saved translation lookup or migration.
+/// The caller owns a single prepared chapter, never an engine-side cache.
+pub(crate) fn preload(db: &str, id: u32, index: u32) -> Result<Option<ChapterPreload>, String> {
+    let Some((snapshot, identity)) =
+        collection_page::read(db, |conn| candidate(conn, db, id, index))?
+    else {
+        return Ok(None);
+    };
+    let reading = prepare_chapter(snapshot, id, None)?;
+    if reading.title.len()
+        + reading.original.len()
+        + reading.display.as_ref().map_or(0, String::len)
+        > PRELOAD_BYTES
+    {
+        return Ok(None);
+    }
+    Ok(Some(ChapterPreload { reading, identity }))
+}
+
+pub(crate) fn resume_preload(
+    db: &str,
+    id: u32,
+    index: u32,
+    identity: &str,
+) -> Result<Option<ChapterPreloadEntry>, String> {
+    if !valid_position_revision(identity) {
+        return Ok(None);
+    }
+    Ok(enter(db, id, index, true, Some(identity))?.map(|(_, entry)| entry))
+}
+
+fn enter(
+    db: &str,
+    id: u32,
+    index: u32,
+    include_translation: bool,
+    identity: Option<&str>,
+) -> Result<Option<(Snapshot, ChapterPreloadEntry)>, String> {
+    let (snapshot, position, saved) = {
+        let mut library = if identity.is_some() {
+            SqliteLibrary::open_existing(db)?
+        } else {
+            SqliteLibrary::open(db)?
+        };
         // Legacy imports may need to write. Complete them before the read
         // transaction and never let their failure hide the original chapter.
         let migrated =
             include_translation.then(|| translations::migrate_in(library.connection(), db));
         let tx = library.connection().transaction().map_err(db_error)?;
-        let original = chapter_in(&tx, id, index)?;
-        let manifest = manifest_in(&tx, id, index, &original.text)?;
-        if original.text.is_empty() && manifest.is_none() {
-            return Err(STORAGE.into());
-        }
-        // A damaged or oversized rule must not make an offline book unreadable.
-        let rules = rules_in(&tx, Some(id)).unwrap_or_default();
+        let snapshot = match identity {
+            Some(expected) => match candidate(&tx, db, id, index)? {
+                Some((snapshot, key)) if expected == key => snapshot,
+                _ => return Ok(None),
+            },
+            None => snapshot(&tx, id, index)?,
+        };
         // Keep the text readable even if we cannot authorize a later write.
         let position = position::current(&tx, id).ok();
         let saved = match migrated {
@@ -42,7 +124,7 @@ pub(crate) fn open(
             Some(result) => result.and_then(|()| translations::get_in(&tx, id, index, false)),
         };
         tx.commit().map_err(db_error)?;
-        (original, rules, position, manifest, saved)
+        (snapshot, position, saved)
     };
     // Hash the original after releasing the snapshot. No second read can
     // substitute another edition between the user text and its translation.
@@ -50,8 +132,100 @@ pub(crate) fn open(
     let translation = saved
         .ok()
         .flatten()
-        .filter(|entry| entry.matches(&raw.text))
+        .filter(|entry| entry.matches(&snapshot.raw.text))
         .map(|entry| entry.text);
+    Ok(Some((
+        snapshot,
+        ChapterPreloadEntry {
+            position,
+            translation,
+            translation_unavailable,
+        },
+    )))
+}
+
+fn field(digest: &mut Sha256, value: &[u8]) {
+    digest.update((value.len() as u64).to_be_bytes());
+    digest.update(value);
+}
+
+/// Bind exactly the inputs that make cached content transferable. Exclude
+/// mutable position and saved translations, which are always read on entry.
+fn candidate(
+    conn: &Connection,
+    db: &str,
+    id: u32,
+    index: u32,
+) -> Result<Option<(Snapshot, String)>, String> {
+    // Reject oversized text before copying a chapter. Image payloads stay
+    // in SQLite; manifest_in validates the revision over all image metadata.
+    let seed = conn
+        .query_row(
+            "SELECT b.digest,b.link_revision,b.title,b.author,coalesce(l.source_id,''),
+                coalesce(l.book_url,''),coalesce(k.chapter_url,'')
+         FROM books b JOIN chapters c ON c.book_id=b.id AND c.ordinal=?2
+         LEFT JOIN linked_books l ON l.book_id=b.id
+         LEFT JOIN linked_chapters k ON k.book_id=b.id AND k.ordinal=c.ordinal
+         LEFT JOIN chapter_image_sets i ON i.book_id=b.id AND i.ordinal=c.ordinal
+         WHERE b.id=?1 AND c.available=1 AND octet_length(b.digest)=32
+           AND octet_length(c.title)+octet_length(c.body)<=?3
+           AND coalesce(i.image_count,0) BETWEEN 0 AND 128
+           AND octet_length(b.title)+octet_length(b.author)<=8192
+           AND octet_length(coalesce(l.source_id,''))<=512
+           AND octet_length(coalesce(l.book_url,''))<=8192
+           AND octet_length(coalesce(k.chapter_url,''))<=8192",
+            params![id, index, PRELOAD_BYTES as u32],
+            |row| {
+                let mut digest = Sha256::new()
+                    .chain_update(b"nextreader/preload/v1\0")
+                    .chain_update(id.to_be_bytes())
+                    .chain_update(index.to_be_bytes())
+                    .chain_update(row.get_ref(0)?.as_blob()?)
+                    .chain_update(row.get::<_, u32>(1)?.to_be_bytes());
+                field(&mut digest, db.as_bytes());
+                for column in 2..=6 {
+                    field(&mut digest, row.get_ref(column)?.as_str()?.as_bytes());
+                }
+                Ok(digest)
+            },
+        )
+        .optional()
+        .map_err(db_error)?;
+    let Some(mut digest) = seed else {
+        return Ok(None);
+    };
+    let Ok(snapshot) = snapshot(conn, id, index) else {
+        // A bad manifest or unreadable text must take the normal open path.
+        return Ok(None);
+    };
+    field(&mut digest, snapshot.raw.title.as_bytes());
+    field(&mut digest, snapshot.raw.text.as_bytes());
+    let images = snapshot
+        .manifest
+        .as_ref()
+        .map_or("", |m| m.revision.as_str());
+    field(&mut digest, images.as_bytes());
+    // Include ordering and content even if the user's rule revision was
+    // restored from an older backup. Reuse one buffer for the scoped rules.
+    let mut buffer = Vec::new();
+    for rule in &snapshot.rules {
+        buffer.clear();
+        serde_json::to_writer(&mut buffer, rule).map_err(|_| STORAGE)?;
+        field(&mut digest, &buffer);
+    }
+    Ok(Some((snapshot, hex_digest(&digest.finalize()))))
+}
+
+fn prepare_chapter(
+    snapshot: Snapshot,
+    id: u32,
+    position: Option<ReaderPosition>,
+) -> Result<PreparedChapter, String> {
+    let Snapshot {
+        raw,
+        rules,
+        manifest,
+    } = snapshot;
     let mut offsets: Vec<_> = manifest
         .as_ref()
         .map(|m| {
@@ -71,16 +245,12 @@ pub(crate) fn open(
     let images = manifest
         .map(|m| prepared_images(m, &raw.text, display.as_deref(), offsets))
         .transpose()?;
-    Ok(OpenedChapter {
-        reading: PreparedChapter {
-            title: raw.title,
-            original: raw.text,
-            display,
-            position,
-            images,
-        },
-        translation,
-        translation_unavailable,
+    Ok(PreparedChapter {
+        title: raw.title,
+        original: raw.text,
+        display,
+        position,
+        images,
     })
 }
 
