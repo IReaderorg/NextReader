@@ -175,8 +175,14 @@ pub(super) fn shelf_scan_fields(
     };
     let smart = query.search.is_none() && query.show_smart;
     let uses = |filter| query.filters.iter().any(|entry| entry.filter == filter);
-    let unread = if smart || uses(ShelfFilter::InProgress) || query.order == ShelfOrder::Unread {
+    let unread = if query.order == ShelfOrder::Unread {
         "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0)"
+    } else if smart || uses(ShelfFilter::InProgress) {
+        // ShelfScope only distinguishes none, some and all unread here. Probe
+        // chapter_read_flags across the whole catalog, including offline gaps.
+        "CASE WHEN NOT EXISTS (SELECT 1 FROM chapters WHERE book_id=books.id AND was_read=0) THEN 0
+              WHEN EXISTS (SELECT 1 FROM chapters WHERE book_id=books.id AND was_read=1) THEN 1
+              ELSE books.chapter_count END"
     } else if uses(ShelfFilter::Unread) || uses(ShelfFilter::Finished) {
         "EXISTS (SELECT 1 FROM chapters WHERE book_id=books.id AND was_read=0)"
     } else {
