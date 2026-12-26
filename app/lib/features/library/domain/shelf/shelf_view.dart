@@ -167,8 +167,12 @@ final class ShelfView {
           : choices;
       return ShelfView._(next, _overrides, 0, retained);
     }
-    if (category > 0 && !choices.containsKey(category) && choices.length >= _maxNamed) {
-      final smart = SmartCategory.values.where((c) => choices.containsKey(c.id));
+    if (category > 0 &&
+        !choices.containsKey(category) &&
+        choices.length >= _maxNamed) {
+      final smart = SmartCategory.values.where(
+        (c) => choices.containsKey(c.id),
+      );
       if (choices.length - smart.length >= _maxNamed) return this;
     }
     final updated = {...choices};
@@ -242,11 +246,12 @@ final class ShelfView {
   // preference store's per-value budget, including 10-digit SQLite IDs.
   static const _maxNamed = 10000;
   static const _maxEncoded = 384 * 1024;
-  static final _entry = RegExp(r'^(-?[1-9][0-9]{0,9}):([a-zA-Z]+):([+-])([.+-]{9})$');
+  static final _entry = RegExp(
+    r'^(-?[1-9][0-9]{0,9}):([a-zA-Z]+):([+-])([.+-]{9})$',
+  );
 
-  static bool _validCategory(int id) => id > 0
-      ? id <= 0xffffffff
-      : SmartCategory.byId(id) != null;
+  static bool _validCategory(int id) =>
+      id > 0 ? id <= 0xffffffff : SmartCategory.byId(id) != null;
 
   static ShelfView decode(String value) {
     final extended = value.startsWith('v2/');

@@ -113,15 +113,21 @@ Future<void> showChapterPrompt(
     context.l10n.artSaveHint,
     action: context.l10n.save,
   );
-  if (!context.mounted || !save || !sameSession() || route?.isCurrent == false)
+  if (!context.mounted ||
+      !save ||
+      !sameSession() ||
+      route?.isCurrent == false) {
     return;
+  }
   try {
     final saved = await saveGeneratedArtwork(result.bytes);
-    if (context.mounted && saved && sameSession())
+    if (context.mounted && saved && sameSession()) {
       notify(context, context.l10n.artSaved);
+    }
   } on ArtGenerationFailure {
-    if (context.mounted && sameSession())
+    if (context.mounted && sameSession()) {
       notify(context, context.l10n.artSaveFailed);
+    }
   }
 }
 
@@ -153,8 +159,9 @@ class _PromptEditorState extends State<_PromptEditor> {
         s.providerDiscard,
         action: s.readerLeaveUnsaved,
       );
-      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true)
+      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true) {
         return;
+      }
     }
     Navigator.pop(context);
   }

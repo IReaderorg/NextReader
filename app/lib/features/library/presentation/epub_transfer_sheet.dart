@@ -16,16 +16,17 @@ String importFailureMessage(AppStrings s, Object error, {bool online = false}) {
   return online ? s.opdsImportFailed : s.appHomeImportFailed;
 }
 
-String importIssueMessage(AppStrings s, BookImportIssue issue) => switch (issue) {
-  BookImportIssue.damagedComic => s.appHomeComicInvalid,
-  BookImportIssue.comicLimit => s.appHomeComicLimit,
-  BookImportIssue.unsupportedComic => s.appHomeComicFormat,
-  BookImportIssue.unsupportedScan => s.appHomeScanUnsupported,
-  BookImportIssue.protectedPdf => s.appHomePdfProtected,
-  BookImportIssue.pdfLimit => s.appHomePdfLimit,
-  BookImportIssue.fileLimit => s.appHomeBookLimit,
-  BookImportIssue.countLimit => s.appHomeImportCountLimit,
-};
+String importIssueMessage(AppStrings s, BookImportIssue issue) =>
+    switch (issue) {
+      BookImportIssue.damagedComic => s.appHomeComicInvalid,
+      BookImportIssue.comicLimit => s.appHomeComicLimit,
+      BookImportIssue.unsupportedComic => s.appHomeComicFormat,
+      BookImportIssue.unsupportedScan => s.appHomeScanUnsupported,
+      BookImportIssue.protectedPdf => s.appHomePdfProtected,
+      BookImportIssue.pdfLimit => s.appHomePdfLimit,
+      BookImportIssue.fileLimit => s.appHomeBookLimit,
+      BookImportIssue.countLimit => s.appHomeImportCountLimit,
+    };
 
 /// Shows a structured summary for a newly imported local book (EPUB, CBZ, TXT,
 /// Markdown, or supported PDF).
@@ -178,12 +179,21 @@ Future<SelectedEpubApproval?> showSelectedEpubExportSheet(
   _EpubExportSheet(
     book: book,
     availableChapters: indices.length,
-    selected: (exporter: exporter, indices: indices, readRevision: readRevision, current: current),
+    selected: (
+      exporter: exporter,
+      indices: indices,
+      readRevision: readRevision,
+      current: current,
+    ),
   ),
 );
 
 class _EpubExportSheet extends StatefulWidget {
-  const _EpubExportSheet({required this.book, required this.availableChapters, this.selected});
+  const _EpubExportSheet({
+    required this.book,
+    required this.availableChapters,
+    this.selected,
+  });
 
   final Book book;
   final int availableChapters;
@@ -226,7 +236,8 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
 
   Future<void> _preview({bool? translated, bool? images}) async {
     final source = widget.selected!;
-    if (_pending || _interrupted || ModalRoute.isCurrentOf(context) != true) return;
+    if (_pending || _interrupted || ModalRoute.isCurrentOf(context) != true)
+      return;
     if (!source.current()) {
       setState(() {
         _approvedContent = null;
@@ -247,9 +258,14 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
       includeImages: !_translated && _images,
     );
     try {
-      final review = await source.exporter.previewSelectedEpub(widget.book.id, selection);
+      final review = await source.exporter.previewSelectedEpub(
+        widget.book.id,
+        selection,
+      );
       if (!mounted) return;
-      if (_interrupted || !source.current() || ModalRoute.isCurrentOf(context) != true ||
+      if (_interrupted ||
+          !source.current() ||
+          ModalRoute.isCurrentOf(context) != true ||
           review.readRevision != source.readRevision ||
           review.chapters != selection.indices.length ||
           (!selection.includeImages && review.images != 0)) {
@@ -311,7 +327,8 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                   label: Text(label),
                   selected: _style.family == family,
                   onSelected: (selected) {
-                    if (selected) setState(() => _style = _style.copyWith(family: family));
+                    if (selected)
+                      setState(() => _style = _style.copyWith(family: family));
                   },
                 ),
             ],
@@ -323,7 +340,8 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             max: 32,
             value: _style.fontSize.toDouble(),
             format: (size) => s.readerSpacingPixels(s.formatNumber(size)),
-            onCommit: (n) => setState(() => _style = _style.copyWith(fontSize: n.round())),
+            onCommit: (n) =>
+                setState(() => _style = _style.copyWith(fontSize: n.round())),
           ),
           ReaderOptionSlider(
             label: s.bookFlowEpubHeadingSize,
@@ -331,14 +349,18 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             max: 250,
             value: _style.headingPercent.toDouble(),
             format: s.readerProgressPercent,
-            onCommit: (n) => setState(() => _style = _style.copyWith(headingPercent: n.round())),
+            onCommit: (n) => setState(
+              () => _style = _style.copyWith(headingPercent: n.round()),
+            ),
           ),
           ReaderOptionSlider(
             label: s.paragraphSpacing,
             max: 250,
             value: _style.paragraphSpacing.toDouble(),
             format: s.bookFlowEpubEm,
-            onCommit: (n) => setState(() => _style = _style.copyWith(paragraphSpacing: n.round())),
+            onCommit: (n) => setState(
+              () => _style = _style.copyWith(paragraphSpacing: n.round()),
+            ),
           ),
           _EpubSample(_style),
         ],
@@ -356,17 +378,23 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
     );
     final s = context.l10n;
     final selected = widget.selected;
-    if (selected != null && (_interrupted ||
-        SecurityScope.maybeOf(context)?.sealed == true || !selected.current())) {
+    if (selected != null &&
+        (_interrupted ||
+            SecurityScope.maybeOf(context)?.sealed == true ||
+            !selected.current())) {
       return Padding(
         padding: Space.sheet,
-        child: ListTile(title: Text(s.bookFlowEpubStale), trailing: const CloseButton()),
+        child: ListTile(
+          title: Text(s.bookFlowEpubStale),
+          trailing: const CloseButton(),
+        ),
       );
     }
     final review = _approvedContent?.review;
     final ready = selected != null
         ? review != null
-        : widget.availableChapters == widget.book.count && widget.book.count > 0;
+        : widget.availableChapters == widget.book.count &&
+              widget.book.count > 0;
 
     return SingleChildScrollView(
       padding: Space.sheet,
@@ -417,7 +445,9 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                 liveRegion: true,
                 child: Text(
                   s.bookFlowEpubCounts(review.chapters, review.images),
-                  style: theme.textTheme.titleSmall?.copyWith(color: colors.primary),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.primary,
+                  ),
                 ),
               ),
             if (review?.language case final language? when language.isNotEmpty)
@@ -430,8 +460,12 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             if (_issue case final issue?) ...[
               Semantics(
                 liveRegion: true,
-                child: Text(epubExportMessage(s, issue),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.error)),
+                child: Text(
+                  epubExportMessage(s, issue),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.error,
+                  ),
+                ),
               ),
               if (issue == EpubExportIssue.failed)
                 TextButton(onPressed: _preview, child: Text(s.retry)),
@@ -522,7 +556,11 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
               else
                 SwitchListTile.adaptive(
                   title: Text(s.bookSpacing),
-                  subtitle: Text(_options.relaxedSpacing ? s.bookSpacingExtra : s.bookSpacingNormal),
+                  subtitle: Text(
+                    _options.relaxedSpacing
+                        ? s.bookSpacingExtra
+                        : s.bookSpacingNormal,
+                  ),
                   value: _options.relaxedSpacing,
                   onChanged: (v) => setState(
                     () => _options = _options.copyWith(relaxedSpacing: v),

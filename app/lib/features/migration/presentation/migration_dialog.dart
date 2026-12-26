@@ -8,7 +8,8 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../library/domain/library.dart';
-import '../../library/presentation/chapter_actions/chapter_view.dart' show ChapterSearch;
+import '../../library/presentation/chapter_actions/chapter_view.dart'
+    show ChapterSearch;
 import '../../security/security_controller.dart';
 import '../../sources/domain/registry.dart' show InstalledSource;
 import '../../sources/domain/source.dart';
@@ -33,15 +34,24 @@ Future<bool> showMigration(
   final session = security?.coverSession;
   final preferences = ReadingScope.maybeOf(context);
   final owner = ModalRoute.of(context);
-  bool permitted() => context.mounted && owner?.isActive == true &&
-      security?.sealed != true && security?.coverSession == session &&
-      preferences?.incognito != true && active?.call() != false;
+  bool permitted() =>
+      context.mounted &&
+      owner?.isActive == true &&
+      security?.sealed != true &&
+      security?.coverSession == session &&
+      preferences?.incognito != true &&
+      active?.call() != false;
   if (!permitted() || owner?.isCurrent != true) return false;
   if (target != null) {
     final url = target.book.url;
-    if (url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty ||
-        url.hasFragment || url.origin != target.source.base.origin ||
-        target.source.adult || active == null || confirmTarget == null) {
+    if (url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        url.hasFragment ||
+        url.origin != target.source.base.origin ||
+        target.source.adult ||
+        active == null ||
+        confirmTarget == null) {
       return false;
     }
   }
@@ -49,7 +59,8 @@ Future<bool> showMigration(
       ? await service.migrationSources()
       : <Source>[target.source];
   if (!permitted()) return false;
-  final original = target == null && origin.sourceId == null && origin.legacySourceId != null
+  final original =
+      target == null && origin.sourceId == null && origin.legacySourceId != null
       ? await service.legacySuggestion(book.id, sources)
       : null;
   if (!context.mounted || !permitted() || owner?.isCurrent != true) {
@@ -67,10 +78,16 @@ Future<bool> showMigration(
             service: service,
             sources: sources,
             target: target,
-            original: original == null ? null : (
-              source: original.source,
-              book: (title: book.title, author: book.author, url: original.url),
-            ),
+            original: original == null
+                ? null
+                : (
+                    source: original.source,
+                    book: (
+                      title: book.title,
+                      author: book.author,
+                      url: original.url,
+                    ),
+                  ),
             confirmTarget: confirmTarget,
             active: permitted,
             revision: revision,
@@ -90,7 +107,9 @@ Widget _guardMigration(
     builder: (context, _) {
       final security = SecurityScope.maybeOf(context);
       final preferences = ReadingScope.maybeOf(context);
-      if (security?.sealed != true && preferences?.incognito != true && active()) {
+      if (security?.sealed != true &&
+          preferences?.incognito != true &&
+          active()) {
         return child;
       }
       final route = ModalRoute.of(context);
@@ -169,7 +188,9 @@ class _MigrateState extends State<_Migrate> {
 
   bool _installed(Source source) {
     final entry = widget.service.registry.find(source.id);
-    return entry != null && entry.enabled && identical(entry.source, source) &&
+    return entry != null &&
+        entry.enabled &&
+        identical(entry.source, source) &&
         _entries.contains(entry);
   }
 
@@ -179,7 +200,8 @@ class _MigrateState extends State<_Migrate> {
     final confirmation = _confirmation;
     if (confirmation != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (confirmation.isActive) confirmation.navigator?.removeRoute(confirmation);
+        if (confirmation.isActive)
+          confirmation.navigator?.removeRoute(confirmation);
       });
     }
     query.dispose();
@@ -251,9 +273,13 @@ class _MigrateState extends State<_Migrate> {
       }
     } else {
       // Check just the active link, without loading every chapter again.
-      final link = (await widget.service.library.refreshTargets([id])).firstOrNull;
-      if (link == null || link.bookId != id || link.revision != widget.revision ||
-          (widget.origin.sourceId != null && widget.origin.sourceId != link.sourceId) ||
+      final link = (await widget.service.library.refreshTargets([id]))
+          .firstOrNull;
+      if (link == null ||
+          link.bookId != id ||
+          link.revision != widget.revision ||
+          (widget.origin.sourceId != null &&
+              widget.origin.sourceId != link.sourceId) ||
           (widget.origin.bookUrl != null &&
               widget.origin.bookUrl != link.book.url.toString())) {
         throw const SourceFailure(SourceIssue.changed);
@@ -265,8 +291,13 @@ class _MigrateState extends State<_Migrate> {
   Future<void> _confirmSavedTarget() async {
     await _confirmOrigin();
     if (showOriginal) {
-      final match = await widget.service.legacySuggestion(widget.book.id, widget.sources);
-      if (!_active() || match == null || !identical(match.source, widget.original?.source) ||
+      final match = await widget.service.legacySuggestion(
+        widget.book.id,
+        widget.sources,
+      );
+      if (!_active() ||
+          match == null ||
+          !identical(match.source, widget.original?.source) ||
           match.url != widget.original?.book.url) {
         throw const SourceFailure(SourceIssue.changed);
       }
@@ -283,7 +314,8 @@ class _MigrateState extends State<_Migrate> {
   }
 
   Future<void> _pick(BookMatch match) => _perform(() async {
-    if (!_installed(match.source)) throw const SourceFailure(SourceIssue.changed);
+    if (!_installed(match.source))
+      throw const SourceFailure(SourceIssue.changed);
     await _confirmSavedTarget();
     if (!_active()) return;
     final next = await widget.service.prepareMigration(
@@ -300,7 +332,8 @@ class _MigrateState extends State<_Migrate> {
   });
 
   Future<void> _assign(MigrationRow row) async {
-    if (busy || _stale || !_active() || ModalRoute.isCurrentOf(context) != true) return;
+    if (busy || _stale || !_active() || ModalRoute.isCurrentOf(context) != true)
+      return;
     final current = review!;
     final choice = await sheet<int>(
       context,
@@ -310,14 +343,16 @@ class _MigrateState extends State<_Migrate> {
         _MatchPicker(current, row),
       ),
     );
-    if (!_active() || _stale || choice == null || !identical(current, review)) return;
+    if (!_active() || _stale || choice == null || !identical(current, review))
+      return;
     final choices = {...current.choices};
     if (choice == -2) {
       if (!choices.containsKey(row.index)) return;
       choices.remove(row.index);
     } else {
       final target = choice == -1 ? null : choice;
-      if (choices.containsKey(row.index) && choices[row.index] == target) return;
+      if (choices.containsKey(row.index) && choices[row.index] == target)
+        return;
       choices[row.index] = target;
     }
     await _revise(current, choices);
@@ -341,7 +376,8 @@ class _MigrateState extends State<_Migrate> {
           throw const SourceFailure(SourceIssue.changed);
         }
         for (var i = 0; i < before.length; i++) {
-          if (before[i].index != after[i].index || before[i].title != after[i].title) {
+          if (before[i].index != after[i].index ||
+              before[i].title != after[i].title) {
             throw const SourceFailure(SourceIssue.changed);
           }
         }
@@ -350,7 +386,9 @@ class _MigrateState extends State<_Migrate> {
       });
 
   Future<void> _apply(MigrationReview plan) => _perform(() async {
-    if (_filtered || _stale || !_installed(plan.source) ||
+    if (_filtered ||
+        _stale ||
+        !_installed(plan.source) ||
         !identical(approved, plan) ||
         !identical(review, plan) ||
         plan.plan.matched == 0) {
@@ -358,7 +396,11 @@ class _MigrateState extends State<_Migrate> {
     }
     approved = null;
     await _confirmSavedTarget();
-    if (!_active() || _filtered || _stale || !identical(review, plan) ||
+    if (!mounted ||
+        !_active() ||
+        _filtered ||
+        _stale ||
+        !identical(review, plan) ||
         ModalRoute.isCurrentOf(context) != true) {
       throw const SourceFailure(SourceIssue.changed);
     }
@@ -366,15 +408,19 @@ class _MigrateState extends State<_Migrate> {
   }, apply: true);
 
   Future<void> _undo() async {
-    if (busy || !_active() || widget.undoRevision == null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (busy ||
+        !_active() ||
+        widget.undoRevision == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final s = context.l10n;
     final confirmed = await confirmReaderAction(
       context,
       s.migrationUndoTitle,
       [
         s.bookFlowLibraryBook(widget.book.id, widget.book.title),
-        if (widget.origin.sourceId case final source?) source,
+        ?widget.origin.sourceId,
         s.migrationUndoDetail,
       ].join('\n\n'),
       action: s.undo,
@@ -393,7 +439,8 @@ class _MigrateState extends State<_Migrate> {
   }
 
   Future<void> _back({bool close = false}) async {
-    if (writing || !_active() || ModalRoute.isCurrentOf(context) != true) return;
+    if (writing || !_active() || ModalRoute.isCurrentOf(context) != true)
+      return;
     if (review?.choices.isNotEmpty == true) {
       final s = context.l10n;
       final discard = await confirmReaderAction(
@@ -404,7 +451,13 @@ class _MigrateState extends State<_Migrate> {
         onRoute: (route) => _confirmation = route,
       );
       _confirmation = null;
-      if (!discard || !_active() || writing || ModalRoute.isCurrentOf(context) != true) return;
+      if (!discard) return;
+    }
+    if (!mounted ||
+        !_active() ||
+        writing ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
     }
     if (close || busy) {
       _leaving = true;
@@ -512,7 +565,10 @@ class _MigrateState extends State<_Migrate> {
                           onChoose: _assign,
                           busy: busy || _stale,
                           onFiltered: (filtered) {
-                            if (!mounted || review == null || _filtered == filtered) return;
+                            if (!mounted ||
+                                review == null ||
+                                _filtered == filtered)
+                              return;
                             setState(() {
                               _filtered = filtered;
                               approved = null;
@@ -544,9 +600,15 @@ class _MigrateState extends State<_Migrate> {
               const Divider(height: 1),
               if (plan != null && !_stale && _filtered)
                 TextButton.icon(
-                  onPressed: busy ? null : () => _chapters.currentState?.clearFilters(),
+                  onPressed: busy
+                      ? null
+                      : () => _chapters.currentState?.clearFilters(),
                   icon: const Icon(Icons.filter_alt_off_outlined),
-                  label: Text(s.bookFlowMigrationClear, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  label: Text(
+                    s.bookFlowMigrationClear,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )
               else if (plan != null && !_stale && plan.plan.matched > 0)
                 ConstrainedBox(
@@ -557,14 +619,24 @@ class _MigrateState extends State<_Migrate> {
                     primary: false,
                     child: CheckboxListTile(
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(s.bookFlowReviewedMigration, style: type.bodyMedium),
+                      title: Text(
+                        s.bookFlowReviewedMigration,
+                        style: type.bodyMedium,
+                      ),
                       value: identical(approved, plan),
                       onChanged: busy
                           ? null
                           : (checked) {
-                              if (busy || _filtered || _stale || !_active() ||
-                                  !identical(review, plan)) return;
-                              setState(() => approved = checked == true ? plan : null);
+                              if (busy ||
+                                  _filtered ||
+                                  _stale ||
+                                  !_active() ||
+                                  !identical(review, plan)) {
+                                return;
+                              }
+                              setState(
+                                () => approved = checked == true ? plan : null,
+                              );
                             },
                     ),
                   ),
@@ -577,17 +649,29 @@ class _MigrateState extends State<_Migrate> {
                   children: [
                     TextButton(
                       onPressed: busy ? null : () => _back(),
-                      child: Text(found == null && plan == null && !showOriginal ? s.cancel : s.back),
+                      child: Text(
+                        found == null && plan == null && !showOriginal
+                            ? s.cancel
+                            : s.back,
+                      ),
                     ),
-                    if (plan != null && _stale && problem != SourceIssue.changed &&
+                    if (plan != null &&
+                        _stale &&
+                        problem != SourceIssue.changed &&
                         _installed(plan.source))
                       FilledButton(
-                        onPressed: busy ? null : () => _revise(plan, plan.choices),
+                        onPressed: busy
+                            ? null
+                            : () => _revise(plan, plan.choices),
                         child: Text(s.refresh),
                       )
                     else if (plan != null)
                       FilledButton(
-                        onPressed: busy || _stale || _filtered || !identical(approved, plan)
+                        onPressed:
+                            busy ||
+                                _stale ||
+                                _filtered ||
+                                !identical(approved, plan)
                             ? null
                             : () => _apply(plan),
                         child: Text(s.migrate),
@@ -632,13 +716,20 @@ class _MigrateState extends State<_Migrate> {
         ),
         const SizedBox(height: Space.lg),
         if (showOriginal) ...[
-          SelectableText(target.book.url.toString(), textDirection: TextDirection.ltr),
+          SelectableText(
+            target.book.url.toString(),
+            textDirection: TextDirection.ltr,
+          ),
           const SizedBox(height: Space.lg),
         ],
         Text(s.editionSwitchConsent(target.source.name), style: type.bodyLarge),
         const SizedBox(height: Space.sm),
         for (final origin in origins)
-          Text(origin, textDirection: TextDirection.ltr, style: type.bodyMedium),
+          Text(
+            origin,
+            textDirection: TextDirection.ltr,
+            style: type.bodyMedium,
+          ),
       ],
     );
   }
@@ -659,8 +750,13 @@ class _MigrateState extends State<_Migrate> {
               if (widget.original case final original?)
                 ListTile(
                   leading: const Icon(Icons.link_rounded),
-                  title: Text(context.l10n.legacySourceSuggestion(original.source.name)),
-                  subtitle: Text(original.book.url.host, textDirection: TextDirection.ltr),
+                  title: Text(
+                    context.l10n.legacySourceSuggestion(original.source.name),
+                  ),
+                  subtitle: Text(
+                    original.book.url.host,
+                    textDirection: TextDirection.ltr,
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => setState(() {
                     problem = null;

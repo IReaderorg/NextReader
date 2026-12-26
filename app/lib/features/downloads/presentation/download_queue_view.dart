@@ -12,7 +12,8 @@ bool _sameJob(DownloadJob before, DownloadJob now) =>
     before.state == now.state &&
     before.failure == now.failure &&
     (before.completed == now.completed ||
-        (before.state == DownloadState.queued && now.completed > before.completed));
+        (before.state == DownloadState.queued &&
+            now.completed > before.completed));
 
 bool _selectableJob(DownloadJob job) =>
     job.failure != DownloadFailure.verification &&
@@ -91,7 +92,9 @@ final class _QueueView {
       for (final job in jobs) {
         if (!selection.contains(job.bookId)) continue;
         final old = _indices[job.bookId];
-        if (old == null || old >= previous.length || !_sameJob(previous[old], job)) {
+        if (old == null ||
+            old >= previous.length ||
+            !_sameJob(previous[old], job)) {
           selection.indices.remove(job.bookId);
         }
       }
@@ -130,8 +133,10 @@ final class _QueueView {
       _positions[id] = ids.length;
       ids.add(id);
     }
-    selection.indices.removeWhere((id) =>
-        !_positions.containsKey(id) || !_selectableJob(jobs[_indices[id]!]));
+    selection.indices.removeWhere(
+      (id) =>
+          !_positions.containsKey(id) || !_selectableJob(jobs[_indices[id]!]),
+    );
     final scope = selection.active ? selection.indices : ids;
     for (final id in scope) {
       final job = jobs[_indices[id]!];

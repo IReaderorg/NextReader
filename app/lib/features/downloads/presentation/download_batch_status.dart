@@ -17,7 +17,10 @@ class _BatchStatus extends StatelessWidget {
         _Transfer.pause => (Icons.pause_rounded, s.pause),
         _Transfer.resume => (Icons.play_arrow_rounded, s.resume),
         _Transfer.retry => (Icons.refresh_rounded, s.retry),
-        _Transfer.cancel => (Icons.cancel_outlined, s.bookFlowCancelSelected(progress.total)),
+        _Transfer.cancel => (
+          Icons.cancel_outlined,
+          s.bookFlowCancelSelected(progress.total),
+        ),
       };
       final fraction = progress.total > 0
           ? (progress.done / progress.total).clamp(0.0, 1.0).toDouble()
@@ -26,7 +29,10 @@ class _BatchStatus extends StatelessWidget {
         color: colors.surfaceContainer,
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(
-            Space.lg, Space.xs, Space.sm, Space.sm,
+            Space.lg,
+            Space.xs,
+            Space.sm,
+            Space.sm,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -42,15 +48,20 @@ class _BatchStatus extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          s.bookFlowQueueProgress(progress.done, progress.total),
+                          s.bookFlowQueueProgress(
+                            progress.done,
+                            progress.total,
+                          ),
                           style: theme.textTheme.titleSmall,
                         ),
                         if (progress.stopping)
                           Semantics(
                             liveRegion: true,
-                            child: Text(progress.finished
-                                ? s.bookFlowQueueStopped
-                                : s.bookFlowQueueStopping),
+                            child: Text(
+                              progress.finished
+                                  ? s.bookFlowQueueStopped
+                                  : s.bookFlowQueueStopping,
+                            ),
                           ),
                       ],
                     ),
@@ -88,7 +99,9 @@ class _BatchStatus extends StatelessWidget {
                   liveRegion: progress.finished,
                   child: Text(
                     s.queueIssue(issue),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.error,
+                    ),
                   ),
                 ),
               ],

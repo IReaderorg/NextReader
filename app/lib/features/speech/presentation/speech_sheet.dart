@@ -633,7 +633,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   void _tryReaderStart(SpeechState initial) {
     final device = widget.repository;
-    final positions = widget.repository;
+    final positions = switch (widget.repository) {
+      BookListeningPositions store => store,
+      _ => null,
+    };
     // SpeechFeed emits a synthetic empty state when its channel closes.
     // Only the first live, unoccupied device snapshot can authorize Play.
     if (!_present ||
@@ -644,7 +647,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         initial.chapterId != null ||
         initial.title.isNotEmpty ||
         initial.online ||
-        positions is! BookListeningPositions ||
+        positions == null ||
         initial.progress != 0 ||
         (initial.offset ?? 0) != 0 ||
         initial.sleepDeadline != null ||

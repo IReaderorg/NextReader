@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
 import '../../library/domain/library.dart';
-import '../../migration/domain/migration.dart' show MigrationOrigin, MigrationRepository;
+import '../../migration/domain/migration.dart'
+    show MigrationOrigin, MigrationRepository;
 import '../../sources/domain/source.dart';
 import 'storage_cleanup.dart';
 

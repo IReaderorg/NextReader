@@ -6,7 +6,11 @@ String _issueTotals(AppStrings s, LocalIssueCounts counts) => [
   s.diagnosticsLine(s.localIssuesMemory, s.formatNumber(counts.memory)),
 ].join('\n');
 
-Widget _reportActions(BuildContext context, VoidCallback? copy, {Widget? option}) {
+Widget _reportActions(
+  BuildContext context,
+  VoidCallback? copy, {
+  Widget? option,
+}) {
   final s = context.l10n;
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,7 +122,8 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
     LocalIssueCounts? copying,
   }) async {
     if (_busy || !_active) return false;
-    if (action != null && (expected == null || expected != _counts || !_visible)) {
+    if (action != null &&
+        (expected == null || expected != _counts || !_visible)) {
       return false;
     }
     final request = ++_generation;
@@ -137,7 +142,8 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
           expected: expected,
         );
       } on LocalIssueProblem catch (problem) {
-        if (!current() || action == null || problem != LocalIssueProblem.stale) rethrow;
+        if (!current() || action == null || problem != LocalIssueProblem.stale)
+          rethrow;
         // Never repeat a write using a newly loaded revision.
         stale = true;
         next = await widget.store.issueCounts();
@@ -171,7 +177,11 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
         s.localIssuesEnable,
         [
           s.localIssuesHint,
-          [s.localIssuesFramework, s.localIssuesAsync, s.localIssuesMemory].join('\n'),
+          [
+            s.localIssuesFramework,
+            s.localIssuesAsync,
+            s.localIssuesMemory,
+          ].join('\n'),
           s.localIssuesPrivacy,
         ].join('\n\n'),
         s.enable,
@@ -181,10 +191,16 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
         [s.localIssuesClearHint, _issueTotals(s, shown)].join('\n\n'),
         s.localIssuesClear,
       ),
-      _IssueAction.disable => (s.localIssuesDisable, _issueTotals(s, shown), s.disable),
+      _IssueAction.disable => (
+        s.localIssuesDisable,
+        _issueTotals(s, shown),
+        s.disable,
+      ),
     };
     final confirmed = await confirmReaderAction(
-      context, title, detail,
+      context,
+      title,
+      detail,
       action: button,
       onRoute: (route) {
         if (!_active || generation != _generation) {
@@ -203,11 +219,15 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
     if (_busy || !_visible || widget.copy == null) return;
     final refresh = widget.refresh;
     final shown = _include ? _counts : null;
-    if (_include && (shown == null || !shown.enabled || !await _request(copying: shown))) {
+    if (_include &&
+        (shown == null || !shown.enabled || !await _request(copying: shown))) {
       return;
     }
-    if (!_visible || widget.refresh != refresh ||
-        shown != null && (!_include || _counts != shown)) return;
+    if (!_visible ||
+        widget.refresh != refresh ||
+        shown != null && (!_include || _counts != shown)) {
+      return;
+    }
     if (shown != null) setState(() => _include = false);
     await widget.copy?.call(shown);
   }
@@ -237,9 +257,12 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
                 title: Text(s.localIssuesTitle),
                 subtitle: Text(s.localIssuesHint),
                 value: enabled,
-                onChanged: _busy ? null : (value) => _confirm(
-                  value ? _IssueAction.enable : _IssueAction.disable, counts,
-                ),
+                onChanged: _busy
+                    ? null
+                    : (value) => _confirm(
+                        value ? _IssueAction.enable : _IssueAction.disable,
+                        counts,
+                      ),
               ),
               if (enabled)
                 Padding(
@@ -259,7 +282,9 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
                           ),
                           TextButton.icon(
                             icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: _busy ? null : () => _confirm(_IssueAction.clear, counts),
+                            onPressed: _busy
+                                ? null
+                                : () => _confirm(_IssueAction.clear, counts),
                             label: Text(s.localIssuesClear),
                           ),
                         ],
@@ -270,7 +295,10 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
               if (_problem == LocalIssueProblem.stale)
                 Padding(
                   padding: const EdgeInsets.all(Space.md),
-                  child: Semantics(liveRegion: true, child: Text(s.localIssuesStale)),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(s.localIssuesStale),
+                  ),
                 ),
             ],
           ],
@@ -285,7 +313,8 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
                   title: Text(s.localIssuesInclude),
                   value: _include,
                   onChanged: _busy || widget.copy == null
-                      ? null : (value) => setState(() => _include = value == true),
+                      ? null
+                      : (value) => setState(() => _include = value == true),
                 )
               : null,
         ),

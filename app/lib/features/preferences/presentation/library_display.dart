@@ -110,7 +110,10 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(strings.columns, style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  strings.columns,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
                 const SizedBox(height: Space.xs),
                 OverflowBar(
                   alignment: MainAxisAlignment.spaceBetween,
@@ -134,7 +137,9 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                           ),
                       ],
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: Space.target),
+                        constraints: const BoxConstraints(
+                          minHeight: Space.target,
+                        ),
                         child: Wrap(
                           spacing: Space.xs,
                           crossAxisAlignment: WrapCrossAlignment.center,
@@ -185,7 +190,9 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                   onChangeEnd: (v) {
                     setState(() => _preview = null);
                     if (v.round() ==
-                        (landscape ? widget.landscapeColumns : widget.columns)) {
+                        (landscape
+                            ? widget.landscapeColumns
+                            : widget.columns)) {
                       return;
                     }
                     if (landscape) {

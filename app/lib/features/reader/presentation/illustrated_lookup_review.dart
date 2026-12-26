@@ -1,14 +1,16 @@
 part of 'source_illustrated_action.dart';
 
 Iterable<Widget> _illustratedOrigins(ThemeData theme, List<String> origins) =>
-    origins.map((origin) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Text(
-        origin,
-        textDirection: TextDirection.ltr,
-        style: theme.textTheme.titleSmall,
+    origins.map(
+      (origin) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: Text(
+          origin,
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.titleSmall,
+        ),
       ),
-    ));
+    );
 
 /// List approval and image approval are intentionally independent. The
 /// provider may use different approved origins for these two operations.
@@ -34,8 +36,15 @@ class _IllustratedLookupReview extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(Space.page),
           children: [
-            MetadataLabel(selection.book.title, maxLines: 3, style: theme.textTheme.titleLarge),
-            MetadataLabel(selection.source.name, style: theme.textTheme.bodyMedium),
+            MetadataLabel(
+              selection.book.title,
+              maxLines: 3,
+              style: theme.textTheme.titleLarge,
+            ),
+            MetadataLabel(
+              selection.source.name,
+              style: theme.textTheme.bodyMedium,
+            ),
             const SizedBox(height: Space.xl),
             Text(s.imageReaderLookupTitle, style: theme.textTheme.titleMedium),
             const SizedBox(height: Space.sm),
@@ -47,7 +56,8 @@ class _IllustratedLookupReview extends StatelessWidget {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  problem == SourceIssue.staleModule || problem == SourceIssue.expired
+                  problem == SourceIssue.staleModule ||
+                          problem == SourceIssue.expired
                       ? s.imageReaderLookupExpired
                       : problem.label(s),
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -61,7 +71,11 @@ class _IllustratedLookupReview extends StatelessWidget {
             const SizedBox(height: Space.xl),
             FilledButton(
               onPressed: approve,
-              child: Text(issue == null ? s.imageReaderLoadChapters : s.imageReaderLookupRetry),
+              child: Text(
+                issue == null
+                    ? s.imageReaderLoadChapters
+                    : s.imageReaderLookupRetry,
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -75,7 +89,10 @@ class _IllustratedLookupReview extends StatelessWidget {
 }
 
 class _IllustratedLookupProgress extends StatelessWidget {
-  const _IllustratedLookupProgress({required this.label, required this.onCancel});
+  const _IllustratedLookupProgress({
+    required this.label,
+    required this.onCancel,
+  });
 
   final String label;
   final VoidCallback onCancel;

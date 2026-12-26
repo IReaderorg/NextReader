@@ -19,7 +19,8 @@ class StatisticsDraftGuard<T> extends StatefulWidget {
   final T? savedResult;
 
   @override
-  State<StatisticsDraftGuard<T>> createState() => _StatisticsDraftGuardState<T>();
+  State<StatisticsDraftGuard<T>> createState() =>
+      _StatisticsDraftGuardState<T>();
 }
 
 class _StatisticsDraftGuardState<T> extends State<StatisticsDraftGuard<T>> {
@@ -62,7 +63,9 @@ class _StatisticsDraftGuardState<T> extends State<StatisticsDraftGuard<T>> {
     // current again, without dismissing the overlay or repeating the save.
     if (widget.savedResult != null && ModalRoute.isCurrentOf(context) == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.savedResult != null && ModalRoute.isCurrentOf(context) == true) {
+        if (mounted &&
+            widget.savedResult != null &&
+            ModalRoute.isCurrentOf(context) == true) {
           Navigator.pop<T>(context, widget.savedResult);
         }
       });

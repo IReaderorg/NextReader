@@ -312,8 +312,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     // A previous filter may still own the local catalog read. Only queue
     // the latest revision, even if it also starts at offset zero.
     if (_fetching != null) {
-      if (_section == _Section.saved || _loading && _shown == 0)
+      if (_section == _Section.saved || _loading && _shown == 0) {
         _wanted.add(offset);
+      }
       return;
     }
     final revision = _revision;
@@ -579,8 +580,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           position.minScrollExtent,
           position.maxScrollExtent,
         );
-        if ((target - position.pixels).abs() > .5)
+        if ((target - position.pixels).abs() > .5) {
           position.jumpTo(target.toDouble());
+        }
       });
     }
   }
@@ -1177,8 +1179,9 @@ class _PreviewWindow {
               () => transfer?.result ?? catalog.preview(key.$1, key.$2, key.$3),
             )
             .then((bytes) {
-              if (bytes == null || !identical(_pending?.result, request))
+              if (bytes == null || !identical(_pending?.result, request)) {
                 return null;
+              }
               final size = bytes.buffer.lengthInBytes;
               if (size <= _budget) {
                 while (_images.length >= 8 || _bytes + size > _budget) {
@@ -1422,8 +1425,9 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   }
 
   void _stopPreview(int ticket) {
-    if (!mounted || ticket != _ticket || !widget.current() || _downloading)
+    if (!mounted || ticket != _ticket || !widget.current() || _downloading) {
       return;
+    }
     _detachPreview();
     setState(() {
       _previewStopped = true;
@@ -1587,8 +1591,9 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     if (face.digest == widget.active || widget.compared.contains(face.digest)) {
       final gate = SecurityScope.maybeOf(context);
       final reading = ReadingScope.maybeOf(context);
-      if (!widget.current() || gate?.sealed == true)
+      if (!widget.current() || gate?.sealed == true) {
         return const SizedBox.shrink();
+      }
       return _FontComparison(
         key: ValueKey((
           face.digest,

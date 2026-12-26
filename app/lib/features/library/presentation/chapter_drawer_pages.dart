@@ -16,8 +16,11 @@ class _DrawerPages {
   bool _busy = false;
   bool stale = false;
 
-  bool get _active => identical(owner._pages, this) && owner._open &&
-      owner._pending == null && !stale;
+  bool get _active =>
+      identical(owner._pages, this) &&
+      owner._open &&
+      owner._pending == null &&
+      !stale;
 
   int _start(int index) => index - index % ChapterHeadingWindow.pageSize;
 
@@ -27,10 +30,13 @@ class _DrawerPages {
     if (hit != null) return hit;
     final start = _start(index);
     final rows = start == 0 ? window.first.rows : _pages[start];
-    return rows != null && index - start < rows.length ? rows[index - start] : null;
+    return rows != null && index - start < rows.length
+        ? rows[index - start]
+        : null;
   }
 
-  bool failed(int index) => _pages.containsKey(_start(index)) && at(index) == null;
+  bool failed(int index) =>
+      _pages.containsKey(_start(index)) && at(index) == null;
 
   void retry(int index) {
     if (!_active || !failed(index)) return;
@@ -72,14 +78,16 @@ class _DrawerPages {
     final start = _start(index);
     final rows = await window.page(start, current: current);
     if (!current()) return;
-    if (rows.length != math.min(ChapterHeadingWindow.pageSize, window.total - start)) {
+    if (rows.length !=
+        math.min(ChapterHeadingWindow.pageSize, window.total - start)) {
       throw ChapterFlagsIssue.stale;
     }
     _remember(start, rows);
   }
 
   void _remember(int start, List<ChapterInfo>? rows) {
-    if (_pages.length == 3 && !_pages.containsKey(start)) _pages.remove(_pages.keys.first);
+    if (_pages.length == 3 && !_pages.containsKey(start))
+      _pages.remove(_pages.keys.first);
     _pages[start] = rows;
   }
 
@@ -87,7 +95,8 @@ class _DrawerPages {
     _busy = true;
     final view = owner._target;
     final request = owner._request;
-    bool current() => _active && view == owner._target && request == owner._request;
+    bool current() =>
+        _active && view == owner._target && request == owner._request;
     var changed = false;
     try {
       await loadPage(start, current);

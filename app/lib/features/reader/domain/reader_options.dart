@@ -102,6 +102,7 @@ final class ReaderOptions {
   final ImageTintBlend imageTintBlend;
   final int doubleTapZoomMs;
   final bool trimPageBorders, trimStripBorders;
+
   /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
   final int imageQuarterTurn;
   final int stripQuarterTurn;
@@ -267,7 +268,10 @@ final class ReaderOptions {
     imageGrayscale: imageGrayscale ?? this.imageGrayscale,
     imageInverted: imageInverted ?? this.imageInverted,
     imageTintRgb: (imageTintRgb ?? this.imageTintRgb).clamp(0, 0xffffff),
-    imageTintStrength: (imageTintStrength ?? this.imageTintStrength).clamp(0, 80),
+    imageTintStrength: (imageTintStrength ?? this.imageTintStrength).clamp(
+      0,
+      80,
+    ),
     imageTintBlend: imageTintBlend ?? this.imageTintBlend,
     trimPageBorders: trimPageBorders ?? this.trimPageBorders,
     trimStripBorders: trimStripBorders ?? this.trimStripBorders,
@@ -276,7 +280,8 @@ final class ReaderOptions {
     splitWidePage: splitWidePage ?? this.splitWidePage,
     splitWideReversed: splitWideReversed ?? this.splitWideReversed,
     splitWideStrip: splitWideStrip ?? this.splitWideStrip,
-    splitWideStripReversed: splitWideStripReversed ?? this.splitWideStripReversed,
+    splitWideStripReversed:
+        splitWideStripReversed ?? this.splitWideStripReversed,
     stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
     doubleTapZoomMs: (doubleTapZoomMs ?? this.doubleTapZoomMs).clamp(0, 500),
     stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
@@ -318,7 +323,9 @@ final class ReaderOptions {
   );
 
   static ReadingAction _tapAt(double position, bool invert) {
-    if (!position.isFinite || position < 0 || position > 1 ||
+    if (!position.isFinite ||
+        position < 0 ||
+        position > 1 ||
         (position >= .3 && position <= .7)) {
       return ReadingAction.controls;
     }
@@ -341,9 +348,10 @@ final class ReaderOptions {
     final invert = strip ? invertStripTaps : invertPageTaps;
     final across = rtl ? 1 - x : x;
     return switch (zones) {
-      ImageTapZones.inherit => !strip && tapZones
-          ? _tapAt(across, invertTaps)
-          : ReadingAction.controls,
+      ImageTapZones.inherit =>
+        !strip && tapZones
+            ? _tapAt(across, invertTaps)
+            : ReadingAction.controls,
       ImageTapZones.horizontal => _tapAt(across, invert),
       ImageTapZones.vertical => _tapAt(y, invert),
       ImageTapZones.disabled => ReadingAction.controls,
@@ -372,8 +380,10 @@ final class ReaderOptions {
     if (contentBottom != 0) 'contentBottom': contentBottom,
     if (rightMargin != null) 'rightMargin': rightMargin,
     if (bottomMargin != null) 'bottomMargin': bottomMargin,
-    if (pageTapZones != ImageTapZones.inherit) 'pageTapZones': pageTapZones.name,
-    if (stripTapZones != ImageTapZones.inherit) 'stripTapZones': stripTapZones.name,
+    if (pageTapZones != ImageTapZones.inherit)
+      'pageTapZones': pageTapZones.name,
+    if (stripTapZones != ImageTapZones.inherit)
+      'stripTapZones': stripTapZones.name,
     if (invertPageTaps) 'invertPageTaps': true,
     if (invertStripTaps) 'invertStripTaps': true,
     'tapZones': tapZones,
@@ -389,7 +399,8 @@ final class ReaderOptions {
     if (imageInverted) 'imageInverted': true,
     if (imageTintRgb != 0xffe0aa) 'imageTintRgb': imageTintRgb,
     if (imageTintStrength != 0) 'imageTintStrength': imageTintStrength,
-    if (imageTintBlend != ImageTintBlend.normal) 'imageTintBlend': imageTintBlend.name,
+    if (imageTintBlend != ImageTintBlend.normal)
+      'imageTintBlend': imageTintBlend.name,
     if (trimPageBorders) 'trimPageBorders': true,
     if (trimStripBorders) 'trimStripBorders': true,
     if (imageQuarterTurn != 0) 'imageQuarterTurn': imageQuarterTurn,

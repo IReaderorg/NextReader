@@ -328,14 +328,16 @@ final class EnginePersonalSync
         previewId: result.previewId,
         total: result.total,
         choices: List<BookmarkDifference>.unmodifiable(
-          result.choices.map((row) => (
-            slot: row.slot,
-            book: row.book,
-            chapter: row.chapter,
-            number: row.number,
-            local: row.local,
-            remote: row.remote,
-          )),
+          result.choices.map(
+            (row) => (
+              slot: row.slot,
+              book: row.book,
+              chapter: row.chapter,
+              number: row.number,
+              local: row.local,
+              remote: row.remote,
+            ),
+          ),
         ),
       );
     }, vault: true);
@@ -404,12 +406,14 @@ final class EnginePersonalSync
     PersonalSyncState current, {
     String? previewId,
   }) => _recovery(current, previewId, (db) async {
-    return _recoveryView(await api.personalSyncRecover(
-      db: db,
-      revision: current.revision,
-      approvedUrl: current.destination,
-      previewId: previewId,
-    ));
+    return _recoveryView(
+      await api.personalSyncRecover(
+        db: db,
+        revision: current.revision,
+        approvedUrl: current.destination,
+        previewId: previewId,
+      ),
+    );
   });
 
   @override
@@ -424,13 +428,15 @@ final class EnginePersonalSync
         return (
           preview: _recoveryView(result.preview),
           choices: List<PersonalRecoveryBook>.unmodifiable(
-            result.choices.map((book) => (
-              slot: book.slot,
-              title: book.title,
-              author: book.author,
-              chapters: book.chapters,
-              downloaded: book.downloaded,
-            )),
+            result.choices.map(
+              (book) => (
+                slot: book.slot,
+                title: book.title,
+                author: book.author,
+                chapters: book.chapters,
+                downloaded: book.downloaded,
+              ),
+            ),
           ),
         );
       });
@@ -443,19 +449,22 @@ final class EnginePersonalSync
   }) {
     // Uint32List converts invalid integers by truncation. Reject them before
     // conversion so they cannot point at a different title.
-    if (slots.isEmpty || slots.length > 2000 ||
+    if (slots.isEmpty ||
+        slots.length > 2000 ||
         slots.any((slot) => slot < 0 || slot >= 2000)) {
       throw const PersonalFailure(PersonalIssue.invalid, 'recover');
     }
     final selection = Uint32List.fromList(slots);
     return _recovery(current, previewId, (db) async {
-      return _recoveryView(await api.personalSyncRecoverSelected(
-        db: db,
-        revision: current.revision,
-        approvedUrl: current.destination,
-        previewId: previewId,
-        slots: selection,
-      ));
+      return _recoveryView(
+        await api.personalSyncRecoverSelected(
+          db: db,
+          revision: current.revision,
+          approvedUrl: current.destination,
+          previewId: previewId,
+          slots: selection,
+        ),
+      );
     });
   }
 

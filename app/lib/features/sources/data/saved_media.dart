@@ -28,12 +28,20 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
       final db = await EngineDatabase().path;
       _savedSession(session);
       final row = await api.wasmSavedMediaReview(
-        db: db, dir: dir, selection: wasmSelection(source), bookUrl: book.toString(),
+        db: db,
+        dir: dir,
+        selection: wasmSelection(source),
+        bookUrl: book.toString(),
       );
       _savedSession(session);
       return row == null
           ? null
-          : (token: row.token, title: row.title, kind: row.kind, savedId: row.savedId);
+          : (
+              token: row.token,
+              title: row.title,
+              kind: row.kind,
+              savedId: row.savedId,
+            );
     } on SourceFailure {
       rethrow;
     } catch (error, stack) {
@@ -42,7 +50,10 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
   }
 
   @override
-  Future<SavedMedia> saveMedia(Source source, Uri book, SavedMediaReview review, {
+  Future<SavedMedia> saveMedia(
+    Source source,
+    Uri book,
+    SavedMediaReview review, {
     required bool Function() approved,
   }) async {
     final session = _accessGeneration;
@@ -56,7 +67,10 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
         selection: wasmSelection(source),
         bookUrl: book.toString(),
         reviewed: wire.WasmSavedMediaReview(
-          title: review.title, kind: review.kind, savedId: review.savedId, token: review.token,
+          title: review.title,
+          kind: review.kind,
+          savedId: review.savedId,
+          token: review.token,
         ),
         consent: true,
       );
@@ -70,13 +84,20 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
   }
 
   @override
-  Future<SavedMediaPage> savedMedia({required String query, int? before}) async {
+  Future<SavedMediaPage> savedMedia({
+    required String query,
+    int? before,
+  }) async {
     final session = _accessGeneration;
     try {
       await ensureEngine();
       final db = await EngineDatabase().path;
       _savedSession(session);
-      final page = await api.wasmSavedMediaPage(db: db, query: query, before: before);
+      final page = await api.wasmSavedMediaPage(
+        db: db,
+        query: query,
+        before: before,
+      );
       _savedSession(session);
       return (
         items: List<SavedMedia>.unmodifiable(page.items.map(_savedItem)),
@@ -90,7 +111,10 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
   }
 
   @override
-  Future<void> removeMedia(SavedMedia item, {required bool Function() approved}) async {
+  Future<void> removeMedia(
+    SavedMedia item, {
+    required bool Function() approved,
+  }) async {
     final session = _accessGeneration;
     try {
       await ensureEngine();
@@ -99,8 +123,12 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
       await api.wasmSavedMediaRemove(
         db: db,
         item: wire.WasmSavedMedia(
-          id: item.id, sourceId: item.sourceId, bookUrl: item.url.toString(),
-          title: item.title, kind: item.kind, positionRevision: item.positionRevision,
+          id: item.id,
+          sourceId: item.sourceId,
+          bookUrl: item.url.toString(),
+          title: item.title,
+          kind: item.kind,
+          positionRevision: item.positionRevision,
         ),
         consent: true,
       );

@@ -59,7 +59,8 @@ class _ProblemReviewState extends State<_ProblemReview> {
     _visible = [
       for (final (index, problem) in widget.problems.indexed)
         if ((draft.reason == null || draft.reason == problem.issue) &&
-            (!draft.retryableOnly || _eligible.contains(index))) index,
+            (!draft.retryableOnly || _eligible.contains(index)))
+          index,
     ];
     _retryable = _visible.where(_eligible.contains).toList(growable: false);
   }
@@ -102,7 +103,9 @@ class _ProblemReviewState extends State<_ProblemReview> {
     final retry = widget.canRetry && problem.canRetry;
     final visible = _visible;
     void toggle() {
-      if (!identical(visible, _visible) || ModalRoute.isCurrentOf(context) != true) return;
+      if (!identical(visible, _visible) ||
+          ModalRoute.isCurrentOf(context) != true)
+        return;
       setState(() {
         if (!_selected.add(index)) _selected.remove(index);
       });
@@ -125,7 +128,8 @@ class _ProblemReviewState extends State<_ProblemReview> {
               tooltip: s.bookFlowOpenDetails(problem.title),
               icon: const Icon(Icons.menu_book_outlined),
               onPressed: () {
-                if (identical(visible, _visible)) _finish((book: problem, retry: const []));
+                if (identical(visible, _visible))
+                  _finish((book: problem, retry: const []));
               },
             )
           : null,
@@ -172,13 +176,21 @@ class _ProblemReviewState extends State<_ProblemReview> {
                       value: draft.reason,
                       hint: Text(s.bookFlowAllFailureReasons),
                       items: [
-                        DropdownMenuItem(value: null, child: Text(s.bookFlowAllFailureReasons)),
+                        DropdownMenuItem(
+                          value: null,
+                          child: Text(s.bookFlowAllFailureReasons),
+                        ),
                         for (final issue in _reasons)
-                          DropdownMenuItem(value: issue, child: Text(issue.label(s))),
+                          DropdownMenuItem(
+                            value: issue,
+                            child: Text(issue.label(s)),
+                          ),
                       ],
-                      onChanged: (reason) => _changeFilter(reason, draft.retryableOnly),
+                      onChanged: (reason) =>
+                          _changeFilter(reason, draft.retryableOnly),
                     ),
-                  if (_eligible.isNotEmpty && _eligible.length < widget.problems.length)
+                  if (_eligible.isNotEmpty &&
+                      _eligible.length < widget.problems.length)
                     FilterChip(
                       label: Text(s.bookFlowRetryableOnly),
                       selected: draft.retryableOnly,
@@ -188,7 +200,12 @@ class _ProblemReviewState extends State<_ProblemReview> {
                     const SizedBox(height: Space.sm),
                     Semantics(
                       liveRegion: true,
-                      child: Text(s.bookFlowVisibleFailures(visible.length, widget.problems.length)),
+                      child: Text(
+                        s.bookFlowVisibleFailures(
+                          visible.length,
+                          widget.problems.length,
+                        ),
+                      ),
                     ),
                     TextButton(
                       onPressed: () => _changeFilter(null, false),
@@ -196,16 +213,29 @@ class _ProblemReviewState extends State<_ProblemReview> {
                     ),
                   ] else if (widget.problems.length < widget.total) ...[
                     const SizedBox(height: Space.sm),
-                    Text(s.bookFlowFailuresShown(widget.problems.length, widget.total)),
+                    Text(
+                      s.bookFlowFailuresShown(
+                        widget.problems.length,
+                        widget.total,
+                      ),
+                    ),
                   ],
                   if (retryable.isNotEmpty)
                     TextButton.icon(
-                      icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
-                      label: Text(all
-                          ? filtered ? s.bookFlowDeselectVisible : s.deselectAll
-                          : s.bookFlowSelectRetryable(retryable.length)),
+                      icon: Icon(
+                        all ? Icons.deselect_rounded : Icons.select_all_rounded,
+                      ),
+                      label: Text(
+                        all
+                            ? filtered
+                                  ? s.bookFlowDeselectVisible
+                                  : s.deselectAll
+                            : s.bookFlowSelectRetryable(retryable.length),
+                      ),
                       onPressed: () {
-                        if (!identical(visible, _visible) || ModalRoute.isCurrentOf(context) != true) return;
+                        if (!identical(visible, _visible) ||
+                            ModalRoute.isCurrentOf(context) != true)
+                          return;
                         setState(() {
                           if (all) {
                             _selected.removeAll(retryable);
@@ -221,7 +251,10 @@ class _ProblemReviewState extends State<_ProblemReview> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.lg,
+            vertical: Space.sm,
+          ),
           child: Wrap(
             alignment: WrapAlignment.end,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -238,20 +271,27 @@ class _ProblemReviewState extends State<_ProblemReview> {
               ),
               if (retryable.isNotEmpty)
                 FilledButton(
-                  onPressed: chosen.isEmpty ? null : () {
-                    if (!identical(visible, _visible) || !chosen.every(_selected.contains)) return;
-                    _finish((
-                      book: null,
-                      retry: List<RefreshProblem>.unmodifiable([
-                        for (final index in chosen) widget.problems[index],
-                      ]),
-                    ));
-                  },
+                  onPressed: chosen.isEmpty
+                      ? null
+                      : () {
+                          if (!identical(visible, _visible) ||
+                              !chosen.every(_selected.contains))
+                            return;
+                          _finish((
+                            book: null,
+                            retry: List<RefreshProblem>.unmodifiable([
+                              for (final index in chosen)
+                                widget.problems[index],
+                            ]),
+                          ));
+                        },
                   child: Semantics(
                     liveRegion: true,
-                    child: Text(hidden > 0
-                        ? s.bookFlowRetryVisible(chosen.length)
-                        : s.bookFlowRetrySelected(chosen.length)),
+                    child: Text(
+                      hidden > 0
+                          ? s.bookFlowRetryVisible(chosen.length)
+                          : s.bookFlowRetrySelected(chosen.length),
+                    ),
                   ),
                 ),
             ],

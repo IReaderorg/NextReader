@@ -166,7 +166,8 @@ class _ReaderNavigationState extends State<ReaderNavigation>
     final t = Curves.easeOutCubic.transform(controller.value);
     _from = {
       for (final item in ReaderTab.values)
-        item: (_from[item] ?? 0.0) * (1.0 - t) +
+        item:
+            (_from[item] ?? 0.0) * (1.0 - t) +
             (item == oldWidget.selected ? t : 0.0),
     };
     controller.forward(from: 0);
@@ -210,7 +211,8 @@ class _ReaderNavigationState extends State<ReaderNavigation>
     final showLabels = widget.rail
         ? !small || (size.height >= 340 && labelSize <= 18)
         : labelSize <= 18 && size.height >= 360;
-    final contrast = MediaQuery.highContrastOf(context) ||
+    final contrast =
+        MediaQuery.highContrastOf(context) ||
         colors.surface == colors.surfaceContainerHighest;
     final destinations = [
       for (final item in ReaderTab.values)
@@ -265,13 +267,15 @@ class _ReaderNavigationState extends State<ReaderNavigation>
     }
     return RepaintBoundary(
       child: Material(
-        color: theme.navigationBarTheme.backgroundColor ?? colors.surfaceContainer,
+        color:
+            theme.navigationBarTheme.backgroundColor ?? colors.surfaceContainer,
         child: SafeArea(
           top: false,
           minimum: const EdgeInsets.all(Space.xs),
           child: Row(
             children: [
-              for (final destination in destinations) Expanded(child: destination),
+              for (final destination in destinations)
+                Expanded(child: destination),
             ],
           ),
         ),
@@ -294,8 +298,10 @@ class _ReaderNavigationState extends State<ReaderNavigation>
       children: [
         FadeTransition(
           opacity: controller.drive(
-            Tween<double>(begin: start, end: target)
-                .chain(CurveTween(curve: Curves.easeOutCubic)),
+            Tween<double>(
+              begin: start,
+              end: target,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
           ),
           child: DecoratedBox(decoration: pill),
         ),
@@ -317,7 +323,9 @@ class _ReaderNavigationState extends State<ReaderNavigation>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final indicator = contrast ? colors.primary : colors.secondaryContainer;
-    final selectedIcon = contrast ? colors.onPrimary : colors.onSecondaryContainer;
+    final selectedIcon = contrast
+        ? colors.onPrimary
+        : colors.onSecondaryContainer;
     final label = theme.textTheme.labelMedium?.copyWith(
       color: active ? colors.onSurface : colors.onSurfaceVariant,
       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
@@ -332,7 +340,8 @@ class _ReaderNavigationState extends State<ReaderNavigation>
           : {
               semantics.CustomSemanticsAction(
                 label: item.shortcutTitle(context.l10n),
-              ): () => _shortcut(item),
+              ): () =>
+                  _shortcut(item),
             },
       child: Tooltip(
         message: name,
@@ -363,7 +372,9 @@ class _ReaderNavigationState extends State<ReaderNavigation>
                         Icon(
                           active ? item.icon : item._outline,
                           size: 24,
-                          color: active ? selectedIcon : colors.onSurfaceVariant,
+                          color: active
+                              ? selectedIcon
+                              : colors.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -417,25 +428,33 @@ class HomeToolbar extends StatelessWidget {
     final theme = Theme.of(context);
     final searching = onClose != null;
     final scaler = MediaQuery.textScalerOf(context);
-    final titleSize = theme.appBarTheme.titleTextStyle?.fontSize ??
+    final titleSize =
+        theme.appBarTheme.titleTextStyle?.fontSize ??
         theme.textTheme.titleLarge?.fontSize ??
         22.0;
     final contentHeight = searching
-        ? scaler.scale(theme.textTheme.bodyLarge?.fontSize ?? 16) * 1.5 + Space.section
+        ? scaler.scale(theme.textTheme.bodyLarge?.fontSize ?? 16) * 1.5 +
+              Space.section
         : scaler.scale(titleSize) * 1.4 + Space.lg;
-    final barHeight = math.max(theme.appBarTheme.toolbarHeight ?? 64.0, contentHeight);
+    final barHeight = math.max(
+      theme.appBarTheme.toolbarHeight ?? 64.0,
+      contentHeight,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         // Keep full-size targets on a narrow phone, even when the library
         // exposes category, privacy, search and filter controls together.
         final actionWidth = actions.fold<double>(
           0,
-          (width, child) => width + (child is Tooltip ? Space.xl : Space.target),
+          (width, child) =>
+              width + (child is Tooltip ? Space.xl : Space.target),
         );
-        final reserve = (leading == null ? Space.lg : kToolbarHeight) +
+        final reserve =
+            (leading == null ? Space.lg : kToolbarHeight) +
             scaler.scale(titleSize) * 3 +
             Space.md;
-        final wrap = !searching &&
+        final wrap =
+            !searching &&
             actions.isNotEmpty &&
             actionWidth + reserve > constraints.maxWidth;
         final footer = wrap
@@ -447,7 +466,10 @@ class HomeToolbar extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     primary: false,
                     padding: const EdgeInsets.symmetric(horizontal: Space.xs),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: actions,
+                    ),
                   ),
                 ),
               )

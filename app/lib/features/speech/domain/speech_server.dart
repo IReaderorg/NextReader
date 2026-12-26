@@ -105,6 +105,7 @@ final class ChapterAudioCoverage {
   });
 
   final int clips, available, bytes;
+
   /// Exact coverage for removal. Adding a clip changes this revision.
   final String revision;
 

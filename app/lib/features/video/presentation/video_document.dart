@@ -30,16 +30,18 @@ String playerDocument(
   final cueRules = [
     for (final preset in CaptionSize.values.skip(1))
       'video:not([controls])[data-caption-size="${preset.index}"]::cue {'
-      'font-size:${preset.minimum}rem;'
-      'font-size:clamp(${preset.minimum}rem,${preset.viewport}vmin,${preset.maximum}rem)}',
+          'font-size:${preset.minimum}rem;'
+          'font-size:clamp(${preset.minimum}rem,${preset.viewport}vmin,${preset.maximum}rem)}',
     for (final preset in CaptionContrast.values.skip(1))
       'video:not([controls])[data-caption-contrast="${preset.index}"]::cue {'
-      'background:${color(preset.background)};color:${color(preset.foreground)}}',
+          'background:${color(preset.background)};color:${color(preset.foreground)}}',
   ].join('\n');
   String escape(String text) => const HtmlEscape().convert(text);
   final local = address == null;
-  final initial = !local && seekable && !live && resumeMs > 0 &&
-      resumeMs <= 0xffffffff ? resumeMs : 0;
+  final initial =
+      !local && seekable && !live && resumeMs > 0 && resumeMs <= 0xffffffff
+      ? resumeMs
+      : 0;
   final origin = local ? '' : 'http://127.0.0.1:*';
   final connect = local ? "'none'" : origin;
   final stream = local ? '' : escape(address);
@@ -52,7 +54,9 @@ String playerDocument(
   final speed = escape(s.speed);
   final backward = escape(s.videoRewind);
   final forward = escape(s.videoForward);
-  final repeat = !local || live || !seekable ? '' : '''
+  final repeat = !local || live || !seekable
+      ? ''
+      : '''
     <div id="repeatTools" hidden>
       <button id="markPoint" type="button" aria-describedby="repeatStatus"
         data-start="${escape(s.listeningRepeatStart)}" data-end="${escape(s.listeningRepeatEnd)}">

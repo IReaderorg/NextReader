@@ -14,8 +14,12 @@ import 'speech_backend_interface.dart';
 import 'speech_bridge.dart';
 
 final class PlatformSpeech
-    implements SpeechBackend, OlderListeningPositions, BookListeningPositions,
-        LocalSpeechQueue, VoiceAudition {
+    implements
+        SpeechBackend,
+        OlderListeningPositions,
+        BookListeningPositions,
+        LocalSpeechQueue,
+        VoiceAudition {
   PlatformSpeech({this.servers, this.mergeLimit});
   final int Function(bool remote)? mergeLimit;
   final ServerSession? servers;
@@ -97,7 +101,8 @@ final class PlatformSpeech
     try {
       return await _channel.invokeMethod<bool>('hasBookPosition', {
             'book': _scope('v1:${chapter.bookId}'),
-          }) != false;
+          }) !=
+          false;
     } on MissingPluginException {
       return true;
     } on PlatformException {
@@ -288,8 +293,8 @@ final class PlatformSpeech
   }
 
   @override
-  Future<void> cancelVoicePreview(String requestId) =>
-      _channel.invokeMethod<void>('cancelVoicePreview', {'requestId': requestId});
+  Future<void> cancelVoicePreview(String requestId) => _channel
+      .invokeMethod<void>('cancelVoicePreview', {'requestId': requestId});
 
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) =>

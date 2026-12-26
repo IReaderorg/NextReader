@@ -90,14 +90,10 @@ extension ListeningExtraStrings on AppStrings {
     '{0} of {1} clips saved for this chapter · {2} KiB',
     [formatNumber(available), formatNumber(total), formatNumber(kib)],
   );
-  String get listeningResumeDownload => _text(
-    'listeningExtra.resumeDownload',
-    'Resume chapter download',
-  );
-  String get listeningRemoveChapter => _text(
-    'listeningExtra.removeChapter',
-    'Remove chapter audio',
-  );
+  String get listeningResumeDownload =>
+      _text('listeningExtra.resumeDownload', 'Resume chapter download');
+  String get listeningRemoveChapter =>
+      _text('listeningExtra.removeChapter', 'Remove chapter audio');
   String get listeningRemoveChapterHint => _text(
     'listeningExtra.removeChapterHint',
     'Other chapters that use matching phrases in this voice may also lose those clips.',

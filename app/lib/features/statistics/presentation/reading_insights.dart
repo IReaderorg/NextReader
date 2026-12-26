@@ -237,7 +237,8 @@ class _BadgeStrip extends StatelessWidget {
                           TextButton(
                             onPressed: () => Navigator.pop(context),
                             child: Text(
-                              MaterialLocalizations.of(context).closeButtonLabel,
+                              MaterialLocalizations.of(context)
+                                  .closeButtonLabel,
                             ),
                           ),
                         ],
@@ -253,9 +254,10 @@ class _BadgeStrip extends StatelessWidget {
                               'night_owl' => Icons.nights_stay_rounded,
                               'early_bird' => Icons.wb_sunny_rounded,
                               _ => switch (badge.unit) {
-                                BadgeUnit.day => Icons.local_fire_department_rounded,
-                                BadgeUnit.chapter || BadgeUnit.book =>
-                                  Icons.menu_book_rounded,
+                                BadgeUnit.day =>
+                                  Icons.local_fire_department_rounded,
+                                BadgeUnit.chapter ||
+                                BadgeUnit.book => Icons.menu_book_rounded,
                                 BadgeUnit.quote => Icons.format_quote_rounded,
                                 BadgeUnit.minute => Icons.timer_rounded,
                                 _ => Icons.workspace_premium_rounded,
@@ -445,7 +447,10 @@ Future<void> _showReadingLevel(
           const Divider(height: Space.xl),
           Text(strings.readingClassicRank, style: theme.textTheme.labelLarge),
           progress(
-            strings.insightLevel(profile.level, strings.rankLabel(profile.rank)),
+            strings.insightLevel(
+              profile.level,
+              strings.rankLabel(profile.rank),
+            ),
             strings.insightXp(
               profile.xp,
               profile.unlockedBadges,

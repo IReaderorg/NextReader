@@ -71,12 +71,14 @@ class _SharedEditionsState extends State<_SharedEditions>
       _start = 0;
       _matches = filter.isEmpty
           ? widget.results
-          : widget.results.where((edition) {
-              return edition.contributor.toLowerCase().contains(filter) ||
-                  edition.engine.toLowerCase().contains(filter) ||
-                  edition.from.toLowerCase().contains(filter) ||
-                  edition.to.toLowerCase().contains(filter);
-            }).toList(growable: false);
+          : widget.results
+                .where((edition) {
+                  return edition.contributor.toLowerCase().contains(filter) ||
+                      edition.engine.toLowerCase().contains(filter) ||
+                      edition.from.toLowerCase().contains(filter) ||
+                      edition.to.toLowerCase().contains(filter);
+                })
+                .toList(growable: false);
     });
   }
 

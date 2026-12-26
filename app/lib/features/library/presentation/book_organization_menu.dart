@@ -30,7 +30,9 @@ class _BookOrganizationMenuState extends State<BookOrganizationMenu> {
         final data = result.data;
         if (data == null) {
           return ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 2 * kMinInteractiveDimension),
+            constraints: const BoxConstraints(
+              minHeight: 2 * kMinInteractiveDimension,
+            ),
             child: Center(
               child: Text(result.hasError ? s.shelfLoadFailed : s.loading),
             ),

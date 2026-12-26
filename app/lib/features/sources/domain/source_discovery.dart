@@ -16,12 +16,28 @@ extension DiscoverySection on DiscoveryOption {
   };
 
   bool availableFor({required bool book}) => switch (kind) {
-    'author' || 'related' || 'franchise' || 'order' || 'editions' ||
-    'groups' || 'servers' || 'schedule' => book,
+    'author' ||
+    'related' ||
+    'franchise' ||
+    'order' ||
+    'editions' ||
+    'groups' ||
+    'servers' ||
+    'schedule' => book,
     'creator' || 'studio' || 'cast' || 'collection' => true,
-    'home' || 'popular' || 'latest' || 'trending' || 'ranking' ||
-    'recommendations' || 'calendar' || 'tags' || 'genres' ||
-    'search' || 'suggest' || 'externalId' || 'directLink' => !book,
+    'home' ||
+    'popular' ||
+    'latest' ||
+    'trending' ||
+    'ranking' ||
+    'recommendations' ||
+    'calendar' ||
+    'tags' ||
+    'genres' ||
+    'search' ||
+    'suggest' ||
+    'externalId' ||
+    'directLink' => !book,
     _ => false,
   };
 }

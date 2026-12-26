@@ -630,8 +630,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   }
 
   Future<void> _load() async {
-    if (_loading || _restricted || ModalRoute.isCurrentOf(context) != true)
+    if (_loading || _restricted || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -703,8 +704,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   }
 
   Future<void> _details(CharacterArtItem art) async {
-    if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true)
+    if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     final request = _request;
     final thumbnail = _thumbnails[_key(art)];
     if (thumbnail != null) {

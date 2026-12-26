@@ -212,7 +212,9 @@ class ReadingClock implements StatisticsRepository, DetailedReadingStats {
     }
     final reset = _writes.then((_) async {
       if (_closed || epoch != _generation) return false;
-      final applied = await (owner as DetailedReadingStats).applyReset(revision);
+      final applied = await (owner as DetailedReadingStats).applyReset(
+        revision,
+      );
       // A stale review made no change. Keep the unflushed interval too.
       // An uncertain transport failure must never replay cleared activity.
       if (!applied && tail != null) await _record(tail, epoch);

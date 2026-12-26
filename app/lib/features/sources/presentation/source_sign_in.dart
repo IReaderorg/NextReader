@@ -22,7 +22,10 @@ Future<void> _manageAccount(
       row: row,
     ),
   );
-  if (!context.mounted || change == null || security.sealed || reading.incognito ||
+  if (!context.mounted ||
+      change == null ||
+      security.sealed ||
+      reading.incognito ||
       !identical(registry.find(entry.source.id), entry) ||
       !identical(SecurityScope.maybeOf(context), security) ||
       !identical(ReadingScope.maybeOf(context), reading)) {
@@ -57,7 +60,8 @@ class _AccountReview extends StatefulWidget {
   State<_AccountReview> createState() => _AccountReviewState();
 }
 
-class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObserver {
+class _AccountReviewState extends State<_AccountReview>
+    with WidgetsBindingObserver {
   late final StreamSubscription<void> _changes;
   final _clock = Stopwatch()..start();
   final _tick = ValueNotifier<int>(0);
@@ -153,7 +157,9 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
     _prompt = null;
     _pending = false;
     _browserError = false;
-    if (!connected && old != null) _cancel(widget.accounts, widget.entry.source, old.attempt);
+    if (!connected && old != null) {
+      _cancel(widget.accounts, widget.entry.source, old.attempt);
+    }
   }
 
   @override
@@ -185,6 +191,7 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
         _tick.value++;
       }
     }
+
     update();
     if (_prompt != null && !_hidden) {
       // Only repaint the countdown. Authorization is checked by explicit tap.
@@ -194,16 +201,27 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
 
   bool _official(SourceAccountPrompt prompt) {
     final site = prompt.website;
-    return site.scheme == 'https' && site.host.isNotEmpty &&
-        site.userInfo.isEmpty && !site.hasQuery && !site.hasFragment &&
-        site.origin == widget.row.origin && prompt.attempt.isNotEmpty &&
-        prompt.code.isNotEmpty && prompt.waitSeconds >= 0 && prompt.expiresSeconds > 0;
+    return site.scheme == 'https' &&
+        site.host.isNotEmpty &&
+        site.userInfo.isEmpty &&
+        !site.hasQuery &&
+        !site.hasFragment &&
+        site.origin == widget.row.origin &&
+        prompt.attempt.isNotEmpty &&
+        prompt.code.isNotEmpty &&
+        prompt.waitSeconds >= 0 &&
+        prompt.expiresSeconds > 0;
   }
 
   Future<void> _openWebsite() async {
     final prompt = _prompt;
-    if (!_approved() || _busy || prompt == null || !_official(prompt) ||
-        _remaining(_deadline) == 0) return;
+    if (!_approved() ||
+        _busy ||
+        prompt == null ||
+        !_official(prompt) ||
+        _remaining(_deadline) == 0) {
+      return;
+    }
     var opened = false;
     try {
       opened = await openExternalBrowser(prompt.website);
@@ -230,7 +248,7 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
         allowRenewal: _renewal,
         approved: _approved,
       );
-      if (!_valid || ModalRoute.of(context)?.isCurrent != true) {
+      if (!mounted || !_valid || ModalRoute.of(context)?.isCurrent != true) {
         _cancel(accounts, source, prompt.attempt);
         return;
       }
@@ -252,9 +270,16 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
 
   Future<void> _finish() async {
     final prompt = _prompt;
-    if (_busy || prompt == null || !_approved() ||
-        _remaining(_retryAt) != 0 || _remaining(_deadline) == 0) return;
-    bool approved() => _approved() && _prompt?.attempt == prompt.attempt &&
+    if (_busy ||
+        prompt == null ||
+        !_approved() ||
+        _remaining(_retryAt) != 0 ||
+        _remaining(_deadline) == 0) {
+      return;
+    }
+    bool approved() =>
+        _approved() &&
+        _prompt?.attempt == prompt.attempt &&
         _remaining(_deadline) != 0;
     setState(() {
       _busy = true;
@@ -263,9 +288,12 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
     });
     try {
       final result = await widget.accounts.finishSignIn(
-        widget.entry.source, widget.row, prompt.attempt, approved: approved,
+        widget.entry.source,
+        widget.row,
+        prompt.attempt,
+        approved: approved,
       );
-      if (!_valid || _prompt?.attempt != prompt.attempt) return;
+      if (!mounted || !_valid || _prompt?.attempt != prompt.attempt) return;
       if (result.connected) {
         _clear(connected: true);
         if (ModalRoute.of(context)?.isCurrent == true) {
@@ -298,13 +326,23 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
     });
     try {
       if (action == _AccountAction.renew && _account.canRenew) {
-        await widget.accounts.renewSignIn(widget.entry.source, widget.row, approved: _approved);
+        await widget.accounts.renewSignIn(
+          widget.entry.source,
+          widget.row,
+          approved: _approved,
+        );
       } else if (action == _AccountAction.disconnect && _managed(widget.row)) {
-        await widget.accounts.forgetSignIn(widget.entry.source, widget.row, approved: _approved);
+        await widget.accounts.forgetSignIn(
+          widget.entry.source,
+          widget.row,
+          approved: _approved,
+        );
       } else {
         return;
       }
-      if (_valid && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context, action);
+      if (mounted && _valid && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, action);
+      }
     } catch (error) {
       if (_valid) _issue = SourceFailure.reason(error);
     } finally {
@@ -336,8 +374,11 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
     if (_closed || _hidden || widget.security.sealed || !_valid) {
       return const SizedBox.shrink();
     }
-    final blocked = _busy || _issue == SourceIssue.staleModule ||
-        _issue == SourceIssue.changed || _issue == SourceIssue.cancelled ||
+    final blocked =
+        _busy ||
+        _issue == SourceIssue.staleModule ||
+        _issue == SourceIssue.changed ||
+        _issue == SourceIssue.cancelled ||
         (_decision != null && _issue == SourceIssue.expired);
     return ListView(
       key: ValueKey((prompt != null, _decision)),
@@ -373,7 +414,10 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
             label: Text(s.openInBrowser),
           ),
           if (_browserError)
-            Text(s.aboutCannotOpen, style: TextStyle(color: theme.colorScheme.error)),
+            Text(
+              s.aboutCannotOpen,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           if (_pending)
             Semantics(liveRegion: true, child: Text(s.sourceAccountPending)),
           ValueListenableBuilder<int>(
@@ -388,7 +432,9 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
                   if (wait > 0) Text(s.sourceAccountWait(wait)),
                   const SizedBox(height: Space.md),
                   FilledButton(
-                    onPressed: blocked || wait > 0 || expires == 0 ? null : _finish,
+                    onPressed: blocked || wait > 0 || expires == 0
+                        ? null
+                        : _finish,
                     child: Text(s.sourceAccountApproved),
                   ),
                 ],
@@ -407,15 +453,24 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
               Text(scope, textDirection: TextDirection.ltr),
           const SizedBox(height: Space.md),
           if (_decision case final action?) ...[
-            Text(action == _AccountAction.renew
-                ? s.sourceAccountRenewConfirm
-                : s.sourceAccountDisconnectHint),
+            Text(
+              action == _AccountAction.renew
+                  ? s.sourceAccountRenewConfirm
+                  : s.sourceAccountDisconnectHint,
+            ),
             const SizedBox(height: Space.md),
             FilledButton(
               onPressed: blocked ? null : () => _change(action),
-              child: Text(action == _AccountAction.renew ? s.sourceAccountRenew : s.disconnect),
+              child: Text(
+                action == _AccountAction.renew
+                    ? s.sourceAccountRenew
+                    : s.disconnect,
+              ),
             ),
-            TextButton(onPressed: _busy ? null : () => _choose(null), child: Text(s.back)),
+            TextButton(
+              onPressed: _busy ? null : () => _choose(null),
+              child: Text(s.back),
+            ),
           ] else ...[
             Text(s.sourceAccessHint),
             if (account.connected) Text(s.sourceAccountConnected),
@@ -435,7 +490,9 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
                 title: Text(s.sourceAccountRenewal),
                 subtitle: Text(s.sourceAccountRenewalHint),
                 value: _renewal,
-                onChanged: blocked ? null : (value) => setState(() => _renewal = value),
+                onChanged: blocked
+                    ? null
+                    : (value) => setState(() => _renewal = value),
               ),
               FilledButton(
                 onPressed: blocked ? null : _begin,
@@ -444,7 +501,9 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
             ],
             if (_managed(widget.row))
               OutlinedButton(
-                onPressed: blocked ? null : () => _choose(_AccountAction.disconnect),
+                onPressed: blocked
+                    ? null
+                    : () => _choose(_AccountAction.disconnect),
                 child: Text(s.disconnect),
               ),
           ],
@@ -453,7 +512,10 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
         if (_issue case final issue?)
           Semantics(
             liveRegion: true,
-            child: Text(_failure(s, issue), style: TextStyle(color: theme.colorScheme.error)),
+            child: Text(
+              _failure(s, issue),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ),
         TextButton(
           onPressed: () {

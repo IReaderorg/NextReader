@@ -247,14 +247,19 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                           toggled: _showEmail,
                           child: TextButton.icon(
                             style: TextButton.styleFrom(foregroundColor: ink),
-                            icon: Icon(_showEmail
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined),
+                            icon: Icon(
+                              _showEmail
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
                             label: Text(
                               _showEmail ? profile.email : s.communityEmail,
-                              textDirection: _showEmail ? TextDirection.ltr : null,
+                              textDirection: _showEmail
+                                  ? TextDirection.ltr
+                                  : null,
                             ),
-                            onPressed: () => setState(() => _showEmail = !_showEmail),
+                            onPressed: () =>
+                                setState(() => _showEmail = !_showEmail),
                           ),
                         ),
                       if (profile.bio.isNotEmpty) ...[

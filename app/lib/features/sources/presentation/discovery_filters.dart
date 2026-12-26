@@ -1,7 +1,9 @@
 part of 'source_discovery.dart';
 
 enum _Facet {
-  include, exclude, ignore;
+  include,
+  exclude,
+  ignore;
 
   String label(AppStrings s) => switch (this) {
     include => s.sourceDiscoverInclude,
@@ -62,11 +64,16 @@ class _DiscoveryFiltersState extends State<_DiscoveryFilters> {
     return PopupMenuButton<int>(
       tooltip: title,
       initialValue: index,
-      onSelected: (value) => setState(() => choose(value < 0 ? null : options[value].key)),
+      onSelected: (value) =>
+          setState(() => choose(value < 0 ? null : options[value].key)),
       itemBuilder: (_) => [
         CheckedPopupMenuItem(value: -1, checked: index < 0, child: Text(empty)),
         for (final (i, option) in options.indexed)
-          CheckedPopupMenuItem(value: i, checked: i == index, child: Text(option.label)),
+          CheckedPopupMenuItem(
+            value: i,
+            checked: i == index,
+            child: Text(option.label),
+          ),
       ],
       child: ListTile(
         title: Text(title),
@@ -119,7 +126,10 @@ class _DiscoveryFiltersState extends State<_DiscoveryFilters> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(s.filterAndSort, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                s.filterAndSort,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: Space.md),
               if (schema.sorts.isNotEmpty ||
                   schema.variants.isNotEmpty ||
@@ -127,14 +137,29 @@ class _DiscoveryFiltersState extends State<_DiscoveryFilters> {
                 SettingsGroup(
                   children: [
                     if (schema.sorts.isNotEmpty)
-                      _choice(s.sortBy, s.sortBySourceOrder, schema.sorts, _sort,
-                          (value) => _sort = value),
+                      _choice(
+                        s.sortBy,
+                        s.sortBySourceOrder,
+                        schema.sorts,
+                        _sort,
+                        (value) => _sort = value,
+                      ),
                     if (schema.variants.isNotEmpty)
-                      _choice(s.sourceDiscoverVariant, s.sourceDiscoverIgnore,
-                          schema.variants, _variant, (value) => _variant = value),
+                      _choice(
+                        s.sourceDiscoverVariant,
+                        s.sourceDiscoverIgnore,
+                        schema.variants,
+                        _variant,
+                        (value) => _variant = value,
+                      ),
                     if (schema.editions.isNotEmpty)
-                      _choice(s.sourceDiscoverEdition, s.sourceDiscoverIgnore,
-                          schema.editions, _edition, (value) => _edition = value),
+                      _choice(
+                        s.sourceDiscoverEdition,
+                        s.sourceDiscoverIgnore,
+                        schema.editions,
+                        _edition,
+                        (value) => _edition = value,
+                      ),
                   ],
                 ),
               if (schema.facets.isNotEmpty) ...[
@@ -144,14 +169,16 @@ class _DiscoveryFiltersState extends State<_DiscoveryFilters> {
             ],
           );
         }
-        if (index <= schema.facets.length) return _facet(schema.facets[index - 1], s);
+        if (index <= schema.facets.length)
+          return _facet(schema.facets[index - 1], s);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: Space.lg),
             FilledButton(onPressed: _apply, child: Text(s.apply)),
             TextButton(
-              onPressed: () => Navigator.pop(context, defaultDiscoverySelection),
+              onPressed: () =>
+                  Navigator.pop(context, defaultDiscoverySelection),
               child: Text(s.reset),
             ),
           ],

@@ -207,9 +207,8 @@ final class EngineDownloads
 
   @override
   Future<DownloadSnapshot> clearReviewed({required int revision}) => _run(
-    (db) async => _map(
-      await api.downloadsClearReviewed(db: db, revision: revision),
-    ),
+    (db) async =>
+        _map(await api.downloadsClearReviewed(db: db, revision: revision)),
   );
 
   @override

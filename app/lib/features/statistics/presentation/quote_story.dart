@@ -116,7 +116,9 @@ class _StoryCard extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: ExcludeSemantics(child: _StoryBrand(ink, compact: true)),
+                        child: ExcludeSemantics(
+                          child: _StoryBrand(ink, compact: true),
+                        ),
                       ),
                       if (card.actions.isNotEmpty)
                         ...card.actions
@@ -150,8 +152,7 @@ class _StoryCard extends StatelessWidget {
                     overflow: preview ? TextOverflow.ellipsis : null,
                   ),
                   for (final value in [
-                    if (card.author.isNotEmpty)
-                      s.statsByAuthor(card.author),
+                    if (card.author.isNotEmpty) s.statsByAuthor(card.author),
                     if (card.chapterTitle.isNotEmpty) card.chapterTitle,
                   ])
                     Padding(
@@ -256,7 +257,8 @@ class _QuoteStoryEditor extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  if (warning != null || failed ||
+                  if (warning != null ||
+                      failed ||
                       box.maxHeight < 460 * scale ||
                       box.maxWidth < 310 * scale) {
                     // Short landscapes and large text need room for wrapped
@@ -316,7 +318,9 @@ class _QuoteStoryEditor extends StatelessWidget {
                   backgroundColor: Colors.black54,
                   foregroundColor: Colors.white,
                 ),
-                onPressed: busy ? null : () => Navigator.maybePop(context, false),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.maybePop(context, false),
                 icon: const Icon(Icons.close),
               ),
               Wrap(
@@ -454,7 +458,9 @@ class _QuoteStoryEditor extends StatelessWidget {
                       child: InkWell(
                         onTap: busy ? null : onEditQuote,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: Space.lg),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: Space.lg,
+                          ),
                           child: Text(
                             s.statsQuotePreview(quote),
                             textAlign: TextAlign.center,

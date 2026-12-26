@@ -196,8 +196,9 @@ class _NoteEditorState extends State<_NoteEditor> {
     setState(() {
       _edited = edited;
       _hasText = text.isNotEmpty;
-      if (_error == _NoteIssue.length || _error == _NoteIssue.query)
+      if (_error == _NoteIssue.length || _error == _NoteIssue.query) {
         _error = null;
+      }
     });
   }
 
@@ -209,8 +210,12 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Future<void> _copyDraft() async {
-    if (!mounted || !_ready || !widget.canRetain(context) || _note.text.isEmpty)
+    if (!mounted ||
+        !_ready ||
+        !widget.canRetain(context) ||
+        _note.text.isEmpty) {
       return;
+    }
     await copyText(context, _note.text);
   }
 
@@ -221,8 +226,9 @@ class _NoteEditorState extends State<_NoteEditor> {
       widget.quote,
       success: context.l10n.noteCopied,
       onFailure: () {
-        if (mounted && _ready)
+        if (mounted && _ready) {
           notify(context, _NoteIssue.copy.message(context.l10n));
+        }
       },
     );
   }
@@ -297,8 +303,9 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (!widget.canRetain(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final dialog = _discardDialog;
-        if (dialog != null && dialog.isActive)
+        if (dialog != null && dialog.isActive) {
           dialog.navigator?.removeRoute(dialog);
+        }
         if (mounted && route != null && route.isActive) {
           route.navigator?.removeRoute(route);
         }

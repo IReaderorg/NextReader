@@ -24,7 +24,11 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     _ => FileIssue.storage,
   };
 
-  MediaFile _file(wire.OfflineMedia row, {int resumeMs = 0, int durationMs = 0}) => (
+  MediaFile _file(
+    wire.OfflineMedia row, {
+    int resumeMs = 0,
+    int durationMs = 0,
+  }) => (
     id: row.id,
     title: row.title,
     quality: row.quality,
@@ -45,16 +49,21 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
       await ensureEngine();
       return await action(_profile ??= await wasmSourcesDirectory());
     } catch (error, stack) {
-      Error.throwWithStackTrace(OfflineMediaError(_issue(error.toString()), error), stack);
+      Error.throwWithStackTrace(
+        OfflineMediaError(_issue(error.toString()), error),
+        stack,
+      );
     }
   }
 
   @override
   Future<List<MediaFile>> list({bool includePositions = false}) async {
     if (includePositions) return (await library(includePositions: true)).files;
-    return _run((dir) async => [
-      for (final item in await api.offlineMediaList(dir: dir)) _file(item),
-    ]);
+    return _run(
+      (dir) async => [
+        for (final item in await api.offlineMediaList(dir: dir)) _file(item),
+      ],
+    );
   }
 
   @override
@@ -97,7 +106,8 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
           if (error.toString() != 'video.storage') rethrow;
           return (
             files: [
-              for (final item in await api.offlineMediaList(dir: dir)) _file(item),
+              for (final item in await api.offlineMediaList(dir: dir))
+                _file(item),
             ],
             details: const <String, OfflineEdition>{},
           );
@@ -106,7 +116,10 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
 
   @override
   Future<MediaFile?> matching(PlaybackLease current) => _run((dir) async {
-    final row = await api.offlineMediaMatching(dir: dir, ticket: current.address);
+    final row = await api.offlineMediaMatching(
+      dir: dir,
+      ticket: current.address,
+    );
     return row == null ? null : _file(row);
   });
 
@@ -208,7 +221,8 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     Future<T> Function(String) action,
   ) {
     final request = _revision;
-    bool active() => request == _revision && lease?.closing != true && allowed();
+    bool active() =>
+        request == _revision && lease?.closing != true && allowed();
     return _run((dir) async {
       if (!active()) throw 'video.permission';
       final result = await action(dir);
@@ -217,10 +231,8 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     });
   }
 
-  SavedCaptionList _captionList(wire.OfflineCaptionList list) => (
-    languages: List.unmodifiable(list.languages),
-    revision: list.revision,
-  );
+  SavedCaptionList _captionList(wire.OfflineCaptionList list) =>
+      (languages: List.unmodifiable(list.languages), revision: list.revision);
 
   @override
   Future<SavedCaptionList?> captionList(String id, {PlaybackLease? ticket}) =>
@@ -244,17 +256,19 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     required int? replace,
     required bool Function() approved,
   }) => _withAccess(current, approved, (dir) async {
-    return _captionList(await api.offlineMediaSaveCaption(
-      dir: dir,
-      id: id,
-      ticket: current.address,
-      index: index,
-      language: language,
-      revision: revision,
-      replace: replace,
-      approved: true,
-      incognito: false,
-    ));
+    return _captionList(
+      await api.offlineMediaSaveCaption(
+        dir: dir,
+        id: id,
+        ticket: current.address,
+        index: index,
+        language: language,
+        revision: revision,
+        replace: replace,
+        approved: true,
+        incognito: false,
+      ),
+    );
   });
 
   @override
@@ -264,23 +278,31 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     required String revision,
     required bool Function() approved,
   }) => _withAccess(null, approved, (dir) async {
-    return _captionList(await api.offlineMediaRemoveCaption(
-      dir: dir,
-      id: id,
-      index: index,
-      revision: revision,
-      approved: true,
-      incognito: false,
-    ));
+    return _captionList(
+      await api.offlineMediaRemoveCaption(
+        dir: dir,
+        id: id,
+        index: index,
+        revision: revision,
+        approved: true,
+        incognito: false,
+      ),
+    );
   });
 
   @override
   Future<String?> personalRevision(
     PlaybackLease current, {
     required bool Function() allowed,
-  }) => _withAccess(current, allowed, (dir) => api.offlinePersonalRevision(
-    dir: dir, ticket: current.address, incognito: false,
-  ));
+  }) => _withAccess(
+    current,
+    allowed,
+    (dir) => api.offlinePersonalRevision(
+      dir: dir,
+      ticket: current.address,
+      incognito: false,
+    ),
+  );
 
   @override
   Future<PersonalCaptions> loadPersonal(
@@ -289,7 +311,10 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     required bool Function() allowed,
   }) => _withAccess(current, allowed, (dir) async {
     final saved = await api.offlinePersonalLoad(
-      dir: dir, ticket: current.address, revision: revision, incognito: false,
+      dir: dir,
+      ticket: current.address,
+      revision: revision,
+      incognito: false,
     );
     return (
       cues: EngineSubtitles.decodeCues(saved.cues),
@@ -305,24 +330,32 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
     required String? revision,
     required PersonalCaptions? captions,
     required bool Function() approved,
-  }) => _withAccess(current, approved, (dir) => api.offlinePersonalSave(
-    dir: dir,
-    ticket: current.address,
-    revision: revision,
-    captions: captions == null
-        ? null
-        : wire.PersonalCaptions(
-            cues: [
-              for (final cue in captions.cues)
-                wire.VideoCue(startMs: cue.startMs, endMs: cue.endMs, text: cue.text),
-            ],
-            delayMs: captions.delayMs,
-            translated: captions.translated,
-            target: captions.target,
-          ),
-    approved: true,
-    incognito: false,
-  ));
+  }) => _withAccess(
+    current,
+    approved,
+    (dir) => api.offlinePersonalSave(
+      dir: dir,
+      ticket: current.address,
+      revision: revision,
+      captions: captions == null
+          ? null
+          : wire.PersonalCaptions(
+              cues: [
+                for (final cue in captions.cues)
+                  wire.VideoCue(
+                    startMs: cue.startMs,
+                    endMs: cue.endMs,
+                    text: cue.text,
+                  ),
+              ],
+              delayMs: captions.delayMs,
+              translated: captions.translated,
+              target: captions.target,
+            ),
+      approved: true,
+      incognito: false,
+    ),
+  );
 
   @override
   Future<void> pause(String id) =>

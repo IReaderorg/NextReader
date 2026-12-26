@@ -73,7 +73,11 @@ abstract interface class IllustratedPageLookup {
 /// may use the network, and page IDs remain opaque outside the engine.
 abstract interface class IllustratedSource {
   Future<List<IllustratedChapter>> illustratedChapters(Source source, Uri book);
-  Future<IllustratedPlan> illustratedPlan(Source source, Uri book, String chapter);
+  Future<IllustratedPlan> illustratedPlan(
+    Source source,
+    Uri book,
+    String chapter,
+  );
   Future<Uint8List> illustratedImage(
     Source source,
     Uri book,
@@ -84,7 +88,11 @@ abstract interface class IllustratedSource {
   });
 
   /// One page ID identifies this exact plan, including all of its requests.
-  Future<void> closeIllustratedPlan(Source source, Uri book, IllustratedPlan plan);
+  Future<void> closeIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedPlan plan,
+  );
 }
 
 typedef IllustratedPosition = ({
@@ -117,13 +125,11 @@ typedef SaveIllustratedPosition = Future<int> Function(
 /// retires this snapshot rather than overwriting another reader's position.
 final class IllustratedProgress {
   IllustratedProgress({
-    required int revision,
+    required this._revision,
     required this.resume,
     required List<IllustratedPosition> bookmarks,
-    required SaveIllustratedPosition save,
-  }) : _revision = revision,
-       _bookmarks = {for (final item in bookmarks) item.chapterKey: item},
-       _save = save;
+    required this._save,
+  }) : _bookmarks = {for (final item in bookmarks) item.chapterKey: item};
 
   final SaveIllustratedPosition _save;
   final Map<String, IllustratedPosition> _bookmarks;
@@ -149,7 +155,11 @@ final class IllustratedProgress {
       if (change == IllustratedChange.resume && resume == position) return true;
       try {
         final next = await _save(
-          _revision, change, position.chapterKey, pageId, position.offset,
+          _revision,
+          change,
+          position.chapterKey,
+          pageId,
+          position.offset,
         );
         if (next != _revision + 1) {
           throw const SourceFailure(SourceIssue.staleModule);

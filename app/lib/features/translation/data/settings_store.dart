@@ -20,8 +20,13 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
 final class SettingsStore
-    implements TranslationRepository, RuleTools, RuleSetPreview, RuleChangeReader,
-        ReadingRuleSelection, TranslationModelCatalog {
+    implements
+        TranslationRepository,
+        RuleTools,
+        RuleSetPreview,
+        RuleChangeReader,
+        ReadingRuleSelection,
+        TranslationModelCatalog {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
@@ -98,13 +103,13 @@ final class SettingsStore
             ),
       savedModels: {
         for (final choice in data.savedModels)
-          ?TranslationProviderKind.values.asNameMap()[choice.provider]:
-              SavedTranslationModel(
-                choice.endpoint,
-                choice.model,
-                contextTokens: choice.contextTokens,
-                paragraphs: choice.paragraphs,
-              ),
+          ?TranslationProviderKind.values
+              .asNameMap()[choice.provider]: SavedTranslationModel(
+            choice.endpoint,
+            choice.model,
+            contextTokens: choice.contextTokens,
+            paragraphs: choice.paragraphs,
+          ),
       },
     );
   });
@@ -168,19 +173,20 @@ final class SettingsStore
   );
 
   @override
-  Future<List<RuleChange>> ruleChanges(String before, String after) =>
-      _run((_) async {
-        final changes = await api.readingRuleChanges(before: before, after: after);
-        return [
-          for (final change in changes)
-            (
-              beforeLine: change.beforeLine,
-              afterLine: change.afterLine,
-              before: change.before,
-              after: change.after,
-            ),
-        ];
-      });
+  Future<List<RuleChange>> ruleChanges(String before, String after) => _run((
+    _,
+  ) async {
+    final changes = await api.readingRuleChanges(before: before, after: after);
+    return [
+      for (final change in changes)
+        (
+          beforeLine: change.beforeLine,
+          afterLine: change.afterLine,
+          before: change.before,
+          after: change.after,
+        ),
+    ];
+  });
 
   @override
   Future<String> previewRule(TextRule entry, String text) =>
@@ -193,14 +199,16 @@ final class SettingsStore
     required bool glossary,
     TextRule? draft,
     required int revision,
-  }) => _run((db) => api.readingRuleSetPreview(
-    db: db,
-    text: text,
-    bookId: bookId,
-    glossary: glossary,
-    draft: draft == null ? null : _wireRule(draft),
-    revision: revision,
-  ));
+  }) => _run(
+    (db) => api.readingRuleSetPreview(
+      db: db,
+      text: text,
+      bookId: bookId,
+      glossary: glossary,
+      draft: draft == null ? null : _wireRule(draft),
+      revision: revision,
+    ),
+  );
 
   Future<void> _edit(
     Future<wire.ReadingPreferences> Function(String) write,
@@ -223,12 +231,14 @@ final class SettingsStore
     required int revision,
   }) {
     final reviewed = List<String>.unmodifiable(ids);
-    return _edit((db) => api.readingRulesSetEnabled(
-      db: db,
-      ids: reviewed,
-      enabled: enabled,
-      revision: revision,
-    ));
+    return _edit(
+      (db) => api.readingRulesSetEnabled(
+        db: db,
+        ids: reviewed,
+        enabled: enabled,
+        revision: revision,
+      ),
+    );
   }
 
   @override

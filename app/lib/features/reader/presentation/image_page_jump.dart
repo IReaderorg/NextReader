@@ -104,7 +104,10 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
   }
 
   void _selectNumber() {
-    _input.selection = TextSelection(baseOffset: 0, extentOffset: _input.text.length);
+    _input.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _input.text.length,
+    );
   }
 
   int? _number() {
@@ -147,7 +150,8 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
     return AlertDialog(
       scrollable: true,
       insetPadding: MediaQuery.sizeOf(context).width < 360
-          ? const EdgeInsets.all(Space.lg) : null,
+          ? const EdgeInsets.all(Space.lg)
+          : null,
       title: Text(s.imageReaderJump),
       content: TextField(
         key: widget.textChapter
@@ -178,10 +182,7 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
           onPressed: () => Navigator.pop(context),
           child: Text(s.cancel),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(s.imageReaderJump),
-        ),
+        FilledButton(onPressed: _submit, child: Text(s.imageReaderJump)),
       ],
     );
   }

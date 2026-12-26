@@ -49,8 +49,10 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
   }
 
   Future<void> _open() async {
-    if (!Platform.isAndroid && !Platform.isWindows &&
-        !Platform.isIOS && !Platform.isMacOS) {
+    if (!Platform.isAndroid &&
+        !Platform.isWindows &&
+        !Platform.isIOS &&
+        !Platform.isMacOS) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onUnavailable();
       });
@@ -111,7 +113,8 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
           controller.addJavaScriptHandler(
             handlerName: 'nextReaderVideoAction',
             callback: (JavaScriptHandlerFunctionData event) {
-              if (event.args case [String action] when mounted && action.length <= 16) {
+              if (event.args case [String action]
+                  when mounted && action.length <= 16) {
                 widget.onAction?.call(action);
               }
               return null;
@@ -136,7 +139,8 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
           controller.addJavaScriptHandler(
             handlerName: 'nextReaderVideoProgress',
             callback: (JavaScriptHandlerFunctionData event) {
-              if (event.args case [String message] when mounted && message.length <= 47) {
+              if (event.args case [String message]
+                  when mounted && message.length <= 47) {
                 widget.onProgress(message);
               }
               return null;

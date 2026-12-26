@@ -63,8 +63,11 @@ abstract interface class PlaybackCatalogSource {
   Future<PlaybackCatalog> videoCatalog(Source source, Uri book);
 
   Stream<List<PlaybackEpisode>> resolveVideoCatalog(
-    Source source, Uri book, PlaybackCatalogReview review, {
-    required Future<bool> Function(String sourceId, List<String> origins) approve,
+    Source source,
+    Uri book,
+    PlaybackCatalogReview review, {
+    required Future<bool> Function(String sourceId, List<String> origins)
+    approve,
   });
 }
 
@@ -97,7 +100,8 @@ class PlaybackLease {
     final finish = beforeClose;
     beforeClose = null;
     try {
-      if (finish != null) await finish().timeout(const Duration(milliseconds: 900));
+      if (finish != null)
+        await finish().timeout(const Duration(milliseconds: 900));
     } catch (_) {
       // A stalled decoder or disk must never prevent revocation.
     } finally {
@@ -110,8 +114,11 @@ class PlaybackLease {
 /// subsequent resolution when a user leaves or chooses another episode.
 abstract interface class VideoOptionSource {
   Stream<List<PlaybackEdition>> videoOptions(
-    Source source, Uri book, PlaybackEdition server, {
-    required Future<bool> Function(String sourceId, List<String> origins) approve,
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String sourceId, List<String> origins)
+    approve,
   });
 }
 

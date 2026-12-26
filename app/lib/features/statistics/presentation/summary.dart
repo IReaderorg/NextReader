@@ -204,8 +204,11 @@ class _ProgressPair extends StatelessWidget {
                 Column(
                   children: [
                     _ProgressStrip(
-                      current: profile.readingLevel?.hours ?? profile.levelCurrent,
-                      target: profile.readingLevel?.targetHours ?? profile.levelTarget,
+                      current:
+                          profile.readingLevel?.hours ?? profile.levelCurrent,
+                      target:
+                          profile.readingLevel?.targetHours ??
+                          profile.levelTarget,
                       color: colors.primary,
                       track: colors.outlineVariant,
                       height: 7,
@@ -213,7 +216,10 @@ class _ProgressPair extends StatelessWidget {
                     if (profile.readingLevel case final level?) ...[
                       const SizedBox(height: Space.xs),
                       Text(
-                        strings.readingLevelHours(level.hours, level.targetHours),
+                        strings.readingLevelHours(
+                          level.hours,
+                          level.targetHours,
+                        ),
                         style: theme.textTheme.labelSmall,
                         textAlign: TextAlign.center,
                       ),

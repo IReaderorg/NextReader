@@ -3,8 +3,7 @@ part of 'app_strings.dart';
 extension SourceRelationStrings on AppStrings {
   String get sourceRelationAdaptation =>
       _text('sourceRelation.adaptation', 'Adaptation');
-  String get sourceRelationSequel =>
-      _text('sourceRelation.sequel', 'Sequel');
+  String get sourceRelationSequel => _text('sourceRelation.sequel', 'Sequel');
   String get sourceRelationPrequel =>
       _text('sourceRelation.prequel', 'Prequel');
   String get sourceRelationSpinOff =>
@@ -15,8 +14,7 @@ extension SourceRelationStrings on AppStrings {
       _text('sourceRelation.translation', 'Translation');
   String get sourceRelationSideStory =>
       _text('sourceRelation.sideStory', 'Side story');
-  String get sourceRelationRemake =>
-      _text('sourceRelation.remake', 'Remake');
+  String get sourceRelationRemake => _text('sourceRelation.remake', 'Remake');
   String get sourceRelationOriginal =>
       _text('sourceRelation.original', 'Original work');
   String get sourceRelationFranchise =>

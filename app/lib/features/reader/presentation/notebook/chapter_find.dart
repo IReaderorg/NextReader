@@ -160,8 +160,9 @@ class ChapterFind extends ChangeNotifier {
   }
 
   void jumpTo(int number) {
-    if (!canJump || number < 1 || number > _total || number == this.number)
+    if (!canJump || number < 1 || number > _total || number == this.number) {
       return;
+    }
     // Byte-limited batches need not contain 50 matches. Find the last
     // retained cursor whose first match is at or before this ordinal.
     final target = number - 1;
@@ -279,8 +280,9 @@ class ChapterFind extends ChangeNotifier {
                 prepared && next.offset > original.length)) {
           throw const FormatException();
         }
-        if (prepared && result.hits.length > _limit)
+        if (prepared && result.hits.length > _limit) {
           throw const FormatException();
+        }
         if (result.hits.isEmpty) {
           if (!append) {
             _changed = true;

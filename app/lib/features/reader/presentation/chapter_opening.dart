@@ -10,9 +10,11 @@ class _ChapterOpening {
     route.animation?.addStatusListener(_routeChanged);
     route.secondaryAnimation?.addStatusListener(_routeChanged);
     FocusManager.instance.addListener(_check);
-    _lifecycle = AppLifecycleListener(onStateChange: (state) {
-      if (state != AppLifecycleState.resumed) cancel();
-    });
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) cancel();
+      },
+    );
     _delay = Timer(const Duration(milliseconds: 350), _show);
   }
 
@@ -41,10 +43,8 @@ class _ChapterOpening {
 
   // Legacy contents and linked-book reads have no interruptible operation.
   // Release the caller immediately while still handling their late errors.
-  Future<T?> waitFor<T>(Future<T> read) => Future.any<T?>([
-    read,
-    _cancelled.future.then<T?>((_) => null),
-  ]);
+  Future<T?> waitFor<T>(Future<T> read) =>
+      Future.any<T?>([read, _cancelled.future.then<T?>((_) => null)]);
 
   void _routeChanged(AnimationStatus _) => _check();
 
@@ -89,7 +89,8 @@ class _ChapterOpening {
             fit: StackFit.expand,
             children: [
               ModalBarrier(
-                color: Theme.of(context).colorScheme.scrim.withValues(alpha: .32),
+                color: Theme.of(context).colorScheme.scrim
+                    .withValues(alpha: .32),
                 onDismiss: cancel,
                 semanticsLabel: s.cancel,
               ),
@@ -98,7 +99,10 @@ class _ChapterOpening {
                 icon: const Center(child: LoadingSpinner()),
                 content: Semantics(
                   liveRegion: true,
-                  child: Text(s.imageReaderLoadingChapters, textAlign: TextAlign.center),
+                  child: Text(
+                    s.imageReaderLoadingChapters,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
                 actions: [
                   TextButton(
@@ -131,8 +135,11 @@ class _ChapterOpening {
     _entry?.dispose();
     _cancelFocus?.dispose();
     final previous = _previous;
-    if (restoreFocus && previous != null && previous.context?.mounted == true &&
-        owns() && previous.canRequestFocus &&
+    if (restoreFocus &&
+        previous != null &&
+        previous.context?.mounted == true &&
+        owns() &&
+        previous.canRequestFocus &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       previous.requestFocus();
     }

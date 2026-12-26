@@ -220,8 +220,9 @@ class _SettingsState extends State<TranslationSettingsPage>
     setState(() => _syncing = _GlossarySync.preparing);
     try {
       final config = await (services?.syncConfig ?? syncConfigStore).load();
-      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true)
+      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true) {
         return;
+      }
       final s = context.l10n;
       final destination = config.authUrl;
       if (config.requiresReview || destination == null || destination.isEmpty) {
@@ -342,8 +343,9 @@ class _SettingsState extends State<TranslationSettingsPage>
         _ => s.communityFailure(error.issue),
       });
     } catch (_) {
-      if (mounted && current())
+      if (mounted && current()) {
         notify(context, context.l10n.readingRuleSyncFailed);
+      }
     } finally {
       privacy.removeListener(privacyChanged);
       WidgetsBinding.instance.removeObserver(this);
@@ -1313,8 +1315,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                                   enabled: !editingBlocked,
                                   tooltip: s.moreOptions,
                                   onSelected: (direction) {
-                                    if (!mounted || rules.revision != revision)
+                                    if (!mounted ||
+                                        rules.revision != revision) {
                                       return;
+                                    }
                                     if (direction == 0) {
                                       _edit(copyFrom: entry);
                                       return;

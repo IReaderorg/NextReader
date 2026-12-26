@@ -181,7 +181,11 @@ Future<void> _review(
             onPressed: () => Navigator.pop(context, true),
             icon: const Icon(Icons.download_outlined),
             label: Text(
-              reviewed ? s.pluginReview : before == null ? s.install : s.update,
+              reviewed
+                  ? s.pluginReview
+                  : before == null
+                  ? s.install
+                  : s.update,
             ),
           ),
           TextButton(

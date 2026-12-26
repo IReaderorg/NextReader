@@ -132,7 +132,9 @@ Future<bool> _confirmPackages(
                     if (disabled.contains(offer.id))
                       Text(
                         s.pluginEnableFirst,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                   ],
                 ),

@@ -229,7 +229,8 @@ class _LockScreenState extends State<_LockScreen> {
                         TextButton.icon(
                           onPressed: controller.busy
                               ? null
-                              : () => _submit(controller, session, device: true),
+                              : () =>
+                                    _submit(controller, session, device: true),
                           icon: const Icon(Icons.fingerprint),
                           label: Text(strings.authenticateWithBiometric),
                         ),

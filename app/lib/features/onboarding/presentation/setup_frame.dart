@@ -33,7 +33,8 @@ class SetupFrame extends StatelessWidget {
     final theme = Theme.of(context);
     final welcome = step == SetupStep.welcome;
     final size = MediaQuery.sizeOf(context);
-    final compact = size.width < 360 ||
+    final compact =
+        size.width < 360 ||
         size.height - MediaQuery.viewInsetsOf(context).bottom < Space.tablet ||
         MediaQuery.textScalerOf(context).scale(16) > 22;
     final gap = compact ? Space.lg : Space.xl;
@@ -71,19 +72,24 @@ class SetupFrame extends StatelessWidget {
                                 ),
                               ),
                               SizedBox(
-                                height: welcome && !compact ? Space.section : gap,
+                                height: welcome && !compact
+                                    ? Space.section
+                                    : gap,
                               ),
                               Semantics(
                                 header: true,
                                 liveRegion: true,
                                 child: Text(
                                   title,
-                                  style: (compact
-                                          ? theme.textTheme.headlineSmall
-                                          : welcome
-                                          ? theme.textTheme.headlineLarge
-                                          : theme.textTheme.headlineMedium)
-                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                  style:
+                                      (compact
+                                              ? theme.textTheme.headlineSmall
+                                              : welcome
+                                              ? theme.textTheme.headlineLarge
+                                              : theme.textTheme.headlineMedium)
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -96,7 +102,9 @@ class SetupFrame extends StatelessWidget {
                                 ),
                               ),
                               if (content != null) ...[
-                                SizedBox(height: compact ? Space.lg : Space.section),
+                                SizedBox(
+                                  height: compact ? Space.lg : Space.section,
+                                ),
                                 content!,
                               ],
                             ],

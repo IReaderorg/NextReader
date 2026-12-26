@@ -112,7 +112,12 @@ class _PreferenceRowsState extends State<_PreferenceRows> {
     _route = ModalRoute.of(context);
     _selection = widget.observe?.call();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xl),
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.sm,
+        Space.lg,
+        Space.xl,
+      ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: widget.content(context),
     );
@@ -393,11 +398,8 @@ Future<void> showGeneralPreferences(
   context,
   settings,
   title: (s) => s.general,
-  observe: () => (
-    settings.languageTag,
-    settings.showHistoryTab,
-    settings.confirmExit,
-  ),
+  observe: () =>
+      (settings.languageTag, settings.showHistoryTab, settings.confirmExit),
   content: (context) {
     final s = context.l10n;
     final pacing = context
@@ -443,12 +445,8 @@ Future<void> showGeneralPreferences(
             icon: Icons.library_books_outlined,
             title: s.library,
             subtitle: s.communityPair(s.layout, s.categories),
-            onTap: () => showLibraryPreferences(
-              context,
-              settings,
-              library,
-              onChanged,
-            ),
+            onTap: () =>
+                showLibraryPreferences(context, settings, library, onChanged),
           ),
           ActionTile(
             icon: Icons.speed_rounded,
@@ -530,7 +528,8 @@ List<Widget> _performanceRows(
           ),
       ],
       onSelected: (value) {
-        if (settings.maxPerformanceMode || settings.thumbnailQuality == value) return;
+        if (settings.maxPerformanceMode || settings.thumbnailQuality == value)
+          return;
         savePreference(context, () => settings.update(thumbnailQuality: value));
       },
       child: ListTile(
@@ -991,10 +990,15 @@ class _AppFontTile extends StatelessWidget {
           context,
           _AppFontPicker(settings: settings),
         );
-        if (!context.mounted || chosen == null || chosen == settings.appTypeface) {
+        if (!context.mounted ||
+            chosen == null ||
+            chosen == settings.appTypeface) {
           return;
         }
-        await savePreference(context, () => settings.update(appTypeface: chosen));
+        await savePreference(
+          context,
+          () => settings.update(appTypeface: chosen),
+        );
       },
     );
   }
@@ -1042,7 +1046,12 @@ class _AppFontPickerState extends State<_AppFontPicker> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(s.appearanceAppFont, style: theme.textTheme.titleLarge)),
+            Expanded(
+              child: Text(
+                s.appearanceAppFont,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
             IconButton(
               tooltip: s.fontPreview,
               isSelected: _preview,
@@ -1179,10 +1188,12 @@ class _FilterableAppearanceChoicesState
     final active = settings.pluginThemeKey == null
         ? null
         : PluginScope.enabledOf(context)
-            .where((plugin) =>
-                plugin.selectionKey == settings.pluginThemeKey &&
-                plugin.hasTheme)
-            .firstOrNull;
+              .where(
+                (plugin) =>
+                    plugin.selectionKey == settings.pluginThemeKey &&
+                    plugin.hasTheme,
+              )
+              .firstOrNull;
     Future<void> choose(Palette value) => settings.update(palette: value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1190,7 +1201,10 @@ class _FilterableAppearanceChoicesState
         Semantics(
           header: true,
           child: Text(
-            s.readerOptionValue(s.theme, active?.name ?? paletteLabel(context, settings.palette)),
+            s.readerOptionValue(
+              s.theme,
+              active?.name ?? paletteLabel(context, settings.palette),
+            ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
@@ -1344,7 +1358,8 @@ class _ThemePhone extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = dark ? Colors.white : Colors.black;
-    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+    final onPrimary =
+        ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
         ? Colors.white
         : Colors.black;
     final colors = theme.colorScheme;
@@ -1399,7 +1414,11 @@ class _ThemePhone extends StatelessWidget {
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Center(
-                            child: Icon(Icons.menu_book_rounded, size: 16, color: primary),
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              size: 16,
+                              color: primary,
+                            ),
                           ),
                         ),
                       ),
@@ -1409,7 +1428,11 @@ class _ThemePhone extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [line(width), const SizedBox(height: Space.xs), line(24)],
+                          children: [
+                            line(width),
+                            const SizedBox(height: Space.xs),
+                            line(24),
+                          ],
                         ),
                       ),
                     ],
@@ -1423,7 +1446,10 @@ class _ThemePhone extends StatelessWidget {
                 Icon(Icons.collections_bookmark_outlined, size: 16, color: ink),
                 Icon(Icons.history_rounded, size: 16, color: ink),
                 DecoratedBox(
-                  decoration: BoxDecoration(color: primary, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: primary,
+                    shape: BoxShape.circle,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(Space.xs),
                     child: Icon(
@@ -1558,7 +1584,10 @@ class _ColorPalettePickerState extends State<_ColorPalettePicker> {
               for (final color in _accentPresets)
                 ChoiceChip(
                   avatar: _ColorDot(color),
-                  label: Text(_formatHexColor(color), textDirection: TextDirection.ltr),
+                  label: Text(
+                    _formatHexColor(color),
+                    textDirection: TextDirection.ltr,
+                  ),
                   selected: widget.selected == color,
                   onSelected: (_) => _choose(color),
                 ),
@@ -1687,7 +1716,10 @@ class _ThemeManagementActions extends StatelessWidget {
                   onPressed: () => savePreference(context, () async {
                     await settings.applySavedTheme(theme);
                     if (context.mounted) {
-                      notify(context, context.l10n.optionsThemeApplied(theme.name));
+                      notify(
+                        context,
+                        context.l10n.optionsThemeApplied(theme.name),
+                      );
                     }
                   }),
                   deleteButtonTooltipMessage: s.deleteCustomTheme,
@@ -1698,11 +1730,15 @@ class _ThemeManagementActions extends StatelessWidget {
                       theme.name,
                       action: s.delete,
                     );
-                    if (!context.mounted || !remove ||
-                        !settings.savedThemes.contains(theme)) return;
+                    if (!context.mounted ||
+                        !remove ||
+                        !settings.savedThemes.contains(theme)) {
+                      return;
+                    }
                     await savePreference(context, () async {
                       await settings.deleteSavedTheme(theme.name);
-                      if (context.mounted) notify(context, context.l10n.themeWasDeleted);
+                      if (context.mounted)
+                        notify(context, context.l10n.themeWasDeleted);
                     });
                   },
                 ),

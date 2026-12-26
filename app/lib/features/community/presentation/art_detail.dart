@@ -175,8 +175,9 @@ class _ArtDetailState extends State<_ArtDetail> {
         onRoute: (route) => _dialog = route,
       );
       _dialog = null;
-      if (!approved || !_visible(revision) || _security?.hideArtwork == true)
+      if (!approved || !_visible(revision) || _security?.hideArtwork == true) {
         return;
+      }
     }
     setState(() => _loading = true);
     try {

@@ -95,7 +95,12 @@ class _Prepared extends _Library implements PreparedChapterReader {
       throw StateError('private chapter detail');
     }
     final chapter = await read(id, index);
-    return (original: chapter, prepared: chapter, images: null, highlightOffsets: null);
+    return (
+      original: chapter,
+      prepared: chapter,
+      images: null,
+      highlightOffsets: null,
+    );
   }
 }
 

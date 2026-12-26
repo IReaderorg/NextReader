@@ -346,14 +346,17 @@ final class DownloadQueue {
     bool verification = false,
   }) async {
     _requireRevision(revision);
-    if (bookIds.isEmpty || bookIds.length > 1024 ||
+    if (bookIds.isEmpty ||
+        bookIds.length > 1024 ||
         bookIds.any((id) => id <= 0 || id > 0xffffffff) ||
         bookIds.toSet().length != bookIds.length) {
       throw const DownloadException(DownloadIssue.invalid);
     }
     if (verification) {
       final challenge = _snapshot.verification;
-      if (challenge == null || bookIds.length != 1 || challenge.bookId != bookIds.single) {
+      if (challenge == null ||
+          bookIds.length != 1 ||
+          challenge.bookId != bookIds.single) {
         throw const DownloadException(DownloadIssue.verification);
       }
       return {
@@ -368,7 +371,8 @@ final class DownloadQueue {
     final ids = List<int>.unmodifiable(bookIds);
     final tokens = await _tokens(revision, ids);
     return {
-      for (var i = 0; i < ids.length; i++) ids[i]: _controlFor(ids[i], tokens?[i]),
+      for (var i = 0; i < ids.length; i++)
+        ids[i]: _controlFor(ids[i], tokens?[i]),
     };
   }
 
@@ -396,7 +400,8 @@ final class DownloadQueue {
   Future<Future<void> Function()> reviewClear(int expected) async {
     _requireRevision(expected);
     if (jobs.isEmpty) throw const DownloadException(DownloadIssue.stale);
-    final checked = _reviewed || await _tokens(expected, [jobs.first.bookId]) != null;
+    final checked =
+        _reviewed || await _tokens(expected, [jobs.first.bookId]) != null;
     _requireRevision(expected);
     return () {
       _requireRevision(expected);

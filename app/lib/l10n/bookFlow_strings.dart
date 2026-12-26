@@ -12,15 +12,11 @@ extension BookFlowStrings on AppStrings {
     'Update Omnira or the reader server before publishing this review.',
   );
 
-  String get bookFlowAllFailureReasons => _text(
-    'bookFlow.allFailureReasons',
-    'All failure reasons',
-  );
+  String get bookFlowAllFailureReasons =>
+      _text('bookFlow.allFailureReasons', 'All failure reasons');
 
-  String get bookFlowRetryableOnly => _text(
-    'bookFlow.retryableOnly',
-    'Retryable only',
-  );
+  String get bookFlowRetryableOnly =>
+      _text('bookFlow.retryableOnly', 'Retryable only');
 
   String bookFlowVisibleFailures(int visible, int recorded) => _text(
     'bookFlow.visibleFailures',
@@ -28,10 +24,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(visible), formatNumber(recorded)],
   );
 
-  String get bookFlowDeselectVisible => _text(
-    'bookFlow.deselectVisible',
-    'Deselect visible books',
-  );
+  String get bookFlowDeselectVisible =>
+      _text('bookFlow.deselectVisible', 'Deselect visible books');
 
   String bookFlowShowHiddenRetries(int count) => _text(
     'bookFlow.showHiddenRetries',
@@ -56,10 +50,8 @@ extension BookFlowStrings on AppStrings {
     'Remove these books from the queue? Saved chapters stay on this device. If you stop, completed cancellations remain in effect.',
   );
 
-  String get bookFlowSearchSavedQuotes => _text(
-    'bookFlow.searchSavedQuotes',
-    'Search saved quotes…',
-  );
+  String get bookFlowSearchSavedQuotes =>
+      _text('bookFlow.searchSavedQuotes', 'Search saved quotes…');
 
   String get bookFlowQuoteSearchText => _text(
     'bookFlow.quoteSearchText',
@@ -88,36 +80,34 @@ extension BookFlowStrings on AppStrings {
     'Chapters without this value appear last in either direction.',
   );
 
-  String get bookFlowSaveChapterDefaults => _text(
-    'bookFlow.saveChapterDefaults',
-    'Save as chapter defaults',
-  );
+  String get bookFlowSaveChapterDefaults =>
+      _text('bookFlow.saveChapterDefaults', 'Save as chapter defaults');
 
   String get bookFlowSaveChapterDefaultsHint => _text(
     'bookFlow.saveChapterDefaultsHint',
     'Use this order and title display for books without custom settings. Filters are excluded.',
   );
 
-  String get bookFlowUseChapterDefaults => _text(
-    'bookFlow.useChapterDefaults',
-    'Use defaults for this book',
-  );
+  String get bookFlowUseChapterDefaults =>
+      _text('bookFlow.useChapterDefaults', 'Use defaults for this book');
 
   String get bookFlowUseChapterDefaultsHint => _text(
     'bookFlow.useChapterDefaultsHint',
     'Remove the custom order, title display and saved filters for this book only.',
   );
 
-  String bookFlowChapterDefaultsReview(String order, String direction, String display) => _text(
-    'bookFlow.chapterDefaultsReview',
-    'Sort by {0} ({1})\nShow {2}',
-    [order, direction, display],
-  );
+  String bookFlowChapterDefaultsReview(
+    String order,
+    String direction,
+    String display,
+  ) => _text('bookFlow.chapterDefaultsReview', 'Sort by {0} ({1})\nShow {2}', [
+    order,
+    direction,
+    display,
+  ]);
 
-  String get bookFlowChapterDefaultsSaved => _text(
-    'bookFlow.chapterDefaultsSaved',
-    'Chapter defaults saved.',
-  );
+  String get bookFlowChapterDefaultsSaved =>
+      _text('bookFlow.chapterDefaultsSaved', 'Chapter defaults saved.');
 
   String get bookFlowChapterDefaultsChanged => _text(
     'bookFlow.chapterDefaultsChanged',
@@ -145,20 +135,14 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count), formatNumber(total)],
   );
 
-  String get bookFlowCurrentEdition => _text(
-    'bookFlow.currentEdition',
-    'Current edition',
-  );
+  String get bookFlowCurrentEdition =>
+      _text('bookFlow.currentEdition', 'Current edition');
 
-  String get bookFlowTargetEdition => _text(
-    'bookFlow.targetEdition',
-    'Replacement edition',
-  );
+  String get bookFlowTargetEdition =>
+      _text('bookFlow.targetEdition', 'Replacement edition');
 
-  String get bookFlowProposedEdition => _text(
-    'bookFlow.proposedEdition',
-    'Proposed edition',
-  );
+  String get bookFlowProposedEdition =>
+      _text('bookFlow.proposedEdition', 'Proposed edition');
 
   String get bookFlowReviewedMigration => _text(
     'bookFlow.reviewedMigration',
@@ -176,58 +160,45 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(id), title],
   );
 
-  String bookFlowCopyFrom(String edition) => _text(
-    'bookFlow.copyFrom',
-    'Copy from {0}',
-    [edition],
-  );
+  String bookFlowCopyFrom(String edition) =>
+      _text('bookFlow.copyFrom', 'Copy from {0}', [edition]);
 
-  String bookFlowChapterPair(int missing, String title, int source, String otherTitle) => _text(
+  String bookFlowChapterPair(
+    int missing,
+    String title,
+    int source,
+    String otherTitle,
+  ) => _text(
     'bookFlow.chapterPair',
     'Missing chapter #{0} · {1}\nCopy from chapter #{2} · {3}',
     [formatNumber(missing), title, formatNumber(source), otherTitle],
   );
 
-  String get bookFlowRestoreChoice => _text(
-    'bookFlow.restoreChoice',
-    'Review my unsaved choice',
-  );
+  String get bookFlowRestoreChoice =>
+      _text('bookFlow.restoreChoice', 'Review my unsaved choice');
 
   String get bookFlowInheritHint => _text(
     'bookFlow.inheritHint',
     'Use the library schedule and its exclusions. This won’t turn on automatic updates.',
   );
 
-  String bookFlowMinimumHours(int hours) => _text(
-    'bookFlow.minimumHours',
-    'At least {0} h',
-    [formatNumber(hours)],
-  );
+  String bookFlowMinimumHours(int hours) =>
+      _text('bookFlow.minimumHours', 'At least {0} h', [formatNumber(hours)]);
 
-  String get bookFlowJump => _text(
-    'bookFlow.jump',
-    'Go to chapter',
-  );
+  String get bookFlowJump => _text('bookFlow.jump', 'Go to chapter');
 
-  String get bookFlowSelectRange => _text(
-    'bookFlow.selectRange',
-    'Select range',
-  );
+  String get bookFlowSelectRange =>
+      _text('bookFlow.selectRange', 'Select range');
 
   String get bookFlowChapterSearchHint => _text(
     'bookFlow.chapterSearchHint',
     'Search by title or original position (#12)',
   );
 
-  String get bookFlowMissingChapter => _text(
-    'bookFlow.missingChapter',
-    'Missing offline text',
-  );
+  String get bookFlowMissingChapter =>
+      _text('bookFlow.missingChapter', 'Missing offline text');
 
-  String get bookFlowUnmapped => _text(
-    'bookFlow.unmapped',
-    'No source match',
-  );
+  String get bookFlowUnmapped => _text('bookFlow.unmapped', 'No source match');
 
   String bookFlowSelectionScope(int selected, int visible) => _text(
     'bookFlow.selectionScope',
@@ -235,10 +206,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(selected), formatNumber(visible)],
   );
 
-  String get bookFlowOriginalNumber => _text(
-    'bookFlow.originalNumber',
-    'Original chapter number',
-  );
+  String get bookFlowOriginalNumber =>
+      _text('bookFlow.originalNumber', 'Original chapter number');
 
   String get bookFlowHiddenChapter => _text(
     'bookFlow.hiddenChapter',
@@ -283,10 +252,8 @@ extension BookFlowStrings on AppStrings {
     'Source packages and account credentials are excluded.',
   );
 
-  String get bookFlowReuseSections => _text(
-    'bookFlow.reuseSections',
-    'Review these options again',
-  );
+  String get bookFlowReuseSections =>
+      _text('bookFlow.reuseSections', 'Review these options again');
 
   String get bookFlowCleanupWarning => _text(
     'bookFlow.cleanupWarning',
@@ -304,10 +271,8 @@ extension BookFlowStrings on AppStrings {
     'Removal could not be confirmed. Rescan the library before trying again.',
   );
 
-  String get bookFlowCheckBook => _text(
-    'bookFlow.checkBook',
-    'Check this book for new chapters',
-  );
+  String get bookFlowCheckBook =>
+      _text('bookFlow.checkBook', 'Check this book for new chapters');
 
   String get bookFlowPrivateRefresh => _text(
     'bookFlow.privateRefresh',
@@ -319,10 +284,8 @@ extension BookFlowStrings on AppStrings {
     'The book’s source or edition changed. Review the chapter list before checking again.',
   );
 
-  String get bookFlowStoppingCheck => _text(
-    'bookFlow.stoppingCheck',
-    'Stopping the chapter check…',
-  );
+  String get bookFlowStoppingCheck =>
+      _text('bookFlow.stoppingCheck', 'Stopping the chapter check…');
 
   String get bookFlowCheckEnded => _text(
     'bookFlow.checkEnded',
@@ -341,17 +304,11 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(shown), formatNumber(total)],
   );
 
-  String bookFlowRetryBook(String title) => _text(
-    'bookFlow.retryBook',
-    'Select {0} for retry',
-    [title],
-  );
+  String bookFlowRetryBook(String title) =>
+      _text('bookFlow.retryBook', 'Select {0} for retry', [title]);
 
-  String bookFlowOpenDetails(String title) => _text(
-    'bookFlow.openDetails',
-    'Open book details for {0}',
-    [title],
-  );
+  String bookFlowOpenDetails(String title) =>
+      _text('bookFlow.openDetails', 'Open book details for {0}', [title]);
 
   String bookFlowSelectRetryable(int count) => _text(
     'bookFlow.selectRetryable',
@@ -365,10 +322,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get bookFlowHealthSearch => _text(
-    'bookFlow.healthSearch',
-    'Search issues by title or #chapter',
-  );
+  String get bookFlowHealthSearch =>
+      _text('bookFlow.healthSearch', 'Search issues by title or #chapter');
 
   String bookFlowReviewRepairs(int count) => _text(
     'bookFlow.reviewRepairs',
@@ -405,21 +360,16 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String bookFlowPickerSelected(String title) => _text(
-    'bookFlow.pickerSelected',
-    'Selected in this draft · {0}',
-    [title],
-  );
+  String bookFlowPickerSelected(String title) =>
+      _text('bookFlow.pickerSelected', 'Selected in this draft · {0}', [title]);
 
   String get bookFlowDiscardRecovery => _text(
     'bookFlow.discardRecovery',
     'Leaving discards unsaved chapter matches and selections on all pages. Chapters already copied will stay in your library.',
   );
 
-  String get bookFlowDiscardDraft => _text(
-    'bookFlow.discardDraft',
-    'Discard changes',
-  );
+  String get bookFlowDiscardDraft =>
+      _text('bookFlow.discardDraft', 'Discard changes');
 
   String get bookFlowUncheckedRecovery => _text(
     'bookFlow.uncheckedRecovery',
@@ -432,10 +382,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(first), formatNumber(last)],
   );
 
-  String get bookFlowSearchBatch => _text(
-    'bookFlow.searchBatch',
-    'Search this batch',
-  );
+  String get bookFlowSearchBatch =>
+      _text('bookFlow.searchBatch', 'Search this batch');
 
   String bookFlowSelectMatches(int count) => _text(
     'bookFlow.selectMatches',
@@ -449,10 +397,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get bookFlowManualMatch => _text(
-    'bookFlow.manualMatch',
-    'Manual match',
-  );
+  String get bookFlowManualMatch =>
+      _text('bookFlow.manualMatch', 'Manual match');
 
   String bookFlowAutomaticTarget(int chapter) => _text(
     'bookFlow.automaticTarget',
@@ -466,10 +412,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(chapter)],
   );
 
-  String get bookFlowMigrationRetained => _text(
-    'bookFlow.migrationRetained',
-    'Kept unmatched by choice',
-  );
+  String get bookFlowMigrationRetained =>
+      _text('bookFlow.migrationRetained', 'Kept unmatched by choice');
 
   String bookFlowMigrationRange(int first, int last, int total) => _text(
     'bookFlow.migrationRange',
@@ -482,10 +426,8 @@ extension BookFlowStrings on AppStrings {
     'Search both titles or an original chapter number (#12)',
   );
 
-  String get bookFlowMigrationAppended => _text(
-    'bookFlow.migrationAppended',
-    'New chapters to append',
-  );
+  String get bookFlowMigrationAppended =>
+      _text('bookFlow.migrationAppended', 'New chapters to append');
 
   String get bookFlowDiscardMigration => _text(
     'bookFlow.discardMigration',
@@ -497,20 +439,12 @@ extension BookFlowStrings on AppStrings {
     'Clear filters to review the whole book',
   );
 
-  String get bookFlowRuleDiscard => _text(
-    'bookFlow.ruleDiscard',
-    'Discard unsaved rule changes?',
-  );
+  String get bookFlowRuleDiscard =>
+      _text('bookFlow.ruleDiscard', 'Discard unsaved rule changes?');
 
-  String get bookFlowRuleDraft => _text(
-    'bookFlow.ruleDraft',
-    'Your draft',
-  );
+  String get bookFlowRuleDraft => _text('bookFlow.ruleDraft', 'Your draft');
 
-  String get bookFlowRuleCurrent => _text(
-    'bookFlow.ruleCurrent',
-    'Saved rule',
-  );
+  String get bookFlowRuleCurrent => _text('bookFlow.ruleCurrent', 'Saved rule');
 
   String get bookFlowRuleConflict => _text(
     'bookFlow.ruleConflict',
@@ -522,15 +456,11 @@ extension BookFlowStrings on AppStrings {
     'This rule is no longer available. Your draft is still shown here.',
   );
 
-  String get bookFlowRuleReload => _text(
-    'bookFlow.ruleReload',
-    'Load latest rule',
-  );
+  String get bookFlowRuleReload =>
+      _text('bookFlow.ruleReload', 'Load latest rule');
 
-  String get bookFlowFilterLoadedCategories => _text(
-    'bookFlow.filterLoadedCategories',
-    'Filter loaded categories',
-  );
+  String get bookFlowFilterLoadedCategories =>
+      _text('bookFlow.filterLoadedCategories', 'Filter loaded categories');
 
   String bookFlowCategoryMatches(int matches, int loaded) => _text(
     'bookFlow.categoryMatches',
@@ -560,10 +490,8 @@ extension BookFlowStrings on AppStrings {
     'The library changed. Review your pending assignments again before applying.',
   );
 
-  String get bookFlowSearchRules => _text(
-    'bookFlow.searchRules',
-    'Search categories and rules',
-  );
+  String get bookFlowSearchRules =>
+      _text('bookFlow.searchRules', 'Search categories and rules');
 
   String get bookFlowCreateAndFile => _text(
     'bookFlow.createAndFile',
@@ -575,10 +503,8 @@ extension BookFlowStrings on AppStrings {
     'Category changed or removed. Undo this pending change to continue.',
   );
 
-  String get bookFlowFilingAlreadySaved => _text(
-    'bookFlow.filingAlreadySaved',
-    'Already saved',
-  );
+  String get bookFlowFilingAlreadySaved =>
+      _text('bookFlow.filingAlreadySaved', 'Already saved');
 
   String get bookFlowRulesScope => _text(
     'bookFlow.rulesScope',
@@ -616,10 +542,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(before), formatNumber(now), formatNumber(total)],
   );
 
-  String get bookFlowFilingInclude => _text(
-    'bookFlow.filingInclude',
-    'Add all selected books',
-  );
+  String get bookFlowFilingInclude =>
+      _text('bookFlow.filingInclude', 'Add all selected books');
 
   String get bookFlowFilingExclude => _text(
     'bookFlow.filingExclude',
@@ -631,25 +555,17 @@ extension BookFlowStrings on AppStrings {
     'Confirm or undo each change before applying. Use Undo to clear saved or unavailable entries from this draft.',
   );
 
-  String get bookFlowFilingConfirm => _text(
-    'bookFlow.filingConfirm',
-    'Keep this change',
-  );
+  String get bookFlowFilingConfirm =>
+      _text('bookFlow.filingConfirm', 'Keep this change');
 
-  String get bookFlowQueueStop => _text(
-    'bookFlow.queueStop',
-    'Stop after the current book',
-  );
+  String get bookFlowQueueStop =>
+      _text('bookFlow.queueStop', 'Stop after the current book');
 
-  String get bookFlowQueueStopping => _text(
-    'bookFlow.queueStopping',
-    'Stopping after this book…',
-  );
+  String get bookFlowQueueStopping =>
+      _text('bookFlow.queueStopping', 'Stopping after this book…');
 
-  String get bookFlowQueueStopped => _text(
-    'bookFlow.queueStopped',
-    'Stopped. Earlier changes were kept.',
-  );
+  String get bookFlowQueueStopped =>
+      _text('bookFlow.queueStopped', 'Stopped. Earlier changes were kept.');
 
   String get bookFlowQueueRestart => _text(
     'bookFlow.queueRestart',
@@ -754,8 +670,7 @@ extension BookFlowStrings on AppStrings {
   String get bookFlowOpdsSearchPage =>
       _text('bookFlow.opdsSearchPage', 'Search this page');
 
-  String get bookFlowOpdsSaved =>
-      _text('bookFlow.opdsSaved', 'Saved catalogs');
+  String get bookFlowOpdsSaved => _text('bookFlow.opdsSaved', 'Saved catalogs');
 
   String get bookFlowOpdsRemember =>
       _text('bookFlow.opdsRemember', 'Save current catalog address');
@@ -800,8 +715,7 @@ extension BookFlowStrings on AppStrings {
     'Could not access saved addresses. Retry to reload the list.',
   );
 
-  String get bookFlowOpdsFormat =>
-      _text('bookFlow.opdsFormat', 'File format');
+  String get bookFlowOpdsFormat => _text('bookFlow.opdsFormat', 'File format');
 
   String get bookFlowOpdsAllFormats =>
       _text('bookFlow.opdsAllFormats', 'All formats');
@@ -811,30 +725,20 @@ extension BookFlowStrings on AppStrings {
     'The next link points to a page you’ve already visited.',
   );
 
-  String get bookFlowEpubSelected => _text(
-    'bookFlow.epubSelected',
-    'Export selected chapters as EPUB',
-  );
+  String get bookFlowEpubSelected =>
+      _text('bookFlow.epubSelected', 'Export selected chapters as EPUB');
 
-  String get bookFlowEpubImages => _text(
-    'bookFlow.epubImages',
-    'Include illustrations',
-  );
+  String get bookFlowEpubImages =>
+      _text('bookFlow.epubImages', 'Include illustrations');
 
-  String get bookFlowEpubSavedTranslation => _text(
-    'bookFlow.epubSavedTranslation',
-    'Use saved translations',
-  );
+  String get bookFlowEpubSavedTranslation =>
+      _text('bookFlow.epubSavedTranslation', 'Use saved translations');
 
-  String get bookFlowEpubTextOnly => _text(
-    'bookFlow.epubTextOnly',
-    'Saved translations are text only.',
-  );
+  String get bookFlowEpubTextOnly =>
+      _text('bookFlow.epubTextOnly', 'Saved translations are text only.');
 
-  String get bookFlowEpubSelection => _text(
-    'bookFlow.epubSelection',
-    'Select 1 to 10,000 chapters to export.',
-  );
+  String get bookFlowEpubSelection =>
+      _text('bookFlow.epubSelection', 'Select 1 to 10,000 chapters to export.');
 
   String get bookFlowEpubMissing => _text(
     'bookFlow.epubMissing',
@@ -900,10 +804,8 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get bookFlowShelfStopping => _text(
-    'bookFlow.shelfStopping',
-    'Stopping after the current batch…',
-  );
+  String get bookFlowShelfStopping =>
+      _text('bookFlow.shelfStopping', 'Stopping after the current batch…');
 
   String bookFlowShelfStopped(int count) => _text(
     'bookFlow.shelfStopped',
@@ -931,11 +833,9 @@ extension BookFlowStrings on AppStrings {
     'The reading app chooses a matching font.',
   );
 
-  String bookFlowEpubEm(int hundredths) => _text(
-    'bookFlow.epubEm',
-    '{0} em',
-    [NumberFormat.decimalPattern(locale.toString()).format(hundredths / 100)],
-  );
+  String bookFlowEpubEm(int hundredths) => _text('bookFlow.epubEm', '{0} em', [
+    NumberFormat.decimalPattern(locale.toString()).format(hundredths / 100),
+  ]);
 
   String get bookFlowTransferScope => _text(
     'bookFlow.transferScope',
@@ -991,10 +891,8 @@ extension BookFlowStrings on AppStrings {
   String get bookFlowImportPauseAfter =>
       _text('bookFlow.importPauseAfter', 'Pause after this file');
 
-  String get bookFlowImportPausing => _text(
-    'bookFlow.importPausing',
-    'Finishing this file before pausing…',
-  );
+  String get bookFlowImportPausing =>
+      _text('bookFlow.importPausing', 'Finishing this file before pausing…');
 
   String get bookFlowImportFinish =>
       _text('bookFlow.importFinish', 'Finish now');
@@ -1047,10 +945,8 @@ extension BookFlowStrings on AppStrings {
     'Matches the full author name, ignoring capitalization.',
   );
 
-  String get bookFlowAuthorBroaden => _text(
-    'bookFlow.authorBroaden',
-    'Include titles and partial matches',
-  );
+  String get bookFlowAuthorBroaden =>
+      _text('bookFlow.authorBroaden', 'Include titles and partial matches');
 
   String get bookFlowLibraryGenres => _text(
     'bookFlow.libraryGenres',

@@ -45,10 +45,8 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get libraryCareEditReviewed => _text(
-    'libraryCare.libraryCareEditReviewed',
-    'Adjust selection',
-  );
+  String get libraryCareEditReviewed =>
+      _text('libraryCare.libraryCareEditReviewed', 'Adjust selection');
 
   String get libraryCareArchiveAdjustHint => _text(
     'libraryCare.libraryCareArchiveAdjustHint',
@@ -66,10 +64,8 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(current), formatNumber(total)],
   );
 
-  String get libraryCareReviewChanges => _text(
-    'libraryCare.libraryCareReviewChanges',
-    'Review changes',
-  );
+  String get libraryCareReviewChanges =>
+      _text('libraryCare.libraryCareReviewChanges', 'Review changes');
 
   String libraryCareChangeLine(int number) => _text(
     'libraryCare.libraryCareChangeLine',
@@ -77,15 +73,11 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(number)],
   );
 
-  String get libraryCareChangeInserted => _text(
-    'libraryCare.libraryCareChangeInserted',
-    'New text starts here.',
-  );
+  String get libraryCareChangeInserted =>
+      _text('libraryCare.libraryCareChangeInserted', 'New text starts here.');
 
-  String get libraryCareChangeDeleted => _text(
-    'libraryCare.libraryCareChangeDeleted',
-    'Text removed here.',
-  );
+  String get libraryCareChangeDeleted =>
+      _text('libraryCare.libraryCareChangeDeleted', 'Text removed here.');
 
   String get libraryCareNoChangeBlocks => _text(
     'libraryCare.libraryCareNoChangeBlocks',
@@ -107,20 +99,16 @@ extension LibraryCareStrings on AppStrings {
     'Filter by date modified',
   );
 
-  String get libraryCareDriveClearDay => _text(
-    'libraryCare.libraryCareDriveClearDay',
-    'Clear date filter',
-  );
+  String get libraryCareDriveClearDay =>
+      _text('libraryCare.libraryCareDriveClearDay', 'Clear date filter');
 
   String get libraryCareDriveSelectionHidden => _text(
     'libraryCare.libraryCareDriveSelectionHidden',
     'The selected backup is outside these results.',
   );
 
-  String get libraryCarePeerIncoming => _text(
-    'libraryCare.libraryCarePeerIncoming',
-    'From the other device',
-  );
+  String get libraryCarePeerIncoming =>
+      _text('libraryCare.libraryCarePeerIncoming', 'From the other device');
 
   String get libraryCarePeerForward => _text(
     'libraryCare.libraryCarePeerForward',
@@ -137,15 +125,11 @@ extension LibraryCareStrings on AppStrings {
     'The difference is too small to show in whole percentages.',
   );
 
-  String get libraryCareGlossaryAllTerms => _text(
-    'libraryCare.libraryCareGlossaryAllTerms',
-    'All glossary terms',
-  );
+  String get libraryCareGlossaryAllTerms =>
+      _text('libraryCare.libraryCareGlossaryAllTerms', 'All glossary terms');
 
-  String get libraryCareGlossaryGlobalTerms => _text(
-    'libraryCare.libraryCareGlossaryGlobalTerms',
-    'Global terms',
-  );
+  String get libraryCareGlossaryGlobalTerms =>
+      _text('libraryCare.libraryCareGlossaryGlobalTerms', 'Global terms');
 
   String get libraryCareGlossaryOrigin => _text(
     'libraryCare.libraryCareGlossaryOrigin',
@@ -221,25 +205,19 @@ extension LibraryCareStrings on AppStrings {
     'Update the app and server to clear only the reviewed queue records. Individual task controls are still available.',
   );
 
-  String get libraryCareDriveProviderOrder => _text(
-    'libraryCare.libraryCareDriveProviderOrder',
-    'Drive order',
-  );
+  String get libraryCareDriveProviderOrder =>
+      _text('libraryCare.libraryCareDriveProviderOrder', 'Drive order');
 
   String get libraryCareDriveOldest => _text(
     'libraryCare.libraryCareDriveOldest',
     'Least recently modified first',
   );
 
-  String get libraryCareDriveLargest => _text(
-    'libraryCare.libraryCareDriveLargest',
-    'Largest first',
-  );
+  String get libraryCareDriveLargest =>
+      _text('libraryCare.libraryCareDriveLargest', 'Largest first');
 
-  String get libraryCareDriveSmallest => _text(
-    'libraryCare.libraryCareDriveSmallest',
-    'Smallest first',
-  );
+  String get libraryCareDriveSmallest =>
+      _text('libraryCare.libraryCareDriveSmallest', 'Smallest first');
 
   String get libraryCareDriveNumbers => _text(
     'libraryCare.libraryCareDriveNumbers',
@@ -261,15 +239,11 @@ extension LibraryCareStrings on AppStrings {
     'Show all selected books',
   );
 
-  String get libraryCarePeerSameChapter => _text(
-    'libraryCare.libraryCarePeerSameChapter',
-    'Same chapter',
-  );
+  String get libraryCarePeerSameChapter =>
+      _text('libraryCare.libraryCarePeerSameChapter', 'Same chapter');
 
-  String get libraryCarePeerChapterChange => _text(
-    'libraryCare.libraryCarePeerChapterChange',
-    'Chapter change',
-  );
+  String get libraryCarePeerChapterChange =>
+      _text('libraryCare.libraryCarePeerChapterChange', 'Chapter change');
 
   String libraryCarePeerSelectLater(int count) => _text(
     'libraryCare.libraryCarePeerSelectLater',
@@ -289,10 +263,8 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get libraryCareRuleSelection => _text(
-    'libraryCare.libraryCareRuleSelection',
-    'Select rules',
-  );
+  String get libraryCareRuleSelection =>
+      _text('libraryCare.libraryCareRuleSelection', 'Select rules');
 
   String libraryCareRuleReviewEnable(int count) => _text(
     'libraryCare.libraryCareRuleReviewEnable',
@@ -341,10 +313,8 @@ extension LibraryCareStrings on AppStrings {
     'Upload entire glossary',
   );
 
-  String get libraryCareSavedGlossary => _text(
-    'libraryCare.libraryCareSavedGlossary',
-    'Saved glossary',
-  );
+  String get libraryCareSavedGlossary =>
+      _text('libraryCare.libraryCareSavedGlossary', 'Saved glossary');
 
   String libraryCareGlossaryTotal(int count) => _text(
     'libraryCare.libraryCareGlossaryTotal',
@@ -357,10 +327,8 @@ extension LibraryCareStrings on AppStrings {
     'Choose terms from all books. Filters keep your selection. You can include disabled terms. Their enabled or disabled status stays on this device.',
   );
 
-  String get libraryCareOwnedBadges => _text(
-    'libraryCare.libraryCareOwnedBadges',
-    'Owned badges',
-  );
+  String get libraryCareOwnedBadges =>
+      _text('libraryCare.libraryCareOwnedBadges', 'Owned badges');
 
   String get libraryCareTrackerLastKnown => _text(
     'libraryCare.libraryCareTrackerLastKnown',
@@ -393,10 +361,8 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get libraryCareCopyRule => _text(
-    'libraryCare.libraryCareCopyRule',
-    'Make a copy',
-  );
+  String get libraryCareCopyRule =>
+      _text('libraryCare.libraryCareCopyRule', 'Make a copy');
 
   String get libraryCareCopyRuleHint => _text(
     'libraryCare.libraryCareCopyRuleHint',
@@ -408,20 +374,16 @@ extension LibraryCareStrings on AppStrings {
     'Copy saved in the selected scope.',
   );
 
-  String get libraryCareExactChapters => _text(
-    'libraryCare.libraryCareExactChapters',
-    'Exact chapter count',
-  );
+  String get libraryCareExactChapters =>
+      _text('libraryCare.libraryCareExactChapters', 'Exact chapter count');
 
   String get libraryCareRecoveryCountError => _text(
     'libraryCare.libraryCareRecoveryCountError',
     'Enter a whole number or 0 for books pending migration.',
   );
 
-  String get libraryCareQuoteSaveImage => _text(
-    'libraryCare.libraryCareQuoteSaveImage',
-    'Save image',
-  );
+  String get libraryCareQuoteSaveImage =>
+      _text('libraryCare.libraryCareQuoteSaveImage', 'Save image');
 
   String get libraryCareQuotePngHint => _text(
     'libraryCare.libraryCareQuotePngHint',
@@ -454,20 +416,14 @@ extension LibraryCareStrings on AppStrings {
     [books, chapters],
   );
 
-  String get libraryCareSelectedBooks => _text(
-    'libraryCare.libraryCareSelectedBooks',
-    'Selected books only',
-  );
+  String get libraryCareSelectedBooks =>
+      _text('libraryCare.libraryCareSelectedBooks', 'Selected books only');
 
-  String get libraryCareReturnToMatches => _text(
-    'libraryCare.libraryCareReturnToMatches',
-    'Back to results',
-  );
+  String get libraryCareReturnToMatches =>
+      _text('libraryCare.libraryCareReturnToMatches', 'Back to results');
 
-  String get libraryCareExactTitle => _text(
-    'libraryCare.libraryCareExactTitle',
-    'Exact title',
-  );
+  String get libraryCareExactTitle =>
+      _text('libraryCare.libraryCareExactTitle', 'Exact title');
 
   String get libraryCareExactMissing => _text(
     'libraryCare.libraryCareExactMissing',
@@ -502,11 +458,8 @@ extension LibraryCareStrings on AppStrings {
     'Find in saved translation',
   );
 
-  String libraryCareSavedAt(String date, String time) => _text(
-    'libraryCare.libraryCareSavedAt',
-    'Saved {0} · {1}',
-    [date, time],
-  );
+  String libraryCareSavedAt(String date, String time) =>
+      _text('libraryCare.libraryCareSavedAt', 'Saved {0} · {1}', [date, time]);
 
   String get libraryCareOpenSavedCopy => _text(
     'libraryCare.libraryCareOpenSavedCopy',
@@ -523,20 +476,14 @@ extension LibraryCareStrings on AppStrings {
     'No installed pack listed for this code',
   );
 
-  String get libraryCarePackSource => _text(
-    'libraryCare.libraryCarePackSource',
-    'Use as source',
-  );
+  String get libraryCarePackSource =>
+      _text('libraryCare.libraryCarePackSource', 'Use as source');
 
-  String get libraryCarePackTarget => _text(
-    'libraryCare.libraryCarePackTarget',
-    'Use as target',
-  );
+  String get libraryCarePackTarget =>
+      _text('libraryCare.libraryCarePackTarget', 'Use as target');
 
-  String get libraryCareReviewRetry => _text(
-    'libraryCare.libraryCareReviewRetry',
-    'Review and retry sync',
-  );
+  String get libraryCareReviewRetry =>
+      _text('libraryCare.libraryCareReviewRetry', 'Review and retry sync');
 
   String get libraryCarePersonalLocalOnly => _text(
     'libraryCare.libraryCarePersonalLocalOnly',
@@ -555,31 +502,26 @@ extension LibraryCareStrings on AppStrings {
     [current, total],
   );
 
-  String libraryCareReviewRange(String first, String last, String total) => _text(
-    'libraryCare.libraryCareReviewRange',
-    '{0}–{1} of {2}',
-    [first, last, total],
-  );
+  String libraryCareReviewRange(String first, String last, String total) =>
+      _text('libraryCare.libraryCareReviewRange', '{0}–{1} of {2}', [
+        first,
+        last,
+        total,
+      ]);
 
-  String get libraryCareReviewDecision => _text(
-    'libraryCare.libraryCareReviewDecision',
-    'Review choice',
-  );
+  String get libraryCareReviewDecision =>
+      _text('libraryCare.libraryCareReviewDecision', 'Review choice');
 
-  String get libraryCareNoPosition => _text(
-    'libraryCare.libraryCareNoPosition',
-    'Position unavailable',
-  );
+  String get libraryCareNoPosition =>
+      _text('libraryCare.libraryCareNoPosition', 'Position unavailable');
 
   String get libraryCareConflictResolved => _text(
     'libraryCare.libraryCareConflictResolved',
     'Conflict resolved on this device. Nothing was sent.',
   );
 
-  String get libraryCareDismissConflict => _text(
-    'libraryCare.libraryCareDismissConflict',
-    'Dismiss conflict',
-  );
+  String get libraryCareDismissConflict =>
+      _text('libraryCare.libraryCareDismissConflict', 'Dismiss conflict');
 
   String get libraryCareLegacyQueue => _text(
     'libraryCare.libraryCareLegacyQueue',
@@ -654,15 +596,11 @@ extension LibraryCareStrings on AppStrings {
     [shown, total],
   );
 
-  String get libraryCareSavedOutput => _text(
-    'libraryCare.libraryCareSavedOutput',
-    'Saved rules',
-  );
+  String get libraryCareSavedOutput =>
+      _text('libraryCare.libraryCareSavedOutput', 'Saved rules');
 
-  String get libraryCareDraftOutput => _text(
-    'libraryCare.libraryCareDraftOutput',
-    'With your edits',
-  );
+  String get libraryCareDraftOutput =>
+      _text('libraryCare.libraryCareDraftOutput', 'With your edits');
 
   String get libraryCareSameOutput => _text(
     'libraryCare.libraryCareSameOutput',
@@ -689,30 +627,20 @@ extension LibraryCareStrings on AppStrings {
     'Compare the latest saved rules with your draft. Continuing keeps your edits. Saving later applies them to the updated list.',
   );
 
-  String get libraryCareSavedRule => _text(
-    'libraryCare.libraryCareSavedRule',
-    'Saved rule',
-  );
+  String get libraryCareSavedRule =>
+      _text('libraryCare.libraryCareSavedRule', 'Saved rule');
 
-  String get libraryCareRuleDraft => _text(
-    'libraryCare.libraryCareRuleDraft',
-    'Your draft',
-  );
+  String get libraryCareRuleDraft =>
+      _text('libraryCare.libraryCareRuleDraft', 'Your draft');
 
-  String get libraryCareResumeRule => _text(
-    'libraryCare.libraryCareResumeRule',
-    'Continue editing',
-  );
+  String get libraryCareResumeRule =>
+      _text('libraryCare.libraryCareResumeRule', 'Continue editing');
 
-  String get libraryCareDavRestart => _text(
-    'libraryCare.libraryCareDavRestart',
-    'Enter the address again',
-  );
+  String get libraryCareDavRestart =>
+      _text('libraryCare.libraryCareDavRestart', 'Enter the address again');
 
-  String get libraryCareDavChecked => _text(
-    'libraryCare.libraryCareDavChecked',
-    'I checked the remote folder',
-  );
+  String get libraryCareDavChecked =>
+      _text('libraryCare.libraryCareDavChecked', 'I checked the remote folder');
 
   String get libraryCareDrivePrivate => _text(
     'libraryCare.libraryCareDrivePrivate',
@@ -729,30 +657,24 @@ extension LibraryCareStrings on AppStrings {
     'Before deleting, make sure you have another copy you can restore.',
   );
 
-  String get libraryCareDriveCompare => _text(
-    'libraryCare.libraryCareDriveCompare',
-    'Compare recent previews',
-  );
+  String get libraryCareDriveCompare =>
+      _text('libraryCare.libraryCareDriveCompare', 'Compare recent previews');
 
   String get libraryCareDriveCounts => _text(
     'libraryCare.libraryCareDriveCounts',
     'Close a preview without restoring to compare counts for up to two files here. Counts may change. Preview again before restoring.',
   );
 
-  String get libraryCareDriveFilter => _text(
-    'libraryCare.libraryCareDriveFilter',
-    'Filter by file name or ID',
-  );
+  String get libraryCareDriveFilter =>
+      _text('libraryCare.libraryCareDriveFilter', 'Filter by file name or ID');
 
   String get libraryCareDriveOrder => _text(
     'libraryCare.libraryCareDriveOrder',
     'Most recently modified first',
   );
 
-  String get libraryCareSearchReceipts => _text(
-    'libraryCare.libraryCareSearchReceipts',
-    'Search recent posts',
-  );
+  String get libraryCareSearchReceipts =>
+      _text('libraryCare.libraryCareSearchReceipts', 'Search recent posts');
 
   String get discordPublicPrompt => _text(
     'libraryCare.discordPublicPrompt',
@@ -824,10 +746,8 @@ extension LibraryCareStrings on AppStrings {
     'Search by contributor, language or engine',
   );
 
-  String get libraryCareReadEdition => _text(
-    'libraryCare.libraryCareReadEdition',
-    'Read full translation',
-  );
+  String get libraryCareReadEdition =>
+      _text('libraryCare.libraryCareReadEdition', 'Read full translation');
 
   String get libraryCareCompareEditions => _text(
     'libraryCare.libraryCareCompareEditions',
@@ -867,15 +787,11 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(chapters), formatNumber(downloaded)],
   );
 
-  String get recoveryReviewSelection => _text(
-    'libraryCare.recoveryReviewSelection',
-    'Review selected books',
-  );
+  String get recoveryReviewSelection =>
+      _text('libraryCare.recoveryReviewSelection', 'Review selected books');
 
-  String get recoveryPendingMigration => _text(
-    'libraryCare.recoveryPendingMigration',
-    'Pending migration',
-  );
+  String get recoveryPendingMigration =>
+      _text('libraryCare.recoveryPendingMigration', 'Pending migration');
 
   String get recoverySharedAccount => _text(
     'libraryCare.recoverySharedAccount',
@@ -909,35 +825,25 @@ extension LibraryCareStrings on AppStrings {
     'Only the chapters listed here are selected. Chapters already queued or running will be skipped.',
   );
 
-  String get libraryCareCheckJob => _text(
-    'libraryCare.libraryCareCheckJob',
-    'Check progress',
-  );
+  String get libraryCareCheckJob =>
+      _text('libraryCare.libraryCareCheckJob', 'Check progress');
 
   String get libraryCareJobSearch => _text(
     'libraryCare.libraryCareJobSearch',
     'Search queue by title or chapter number',
   );
 
-  String get libraryCareFailedJobs => _text(
-    'libraryCare.libraryCareFailedJobs',
-    'Failed',
-  );
+  String get libraryCareFailedJobs =>
+      _text('libraryCare.libraryCareFailedJobs', 'Failed');
 
-  String get libraryCareReviewJob => _text(
-    'libraryCare.libraryCareReviewJob',
-    'Review chapter',
-  );
+  String get libraryCareReviewJob =>
+      _text('libraryCare.libraryCareReviewJob', 'Review chapter');
 
-  String get libraryCarePauseJobs => _text(
-    'libraryCare.libraryCarePauseJobs',
-    'Pause all books',
-  );
+  String get libraryCarePauseJobs =>
+      _text('libraryCare.libraryCarePauseJobs', 'Pause all books');
 
-  String get libraryCareResumeJobs => _text(
-    'libraryCare.libraryCareResumeJobs',
-    'Resume all books',
-  );
+  String get libraryCareResumeJobs =>
+      _text('libraryCare.libraryCareResumeJobs', 'Resume all books');
 
   String libraryCareRecoverySample(String count) => _text(
     'libraryCare.recoverySample',
@@ -945,20 +851,14 @@ extension LibraryCareStrings on AppStrings {
     [count],
   );
 
-  String get libraryCareQueuedEdits => _text(
-    'libraryCare.libraryCareQueuedEdits',
-    'Queued changes',
-  );
+  String get libraryCareQueuedEdits =>
+      _text('libraryCare.libraryCareQueuedEdits', 'Queued changes');
 
-  String get libraryCareConflicts => _text(
-    'libraryCare.libraryCareConflicts',
-    'Conflicts',
-  );
+  String get libraryCareConflicts =>
+      _text('libraryCare.libraryCareConflicts', 'Conflicts');
 
-  String get libraryCareQueueFailed => _text(
-    'libraryCare.libraryCareQueueFailed',
-    'Failed attempts',
-  );
+  String get libraryCareQueueFailed =>
+      _text('libraryCare.libraryCareQueueFailed', 'Failed attempts');
 
   String get libraryCareQueuePrivate => _text(
     'libraryCare.libraryCareQueuePrivate',
@@ -985,70 +885,48 @@ extension LibraryCareStrings on AppStrings {
     'Request a fresh preview before adding books.',
   );
 
-  String get libraryCarePersonalNoAreas => _text(
-    'libraryCare.libraryCarePersonalNoAreas',
-    'No content selected',
-  );
+  String get libraryCarePersonalNoAreas =>
+      _text('libraryCare.libraryCarePersonalNoAreas', 'No content selected');
 
-  String get libraryCarePersonalUnsaved => _text(
-    'libraryCare.libraryCarePersonalUnsaved',
-    'Unsaved sync selection',
-  );
+  String get libraryCarePersonalUnsaved =>
+      _text('libraryCare.libraryCarePersonalUnsaved', 'Unsaved sync selection');
 
   String get libraryCareTrackingRead => _text(
     'libraryCare.libraryCareTrackingRead',
     'The entry was refreshed. Retry loading the saved details on this device. Your edits are still here.',
   );
 
-  String get libraryCareTrackingReload => _text(
-    'libraryCare.libraryCareTrackingReload',
-    'Reload saved details',
-  );
+  String get libraryCareTrackingReload =>
+      _text('libraryCare.libraryCareTrackingReload', 'Reload saved details');
 
-  String get libraryCareTrackingSuccess => _text(
-    'libraryCare.libraryCareTrackingSuccess',
-    'Update succeeded',
-  );
+  String get libraryCareTrackingSuccess =>
+      _text('libraryCare.libraryCareTrackingSuccess', 'Update succeeded');
 
-  String get libraryCareTrackingFailed => _text(
-    'libraryCare.libraryCareTrackingFailed',
-    'Update failed',
-  );
+  String get libraryCareTrackingFailed =>
+      _text('libraryCare.libraryCareTrackingFailed', 'Update failed');
 
-  String get libraryCareTrackingFailures => _text(
-    'libraryCare.libraryCareTrackingFailures',
-    'Failed attempts',
-  );
+  String get libraryCareTrackingFailures =>
+      _text('libraryCare.libraryCareTrackingFailures', 'Failed attempts');
 
   String get libraryCareTrackingHistoryHint => _text(
     'libraryCare.libraryCareTrackingHistoryHint',
     'The log does not identify individual books. To review a book, select its account under Manual sync.',
   );
 
-  String get libraryCareTrackingDraft => _text(
-    'libraryCare.libraryCareTrackingDraft',
-    'Unsaved sync settings',
-  );
+  String get libraryCareTrackingDraft =>
+      _text('libraryCare.libraryCareTrackingDraft', 'Unsaved sync settings');
 
-  String get libraryCareTrackingDiscard => _text(
-    'libraryCare.libraryCareTrackingDiscard',
-    'Discard changes',
-  );
+  String get libraryCareTrackingDiscard =>
+      _text('libraryCare.libraryCareTrackingDiscard', 'Discard changes');
 
-  String get libraryCarePreviewEnabled => _text(
-    'libraryCare.libraryCarePreviewEnabled',
-    'Preview enabled rules',
-  );
+  String get libraryCarePreviewEnabled =>
+      _text('libraryCare.libraryCarePreviewEnabled', 'Preview enabled rules');
 
-  String get libraryCareRuleOnly => _text(
-    'libraryCare.libraryCareRuleOnly',
-    'This rule only',
-  );
+  String get libraryCareRuleOnly =>
+      _text('libraryCare.libraryCareRuleOnly', 'This rule only');
 
-  String get libraryCareRuleSet => _text(
-    'libraryCare.libraryCareRuleSet',
-    'Enabled rules',
-  );
+  String get libraryCareRuleSet =>
+      _text('libraryCare.libraryCareRuleSet', 'Enabled rules');
 
   String get libraryCareGlossaryPass => _text(
     'libraryCare.libraryCareGlossaryPass',
@@ -1060,10 +938,8 @@ extension LibraryCareStrings on AppStrings {
     'Apply enabled replacements and filters in order. This local preview saves and sends nothing.',
   );
 
-  String get libraryCareGlobalRules => _text(
-    'libraryCare.libraryCareGlobalRules',
-    'Global rules only',
-  );
+  String get libraryCareGlobalRules =>
+      _text('libraryCare.libraryCareGlobalRules', 'Global rules only');
 
   String get libraryCareBookRules => _text(
     'libraryCare.libraryCareBookRules',
@@ -1096,20 +972,16 @@ extension LibraryCareStrings on AppStrings {
   String mlKitRemoved(String language) =>
       _text('libraryCare.mlKitRemoved', 'Removed the {0} pack.', [language]);
 
-  String get mlKitInstalled => _text(
-    'libraryCare.mlKitInstalled',
-    'Installed language packs',
-  );
+  String get mlKitInstalled =>
+      _text('libraryCare.mlKitInstalled', 'Installed language packs');
 
   String get mlKitShared => _text(
     'libraryCare.mlKitShared',
     'English is built in. Other language pairs may use the same packs.',
   );
 
-  String get mlKitEmpty => _text(
-    'libraryCare.mlKitEmpty',
-    'No downloaded language packs.',
-  );
+  String get mlKitEmpty =>
+      _text('libraryCare.mlKitEmpty', 'No downloaded language packs.');
 
   String get mlKitListFailed => _text(
     'libraryCare.mlKitListFailed',
@@ -1136,25 +1008,19 @@ extension LibraryCareStrings on AppStrings {
     'The provider may charge for each batch of subtitle text, including retries.',
   );
 
-  String get subtitleReviewSettings => _text(
-    'libraryCare.subtitleReviewSettings',
-    'Change engine or languages',
-  );
+  String get subtitleReviewSettings =>
+      _text('libraryCare.subtitleReviewSettings', 'Change engine or languages');
 
   String get libraryCarePreviousModels => _text(
     'libraryCare.libraryCarePreviousModels',
     'Showing the previous model list.',
   );
 
-  String get libraryCareEngine => _text(
-    'libraryCare.libraryCareEngine',
-    'Translation engine',
-  );
+  String get libraryCareEngine =>
+      _text('libraryCare.libraryCareEngine', 'Translation engine');
 
-  String get libraryCareServer => _text(
-    'libraryCare.libraryCareServer',
-    'Translation server',
-  );
+  String get libraryCareServer =>
+      _text('libraryCare.libraryCareServer', 'Translation server');
 
   String get libraryCareStopFailed => _text(
     'libraryCare.libraryCareStopFailed',
@@ -1171,20 +1037,16 @@ extension LibraryCareStrings on AppStrings {
     'Save or discard your project edits before changing connections.',
   );
 
-  String get profileReviewChanges => _text(
-    'libraryCare.profileReviewChanges',
-    'Review profile changes',
-  );
+  String get profileReviewChanges =>
+      _text('libraryCare.profileReviewChanges', 'Review profile changes');
 
   String get profileFieldVisibility => _text(
     'libraryCare.profileFieldVisibility',
     'Changed profile fields may be public. Only share details you want others to see.',
   );
 
-  String get profileActivityEmpty => _text(
-    'libraryCare.profileActivityEmpty',
-    'No recent activity.',
-  );
+  String get profileActivityEmpty =>
+      _text('libraryCare.profileActivityEmpty', 'No recent activity.');
 
   String get libraryCareKeyCleared => _text(
     'libraryCare.libraryCareKeyCleared',
@@ -1208,25 +1070,17 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(count)],
   );
 
-  String get quoteCompactList => _text(
-    'libraryCare.quoteCompactList',
-    'Compact list',
-  );
+  String get quoteCompactList =>
+      _text('libraryCare.quoteCompactList', 'Compact list');
 
-  String get quoteCardGallery => _text(
-    'libraryCare.quoteCardGallery',
-    'Card gallery',
-  );
+  String get quoteCardGallery =>
+      _text('libraryCare.quoteCardGallery', 'Card gallery');
 
-  String get libraryCareUseLocalChapter => _text(
-    'libraryCare.libraryCareUseLocalChapter',
-    'Use local chapter',
-  );
+  String get libraryCareUseLocalChapter =>
+      _text('libraryCare.libraryCareUseLocalChapter', 'Use local chapter');
 
-  String get libraryCareUseRemoteChapter => _text(
-    'libraryCare.libraryCareUseRemoteChapter',
-    'Use tracker chapter',
-  );
+  String get libraryCareUseRemoteChapter =>
+      _text('libraryCare.libraryCareUseRemoteChapter', 'Use tracker chapter');
 
   String get libraryCareGoalsChanged => _text(
     'libraryCare.libraryCareGoalsChanged',
@@ -1239,10 +1093,8 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(minutes)],
   );
 
-  String get libraryCareCopyProfile => _text(
-    'libraryCare.libraryCareCopyProfile',
-    'Copy reading profile',
-  );
+  String get libraryCareCopyProfile =>
+      _text('libraryCare.libraryCareCopyProfile', 'Copy reading profile');
 
   String get libraryCareLastSnapshot => _text(
     'libraryCare.libraryCareLastSnapshot',

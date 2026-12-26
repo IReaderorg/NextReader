@@ -88,7 +88,10 @@ class _GoalRow extends StatelessWidget {
               const SizedBox(height: Space.xs),
               Text(status, style: theme.textTheme.bodyMedium),
               if (fraction == null)
-                Text(context.l10n.tapToSetGoal, style: theme.textTheme.bodySmall),
+                Text(
+                  context.l10n.tapToSetGoal,
+                  style: theme.textTheme.bodySmall,
+                ),
               if (fraction != null) ...[
                 const SizedBox(height: Space.sm),
                 LinearProgressIndicator(
@@ -270,7 +273,10 @@ class _GoalEditorState extends State<_GoalEditor> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(context.l10n.readingGoals, style: theme.textTheme.titleLarge),
+                    child: Text(
+                      context.l10n.readingGoals,
+                      style: theme.textTheme.titleLarge,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -297,7 +303,9 @@ class _GoalEditorState extends State<_GoalEditor> {
                 focusNode: _focus[period],
                 autofocus: widget.focus == period,
                 onChanged: (_) => _changed(period),
-                onSubmitted: period == GoalPeriod.monthly ? (_) => _save() : null,
+                onSubmitted: period == GoalPeriod.monthly
+                    ? (_) => _save()
+                    : null,
                 enabled: !_saving,
                 keyboardType: TextInputType.number,
                 textInputAction: period == GoalPeriod.monthly
@@ -324,7 +332,9 @@ class _GoalEditorState extends State<_GoalEditor> {
                           },
                     icon: const Icon(Icons.undo_rounded),
                     label: Text(
-                      context.l10n.libraryCareUseGoal(period.minutes(_baseline)),
+                      context.l10n.libraryCareUseGoal(
+                        period.minutes(_baseline),
+                      ),
                     ),
                   ),
                 ),

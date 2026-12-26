@@ -304,7 +304,12 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   final _gap = ValueNotifier<double?>(null);
   final _indent = ValueNotifier<double?>(null);
   late final _sample = Listenable.merge([
-    _size, _height, _weight, _tracking, _gap, _indent,
+    _size,
+    _height,
+    _weight,
+    _tracking,
+    _gap,
+    _indent,
   ]);
   ReaderOptions? _beforeReset;
 
@@ -403,7 +408,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             }
           },
         ),
-        if (picker != null) picker,
+        ?picker,
         ReaderOptionSlider(
           sliderKey: const Key('reader-line-height'),
           label: label.lineHeight,
@@ -432,7 +437,9 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
       height: _size.value == null && _height.value == null
           ? widget.prose.height
           : line.round() / size,
-      fontWeight: _weight.value == null ? null : FontWeight(_weight.value!.round()),
+      fontWeight: _weight.value == null
+          ? null
+          : FontWeight(_weight.value!.round()),
       letterSpacing: _tracking.value == null ? null : _tracking.value! * .25,
     );
     final s = context.l10n;
@@ -489,20 +496,27 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         ValueListenableBuilder<double?>(
           valueListenable: _size,
           builder: _sizing,
-          child: widget.fontPicker ?? Column(
-            children: [
-              if (widget.fonts?.active == null)
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(label.readerSerif),
-                  subtitle: Text(widget.serif ? serifReaderFamily : sansReaderFamily),
-                  value: widget.serif,
-                  onChanged: (v) =>
-                      savePreference(context, () => widget.onChanged(serif: v)),
-                ),
-              if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
-            ],
-          ),
+          child:
+              widget.fontPicker ??
+              Column(
+                children: [
+                  if (widget.fonts?.active == null)
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(label.readerSerif),
+                      subtitle: Text(
+                        widget.serif ? serifReaderFamily : sansReaderFamily,
+                      ),
+                      value: widget.serif,
+                      onChanged: (v) => savePreference(
+                        context,
+                        () => widget.onChanged(serif: v),
+                      ),
+                    ),
+                  if (widget.fonts case final fonts?)
+                    ReaderFontChoice(fonts: fonts),
+                ],
+              ),
         ),
         if (widget.options case final options?
             when widget.saveOptions != null) ...[
@@ -540,7 +554,8 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             min: -2,
             max: 8,
             preview: _tracking,
-            format: (n) => label.readerSpacingPixels((n * .25).toStringAsFixed(2)),
+            format: (n) =>
+                label.readerSpacingPixels((n * .25).toStringAsFixed(2)),
             onCommit: (n) =>
                 save(widget.options!.copyWith(letterSpacing: n.round())),
           ),
@@ -636,7 +651,9 @@ class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
-    final value = (_draft ?? widget.value).clamp(widget.min, widget.max).toDouble();
+    final value = (_draft ?? widget.value)
+        .clamp(widget.min, widget.max)
+        .toDouble();
     String display(double n) =>
         widget.format?.call(n.round()) ?? labels.formatNumber(n.round());
     final displayed = display(value);
@@ -668,7 +685,9 @@ class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
         ],
       );
     }
-    final step = divisions == null ? 0.0 : (widget.max - widget.min) / divisions;
+    final step = divisions == null
+        ? 0.0
+        : (widget.max - widget.min) / divisions;
     void adjust(double delta) {
       widget.onCommit((value + delta).clamp(widget.min, widget.max).toDouble());
     }

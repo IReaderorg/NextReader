@@ -123,12 +123,20 @@ extension ReaderExtraStrings on AppStrings {
       _text('readerExtra.stepOffline', 'Offline chapters only');
   String get stepDifferent =>
       _text('readerExtra.stepDifferent', 'Skip repeats of the current title');
-  String get stepHint =>
-      _text('readerExtra.stepHint', 'Applies to Previous and Next. The drawer, slider and infinite scroll keep all chapters. Wi-Fi preloading pauses while filters are active.');
-  String get stepNoMatch =>
-      _text('readerExtra.stepNoMatch', 'No matching chapter in this direction. You can still choose one from the chapter list.');
-  String get stepUpgrade =>
-      _text('readerExtra.stepUpgrade', 'The current host cannot filter chapter changes. Update it or choose a chapter from the list.');
-  String get stepFailed =>
-      _text('readerExtra.stepFailed', 'Couldn’t find the next matching chapter. Try again or choose from the list.');
+  String get stepHint => _text(
+    'readerExtra.stepHint',
+    'Applies to Previous and Next. The drawer, slider and infinite scroll keep all chapters. Wi-Fi preloading pauses while filters are active.',
+  );
+  String get stepNoMatch => _text(
+    'readerExtra.stepNoMatch',
+    'No matching chapter in this direction. You can still choose one from the chapter list.',
+  );
+  String get stepUpgrade => _text(
+    'readerExtra.stepUpgrade',
+    'The current host cannot filter chapter changes. Update it or choose a chapter from the list.',
+  );
+  String get stepFailed => _text(
+    'readerExtra.stepFailed',
+    'Couldn’t find the next matching chapter. Try again or choose from the list.',
+  );
 }

@@ -6,7 +6,9 @@ typedef WordEmphasis = ({int start, int end, bool strong});
 
 // Directional formatting marks and zero-width spaces have no visible
 // weight. Keep joiners inside words for connected scripts and emoji.
-final _word = RegExp(r'[^\s\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]+');
+final _word = RegExp(
+  r'[^\s\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]+',
+);
 
 int _prefixLength(String text, int start, int end) {
   // Avoid allocating a substring and running a second regular expression

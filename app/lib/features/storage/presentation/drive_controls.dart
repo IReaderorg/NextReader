@@ -310,8 +310,9 @@ class _DriveControlsState extends State<_DriveControls> {
         final previous = _selected;
         setState(() {
           _listed(files);
-          if (previous != null && _selected == null)
+          if (previous != null && _selected == null) {
             _listIssue = CloudIssue.stale;
+          }
         });
       }
     } on CloudException catch (error) {
@@ -355,8 +356,9 @@ class _DriveControlsState extends State<_DriveControls> {
     final revision = _revision;
     final store = widget.store;
     final scope = _scope;
-    if (!_current(store, revision, scope) || !delete && !widget.hasLibrary)
+    if (!_current(store, revision, scope) || !delete && !widget.hasLibrary) {
       return;
+    }
     final s = context.l10n;
     final previous = _selected;
     setState(() => _reviewing = true);
@@ -380,8 +382,12 @@ class _DriveControlsState extends State<_DriveControls> {
           _current(store, revision, scope) &&
           identical(listed, _files) &&
           listed[index] == copy;
-      if (!confirmed || !sameListing() || widget.busy || previous != _selected)
+      if (!confirmed ||
+          !sameListing() ||
+          widget.busy ||
+          previous != _selected) {
         return;
+      }
       // Only a confirmed preview changes the candidate. A delete targets
       // its own reviewed copy, even when another backup is selected.
       if (!delete) setState(() => _selected = copy);

@@ -65,8 +65,10 @@ class _SettingList {
     for (var pass = 0; pass <= count && current(); pass++) {
       if (scroll.positions.length != 1 || count != _count) return;
       final position = scroll.position;
-      if (!position.hasContentDimensions || position.isScrollingNotifier.value)
+      if (!position.hasContentDimensions ||
+          position.isScrollingNotifier.value) {
         return;
+      }
       final row = _nodes[index];
       final target = row.context;
       if (target != null && target.mounted && row.parent != null) {
@@ -454,8 +456,9 @@ class _SettingFinderState extends State<_SettingFinder> {
         LogicalKeyboardKey.escape,
         includeRepeats: false,
       ): () {
-        if (ModalRoute.isCurrentOf(context) == true)
+        if (ModalRoute.isCurrentOf(context) == true) {
           Navigator.maybePop(context);
+        }
       },
     },
     child: Dialog(

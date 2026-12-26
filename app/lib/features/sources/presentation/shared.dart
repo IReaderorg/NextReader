@@ -111,7 +111,8 @@ extension SourceIssueLabel on SourceIssue {
 }
 
 String sourceMessage(AppStrings labels, Object? error) {
-  if (error is SourceFailure && error.issue == SourceIssue.cancelled &&
+  if (error is SourceFailure &&
+      error.issue == SourceIssue.cancelled &&
       error.operation == SourceOperation.verify) {
     return labels.safeVerifyCancelled;
   }
@@ -190,7 +191,7 @@ class SourceMessage extends StatelessWidget {
         Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
         const SizedBox(height: Space.md),
         Text(text, textAlign: TextAlign.center),
-        if (action case final button?) button,
+        ?action,
         if (retry != null)
           TextButton(onPressed: retry, child: Text(context.l10n.tryAgain)),
       ],

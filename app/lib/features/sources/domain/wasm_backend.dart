@@ -46,7 +46,8 @@ bool sameSourceRequest(SourceRequestAccess a, SourceRequestAccess b) =>
     a.cookies == b.cookies &&
     a.hasToken == b.hasToken;
 
-abstract interface class SourceRequestControls implements SourceSessionControls {
+abstract interface class SourceRequestControls
+    implements SourceSessionControls {
   Future<List<SourceRequestAccess>> requestAccess(Source source);
   Future<List<SourceRequestAccess>> setRequestAccess(
     Source source, {

@@ -70,8 +70,9 @@ int? _chapterNumber(AppStrings labels, String query) {
     number = positiveInteger(digits);
     if (number == null) {
       final grouped = positiveInteger(digits.replaceAll(RegExp(r'[^0-9]'), ''));
-      if (grouped != null && labels.formatNumber(grouped) == value)
+      if (grouped != null && labels.formatNumber(grouped) == value) {
         number = grouped;
+      }
     }
   }
   return number != null && number <= 0xffffffff ? number : null;
@@ -314,8 +315,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     List<TranslationTask>? reviewed,
   }) async {
     if (_editing || !_owns(_scope)) return;
-    if (action == TranslationAction.clear && reviewed == null && !_legacyClear)
+    if (action == TranslationAction.clear &&
+        reviewed == null &&
+        !_legacyClear) {
       return;
+    }
     if (action != null &&
         (_issue != null ||
             !_foreground ||
@@ -384,8 +388,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         setState(() {
           _issue = null;
           _editing = false;
-          if (refresh)
+          if (refresh) {
             _requestSaved(refresh: true, delay: _debounce?.isActive == true);
+          }
         });
       }
       // Publish only after the filters, counts and review guards agree.
@@ -1194,8 +1199,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         ? _tasks
         : _tasks
               .where((task) {
-                if (_group != null && _JobGroup.of(task) != _group)
+                if (_group != null && _JobGroup.of(task) != _group) {
                   return false;
+                }
                 return query.isEmpty ||
                     chapter != null && task.chapterIndex == chapter - 1 ||
                     task.title.toLowerCase().contains(query);
@@ -1234,8 +1240,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           onPressed: disabled || _deleting
               ? null
               : () {
-                  if (filters == (_group, _jobSearch.text))
+                  if (filters == (_group, _jobSearch.text)) {
                     _clear(queue, tasks);
+                  }
                 },
           child: Text(strings.clear),
         ),
@@ -1487,8 +1494,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final strings = labels ?? context.l10n;
     final index = task.chapterIndex;
     final title = task.title.trim();
-    if (index == null)
+    if (index == null) {
       return title.isEmpty ? strings.savedTranslationQueue : title;
+    }
     final chapter = strings.savedTranslationChapter(index + 1);
     return title.isEmpty || title == chapter
         ? chapter

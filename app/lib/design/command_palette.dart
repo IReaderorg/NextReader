@@ -63,51 +63,49 @@ Future<void> showCommandPalette(
   if (context.mounted && active?.call() != false) chosen.onSelected();
 }
 
-Future<void> showKeyboardShortcutsDialog(BuildContext context) =>
-    showDialog<void>(
-      context: context,
-      builder: (dialog) {
-        final labels = dialog.l10n;
-        return AlertDialog(
-          title: Text(labels.appHomeShortcuts),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ShortcutRow(homeShortcut(context, 'K'), labels.shortcutPalette),
-                _ShortcutRow(homeShortcut(context, '/'), labels.shortcutKeyboard),
-                _ShortcutRow(homeShortcut(context, '1..5'), labels.shortcutTabs),
-                _ShortcutRow(homeShortcut(context, 'F'), labels.appHomeFind),
-                _ShortcutRow(homeShortcut(context, 'O'), labels.appHomeImportBooks),
-                _ShortcutRow(
-                  labels.shortcutSelectionKeys,
-                  labels.shortcutSelection,
-                ),
-                const Divider(height: 20),
-                _ShortcutRow(
-                  labels.shortcutForwardKeys,
-                  labels.shortcutForward,
-                ),
-                _ShortcutRow(labels.shortcutBackKeys, labels.shortcutBackward),
-                _ShortcutRow(labels.shortcutChapterKeys, labels.shortcutPage),
-                _ShortcutRow(
-                  labels.appHomeCtrl(labels.shortcutChapterKeys),
-                  labels.shortcutChapter,
-                ),
-                _ShortcutRow(labels.shortcutJumpKeys, labels.shortcutJump),
-              ],
+Future<void> showKeyboardShortcutsDialog(
+  BuildContext context,
+) => showDialog<void>(
+  context: context,
+  builder: (dialog) {
+    final labels = dialog.l10n;
+    return AlertDialog(
+      title: Text(labels.appHomeShortcuts),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ShortcutRow(homeShortcut(context, 'K'), labels.shortcutPalette),
+            _ShortcutRow(homeShortcut(context, '/'), labels.shortcutKeyboard),
+            _ShortcutRow(homeShortcut(context, '1..5'), labels.shortcutTabs),
+            _ShortcutRow(homeShortcut(context, 'F'), labels.appHomeFind),
+            _ShortcutRow(homeShortcut(context, 'O'), labels.appHomeImportBooks),
+            _ShortcutRow(
+              labels.shortcutSelectionKeys,
+              labels.shortcutSelection,
             ),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(labels.close),
+            const Divider(height: 20),
+            _ShortcutRow(labels.shortcutForwardKeys, labels.shortcutForward),
+            _ShortcutRow(labels.shortcutBackKeys, labels.shortcutBackward),
+            _ShortcutRow(labels.shortcutChapterKeys, labels.shortcutPage),
+            _ShortcutRow(
+              labels.appHomeCtrl(labels.shortcutChapterKeys),
+              labels.shortcutChapter,
             ),
+            _ShortcutRow(labels.shortcutJumpKeys, labels.shortcutJump),
           ],
-        );
-      },
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: Text(labels.close),
+        ),
+      ],
     );
+  },
+);
 
 class _ShortcutRow extends StatelessWidget {
   const _ShortcutRow(this.keys, this.description);
@@ -115,20 +113,6 @@ class _ShortcutRow extends StatelessWidget {
   final String description;
 
   @override
-  void didUpdateWidget(CommandPaletteDialog oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(widget.policy, oldWidget.policy)) {
-      oldWidget.policy?.removeListener(_checkPolicy);
-      widget.policy?.addListener(_checkPolicy);
-    }
-    if (!_closed &&
-        (widget.search != oldWidget.search ||
-            !identical(widget.policy, oldWidget.policy))) {
-      _schedule();
-    }
-    _checkPolicy();
-  }
-
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -205,6 +189,21 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     WidgetsBinding.instance.addObserver(this);
     widget.policy?.addListener(_checkPolicy);
     _schedule();
+  }
+
+  @override
+  void didUpdateWidget(CommandPaletteDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.policy, oldWidget.policy)) {
+      oldWidget.policy?.removeListener(_checkPolicy);
+      widget.policy?.addListener(_checkPolicy);
+    }
+    if (!_closed &&
+        (widget.search != oldWidget.search ||
+            !identical(widget.policy, oldWidget.policy))) {
+      _schedule();
+    }
+    _checkPolicy();
   }
 
   @override
@@ -287,7 +286,6 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
       }
     }
   }
-  }
 
   Widget _tail(AppStrings labels) {
     if (_failed) {
@@ -327,12 +325,15 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
         _scroll.position.hasContentDimensions &&
         (previous < 0 || _highlight.currentContext == null)) {
       final offset = previous < 0 ? 0.0 : _selectionOffset;
-      _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+      _scroll.jumpTo(
+        offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+      );
     }
     _selected.value = target;
     final revision = _revision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_active || revision != _revision || target != _selected.value) return;
+      if (!_active || revision != _revision || target != _selected.value)
+        return;
       final row = _highlight.currentContext;
       if (row == null) return;
       unawaited(Scrollable.ensureVisible(row, alignment: .5));
@@ -490,7 +491,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
                             final subtitle = item.subtitle.isEmpty && !stacked
                                 ? null
                                 : Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       if (item.subtitle.isNotEmpty)
                                         Text(
@@ -506,7 +508,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
                               child: stacked
                                   ? null
                                   : ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 132),
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 132,
+                                      ),
                                       child: trailing,
                                     ),
                               builder: (context, selected, suffix) => ListTile(
@@ -514,7 +518,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
                                 selected: index == selected,
                                 dense: true,
                                 shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(12),
+                                  ),
                                 ),
                                 leading: Icon(item.icon, size: 20),
                                 title: title,

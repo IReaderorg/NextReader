@@ -55,8 +55,18 @@ class _EditionComparison extends StatelessWidget {
 }
 
 enum _ReviewFilter {
-  all, ambiguous, unmatched, retained, manual, automatic, current,
-  offline, read, bookmarked, notes, appended;
+  all,
+  ambiguous,
+  unmatched,
+  retained,
+  manual,
+  automatic,
+  current,
+  offline,
+  read,
+  bookmarked,
+  notes,
+  appended;
 
   String label(AppStrings s) => switch (this) {
     all => s.all,
@@ -111,7 +121,8 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
 
   void clearFilters() {
     if (!mounted || widget.busy || !_filtered) return;
-    final anchor = !_pending && _filter != _ReviewFilter.appended && _page.isNotEmpty
+    final anchor =
+        !_pending && _filter != _ReviewFilter.appended && _page.isNotEmpty
         ? _page.first
         : 0;
     _query.clear();
@@ -157,14 +168,20 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
 
   void _initialPage() {
     _total = widget.review.plan.rows.length;
-    if (_first >= _total) _first = _total == 0 ? 0 : ((_total - 1) ~/ _size) * _size;
-    _page = List.generate((_total - _first).clamp(0, _size).toInt(), (i) => _first + i);
+    if (_first >= _total)
+      _first = _total == 0 ? 0 : ((_total - 1) ~/ _size) * _size;
+    _page = List.generate(
+      (_total - _first).clamp(0, _size).toInt(),
+      (i) => _first + i,
+    );
     _pending = false;
   }
 
   _ReviewFilter _status(MigrationRow row) {
     if (widget.review.choices.containsKey(row.index)) {
-      return row.targetIndex == null ? _ReviewFilter.retained : _ReviewFilter.manual;
+      return row.targetIndex == null
+          ? _ReviewFilter.retained
+          : _ReviewFilter.manual;
     }
     if (row.targetIndex != null) return _ReviewFilter.automatic;
     return row.reason == 'ambiguous'
@@ -186,7 +203,8 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
     if (widget.busy) return;
     _timer?.cancel();
     final request = ++_request;
-    final filtered = _filter != _ReviewFilter.all || _query.text.trim().isNotEmpty;
+    final filtered =
+        _filter != _ReviewFilter.all || _query.text.trim().isNotEmpty;
     if (_filtered != filtered) {
       _filtered = filtered;
       widget.onFiltered(filtered);
@@ -217,7 +235,9 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || request != _request || !_scroll.hasClients) return;
       if (restore != null) {
-        _scroll.jumpTo(restore.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+        _scroll.jumpTo(
+          restore.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+        );
       } else if (_controls.currentContext case final controls?) {
         unawaited(Scrollable.ensureVisible(controls));
       } else {
@@ -228,7 +248,11 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
 
   // Keep only this page and the last page, so an edit removing the final
   // match can fall back one page without retaining the entire result set.
-  Future<void> _find(int request, {double? restore, bool navigate = false}) async {
+  Future<void> _find(
+    int request, {
+    double? restore,
+    bool navigate = false,
+  }) async {
     final plan = widget.review.plan;
     final chapters = widget.review.details.chapters;
     final append = _filter == _ReviewFilter.appended;
@@ -250,9 +274,11 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
       if (row != null && !_accept(row)) continue;
       final target = append ? plan.append[i] : row?.targetIndex;
       final ordinal = row?.index ?? target!;
-      if (search.term.isNotEmpty && number != ordinal + 1 &&
+      if (search.term.isNotEmpty &&
+          number != ordinal + 1 &&
           !(row != null && pattern?.hasMatch(row.title) == true) &&
-          !(target != null && pattern?.hasMatch(chapters[target].title) == true)) {
+          !(target != null &&
+              pattern?.hasMatch(chapters[target].title) == true)) {
         continue;
       }
       if (total % _size == 0) last.clear();
@@ -285,7 +311,11 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
           ),
           const SizedBox(height: Space.md),
           Text(
-            s.migrationSummary(plan.matched, plan.unmatched, plan.append.length),
+            s.migrationSummary(
+              plan.matched,
+              plan.unmatched,
+              plan.append.length,
+            ),
             style: type.labelLarge,
           ),
           const SizedBox(height: Space.sm),
@@ -297,7 +327,9 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
             const SizedBox(height: Space.sm),
             Text(
               SourceIssue.migrationMatch.label(s),
-              style: type.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+              style: type.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
             ),
           ],
         ],
@@ -324,7 +356,11 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
                   ? s.loading
                   : _total == 0
                   ? s.noMatchesFound
-                  : s.bookFlowMigrationRange(_first + 1, _first + _page.length, _total),
+                  : s.bookFlowMigrationRange(
+                      _first + 1,
+                      _first + _page.length,
+                      _total,
+                    ),
               textAlign: TextAlign.center,
             ),
           ),
@@ -358,14 +394,16 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
             labelText: _filter == _ReviewFilter.appended
                 ? s.searchChapters
                 : s.bookFlowMigrationSearch,
-            suffixIcon: _query.text.isEmpty ? null : IconButton(
-              tooltip: s.clearSearch,
-              onPressed: () {
-                _query.clear();
-                _change();
-              },
-              icon: const Icon(Icons.clear_rounded),
-            ),
+            suffixIcon: _query.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: s.clearSearch,
+                    onPressed: () {
+                      _query.clear();
+                      _change();
+                    },
+                    icon: const Icon(Icons.clear_rounded),
+                  ),
           ),
         ),
         Row(
@@ -382,10 +420,7 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
                 },
                 itemBuilder: (_) => [
                   for (final option in _ReviewFilter.values)
-                    PopupMenuItem(
-                      value: option,
-                      child: Text(option.label(s)),
-                    ),
+                    PopupMenuItem(value: option, child: Text(option.label(s))),
                 ],
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: Space.target),
@@ -419,7 +454,9 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
       return ListTile(
         key: ValueKey(('append', index)),
         leading: const Icon(Icons.playlist_add_rounded),
-        title: Text(s.healthChapterTitle(index + 1, review.details.chapters[index].title)),
+        title: Text(
+          s.healthChapterTitle(index + 1, review.details.chapters[index].title),
+        ),
         subtitle: Text(s.bookFlowMigrationAppended),
       );
     }
@@ -435,18 +472,29 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
     return ListTile(
       key: ValueKey(row.index),
       title: Text(s.healthChapterTitle(row.index + 1, row.title)),
-      subtitle: Text([
-        _status(row).label(s),
-        if (target != null)
-          s.migrationMatched(s.healthChapterTitle(target + 1, review.details.chapters[target].title)),
-        if (details.isNotEmpty) details.join(' · '),
-      ].join('\n')),
+      subtitle: Text(
+        [
+          _status(row).label(s),
+          if (target != null)
+            s.migrationMatched(
+              s.healthChapterTitle(
+                target + 1,
+                review.details.chapters[target].title,
+              ),
+            ),
+          if (details.isNotEmpty) details.join(' · '),
+        ].join('\n'),
+      ),
       trailing: Icon(target == null ? Icons.link_off : Icons.link),
-      onTap: widget.busy ? null : () {
-        if (!_pending && !widget.busy && identical(review.plan.rows, widget.review.plan.rows)) {
-          widget.onChoose(row);
-        }
-      },
+      onTap: widget.busy
+          ? null
+          : () {
+              if (!_pending &&
+                  !widget.busy &&
+                  identical(review.plan.rows, widget.review.plan.rows)) {
+                widget.onChoose(row);
+              }
+            },
     );
   }
 

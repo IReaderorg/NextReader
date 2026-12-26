@@ -12,6 +12,7 @@ import '../../translation/translation.dart';
 import '../domain/bilingual.dart';
 import '../domain/reader_font.dart';
 import 'reader_appearance_controls.dart';
+import 'reader_backdrop.dart' show ReaderBackdropChoice;
 import 'reader_font_choice.dart';
 import 'font_browser.dart';
 import 'reader_navigation_controls.dart';

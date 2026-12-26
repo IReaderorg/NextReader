@@ -23,10 +23,8 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.coverFirst', 'Two pages · cover first');
   String get readingFlowPairFirst =>
       _text('readingFlow.pairFirst', 'Two pages · pair from page one');
-  String get readingFlowPanLeft =>
-      _text('readingFlow.panLeft', 'Pan left');
-  String get readingFlowPanRight =>
-      _text('readingFlow.panRight', 'Pan right');
+  String get readingFlowPanLeft => _text('readingFlow.panLeft', 'Pan left');
+  String get readingFlowPanRight => _text('readingFlow.panRight', 'Pan right');
   String get readingFlowListenFromHere =>
       _text('readingFlow.listenFromHere', 'Listen from here');
   String get readingFlowContinueFind =>
@@ -77,8 +75,7 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.decrease', 'Decrease {0}', [setting]);
   String readingFlowIncrease(String setting) =>
       _text('readingFlow.increase', 'Increase {0}', [setting]);
-  String get readingFlowOriginal =>
-      _text('readingFlow.original', 'Original');
+  String get readingFlowOriginal => _text('readingFlow.original', 'Original');
   String get readingFlowTranslateParagraph =>
       _text('readingFlow.translateParagraph', 'Translate paragraph');
   String get readingFlowPageTaps =>
@@ -129,10 +126,8 @@ extension ReadingFlowStrings on AppStrings {
     'Downloaded styles · {0}/{1}',
     [formatNumber(saved), formatNumber(total)],
   );
-  String get readingFlowExportNotebook => _text(
-    'readingFlow.exportNotebook',
-    'Export notebook',
-  );
+  String get readingFlowExportNotebook =>
+      _text('readingFlow.exportNotebook', 'Export notebook');
   String get readingFlowExportNotesHint => _text(
     'readingFlow.exportNotesHint',
     'Includes all notes and highlights that match your filters across all pages. Keep the file private. It contains your quotes and notes.',
@@ -141,18 +136,12 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.exportBookmarksHint',
     'Includes all bookmarked chapters in this book that match your filters across all pages. Chapter titles may reveal what you read. Keep the file private.',
   );
-  String get readingFlowExportPlain => _text(
-    'readingFlow.exportPlain',
-    'Plain text',
-  );
-  String get readingFlowExportMarkdown => _text(
-    'readingFlow.exportMarkdown',
-    'Markdown',
-  );
-  String get readingFlowExportSave => _text(
-    'readingFlow.exportSave',
-    'Save locally…',
-  );
+  String get readingFlowExportPlain =>
+      _text('readingFlow.exportPlain', 'Plain text');
+  String get readingFlowExportMarkdown =>
+      _text('readingFlow.exportMarkdown', 'Markdown');
+  String get readingFlowExportSave =>
+      _text('readingFlow.exportSave', 'Save locally…');
   String get readingFlowExportLimit => _text(
     'readingFlow.exportLimit',
     'Exports are limited to 2 MiB and 10,000 entries. Narrow your filters and try again.',
@@ -165,34 +154,22 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.exportUnsupported',
     'Notebook export is unavailable in this version.',
   );
-  String get readingFlowExportFailed => _text(
-    'readingFlow.exportFailed',
-    'Could not save the file. Try again.',
-  );
-  String get readingFlowExportSaved => _text(
-    'readingFlow.exportSaved',
-    'File saved locally.',
-  );
+  String get readingFlowExportFailed =>
+      _text('readingFlow.exportFailed', 'Could not save the file. Try again.');
+  String get readingFlowExportSaved =>
+      _text('readingFlow.exportSaved', 'File saved locally.');
   String get readingFlowFontPrivacy => _text(
     'readingFlow.fontPrivacy',
     'Browse the catalog offline. Only preview or download contacts Google. Your book text stays on this device.',
   );
-  String get readingFlowFontSpecimen => _text(
-    'readingFlow.fontSpecimen',
-    'Fixed sample from Google',
-  );
-  String get readingFlowFontPreviewRequest => _text(
-    'readingFlow.fontPreviewRequest',
-    'Load sample from Google',
-  );
-  String get readingFlowFontCompare => _text(
-    'readingFlow.fontCompare',
-    'Compare on this device',
-  );
-  String get readingFlowFontLocal => _text(
-    'readingFlow.fontLocal',
-    'Saved on this device',
-  );
+  String get readingFlowFontSpecimen =>
+      _text('readingFlow.fontSpecimen', 'Fixed sample from Google');
+  String get readingFlowFontPreviewRequest =>
+      _text('readingFlow.fontPreviewRequest', 'Load sample from Google');
+  String get readingFlowFontCompare =>
+      _text('readingFlow.fontCompare', 'Compare on this device');
+  String get readingFlowFontLocal =>
+      _text('readingFlow.fontLocal', 'Saved on this device');
   String get readingFlowFontCompareHint => _text(
     'readingFlow.fontCompareHint',
     'Save this style to compare it with your current font using the same sample.',
@@ -224,19 +201,14 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.bookmarkCatalogChanged',
     'The chapter list changed. Reopen this book before changing bookmarks.',
   );
-  String get readingFlowWidePages => _text(
-    'readingFlow.widePages',
-    'Show wide pages on their own',
-  );
+  String get readingFlowWidePages =>
+      _text('readingFlow.widePages', 'Show wide pages on their own');
   String get readingFlowWideUnavailable => _text(
     'readingFlow.wideUnavailable',
     'Automatic pairing needs known page sizes.',
   );
-  String readingFlowFocusPage(int page) => _text(
-    'readingFlow.focusPage',
-    'Focus page {0}',
-    [formatNumber(page)],
-  );
+  String readingFlowFocusPage(int page) =>
+      _text('readingFlow.focusPage', 'Focus page {0}', [formatNumber(page)]);
   String readingFlowPassageStart(int position) => _text(
     'readingFlow.passageStart',
     'Character {0}',
@@ -290,8 +262,7 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.wideHint',
     'Choose how single landscape pages appear on a portrait screen.',
   );
-  String get readingFlowWideFit =>
-      _text('readingFlow.wideFit', 'Use page fit');
+  String get readingFlowWideFit => _text('readingFlow.wideFit', 'Use page fit');
   String get readingFlowSplitOrder =>
       _text('readingFlow.splitOrder', 'Split in reading order');
   String get readingFlowSplitReverse =>
@@ -334,16 +305,16 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.trimUnavailable',
     'This version cannot crop borders. Showing original images.',
   );
-  String get readingFlowStripDoubleTap => _text(
-    'readingFlow.stripDoubleTap',
-    'Double-tap to zoom in strip mode',
-  );
+  String get readingFlowStripDoubleTap =>
+      _text('readingFlow.stripDoubleTap', 'Double-tap to zoom in strip mode');
   String get readingFlowDoubleTapDuration =>
       _text('readingFlow.doubleTapDuration', 'Double-tap zoom duration');
   String get readingFlowInstantZoom =>
       _text('readingFlow.instantZoom', 'Instant');
-  String get readingFlowZoomNoMotion =>
-      _text('readingFlow.zoomNoMotion', 'Zoom is instant while animations are off.');
+  String get readingFlowZoomNoMotion => _text(
+    'readingFlow.zoomNoMotion',
+    'Zoom is instant while animations are off.',
+  );
   String readingFlowRestoreZoomDuration(String duration) => _text(
     'readingFlow.restoreZoomDuration',
     'Restore default ({0})',
@@ -368,11 +339,13 @@ extension ReadingFlowStrings on AppStrings {
   );
   String get readingFlowSaveLayout =>
       _text('readingFlow.saveLayout', 'Save layout for this book');
-  String get readingFlowImageTint => _text('readingFlow.imageTint', 'Image tint');
+  String get readingFlowImageTint =>
+      _text('readingFlow.imageTint', 'Image tint');
   String get readingFlowTintStrength =>
       _text('readingFlow.tintStrength', 'Tint strength');
   String get readingFlowWarmTint => _text('readingFlow.warmTint', 'Warm paper');
-  String get readingFlowTintBlend => _text('readingFlow.tintBlend', 'Blend mode');
+  String get readingFlowTintBlend =>
+      _text('readingFlow.tintBlend', 'Blend mode');
   String get readingFlowTintMultiply =>
       _text('readingFlow.tintMultiply', 'Multiply');
   String get readingFlowTintScreen => _text('readingFlow.tintScreen', 'Screen');

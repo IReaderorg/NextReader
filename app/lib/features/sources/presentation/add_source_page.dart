@@ -150,12 +150,14 @@ class _AddSourcePageState extends State<AddSourcePage> {
       final bytes = await (widget.pickFile ?? pickWasmFile)();
       if (bytes == null || !mounted) return;
       await _registry.load();
-      final backend = _backend;
-      final options = backend is VariantInstaller
-          ? await backend.inspectVariants(bytes)
-          : [await backend.inspectLocalWasm(bytes)];
+      final Object installer = _backend;
+      final options = installer is VariantInstaller
+          ? await installer.inspectVariants(bytes)
+          : [await _backend.inspectLocalWasm(bytes)];
       if (!mounted) return;
-      final visible = options.where((it) => _registry.allows(it.adult)).toList();
+      final visible = options
+          .where((it) => _registry.allows(it.adult))
+          .toList();
       if (visible.isEmpty) {
         setState(() {
           _local = null;
@@ -180,7 +182,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 ],
               ),
             );
-      if (!mounted || preview == null || !_registry.allows(preview.adult)) return;
+      if (!mounted || preview == null || !_registry.allows(preview.adult)) {
+        return;
+      }
       _originsInput.text = preview.baseUrls.join('\n');
       setState(() => _local = preview);
     } catch (error) {
@@ -188,7 +192,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
         final issue = SourceFailure.reason(error);
         setState(() {
           _local = null;
-          _error = issue == SourceIssue.unavailable ||
+          _error =
+              issue == SourceIssue.unavailable ||
                   issue == SourceIssue.invalidSource
               ? (s) => s.sourceInstallInspectFailed
               : issue.label;
@@ -248,16 +253,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
       adult: preview.adult,
       localFile: true,
       apply: () async {
-        final backend = _backend;
-        if (backend is VariantInstaller) {
-          await backend.installVariant(
+        final Object installer = _backend;
+        if (installer is VariantInstaller) {
+          await installer.installVariant(
             preview,
             approvedOrigins: origins,
             coverOrigins: const [],
           );
           return;
         }
-        await backend.installLocalWasm(
+        await _backend.installLocalWasm(
           Uint8List.fromList(preview.bytes),
           approvedOrigins: origins,
           coverOrigins: const [],
@@ -302,17 +307,21 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Widget _row(WasmRepoEntry entry) {
     final s = context.l10n;
     final release = entry.release;
-    final summary = entry.adult ? s.sourceInstallAdultSummary : s.sourceInstallSummary;
+    final summary = entry.adult
+        ? s.sourceInstallAdultSummary
+        : s.sourceInstallSummary;
     final reviewOnly = release != null && !entry.installable;
     void review() => _installEntry(entry);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: SourceBadge.repository(_registry, _backend, _origin, entry),
       title: Text(entry.name),
-      subtitle: Text([
-        summary(entry.origins.join(', '), entry.language, entry.version),
-        if (release != null) releaseSummary(s, release),
-      ].join('\n')),
+      subtitle: Text(
+        [
+          summary(entry.origins.join(', '), entry.language, entry.version),
+          if (release != null) releaseSummary(s, release),
+        ].join('\n'),
+      ),
       onTap: _busy ? null : review,
       trailing: reviewOnly
           ? IconButton(
@@ -325,7 +334,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
               child: Text(
                 release?.previous == true
                     ? s.restore
-                    : _registry.find(entry.id) == null ? s.install : s.update,
+                    : _registry.find(entry.id) == null
+                    ? s.install
+                    : s.update,
               ),
             ),
     );
@@ -339,8 +350,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
     final visible = index == null
         ? const <WasmRepoEntry>[]
         : index.sources
-            .where((entry) => _registry.allows(entry.requiresAdultAccess))
-            .toList(growable: false);
+              .where((entry) => _registry.allows(entry.requiresAdultAccess))
+              .toList(growable: false);
     final hiddenAdult = index == null
         ? 0
         : index.sources.length - visible.length;
@@ -355,142 +366,150 @@ class _AddSourcePageState extends State<AddSourcePage> {
             if (position > 0) return _row(visible[position - 1]);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              s.sourceInstallIntro,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: Space.md),
-            TextField(
-              controller: _url,
-              enabled: !_busy,
-              textDirection: TextDirection.ltr,
-              autocorrect: false,
-              enableSuggestions: false,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                labelText: s.sourceInstallUrl,
-                hintText: s.sourceInstallExample,
-                border: const OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _loadRepository(),
-              onChanged: (_) {
-                if (_origin != null || _index != null || _error != null) {
-                  setState(() {
-                    _index = null;
-                    _origin = null;
-                    _error = null;
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: Space.sm),
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
               children: [
-                FilledButton.icon(
-                  onPressed: _busy ? null : _loadRepository,
-                  icon: const Icon(Icons.cloud_download_outlined),
-                  label: Text(s.sourceInstallReview),
-                ),
-                if (_backend is RepositoryPolicyStore)
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _policy,
-                    icon: const Icon(Icons.verified_user_outlined),
-                    label: Text(s.repoReleasePolicy),
+                Text(
+                  s.sourceInstallIntro,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _pickLocalWasm,
-                  icon: const Icon(Icons.folder_open_rounded),
-                  label: Text(s.sourceInstallLocal),
                 ),
-                if (_registry.showAdult) const AdultAccessButton(),
-              ],
-            ),
-            if (_busy) ...[
-              const SizedBox(height: Space.md),
-              const LinearProgressIndicator(),
-            ],
-            if (error != null) ...[
-              const SizedBox(height: Space.md),
-              Text(error, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            if (_local case final preview?
-                when !_registry.allows(preview.adult)) ...[
-              const SizedBox(height: Space.md),
-              Text(s.sourceInstallLocked),
-            ] else if (_local case final preview?) ...[
-              const SizedBox(height: Space.lg),
-              Card(
-                child: Padding(
-                  padding: Space.sheet,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(preview.name, style: theme.textTheme.titleMedium),
-                      Text(
-                        s.sourceInstallSummary(
-                          preview.id,
-                          preview.language,
-                          preview.version,
-                        ),
+                const SizedBox(height: Space.md),
+                TextField(
+                  controller: _url,
+                  enabled: !_busy,
+                  textDirection: TextDirection.ltr,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: s.sourceInstallUrl,
+                    hintText: s.sourceInstallExample,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _loadRepository(),
+                  onChanged: (_) {
+                    if (_origin != null || _index != null || _error != null) {
+                      setState(() {
+                        _index = null;
+                        _origin = null;
+                        _error = null;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: Space.sm),
+                Wrap(
+                  spacing: Space.sm,
+                  runSpacing: Space.sm,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _loadRepository,
+                      icon: const Icon(Icons.cloud_download_outlined),
+                      label: Text(s.sourceInstallReview),
+                    ),
+                    if (_backend is RepositoryPolicyStore)
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _policy,
+                        icon: const Icon(Icons.verified_user_outlined),
+                        label: Text(s.repoReleasePolicy),
                       ),
-                      if (preview.description.isNotEmpty) ...[
-                        const SizedBox(height: Space.xs),
-                        Text(preview.description),
-                      ],
-                      const SizedBox(height: Space.sm),
-                      Text(
-                        s.sourceReportFingerprint(preview.sha256),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _pickLocalWasm,
+                      icon: const Icon(Icons.folder_open_rounded),
+                      label: Text(s.sourceInstallLocal),
+                    ),
+                    if (_registry.showAdult) const AdultAccessButton(),
+                  ],
+                ),
+                if (_busy) ...[
+                  const SizedBox(height: Space.md),
+                  const LinearProgressIndicator(),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: Space.md),
+                  Text(error, style: TextStyle(color: theme.colorScheme.error)),
+                ],
+                if (_local case final preview?
+                    when !_registry.allows(preview.adult)) ...[
+                  const SizedBox(height: Space.md),
+                  Text(s.sourceInstallLocked),
+                ] else if (_local case final preview?) ...[
+                  const SizedBox(height: Space.lg),
+                  Card(
+                    child: Padding(
+                      padding: Space.sheet,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            preview.name,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(
+                            s.sourceInstallSummary(
+                              preview.id,
+                              preview.language,
+                              preview.version,
+                            ),
+                          ),
+                          if (preview.description.isNotEmpty) ...[
+                            const SizedBox(height: Space.xs),
+                            Text(preview.description),
+                          ],
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            s.sourceReportFingerprint(preview.sha256),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: Space.md),
+                          TextField(
+                            controller: _originsInput,
+                            enabled: !_busy,
+                            textDirection: TextDirection.ltr,
+                            minLines: 1,
+                            maxLines: 4,
+                            decoration: InputDecoration(
+                              labelText: s.sourceInstallOrigins,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: Space.md),
+                          FilledButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _installLocal(preview),
+                            icon: const Icon(Icons.verified_user_outlined),
+                            label: Text(s.sourceInstallApproveLocal),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (index != null) ...[
+                  const SizedBox(height: Space.lg),
+                  Text(
+                    index.name.isEmpty
+                        ? s.sourceInstallAvailable(visible.length)
+                        : s.sourceInstallNamedCount(index.name, visible.length),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (index.review case final review?)
+                    Text(
+                      indexSummary(s, review),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  if (hiddenAdult > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: Text(
+                        s.sourceInstallHidden(hiddenAdult),
                         style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: Space.md),
-                      TextField(
-                        controller: _originsInput,
-                        enabled: !_busy,
-                        textDirection: TextDirection.ltr,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: InputDecoration(
-                          labelText: s.sourceInstallOrigins,
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: Space.md),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : () => _installLocal(preview),
-                        icon: const Icon(Icons.verified_user_outlined),
-                        label: Text(s.sourceInstallApproveLocal),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            if (index != null) ...[
-              const SizedBox(height: Space.lg),
-              Text(
-                index.name.isEmpty
-                    ? s.sourceInstallAvailable(visible.length)
-                    : s.sourceInstallNamedCount(index.name, visible.length),
-                style: theme.textTheme.titleMedium,
-              ),
-              if (index.review case final review?)
-                Text(indexSummary(s, review), style: theme.textTheme.bodySmall),
-              if (hiddenAdult > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: Space.xs),
-                  child: Text(
-                    s.sourceInstallHidden(hiddenAdult),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              const SizedBox(height: Space.sm),
-            ],
-          ],
+                    ),
+                  const SizedBox(height: Space.sm),
+                ],
+              ],
             );
           },
         ),

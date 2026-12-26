@@ -51,11 +51,26 @@ class _ProgressApproval extends StatelessWidget {
             Text(item.book.title, style: style.titleSmall),
             Text(s.trackerAccount(item.title.title, item.title.details(s))),
             if (item.state == TrackerProgressState.ready)
-              Text(s.trackingExtraAdvance(item.previous!.chapter, item.book.chapter))
+              Text(
+                s.trackingExtraAdvance(
+                  item.previous!.chapter,
+                  item.book.chapter,
+                ),
+              )
             else ...[
               if (item.previous case final previous?)
-                Text(s.trackerAccount(s.libraryCareTrackerLastKnown, previous.label(s))),
-              Text(s.trackerLocalProgress(item.book.chapter, item.book.chapterCount)),
+                Text(
+                  s.trackerAccount(
+                    s.libraryCareTrackerLastKnown,
+                    previous.label(s),
+                  ),
+                ),
+              Text(
+                s.trackerLocalProgress(
+                  item.book.chapter,
+                  item.book.chapterCount,
+                ),
+              ),
               Text(_reason(s, item.state), style: style.labelLarge),
             ],
           ],

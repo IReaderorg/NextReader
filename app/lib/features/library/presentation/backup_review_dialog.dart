@@ -108,10 +108,7 @@ class _BackupReviewDialogState extends State<BackupReviewDialog> {
         onPressed: () => _decide(false),
         child: Text(context.l10n.cancel),
       ),
-      FilledButton(
-        onPressed: () => _decide(true),
-        child: Text(widget.action),
-      ),
+      FilledButton(onPressed: () => _decide(true), child: Text(widget.action)),
     ],
   );
 }

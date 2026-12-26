@@ -37,8 +37,10 @@ class _ProviderHintsState extends State<_ProviderHints> {
   @override
   void didUpdateWidget(_ProviderHints oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.registry != oldWidget.registry || widget.sourceId != oldWidget.sourceId ||
-        widget.url != oldWidget.url || widget.repository != oldWidget.repository) {
+    if (widget.registry != oldWidget.registry ||
+        widget.sourceId != oldWidget.sourceId ||
+        widget.url != oldWidget.url ||
+        widget.repository != oldWidget.repository) {
       oldWidget.url.removeListener(_changed);
       _subscribe();
     }
@@ -64,8 +66,12 @@ class _ProviderHintsState extends State<_ProviderHints> {
     final raw = widget.url.text.trim();
     _lastUrl = raw;
     final entry = widget.registry.find(widget.sourceId ?? '');
-    if (entry == null || !entry.enabled || entry.source.adult ||
-        entry.source.sha256.isEmpty || raw.isEmpty || raw.length > 4096) {
+    if (entry == null ||
+        !entry.enabled ||
+        entry.source.adult ||
+        entry.source.sha256.isEmpty ||
+        raw.isEmpty ||
+        raw.length > 4096) {
       return;
     }
     final Uri url;
@@ -74,13 +80,21 @@ class _ProviderHintsState extends State<_ProviderHints> {
     } on FormatException {
       return;
     }
-    if (url.hasQuery || url.hasFragment || url.toString() != raw || url.scheme != 'https') {
+    if (url.hasQuery ||
+        url.hasFragment ||
+        url.toString() != raw ||
+        url.scheme != 'https') {
       return;
     }
     _timer = Timer(const Duration(milliseconds: 450), () async {
       try {
-        final details = await widget.repository.sourceIdentity(entry.source, url);
-        if (!mounted || revision != _revision || details == null ||
+        final details = await widget.repository.sourceIdentity(
+          entry.source,
+          url,
+        );
+        if (!mounted ||
+            revision != _revision ||
+            details == null ||
             !identical(entry, widget.registry.find(entry.source.id))) {
           return;
         }
@@ -102,7 +116,8 @@ class _ProviderHintsState extends State<_ProviderHints> {
   @override
   Widget build(BuildContext context) {
     final details = _details;
-    if (details == null || SecurityScope.maybeOf(context)?.sealed == true ||
+    if (details == null ||
+        SecurityScope.maybeOf(context)?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true) {
       return const SizedBox.shrink();
     }
@@ -111,7 +126,11 @@ class _ProviderHintsState extends State<_ProviderHints> {
 }
 
 class _HintChoice extends StatelessWidget {
-  const _HintChoice({required this.label, required this.value, required this.apply});
+  const _HintChoice({
+    required this.label,
+    required this.value,
+    required this.apply,
+  });
   final String label;
   final String value;
   final VoidCallback apply;

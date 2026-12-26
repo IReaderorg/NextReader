@@ -180,7 +180,9 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
               url,
               anonKey: key.isEmpty ? null : key,
             );
-      if (!mounted || !identical(widget.store, store) || widget.config != config) {
+      if (!mounted ||
+          !identical(widget.store, store) ||
+          widget.config != config) {
         return;
       }
       _url.text = saved.singleUrl;

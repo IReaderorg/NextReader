@@ -87,8 +87,10 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         ? _plugins
         : _plugins
               .where((plugin) {
-                if (_selectedType != null && plugin.filterType != _selectedType)
+                if (_selectedType != null &&
+                    plugin.filterType != _selectedType) {
                   return false;
+                }
                 return _search.isEmpty ||
                     matches(plugin.name) ||
                     matches(plugin.authorName) ||
@@ -106,8 +108,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         : _badges
               .where((badge) {
                 if (_badgeFilter == _BadgeFilter.owned &&
-                    !_owned.contains(badge.id))
+                    !_owned.contains(badge.id)) {
                   return false;
+                }
                 return _search.isEmpty ||
                     matches(badge.name) ||
                     matches(badge.rarity) ||

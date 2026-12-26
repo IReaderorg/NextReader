@@ -102,12 +102,19 @@ extension SavedTranslationStrings on AppStrings {
       characters,
     ]);
   }
-  String get savedTranslationSearch =>
-      _text('savedTranslation.search', 'Search by title, chapter number or language');
-  String get savedTranslationChanged =>
-      _text('savedTranslation.changed', 'The saved translation changed. Review it again before deleting.');
-  String get savedTranslationUpgrade =>
-      _text('savedTranslation.upgrade', 'Update the server to search saved translations and safely delete them.');
+
+  String get savedTranslationSearch => _text(
+    'savedTranslation.search',
+    'Search by title, chapter number or language',
+  );
+  String get savedTranslationChanged => _text(
+    'savedTranslation.changed',
+    'The saved translation changed. Review it again before deleting.',
+  );
+  String get savedTranslationUpgrade => _text(
+    'savedTranslation.upgrade',
+    'Update the server to search saved translations and safely delete them.',
+  );
   String get savedTranslationQueryLength =>
       _text('savedTranslation.queryLength', 'Use up to 256 characters.');
   String get savedTranslationLegacyList =>

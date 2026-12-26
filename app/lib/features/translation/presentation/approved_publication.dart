@@ -73,8 +73,7 @@ extension _ApprovedPublication on _TranslationSheetState {
             s.readingRuleLanguagePair(server.source, server.target),
             server.provider.localizedLabel(s),
             s.autoShareAs(_options!.contributor),
-            if (chapter.savedText != null)
-              s.libraryCarePreviousEdition,
+            if (chapter.savedText != null) s.libraryCarePreviousEdition,
           ].where((part) => part.isNotEmpty).join('\n'),
         ),
         value: _approvalToPublish != null,

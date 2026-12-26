@@ -77,7 +77,9 @@ class PlaybackBar extends StatelessWidget {
     final playIcon = Icon(
       playing
           ? Icons.pause_rounded
-          : paused ? Icons.play_circle_outline_rounded : Icons.play_arrow_rounded,
+          : paused
+          ? Icons.play_circle_outline_rounded
+          : Icons.play_arrow_rounded,
     );
     Widget transport(bool expanded) => Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -100,7 +102,11 @@ class PlaybackBar extends StatelessWidget {
                   ),
                   onPressed: toggle,
                   icon: playIcon,
-                  label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             )
@@ -142,7 +148,8 @@ class PlaybackBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final singleRow = box.maxWidth >= Space.target * 6;
-            final showLabel = box.maxWidth >= Space.target * (singleRow ? 8 : 5) &&
+            final showLabel =
+                box.maxWidth >= Space.target * (singleRow ? 8 : 5) &&
                 MediaQuery.textScalerOf(context).scale(14) <= 21;
             final controls = transport(showLabel);
             if (singleRow) return row([back, controls, forward, configure]);

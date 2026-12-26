@@ -125,11 +125,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final report = await _directory.refresh(pin);
           if (!active()) return;
           for (final entry in report.index.current) {
-            collected.add(AvailableSourceItem(
-              entry: entry,
-              repository: report.pin,
-              index: report.index,
-            ));
+            collected.add(
+              AvailableSourceItem(
+                entry: entry,
+                repository: report.pin,
+                index: report.index,
+              ),
+            );
           }
         } catch (error) {
           warnings.add((name: pin.name, issue: SourceFailure.reason(error)));
@@ -142,10 +144,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _reviewed = true;
       });
       widget.onCountChanged?.call(
-        collected.where((item) => _registry.allows(item.entry.requiresAdultAccess)).length,
+        collected
+            .where((item) => _registry.allows(item.entry.requiresAdultAccess))
+            .length,
       );
     } finally {
-      if (mounted && generation == _generation) setState(() => _loading = false);
+      if (mounted && generation == _generation)
+        setState(() => _loading = false);
     }
   }
 
@@ -182,7 +187,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   Future<void> _policy(AvailableSourceItem item) async {
     final Object store = _backend;
-    if (store is! RepositoryPolicyStore || !_directory.active(item.repository)) return;
+    if (store is! RepositoryPolicyStore || !_directory.active(item.repository))
+      return;
     final changed = await editReleasePolicy(
       context,
       store: store,
@@ -194,9 +200,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (changed && mounted) await _load();
   }
 
-  Future<void> _install(AvailableSourceItem item, {bool canInstall = true}) async {
+  Future<void> _install(
+    AvailableSourceItem item, {
+    bool canInstall = true,
+  }) async {
     final entry = item.entry;
-    if (_busyId != null || _loading || !_directory.active(item.repository)) return;
+    if (_busyId != null || _loading || !_directory.active(item.repository))
+      return;
     if (!_registry.allows(entry.requiresAdultAccess)) return;
     if (entry.abi != supportedWasmAbi && entry.release == null) {
       notify(
@@ -244,12 +254,15 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         generation == _generation &&
         security?.sealed != true &&
         security?.coverSession == session &&
-        previous.entries.every((e) => identical(e.value, _registry.find(e.key)));
+        previous.entries.every(
+          (e) => identical(e.value, _registry.find(e.key)),
+        );
     final legacy = [
       for (final item in updates)
         if (item.entry.release == null) item.entry,
     ];
-    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy)) return;
+    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy))
+      return;
     for (final item in updates) {
       if (!mounted || !active()) return;
       if (item.entry.release == null) continue;
@@ -264,7 +277,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (active()) await _apply(updates, active);
   }
 
-  Future<void> _apply(List<AvailableSourceItem> items, bool Function() active) async {
+  Future<void> _apply(
+    List<AvailableSourceItem> items,
+    bool Function() active,
+  ) async {
     final batch = items.length > 1;
     var updated = 0;
     SourceInstallIssue? issue;
@@ -374,7 +390,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ))
               item,
         ];
-        final separate = updates.any((item) => item.entry.dependencyPlan.isNotEmpty);
+        final separate = updates.any(
+          (item) => item.entry.dependencyPlan.isNotEmpty,
+        );
         final byLanguage = <String, List<AvailableSourceItem>>{};
         for (final item in filtered) {
           byLanguage
@@ -394,16 +412,21 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             entry,
             current,
           );
-          final isInstalled = current != null &&
+          final isInstalled =
+              current != null &&
               current.repository == item.repository.url &&
               !hasUpdate;
-          final role = current != null && isInstalled &&
-                  entry.sha256.isNotEmpty && current.source.sha256 == entry.sha256
+          final role =
+              current != null &&
+                  isInstalled &&
+                  entry.sha256.isNotEmpty &&
+                  current.source.sha256 == entry.sha256
               ? sourceRoleLabel(s, current.source)
               : null;
-          final otherRepository = current != null &&
-              current.repository != item.repository.url;
-          final reviewOnly = entry.release != null &&
+          final otherRepository =
+              current != null && current.repository != item.repository.url;
+          final reviewOnly =
+              entry.release != null &&
               (isInstalled || otherRepository || !entry.installable);
           final busy = _busyId == entry.id;
           return ListTile(
@@ -451,9 +474,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(item.repository.name, style: theme.textTheme.labelSmall),
-                  if (role != null) Text(role, style: theme.textTheme.labelSmall),
+                  if (role != null)
+                    Text(role, style: theme.textTheme.labelSmall),
                   if (entry.release case final release?)
-                    Text(releaseSummary(s, release), style: theme.textTheme.labelSmall),
+                    Text(
+                      releaseSummary(s, release),
+                      style: theme.textTheme.labelSmall,
+                    ),
                   Text(
                     entry.language.toUpperCase(),
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -521,7 +548,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ),
                     child: Text(hasUpdate ? s.update : s.install),
                   ),
-            onTap: _busyId == null && ((!isInstalled && !otherRepository) || reviewOnly)
+            onTap:
+                _busyId == null &&
+                    ((!isInstalled && !otherRepository) || reviewOnly)
                 ? () => _install(item, canInstall: !reviewOnly)
                 : null,
           );
@@ -545,10 +574,15 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ),
             IconButton(
               tooltip: s.sourceInstallRefresh,
-              onPressed: _loading || _busyId != null ||
-                      !_directoryFailed && !_directory.pins.any((pin) => pin.enabled)
+              onPressed:
+                  _loading ||
+                      _busyId != null ||
+                      !_directoryFailed &&
+                          !_directory.pins.any((pin) => pin.enabled)
                   ? null
-                  : _directoryFailed ? _load : _refresh,
+                  : _directoryFailed
+                  ? _load
+                  : _refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
@@ -590,7 +624,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             if (_directoryFailed) s.sourceInstallDirectoryFailed,
             if (_updateIssue case final issue?) issue.label(s),
             for (final warning in _warnings)
-              [s.sourceInstallWarning(warning.name), warning.issue.label(s)].join('\n'),
+              [
+                s.sourceInstallWarning(warning.name),
+                warning.issue.label(s),
+              ].join('\n'),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: Space.sm),
@@ -630,7 +667,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               ),
             ),
             if (updates.length > 1 && separate)
-              Text(s.sourceDependencyIndividual, style: theme.textTheme.bodySmall),
+              Text(
+                s.sourceDependencyIndividual,
+                style: theme.textTheme.bodySmall,
+              ),
             ...updates,
             const SizedBox(height: Space.sm),
           ],
@@ -638,7 +678,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             Text(s.repositoryRefreshHint),
             for (final pin in _directory.pins)
               ListTile(
-                leading: Icon(pin.enabled ? Icons.dns_outlined : Icons.pause_circle_outline),
+                leading: Icon(
+                  pin.enabled ? Icons.dns_outlined : Icons.pause_circle_outline,
+                ),
                 title: Text(pin.name),
                 subtitle: Text(pin.enabled ? pin.url.origin : s.disabled),
                 onTap: _openRepositories,

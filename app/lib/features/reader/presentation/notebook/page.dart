@@ -266,8 +266,9 @@ class _NotebookPageState extends State<_NotebookPage> {
       _batch.items?.isNotEmpty == true;
 
   Future<void> _export(NotebookExporter exporter) async {
-    if (!_canExport || !_current || !identical(widget.notebook, exporter))
+    if (!_canExport || !_current || !identical(widget.notebook, exporter)) {
       return;
+    }
     final preferences = ReadingScope.maybeOf(context);
     final security = SecurityScope.maybeOf(context);
     if (preferences == null ||
@@ -448,8 +449,10 @@ class _NotebookPageState extends State<_NotebookPage> {
         return;
       }
       final position = _scroll.position;
-      if (!position.hasContentDimensions || position.isScrollingNotifier.value)
+      if (!position.hasContentDimensions ||
+          position.isScrollingNotifier.value) {
         return;
+      }
       final top = index == null ? null : _rowTop(index);
       var target = pixels;
       if (top != null) {
@@ -553,8 +556,9 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   void _changeScope(bool chapter) {
-    if (_blocked || !_current || _bookmarks || chapter == (_index != null))
+    if (_blocked || !_current || _bookmarks || chapter == (_index != null)) {
       return;
+    }
     _top();
     setState(() {
       _resetSearch();
@@ -892,8 +896,9 @@ class _NotebookPageState extends State<_NotebookPage> {
     var changed = false;
     void observe() {
       final change = _changes.value;
-      if (change.bookId == note.bookId && change.noteId == note.id)
+      if (change.bookId == note.bookId && change.noteId == note.id) {
         changed = true;
+      }
     }
 
     _changes.addListener(observe);

@@ -12,14 +12,25 @@ typedef SavedMedia = ({
   int positionRevision,
 });
 
-typedef SavedMediaReview = ({String token, String title, String kind, int? savedId});
+typedef SavedMediaReview = ({
+  String token,
+  String title,
+  String kind,
+  int? savedId,
+});
 typedef SavedMediaPage = ({List<SavedMedia> items, bool hasMore});
 
 abstract interface class SavedMediaStore {
   Future<SavedMediaReview?> reviewMedia(Source source, Uri book);
-  Future<SavedMedia> saveMedia(Source source, Uri book, SavedMediaReview review, {
+  Future<SavedMedia> saveMedia(
+    Source source,
+    Uri book,
+    SavedMediaReview review, {
     required bool Function() approved,
   });
   Future<SavedMediaPage> savedMedia({required String query, int? before});
-  Future<void> removeMedia(SavedMedia item, {required bool Function() approved});
+  Future<void> removeMedia(
+    SavedMedia item, {
+    required bool Function() approved,
+  });
 }

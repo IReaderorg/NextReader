@@ -81,7 +81,10 @@ class _ReadingBreakReminderDialogState
         _elapsed.stop();
         return;
       }
-      final remaining = (_duration - _elapsed.elapsed.inSeconds).clamp(0, _duration);
+      final remaining = (_duration - _elapsed.elapsed.inSeconds).clamp(
+        0,
+        _duration,
+      );
       if (remaining == 0 && !_accessible) {
         _elapsed.stop();
         Navigator.of(context).pop();

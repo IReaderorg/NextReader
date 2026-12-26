@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../library/domain/library_diagnostics.dart';
@@ -60,10 +59,12 @@ final class LocalIssueMonitor with WidgetsBindingObserver {
       if (!details.silent) _queue(framework: true);
       onFramework?.call(details);
     }
+
     bool asynchronous(Object error, StackTrace stack) {
       _queue(asynchronous: true);
       return onAsync?.call(error, stack) ?? false;
     }
+
     FlutterError.onError = framework;
     dispatcher.onError = asynchronous;
     binding.addObserver(this);
@@ -77,8 +78,13 @@ final class LocalIssueMonitor with WidgetsBindingObserver {
   @override
   void didHaveMemoryPressure() => _queue(memory: true);
 
-  void _queue({bool framework = false, bool asynchronous = false, bool memory = false}) {
-    if (_counts == null || !_allowed() ||
+  void _queue({
+    bool framework = false,
+    bool asynchronous = false,
+    bool memory = false,
+  }) {
+    if (_counts == null ||
+        !_allowed() ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }

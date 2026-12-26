@@ -91,11 +91,17 @@ abstract interface class ReviewStore {
 /// transaction. A missing replacement removes only that reviewed version.
 abstract interface class ReviewedEdits {
   Future<void> changeBookReview(BookReview? expected, BookReview? replacement);
-  Future<void> changeChapterReview(ChapterReview? expected, ChapterReview? replacement);
+  Future<void> changeChapterReview(
+    ChapterReview? expected,
+    ChapterReview? replacement,
+  );
 }
 
 extension ReviewEditing on ReviewStore {
-  Future<void> changeBookReview(BookReview? expected, BookReview? replacement) async {
+  Future<void> changeBookReview(
+    BookReview? expected,
+    BookReview? replacement,
+  ) async {
     final id = expected?.bookId ?? replacement?.bookId;
     if (id == null || (replacement != null && id != replacement.bookId)) {
       throw ReviewEditIssue.changed;
@@ -104,11 +110,17 @@ extension ReviewEditing on ReviewStore {
       return edits.changeBookReview(expected, replacement);
     }
     // Existing single-client preview stores keep their original interface.
-    if (!(await getBookReview(id)).sameVersionAs(expected)) throw ReviewEditIssue.changed;
-    return replacement == null ? deleteBookReview(id) : saveBookReview(replacement);
+    if (!(await getBookReview(id)).sameVersionAs(expected))
+      throw ReviewEditIssue.changed;
+    return replacement == null
+        ? deleteBookReview(id)
+        : saveBookReview(replacement);
   }
 
-  Future<void> changeChapterReview(ChapterReview? expected, ChapterReview? replacement) async {
+  Future<void> changeChapterReview(
+    ChapterReview? expected,
+    ChapterReview? replacement,
+  ) async {
     final identity = expected ?? replacement;
     if (identity == null ||
         (replacement != null &&
@@ -119,7 +131,10 @@ extension ReviewEditing on ReviewStore {
     if (this case final ReviewedEdits edits) {
       return edits.changeChapterReview(expected, replacement);
     }
-    final saved = await getChapterReview(identity.bookId, identity.chapterIndex);
+    final saved = await getChapterReview(
+      identity.bookId,
+      identity.chapterIndex,
+    );
     if (!saved.sameVersionAs(expected)) throw ReviewEditIssue.changed;
     return replacement == null
         ? deleteChapterReview(identity.bookId, identity.chapterIndex)

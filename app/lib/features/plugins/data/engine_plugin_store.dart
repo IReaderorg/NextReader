@@ -67,7 +67,11 @@ final class EnginePluginStore implements ReviewedPluginStore, PluginToolStore {
   @override
   Future<List<PluginOffer>> catalog(String url) => _run(
     (dir) async => List.unmodifiable(
-      (await api.pluginCatalogForProfile(dir: dir, consent: true, url: url)).map(_offer),
+      (await api.pluginCatalogForProfile(
+        dir: dir,
+        consent: true,
+        url: url,
+      )).map(_offer),
     ),
   );
 
@@ -233,7 +237,7 @@ final class EnginePluginStore implements ReviewedPluginStore, PluginToolStore {
           ? pickSubtitleStream()
           : pickPluginInputStream());
       if (stream == null) return null;
-      return readBoundedBytes(
+      return await readBoundedBytes(
         stream,
         maxBytes: info.limit,
         overflow: const PluginFailure(PluginIssue.inputLimit),
@@ -331,8 +335,18 @@ PluginInstallEntry _entry(wire.PluginInstallEntry value) => (
 );
 
 const _tools = {
-  'source', 'dictionary', 'tracking', 'metadata', 'subtitles', 'textProcessing',
-  'imports', 'exports', 'cloud', 'recommendations', 'ocr', 'imageTranslation',
+  'source',
+  'dictionary',
+  'tracking',
+  'metadata',
+  'subtitles',
+  'textProcessing',
+  'imports',
+  'exports',
+  'cloud',
+  'recommendations',
+  'ocr',
+  'imageTranslation',
   'ai',
 };
 

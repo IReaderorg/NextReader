@@ -24,7 +24,10 @@ Future<void> askBookCategory(BuildContext context, Book book) =>
 
 /// One confirmed import batch, never an arbitrary set of existing books.
 /// A duplicate file may return the same book that was just added.
-Future<void> askImportedCategories(BuildContext context, List<Book> imported) async {
+Future<void> askImportedCategories(
+  BuildContext context,
+  List<Book> imported,
+) async {
   if (!context.mounted || imported.isEmpty || imported.length > 50) return;
   final Object? store = AppServicesScope.maybeOf(context)?.categoryRules;
   if (store is! DefaultCategoryStore) return;
@@ -35,7 +38,10 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
       context.mounted &&
       route?.isActive != false &&
       identical(
-        context.getInheritedWidgetOfExactType<AppServicesScope>()?.services.categoryRules,
+        context
+            .getInheritedWidgetOfExactType<AppServicesScope>()
+            ?.services
+            .categoryRules,
         store,
       ) &&
       identical(
@@ -53,8 +59,12 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
   final pending = <Book>[];
   var failed = false;
   try {
-    final batch = store is BatchCategoryStore ? store as BatchCategoryStore : null;
-    final prompts = await batch?.pendingBatch(distinct.keys.toList(growable: false));
+    final batch = store is BatchCategoryStore
+        ? store as BatchCategoryStore
+        : null;
+    final prompts = await batch?.pendingBatch(
+      distinct.keys.toList(growable: false),
+    );
     if (!context.mounted || !inFront()) return;
     if (prompts != null) {
       for (final book in distinct.values) {
@@ -102,7 +112,8 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
     }
   } on CategoryRuleFailure catch (failure) {
     if (failure.issue == CategoryRuleIssue.conflict &&
-        context.mounted && inFront()) {
+        context.mounted &&
+        inFront()) {
       notify(context, context.l10n.filingConflict);
       return;
     }
@@ -163,10 +174,16 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final route = ModalRoute.of(context);
-    bool valid() => mounted && identical(store, _store) &&
+    bool valid() =>
+        mounted &&
+        identical(store, _store) &&
         route?.isActive != false &&
-        identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
-        security?.sealed != true && security?.coverSession == session;
+        identical(
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+          security,
+        ) &&
+        security?.sealed != true &&
+        security?.coverSession == session;
     if (!valid() || route?.isCurrent == false) return;
     setState(() => _busy = true);
     try {
@@ -174,11 +191,7 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
       if (!mounted || !valid() || route?.isCurrent == false) return;
       final selected = await sheet<Collection>(
         context,
-        _Picker(
-          store: store,
-          selected: current.id,
-          current: valid,
-        ),
+        _Picker(store: store, selected: current.id, current: valid),
       );
       if (!mounted || !valid() || route?.isCurrent == false) return;
       final result = selected == null || selected.id == current.id
@@ -284,8 +297,10 @@ class _PickerState extends State<_Picker> {
       final page = await widget.store.page(_items.length - overlap, _page);
       if (!mounted || widget.current?.call() == false) return;
       final ids = {for (final item in _items) item.id};
-      if ((overlap != 0 && (page.isEmpty || page.first.id != _items.last.id ||
-              page.first.name != _items.last.name)) ||
+      if ((overlap != 0 &&
+              (page.isEmpty ||
+                  page.first.id != _items.last.id ||
+                  page.first.name != _items.last.name)) ||
           page.skip(overlap).any((item) => item.id <= 0 || !ids.add(item.id))) {
         _changed = true;
         return;
@@ -309,7 +324,8 @@ class _PickerState extends State<_Picker> {
       if (!widget.current!()) {
         final route = ModalRoute.of(context);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (route != null && route.isActive) route.navigator?.removeRoute(route);
+          if (route != null && route.isActive)
+            route.navigator?.removeRoute(route);
         });
         return const SizedBox.shrink();
       }
@@ -326,8 +342,9 @@ class _PickerState extends State<_Picker> {
     ];
     final matches = _term.isEmpty
         ? _items
-        : _items.where((item) => item.name.toLowerCase().contains(_term))
-            .toList(growable: false);
+        : _items
+              .where((item) => item.name.toLowerCase().contains(_term))
+              .toList(growable: false);
     final optionCount = system.length + matches.length;
     final list = ListView.builder(
       controller: _scroll,
@@ -344,7 +361,10 @@ class _PickerState extends State<_Picker> {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(heading, style: Theme.of(context).textTheme.titleLarge),
+                  child: Text(
+                    heading,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
                 if (_term.isNotEmpty && !_changed)
                   Semantics(
@@ -385,13 +405,16 @@ class _PickerState extends State<_Picker> {
             selected ? Icons.radio_button_checked : Icons.radio_button_off,
           ),
           title: MetadataLabel(_label(s, category), maxLines: 2),
-          onTap: _changed ? null : () {
-            if (!_changed && (category.id <= 0 || _items.contains(category)) &&
-                widget.current?.call() != false &&
-                ModalRoute.isCurrentOf(context) == true) {
-              Navigator.pop(context, category);
-            }
-          },
+          onTap: _changed
+              ? null
+              : () {
+                  if (!_changed &&
+                      (category.id <= 0 || _items.contains(category)) &&
+                      widget.current?.call() != false &&
+                      ModalRoute.isCurrentOf(context) == true) {
+                    Navigator.pop(context, category);
+                  }
+                },
         );
       },
     );

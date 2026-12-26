@@ -52,17 +52,22 @@ class _SettingEntry {
     required this.icon,
     required this.title,
     this.subtitle,
-    String keywords = '',
+    this._keywords = '',
     this.options = const [],
     required this.onTap,
-  }) : _keywords = keywords;
+  });
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final List<String> options;
   final String _keywords;
-  late final _terms = [title, subtitle ?? '', _keywords, ...options].join(' ').toLowerCase();
+  late final _terms = [
+    title,
+    subtitle ?? '',
+    _keywords,
+    ...options,
+  ].join(' ').toLowerCase();
   late final _heading = title.toLowerCase();
   late final _labels = [for (final label in options) label.toLowerCase()];
   final VoidCallback onTap;
@@ -155,11 +160,21 @@ class _SettingsPageState extends State<SettingsPage> {
       // Dismissing a keyboard or changing settings on a nested route can
       // resize the viewport while this route is offstage.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_searching || _covered || _query != query ||
-            !_results.hasClients) return;
+        if (!mounted ||
+            !_searching ||
+            _covered ||
+            _query != query ||
+            !_results.hasClients) {
+          return;
+        }
         final position = _results.position;
-        if (!position.hasContentDimensions || position.isScrollingNotifier.value) return;
-        final target = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+        if (!position.hasContentDimensions ||
+            position.isScrollingNotifier.value)
+          return;
+        final target = offset.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
         if ((position.pixels - target).abs() >= .5) _results.jumpTo(target);
       });
     }
@@ -243,9 +258,15 @@ class _SettingsPageState extends State<SettingsPage> {
         .dependOnInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads;
     final inputs = (
-      strings, activity, downloads, downloads?.queue.pacing,
-      widget.library, widget.settings, widget.onDiagnostics != null,
-      widget.settings.fonts != null, widget.settings.systemAccents != null,
+      strings,
+      activity,
+      downloads,
+      downloads?.queue.pacing,
+      widget.library,
+      widget.settings,
+      widget.onDiagnostics != null,
+      widget.settings.fonts != null,
+      widget.settings.systemAccents != null,
     );
     if (_catalogInputs == inputs) return;
     _catalogInputs = inputs;
@@ -283,10 +304,15 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.palette_outlined,
             title: strings.appearance,
-            subtitle: strings.communityPair(strings.theme, strings.appearanceAppFont),
-            keywords: 'palette colors dark light oled sepia warm gold typeface hex',
+            subtitle: strings.communityPair(
+              strings.theme,
+              strings.appearanceAppFont,
+            ),
+            keywords:
+                'palette colors dark light oled sepia warm gold typeface hex',
             options: [
-              if (widget.settings.systemAccents != null) strings.appearanceMaterialYou,
+              if (widget.settings.systemAccents != null)
+                strings.appearanceMaterialYou,
               strings.optionsTrueBlack,
               strings.appearanceCoverTheme,
               strings.appearanceFollowReader,
@@ -305,8 +331,10 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.optionsHideBackdrop,
               strings.optionsUseFloatingReadButton,
               strings.optionsRelativeTimestamps,
-              for (final palette in Palette.classics) paletteLabel(context, palette),
-              for (final palette in Palette.reference) paletteLabel(context, palette),
+              for (final palette in Palette.classics)
+                paletteLabel(context, palette),
+              for (final palette in Palette.reference)
+                paletteLabel(context, palette),
             ],
             onTap: () => showAppearancePreferences(context, widget.settings),
           ),
@@ -378,7 +406,8 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.pageTransitions,
               strings.tapZones,
               strings.invertTapping,
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+              if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android) ...[
                 strings.immersiveMode,
                 strings.volumeKeyNavigation,
                 strings.invertVolumeKeys,
@@ -465,7 +494,8 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.readerShowCharacterArt,
               strings.readerOnlyUpdateOnFinding,
               strings.optionsLastUpdateTime,
-              if (widget.library is RefreshDownloads) strings.optionsDownloadNew,
+              if (widget.library is RefreshDownloads)
+                strings.optionsDownloadNew,
               strings.similarSettings,
               strings.similarShow,
               strings.similarLimit,
@@ -567,7 +597,11 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.cloudWifi,
             subtitle: strings.cloudWifiHint,
             keywords: 'lan local network server port phone browser',
-            options: [strings.cloudEnableLan, strings.cloudPort, strings.peerTitle],
+            options: [
+              strings.cloudEnableLan,
+              strings.cloudPort,
+              strings.peerTitle,
+            ],
             onTap: () => showSyncAndBackupConfig(
               context,
               library: widget.library,
@@ -658,7 +692,10 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.leaderboard,
               subtitle: strings.leaderboardRefreshHint,
               keywords: strings.communityHubKeywords,
-              options: [strings.leaderboardRefreshReading, strings.leaderboardRefreshDonations],
+              options: [
+                strings.leaderboardRefreshReading,
+                strings.leaderboardRefreshDonations,
+              ],
               onTap: () => showLeaderboardPreferences(context, widget.settings),
             ),
           ],
@@ -710,7 +747,11 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.readingHub,
               subtitle: strings.readingActivity,
               keywords: 'statistics streak goals quotes badges time',
-              options: [strings.statsMyQuotes, strings.statsFavoriteGenres, strings.resetStatistics],
+              options: [
+                strings.statsMyQuotes,
+                strings.statsFavoriteGenres,
+                strings.resetStatistics,
+              ],
               onTap: () => showReadingHub(context, repository: activity.clock),
             ),
           if (widget.onDiagnostics != null)
@@ -737,7 +778,11 @@ class _SettingsPageState extends State<SettingsPage> {
         final title = withSection ? section.title.toLowerCase() : '';
         for (final entry in section.entries) {
           if (terms.isEmpty || entry.matches(terms, title)) {
-            hits.add((section: section, entry: entry, detail: entry.detail(terms)));
+            hits.add((
+              section: section,
+              entry: entry,
+              detail: entry.detail(terms),
+            ));
           }
         }
       }
@@ -777,7 +822,12 @@ class _SettingsPageState extends State<SettingsPage> {
       key: PageStorageKey(('settings', _searching)),
       controller: _searching ? _results : null,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xl),
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.sm,
+        Space.lg,
+        Space.xl,
+      ),
       itemCount: groups.length,
       separatorBuilder: (_, _) => const SizedBox(height: Space.lg),
       itemBuilder: (context, index) {
@@ -790,7 +840,10 @@ class _SettingsPageState extends State<SettingsPage> {
               Semantics(
                 liveRegion: true,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: Space.lg, bottom: Space.xs),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: Space.lg,
+                    bottom: Space.xs,
+                  ),
                   child: Text(
                     s.settingsResultCount(hits.length),
                     style: Theme.of(context).textTheme.labelLarge,
@@ -842,9 +895,12 @@ class _SettingsPageState extends State<SettingsPage> {
       },
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
-          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
-          if (_searching) const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+              _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+              _openSearch,
+          if (_searching)
+            const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
         },
         child: Focus(autofocus: true, skipTraversal: true, child: page),
       ),
@@ -852,56 +908,54 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   AppBar _toolbar(AppStrings strings) => AppBar(
-          toolbarHeight: (MediaQuery.textScalerOf(context).scale(18) * 1.6 + Space.lg)
-              .clamp(kToolbarHeight, 112.0)
-              .toDouble(),
-          leading: _searching
-              ? IconButton(
-                  tooltip: strings.closeSearch,
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: _closeSearch,
-                )
-              : null,
-          titleSpacing: _searching ? 0 : null,
-          title: _searching
-              ? TextField(
-                  controller: _searchController,
-                  focusNode: _field,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.search,
-                  onChanged: _search,
-                  onSubmitted: _submit,
-                  onTapOutside: (_) => _field.unfocus(),
-                  decoration: InputDecoration(
-                    hintText: strings.searchSettingsHint,
-                    border: InputBorder.none,
-                    isDense: true,
-                    suffixIconConstraints: const BoxConstraints(minHeight: Space.target),
-                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _searchController,
-                      builder: (context, value, _) => value.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : IconButton(
-                              tooltip: strings.clearSearch,
-                              icon: const Icon(Icons.clear_rounded),
-                              onPressed: _clearSearch,
-                            ),
-                    ),
-                  ),
-                )
-              : Text(
-                  strings.settings,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-          actions: [
-            if (!_searching)
-              IconButton(
-                tooltip: strings.searchSettings,
-                icon: const Icon(Icons.search_rounded),
-                onPressed: _openSearch,
+    toolbarHeight: (MediaQuery.textScalerOf(context).scale(18) * 1.6 + Space.lg)
+        .clamp(kToolbarHeight, 112.0)
+        .toDouble(),
+    leading: _searching
+        ? IconButton(
+            tooltip: strings.closeSearch,
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: _closeSearch,
+          )
+        : null,
+    titleSpacing: _searching ? 0 : null,
+    title: _searching
+        ? TextField(
+            controller: _searchController,
+            focusNode: _field,
+            enableSuggestions: false,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            onChanged: _search,
+            onSubmitted: _submit,
+            onTapOutside: (_) => _field.unfocus(),
+            decoration: InputDecoration(
+              hintText: strings.searchSettingsHint,
+              border: InputBorder.none,
+              isDense: true,
+              suffixIconConstraints: const BoxConstraints(
+                minHeight: Space.target,
               ),
-          ],
-        );
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _searchController,
+                builder: (context, value, _) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: strings.clearSearch,
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: _clearSearch,
+                      ),
+              ),
+            ),
+          )
+        : Text(strings.settings, maxLines: 1, overflow: TextOverflow.ellipsis),
+    actions: [
+      if (!_searching)
+        IconButton(
+          tooltip: strings.searchSettings,
+          icon: const Icon(Icons.search_rounded),
+          onPressed: _openSearch,
+        ),
+    ],
+  );
 }

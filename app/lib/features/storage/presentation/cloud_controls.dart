@@ -665,8 +665,9 @@ class _CloudPanelState extends State<_CloudPanel> {
     final ready = !config.requiresReview;
     final reading = _readingConfigured;
     final library = ready && (config.libraryUrl?.isNotEmpty ?? false);
-    if (_queuePrivate)
+    if (_queuePrivate) {
       return _Section(s.cloudQueueTitle, [Text(s.libraryCareQueuePrivate)]);
+    }
     if (_queueStale) {
       return _Section(s.cloudQueueTitle, [
         Text(s.cloudStale),

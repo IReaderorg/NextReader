@@ -509,7 +509,9 @@ abstract final class ReaderDesign {
             : IconThemeData(color: onToolbar),
         elevation: 0,
         scrolledUnderElevation: ink || toolbar != null ? 0 : 2,
-        surfaceTintColor: ink || toolbar != null ? Colors.transparent : scheme.surfaceTint,
+        surfaceTintColor: ink || toolbar != null
+            ? Colors.transparent
+            : scheme.surfaceTint,
         toolbarHeight: 64,
         centerTitle: false,
         titleTextStyle: type.titleLarge?.copyWith(
@@ -518,7 +520,9 @@ abstract final class ReaderDesign {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
+        backgroundColor: ink || amoled
+            ? spec.background
+            : scheme.surfaceContainer,
         indicatorColor: scheme.secondaryContainer,
         elevation: 0,
       ),
@@ -528,7 +532,9 @@ abstract final class ReaderDesign {
         useIndicator: true,
       ),
       drawerTheme: DrawerThemeData(
-        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainerLow,
+        backgroundColor: ink || amoled
+            ? spec.background
+            : scheme.surfaceContainerLow,
         elevation: ink ? 0 : 1,
         surfaceTintColor: Colors.transparent,
       ),
@@ -545,12 +551,18 @@ abstract final class ReaderDesign {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
-        modalBackgroundColor: ink || amoled ? spec.background : scheme.surfaceContainer,
+        backgroundColor: ink || amoled
+            ? spec.background
+            : scheme.surfaceContainer,
+        modalBackgroundColor: ink || amoled
+            ? spec.background
+            : scheme.surfaceContainer,
         elevation: 0,
         modalElevation: ink ? 0 : 1,
         showDragHandle: true,
-        dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: ink ? 1 : .4),
+        dragHandleColor: scheme.onSurfaceVariant.withValues(
+          alpha: ink ? 1 : .4,
+        ),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -560,7 +572,9 @@ abstract final class ReaderDesign {
         iconColor: scheme.onSurfaceVariant,
         selectedColor: scheme.primary,
         titleTextStyle: type.bodyLarge,
-        subtitleTextStyle: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        subtitleTextStyle: type.bodyMedium?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(enableFeedback: !disableFeedback),

@@ -29,10 +29,8 @@ extension TrackingExtraStrings on AppStrings {
     'trackingExtra.review',
     'Choose an account to review progress. Open one book to change its status or rating.',
   );
-  String get trackingExtraSelectProgress => _text(
-    'trackingExtra.selectProgress',
-    'Select books to sync progress',
-  );
+  String get trackingExtraSelectProgress =>
+      _text('trackingExtra.selectProgress', 'Select books to sync progress');
   String trackingExtraSelectionLimit(int limit) => _text(
     'trackingExtra.selectionLimit',
     'Choose up to {0} books. Searching keeps your selections.',

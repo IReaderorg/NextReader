@@ -479,10 +479,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                     await Navigator.push<void>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => BackupPage(
-                          library: library,
-                          onChanged: _restored,
-                        ),
+                        builder: (_) =>
+                            BackupPage(library: library, onChanged: _restored),
                       ),
                     );
                   }),
@@ -499,7 +497,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final config = _config;
-    final cloud = widget.cloudStore ??
+    final cloud =
+        widget.cloudStore ??
         AppServicesScope.maybeOf(context)?.cloudSync ??
         cloudSyncStore;
     return Scaffold(
@@ -561,7 +560,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                               child: _CloudPanel(
                                 key: ObjectKey(cloud),
                                 queueAnchor: _queue,
-                                backupBusy: _backupBusy || _saving || _disabling,
+                                backupBusy:
+                                    _backupBusy || _saving || _disabling,
                                 runExclusive: _runBackupAction,
                                 localRestores: _localRestores,
                                 store: cloud,
@@ -671,41 +671,41 @@ Future<bool> _confirm(
         builder: (ctx) {
           onRoute?.call(ModalRoute.of(ctx)!);
           return AlertDialog(
-          title: Text(title),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (subject != null) ...[
-                MetadataLabel(subject),
-                const SizedBox(height: Space.sm),
-              ],
-              Text(detail),
-              if (option != null)
-                StatefulBuilder(
-                  builder: (context, rebuild) => CheckboxListTile(
-                    title: Text(option),
-                    value: selected,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (value) {
-                      rebuild(() => selected = value ?? false);
-                      onOption?.call(selected);
-                    },
+            title: Text(title),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (subject != null) ...[
+                  MetadataLabel(subject),
+                  const SizedBox(height: Space.sm),
+                ],
+                Text(detail),
+                if (option != null)
+                  StatefulBuilder(
+                    builder: (context, rebuild) => CheckboxListTile(
+                      title: Text(option),
+                      value: selected,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (value) {
+                        rebuild(() => selected = value ?? false);
+                        onOption?.call(selected);
+                      },
+                    ),
                   ),
-                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(ctx.l10n.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('cloud-confirm'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(action),
+              ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.l10n.cancel),
-            ),
-            FilledButton(
-              key: const ValueKey('cloud-confirm'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(action),
-            ),
-          ],
           );
         },
       ) ??

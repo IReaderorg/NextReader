@@ -139,7 +139,8 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           preview.books < 1 ||
           preview.books > preview.chapters ||
           (bookId != null &&
-              (preview.books != 1 || (preview.bookTitle ?? '').trim().isEmpty))) {
+              (preview.books != 1 ||
+                  (preview.bookTitle ?? '').trim().isEmpty))) {
         throw const DownloadException(DownloadIssue.stale);
       }
       setState(() => _step = _CleanupStep.confirming);
@@ -191,9 +192,10 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         DownloadException(issue: DownloadIssue.limit) =>
           strings.storageHubLimit,
         DownloadException(issue: DownloadIssue.busy) => strings.downloadBusy,
-        _ => _step == _CleanupStep.applying
-            ? strings.bookFlowCleanupUnknown
-            : strings.storageHubFailed,
+        _ =>
+          _step == _CleanupStep.applying
+              ? strings.bookFlowCleanupUnknown
+              : strings.storageHubFailed,
       });
       await _scan();
     } finally {

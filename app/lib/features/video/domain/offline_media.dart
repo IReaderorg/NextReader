@@ -11,7 +11,15 @@ typedef PersonalCaptions = ({
 enum FileState { downloading, paused, ready, failed }
 
 enum FileIssue {
-  permission, expired, changed, unsupported, limit, network, busy, unavailable, storage,
+  permission,
+  expired,
+  changed,
+  unsupported,
+  limit,
+  network,
+  busy,
+  unavailable,
+  storage,
   duplicateCaption,
 }
 

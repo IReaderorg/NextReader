@@ -53,9 +53,13 @@ class _PendingReviewState extends State<_PendingReview> {
       matches.add((index: index, name: name));
       if (selected) kept++;
     }
-    bool current() => mounted && text == _query.text && identical(remaining, widget.remaining);
+    bool current() =>
+        mounted &&
+        text == _query.text &&
+        identical(remaining, widget.remaining);
     void includeMatches(bool include) {
-      if (current()) widget.onInclude(matches.map((file) => file.index), include);
+      if (current())
+        widget.onInclude(matches.map((file) => file.index), include);
     }
 
     return ListView.builder(
@@ -74,11 +78,13 @@ class _PendingReviewState extends State<_PendingReview> {
               if (current()) widget.onInclude([file.index], include);
             },
             next: next == file.index,
-            onNext: included < 2 ? null : () {
-              if (!current()) return;
-              widget.onNext(file.index);
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
+            onNext: included < 2
+                ? null
+                : () {
+                    if (!current()) return;
+                    widget.onNext(file.index);
+                    if (_scroll.hasClients) _scroll.jumpTo(0);
+                  },
           );
         }
         return Padding(
@@ -109,18 +115,24 @@ class _PendingReviewState extends State<_PendingReview> {
                 if (filter.isNotEmpty)
                   Semantics(
                     liveRegion: true,
-                    child: Text(s.bookFlowImportMatches(matches.length, included - kept)),
+                    child: Text(
+                      s.bookFlowImportMatches(matches.length, included - kept),
+                    ),
                   ),
                 if (matches.isNotEmpty)
                   Wrap(
                     spacing: Space.sm,
                     children: [
                       TextButton(
-                        onPressed: kept == matches.length ? null : () => includeMatches(true),
+                        onPressed: kept == matches.length
+                            ? null
+                            : () => includeMatches(true),
                         child: Text(s.bookFlowKeepShown),
                       ),
                       TextButton(
-                        onPressed: kept == 0 ? null : () => includeMatches(false),
+                        onPressed: kept == 0
+                            ? null
+                            : () => includeMatches(false),
                         child: Text(s.bookFlowSkipShown),
                       ),
                     ],
@@ -156,14 +168,16 @@ class _ImportSearch extends StatelessWidget {
     decoration: InputDecoration(
       labelText: label,
       prefixIcon: const Icon(Icons.search_rounded),
-      suffixIcon: controller.text.isEmpty ? null : IconButton(
-        tooltip: context.l10n.clearSearch,
-        icon: const Icon(Icons.clear_rounded),
-        onPressed: () {
-          controller.clear();
-          onChanged();
-        },
-      ),
+      suffixIcon: controller.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: context.l10n.clearSearch,
+              icon: const Icon(Icons.clear_rounded),
+              onPressed: () {
+                controller.clear();
+                onChanged();
+              },
+            ),
     ),
   );
 }
@@ -198,7 +212,11 @@ class _PendingDocument extends StatelessWidget {
             controlAffinity: ListTileControlAffinity.leading,
             selected: included,
             value: included,
-            title: Text(displayName ?? file, maxLines: 2, overflow: TextOverflow.ellipsis),
+            title: Text(
+              displayName ?? file,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: displayName == null ? null : Text(file),
             onChanged: (value) {
               if (value != null) onChanged(value);

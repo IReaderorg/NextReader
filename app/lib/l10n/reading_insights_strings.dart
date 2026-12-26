@@ -1,10 +1,8 @@
 part of 'app_strings.dart';
 
 extension ReadingInsightsStrings on AppStrings {
-  String get readingLevelDetails => _text(
-    'readingInsights.levelDetails',
-    'Level details',
-  );
+  String get readingLevelDetails =>
+      _text('readingInsights.levelDetails', 'Level details');
   String readingLevelHours(int hours, int target) => _text(
     'readingInsights.hoursProgress',
     '{0} of {1} h in this level',
@@ -24,10 +22,8 @@ extension ReadingInsightsStrings on AppStrings {
     'readingInsights.experienceHint',
     'Reading time sets your reader level. Your buddy earns 5 XP per chapter, 25 XP per finished book and a bonus for each achievement. XP is calculated from your current local records.',
   );
-  String get readingClassicRank => _text(
-    'readingInsights.classicRank',
-    'Omnira rank',
-  );
+  String get readingClassicRank =>
+      _text('readingInsights.classicRank', 'Omnira rank');
   String get insightResetDetail => _text(
     'readingInsights.resetDetail',
     'This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.',

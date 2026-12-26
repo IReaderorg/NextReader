@@ -625,7 +625,8 @@ class _ChapterBodyState extends State<ChapterBody> {
   }
 
   void _reveal() {
-    if (_revealQueued || !widget.followFocus || widget._validFocus == null) return;
+    if (_revealQueued || !widget.followFocus || widget._validFocus == null)
+      return;
     _revealQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _revealQueued = false;

@@ -111,12 +111,9 @@ extension DownloadStrings on AppStrings {
   );
   String get downloadSearch =>
       _text('download.search', 'Search downloads by book title');
-  String get downloadFilterQueued =>
-      _text('download.filterQueued', 'Queued');
-  String get downloadFilterPaused =>
-      _text('download.filterPaused', 'Paused');
-  String get downloadFilterFailed =>
-      _text('download.filterFailed', 'Failed');
+  String get downloadFilterQueued => _text('download.filterQueued', 'Queued');
+  String get downloadFilterPaused => _text('download.filterPaused', 'Paused');
+  String get downloadFilterFailed => _text('download.filterFailed', 'Failed');
   String get downloadRetryAllFailed =>
       _text('download.retryAllFailed', 'Retry all failed downloads');
   String get downloadRetrySelected =>

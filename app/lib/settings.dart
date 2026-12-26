@@ -233,7 +233,9 @@ class ReadingPreferences extends ChangeNotifier {
   static const _defaultChapterViewKey = 'defaultChapterView.v1';
   final _sessionViews = <int, String>{};
   final _savingViews = <String>{};
-  late String? _defaultChapterView = switch (_store?.get(_defaultChapterViewKey)) {
+  late String? _defaultChapterView = switch (_store?.get(
+    _defaultChapterViewKey,
+  )) {
     final String value when value.length <= 1024 => value,
     _ => null,
   };
@@ -247,7 +249,8 @@ class ReadingPreferences extends ChangeNotifier {
 
   bool hasChapterView(int bookId) => _ownChapterView(bookId) != null;
 
-  String? chapterView(int bookId) => _ownChapterView(bookId) ?? defaultChapterView;
+  String? chapterView(int bookId) =>
+      _ownChapterView(bookId) ?? defaultChapterView;
 
   Future<void> saveDefaultChapterView(String value) async {
     if (incognito) throw StateError('chapterView.private');
@@ -269,7 +272,8 @@ class ReadingPreferences extends ChangeNotifier {
   }
 
   Future<void> _writeView(String key, String? value) async {
-    if (value != null && value.length > 1024) throw ArgumentError('chapterView.limit');
+    if (value != null && value.length > 1024)
+      throw ArgumentError('chapterView.limit');
     final store = _store;
     if (store == null) return;
     if (!_savingViews.add(key)) throw StateError('chapterView.busy');
@@ -579,7 +583,8 @@ class ReadingPreferences extends ChangeNotifier {
     required String size,
     required String contrast,
   }) async {
-    if (!_captionSizes.contains(size) || !_captionContrasts.contains(contrast)) {
+    if (!_captionSizes.contains(size) ||
+        !_captionContrasts.contains(contrast)) {
       throw ArgumentError('Invalid caption style.');
     }
     if (incognito || _savingCaptionDefaults) {

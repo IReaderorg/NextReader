@@ -21,7 +21,9 @@ enum ReaderWebProfile {
     try {
       return await pending;
     } catch (_) {
-      if (identical(_profiles[this], pending)) _profiles.remove(this);
+      _profiles.removeWhere(
+        (profile, entry) => profile == this && identical(entry, pending),
+      );
       rethrow;
     }
   }

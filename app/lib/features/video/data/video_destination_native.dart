@@ -37,7 +37,10 @@ final class _NativeClient implements VideoDestinationClient {
     required bool Function() approved,
     String? deviceUrl,
   }) async {
-    const denied = DestinationFailure(DestinationIssue.permission, 'video.permission');
+    const denied = DestinationFailure(
+      DestinationIssue.permission,
+      'video.permission',
+    );
     _NativeDestination? destination;
     try {
       await ensureEngine();

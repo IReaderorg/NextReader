@@ -47,8 +47,11 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
   int get _frame => _position ~/ widget.intervalMs;
   bool get _current => _image != null && _shown == _frame;
   bool get _active =>
-      mounted && !_retired && _route?.isCurrent == true &&
-      !widget.lease.closing && widget.active();
+      mounted &&
+      !_retired &&
+      _route?.isCurrent == true &&
+      !widget.lease.closing &&
+      widget.active();
 
   @override
   void initState() {
@@ -61,7 +64,9 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
     if (SecurityScope.maybeOf(context)?.sealed == true ||
-        widget.lease.closing || widget.intervalMs <= 0 || !widget.active()) {
+        widget.lease.closing ||
+        widget.intervalMs <= 0 ||
+        !widget.active()) {
       _retire();
     }
   }
@@ -245,7 +250,8 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
               ),
             ),
           ),
-          if (!widget.seekable) Text(s.videoNoSeek, textAlign: TextAlign.center),
+          if (!widget.seekable)
+            Text(s.videoNoSeek, textAlign: TextAlign.center),
           if (widget.seekable && _duration > 1) ...[
             const SizedBox(height: Space.md),
             Text(

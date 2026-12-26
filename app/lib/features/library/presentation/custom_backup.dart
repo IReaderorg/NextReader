@@ -5,18 +5,19 @@ import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import 'backup_review_dialog.dart';
 
-String backupSectionLabel(AppStrings s, BackupSection section) => switch (section) {
-  BackupSection.covers => s.cloudCovers,
-  BackupSection.categories => s.backupOptionCategories,
-  BackupSection.annotations => s.backupOptionAnnotations,
-  BackupSection.translations => s.backupOptionTranslations,
-  BackupSection.reviews => s.backupOptionReviews,
-  BackupSection.quotes => s.backupOptionQuotes,
-  BackupSection.readingRules => s.backupOptionRules,
-  BackupSection.statistics => s.backupOptionStatistics,
-  BackupSection.downloads => s.backupOptionDownloads,
-  BackupSection.cloud => s.backupOptionCloud,
-};
+String backupSectionLabel(AppStrings s, BackupSection section) =>
+    switch (section) {
+      BackupSection.covers => s.cloudCovers,
+      BackupSection.categories => s.backupOptionCategories,
+      BackupSection.annotations => s.backupOptionAnnotations,
+      BackupSection.translations => s.backupOptionTranslations,
+      BackupSection.reviews => s.backupOptionReviews,
+      BackupSection.quotes => s.backupOptionQuotes,
+      BackupSection.readingRules => s.backupOptionRules,
+      BackupSection.statistics => s.backupOptionStatistics,
+      BackupSection.downloads => s.backupOptionDownloads,
+      BackupSection.cloud => s.backupOptionCloud,
+    };
 
 Future<Set<BackupSection>?> chooseBackupSections(
   BuildContext context, {
@@ -74,10 +75,8 @@ Future<Set<BackupSection>?> chooseBackupSections(
         builder: (context, update) => BackupReviewDialog(
           title: s.backupCustomize,
           action: s.backupSaveAs,
-          onAccept: () => Navigator.pop(
-            context,
-            Set<BackupSection>.unmodifiable(chosen),
-          ),
+          onAccept: () =>
+              Navigator.pop(context, Set<BackupSection>.unmodifiable(chosen)),
           itemCount: 2 + options.length,
           itemBuilder: (context, index) {
             if (index == 0) return summary;

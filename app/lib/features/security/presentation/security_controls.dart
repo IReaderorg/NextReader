@@ -55,7 +55,9 @@ class SecurityControls extends StatelessWidget {
         ],
       ),
     );
-    if (kind != null && context.mounted && _current(context, controller, session)) {
+    if (kind != null &&
+        context.mounted &&
+        _current(context, controller, session)) {
       await _change(context, controller, kind: kind);
     }
   }
@@ -337,6 +339,7 @@ class _CredentialDialog extends StatefulWidget {
   });
   final SecurityController owner;
   final int session;
+  final SecretKind? kind;
   final bool? device;
   final _AdultAction? adult;
   @override
@@ -544,12 +547,14 @@ class _CredentialDialogState extends State<_CredentialDialog> {
                 liveRegion: true,
                 child: Text(
                   switch (issue) {
-                    _Validation.invalid => kind == SecretKind.pin
-                        ? l.enterPinToSecureApp
-                        : l.enterAPasswordToSecure,
-                    _Validation.mismatch => kind == SecretKind.pin
-                        ? l.pinsDoNotMatch
-                        : l.passwordsDoNotMatch,
+                    _Validation.invalid =>
+                      kind == SecretKind.pin
+                          ? l.enterPinToSecureApp
+                          : l.enterAPasswordToSecure,
+                    _Validation.mismatch =>
+                      kind == SecretKind.pin
+                          ? l.pinsDoNotMatch
+                          : l.passwordsDoNotMatch,
                   },
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
@@ -561,10 +566,12 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: saving ? null : () {
-              _clear();
-              Navigator.pop(context);
-            },
+            onPressed: saving
+                ? null
+                : () {
+                    _clear();
+                    Navigator.pop(context);
+                  },
             child: Text(l.cancel),
           ),
           if (!expired)

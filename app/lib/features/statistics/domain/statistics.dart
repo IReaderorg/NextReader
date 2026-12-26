@@ -162,7 +162,10 @@ final class SaveReadingGoals {
     required String monthly,
   }) async {
     if (_repository case final ReviewedReadingGoals writer) {
-      return writer.replaceReadingGoals(expected, _parse(daily, weekly, monthly));
+      return writer.replaceReadingGoals(
+        expected,
+        _parse(daily, weekly, monthly),
+      );
     }
     await call(daily: daily, weekly: weekly, monthly: monthly);
     return true;

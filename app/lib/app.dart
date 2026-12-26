@@ -30,7 +30,8 @@ import 'features/speech/speech_services.dart'
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'features/video/video_services.dart' show mediaDownloads;
-import 'features/video/presentation/video_player_page.dart' show VideoPlayerPage, showOfflineMedia;
+import 'features/video/presentation/video_player_page.dart'
+    show VideoPlayerPage, showOfflineMedia;
 import 'design/chapter_body.dart';
 import 'design/command_palette.dart';
 import 'design/controls.dart';
@@ -146,10 +147,7 @@ class _NextReaderState extends State<NextReader> {
   );
 
   late final _appearance = ValueNotifier<Record>(_appearanceKey);
-  late final _themeChanges = Listenable.merge([
-    _appearance,
-    _systemLocale,
-  ]);
+  late final _themeChanges = Listenable.merge([_appearance, _systemLocale]);
   bool _watchingAccents = false;
 
   void _pluginAppearanceChanged() {
@@ -180,9 +178,11 @@ class _NextReaderState extends State<NextReader> {
     _sourcePrivacyChanged();
     if (_watchingAccents != settings.materialYou) {
       _watchingAccents = settings.materialYou;
-      unawaited(DeviceDisplay.watchAccents(
-        _watchingAccents ? settings.setSystemAccents : null,
-      ));
+      unawaited(
+        DeviceDisplay.watchAccents(
+          _watchingAccents ? settings.setSystemAccents : null,
+        ),
+      );
     }
     _appearance.value = _appearanceKey;
   }
@@ -210,11 +210,17 @@ class _NextReaderState extends State<NextReader> {
   void _sourcePrivacyChanged() {
     final restricted = settings.incognito || widget.security?.sealed == true;
     final adult = widget.security?.session.adultLocked == true;
-    final locked = settings.incognito ||
-        widget.security?.ready == false || widget.security?.session.locked == true;
-    if ((restricted && !_private) || (adult && !_adultRestricted) || (locked && !_sourceLocked)) {
+    final locked =
+        settings.incognito ||
+        widget.security?.ready == false ||
+        widget.security?.session.locked == true;
+    if ((restricted && !_private) ||
+        (adult && !_adultRestricted) ||
+        (locked && !_sourceLocked)) {
       _revokeAccess(
-        preservePrompt: !locked && widget.security?.obscured == true &&
+        preservePrompt:
+            !locked &&
+            widget.security?.obscured == true &&
             !(adult && !_adultRestricted),
       );
     }
@@ -224,7 +230,10 @@ class _NextReaderState extends State<NextReader> {
   }
 
   void _revokeAccess({bool preservePrompt = false}) {
-    unawaited(revokeTemporarySourceAccess(preservePrompt: preservePrompt).catchError((Object _) {}));
+    unawaited(
+      revokeTemporarySourceAccess(preservePrompt: preservePrompt)
+          .catchError((Object _) {}),
+    );
     unawaited(mediaDownloads.suspend().catchError((Object _) {}));
   }
 
@@ -263,10 +272,11 @@ class _NextReaderState extends State<NextReader> {
     try {
       await registry.load();
     } catch (_) {
-      if (active()) notify(context, context.l10n.sourceHubLoadFailed);
+      if (context.mounted && active())
+        notify(context, context.l10n.sourceHubLoadFailed);
       return;
     }
-    if (!active()) return;
+    if (!context.mounted || !active()) return;
     final home = _home.currentState;
     final item = registry.find(sourceId);
     if (item == null ||
@@ -334,82 +344,85 @@ class _NextReaderState extends State<NextReader> {
           activity: activity,
           child: ReadingScope(
             preferences: settings,
-            child: _withPlugins(ListenableBuilder(
-              listenable: _themeChanges,
-              child: _started
-                  ? ScaffoldMessenger(
-                      child: AppUpdateNotice(
-                        child: _Home(
-                          key: _home,
-                          library: widget.library,
-                          settings: settings,
+            child: _withPlugins(
+              ListenableBuilder(
+                listenable: _themeChanges,
+                child: _started
+                    ? ScaffoldMessenger(
+                        child: AppUpdateNotice(
+                          child: _Home(
+                            key: _home,
+                            library: widget.library,
+                            settings: settings,
+                          ),
                         ),
+                      )
+                    : OnboardingScreen(
+                        settings: settings,
+                        repository: widget.storage!,
+                        onComplete: () => setState(() => _started = true),
                       ),
-                    )
-                  : OnboardingScreen(
-                      settings: settings,
-                      repository: widget.storage!,
-                      onComplete: () => setState(() => _started = true),
-                    ),
-              builder: (context, home) {
-                final palette = settings.palette;
-                final reduced = settings.reduceMotion ||
-                    MediaQuery.disableAnimationsOf(context);
-                final selected = AppStrings.localeFor(settings.languageTag);
-                final locale = selected ?? _systemLocale.locale;
-                final brightness = MediaQuery.platformBrightnessOf(context);
-                return MaterialApp(
-                  onGenerateTitle: (context) => context.l10n.appHomeTitle,
-                  navigatorKey: challengeNavigatorKey,
-                  locale: selected,
-                  supportedLocales: AppStrings.supportedLocales,
-                  localizationsDelegates: AppStrings.delegates,
-                  localeListResolutionCallback: AppStrings.resolve,
-                  debugShowCheckedModeBanner: false,
-                  theme: ReaderDesign.theme(
-                    palette,
-                    brightness,
-                    pluginScheme: services.plugins?.theme(
-                      settings.pluginThemeKey,
+                builder: (context, home) {
+                  final palette = settings.palette;
+                  final reduced =
+                      settings.reduceMotion ||
+                      MediaQuery.disableAnimationsOf(context);
+                  final selected = AppStrings.localeFor(settings.languageTag);
+                  final locale = selected ?? _systemLocale.locale;
+                  final brightness = MediaQuery.platformBrightnessOf(context);
+                  return MaterialApp(
+                    onGenerateTitle: (context) => context.l10n.appHomeTitle,
+                    navigatorKey: challengeNavigatorKey,
+                    locale: selected,
+                    supportedLocales: AppStrings.supportedLocales,
+                    localizationsDelegates: AppStrings.delegates,
+                    localeListResolutionCallback: AppStrings.resolve,
+                    debugShowCheckedModeBanner: false,
+                    theme: ReaderDesign.theme(
+                      palette,
                       brightness,
+                      pluginScheme: services.plugins?.theme(
+                        settings.pluginThemeKey,
+                        brightness,
+                      ),
+                      disableFeedback: settings.hapticsDisabled,
+                      locale: locale,
+                      trueBlack: settings.trueBlackMode,
+                      systemAccents: settings.materialYou
+                          ? settings.systemAccents
+                          : null,
+                      appFamily: settings.appFontFamily(settings.appTypeface),
+                      customToolbar: settings.customToolbarColor == null
+                          ? null
+                          : Color(settings.customToolbarColor!),
+                      customPrimary: settings.customPrimaryColor == null
+                          ? null
+                          : Color(settings.customPrimaryColor!),
+                      customSecondary: settings.customSecondaryColor == null
+                          ? null
+                          : Color(settings.customSecondaryColor!),
                     ),
-                    disableFeedback: settings.hapticsDisabled,
-                    locale: locale,
-                    trueBlack: settings.trueBlackMode,
-                    systemAccents: settings.materialYou
-                        ? settings.systemAccents
-                        : null,
-                    appFamily: settings.appFontFamily(settings.appTypeface),
-                    customToolbar: settings.customToolbarColor == null
-                        ? null
-                        : Color(settings.customToolbarColor!),
-                    customPrimary: settings.customPrimaryColor == null
-                        ? null
-                        : Color(settings.customPrimaryColor!),
-                    customSecondary: settings.customSecondaryColor == null
-                        ? null
-                        : Color(settings.customSecondaryColor!),
-                  ),
-                  themeAnimationDuration: reduced
-                      ? Duration.zero
-                      : kThemeAnimationDuration,
-                  builder: (context, child) {
-                    final screen = reduced
-                        ? MediaQuery(
-                            data: MediaQuery.of(context)
-                                .copyWith(disableAnimations: true),
-                            child: child!,
-                          )
-                        : child!;
-                    final security = widget.security;
-                    return security == null
-                        ? screen
-                        : PrivacyGate(controller: security, child: screen);
-                  },
-                  home: home,
-                );
-              },
-            )),
+                    themeAnimationDuration: reduced
+                        ? Duration.zero
+                        : kThemeAnimationDuration,
+                    builder: (context, child) {
+                      final screen = reduced
+                          ? MediaQuery(
+                              data: MediaQuery.of(context)
+                                  .copyWith(disableAnimations: true),
+                              child: child!,
+                            )
+                          : child!;
+                      final security = widget.security;
+                      return security == null
+                          ? screen
+                          : PrivacyGate(controller: security, child: screen);
+                    },
+                    home: home,
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -458,11 +471,13 @@ class _HomeState extends State<_Home> {
   SecurityController? _refreshOwner;
   int? _refreshSession;
   RefreshReview? _lastReview;
-  late final _localIssues = LocalIssueMonitor(() =>
-      mounted &&
-      !widget.settings.incognito &&
-      _refreshOwner?.sealed != true &&
-      _refreshSession == _refreshOwner?.coverSession);
+  late final _localIssues = LocalIssueMonitor(
+    () =>
+        mounted &&
+        !widget.settings.incognito &&
+        _refreshOwner?.sealed != true &&
+        _refreshSession == _refreshOwner?.coverSession,
+  );
   List<RefreshProblem> _problems = const [];
   int _refreshFailures = 0;
 
@@ -647,7 +662,10 @@ class _HomeState extends State<_Home> {
       tab == ReaderTab.updates &&
       ModalRoute.of(context)?.isCurrent == true;
 
-  Future<void> _openProblem(RefreshReview review, RefreshProblem problem) async {
+  Future<void> _openProblem(
+    RefreshReview review,
+    RefreshProblem problem,
+  ) async {
     bool current() => _canReview(review) && review.contains(problem);
     if (!current()) return;
     await openBookById(
@@ -704,23 +722,30 @@ class _HomeState extends State<_Home> {
               : null;
         },
       );
-      if (!current()) return;
+      if (!mounted || !current()) return;
       _refresh();
-      if (report.checked > 0 || skipped > 0 || report.failed > 0 || _stopUpdate) {
+      if (report.checked > 0 ||
+          skipped > 0 ||
+          report.failed > 0 ||
+          _stopUpdate) {
         final s = context.l10n;
-        notify(context, [
-          if (_stopUpdate)
-            s.appHomeUpdateStopped
-          else if (report.added > 0)
-            s.shelfNewChapters(report.added)
-          else if (report.checked > report.failed)
-            s.noNewChapters,
-          if (report.failed > 0) s.shelfTransferFailures(report.failed),
-          if (skipped > 0) s.bookUpdateSkipped(s.formatNumber(skipped)),
-        ].join('\n'));
+        notify(
+          context,
+          [
+            if (_stopUpdate)
+              s.appHomeUpdateStopped
+            else if (report.added > 0)
+              s.shelfNewChapters(report.added)
+            else if (report.checked > report.failed)
+              s.noNewChapters,
+            if (report.failed > 0) s.shelfTransferFailures(report.failed),
+            if (skipped > 0) s.bookUpdateSkipped(s.formatNumber(skipped)),
+          ].join('\n'),
+        );
       }
     } catch (_) {
-      if (current()) notify(context, context.l10n.appHomeUpdateFailed);
+      if (mounted && current())
+        notify(context, context.l10n.appHomeUpdateFailed);
     } finally {
       if (mounted) {
         setState(() {
@@ -753,7 +778,10 @@ class _HomeState extends State<_Home> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final route = ModalRoute.of(context);
-    if (selecting || _activityBusy || security?.sealed == true || route?.isCurrent != true) {
+    if (selecting ||
+        _activityBusy ||
+        security?.sealed == true ||
+        route?.isCurrent != true) {
       return;
     }
     // A semantic action may target a tab that is not selected yet.
@@ -858,10 +886,17 @@ class _HomeState extends State<_Home> {
     final security = SecurityScope.maybeOf(context);
     if (security?.sealed == true) return;
     var session = security?.coverSession;
-    bool sameLibrary() => mounted && identical(library, widget.library) &&
-        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier);
-    bool current() => sameLibrary() &&
-        security?.sealed != true && security?.coverSession == session;
+    bool sameLibrary() =>
+        mounted &&
+        identical(library, widget.library) &&
+        identical(
+          security,
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+        );
+    bool current() =>
+        sameLibrary() &&
+        security?.sealed != true &&
+        security?.coverSession == session;
     setState(() => importing = true);
     var changed = false;
     var batch = false;
@@ -873,15 +908,21 @@ class _HomeState extends State<_Home> {
       final prior = _bookRequest;
       // Category assignment or another window may have changed the record
       // since import. Do not retain picker handles across the lookup.
-      unawaited(openBookById(
-        context,
-        library: library,
-        id: book.id,
-        current: () => current() && tab == destination &&
-            route?.isCurrent == true && !selecting && request == _linkRequest &&
-            prior == _bookRequest,
-        open: (latest, _) => _open(latest),
-      ));
+      unawaited(
+        openBookById(
+          context,
+          library: library,
+          id: book.id,
+          current: () =>
+              current() &&
+              tab == destination &&
+              route?.isCurrent == true &&
+              !selecting &&
+              request == _linkRequest &&
+              prior == _bookRequest,
+          open: (latest, _) => _open(latest),
+        ),
+      );
     }
 
     try {
@@ -929,15 +970,20 @@ class _HomeState extends State<_Home> {
                   await askImportedCategories(context, imported);
                 }
               }
-              chosen = imported.where((row) => row.id == target?.id).firstOrNull;
+              chosen = imported
+                  .where((row) => row.id == target?.id)
+                  .firstOrNull;
             } else {
               chosen = await selection.importAt(0, current);
             }
           } finally {
             await selection.release();
           }
-        } while (pickAgain && current() && tab == destination &&
-            route?.isCurrent == true && !selecting);
+        } while (pickAgain &&
+            current() &&
+            tab == destination &&
+            route?.isCurrent == true &&
+            !selecting);
         book = chosen;
       } else {
         book = await library.importBook();
@@ -949,7 +995,8 @@ class _HomeState extends State<_Home> {
         openImported(book);
         return;
       }
-      await askBookCategory(context, book);
+      final imported = book;
+      await askBookCategory(context, imported);
       if (!mounted || !current()) return;
       final s = context.l10n;
       ScaffoldMessenger.of(context)
@@ -963,11 +1010,13 @@ class _HomeState extends State<_Home> {
               label: s.appHomeSummary,
               onPressed: () {
                 if (mounted && current()) {
-                  unawaited(showImportSummaryDialog(
-                    context,
-                    book: book,
-                    onOpen: () => openImported(book),
-                  ));
+                  unawaited(
+                    showImportSummaryDialog(
+                      context,
+                      book: imported,
+                      onOpen: () => openImported(imported),
+                    ),
+                  );
                 }
               },
             ),
@@ -1137,7 +1186,9 @@ class _HomeState extends State<_Home> {
         library: widget.library,
         revision: _shelfRevision,
         history: tab == ReaderTab.history,
-        scrollMemory: tab == ReaderTab.history ? _historyScroll : _updatesScroll,
+        scrollMemory: tab == ReaderTab.history
+            ? _historyScroll
+            : _updatesScroll,
         open: _open,
         onChanged: _refresh,
         onRefresh: _checkSources,
@@ -1166,7 +1217,10 @@ class _HomeState extends State<_Home> {
   }
 
   bool get _shortcutAvailable =>
-      mounted && !selecting && !_activityBusy && !importing &&
+      mounted &&
+      !selecting &&
+      !_activityBusy &&
+      !importing &&
       _shelf.currentState?.busy != true &&
       ModalRoute.of(context)?.isCurrent == true &&
       SecurityScope.maybeOf(context)?.sealed != true;
@@ -1425,7 +1479,8 @@ class _HomeState extends State<_Home> {
           return;
         }
         if (activityHandlesBack || _activityBusy) return;
-        if (tab == ReaderTab.sources && _sourcesHub.currentState?.closeSearch() == true) {
+        if (tab == ReaderTab.sources &&
+            _sourcesHub.currentState?.closeSearch() == true) {
           return;
         }
         _select(ReaderTab.library);
@@ -1438,16 +1493,33 @@ class _HomeState extends State<_Home> {
     return CallbackShortcuts(
       bindings: {
         for (final command in [false, true]) ...{
-          SingleActivator(LogicalKeyboardKey.keyK, control: !command, meta: command):
-              _openCommandPalette,
-          SingleActivator(LogicalKeyboardKey.keyO, control: !command, meta: command): () {
+          SingleActivator(
+            LogicalKeyboardKey.keyK,
+            control: !command,
+            meta: command,
+          ): _openCommandPalette,
+          SingleActivator(
+            LogicalKeyboardKey.keyO,
+            control: !command,
+            meta: command,
+          ): () {
             if (_shortcutAvailable) unawaited(_import());
           },
-          if (tab == ReaderTab.library || tab == ReaderTab.updates || tab == ReaderTab.history)
-            SingleActivator(LogicalKeyboardKey.keyF, control: !command, meta: command):
-                _focusSearch,
-          SingleActivator(LogicalKeyboardKey.slash, control: !command, meta: command): () {
-            if (_shortcutAvailable) unawaited(showKeyboardShortcutsDialog(context));
+          if (tab == ReaderTab.library ||
+              tab == ReaderTab.updates ||
+              tab == ReaderTab.history)
+            SingleActivator(
+              LogicalKeyboardKey.keyF,
+              control: !command,
+              meta: command,
+            ): _focusSearch,
+          SingleActivator(
+            LogicalKeyboardKey.slash,
+            control: !command,
+            meta: command,
+          ): () {
+            if (_shortcutAvailable)
+              unawaited(showKeyboardShortcutsDialog(context));
           },
           for (final item in ReaderTab.values)
             SingleActivator(
@@ -1460,7 +1532,8 @@ class _HomeState extends State<_Home> {
               ][item.index],
               control: !command,
               meta: command,
-            ): () => _select(item),
+            ): () =>
+                _select(item),
         },
       },
       child: Focus(
@@ -1713,7 +1786,9 @@ class _SourcesHubState extends State<_SourcesHub> {
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
-        final installedCount = _registry.entries.where((e) => !e.source.extractorOnly).length;
+        final installedCount = _registry.entries
+            .where((e) => !e.source.extractorOnly)
+            .length;
         return Column(
           children: [
             if (_searching)

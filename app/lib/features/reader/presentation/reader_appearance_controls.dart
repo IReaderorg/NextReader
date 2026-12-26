@@ -189,60 +189,63 @@ class ReaderAppearanceControls extends StatelessWidget {
         savePreference(context, () => settings.saveReaderOptions(next));
 
     return [
-        Wrap(
-          key: _headingKey,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(strings.appearance, style: heading),
-            if (options.ink != null || options.paper != null)
-              TextButton(
-                key: const Key('reader-paper-reset'),
-                onPressed: () => save(
-                  settings.readerOptions.copyWith(resetPaper: true, resetInk: true),
+      Wrap(
+        key: _headingKey,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(strings.appearance, style: heading),
+          if (options.ink != null || options.paper != null)
+            TextButton(
+              key: const Key('reader-paper-reset'),
+              onPressed: () => save(
+                settings.readerOptions.copyWith(
+                  resetPaper: true,
+                  resetInk: true,
                 ),
-                child: Text(strings.reset),
               ),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        _ReaderBrightness(settings: settings, onChanged: save),
-        const SizedBox(height: Space.sm),
-        _paperChoices(context, save),
-        if (showBackdrop) ReaderBackdropChoice(settings: settings),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: Text(strings.readerTextShadow),
-          subtitle: settings.supportsTextShadow
-              ? null
-              : Text(strings.readerShadowInk),
-          value: options.textShadow,
-          onChanged: (value) =>
-              save(settings.readerOptions.copyWith(textShadow: value)),
-        ),
-        ReaderColorChoice(
-          label: strings.backgroundColor,
-          value: options.paper == null ? null : Color(options.paper!),
-          fallback: theme.colorScheme.surface,
-          onChanged: (color) => save(
-            settings.readerOptions.copyWith(
-              paper: color?.toARGB32(),
-              resetPaper: color == null,
+              child: Text(strings.reset),
             ),
+        ],
+      ),
+      const SizedBox(height: Space.sm),
+      _ReaderBrightness(settings: settings, onChanged: save),
+      const SizedBox(height: Space.sm),
+      _paperChoices(context, save),
+      if (showBackdrop) ReaderBackdropChoice(settings: settings),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.readerTextShadow),
+        subtitle: settings.supportsTextShadow
+            ? null
+            : Text(strings.readerShadowInk),
+        value: options.textShadow,
+        onChanged: (value) =>
+            save(settings.readerOptions.copyWith(textShadow: value)),
+      ),
+      ReaderColorChoice(
+        label: strings.backgroundColor,
+        value: options.paper == null ? null : Color(options.paper!),
+        fallback: theme.colorScheme.surface,
+        onChanged: (color) => save(
+          settings.readerOptions.copyWith(
+            paper: color?.toARGB32(),
+            resetPaper: color == null,
           ),
         ),
-        ReaderColorChoice(
-          label: strings.textColor,
-          value: options.ink == null ? null : Color(options.ink!),
-          fallback: theme.colorScheme.onSurface,
-          onChanged: (color) => save(
-            settings.readerOptions.copyWith(
-              ink: color?.toARGB32(),
-              resetInk: color == null,
-            ),
+      ),
+      ReaderColorChoice(
+        label: strings.textColor,
+        value: options.ink == null ? null : Color(options.ink!),
+        fallback: theme.colorScheme.onSurface,
+        onChanged: (color) => save(
+          settings.readerOptions.copyWith(
+            ink: color?.toARGB32(),
+            resetInk: color == null,
           ),
         ),
-        const SizedBox(height: Space.lg),
+      ),
+      const SizedBox(height: Space.lg),
     ];
   }
 
@@ -250,10 +253,7 @@ class ReaderAppearanceControls extends StatelessWidget {
     final theme = Theme.of(context);
     final strings = context.l10n;
     final options = settings.readerOptions;
-    final title = Text(
-      strings.quotePaper,
-      style: theme.textTheme.titleMedium,
-    );
+    final title = Text(strings.quotePaper, style: theme.textTheme.titleMedium);
     const diameter = 60.0;
     final choices = SizedBox(
       height: 80,
@@ -292,7 +292,9 @@ class ReaderAppearanceControls extends StatelessWidget {
                   customBorder: const CircleBorder(),
                   onTap: () {
                     if (!selected) {
-                      save(settings.readerOptions.copyWith(paper: paper, ink: ink));
+                      save(
+                        settings.readerOptions.copyWith(paper: paper, ink: ink),
+                      );
                     }
                   },
                   child: SizedBox.square(
@@ -314,9 +316,8 @@ class ReaderAppearanceControls extends StatelessWidget {
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       strings.readerTypeExample,
-                                      style: theme.textTheme.titleMedium?.copyWith(
-                                        color: Color(ink),
-                                      ),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(color: Color(ink)),
                                     ),
                                   ),
                                 ),
@@ -395,7 +396,9 @@ class _ReaderBrightnessState extends State<_ReaderBrightness> {
               ? (value) {
                   _preview = null;
                   widget.onChanged(
-                    widget.settings.readerOptions.copyWith(customBrightness: value),
+                    widget.settings.readerOptions.copyWith(
+                      customBrightness: value,
+                    ),
                   );
                 }
               : null,
@@ -424,7 +427,8 @@ class _ReaderBrightnessState extends State<_ReaderBrightness> {
                   onChangeEnd: enabled
                       ? (value) {
                           if (!mounted ||
-                              widget.settings.readerOptions.windowBrightness == null) {
+                              widget.settings.readerOptions.windowBrightness ==
+                                  null) {
                             return;
                           }
                           setState(() => _preview = null);

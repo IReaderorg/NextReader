@@ -7,7 +7,8 @@ import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
-import '../../statistics/presentation/draft_guard.dart' show StatisticsDraftGuard;
+import '../../statistics/presentation/draft_guard.dart'
+    show StatisticsDraftGuard;
 import '../art_generation.dart';
 
 Future<GeneratedArtwork?> generateArtwork(
@@ -85,41 +86,41 @@ class _ArtworkPageState extends State<_ArtworkPage> {
               padding: Space.sheet,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (result != null) ...[
-                  Image.memory(
-                    result.bytes,
-                    fit: BoxFit.contain,
-                    cacheWidth: 900,
-                    semanticLabel: s.artPreview,
-                  ),
-                  const SizedBox(height: Space.md),
-                  Text(s.artLocal),
-                  FilledButton(
-                    onPressed: () {
-                      if (!_expired &&
-                          ModalRoute.isCurrentOf(context) == true &&
-                          identical(result, _result)) {
-                        Navigator.pop(context, result);
-                      }
-                    },
-                    child: Text(s.artUse),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => _result = null),
-                    child: Text(s.edit),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (result != null) ...[
+                    Image.memory(
+                      result.bytes,
+                      fit: BoxFit.contain,
+                      cacheWidth: 900,
+                      semanticLabel: s.artPreview,
+                    ),
+                    const SizedBox(height: Space.md),
+                    Text(s.artLocal),
+                    FilledButton(
+                      onPressed: () {
+                        if (!_expired &&
+                            ModalRoute.isCurrentOf(context) == true &&
+                            identical(result, _result)) {
+                          Navigator.pop(context, result);
+                        }
+                      },
+                      child: Text(s.artUse),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _result = null),
+                      child: Text(s.edit),
+                    ),
+                  ],
+                  Visibility(
+                    visible: result == null,
+                    maintainState: true,
+                    child: ArtworkComposer(
+                      promptController: _prompt,
+                      onResult: (value) => setState(() => _result = value),
+                    ),
                   ),
                 ],
-                Visibility(
-                  visible: result == null,
-                  maintainState: true,
-                  child: ArtworkComposer(
-                    promptController: _prompt,
-                    onResult: (value) => setState(() => _result = value),
-                  ),
-                ),
-              ],
               ),
             ),
           ),
@@ -129,10 +130,11 @@ class _ArtworkPageState extends State<_ArtworkPage> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _prompt,
       child: editor,
-      builder: (context, value, child) => StatisticsDraftGuard<GeneratedArtwork>(
-        dirty: result != null || value.text != widget.initial,
-        child: child!,
-      ),
+      builder: (context, value, child) =>
+          StatisticsDraftGuard<GeneratedArtwork>(
+            dirty: result != null || value.text != widget.initial,
+            child: child!,
+          ),
     );
   }
 }
@@ -201,7 +203,8 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
-    final hidden = security?.sealed == true ||
+    final hidden =
+        security?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true;
     if (hidden != _restricted ||
         (_initialized && _session != security?.coverSession)) {
@@ -310,7 +313,8 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
             if (model.provider != choice.provider) model,
           ...models,
         ];
-        final next = models.where((m) => m.id == choice.id).firstOrNull ?? models.first;
+        final next =
+            models.where((m) => m.id == choice.id).firstOrNull ?? models.first;
         if (next.address != choice.address) _secret.clear();
         _selected = next;
       });
@@ -397,41 +401,42 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
             );
           }
           return AlertDialog(
-          title: Text(s.artReview),
-          scrollable: true,
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(s.artConsent),
-              if (secret.isNotEmpty) Text(s.artKeyUse),
-              if (choice?.provider == 'Pollinations.ai') Text(s.artModelsPath),
-              const SizedBox(height: Space.md),
-              SelectableText(address, textDirection: TextDirection.ltr),
-              const SizedBox(height: Space.md),
-              Text(
-                s.readingRuleModel,
-                style: Theme.of(context).textTheme.labelLarge,
+            title: Text(s.artReview),
+            scrollable: true,
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(s.artConsent),
+                if (secret.isNotEmpty) Text(s.artKeyUse),
+                if (choice?.provider == 'Pollinations.ai')
+                  Text(s.artModelsPath),
+                const SizedBox(height: Space.md),
+                SelectableText(address, textDirection: TextDirection.ltr),
+                const SizedBox(height: Space.md),
+                Text(
+                  s.readingRuleModel,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                SelectableText(model, textDirection: TextDirection.ltr),
+                const SizedBox(height: Space.md),
+                Text(
+                  s.readerPromptLabel,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                SelectableText(prompt),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(s.cancel),
               ),
-              SelectableText(model, textDirection: TextDirection.ltr),
-              const SizedBox(height: Space.md),
-              Text(
-                s.readerPromptLabel,
-                style: Theme.of(context).textTheme.labelLarge,
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s.artGenerate),
               ),
-              SelectableText(prompt),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(s.artGenerate),
-            ),
-          ],
           );
         },
       );

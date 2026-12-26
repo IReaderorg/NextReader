@@ -6,7 +6,16 @@ import '../../../../l10n/app_strings.dart';
 import '../../../plugins/plugin_scope.dart';
 import '../../domain/repositories/directory.dart';
 
-enum RepositoryAction { open, policy, plugins, edit, toggle, earlier, later, remove }
+enum RepositoryAction {
+  open,
+  policy,
+  plugins,
+  edit,
+  toggle,
+  earlier,
+  later,
+  remove,
+}
 
 Future<RepositoryAction?> repositoryActions(
   BuildContext context,

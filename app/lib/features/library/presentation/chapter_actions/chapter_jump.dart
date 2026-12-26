@@ -18,7 +18,9 @@ Future<bool> confirmChapterReveal(
     unread ? s.bookJumpFirstUnread : s.findCurrentChapter,
     unread ? s.bookFlowUnreadHidden : s.bookCurrentChapterHidden,
     action: clearFilters
-        ? clearSearch ? s.bookFlowClearChapterScope : s.clearFilters
+        ? clearSearch
+              ? s.bookFlowClearChapterScope
+              : s.clearFilters
         : s.clearSearch,
   );
 }
@@ -57,7 +59,9 @@ Future<({int from, int to})?> chooseChapterPosition(
         void submit() {
           final first = start.slot;
           final last = range ? end.slot : first;
-          if (first >= 0 && last >= 0 && ModalRoute.isCurrentOf(context) == true) {
+          if (first >= 0 &&
+              last >= 0 &&
+              ModalRoute.isCurrentOf(context) == true) {
             Navigator.pop(context, (from: first, to: last));
           }
         }
@@ -83,12 +87,16 @@ Future<({int from, int to})?> chooseChapterPosition(
               border: const OutlineInputBorder(),
               labelText: !range
                   ? s.bookFlowOriginalNumber
-                  : first ? s.startChapter : s.endChapter,
+                  : first
+                  ? s.startChapter
+                  : s.endChapter,
               helperText: slot < 0 ? null : rows[visible[slot]].title,
               helperMaxLines: 2,
               errorText: input.text.trim().isEmpty || slot >= 0
                   ? null
-                  : input.hidden ? s.bookFlowHiddenChapter : s.transferRange(rows.length),
+                  : input.hidden
+                  ? s.bookFlowHiddenChapter
+                  : s.transferRange(rows.length),
               errorMaxLines: 4,
             ),
           );
@@ -114,7 +122,10 @@ Future<({int from, int to})?> chooseChapterPosition(
                 liveRegion: true,
                 child: Text(
                   range && valid
-                      ? s.bookFlowRangeCount((to - from).abs() + 1, visible.length)
+                      ? s.bookFlowRangeCount(
+                          (to - from).abs() + 1,
+                          visible.length,
+                        )
                       : s.bookFlowVisibleCount(visible.length, rows.length),
                 ),
               ),

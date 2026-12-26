@@ -12,8 +12,10 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
       SourceIssue.staleModule,
     'source.invalid' when operation == SourceOperation.access =>
       SourceIssue.accessInvalid,
-    'source.selection_required' when operation == SourceOperation.inspect ||
-        operation == SourceOperation.install || operation == SourceOperation.installLocal =>
+    'source.selection_required'
+        when operation == SourceOperation.inspect ||
+            operation == SourceOperation.install ||
+            operation == SourceOperation.installLocal =>
       SourceIssue.selectionRequired,
     _ when error is TimeoutException => SourceIssue.timeout,
     _ => _hostIssue(code) ?? _operationIssue(operation, code),
@@ -32,7 +34,9 @@ SourceIssue? _hostIssue(String code) => switch (code) {
   'repository.incompatible' => SourceIssue.releaseIncompatible,
   'repository.integrity' => SourceIssue.releaseIntegrity,
   'repository.busy' => SourceIssue.repoBusy,
-  'source.cancelled' || 'source.canceled' || 'catalog.cancelled' ||
+  'source.cancelled' ||
+  'source.canceled' ||
+  'catalog.cancelled' ||
   'media.cancelled' => SourceIssue.cancelled,
   'source.timeout' || 'catalog.timeout' => SourceIssue.timeout,
   'source.limit' || 'media.limit' => SourceIssue.limit,
@@ -42,13 +46,16 @@ SourceIssue? _hostIssue(String code) => switch (code) {
   'source.verification' => SourceIssue.verificationRequired,
   'source.rate_limited' => SourceIssue.rateLimited,
   'source.removed' => SourceIssue.removed,
-  'source.unavailable' || 'catalog.unavailable' => SourceIssue.contentUnavailable,
+  'source.unavailable' ||
+  'catalog.unavailable' => SourceIssue.contentUnavailable,
   'source.subscription' => SourceIssue.subscription,
   'source.region' => SourceIssue.region,
-  'source.stale' || 'source.outdated' ||
+  'source.stale' ||
+  'source.outdated' ||
   'source.selection_required' => SourceIssue.staleModule,
-  'source.invalid_response' || 'media.invalid' || 'video.invalid' =>
-    SourceIssue.invalidResponse,
+  'source.invalid_response' ||
+  'media.invalid' ||
+  'video.invalid' => SourceIssue.invalidResponse,
   'source.expired' || 'media.expired' => SourceIssue.expired,
   'source.unsupported' || 'media.unsupported' => SourceIssue.unsupportedFormat,
   'source.permission' || 'media.permission' => SourceIssue.permissionDenied,
@@ -60,41 +67,41 @@ SourceIssue? _hostIssue(String code) => switch (code) {
   _ => null,
 };
 
-SourceIssue _operationIssue(
-  SourceOperation operation,
-  String code,
-) => switch (operation) {
-    SourceOperation.install || SourceOperation.installLocal => switch (code) {
-      'source.id_mismatch' => SourceIssue.idMismatch,
-      'source.metadata_mismatch' => SourceIssue.metadataMismatch,
+SourceIssue _operationIssue(SourceOperation operation, String code) =>
+    switch (operation) {
+      SourceOperation.install || SourceOperation.installLocal => switch (code) {
+        'source.id_mismatch' => SourceIssue.idMismatch,
+        'source.metadata_mismatch' => SourceIssue.metadataMismatch,
+        _ => SourceIssue.unavailable,
+      },
+      SourceOperation.discovery || SourceOperation.browse => switch (code) {
+        'catalog.stale' => SourceIssue.changed,
+        'source.invalid' when operation == SourceOperation.discovery =>
+          SourceIssue.catalogInvalid,
+        'source.invalid' => SourceIssue.listUnavailable,
+        'catalog.limit' => SourceIssue.catalogLimit,
+        _ => SourceIssue.unavailable,
+      },
+      SourceOperation.catalog => switch (code) {
+        'page.permission' || 'page.unsupported' => SourceIssue.pageUnavailable,
+        'catalog.limit' || 'page.limit' => SourceIssue.catalogLimit,
+        'catalog.stale' ||
+        'page.stale' ||
+        'refresh.stale' => SourceIssue.changed,
+        'source.invalid' ||
+        'catalog.invalid' ||
+        'page.invalid' ||
+        'refresh.invalid' => SourceIssue.catalogInvalid,
+        'refresh.storage' || 'catalog.storage' => SourceIssue.catalogLibrary,
+        'catalog.verification' => SourceIssue.catalogVerification,
+        'page.network' => SourceIssue.network,
+        _ => SourceIssue.unavailable,
+      },
+      SourceOperation.diagnostics when code == 'diagnostics.invalidSource' =>
+        SourceIssue.invalidSource,
+      SourceOperation.verify => SourceIssue.verification,
+      SourceOperation.repository => SourceIssue.repoFetch,
+      SourceOperation.readSettings => SourceIssue.settingsRead,
+      SourceOperation.writeSettings => SourceIssue.settingsSave,
       _ => SourceIssue.unavailable,
-    },
-    SourceOperation.discovery || SourceOperation.browse => switch (code) {
-      'catalog.stale' => SourceIssue.changed,
-      'source.invalid' when operation == SourceOperation.discovery =>
-        SourceIssue.catalogInvalid,
-      'source.invalid' => SourceIssue.listUnavailable,
-      'catalog.limit' => SourceIssue.catalogLimit,
-      _ => SourceIssue.unavailable,
-    },
-    SourceOperation.catalog => switch (code) {
-      'page.permission' || 'page.unsupported' => SourceIssue.pageUnavailable,
-      'catalog.limit' || 'page.limit' => SourceIssue.catalogLimit,
-      'catalog.stale' || 'page.stale' || 'refresh.stale' => SourceIssue.changed,
-      'source.invalid' ||
-      'catalog.invalid' ||
-      'page.invalid' ||
-      'refresh.invalid' => SourceIssue.catalogInvalid,
-      'refresh.storage' || 'catalog.storage' => SourceIssue.catalogLibrary,
-      'catalog.verification' => SourceIssue.catalogVerification,
-      'page.network' => SourceIssue.network,
-      _ => SourceIssue.unavailable,
-    },
-    SourceOperation.diagnostics when code == 'diagnostics.invalidSource' =>
-      SourceIssue.invalidSource,
-    SourceOperation.verify => SourceIssue.verification,
-    SourceOperation.repository => SourceIssue.repoFetch,
-    SourceOperation.readSettings => SourceIssue.settingsRead,
-    SourceOperation.writeSettings => SourceIssue.settingsSave,
-    _ => SourceIssue.unavailable,
-  };
+    };

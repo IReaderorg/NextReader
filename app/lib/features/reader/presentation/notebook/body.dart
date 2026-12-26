@@ -591,8 +591,9 @@ class _NotebookBodyState extends State<NotebookBody> {
     // Let ChapterBody build its own menu so windowed pages and indented
     // paragraphs keep their original selection offsets for every action.
     void showSelectionMenu() {
-      if (!current() || _editing || ModalRoute.isCurrentOf(context) != true)
+      if (!current() || _editing || ModalRoute.isCurrentOf(context) != true) {
         return;
+      }
       final focused = FocusManager.instance.primaryFocus?.context;
       if (focused == null ||
           focused.findAncestorStateOfType<_NotebookBodyState>() != this) {

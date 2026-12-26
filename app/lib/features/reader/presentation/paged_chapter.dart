@@ -187,8 +187,11 @@ class PagedChapterState extends State<PagedChapter> {
     // A new spoken passage changes the target, not the measured typography.
     _follow(offset);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _followOffset != offset || _seekTarget?.offset != offset)
+      if (!mounted ||
+          _followOffset != offset ||
+          _seekTarget?.offset != offset) {
         return;
+      }
       _applySeek();
     });
   }
@@ -416,8 +419,11 @@ class PagedChapterState extends State<PagedChapter> {
     if (_jumpCurrent != null) _cancelPageJump();
     final pages = _pages;
     final controller = _controller;
-    if (pages == null || controller == null || controller.positions.length != 1)
+    if (pages == null ||
+        controller == null ||
+        controller.positions.length != 1) {
       return;
+    }
     _seekTarget = null;
     final turning = _turnTarget;
     final queued = _queuedPage;
@@ -845,8 +851,9 @@ class PagedChapterState extends State<PagedChapter> {
                 ),
                 itemCount: pages.count,
                 onPageChanged: (page) {
-                  if (controller == _controller && page != _page)
+                  if (controller == _controller && page != _page) {
                     _changed(page);
+                  }
                 },
                 itemBuilder: (context, page) {
                   if (pages.pairs case final pairs?) {

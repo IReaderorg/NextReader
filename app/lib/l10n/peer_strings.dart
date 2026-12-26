@@ -120,14 +120,9 @@ extension PeerStrings on AppStrings {
     'peer.stale',
     'The preview expired or a reading position changed. Pair again to review the latest positions.',
   );
-  String get peerReceiving => _text(
-    'peer.receiving',
-    'Receiving reading positions…',
-  );
-  String get peerStopping => _text(
-    'peer.stopping',
-    'Stopping transfer…',
-  );
+  String get peerReceiving =>
+      _text('peer.receiving', 'Receiving reading positions…');
+  String get peerStopping => _text('peer.stopping', 'Stopping transfer…');
   String get peerCancelFailed => _text(
     'peer.cancelFailed',
     'Could not confirm cancellation. Any incoming positions will be discarded.',

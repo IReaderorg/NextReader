@@ -11,8 +11,9 @@ enum CaptionSize {
   const CaptionSize(this.viewport, this.minimum, this.maximum);
   final double viewport, minimum, maximum;
 
-  double preview(double shortSide, double rem) =>
-      (shortSide * viewport / 100).clamp(minimum * rem, maximum * rem).toDouble();
+  double preview(double shortSide, double rem) => (shortSide * viewport / 100)
+      .clamp(minimum * rem, maximum * rem)
+      .toDouble();
 }
 
 enum CaptionContrast {
@@ -25,4 +26,7 @@ enum CaptionContrast {
 }
 
 typedef CaptionAppearance = ({CaptionSize size, CaptionContrast contrast});
-const defaultCaptions = (size: CaptionSize.standard, contrast: CaptionContrast.standard);
+const defaultCaptions = (
+  size: CaptionSize.standard,
+  contrast: CaptionContrast.standard,
+);

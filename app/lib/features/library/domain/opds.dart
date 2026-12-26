@@ -31,10 +31,7 @@ abstract interface class OpdsCatalog {
 
 /// Cancellation is a request. Only a null result confirms that work stopped.
 /// A book committed before cancellation took effect still belongs to the reader.
-typedef OpdsRequest<T> = ({
-  Future<T?> result,
-  Future<void> Function() cancel,
-});
+typedef OpdsRequest<T> = ({Future<T?> result, Future<void> Function() cancel});
 
 abstract interface class CancellableOpdsCatalog implements OpdsCatalog {
   OpdsRequest<OpdsPage> browseRequest(String url);

@@ -71,7 +71,8 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
       _scroll = position;
       position?.isScrollingNotifier.addListener(_onIdle);
     }
-    final authorized = SecurityScope.maybeOf(context)?.hideArtwork != true &&
+    final authorized =
+        SecurityScope.maybeOf(context)?.hideArtwork != true &&
         ReadingScope.maybeOf(context)?.incognito != true &&
         widget.art.status == ModerationStatus.approved;
     final ticking = TickerMode.valuesOf(context).enabled;
@@ -87,11 +88,13 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
   // The list can retain a card just for its caption. Wait until scrolling
   // settles and the actual image intersects the viewport before requesting it.
   void _onIdle() {
-    if (!_enabled || _scheduled || _scroll?.isScrollingNotifier.value == true) return;
+    if (!_enabled || _scheduled || _scroll?.isScrollingNotifier.value == true)
+      return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted || !_enabled || _scroll?.isScrollingNotifier.value == true) return;
+      if (!mounted || !_enabled || _scroll?.isScrollingNotifier.value == true)
+        return;
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
       final box = context.findRenderObject();
@@ -100,7 +103,8 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
       var visible = !box.size.isEmpty;
       if (viewport is RenderBox && viewport.attached && viewport.hasSize) {
         final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
-        visible = visible && top < viewport.size.height && top + box.size.height > 0;
+        visible =
+            visible && top < viewport.size.height && top + box.size.height > 0;
       }
       if (visible != _visible) setState(visible ? _show : _hide);
     });
@@ -146,7 +150,10 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
             semanticLabel: s.communityArtUnavailable,
           ),
           onPressed: () {
-            if (!_enabled || !_visible || ModalRoute.isCurrentOf(context) != true) return;
+            if (!_enabled ||
+                !_visible ||
+                ModalRoute.isCurrentOf(context) != true)
+              return;
             setState(() {
               _release(widget);
               _failed = false;

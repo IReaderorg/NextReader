@@ -44,11 +44,15 @@ class VoiceAdjustments extends StatelessWidget {
         if (rateShortcut case final shortcut?)
           TextButton.icon(
             onPressed: awaiting ? null : shortcut.apply,
-            style: TextButton.styleFrom(minimumSize: const Size.square(Space.target)),
+            style: TextButton.styleFrom(
+              minimumSize: const Size.square(Space.target),
+            ),
             icon: const Icon(Icons.swap_horiz_rounded),
-            label: Text(shortcut.rate == 1
-                ? s.listeningResetRate
-                : s.listeningRestoreRate(s.voiceMultiplier(shortcut.rate))),
+            label: Text(
+              shortcut.rate == 1
+                  ? s.listeningResetRate
+                  : s.listeningRestoreRate(s.voiceMultiplier(shortcut.rate)),
+            ),
           ),
         if (pitch)
           _VoiceSlider(
@@ -64,7 +68,8 @@ class VoiceAdjustments extends StatelessWidget {
                 awaiting || (state.rate == 1 && (!pitch || state.pitch == 1))
                 ? null
                 : () => run(
-                    () => repository.configure(rate: 1, pitch: pitch ? 1 : null),
+                    () =>
+                        repository.configure(rate: 1, pitch: pitch ? 1 : null),
                   ),
             icon: const Icon(Icons.restore_rounded),
             label: Text(pitch ? s.listeningReset : s.listeningResetRate),
@@ -125,12 +130,18 @@ class _VoiceSliderState extends State<_VoiceSlider> {
     Widget step(int direction) {
       final next = ((value * 10).round() + direction).clamp(5, 20) / 10;
       return IconButton(
-        tooltip: labels.readerOptionValue(widget.label, labels.speechTimes(next)),
-        style: IconButton.styleFrom(minimumSize: const Size.square(Space.target)),
+        tooltip: labels.readerOptionValue(
+          widget.label,
+          labels.speechTimes(next),
+        ),
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(Space.target),
+        ),
         icon: Icon(direction < 0 ? Icons.remove : Icons.add),
         onPressed: enabled && next != value ? () => _commit(next) : null,
       );
     }
+
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(

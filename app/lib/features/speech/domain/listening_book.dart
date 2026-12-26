@@ -158,9 +158,14 @@ final class ListeningBook {
   /// Indices are local to the book and the end is exclusive.
   ({int start, int end})? cacheRange(Narration anchor, int page) {
     final at = anchor.chapterIndex;
-    if (!remember || !anchor.scoped || anchor.bookId != book.id ||
-        anchor.translated != isTranslated || at == null || at < 0 ||
-        at >= chapterCount - 1 || page < 0) {
+    if (!remember ||
+        !anchor.scoped ||
+        anchor.bookId != book.id ||
+        anchor.translated != isTranslated ||
+        at == null ||
+        at < 0 ||
+        at >= chapterCount - 1 ||
+        page < 0) {
       return null;
     }
     const size = 5;
@@ -183,7 +188,10 @@ final class ListeningBook {
     final range = cacheRange(anchor, page);
     final before = _active;
     bool active() => current() && _active == before;
-    if (!active() || range == null || target < range.start || target >= range.end) {
+    if (!active() ||
+        range == null ||
+        target < range.start ||
+        target >= range.end) {
       return null;
     }
     final row = await headingAt(target, current: active);

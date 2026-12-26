@@ -30,8 +30,12 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
     final hours = positiveInteger(parts[0], allowZero: true);
     final minutes = positiveInteger(parts[1], allowZero: true);
     final seconds = positiveInteger(parts[2], allowZero: true);
-    if (hours != null && hours <= durationMs ~/ Duration.millisecondsPerHour &&
-        minutes != null && minutes < 60 && seconds != null && seconds < 60) {
+    if (hours != null &&
+        hours <= durationMs ~/ Duration.millisecondsPerHour &&
+        minutes != null &&
+        minutes < 60 &&
+        seconds != null &&
+        seconds < 60) {
       final target = Duration(hours: hours, minutes: minutes, seconds: seconds);
       if (target.inMilliseconds <= durationMs) {
         Navigator.pop(context, target.inMilliseconds);
@@ -49,7 +53,8 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
       builder: (context, snapshot) {
         final sample = snapshot.data;
         final duration = sample?.durationMs ?? 0;
-        final ready = sample != null && duration > 0 && sample.positionMs <= duration;
+        final ready =
+            sample != null && duration > 0 && sample.positionMs <= duration;
         return AlertDialog(
           scrollable: true,
           insetPadding: const EdgeInsets.all(Space.lg),
@@ -57,12 +62,18 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
           content: ready
               ? _fields(s, sample.positionMs, duration)
               : snapshot.connectionState == ConnectionState.done
-                  ? Text(s.listeningTimeUnavailable)
-                  : const LoadingBar(),
+              ? Text(s.listeningTimeUnavailable)
+              : const LoadingBar(),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.cancel),
+            ),
             if (ready)
-              FilledButton(onPressed: () => _submit(duration), child: Text(s.listeningGoToTime)),
+              FilledButton(
+                onPressed: () => _submit(duration),
+                child: Text(s.listeningGoToTime),
+              ),
           ],
         );
       },
@@ -75,13 +86,23 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
     String digits(int value) {
       final text = s.formatNumber(value).padLeft(2, s.formatNumber(0));
       // Avoid grouping separators in very long recordings.
-      return positiveInteger(text, allowZero: true) == value ? text : value.toString();
+      return positiveInteger(text, allowZero: true) == value
+          ? text
+          : value.toString();
     }
+
     final parts = _parts ??= [
-      digits(time.inHours), digits(time.inMinutes % 60), digits(time.inSeconds % 60),
+      digits(time.inHours),
+      digits(time.inMinutes % 60),
+      digits(time.inSeconds % 60),
     ];
-    final labels = [s.listeningTimeHours, s.listeningTimeMinutes, s.listeningTimeSeconds];
-    final stacked = MediaQuery.sizeOf(context).width < 400 ||
+    final labels = [
+      s.listeningTimeHours,
+      s.listeningTimeMinutes,
+      s.listeningTimeSeconds,
+    ];
+    final stacked =
+        MediaQuery.sizeOf(context).width < 400 ||
         MediaQuery.textScalerOf(context).scale(16) > 18;
     Widget field(int index) => TextFormField(
       initialValue: parts[index],
@@ -93,7 +114,9 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
         labelText: labels[index],
         helperText: s.tuningRange(
           s.formatNumber(0),
-          s.formatNumber(index == 0 ? durationMs ~/ Duration.millisecondsPerHour : 59),
+          s.formatNumber(
+            index == 0 ? durationMs ~/ Duration.millisecondsPerHour : 59,
+          ),
         ),
         helperMaxLines: 2,
       ),
@@ -112,7 +135,10 @@ class _VideoTimeEntryState extends State<_VideoTimeEntry> {
           Text(s.listeningTimeDuration(duration)),
           const SizedBox(height: Space.md),
           if (stacked)
-            Column(spacing: Space.sm, children: [for (var i = 0; i < 3; i++) field(i)])
+            Column(
+              spacing: Space.sm,
+              children: [for (var i = 0; i < 3; i++) field(i)],
+            )
           else
             Row(
               spacing: Space.sm,

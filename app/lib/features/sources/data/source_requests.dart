@@ -24,7 +24,8 @@ mixin _SourceRequests {
       required String dir,
       required wire.WasmSourceSelection selection,
       required String operationId,
-    }) stop,
+    })
+    stop,
     bool Function()? approved,
     Future<void> Function(T)? discard,
     SourceIssue? limit,

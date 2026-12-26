@@ -597,8 +597,9 @@ class _PeerControlsState extends State<_PeerControls>
       await store.finish(preview.id, ids);
       if (!current()) return;
       widget.onChanged?.call();
-      if (mounted && page?.isCurrent == true)
+      if (mounted && page?.isCurrent == true) {
         notify(context, context.l10n.peerSaved);
+      }
     } catch (error) {
       if (_valid(epoch)) _error(error);
     } finally {
@@ -965,8 +966,9 @@ class _PeerControlsState extends State<_PeerControls>
       if (direction < 0 && (!_chapterOnly || chapter)) earlier++;
       if (waiting ||
           (_earlierOnly && direction >= 0) ||
-          (_chapterOnly && !chapter))
+          (_chapterOnly && !chapter)) {
         continue;
+      }
       rows.add(index);
       if (selected) hidden.remove(p.id);
       if (selected && direction < 0) visibleRewinds++;
@@ -1175,8 +1177,9 @@ class _PeerControlsState extends State<_PeerControls>
                 onPressed: _busy
                     ? null
                     : () {
-                        if (editable())
+                        if (editable()) {
                           setState(() => _selected.removeAll(hidden));
+                        }
                       },
                 child: Text(s.libraryCarePeerDeselectHidden(hidden.length)),
               ),
@@ -1186,8 +1189,9 @@ class _PeerControlsState extends State<_PeerControls>
                 onPressed: _busy
                     ? null
                     : () {
-                        if (editable())
+                        if (editable()) {
                           setState(() => _selected.addAll(addLater));
+                        }
                       },
                 child: Text(s.libraryCarePeerSelectLater(addLater.length)),
               ),
@@ -1196,8 +1200,9 @@ class _PeerControlsState extends State<_PeerControls>
                 onPressed: _busy
                     ? null
                     : () {
-                        if (editable())
+                        if (editable()) {
                           setState(() => _selected.removeAll(clearLater));
+                        }
                       },
                 child: Text(s.libraryCarePeerClearLater(clearLater.length)),
               ),

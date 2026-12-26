@@ -16,8 +16,7 @@ extension AboutExtraStrings on AppStrings {
     'aboutExtra.releasesDetail',
     'Compare your version with Omnira releases on GitHub.',
   );
-  String get aboutProject =>
-      _text('aboutExtra.project', 'Omnira on GitHub');
+  String get aboutProject => _text('aboutExtra.project', 'Omnira on GitHub');
   String get aboutIssues =>
       _text('aboutExtra.issues', 'Report an issue on GitHub');
 }

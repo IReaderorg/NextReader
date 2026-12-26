@@ -343,7 +343,8 @@ class _ReadingHubState extends State<ReadingHub> {
                 _Activity(
                   key: ValueKey(data.today),
                   days: data.days,
-                  details: _failed ||
+                  details:
+                      _failed ||
                           ReadingScope.maybeOf(context)?.incognito == true ||
                           SecurityScope.maybeOf(context)?.sealed == true
                       ? null
@@ -373,7 +374,8 @@ class _ReadingHubState extends State<ReadingHub> {
                       height: 48 + MediaQuery.textScalerOf(context).scale(16),
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: profile.favoriteGenreCounts?.length ??
+                        itemCount:
+                            profile.favoriteGenreCounts?.length ??
                             profile.favoriteGenres.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(width: Space.sm),
@@ -493,7 +495,9 @@ class _ReadingHubState extends State<ReadingHub> {
                 icon: const Icon(Icons.refresh_rounded),
               ),
               IconButton(
-                onPressed: _failed || _value == null || _resetting ? null : _reset,
+                onPressed: _failed || _value == null || _resetting
+                    ? null
+                    : _reset,
                 tooltip: context.l10n.resetStatistics,
                 icon: const Icon(Icons.restart_alt_rounded),
               ),

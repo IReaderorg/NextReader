@@ -178,7 +178,11 @@ typedef ProviderOnlinePlan = ({
   int matched,
   int unmatched,
   int? nextStart,
-  ProviderOnlineRequest<void> Function(List<int> indices, bool Function() approved) apply,
+  ProviderOnlineRequest<void> Function(
+    List<int> indices,
+    bool Function() approved,
+  )
+  apply,
 });
 
 abstract interface class ProviderOnlineRepository {

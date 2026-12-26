@@ -14,7 +14,8 @@ final class _WideSpreads {
     for (var page = 0; page < pages.length; page++) {
       final item = pages[page];
       if (item.width <= 0 || item.height <= 0) return null;
-      final single = (cover && page == 0) || item.width * 100 >= item.height * 115;
+      final single =
+          (cover && page == 0) || item.width * 100 >= item.height * 115;
       if (single || !pending) starts.add(page);
       pending = !single && !pending;
     }

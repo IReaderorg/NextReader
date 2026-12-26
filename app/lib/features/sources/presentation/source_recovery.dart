@@ -91,7 +91,8 @@ class SourceRecovery extends StatelessWidget {
     final item = _current();
     if (registry != null && source != null && item == null) return null;
     return () {
-      if (!context.mounted || ModalRoute.of(context)?.isCurrent == false ||
+      if (!context.mounted ||
+          ModalRoute.of(context)?.isCurrent == false ||
           SecurityScope.maybeOf(context)?.sealed == true) {
         return;
       }
@@ -193,7 +194,8 @@ class SourceRecovery extends StatelessWidget {
         SourceIssue.verificationRequired ||
         SourceIssue.verification => Icons.verified_user_outlined,
         SourceIssue.network => Icons.cloud_off_outlined,
-        SourceIssue.rateLimited || SourceIssue.timeout => Icons.schedule_rounded,
+        SourceIssue.rateLimited ||
+        SourceIssue.timeout => Icons.schedule_rounded,
         _ => Icons.info_outline_rounded,
       },
       retry: issue.canRetry ? _retry(context) : null,

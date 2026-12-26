@@ -243,8 +243,9 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   }
 
   void _cancel() {
-    if (!mounted || _finished || ModalRoute.isCurrentOf(context) != true)
+    if (!mounted || _finished || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     _finished = true;
     _debounce?.cancel();
     Navigator.pop(context);

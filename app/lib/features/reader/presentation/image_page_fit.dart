@@ -4,9 +4,11 @@ enum _PageFit { contain, width, height }
 
 // A landscape image gains space from a quarter turn only in portrait.
 int _portraitTurn(Size viewport, int preference) =>
-    !viewport.isEmpty && viewport.width < viewport.height &&
-            (preference == 1 || preference == -1)
-        ? preference : 0;
+    !viewport.isEmpty &&
+        viewport.width < viewport.height &&
+        (preference == 1 || preference == -1)
+    ? preference
+    : 0;
 
 extension _PageGeometry on ImageChapterViewerState {
   double? _pageRatio(int page, {bool? trimmed}) {
@@ -17,15 +19,22 @@ extension _PageGeometry on ImageChapterViewerState {
 
   int _pageTurn(int page, Size viewport, {int? preference}) {
     if (preference == null && widget.options.splitWidePage) return 0;
-    final turn = _portraitTurn(viewport, preference ?? widget.options.imageQuarterTurn);
+    final turn = _portraitTurn(
+      viewport,
+      preference ?? widget.options.imageQuarterTurn,
+    );
     if (turn == 0 || _strip != null) return 0;
     final ratio = _pageRatio(page);
     return ratio != null && ratio > 0 && ratio < 1 ? turn : 0;
   }
 
   bool _splitPage(int page, Size viewport) {
-    if (!widget.options.splitWidePage || _strip != null || viewport.isEmpty ||
-        viewport.width >= viewport.height || page < 0 || page >= _count) {
+    if (!widget.options.splitWidePage ||
+        _strip != null ||
+        viewport.isEmpty ||
+        viewport.width >= viewport.height ||
+        page < 0 ||
+        page >= _count) {
       return false;
     }
     final ratio = _pageRatio(page);
@@ -38,7 +47,10 @@ extension _PageGeometry on ImageChapterViewerState {
     if (!_splitPage(page, size)) return Matrix4.identity();
     final art = _artBounds(page);
     if (art.isEmpty) return Matrix4.identity();
-    final scale = math.min(2 * size.width / art.width, size.height / art.height);
+    final scale = math.min(
+      2 * size.width / art.width,
+      size.height / art.height,
+    );
     return _fitTransform(
       _PageFit.contain,
       manualScale: scale.clamp(1.0, 2.0),
@@ -73,7 +85,14 @@ extension _PageGeometry on ImageChapterViewerState {
     return art.expandToInclude(_panelArt(last, size, first, last, _rtl));
   }
 
-  Rect _panelArt(int page, Size viewport, int first, int last, bool rtl, {int? turn}) {
+  Rect _panelArt(
+    int page,
+    Size viewport,
+    int first,
+    int last,
+    bool rtl, {
+    int? turn,
+  }) {
     var slot = Offset.zero & viewport;
     if (viewport.isEmpty || page < 0 || page >= _count) return slot;
     var alignment = Alignment.center;
@@ -161,10 +180,14 @@ extension _PageGeometry on ImageChapterViewerState {
     var x = _rtl != end ? limits.minX : limits.maxX;
     var y = end ? limits.minY : limits.maxY;
     if (focal != null && focal.isFinite) {
-      x = (size.width / 2 - (art.left + focal.dx * art.width) * scale)
-          .clamp(limits.minX, limits.maxX);
-      y = (size.height / 2 - (art.top + focal.dy * art.height) * scale)
-          .clamp(limits.minY, limits.maxY);
+      x = (size.width / 2 - (art.left + focal.dx * art.width) * scale).clamp(
+        limits.minX,
+        limits.maxX,
+      );
+      y = (size.height / 2 - (art.top + focal.dy * art.height) * scale).clamp(
+        limits.minY,
+        limits.maxY,
+      );
     }
     return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(x, y, 0);
   }

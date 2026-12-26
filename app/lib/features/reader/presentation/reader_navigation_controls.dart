@@ -20,14 +20,23 @@ class ReaderNavigationControls extends StatelessWidget {
     if (item is _ReaderSwitch) return [item.title];
     if (item is Column && item.key == _modeKey) {
       return [
-        s.readingMode, s.pageMode, s.scrollMode, s.readerInfinite, s.readerInfiniteLabel,
+        s.readingMode,
+        s.pageMode,
+        s.scrollMode,
+        s.readerInfinite,
+        s.readerInfiniteLabel,
       ];
     }
     if (item is ReaderAppearanceControls) {
       return [s.appearance, s.quotePaper, s.backgroundColor, s.textColor];
     }
     if (item is _LayoutOptions) {
-      return [s.margins, s.textAlignment, s.readerSeparateMargins, s.readerContentPadding];
+      return [
+        s.margins,
+        s.textAlignment,
+        s.readerSeparateMargins,
+        s.readerContentPadding,
+      ];
     }
     if (item is ReaderScrollbarControls) {
       return [
@@ -41,7 +50,11 @@ class ReaderNavigationControls extends StatelessWidget {
       ];
     }
     if (item is _ScrollOptions) {
-      return [s.autoScroll, s.optionsAutoScrollSpeed, s.optionsAutoScrollInterval];
+      return [
+        s.autoScroll,
+        s.optionsAutoScrollSpeed,
+        s.optionsAutoScrollInterval,
+      ];
     }
     if (item is _NavigationOptions) {
       final options = item.settings.readerOptions;
@@ -116,7 +129,8 @@ class ReaderNavigationControls extends StatelessWidget {
                       : null,
                   selected: mode == options.mode,
                   onSelected: (selected) {
-                    if (!selected || mode == settings.readerOptions.mode) return;
+                    if (!selected || mode == settings.readerOptions.mode)
+                      return;
                     savePreference(
                       context,
                       () => settings.saveReaderOptions(
@@ -154,22 +168,30 @@ class ReaderNavigationControls extends StatelessWidget {
     return [
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
         _ReaderSwitch(
-          settings, strings.immersiveMode, options.immersiveMode,
+          settings,
+          strings.immersiveMode,
+          options.immersiveMode,
           (current, value) => current.copyWith(immersiveMode: value),
         ),
       _ReaderSwitch(
-        settings, strings.bionicReading, options.bionic,
+        settings,
+        strings.bionicReading,
+        options.bionic,
         (current, value) => current.copyWith(bionic: value),
       ),
       _ReaderSwitch(
-        settings, strings.selectableMode, options.selectable,
+        settings,
+        strings.selectableMode,
+        options.selectable,
         (current, value) => current.copyWith(
           selectable: value,
           paragraphTranslation: value ? null : false,
         ),
       ),
       _ReaderSwitch(
-        settings, strings.paragraphTranslationMenu, options.paragraphTranslation,
+        settings,
+        strings.paragraphTranslationMenu,
+        options.paragraphTranslation,
         (current, value) => current.copyWith(
           paragraphTranslation: value,
           selectable: value ? true : null,
@@ -177,12 +199,18 @@ class ReaderNavigationControls extends StatelessWidget {
         subtitle: strings.readerParagraphHint,
       ),
       _ReaderSwitch(
-        settings, strings.showReadingTime, options.showReadingTime,
+        settings,
+        strings.showReadingTime,
+        options.showReadingTime,
         (current, value) => current.copyWith(showReadingTime: value),
       ),
       _ReaderSwitch(
-        settings, strings.reducedAnimations, constrained || options.reducedMotion,
-        constrained ? null : (current, value) => current.copyWith(reducedMotion: value),
+        settings,
+        strings.reducedAnimations,
+        constrained || options.reducedMotion,
+        constrained
+            ? null
+            : (current, value) => current.copyWith(reducedMotion: value),
         subtitle: ink
             ? strings.readerMotionInk
             : constrained
@@ -197,8 +225,12 @@ class ReaderNavigationControls extends StatelessWidget {
 /// another setting finished saving while this row was on screen.
 class _ReaderSwitch extends StatelessWidget {
   const _ReaderSwitch(
-    this.settings, this.title, this.value, this.change, {this.subtitle}
-  );
+    this.settings,
+    this.title,
+    this.value,
+    this.change, {
+    this.subtitle,
+  });
   final ReadingPreferences settings;
   final String title;
   final String? subtitle;
@@ -217,7 +249,9 @@ class _ReaderSwitch extends StatelessWidget {
           ? null
           : (next) => savePreference(
               context,
-              () => settings.saveReaderOptions(update(settings.readerOptions, next)),
+              () => settings.saveReaderOptions(
+                update(settings.readerOptions, next),
+              ),
             ),
     );
   }
@@ -421,8 +455,9 @@ class _LayoutOptions extends StatelessWidget {
                 options.verticalMargin != null ||
                 options.separateMargins)
               TextButton(
-                onPressed: () =>
-                    save(settings.readerOptions.copyWith(automaticMargins: true)),
+                onPressed: () => save(
+                  settings.readerOptions.copyWith(automaticMargins: true),
+                ),
                 child: Text(strings.reset),
               ),
           ],
@@ -553,15 +588,18 @@ class _NavigationOptions extends StatelessWidget {
     final strings = context.l10n;
     final options = settings.readerOptions;
     final constrained =
-        settings.palette == Palette.ink || MediaQuery.disableAnimationsOf(context);
+        settings.palette == Palette.ink ||
+        MediaQuery.disableAnimationsOf(context);
     final reduced = constrained || options.reducedMotion;
     String movement(ReadingAction? action) => switch (action) {
-      ReadingAction.forward => options.mode == ReadingMode.paged
-          ? strings.nextPage
-          : strings.shortcutForward,
-      ReadingAction.backward => options.mode == ReadingMode.paged
-          ? strings.imageReaderPrevious
-          : strings.shortcutBackward,
+      ReadingAction.forward =>
+        options.mode == ReadingMode.paged
+            ? strings.nextPage
+            : strings.shortcutForward,
+      ReadingAction.backward =>
+        options.mode == ReadingMode.paged
+            ? strings.imageReaderPrevious
+            : strings.shortcutBackward,
       ReadingAction.controls || null => strings.navigationControls,
     };
     return Column(
@@ -576,18 +614,26 @@ class _NavigationOptions extends StatelessWidget {
           ),
         ),
         _ReaderSwitch(
-          settings, strings.pageTransitions, !constrained && options.animate,
-          reduced ? null : (current, value) => current.copyWith(transitions: value),
+          settings,
+          strings.pageTransitions,
+          !constrained && options.animate,
+          reduced
+              ? null
+              : (current, value) => current.copyWith(transitions: value),
           subtitle: reduced ? strings.readerMotionTransitions : null,
         ),
         if (options.mode == ReadingMode.paged) ...[
           _ReaderSwitch(
-            settings, strings.tapZones, options.tapZones,
+            settings,
+            strings.tapZones,
+            options.tapZones,
             (current, value) => current.copyWith(tapZones: value),
           ),
           if (options.tapZones)
             _ReaderSwitch(
-              settings, strings.invertTapping, options.invertTaps,
+              settings,
+              strings.invertTapping,
+              options.invertTaps,
               (current, value) => current.copyWith(invertTaps: value),
               subtitle: strings.readingFlowTapGuide(
                 movement(options.tap(0)),
@@ -600,11 +646,13 @@ class _NavigationOptions extends StatelessWidget {
           tilePadding: EdgeInsets.zero,
           title: Text(strings.stepFilters),
           subtitle: options.filteredSteps
-              ? Text([
-                  if (options.skipReadChapters) strings.stepUnread,
-                  if (options.offlineChapterSteps) strings.stepOffline,
-                  if (options.skipRepeatedTitles) strings.stepDifferent,
-                ].join(' · '))
+              ? Text(
+                  [
+                    if (options.skipReadChapters) strings.stepUnread,
+                    if (options.offlineChapterSteps) strings.stepOffline,
+                    if (options.skipRepeatedTitles) strings.stepDifferent,
+                  ].join(' · '),
+                )
               : null,
           children: [
             Text(
@@ -612,27 +660,37 @@ class _NavigationOptions extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             _ReaderSwitch(
-              settings, strings.stepUnread, options.skipReadChapters,
+              settings,
+              strings.stepUnread,
+              options.skipReadChapters,
               (current, value) => current.copyWith(skipReadChapters: value),
             ),
             _ReaderSwitch(
-              settings, strings.stepOffline, options.offlineChapterSteps,
+              settings,
+              strings.stepOffline,
+              options.offlineChapterSteps,
               (current, value) => current.copyWith(offlineChapterSteps: value),
             ),
             _ReaderSwitch(
-              settings, strings.stepDifferent, options.skipRepeatedTitles,
+              settings,
+              strings.stepDifferent,
+              options.skipRepeatedTitles,
               (current, value) => current.copyWith(skipRepeatedTitles: value),
             ),
           ],
         ),
         if (supportsVolume) ...[
           _ReaderSwitch(
-            settings, strings.volumeKeyNavigation, options.volumeKeys,
+            settings,
+            strings.volumeKeyNavigation,
+            options.volumeKeys,
             (current, value) => current.copyWith(volumeKeys: value),
           ),
           if (options.volumeKeys)
             _ReaderSwitch(
-              settings, strings.invertVolumeKeys, options.invertVolume,
+              settings,
+              strings.invertVolumeKeys,
+              options.invertVolume,
               (current, value) => current.copyWith(invertVolume: value),
               subtitle: strings.readingFlowVolumeGuide(
                 movement(options.volume(up: true)),
@@ -662,7 +720,9 @@ class ReaderScrollbarControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ReaderSwitch(
-          settings, strings.showScrollbar, options.showScrollbar,
+          settings,
+          strings.showScrollbar,
+          options.showScrollbar,
           (current, value) => current.copyWith(showScrollbar: value),
         ),
         if (options.showScrollbar) ...[
@@ -677,14 +737,19 @@ class ReaderScrollbarControls extends StatelessWidget {
               for (final side in ReaderScrollbarSide.values)
                 ChoiceChip(
                   label: Text(switch (side) {
-                    ReaderScrollbarSide.automatic => strings.readingFlowScrollbarAuto,
-                    ReaderScrollbarSide.left => strings.readingFlowScrollbarLeft,
-                    ReaderScrollbarSide.right => strings.readingFlowScrollbarRight,
+                    ReaderScrollbarSide.automatic =>
+                      strings.readingFlowScrollbarAuto,
+                    ReaderScrollbarSide.left =>
+                      strings.readingFlowScrollbarLeft,
+                    ReaderScrollbarSide.right =>
+                      strings.readingFlowScrollbarRight,
                   }),
                   selected: options.scrollbarSide == side,
                   onSelected: (selected) {
                     final current = settings.readerOptions;
-                    if (selected && current.showScrollbar && current.scrollbarSide != side) {
+                    if (selected &&
+                        current.showScrollbar &&
+                        current.scrollbarSide != side) {
                       save(current.copyWith(scrollbarSide: side));
                     }
                   },

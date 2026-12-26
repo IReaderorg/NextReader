@@ -2,7 +2,10 @@ part of 'reader_page.dart';
 
 // Opening a large local book and changing its reading mode must agree about
 // when to expand the single indexed heading into a full catalog.
-bool _needsReaderCatalog(LibraryRepository library, ReadingPreferences settings) =>
+bool _needsReaderCatalog(
+  LibraryRepository library,
+  ReadingPreferences settings,
+) =>
     settings.readerOptions.mode == ReadingMode.infinite ||
     (settings.preloadNextChapter && library is! ReaderPreloader);
 
@@ -28,15 +31,21 @@ extension _OfflinePreload on _ReaderPageState {
     bool eligible() {
       final settings = widget.settings;
       // Only an explicit step asks the engine to resolve a filtered target.
-      if (_cachePressure || !_displayActive || _infinite || _needsReview ||
-          settings.incognito || !settings.preloadNextChapter ||
-          settings.readerOptions.filteredSteps || next >= _chapterCount) {
+      if (_cachePressure ||
+          !_displayActive ||
+          _infinite ||
+          _needsReview ||
+          settings.incognito ||
+          !settings.preloadNextChapter ||
+          settings.readerOptions.filteredSteps ||
+          next >= _chapterCount) {
         return false;
       }
       if (_singleHeading != null) {
         return (_headingRequest == null || _preparedNext != null) &&
             (book.isLocal || book.sourceId != null) &&
-            library is ChapterHeadingReader && library is ReaderPreloader &&
+            library is ChapterHeadingReader &&
+            library is ReaderPreloader &&
             !_needsReaderCatalog(library, settings);
       }
       // Older local readers can stage a rendered section only when they
@@ -85,7 +94,10 @@ extension _OfflinePreload on _ReaderPageState {
           // the delay, without going through the catalog fallback.
           final heading = _singleHeading == null
               ? _chapters[next]
-              : await (library as ChapterHeadingReader).readHeading(book.id, next);
+              : await (library as ChapterHeadingReader).readHeading(
+                  book.id,
+                  next,
+                );
           if (!current() || heading == null) return;
           if (!heading.available) {
             if (_singleHeading != null && book.sourceId != null) {
@@ -103,13 +115,15 @@ extension _OfflinePreload on _ReaderPageState {
             return;
           }
           final part = staged.reading;
-          if (part.original.text.length + part.prepared.text.length <= maxUnits) {
+          if (part.original.text.length + part.prepared.text.length <=
+              maxUnits) {
             _preparedNext = staged;
           }
         } else {
           final part = await _readSection(next, active: current);
           if (current() &&
-              part.original.text.length + part.prepared.text.length <= maxUnits) {
+              part.original.text.length + part.prepared.text.length <=
+                  maxUnits) {
             _prefetched = part;
           }
         }

@@ -19,6 +19,8 @@ extension CategoryOrderStrings on AppStrings {
       _text('categoryOrder.categoryOrderFirst', 'Move to top');
   String get categoryOrderLast =>
       _text('categoryOrder.categoryOrderLast', 'Move to bottom');
-  String get categoryOrderFiltered =>
-      _text('categoryOrder.categoryOrderFiltered', 'Clear search to reorder categories.');
+  String get categoryOrderFiltered => _text(
+    'categoryOrder.categoryOrderFiltered',
+    'Clear search to reorder categories.',
+  );
 }

@@ -274,8 +274,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     );
     return [
       const SizedBox(height: Space.sm),
-      if (report.index.review case final review?)
-        Text(indexSummary(s, review)),
+      if (report.index.review case final review?) Text(indexSummary(s, review)),
       Text(
         updates.isEmpty
             ? s.repositoryCurrent

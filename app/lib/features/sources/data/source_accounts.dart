@@ -17,12 +17,20 @@ mixin _DeviceAccounts implements SourceAccounts {
   void Function(String)? get onSessionChanged;
 
   static const _denied = SourceFailure(
-    SourceIssue.permissionDenied, operation: SourceOperation.access,
+    SourceIssue.permissionDenied,
+    operation: SourceOperation.access,
   );
 
   Future<T> _accountAction<T>(
-    Source source, SourceRequestAccess row, bool Function() approved,
-    Future<T> Function(String dir, wire.WasmSourceSelection selection, String review) run, {
+    Source source,
+    SourceRequestAccess row,
+    bool Function() approved,
+    Future<T> Function(
+      String dir,
+      wire.WasmSourceSelection selection,
+      String review,
+    )
+    run, {
     bool continuing = false,
     bool notify = false,
   }) async {
@@ -32,9 +40,12 @@ mixin _DeviceAccounts implements SourceAccounts {
       final account = row.account;
       if (account == null || !row.canUseToken || !active()) throw _denied;
       final rows = await requestAccess(source);
-      if (!rows.any((current) => continuing
-          ? current.origin == row.origin && current.account?.review == account.review
-          : sameSourceRequest(current, row))) {
+      if (!rows.any(
+        (current) => continuing
+            ? current.origin == row.origin &&
+                  current.account?.review == account.review
+            : sameSourceRequest(current, row),
+      )) {
         throw const SourceFailure(SourceIssue.staleModule);
       }
       final dir = await _dir();
@@ -63,7 +74,11 @@ mixin _DeviceAccounts implements SourceAccounts {
     SourceRequestAccess row, {
     required bool allowRenewal,
     required bool Function() approved,
-  }) => _accountAction<SourceAccountPrompt>(source, row, approved, (dir, selection, review) async {
+  }) => _accountAction<SourceAccountPrompt>(source, row, approved, (
+    dir,
+    selection,
+    review,
+  ) async {
     final prompt = await api.wasmSourceBeginSignIn(
       dir: dir,
       selection: selection,
@@ -73,9 +88,13 @@ mixin _DeviceAccounts implements SourceAccounts {
       consent: true,
     );
     final website = Uri.tryParse(prompt.website);
-    if (website == null || website.scheme != 'https' || !website.hasAuthority ||
-        website.origin != row.origin || website.userInfo.isNotEmpty ||
-        website.hasQuery || website.hasFragment) {
+    if (website == null ||
+        website.scheme != 'https' ||
+        !website.hasAuthority ||
+        website.origin != row.origin ||
+        website.userInfo.isNotEmpty ||
+        website.hasQuery ||
+        website.hasFragment) {
       await cancelSignIn(source, prompt.attempt);
       throw _denied;
     }
@@ -96,10 +115,17 @@ mixin _DeviceAccounts implements SourceAccounts {
     required bool Function() approved,
   }) async {
     final result = await _accountAction<SourceAccountResult>(
-      source, row, approved, (dir, selection, review) async {
+      source,
+      row,
+      approved,
+      (dir, selection, review) async {
         final state = await api.wasmSourceFinishSignIn(
-          dir: dir, selection: selection, origin: row.origin,
-          review: review, attempt: attempt, consent: true,
+          dir: dir,
+          selection: selection,
+          origin: row.origin,
+          review: review,
+          attempt: attempt,
+          consent: true,
         );
         return (connected: state.connected, waitSeconds: state.waitSeconds);
       },
@@ -113,7 +139,9 @@ mixin _DeviceAccounts implements SourceAccounts {
   Future<void> cancelSignIn(Source source, String attempt) async {
     try {
       await api.wasmSourceCancelSignIn(
-        dir: await _dir(), selection: wasmSelection(source), attempt: attempt,
+        dir: await _dir(),
+        selection: wasmSelection(source),
+        attempt: attempt,
       );
     } catch (_) {
       // A late cancellation has no local output. The host expires unclaimed codes.
@@ -128,7 +156,11 @@ mixin _DeviceAccounts implements SourceAccounts {
   }) => _accountAction<void>(source, row, approved, (dir, selection, review) {
     if (row.account?.canRenew != true) throw _denied;
     return api.wasmSourceRenewSignIn(
-      dir: dir, selection: selection, origin: row.origin, review: review, consent: true,
+      dir: dir,
+      selection: selection,
+      origin: row.origin,
+      review: review,
+      consent: true,
     );
   }, notify: true);
 
@@ -137,8 +169,17 @@ mixin _DeviceAccounts implements SourceAccounts {
     Source source,
     SourceRequestAccess row, {
     required bool Function() approved,
-  }) => _accountAction<void>(source, row, approved, (dir, selection, review) =>
-      api.wasmSourceForgetSignIn(
-        dir: dir, selection: selection, origin: row.origin, review: review, consent: true,
-      ), notify: true);
+  }) => _accountAction<void>(
+    source,
+    row,
+    approved,
+    (dir, selection, review) => api.wasmSourceForgetSignIn(
+      dir: dir,
+      selection: selection,
+      origin: row.origin,
+      review: review,
+      consent: true,
+    ),
+    notify: true,
+  );
 }

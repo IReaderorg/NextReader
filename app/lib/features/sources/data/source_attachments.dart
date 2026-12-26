@@ -21,13 +21,21 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     Source source,
     Uri book, {
     required bool Function() active,
-  }) => _attachment(source, SourceOperation.catalog, (dir, selection, id, current) async {
+  }) => _attachment(source, SourceOperation.catalog, (
+    dir,
+    selection,
+    id,
+    current,
+  ) async {
     if (!active()) throw _cancelled;
     if (!source.mayHaveContent) {
       return (items: const <SourceAttachment>[], truncated: false);
     }
     final page = await api.wasmAttachmentCatalog(
-      dir: dir, selection: selection, bookUrl: book.toString(), operationId: id,
+      dir: dir,
+      selection: selection,
+      bookUrl: book.toString(),
+      operationId: id,
     );
     current();
     if (!active()) throw _cancelled;
@@ -35,8 +43,8 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
       truncated: page.truncated,
       items: List<SourceAttachment>.unmodifiable([
         for (final item in page.items)
-          if (_formats.contains(item.extension) ||
-              (item.extension.isEmpty && item.libraryFormat != null))
+          if (_formats.contains(item.extension_) ||
+              (item.extension_.isEmpty && item.libraryFormat != null))
             _attachmentItem(item),
       ]),
     );
@@ -46,12 +54,12 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     id: item.id,
     kind: item.kind,
     title: item.title,
-    extension: item.extension,
+    extension: item.extension_,
     libraryFormat: item.libraryFormat,
     size: item.size,
     language: item.language,
     extractors: List<String>.unmodifiable([
-      if (item.extractor case final id?) id,
+      ?item.extractor,
       ...?item.additionalExtractors,
     ]),
     origins: List<String>.unmodifiable(item.origins),
@@ -64,7 +72,12 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     SourceAttachment item, {
     required Future<bool> Function() approved,
     required void Function() onCommitting,
-  }) => _attachment(source, SourceOperation.read, (dir, selection, id, current) async {
+  }) => _attachment(source, SourceOperation.read, (
+    dir,
+    selection,
+    id,
+    current,
+  ) async {
     if (item.libraryFormat == null) {
       throw const SourceFailure(SourceIssue.unsupportedFormat);
     }
@@ -73,8 +86,14 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     if (!await approved()) throw _cancelled;
     current();
     final receipt = await api.wasmAttachmentPrepareImport(
-      db: db, dir: dir, selection: selection, bookUrl: address, id: item.id,
-      approvedOrigins: item.origins, operationId: id, consent: true,
+      db: db,
+      dir: dir,
+      selection: selection,
+      bookUrl: address,
+      id: item.id,
+      approvedOrigins: item.origins,
+      operationId: id,
+      consent: true,
     );
     var saved = false;
     try {
@@ -83,15 +102,26 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
       current();
       onCommitting();
       final bookId = await api.wasmAttachmentFinishImport(
-        db: db, dir: dir, selection: selection, bookUrl: address, id: item.id,
-        approvedOrigins: item.origins, operationId: id, receipt: receipt, consent: true,
+        db: db,
+        dir: dir,
+        selection: selection,
+        bookUrl: address,
+        id: item.id,
+        approvedOrigins: item.origins,
+        operationId: id,
+        receipt: receipt,
+        consent: true,
       );
       saved = true;
       return bookId;
     } finally {
       if (!saved) {
         try {
-          await api.wasmAttachmentCancel(dir: dir, selection: selection, operationId: id);
+          await api.wasmAttachmentCancel(
+            dir: dir,
+            selection: selection,
+            operationId: id,
+          );
         } catch (_) {
           // The short-lived engine slot expires independently of this route.
         }
@@ -105,7 +135,12 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     Uri book,
     SourceAttachment item, {
     required Future<bool> Function() approved,
-  }) => _attachment(source, SourceOperation.read, (dir, selection, id, current) async {
+  }) => _attachment(source, SourceOperation.read, (
+    dir,
+    selection,
+    id,
+    current,
+  ) async {
     if (!_formats.contains(item.extension)) {
       throw const SourceFailure(SourceIssue.content);
     }
@@ -129,7 +164,11 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     try {
       return await const DocumentSaver().pluginResult(item.filename, bytes);
     } catch (error) {
-      throw SourceFailure(SourceIssue.unavailable, operation: SourceOperation.read, cause: error);
+      throw SourceFailure(
+        SourceIssue.unavailable,
+        operation: SourceOperation.read,
+        cause: error,
+      );
     }
   });
 }

@@ -210,7 +210,10 @@ Future<SubtitleTranslationSession?> reviewSubtitleTranslation(
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: Space.md),
-                ReaderTranslationControls(repository: repository, changes: changes),
+                ReaderTranslationControls(
+                  repository: repository,
+                  changes: changes,
+                ),
                 TextButton.icon(
                   onPressed: () => Navigator.pop(context, _Choice.advanced),
                   icon: const Icon(Icons.settings_outlined),
@@ -396,8 +399,14 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(s.readingRuleEngine, style: theme.textTheme.labelLarge),
-                    Text(provider.localizedLabel(s), style: theme.textTheme.titleMedium),
+                    Text(
+                      s.readingRuleEngine,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    Text(
+                      provider.localizedLabel(s),
+                      style: theme.textTheme.titleMedium,
+                    ),
                     if (server.model.isNotEmpty)
                       Text(server.model, textDirection: TextDirection.ltr),
                     if (!provider.onDevice)

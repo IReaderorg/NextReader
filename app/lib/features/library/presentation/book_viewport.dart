@@ -45,9 +45,9 @@ class BookViewport extends StatelessWidget {
           : _grid(box.maxWidth, scaler);
       final canDefer =
           grid != null &&
-          grid.crossAxisCount > 1 &&
-          !MediaQuery.accessibleNavigationOf(context) &&
-          !MediaQuery.disableAnimationsOf(context)
+              grid.crossAxisCount > 1 &&
+              !MediaQuery.accessibleNavigationOf(context) &&
+              !MediaQuery.disableAnimationsOf(context)
           ? canDeferBuild
           : null;
       final children = SliverChildBuilderDelegate((context, index) {

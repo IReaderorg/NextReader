@@ -193,7 +193,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       final chapters = plan.rows.isEmpty
           ? const <ChapterInfo>[]
           : await _providerHeadings(plan.providerBookId);
-      if (!_current) return;
+      if (!mounted || !_current) return;
       for (final row in plan.rows) {
         final target = row.targetIndex;
         if (target != null &&

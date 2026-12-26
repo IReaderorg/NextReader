@@ -12,8 +12,12 @@ import '../../migration/domain/migration.dart' show MigrationRow;
 import '../domain/provider_links.dart';
 
 final class EngineProviderLinks
-    implements ProviderLinksRepository, ProviderTargetRepository, ProviderIdentityRepository,
-        ProviderRecoveryRepository, ProviderOnlineRepository {
+    implements
+        ProviderLinksRepository,
+        ProviderTargetRepository,
+        ProviderIdentityRepository,
+        ProviderRecoveryRepository,
+        ProviderOnlineRepository {
   EngineProviderLinks(String? database) : _database = EngineDatabase(database);
   final EngineDatabase _database;
 
@@ -25,8 +29,12 @@ final class EngineProviderLinks
     } on ProviderLinkFailure {
       rethrow;
     } catch (error, stack) {
-      if (operation.startsWith('providerOnline') && error.toString().startsWith('source.')) {
-        Error.throwWithStackTrace(sourceAdapterFailure(SourceOperation.read, error), stack);
+      if (operation.startsWith('providerOnline') &&
+          error.toString().startsWith('source.')) {
+        Error.throwWithStackTrace(
+          sourceAdapterFailure(SourceOperation.read, error),
+          stack,
+        );
       }
       final issue = switch (error.toString()) {
         'migration.invalid' => ProviderLinkIssue.invalid,
@@ -63,7 +71,10 @@ final class EngineProviderLinks
         ),
       );
     } catch (error, stack) {
-      Error.throwWithStackTrace(sourceAdapterFailure(SourceOperation.catalog, error), stack);
+      Error.throwWithStackTrace(
+        sourceAdapterFailure(SourceOperation.catalog, error),
+        stack,
+      );
     }
   }
 
@@ -129,7 +140,10 @@ final class EngineProviderLinks
   Future<List<ProviderTarget>> targets(ProviderState state) =>
       _run('providerTargets', (db) async {
         final rows = await api.providerTargets(
-          db: db, bookId: state.bookId, workKey: state.workKey, revision: state.revision,
+          db: db,
+          bookId: state.bookId,
+          workKey: state.workKey,
+          revision: state.revision,
         );
         return List<ProviderTarget>.unmodifiable([
           for (final row in rows)
@@ -172,11 +186,7 @@ final class EngineProviderLinks
   Future<List<ProviderMatch>> resolve(ProviderIdentifier id) => _run(
     'resolveExternalId',
     (db) async => _matches(
-      await api.resolveExternalId(
-        db: db,
-        scheme: id.scheme,
-        value: id.value,
-      ),
+      await api.resolveExternalId(db: db, scheme: id.scheme, value: id.value),
     ),
   );
 
@@ -214,15 +224,18 @@ final class EngineProviderLinks
   });
 
   wire.ProviderRecoveryDraft _recoveryDraft(
-    int bookId, String editionKey, int start, Map<int, int?> choices,
+    int bookId,
+    String editionKey,
+    int start,
+    Map<int, int?> choices,
   ) => wire.ProviderRecoveryDraft(
-      bookId: bookId,
-      editionKey: editionKey,
-      start: start,
-      choices: [
-        for (final entry in choices.entries)
-          wire.MigrationChoice(index: entry.key, targetIndex: entry.value),
-      ],
+    bookId: bookId,
+    editionKey: editionKey,
+    start: start,
+    choices: [
+      for (final entry in choices.entries)
+        wire.MigrationChoice(index: entry.key, targetIndex: entry.value),
+    ],
   );
 
   List<MigrationRow> _rows(List<wire.MigrationRow> rows) =>
@@ -247,7 +260,13 @@ final class EngineProviderLinks
     String operation,
     Source source,
     bool Function() approved,
-    Future<T> Function(String db, String dir, wire.WasmSourceSelection selection, String id) load,
+    Future<T> Function(
+      String db,
+      String dir,
+      wire.WasmSourceSelection selection,
+      String id,
+    )
+    load,
   ) {
     final selection = wasmSelection(source);
     final id = 'recover.$_session.${++_sequence}';
@@ -271,11 +290,16 @@ final class EngineProviderLinks
       final dir = pending;
       if (dir == null) return;
       try {
-        await api.providerOnlineCancel(dir: dir, selection: selection, operationId: id);
+        await api.providerOnlineCancel(
+          dir: dir,
+          selection: selection,
+          operationId: id,
+        );
       } catch (_) {
         // The engine also checks the receipt and operation before commit.
       }
     }
+
     return (result: result, cancel: cancel);
   }
 
@@ -290,10 +314,17 @@ final class EngineProviderLinks
   }) {
     final draft = _recoveryDraft(bookId, editionKey, start, choices);
     return _online<ProviderOnlinePlan>(
-      'providerOnlinePreview', source, approved, (db, dir, selection, id) async {
+      'providerOnlinePreview',
+      source,
+      approved,
+      (db, dir, selection, id) async {
         final preview = await api.providerOnlinePreview(
-          db: db, dir: dir, selection: selection, draft: draft,
-          operationId: id, consent: true,
+          db: db,
+          dir: dir,
+          selection: selection,
+          draft: draft,
+          operationId: id,
+          consent: true,
         );
         if (preview.rows.length != preview.targetTitles.length ||
             (preview.nextStart != null && preview.nextStart! <= start)) {
@@ -309,12 +340,22 @@ final class EngineProviderLinks
           nextStart: preview.nextStart,
           apply: (List<int> indices, bool Function() confirmed) {
             final chosen = Uint32List.fromList(indices);
-            return _online<void>('providerOnlineApply', source, confirmed, (db, dir, selection, id) async {
+            return _online<void>('providerOnlineApply', source, confirmed, (
+              db,
+              dir,
+              selection,
+              id,
+            ) async {
               final saved = await api.providerOnlineApply(
-                db: db, dir: dir, selection: selection, draft: draft,
+                db: db,
+                dir: dir,
+                selection: selection,
+                draft: draft,
                 operationId: id,
                 approval: wire.ProviderOnlineApproval(
-                  token: preview.token, indices: chosen, consent: true,
+                  token: preview.token,
+                  indices: chosen,
+                  consent: true,
                 ),
               );
               if (saved.id != bookId) {

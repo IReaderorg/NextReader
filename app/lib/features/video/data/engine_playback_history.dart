@@ -23,14 +23,26 @@ class EnginePlaybackHistory implements PlaybackHistory {
       final dir = await wasmSourcesDirectory();
       if (!active()) return null;
       final initial = await api.videoPosition(
-        db: path, dir: dir, ticket: lease.address, incognito: false,
+        db: path,
+        dir: dir,
+        ticket: lease.address,
+        incognito: false,
       );
       if (!active() || initial == null) return null;
       return _Progress(
-        path, dir, lease.address, initial.positionMs, initial.revision, active, onSaveFailure,
+        path,
+        dir,
+        lease.address,
+        initial.positionMs,
+        initial.revision,
+        active,
+        onSaveFailure,
       );
     } catch (error, stack) {
-      Error.throwWithStackTrace(PlaybackFailure(PlaybackIssue.unavailable, error), stack);
+      Error.throwWithStackTrace(
+        PlaybackFailure(PlaybackIssue.unavailable, error),
+        stack,
+      );
     }
   }
 
@@ -42,7 +54,10 @@ class EnginePlaybackHistory implements PlaybackHistory {
       ++_epoch;
       await api.videoClearPositions(db: path, approved: true);
     } catch (error, stack) {
-      Error.throwWithStackTrace(PlaybackFailure(PlaybackIssue.unavailable, error), stack);
+      Error.throwWithStackTrace(
+        PlaybackFailure(PlaybackIssue.unavailable, error),
+        stack,
+      );
     }
   }
 }
@@ -52,8 +67,15 @@ typedef _Sample = ({int position, int duration, bool ended});
 /// A slow disk may have one active save and one replacement sample. Never
 /// queue every seek or let a stale player overwrite a newer revision.
 final class _Progress implements PlaybackProgress {
-  _Progress(this._db, this._dir, this._ticket, this.resumeMs, this._revision,
-      this._allowed, this._onSaveFailure);
+  _Progress(
+    this._db,
+    this._dir,
+    this._ticket,
+    this.resumeMs,
+    this._revision,
+    this._allowed,
+    this._onSaveFailure,
+  );
   final void Function()? _onSaveFailure;
   final String _db;
   final String _dir;

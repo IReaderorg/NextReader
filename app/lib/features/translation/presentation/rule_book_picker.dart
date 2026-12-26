@@ -35,7 +35,8 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
   @override
   void didUpdateWidget(_RuleBookPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(widget.tools, oldWidget.tools) && widget.kind == oldWidget.kind) {
+    if (identical(widget.tools, oldWidget.tools) &&
+        widget.kind == oldWidget.kind) {
       return;
     }
     _debounce?.cancel();
@@ -97,7 +98,8 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
     _debounce = null;
     if (submit) FocusScope.of(context).unfocus();
     final query = _query.text.trim();
-    if (_applied == query && (!submit || _offset == 0) &&
+    if (_applied == query &&
+        (!submit || _offset == 0) &&
         (_books != null || _loading)) {
       setState(() {});
       return;
@@ -140,93 +142,94 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
     void navigate(int offset) {
       if (current() && !_loading) _page(offset);
     }
+
     final rows = _debounce == null ? _books : null;
     final count = rows == null ? 0 : rows.length.clamp(0, _size);
     return Scrollbar(
       controller: _scroll,
       child: ListView.builder(
-          controller: _scroll,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: Space.sheet,
-          itemCount: count + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    s.cleanupBooks,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: Space.md),
-                  _RuleSearchField(
-                    controller: _query,
-                    books: true,
-                    onChanged: _typed,
-                    onSubmitted: (_) => _search(submit: true),
-                  ),
-                  const SizedBox(height: Space.md),
-                  if (_failed && _debounce == null)
-                    TextButton(
-                      onPressed: () => navigate(_offset),
-                      child: Text(s.retry),
-                    )
-                  else if (rows == null)
-                    const LinearProgressIndicator()
-                  else if (rows.isEmpty)
-                    Text(s.noMatchesFound),
-                ],
-              );
-            }
-            if (index > count) {
-              return Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  if (_offset > 0 && _debounce == null)
-                    TextButton(
-                      onPressed: () => navigate(_offset - _size),
-                      child: Text(s.back),
-                    ),
-                  if (rows != null && rows.length > _size)
-                    TextButton(
-                      onPressed: () => navigate(_offset + _size),
-                      child: Text(s.next),
-                    ),
-                ],
-              );
-            }
-            final book = rows![index - 1];
-            return ListTile(
-              key: ValueKey(book.id),
-              selected: widget.selectedId == book.id,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: Space.md,
-                vertical: Space.sm,
-              ),
-              leading: Icon(
-                Icons.menu_book,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              title: MetadataLabel(book.title, maxLines: 2),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (book.author.isNotEmpty)
-                    MetadataLabel(book.author, maxLines: 1),
-                  Text(s.cleanupCount(s.formatNumber(book.count))),
-                ],
-              ),
-              trailing: widget.selectedId == book.id
-                  ? const Icon(Icons.check_rounded)
-                  : const Icon(Icons.chevron_right),
-              onTap: () {
-                if (current() && identical(_books, rows)) {
-                  Navigator.pop(context, book);
-                }
-              },
+        controller: _scroll,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: Space.sheet,
+        itemCount: count + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.cleanupBooks,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: Space.md),
+                _RuleSearchField(
+                  controller: _query,
+                  books: true,
+                  onChanged: _typed,
+                  onSubmitted: (_) => _search(submit: true),
+                ),
+                const SizedBox(height: Space.md),
+                if (_failed && _debounce == null)
+                  TextButton(
+                    onPressed: () => navigate(_offset),
+                    child: Text(s.retry),
+                  )
+                else if (rows == null)
+                  const LinearProgressIndicator()
+                else if (rows.isEmpty)
+                  Text(s.noMatchesFound),
+              ],
             );
-          },
-        ),
+          }
+          if (index > count) {
+            return Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                if (_offset > 0 && _debounce == null)
+                  TextButton(
+                    onPressed: () => navigate(_offset - _size),
+                    child: Text(s.back),
+                  ),
+                if (rows != null && rows.length > _size)
+                  TextButton(
+                    onPressed: () => navigate(_offset + _size),
+                    child: Text(s.next),
+                  ),
+              ],
+            );
+          }
+          final book = rows![index - 1];
+          return ListTile(
+            key: ValueKey(book.id),
+            selected: widget.selectedId == book.id,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.sm,
+            ),
+            leading: Icon(
+              Icons.menu_book,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: MetadataLabel(book.title, maxLines: 2),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (book.author.isNotEmpty)
+                  MetadataLabel(book.author, maxLines: 1),
+                Text(s.cleanupCount(s.formatNumber(book.count))),
+              ],
+            ),
+            trailing: widget.selectedId == book.id
+                ? const Icon(Icons.check_rounded)
+                : const Icon(Icons.chevron_right),
+            onTap: () {
+              if (current() && identical(_books, rows)) {
+                Navigator.pop(context, book);
+              }
+            },
+          );
+        },
+      ),
     );
   }
 }

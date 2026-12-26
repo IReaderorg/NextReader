@@ -31,12 +31,17 @@ typedef _Access = ({
 _Access? _access(BuildContext context) {
   final reading = ReadingScope.maybeOf(context);
   final security = SecurityScope.maybeOf(context);
-  final registry = context.dependOnInheritedWidgetOfExactType<DownloadScope>()
-      ?.downloads.registry;
+  final registry = context
+      .dependOnInheritedWidgetOfExactType<DownloadScope>()
+      ?.downloads
+      .registry;
   final Object? store = registry?.repository;
-  if (reading == null || reading.incognito ||
-      security == null || security.sealed ||
-      registry == null || store is! SavedMediaStore) {
+  if (reading == null ||
+      reading.incognito ||
+      security == null ||
+      security.sealed ||
+      registry == null ||
+      store is! SavedMediaStore) {
     return null;
   }
   return (
@@ -49,14 +54,21 @@ _Access? _access(BuildContext context) {
 }
 
 extension on _Access {
-  bool get current => !security.sealed &&
-      security.coverSession == session && !reading.incognito;
+  bool get current =>
+      !security.sealed &&
+      security.coverSession == session &&
+      !reading.incognito;
 
   Source? sourceFor(String id, Uri url) {
     final entry = registry.find(id);
-    if (!current || entry == null || !entry.enabled ||
-        entry.source.adult || entry.source.sha256.isEmpty ||
-        url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty ||
+    if (!current ||
+        entry == null ||
+        !entry.enabled ||
+        entry.source.adult ||
+        entry.source.sha256.isEmpty ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
         entry.source.base.origin != url.origin ||
         !entry.source.effectiveOrigins.contains(url.origin)) {
       return null;
@@ -84,18 +96,25 @@ class SavedMediaAction extends StatelessWidget {
   final VoidCallback onSearch;
   final ValueChanged<bool>? onMembership;
 
-  bool live(_Access access) =>
+  bool _live(_Access access) =>
       identical(visit.source, match.source) &&
-      identical(access.sourceFor(match.source.id, match.book.url), match.source);
+      identical(
+        access.sourceFor(match.source.id, match.book.url),
+        match.source,
+      );
 
   @override
   Widget build(BuildContext context) {
     final access = _access(context);
-    if (access == null || !live(access)) return const SizedBox.shrink();
+    if (access == null || !_live(access)) return const SizedBox.shrink();
     return StreamBuilder<void>(
       stream: access.registry.changes,
-      builder: (_, _) => live(access)
-          ? _SaveButton(key: ValueKey((access, visit)), action: this, access: access)
+      builder: (_, _) => _live(access)
+          ? _SaveButton(
+              key: ValueKey((access, visit)),
+              action: this,
+              access: access,
+            )
           : const SizedBox.shrink(),
     );
   }
@@ -114,13 +133,16 @@ class _SaveButtonState extends State<_SaveButton> {
   Future<SavedMediaReview?>? _review;
   bool _saving = false, _saved = false;
 
-  bool get _active => mounted && widget.action.live(widget.access);
+  bool get _active => mounted && widget.action._live(widget.access);
   bool get _needsSearch =>
       !widget.action.fromSearch && widget.access.reading.onlyUpdateOnFinding;
 
   Future<SavedMediaReview?> _load() async {
     final match = widget.action.match;
-    final value = await widget.access.store.reviewMedia(match.source, match.book.url);
+    final value = await widget.access.store.reviewMedia(
+      match.source,
+      match.book.url,
+    );
     if (!_active) return null;
     _saved = value?.savedId != null;
     widget.action.onMembership?.call(_saved);
@@ -140,8 +162,11 @@ class _SaveButtonState extends State<_SaveButton> {
     }
     final route = ModalRoute.of(context);
     final match = widget.action.match;
-    bool approved() => _active && !_needsSearch &&
-        route?.isCurrent == true && !widget.action.busy;
+    bool approved() =>
+        _active &&
+        !_needsSearch &&
+        route?.isCurrent == true &&
+        !widget.action.busy;
     setState(() => _saving = true);
     try {
       // A regular library link may have appeared since details opened.
@@ -159,9 +184,11 @@ class _SaveButtonState extends State<_SaveButton> {
       }
       _saved = true;
       widget.action.onMembership?.call(true);
-      notify(context, context.l10n.savedMediaAdded);
+      if (mounted && _active && route?.isCurrent == true) {
+        notify(context, context.l10n.savedMediaAdded);
+      }
     } catch (error) {
-      if (_active && route?.isCurrent == true) {
+      if (mounted && _active && route?.isCurrent == true) {
         notify(context, sourceMessage(context.l10n, error));
         _review = null;
       }
@@ -180,7 +207,9 @@ class _SaveButtonState extends State<_SaveButton> {
       final s = context.l10n;
       if (state.hasError) {
         return OutlinedButton.icon(
-          onPressed: widget.action.busy ? null : () => setState(() => _review = null),
+          onPressed: widget.action.busy
+              ? null
+              : () => setState(() => _review = null),
           icon: const Icon(Icons.refresh_rounded),
           label: Text(s.savedMediaRetry),
         );
@@ -190,26 +219,43 @@ class _SaveButtonState extends State<_SaveButton> {
       if (_saving) return const LinearProgressIndicator();
       return FilledButton.tonalIcon(
         onPressed: widget.action.busy ? null : () => _act(review),
-        icon: Icon(_saved
-            ? Icons.video_library_outlined
-            : _needsSearch ? Icons.search_rounded : Icons.bookmark_add_outlined),
-        label: Text(_saved
-            ? s.savedMediaOpen
-            : _needsSearch ? s.readerSearchToAdd : s.savedMediaSave),
+        icon: Icon(
+          _saved
+              ? Icons.video_library_outlined
+              : _needsSearch
+              ? Icons.search_rounded
+              : Icons.bookmark_add_outlined,
+        ),
+        label: Text(
+          _saved
+              ? s.savedMediaOpen
+              : _needsSearch
+              ? s.readerSearchToAdd
+              : s.savedMediaSave,
+        ),
       );
     },
   );
 }
 
 (IconData, String) _kind(AppStrings s, String kind) => switch (kind) {
-  'manga' || 'manhwa' || 'manhua' || 'comic' || 'cbz' =>
-      (Icons.collections_outlined, s.savedMediaComic),
-  'movie' || 'series' || 'serial' || 'anime' || 'tv' =>
-      (Icons.movie_outlined, s.savedMediaVideo),
-  'podcast' || 'audiobook' || 'radio' =>
-      (Icons.headphones_rounded, s.savedMediaAudio),
-  'article' || 'rich_article' || 'epub' || 'pdf' =>
-      (Icons.article_outlined, s.savedMediaDocument),
+  'manga' ||
+  'manhwa' ||
+  'manhua' ||
+  'comic' ||
+  'cbz' => (Icons.collections_outlined, s.savedMediaComic),
+  'movie' ||
+  'series' ||
+  'serial' ||
+  'anime' ||
+  'tv' => (Icons.movie_outlined, s.savedMediaVideo),
+  'podcast' ||
+  'audiobook' ||
+  'radio' => (Icons.headphones_rounded, s.savedMediaAudio),
+  'article' ||
+  'rich_article' ||
+  'epub' ||
+  'pdf' => (Icons.article_outlined, s.savedMediaDocument),
   'broadcast' || 'live' => (Icons.live_tv_rounded, s.savedMediaBroadcast),
   _ => (Icons.perm_media_outlined, s.savedMediaMixed),
 };
@@ -221,9 +267,8 @@ class SavedMediaShelf extends StatelessWidget {
 
   static Future<void> open(BuildContext context) async {
     if (!available(context)) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const SavedMediaShelf()),
-    );
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const SavedMediaShelf()));
   }
 
   @override
@@ -271,7 +316,9 @@ class _ShelfState extends State<_Shelf> {
     } catch (_) {
       // Saved titles remain available independently of the installed sources.
     }
-    if (!mounted || !access.current) throw const SourceFailure(SourceIssue.locked);
+    if (!mounted || !access.current) {
+      throw const SourceFailure(SourceIssue.locked);
+    }
     return access.store.savedMedia(query: query, before: before);
   }
 
@@ -302,9 +349,13 @@ class _ShelfState extends State<_Shelf> {
     final page = _page;
     final route = ModalRoute.of(context);
     final source = access.sourceFor(item.sourceId, item.url);
-    bool active() => mounted && access.current &&
-        route?.isCurrent == true && identical(page, _page);
-    bool approved() => active() &&
+    bool active() =>
+        mounted &&
+        access.current &&
+        route?.isCurrent == true &&
+        identical(page, _page);
+    bool approved() =>
+        active() &&
         identical(access.sourceFor(item.sourceId, item.url), source);
     final remove = await _actions(context, access, item, source);
     if (!active()) return;
@@ -317,8 +368,10 @@ class _ShelfState extends State<_Shelf> {
       // Reading or bookmarking under the open sheet can change the position
       // revision. Bind confirmation to a fresh copy without widening identity.
       final latest = await _load();
-      if (!active()) return;
-      final selected = latest.items.where((row) => row.id == item.id).singleOrNull;
+      if (!mounted || !active()) return;
+      final selected = latest.items
+          .where((row) => row.id == item.id)
+          .singleOrNull;
       if (selected == null ||
           selected.sourceId != item.sourceId ||
           selected.url != item.url ||
@@ -335,11 +388,13 @@ class _ShelfState extends State<_Shelf> {
       );
       if (!confirmed || !approved()) return;
       await access.store.removeMedia(selected, approved: approved);
-      if (!active()) return;
+      if (!mounted || !active()) return;
       if (latest.items.length == 1 && _before.length > 1) _before.removeLast();
       notify(context, context.l10n.savedMediaRemoved);
     } catch (error) {
-      if (active()) notify(context, sourceMessage(context.l10n, error));
+      if (mounted && active()) {
+        notify(context, sourceMessage(context.l10n, error));
+      }
     } finally {
       if (mounted) {
         setState(() => _removing = false);
@@ -375,7 +430,10 @@ class _ShelfState extends State<_Shelf> {
                   onSubmit: _find,
                   onSearch: (value) {
                     _timer?.cancel();
-                    _timer = Timer(const Duration(milliseconds: 220), () => _find(value));
+                    _timer = Timer(
+                      const Duration(milliseconds: 220),
+                      () => _find(value),
+                    );
                   },
                   actions: [
                     IconButton(
@@ -400,14 +458,23 @@ class _ShelfState extends State<_Shelf> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     if (state.hasError) {
-                      return Center(child: SourceMessage(s.savedMediaFailed, retry: _reload));
+                      return Center(
+                        child: SourceMessage(
+                          s.savedMediaFailed,
+                          retry: _reload,
+                        ),
+                      );
                     }
                     final page = state.requireData;
                     if (page.items.isEmpty && _before.length == 1) {
                       return EmptyPanel(
                         icon: Icons.video_library_outlined,
-                        title: _query.isEmpty ? s.savedMediaEmpty : s.savedMediaNoResults,
-                        message: _query.isEmpty ? s.savedMediaHint : s.savedMediaTrySearch,
+                        title: _query.isEmpty
+                            ? s.savedMediaEmpty
+                            : s.savedMediaNoResults,
+                        message: _query.isEmpty
+                            ? s.savedMediaHint
+                            : s.savedMediaTrySearch,
                       );
                     }
                     return StreamBuilder<void>(
@@ -438,19 +505,28 @@ class _ShelfState extends State<_Shelf> {
               IconButton(
                 tooltip: s.imageReaderPrevious,
                 icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: _removing || _before.length == 1 ? null : () {
-                  _before.removeLast();
-                  _reload();
-                },
+                onPressed: _removing || _before.length == 1
+                    ? null
+                    : () {
+                        _before.removeLast();
+                        _reload();
+                      },
               ),
-              Expanded(child: Text(s.savedMediaPage(_before.length), textAlign: TextAlign.center)),
+              Expanded(
+                child: Text(
+                  s.savedMediaPage(_before.length),
+                  textAlign: TextAlign.center,
+                ),
+              ),
               IconButton(
                 tooltip: s.nextPage,
                 icon: const Icon(Icons.arrow_forward_rounded),
-                onPressed: _removing || !page.hasMore || page.items.isEmpty ? null : () {
-                  _before.add(page.items.last.id);
-                  _reload();
-                },
+                onPressed: _removing || !page.hasMore || page.items.isEmpty
+                    ? null
+                    : () {
+                        _before.add(page.items.last.id);
+                        _reload();
+                      },
               ),
             ],
           );
@@ -463,11 +539,13 @@ class _ShelfState extends State<_Shelf> {
           contentPadding: EdgeInsets.zero,
           leading: Icon(icon),
           title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([
-            kind,
-            source?.name ?? s.savedMediaUnavailable,
-            if (item.hasPosition) s.savedMediaPosition,
-          ].join(' · ')),
+          subtitle: Text(
+            [
+              kind,
+              source?.name ?? s.savedMediaUnavailable,
+              if (item.hasPosition) s.savedMediaPosition,
+            ].join(' · '),
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: _removing ? null : () => _select(item),
         );
@@ -509,19 +587,30 @@ Future<bool?> _actions(
             children: [
               Text(item.title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: Space.xs),
-              Text([kind, if (source != null && identical(source, live)) source.name].join(' · ')),
+              Text(
+                [
+                  kind,
+                  if (source != null && identical(source, live)) source.name,
+                ].join(' · '),
+              ),
               const SizedBox(height: Space.md),
               if (source == null || !identical(source, live))
                 Text(s.savedMediaMissing)
               else
                 FutureBuilder<SavedMediaReview?>(
-                  future: request ??= access.store.reviewMedia(source, item.url),
+                  future: request ??= access.store.reviewMedia(
+                    source,
+                    item.url,
+                  ),
                   builder: (context, state) {
                     if (state.connectionState != ConnectionState.done) {
                       return const LinearProgressIndicator();
                     }
                     if (state.data?.savedId != item.id ||
-                        !identical(source, access.sourceFor(item.sourceId, item.url))) {
+                        !identical(
+                          source,
+                          access.sourceFor(item.sourceId, item.url),
+                        )) {
                       return Text(s.savedMediaMissing);
                     }
                     final BookMatch match = (

@@ -37,7 +37,9 @@ abstract final class DeviceTranslation {
   static Future<List<String>?> installedLanguages() async {
     if (!supported) return null;
     try {
-      final codes = await _channel.invokeListMethod<String>('installedLanguages');
+      final codes = await _channel.invokeListMethod<String>(
+        'installedLanguages',
+      );
       if (codes == null || !codes.every(_packCode)) return null;
       return List<String>.unmodifiable(codes);
     } on PlatformException {

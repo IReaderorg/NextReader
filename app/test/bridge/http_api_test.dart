@@ -1382,9 +1382,7 @@ void main() {
           isA<api.RpcFailure>().having(
             (error) => error.toString(),
             'message',
-            contains(
-              'Cannot reach the Omnira server at http://127.0.0.1:9',
-            ),
+            contains('Cannot reach the Omnira server at http://127.0.0.1:9'),
           ),
         ),
       );

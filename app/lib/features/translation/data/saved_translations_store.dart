@@ -11,7 +11,10 @@ SavedTranslationRepository createSavedTranslationRepository() => useTestStores
 
 /// Native and web use the same library database and chapter matching policy.
 final class EngineSavedTranslationRepository
-    implements SavedTranslationRepository, SavedTranslationIndex, SavedTextSearch {
+    implements
+        SavedTranslationRepository,
+        SavedTranslationIndex,
+        SavedTextSearch {
   EngineSavedTranslationRepository({String? database})
     : _location = EngineDatabase(database);
   final EngineDatabase _location;
@@ -33,15 +36,15 @@ final class EngineSavedTranslationRepository
   }
 
   SavedTranslation _saved(wire.TranslationRecord entry) => SavedTranslation(
-      bookId: entry.bookId,
-      chapterIndex: entry.chapterIndex,
-      title: entry.title,
-      sourceLang: entry.sourceLang,
-      targetLang: entry.targetLang,
-      sourceHash: entry.sourceHash,
-      text: entry.text,
-      updatedAtMs: entry.updatedAtMs,
-    );
+    bookId: entry.bookId,
+    chapterIndex: entry.chapterIndex,
+    title: entry.title,
+    sourceLang: entry.sourceLang,
+    targetLang: entry.targetLang,
+    sourceHash: entry.sourceHash,
+    text: entry.text,
+    updatedAtMs: entry.updatedAtMs,
+  );
 
   @override
   Future<SavedTranslationView?> openSavedView(int bookId, int chapterIndex) =>
@@ -53,7 +56,8 @@ final class EngineSavedTranslationRepository
         );
         if (view == null) return null;
         final row = view.entry;
-        if (row.bookId != bookId || row.chapterIndex != chapterIndex ||
+        if (row.bookId != bookId ||
+            row.chapterIndex != chapterIndex ||
             view.revision.length != 64) {
           throw SavedTranslationIndexIssue.changed;
         }
@@ -68,8 +72,10 @@ final class EngineSavedTranslationRepository
     int limit,
   ) => _indexed((db) async {
     final entry = view.entry;
-    if (from != null && (from.chapter != entry.chapterIndex ||
-        from.offset < 0 || from.offset > entry.text.length)) {
+    if (from != null &&
+        (from.chapter != entry.chapterIndex ||
+            from.offset < 0 ||
+            from.offset > entry.text.length)) {
       throw SavedTranslationIndexIssue.changed;
     }
     final page = await api.translationFindText(
@@ -103,7 +109,9 @@ final class EngineSavedTranslationRepository
     original: original,
   );
 
-  List<SavedTranslationSummary> _summaries(List<wire.TranslationSummary> entries) => [
+  List<SavedTranslationSummary> _summaries(
+    List<wire.TranslationSummary> entries,
+  ) => [
     for (final entry in entries)
       SavedTranslationSummary(
         bookId: entry.bookId,
@@ -172,14 +180,16 @@ final class EngineSavedTranslationRepository
   );
 
   @override
-  Future<void> deleteReviewed(SavedTranslationSummary expected, String previewId) =>
-      _indexed(
-        (db) => api.translationDeleteReviewed(
-          db: db,
-          expected: _expected(expected),
-          previewId: previewId,
-        ),
-      );
+  Future<void> deleteReviewed(
+    SavedTranslationSummary expected,
+    String previewId,
+  ) => _indexed(
+    (db) => api.translationDeleteReviewed(
+      db: db,
+      expected: _expected(expected),
+      previewId: previewId,
+    ),
+  );
 
   @override
   Future<void> delete(int bookId, {int? chapterIndex}) async =>

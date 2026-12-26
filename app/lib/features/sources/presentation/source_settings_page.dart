@@ -104,7 +104,8 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
     }
   }
 
-  String _message(AppStrings s, Object error) => error is SourcePreferenceFailure
+  String _message(AppStrings s, Object error) =>
+      error is SourcePreferenceFailure
       ? switch (error.issue) {
           SourcePreferenceIssue.stale => s.sourcePreferenceStale,
           SourcePreferenceIssue.invalid => s.sourcePreferenceInvalid,
@@ -134,13 +135,15 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
       context: context,
       builder: (_) => _SettingDialog(existing: existing),
     );
-    if (result == null || !mounted || !approved() || _preferences != null) return;
+    if (result == null || !mounted || !approved() || _preferences != null) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _backend.setSetting(widget.source.id, result.key, result.value);
       if (!mounted || !approved()) return;
       notify(context, context.l10n.cloudSettingsSaved);
-      _reload();
+      await _reload();
     } catch (err) {
       if (mounted) notify(context, sourceMessage(context.l10n, err));
     } finally {
@@ -152,8 +155,11 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
     final snapshot = _preferences;
     final Object store = _backend;
     final approved = _approval();
-    if (_saving || snapshot == null || !approved() ||
-        store is! SourcePreferenceStore || !item.visible) {
+    if (_saving ||
+        snapshot == null ||
+        !approved() ||
+        store is! SourcePreferenceStore ||
+        !item.visible) {
       return;
     }
     if (item.kind == SourcePreferenceKind.login ||
@@ -185,11 +191,11 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
       return;
     }
     if (item.kind == SourcePreferenceKind.group) return;
-    final values = direct ?? await sheet<List<String>>(
-      context,
-      _PreferenceEditor(item),
-    );
-    if (!mounted || values == null || !approved() || snapshot != _preferences) return;
+    final values =
+        direct ?? await sheet<List<String>>(context, _PreferenceEditor(item));
+    if (!mounted || values == null || !approved() || snapshot != _preferences) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final updated = await store.editPreference(
@@ -258,7 +264,9 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
               const LinearProgressIndicator()
             else if (!_ready)
               SourceMessage(
-                _failure == null ? s.sourcePreferenceStale : _message(s, _failure!),
+                _failure == null
+                    ? s.sourcePreferenceStale
+                    : _message(s, _failure!),
                 retry: _saving ? null : _reload,
               )
             else if (_preferences case final preferences?)
@@ -290,7 +298,9 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     ActionTile(
                       icon: Icons.tune_rounded,
                       title: entry.key,
-                      subtitle: entry.value.isEmpty ? s.safeSettingsBlank : entry.value,
+                      subtitle: entry.value.isEmpty
+                          ? s.safeSettingsBlank
+                          : entry.value,
                       onTap: _saving ? null : () => _edit(existing: entry),
                     ),
                 ],
@@ -307,14 +317,16 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     size: 44,
                   ),
                   title: Text(source.name),
-                  subtitle: Text([
-                    s.sourceInstallSummary(
-                      source.id,
-                      source.language,
-                      source.version,
-                    ),
-                    if (sourceRoleLabel(s, source) case final role?) role,
-                  ].join('\n')),
+                  subtitle: Text(
+                    [
+                      s.sourceInstallSummary(
+                        source.id,
+                        source.language,
+                        source.version,
+                      ),
+                      ?sourceRoleLabel(s, source),
+                    ].join('\n'),
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.verified_user_outlined),

@@ -43,16 +43,20 @@ Future<bool> editReleasePolicy(
     if (!context.mounted || !active()) return false;
     final changed = await sheet<bool>(
       context,
-      sourceAccess(registry, entry?.adult ?? false, (_) => _PolicyEditor(
-        policy: policy,
-        store: store,
-        directory: directory,
-        registry: registry,
-        url: url,
-        pin: pin,
-        entry: entry,
-        active: active,
-      )),
+      sourceAccess(
+        registry,
+        entry?.adult ?? false,
+        (_) => _PolicyEditor(
+          policy: policy,
+          store: store,
+          directory: directory,
+          registry: registry,
+          url: url,
+          pin: pin,
+          entry: entry,
+          active: active,
+        ),
+      ),
     );
     if (context.mounted && changed == true) {
       notify(context, context.l10n.repoReleaseSaved);
@@ -222,18 +226,28 @@ class _PolicyEditorState extends State<_PolicyEditor> {
     }
   }
 
-  Widget _channels(String? selected, ValueChanged<String?> changed, {
+  Widget _channels(
+    String? selected,
+    ValueChanged<String?> changed, {
     bool inherit = false,
   }) {
     final s = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(s.repoReleaseChannel, style: Theme.of(context).textTheme.labelLarge),
+        Text(
+          s.repoReleaseChannel,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
         Wrap(
           spacing: Space.sm,
           children: [
-            for (final choice in [if (inherit) null, 'stable', 'beta', 'development'])
+            for (final choice in [
+              if (inherit) null,
+              'stable',
+              'beta',
+              'development',
+            ])
               ChoiceChip(
                 label: Text(releaseChannel(s, choice)),
                 selected: choice == selected,
@@ -252,13 +266,19 @@ class _PolicyEditorState extends State<_PolicyEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _channels(item.channel, (value) => _update(id, value, held), inherit: true),
+        _channels(
+          item.channel,
+          (value) => _update(id, value, held),
+          inherit: true,
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(s.repoReleaseHold),
           subtitle: Text(s.repoReleaseHeldHint),
           value: held,
-          onChanged: _saving ? null : (value) => _update(id, item.channel, value),
+          onChanged: _saving
+              ? null
+              : (value) => _update(id, item.channel, value),
         ),
       ],
     );
@@ -287,7 +307,10 @@ class _PolicyEditorState extends State<_PolicyEditor> {
                 ),
                 const SizedBox(height: Space.md),
                 Text(s.repoReleasePrimary, style: theme.textTheme.labelLarge),
-                SelectableText(widget.url.toString(), textDirection: TextDirection.ltr),
+                SelectableText(
+                  widget.url.toString(),
+                  textDirection: TextDirection.ltr,
+                ),
                 if (widget.pin == null) Text(s.repoReleasePinHint),
                 const SizedBox(height: Space.md),
                 if (package == null) ...[
@@ -299,21 +322,31 @@ class _PolicyEditorState extends State<_PolicyEditor> {
                       enabled: !_saving,
                       autocorrect: false,
                       enableSuggestions: false,
-                      keyboardType: field == _mirror ? TextInputType.url : TextInputType.text,
+                      keyboardType: field == _mirror
+                          ? TextInputType.url
+                          : TextInputType.text,
                       textDirection: TextDirection.ltr,
                       maxLines: 3,
                       minLines: 1,
                       decoration: InputDecoration(
-                        labelText: field == _key ? s.repoReleaseKey : s.repoReleaseMirror,
+                        labelText: field == _key
+                            ? s.repoReleaseKey
+                            : s.repoReleaseMirror,
                         border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: Space.md),
                   ],
-                  _channels(_channel, (value) => setState(() => _channel = value!)),
+                  _channels(
+                    _channel,
+                    (value) => setState(() => _channel = value!),
+                  ),
                   if (entries.isNotEmpty) ...[
                     const Divider(),
-                    Text(s.repoReleasePackage, style: theme.textTheme.titleMedium),
+                    Text(
+                      s.repoReleasePackage,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ],
                 ],
               ],
@@ -344,10 +377,15 @@ class _PolicyEditorState extends State<_PolicyEditor> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_error case final issue?)
-                Text(issue.label(s), style: TextStyle(color: theme.colorScheme.error)),
+                Text(
+                  issue.label(s),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
               const SizedBox(height: Space.md),
               FilledButton(
-                onPressed: _saving || package != null && _changed.isEmpty ? null : _save,
+                onPressed: _saving || package != null && _changed.isEmpty
+                    ? null
+                    : _save,
                 child: Text(s.repoReleaseApply),
               ),
               if (_saving) const LinearProgressIndicator(),

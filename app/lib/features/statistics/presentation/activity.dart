@@ -21,7 +21,10 @@ class _ActivityState extends State<_Activity> {
 
   Future<void> _pickDay() async {
     final days = widget.days;
-    final visible = (_selection ?? days.length - _offset - 1).clamp(0, days.length - 1);
+    final visible = (_selection ?? days.length - _offset - 1).clamp(
+      0,
+      days.length - 1,
+    );
     final available = {for (final day in days) day.day};
     final date = await showDatePicker(
       context: context,
@@ -96,7 +99,10 @@ class _ActivityState extends State<_Activity> {
                     onPressed: end == days.length
                         ? null
                         : () => _move(
-                            (days.length - end - columns).clamp(0, days.length - 1),
+                            (days.length - end - columns).clamp(
+                              0,
+                              days.length - 1,
+                            ),
                           ),
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),

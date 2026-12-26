@@ -476,8 +476,9 @@ class _PreviewComparisonState extends State<_PreviewComparison>
       final blocks = await reader.ruleChanges(before, after);
       if (current()) _blocks = blocks;
     } catch (error) {
-      if (current())
+      if (current()) {
         _issue = error is RuleFailure ? error.issue : RuleIssue.storage;
+      }
     } finally {
       WidgetsBinding.instance.removeObserver(this);
       if (mounted) {

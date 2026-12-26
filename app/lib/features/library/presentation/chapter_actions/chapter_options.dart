@@ -53,7 +53,9 @@ class _OptionsState extends State<_Options> {
     final save = action == ChapterViewAction.saveDefault;
     final chosen = save ? view.copyWith(filters: const {}) : widget.defaults!;
     final s = context.l10n;
-    final label = save ? s.bookFlowSaveChapterDefaults : s.bookFlowUseChapterDefaults;
+    final label = save
+        ? s.bookFlowSaveChapterDefaults
+        : s.bookFlowUseChapterDefaults;
     final approved = await confirmReaderAction(
       context,
       label,
@@ -106,10 +108,15 @@ class _OptionsState extends State<_Options> {
             view.order == order,
             view.copyWith(order: order),
           ),
-          if (view.order == order && (order == ChapterOrder.number ||
-              order == ChapterOrder.fetched || order == ChapterOrder.uploaded))
+          if (view.order == order &&
+              (order == ChapterOrder.number ||
+                  order == ChapterOrder.fetched ||
+                  order == ChapterOrder.uploaded))
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.xs),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.lg,
+                vertical: Space.xs,
+              ),
               child: Text(
                 strings.bookFlowMissingSortLast,
                 style: Theme.of(context).textTheme.bodySmall,
@@ -146,7 +153,8 @@ class _OptionsState extends State<_Options> {
         ],
       ],
       onReset: () => setState(() => view = const ChapterView()),
-      onApply: () => Navigator.pop(context, (action: ChapterViewAction.apply, view: view)),
+      onApply: () =>
+          Navigator.pop(context, (action: ChapterViewAction.apply, view: view)),
       applyLabel: strings.done,
     );
   }
@@ -190,7 +198,8 @@ class ChapterTools extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final customOrder = view.order != ChapterOrder.source || view.descending;
-    final customView = view.filters.isNotEmpty || customOrder || view.numbersOnly;
+    final customView =
+        view.filters.isNotEmpty || customOrder || view.numbersOnly;
     Widget tool(
       String label,
       IconData icon,
@@ -256,7 +265,9 @@ class ChapterTools extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                tooltip: view.descending ? strings.ascending : strings.descending,
+                tooltip: view.descending
+                    ? strings.ascending
+                    : strings.descending,
                 onPressed: active
                     ? () => onView(view.copyWith(descending: !view.descending))
                     : null,
@@ -272,7 +283,11 @@ class ChapterTools extends StatelessWidget {
                     onDownload,
                   ),
                 if (onLocate != null)
-                  tool(strings.findCurrentChapter, Icons.my_location_rounded, onLocate),
+                  tool(
+                    strings.findCurrentChapter,
+                    Icons.my_location_rounded,
+                    onLocate,
+                  ),
                 if (onFirstUnread != null)
                   tool(
                     customOrder || search != null || view.filters.isNotEmpty
@@ -289,17 +304,21 @@ class ChapterTools extends StatelessWidget {
                   ),
                 tool(
                   search == null ? strings.searchChapters : strings.closeSearch,
-                  search == null ? Icons.search_rounded : Icons.search_off_rounded,
+                  search == null
+                      ? Icons.search_rounded
+                      : Icons.search_off_rounded,
                   onSearch,
                   selected: search != null,
                 ),
                 tool(
                   strings.filterAndSort,
                   Icons.tune_rounded,
-                  onOptions ?? () async {
-                    final change = await chapterOptions(context, view);
-                    if (context.mounted && change != null) onView(change.view);
-                  },
+                  onOptions ??
+                      () async {
+                        final change = await chapterOptions(context, view);
+                        if (context.mounted && change != null)
+                          onView(change.view);
+                      },
                   selected: customView,
                 ),
               ],
@@ -331,9 +350,12 @@ class ChapterTools extends StatelessWidget {
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: search!,
                   builder: (_, value, _) => IconButton(
-                    tooltip: value.text.isEmpty ? strings.close : strings.clearSearch,
+                    tooltip: value.text.isEmpty
+                        ? strings.close
+                        : strings.clearSearch,
                     icon: const Icon(Icons.close),
-                    onPressed: !active && (!editingDuringRefresh || value.text.isEmpty)
+                    onPressed:
+                        !active && (!editingDuringRefresh || value.text.isEmpty)
                         ? null
                         : value.text.isEmpty
                         ? onSearch
@@ -357,9 +379,13 @@ class ChapterTools extends StatelessWidget {
                 InputChip(
                   key: ValueKey(filter.key),
                   avatar: Icon(
-                    filter.value ? Icons.check_rounded : Icons.visibility_off_outlined,
+                    filter.value
+                        ? Icons.check_rounded
+                        : Icons.visibility_off_outlined,
                     size: 18,
-                    semanticLabel: filter.value ? strings.chapterFilterOnly : strings.hide,
+                    semanticLabel: filter.value
+                        ? strings.chapterFilterOnly
+                        : strings.hide,
                   ),
                   label: Text(
                     filterLabel(strings, filter.key),

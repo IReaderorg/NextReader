@@ -152,16 +152,24 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     final session = security?.coverSession;
     final request = _loading;
     final Object library = widget.library;
-    final reading = library is LocalIssueStore ? ReadingScope.maybeOf(context) : null;
-    bool canInspect() => context.mounted && mounted &&
+    final reading = library is LocalIssueStore
+        ? ReadingScope.maybeOf(context)
+        : null;
+    bool canInspect() =>
+        context.mounted &&
+        mounted &&
         identical(library, widget.library) &&
         identical(security, SecurityScope.maybeOf(context)) &&
-        security?.sealed != true && security?.coverSession == session &&
-        identical(reading, ReadingScope.maybeOf(context)) && reading?.incognito == false;
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        reading?.incognito == false;
     final canCopy = !busy && _sourcesReady != null && security?.sealed != true;
     Future<void> copy(LocalIssueCounts? issues) async {
       // The lock and source visibility can change before the next frame.
-      if (!context.mounted || !mounted || !canCopy ||
+      if (!context.mounted ||
+          !mounted ||
+          !canCopy ||
           ModalRoute.isCurrentOf(context) != true ||
           !identical(security, SecurityScope.maybeOf(context)) ||
           security?.sealed == true ||

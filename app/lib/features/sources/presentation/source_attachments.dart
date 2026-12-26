@@ -27,8 +27,14 @@ typedef _Access = ({
 });
 
 final class _Selection {
-  const _Selection(this.access, this.installation, this.backend, this.book,
-      this.bookId, this.revision);
+  const _Selection(
+    this.access,
+    this.installation,
+    this.backend,
+    this.book,
+    this.bookId,
+    this.revision,
+  );
 
   final _Access access;
   final InstalledSource installation;
@@ -47,7 +53,10 @@ final class _Selection {
     if (!current) return false;
     if (bookId == null) return true;
     final link = await access.library.library.linkedCatalog(source.id, book);
-    return current && link != null && link.book.id == bookId && link.revision == revision;
+    return current &&
+        link != null &&
+        link.book.id == bookId &&
+        link.revision == revision;
   }
 }
 
@@ -56,19 +65,18 @@ final class _Selection {
 class SourceAttachmentAction extends StatefulWidget {
   const SourceAttachmentAction({
     super.key,
-    required LinkedBookReference link,
-    required int bookId,
+    required LinkedBookReference this._link,
+    required int this._bookId,
     required BuildContext bookContext,
-  }) : _link = link,
-       _bookId = bookId,
-       _owner = bookContext,
+  }) : _owner = bookContext,
        _match = null;
 
-  const SourceAttachmentAction.forSource({super.key, required BookMatch match})
-    : _match = match,
-      _link = null,
-      _bookId = null,
-      _owner = null;
+  const SourceAttachmentAction.forSource({
+    super.key,
+    required BookMatch this._match,
+  }) : _link = null,
+       _bookId = null,
+       _owner = null;
 
   final LinkedBookReference? _link;
   final int? _bookId;
@@ -98,9 +106,18 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
         : null;
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
-    final access = library != null && security != null && reading != null &&
-            !security.sealed && !reading.incognito
-        ? (library: library, security: security, reading: reading, session: security.coverSession)
+    final access =
+        library != null &&
+            security != null &&
+            reading != null &&
+            !security.sealed &&
+            !reading.incognito
+        ? (
+            library: library,
+            security: security,
+            reading: reading,
+            session: security.coverSession,
+          )
         : null;
     if (_access == access) return;
     _changes?.cancel();
@@ -127,7 +144,9 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
     _generation++;
     final previous = _request;
     _request = null;
-    if (previous != null) unawaited(previous.cancel().catchError((Object _) {}));
+    if (previous != null) {
+      unawaited(previous.cancel().catchError((Object _) {}));
+    }
   }
 
   void _schedule() {
@@ -145,7 +164,11 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
     });
   }
 
-  Future<void> _load(_Access access, SourceAttachments store, int generation) async {
+  Future<void> _load(
+    _Access access,
+    SourceAttachments store,
+    int generation,
+  ) async {
     final registry = access.library.registry;
     bool active() => mounted && generation == _generation;
     try {
@@ -158,11 +181,17 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
           installed.source.adult ||
           installed.source.sha256.isEmpty ||
           installed.source.base.origin != book.origin ||
-          widget._match != null && !identical(installed.source, widget._match!.source)) {
+          widget._match != null &&
+              !identical(installed.source, widget._match!.source)) {
         return;
       }
       final selection = _Selection(
-        access, installed, store, book, widget._bookId, widget._link?.revision,
+        access,
+        installed,
+        store,
+        book,
+        widget._bookId,
+        widget._link?.revision,
       );
       final request = _request = store.attachmentCatalog(
         installed.source,
@@ -205,8 +234,13 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
       if (!owner.mounted) return;
       unawaited(_showFiles(owner, selection, catalog));
     }
+
     if (widget._owner != null) {
-      return ActionTile(icon: Icons.file_download_outlined, title: title, onTap: open);
+      return ActionTile(
+        icon: Icons.file_download_outlined,
+        title: title,
+        onTap: open,
+      );
     }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.sm),
@@ -232,30 +266,57 @@ Future<void> saveIllustratedChapter(
   required SourceAttachment item,
   required bool Function() current,
 }) async {
-  final library = context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
+  final library = context
+      .getInheritedWidgetOfExactType<DownloadScope>()
+      ?.downloads;
   final security = SecurityScope.maybeOf(context);
   final reading = ReadingScope.maybeOf(context);
-  if (library == null || security == null || reading == null ||
-      security.sealed || reading.incognito || !current()) return;
+  if (library == null ||
+      security == null ||
+      reading == null ||
+      security.sealed ||
+      reading.incognito ||
+      !current()) {
+    return;
+  }
   final Object backend = library.registry.repository;
   final entry = library.registry.find(source.id);
-  if (backend is! SourceAttachments || entry == null ||
-      !entry.enabled || source.adult || !identical(entry.source, source)) {
+  if (backend is! SourceAttachments ||
+      entry == null ||
+      !entry.enabled ||
+      source.adult ||
+      !identical(entry.source, source)) {
     notify(context, context.l10n.attachmentExpired);
     return;
   }
-  final access = (library: library, security: security, reading: reading, session: security.coverSession);
+  final access = (
+    library: library,
+    security: security,
+    reading: reading,
+    session: security.coverSession,
+  );
   try {
-    final link = bookId == null ? null : await library.library.linkedCatalog(source.id, book);
+    final link = bookId == null
+        ? null
+        : await library.library.linkedCatalog(source.id, book);
     if (!context.mounted || !current()) return;
-    final selection = _Selection(access, entry, backend, book, bookId, link?.revision);
+    final selection = _Selection(
+      access,
+      entry,
+      backend,
+      book,
+      bookId,
+      link?.revision,
+    );
     if (!selection.current || (bookId != null && link?.book.id != bookId)) {
       notify(context, context.l10n.attachmentExpired);
       return;
     }
     await _showFiles(context, selection, (items: [item], truncated: false));
   } catch (_) {
-    if (context.mounted && current()) notify(context, context.l10n.attachmentImportFailed);
+    if (context.mounted && current()) {
+      notify(context, context.l10n.attachmentImportFailed);
+    }
   }
 }
 
@@ -369,18 +430,21 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     if (_singleChapter) _selected = widget.catalog.items.single;
     _extractors = {
       for (final item in widget.catalog.items)
-        for (final id in item.extractors)
-          id: _access.library.registry.find(id),
+        for (final id in item.extractors) id: _access.library.registry.find(id),
     };
   }
 
-  bool get _singleChapter => widget.catalog.items.length == 1 &&
+  bool get _singleChapter =>
+      widget.catalog.items.length == 1 &&
       widget.catalog.items.single.libraryFormat == 'images';
 
   bool _extractorsActive(SourceAttachment? item) =>
-      item == null || item.extractors.every((id) {
+      item == null ||
+      item.extractors.every((id) {
         final entry = _extractors[id];
-        return entry != null && entry.enabled && !entry.source.adult &&
+        return entry != null &&
+            entry.enabled &&
+            !entry.source.adult &&
             identical(_access.library.registry.find(id), entry);
       });
 
@@ -418,8 +482,12 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
   }
 
   Future<void> _save(SourceAttachment item, {required bool toLibrary}) async {
-    if (_closed || _savedBook != null || _cancelSave != null || _selected != item ||
-        !_selection.current || (toLibrary ? item.libraryFormat == null : !item.canExport)) {
+    if (_closed ||
+        _savedBook != null ||
+        _cancelSave != null ||
+        _selected != item ||
+        !_selection.current ||
+        (toLibrary ? item.libraryFormat == null : !item.canExport)) {
       return;
     }
     if (!_extractorsActive(item)) {
@@ -430,12 +498,18 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     final generation = ++_generation;
     final lateResult = widget.onLateResult;
     bool present() =>
-        mounted && !_closed && generation == _generation && _selection.current &&
-        route?.isActive == true && _selected == item && _extractorsActive(item);
+        mounted &&
+        !_closed &&
+        generation == _generation &&
+        _selection.current &&
+        route?.isActive == true &&
+        _selected == item &&
+        _extractorsActive(item);
     bool active() => present() && route?.isCurrent == true;
     Future<bool> approved() async {
       if (!active() || !await _selection.matchesLink()) return false;
-      return active() && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      return active() &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     }
 
     Future<T> start<T>(AttachmentRequest<T> request) {
@@ -450,18 +524,22 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     _savingToLibrary = toLibrary;
     try {
       if (toLibrary) {
-        final id = await start(_selection.backend.importAttachment(
-          _selection.source,
-          _selection.book,
-          item,
-          approved: approved,
-          onCommitting: () {
-            if (!active() || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-              throw const SourceFailure(SourceIssue.cancelled);
-            }
-            setState(() => _committing = true);
-          },
-        ));
+        final id = await start(
+          _selection.backend.importAttachment(
+            _selection.source,
+            _selection.book,
+            item,
+            approved: approved,
+            onCommitting: () {
+              if (!active() ||
+                  WidgetsBinding.instance.lifecycleState !=
+                      AppLifecycleState.resumed) {
+                throw const SourceFailure(SourceIssue.cancelled);
+              }
+              setState(() => _committing = true);
+            },
+          ),
+        );
         if (id < 1 || id > 0xffffffff || id == _selection.bookId) {
           throw const SourceFailure(SourceIssue.catalogLibrary);
         }
@@ -473,12 +551,14 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
         }
         setState(() => _savedBook = id);
       } else {
-        final saved = await start(_selection.backend.exportAttachment(
-          _selection.source,
-          _selection.book,
-          item,
-          approved: approved,
-        ));
+        final saved = await start(
+          _selection.backend.exportAttachment(
+            _selection.source,
+            _selection.book,
+            item,
+            approved: approved,
+          ),
+        );
         if (!mounted || !active() || !saved) return;
         notify(context, context.l10n.attachmentSaved);
         Navigator.pop(context);
@@ -500,9 +580,13 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
   }
 
   String _failure(AppStrings s, SourceIssue issue) => switch (issue) {
-    SourceIssue.staleModule || SourceIssue.expired || SourceIssue.changed ||
-    SourceIssue.cancelled || SourceIssue.noLink => s.attachmentExpired,
-    SourceIssue.unavailable || SourceIssue.catalogLibrary when _savingToLibrary =>
+    SourceIssue.staleModule ||
+    SourceIssue.expired ||
+    SourceIssue.changed ||
+    SourceIssue.cancelled ||
+    SourceIssue.noLink => s.attachmentExpired,
+    SourceIssue.unavailable || SourceIssue.catalogLibrary
+        when _savingToLibrary =>
       s.attachmentImportFailed,
     SourceIssue.unavailable => s.attachmentFailed,
     SourceIssue.fileLimit when _savingToLibrary => s.attachmentImportLimit,
@@ -512,7 +596,8 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    if (_closed || !_selection.current ||
+    if (_closed ||
+        !_selection.current ||
         !identical(SecurityScope.maybeOf(context), _access.security) ||
         !identical(ReadingScope.maybeOf(context), _access.reading)) {
       _dismiss();
@@ -521,10 +606,7 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     final item = _selected;
     if (item == null) return _list(context);
     if (_savedBook case final id?) return _ready(context, item, id);
-    return PopScope<int>(
-      canPop: !_committing,
-      child: _review(context, item),
-    );
+    return PopScope<int>(canPop: !_committing, child: _review(context, item));
   }
 
   Widget _ready(BuildContext context, SourceAttachment item, int id) {
@@ -536,7 +618,10 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
       children: [
         Semantics(
           liveRegion: true,
-          child: Text(s.attachmentLibraryReady, style: theme.textTheme.titleLarge),
+          child: Text(
+            s.attachmentLibraryReady,
+            style: theme.textTheme.titleLarge,
+          ),
         ),
         const SizedBox(height: Space.sm),
         Text(item.title, style: theme.textTheme.titleMedium),
@@ -552,7 +637,8 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
             ),
             FilledButton.icon(
               onPressed: () {
-                if (!_closed && _selection.current &&
+                if (!_closed &&
+                    _selection.current &&
                     ModalRoute.of(context)?.isCurrent == true) {
                   Navigator.pop(context, id);
                 }
@@ -597,13 +683,15 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
             _ => Icons.description_outlined,
           }),
           title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([
-            _kind(s, item),
-            if (item.libraryFormat case final format?) format.toUpperCase(),
-            if (item.canExport && item.extension != item.libraryFormat)
-              item.extension.toUpperCase(),
-            if (item.language case final language?) language,
-          ].join(' · ')),
+          subtitle: Text(
+            [
+              _kind(s, item),
+              if (item.libraryFormat case final format?) format.toUpperCase(),
+              if (item.canExport && item.extension != item.libraryFormat)
+                item.extension.toUpperCase(),
+              ?item.language,
+            ].join(' · '),
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => setState(() {
             _selected = item;
@@ -631,16 +719,22 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
         ),
         const SizedBox(height: Space.md),
         Text(item.title, style: theme.textTheme.titleMedium),
-        Text([
-          _selection.source.name,
-          _kind(s, item),
-          if (item.language case final language?) language,
-        ].join(' · ')),
-        Text(item.size == 0 ? s.attachmentUnknownSize : s.attachmentSize(item.size)),
+        Text(
+          [_selection.source.name, _kind(s, item), ?item.language].join(' · '),
+        ),
+        Text(
+          item.size == 0
+              ? s.attachmentUnknownSize
+              : s.attachmentSize(item.size),
+        ),
         if (item.libraryFormat case final format?) ...[
           const SizedBox(height: Space.md),
-          Text(format == 'images' ? s.attachmentSaveToLibrary
-              : s.attachmentLibraryFormat(format.toUpperCase()), style: label),
+          Text(
+            format == 'images'
+                ? s.attachmentSaveToLibrary
+                : s.attachmentLibraryFormat(format.toUpperCase()),
+            style: label,
+          ),
           Text(s.attachmentIndependent),
           Text(switch (format) {
             'images' => s.attachmentPageHint,
@@ -664,7 +758,10 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
             Text(id, textDirection: TextDirection.ltr),
         ],
         const Divider(),
-        Text(item.origins.isEmpty ? s.attachmentLocal : s.attachmentOrigins, style: label),
+        Text(
+          item.origins.isEmpty ? s.attachmentLocal : s.attachmentOrigins,
+          style: label,
+        ),
         for (final origin in item.origins)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Space.xs),
@@ -674,7 +771,10 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
           const SizedBox(height: Space.md),
           Semantics(
             liveRegion: true,
-            child: Text(_failure(s, issue), style: TextStyle(color: theme.colorScheme.error)),
+            child: Text(
+              _failure(s, issue),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ),
         ],
         const SizedBox(height: Space.lg),
@@ -690,21 +790,23 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
           runSpacing: Space.sm,
           children: [
             TextButton(
-              onPressed: _committing ? null : () {
-                if (_committing) return;
-                if (_singleChapter && _cancelSave == null) {
-                  Navigator.pop(context);
-                  return;
-                }
-                setState(() {
-                  if (_cancelSave != null) {
-                    _cancel();
-                  } else {
-                    _selected = null;
-                  }
-                  _issue = null;
-                });
-              },
+              onPressed: _committing
+                  ? null
+                  : () {
+                      if (_committing) return;
+                      if (_singleChapter && _cancelSave == null) {
+                        Navigator.pop(context);
+                        return;
+                      }
+                      setState(() {
+                        if (_cancelSave != null) {
+                          _cancel();
+                        } else {
+                          _selected = null;
+                        }
+                        _issue = null;
+                      });
+                    },
               child: Text(s.cancel),
             ),
             if (item.canExport && canImport)

@@ -119,10 +119,8 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.stopAtChapterEnd',
     'Playback stops at the end of this chapter.',
   );
-  String get listeningStopThisChapter => _text(
-    'listeningFlow.stopThisChapter',
-    'Stop at the end of this chapter',
-  );
+  String get listeningStopThisChapter =>
+      _text('listeningFlow.stopThisChapter', 'Stop at the end of this chapter');
   String get listeningStopThisChapterHint => _text(
     'listeningFlow.stopThisChapterHint',
     'This session only. Auto-next and the minutes timer stay unchanged.',
@@ -138,10 +136,8 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.captionsEarlier', 'Show captions earlier');
   String get videoCaptionsLater =>
       _text('listeningFlow.captionsLater', 'Show captions later');
-  String get listeningCacheReady => _text(
-    'listeningFlow.cacheReady',
-    'Ready offline with this voice',
-  );
+  String get listeningCacheReady =>
+      _text('listeningFlow.cacheReady', 'Ready offline with this voice');
   String get listeningCacheIncomplete => _text(
     'listeningFlow.cacheIncomplete',
     'Download the missing clips to finish this chapter offline.',
@@ -154,10 +150,8 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.cacheReadOnly',
     'You can check saved audio during playback. Stop playback to make changes.',
   );
-  String get listeningCacheScope => _text(
-    'listeningFlow.cacheScope',
-    'All books and voices',
-  );
+  String get listeningCacheScope =>
+      _text('listeningFlow.cacheScope', 'All books and voices');
   String get listeningCacheSelectionChanged => _text(
     'listeningFlow.cacheSelectionChanged',
     'The listening selection changed. Reopen the cache from the player.',
@@ -177,10 +171,8 @@ extension ListeningFlowStrings on AppStrings {
     '{0} of {1} clips downloaded in this attempt',
     [formatNumber(done), formatNumber(total)],
   );
-  String get listeningPauseCaptions => _text(
-    'listeningFlow.pauseCaptions',
-    'Pause translation',
-  );
+  String get listeningPauseCaptions =>
+      _text('listeningFlow.pauseCaptions', 'Pause translation');
   String get listeningResumeCaptions => _text(
     'listeningFlow.resumeCaptions',
     'Review and translate missing lines',
@@ -189,10 +181,8 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.showPartialCaptions',
     'Show available lines and use originals for the rest',
   );
-  String get listeningApplyCaptions => _text(
-    'listeningFlow.applyCaptions',
-    'Apply completed translation',
-  );
+  String get listeningApplyCaptions =>
+      _text('listeningFlow.applyCaptions', 'Apply completed translation');
   String get listeningCaptionReviewChanged => _text(
     'listeningFlow.captionReviewChanged',
     'The translation language or settings changed. Review the new settings to start a separate translation.',
@@ -219,34 +209,18 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.localPrivate',
     'Choose one or more files for your playlist. Your files stay on this device.',
   );
-  String get listeningChooseFiles => _text(
-    'listeningFlow.chooseFiles',
-    'Choose files',
-  );
-  String get listeningPreviousFile => _text(
-    'listeningFlow.previousFile',
-    'Previous file',
-  );
-  String get listeningNextFile => _text(
-    'listeningFlow.nextFile',
-    'Next file',
-  );
-  String get listeningQueueSearch => _text(
-    'listeningFlow.queueSearch',
-    'Find a file in this playlist',
-  );
-  String get listeningQueueMoveNext => _text(
-    'listeningFlow.queueMoveNext',
-    'Move after current file',
-  );
-  String get listeningQueueNext => _text(
-    'listeningFlow.queueNext',
-    'Up next',
-  );
-  String get listeningQueuePlaying => _text(
-    'listeningFlow.queuePlaying',
-    'Current file',
-  );
+  String get listeningChooseFiles =>
+      _text('listeningFlow.chooseFiles', 'Choose files');
+  String get listeningPreviousFile =>
+      _text('listeningFlow.previousFile', 'Previous file');
+  String get listeningNextFile => _text('listeningFlow.nextFile', 'Next file');
+  String get listeningQueueSearch =>
+      _text('listeningFlow.queueSearch', 'Find a file in this playlist');
+  String get listeningQueueMoveNext =>
+      _text('listeningFlow.queueMoveNext', 'Move after current file');
+  String get listeningQueueNext => _text('listeningFlow.queueNext', 'Up next');
+  String get listeningQueuePlaying =>
+      _text('listeningFlow.queuePlaying', 'Current file');
   String listeningUnavailableChapter(String title) => _text(
     'listeningFlow.unavailableChapter',
     '{0} is unavailable. Open the chapter list.',
@@ -264,18 +238,12 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.alignmentFailed',
     'Could not change subtitle timing.',
   );
-  String get listeningCaptionSaveDefault => _text(
-    'listeningFlow.captionSaveDefault',
-    'Save as default',
-  );
-  String get listeningCaptionUseSystem => _text(
-    'listeningFlow.captionUseSystem',
-    'Use system defaults',
-  );
-  String get listeningCaptionDefaultsSaved => _text(
-    'listeningFlow.captionDefaultsSaved',
-    'Subtitle defaults saved.',
-  );
+  String get listeningCaptionSaveDefault =>
+      _text('listeningFlow.captionSaveDefault', 'Save as default');
+  String get listeningCaptionUseSystem =>
+      _text('listeningFlow.captionUseSystem', 'Use system defaults');
+  String get listeningCaptionDefaultsSaved =>
+      _text('listeningFlow.captionDefaultsSaved', 'Subtitle defaults saved.');
   String get listeningCaptionDefaultsFailed => _text(
     'listeningFlow.captionDefaultsFailed',
     'Couldn’t save subtitle defaults.',
@@ -284,10 +252,8 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.captionDefaultScope',
     'Save the size and contrast for future videos. Using system defaults clears the saved style. Your device may use its own style in full screen.',
   );
-  String get listeningFindSpoken => _text(
-    'listeningFlow.findSpoken',
-    'Find in spoken text',
-  );
+  String get listeningFindSpoken =>
+      _text('listeningFlow.findSpoken', 'Find in spoken text');
   String get listeningFindHint => _text(
     'listeningFlow.findHint',
     'Select a match to move the listening position.',
@@ -361,8 +327,7 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.copyOriginal', 'Copy original');
   String get listeningCopyTranslation =>
       _text('listeningFlow.copyTranslation', 'Copy translation');
-  String get listeningCopyBoth =>
-      _text('listeningFlow.copyBoth', 'Copy both');
+  String get listeningCopyBoth => _text('listeningFlow.copyBoth', 'Copy both');
   String get listeningLineActions =>
       _text('listeningFlow.lineActions', 'Transcript line actions');
   String get listeningSelectPartialAudio => _text(
@@ -381,8 +346,7 @@ extension ListeningFlowStrings on AppStrings {
     '{0} ms later',
     ['\u2066${formatNumber(millis)}\u2069'],
   );
-  String get listeningGoToTime =>
-      _text('listeningFlow.goToTime', 'Go to time');
+  String get listeningGoToTime => _text('listeningFlow.goToTime', 'Go to time');
   String get listeningTimeHours => _text('listeningFlow.timeHours', 'Hours');
   String get listeningTimeMinutes =>
       _text('listeningFlow.timeMinutes', 'Minutes');
@@ -397,25 +361,19 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.timeUnavailable',
     'The duration is unavailable. Try again when the file has loaded.',
   );
-  String listeningTimeRange(String time) => _text(
-    'listeningFlow.timeRange',
-    'Enter a time from {0} to {1}.',
-    [
-      '\u2066${formatNumber(0)}:${formatNumber(0)}${formatNumber(0)}\u2069',
-      '\u2066$time\u2069',
-    ],
-  );
+  String listeningTimeRange(String time) =>
+      _text('listeningFlow.timeRange', 'Enter a time from {0} to {1}.', [
+        '\u2066${formatNumber(0)}:${formatNumber(0)}${formatNumber(0)}\u2069',
+        '\u2066$time\u2069',
+      ]);
   String listeningUpcomingRange(int first, int last) => first == last
-      ? _text(
-          'listeningFlow.upcomingSingle',
-          'Chapter {0}',
-          ['\u2066${formatNumber(first)}\u2069'],
-        )
-      : _text(
-          'listeningFlow.upcomingRange',
-          'Chapters {0}–{1}',
-          ['\u2066${formatNumber(first)}', '${formatNumber(last)}\u2069'],
-        );
+      ? _text('listeningFlow.upcomingSingle', 'Chapter {0}', [
+          '\u2066${formatNumber(first)}\u2069',
+        ])
+      : _text('listeningFlow.upcomingRange', 'Chapters {0}–{1}', [
+          '\u2066${formatNumber(first)}',
+          '${formatNumber(last)}\u2069',
+        ]);
   String get listeningPreviousGroup =>
       _text('listeningFlow.previousGroup', 'Previous group');
   String get listeningNextGroup =>

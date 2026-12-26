@@ -187,20 +187,28 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     bool visible() =>
         mounted &&
         route?.isActive == true &&
-        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier) &&
-        identical(reading, context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier) &&
+        identical(
+          security,
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+        ) &&
+        identical(
+          reading,
+          context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier,
+        ) &&
         reading?.incognito == private &&
         security?.sealed != true &&
         (!restricted || security?.session.adultLocked != true) &&
         security?.coverSession == session;
     var revoked = false;
     bool permitted() {
-      if (!visible() || !identical(registry.entries, snapshot) ||
+      if (!visible() ||
+          !identical(registry.entries, snapshot) ||
           !identical(registry.find(_id), before)) {
         revoked = true;
       }
       return !revoked;
     }
+
     bool current() => permitted() && route?.isCurrent == true;
     if (_busy || !visible() || route?.isCurrent != true) return;
     if (!permitted()) {
@@ -219,7 +227,8 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     var applyingSet = false;
     try {
       final group = known == null ? await registry.recoverySet(before) : null;
-      if (group != null) restricted = group.members.any((row) => row.current.source.adult);
+      if (group != null)
+        restricted = group.members.any((row) => row.current.source.adult);
       if (!mounted || !current()) {
         notice = _Notice.changed;
         return;
@@ -240,7 +249,9 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
         applyingSet = true;
         await group.restore(consent: approved);
         if (!mounted) return;
-        if (group.members.any((row) => row.current.source.id == _id && row.previous == null)) {
+        if (group.members.any(
+          (row) => row.current.source.id == _id && row.previous == null,
+        )) {
           // A newly installed companion can itself be the entry point. Its
           // review must not keep displaying a package that no longer exists.
           closed = true;
@@ -285,7 +296,8 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
       report = await _read();
       if (!mounted) return;
       final previous = candidate.previous.source;
-      notice = report != null &&
+      notice =
+          report != null &&
               report.sha256 == previous.sha256 &&
               report.version == previous.version &&
               report.enabled == before.enabled
@@ -556,7 +568,8 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
               entry: _item,
               registry: widget.registry,
             ),
-          if (widget.registry.repository case final SourceRequestControls controls)
+          if (widget.registry.repository
+              case final SourceRequestControls controls)
             SourceAccessSection(
               key: ObjectKey(_item),
               registry: widget.registry,
@@ -628,7 +641,9 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
               liveRegion: true,
               child: Text(
                 issue.label(s),
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
               ),
             ),
           ] else if (notice != null) ...[
@@ -692,7 +707,8 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                     final review = snapshot.data?.review;
                     if (review == null) {
                       final issue = snapshot.data?.issue;
-                      if (issue != null && _sourceIssue == null &&
+                      if (issue != null &&
+                          _sourceIssue == null &&
                           (issue == SourceIssue.rollbackInvalid ||
                               issue == SourceIssue.dependencyConflict)) {
                         return Text(

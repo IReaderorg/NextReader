@@ -17,7 +17,7 @@ void triggerHaptic(BuildContext context, {bool heavy = false}) {
 /// Don't run decorative transitions behind a picker or dialog.
 bool activeMotion(BuildContext context, {bool loading = false}) {
   if (MediaQuery.disableAnimationsOf(context) ||
-      !TickerMode.of(context) ||
+      !TickerMode.valuesOf(context).enabled ||
       ModalRoute.isCurrentOf(context) == false) {
     return false;
   }
@@ -35,7 +35,9 @@ class LoadingBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final animated = value == null && activeMotion(context, loading: true);
-    final bar = LinearProgressIndicator(value: value ?? (animated ? null : 0.35));
+    final bar = LinearProgressIndicator(
+      value: value ?? (animated ? null : 0.35),
+    );
     return Semantics(
       label: context.l10n.loading,
       excludeSemantics: !animated && value == null,

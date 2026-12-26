@@ -248,8 +248,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   Future<void> _approveLookup() async {
-    if (!_needsReview || _cancelLookup != null || !_canLookup(_revision))
+    if (!_needsReview || _cancelLookup != null || !_canLookup(_revision)) {
       return;
+    }
     final selection = widget.selection;
     final lookup = selection.lookup;
     if (lookup == null) return;
@@ -349,8 +350,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _positionMoved = true;
       return 0;
     }
-    if (_mode != 'webtoon')
+    if (_mode != 'webtoon') {
       return pages.length == 1 ? 0 : page / (pages.length - 1);
+    }
     // An edition may append pages after a previously completed chapter.
     // Keep an end marker inside its original page instead of skipping ahead.
     final offset = saved.offset == 1000000 && page < pages.length - 1
@@ -448,8 +450,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       );
       setState(() {
         _marking = false;
-        if (saved && chapter >= 0)
+        if (saved && chapter >= 0) {
           _marks?[chapter] = _bookmark(chapter) != null;
+        }
       });
     }
     if (!saved) {
@@ -498,8 +501,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     double position = 0,
     IllustratedPosition? saved,
   }) async {
-    if (!_authorized || _needsReview || index < 0 || index >= _chapters.length)
+    if (!_authorized ||
+        _needsReview ||
+        index < 0 ||
+        index >= _chapters.length) {
       return;
+    }
     final selection = widget.selection;
     final chapter = _catalog[index];
     final catalog = _resolved;
@@ -525,8 +532,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           chapter.key,
         );
       } else {
-        if (!_canLookup(revision))
+        if (!_canLookup(revision)) {
           throw const SourceFailure(SourceIssue.cancelled);
+        }
         final request = selection.lookup!.resolveIllustratedPlan(
           selection.source,
           selection.book.url,
@@ -603,8 +611,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     }
     if (plan.textOmitted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_active && _plan == plan)
+        if (_active && _plan == plan) {
           notify(context, context.l10n.imageReaderTextOmitted);
+        }
       });
     }
     _pictures = (
@@ -776,8 +785,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     if (!_authorized ||
         !_readingStory ||
         plan != _plan ||
-        _location(plan).page == page)
+        _location(plan).page == page) {
       return;
+    }
     // Keep the gallery's coordinate system, including an offset in a long
     // strip when the reader simply switches views without changing pages.
     final count = plan.pages.length;
@@ -834,8 +844,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     } else if (saved != null && plan != null) {
       _positionMoved = false;
       final position = _restore(plan, saved);
-      if (_positionMoved)
+      if (_positionMoved) {
         notify(context, context.l10n.imageReaderPositionMoved);
+      }
       _position = position;
       _updateBookmark(plan);
       if (_readingStory) {
@@ -1130,8 +1141,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   returnToText: false,
                   followSource: _override == null,
                   onProgress: (progress) {
-                    if (_readingStory || pictures != _pictures || mode != _mode)
+                    if (_readingStory ||
+                        pictures != _pictures ||
+                        mode != _mode) {
                       return;
+                    }
                     _position = progress;
                     _positionMoved = false;
                     _updateBookmark(plan);

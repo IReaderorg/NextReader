@@ -130,7 +130,8 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     if (!_current) return;
     final query = section.needsQuery ? _input.text.trim() : null;
     if (query != null &&
-        (query.isEmpty || query.length > (section.kind == 'directLink' ? 4096 : 256))) {
+        (query.isEmpty ||
+            query.length > (section.kind == 'directLink' ? 4096 : 256))) {
       setState(() => _issue = SourceIssue.catalogInvalid);
       return;
     }
@@ -208,7 +209,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     setState(() => _filters = selected);
     // A user may set filters before entering a private search. Apply does not
     // submit an edited draft that has never been sent.
-    if (!widget.section.needsQuery || _history.isNotEmpty) _submit(widget.section);
+    if (!widget.section.needsQuery || _history.isNotEmpty) {
+      _submit(widget.section);
+    }
   }
 
   void _action(DiscoveryAction action) {
@@ -240,7 +243,8 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     final save = widget.onSave;
     final submitted = _history.last;
     final fromSearch = host.schema.sections.any(
-      (row) => row.key == submitted.section &&
+      (row) =>
+          row.key == submitted.section &&
           (row.kind == 'search' || row.kind == 'externalId'),
     );
     Navigator.of(context).push<void>(
@@ -266,13 +270,19 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     final page = _page;
     return Scaffold(
       appBar: AppBar(
-        title: Text(authorized ? widget.title ?? widget.section.label : s.sourceDiscover),
+        title: Text(
+          authorized ? widget.title ?? widget.section.label : s.sourceDiscover,
+        ),
         actions: [
           if (authorized && _host.filtered)
             IconButton(
               tooltip: s.filterAndSort,
               onPressed: _query == null ? _chooseFilters : null,
-              icon: Icon(_filtered ? Icons.filter_alt_rounded : Icons.filter_list_rounded),
+              icon: Icon(
+                _filtered
+                    ? Icons.filter_alt_rounded
+                    : Icons.filter_list_rounded,
+              ),
             ),
         ],
       ),
@@ -285,7 +295,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
                 itemCount: (page?.items.length ?? 0) + 2,
                 itemBuilder: (context, index) {
                   if (index == 0) return _header(context);
-                  if (page == null || index > page.items.length) return _footer(context);
+                  if (page == null || index > page.items.length) {
+                    return _footer(context);
+                  }
                   return _result(context, page.items[index - 1]);
                 },
               ),
@@ -314,7 +326,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
           autocorrect: false,
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
-          keyboardType: section.kind == 'directLink' ? TextInputType.url : TextInputType.text,
+          keyboardType: section.kind == 'directLink'
+              ? TextInputType.url
+              : TextInputType.text,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: label,
@@ -361,11 +375,16 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     final s = context.l10n;
     final issue = _issue;
     final page = _page;
-    final actions = page?.actions.where((row) => _host.target(row) != null).toList();
-    final suggestions = widget.section.kind == 'search' || widget.section.kind == 'suggest'
+    final actions = page?.actions
+        .where((row) => _host.target(row) != null)
+        .toList();
+    final suggestions =
+        widget.section.kind == 'search' || widget.section.kind == 'suggest'
         ? page?.suggestions ?? const <String>[]
         : const <String>[];
-    final search = widget.section.kind == 'search' ? widget.section : _section('search');
+    final search = widget.section.kind == 'search'
+        ? widget.section
+        : _section('search');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -397,7 +416,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
             SectionHeader(s.sourceDiscoverSuggestions),
             for (final suggestion in suggestions)
               ListTile(
-                leading: Icon(search == null ? Icons.edit_outlined : Icons.search),
+                leading: Icon(
+                  search == null ? Icons.edit_outlined : Icons.search,
+                ),
                 title: Text(suggestion),
                 onTap: () {
                   _input.text = suggestion;
@@ -421,8 +442,13 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
             ),
             const SizedBox(height: Space.md),
           ],
-          if (suggestions.isEmpty && page.items.isEmpty && (actions?.isEmpty ?? true))
-            SourceMessage(s.sourceDiscoverEmpty, icon: Icons.search_off_rounded),
+          if (suggestions.isEmpty &&
+              page.items.isEmpty &&
+              (actions?.isEmpty ?? true))
+            SourceMessage(
+              s.sourceDiscoverEmpty,
+              icon: Icons.search_off_rounded,
+            ),
         ],
       ],
     );
@@ -444,13 +470,16 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
       'franchise' => s.sourceRelationFranchise,
       _ => null,
     };
-    final edition = _host.schema.editions
-        .where((option) => option.key == item.edition)
-        .firstOrNull?.label ?? item.edition;
+    final edition =
+        _host.schema.editions
+            .where((option) => option.key == item.edition)
+            .firstOrNull
+            ?.label ??
+        item.edition;
     final metadata = [
       if (item.position case final position?) '#${s.formatNumber(position)}',
-      if (relation != null) relation,
-      if (edition != null) edition,
+      ?relation,
+      ?edition,
       if (item.releaseAt case final date?)
         [
           local.formatMediumDate(date),
@@ -471,14 +500,20 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (metadata.isNotEmpty)
-                  Text(metadata.join(' · '), style: Theme.of(context).textTheme.labelMedium),
+                  Text(
+                    metadata.join(' · '),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
                 if (item.summary case final summary?)
                   Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
       trailing: item.chapterUrl == null
           ? null
-          : Icon(Icons.menu_book_outlined, semanticLabel: s.sourceDiscoverSelected),
+          : Icon(
+              Icons.menu_book_outlined,
+              semanticLabel: s.sourceDiscoverSelected,
+            ),
       onTap: () => _details(item),
     );
   }
@@ -495,7 +530,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
             onPressed: _query == null ? _previous : null,
             child: Text(s.sourceDiscoverPrevious),
           ),
-        if (next != null && next.isNotEmpty && !_history.any((row) => row.cursor == next))
+        if (next != null &&
+            next.isNotEmpty &&
+            !_history.any((row) => row.cursor == next))
           FilledButton.tonal(
             onPressed: () => _next(next),
             child: Text(s.sourceDiscoverMore),

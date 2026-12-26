@@ -268,8 +268,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
           final prompt = ModalRoute.of(context);
           if (!_current(generation) || interrupted) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (prompt != null && prompt.isActive)
+              if (prompt != null && prompt.isActive) {
                 prompt.navigator?.removeRoute(prompt);
+              }
             });
             return const SizedBox.shrink();
           }

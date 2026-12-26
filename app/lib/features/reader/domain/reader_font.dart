@@ -1,6 +1,14 @@
 import 'dart:typed_data';
 
-enum ReaderFontOperation { pick, save, register, read, selection, collect, cancel }
+enum ReaderFontOperation {
+  pick,
+  save,
+  register,
+  read,
+  selection,
+  collect,
+  cancel,
+}
 
 class ReaderFontFailure implements Exception {
   const ReaderFontFailure([
@@ -112,5 +120,9 @@ typedef FontPreviewRequest = ({
 });
 
 abstract interface class CancellableFontPreviews implements FontCatalog {
-  FontPreviewRequest previewRequest(String family, String variant, String script);
+  FontPreviewRequest previewRequest(
+    String family,
+    String variant,
+    String script,
+  );
 }

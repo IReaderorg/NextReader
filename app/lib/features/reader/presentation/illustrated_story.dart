@@ -44,18 +44,27 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
   final _jump = ImagePageJump();
   final _ratios = <int, double>{};
 
-  void _learnAspect(int page, double ratio, BuildContext slot, StateSetter redraw) {
+  void _learnAspect(
+    int page,
+    double ratio,
+    BuildContext slot,
+    StateSetter redraw,
+  ) {
     if (!ratio.isFinite || ratio <= 0 || _ratios.containsKey(page)) return;
     _ratios[page] = ratio;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && slot.mounted && _current == page && (ratio - 4 / 3).abs() > .001) {
+      if (mounted &&
+          slot.mounted &&
+          _current == page &&
+          (ratio - 4 / 3).abs() > .001) {
         redraw(() {});
       }
     });
   }
 
   int get _last => widget.plan.pages.length - 1;
-  bool get _animate => widget.options.animate && !MediaQuery.disableAnimationsOf(context);
+  bool get _animate =>
+      widget.options.animate && !MediaQuery.disableAnimationsOf(context);
 
   @override
   void dispose() {
@@ -108,10 +117,19 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
       final current = _column.position;
       if (current.hasContentDimensions) {
         final delta = current.viewportDimension * (forward ? .85 : -.85);
-        final offset = (current.pixels + delta).clamp(0.0, current.maxScrollExtent);
+        final offset = (current.pixels + delta).clamp(
+          0.0,
+          current.maxScrollExtent,
+        );
         if ((offset - current.pixels).abs() >= .5) {
           if (_animate) {
-            unawaited(current.animateTo(offset, duration: duration, curve: Curves.easeOutCubic));
+            unawaited(
+              current.animateTo(
+                offset,
+                duration: duration,
+                curve: Curves.easeOutCubic,
+              ),
+            );
           } else {
             current.jumpTo(offset);
           }
@@ -121,14 +139,18 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     }
     final next = _current + (forward ? 1 : -1);
     if (next < 0 || next > _last) {
-      widget.onBoundary(forward ? ReadingAction.forward : ReadingAction.backward);
+      widget.onBoundary(
+        forward ? ReadingAction.forward : ReadingAction.backward,
+      );
     } else if (_animate) {
       _turningTo = next;
-      unawaited(_pages.animateToPage(
-        next, duration: duration, curve: Curves.easeOutCubic,
-      ).whenComplete(() {
-        if (mounted && _turningTo == next) _turningTo = null;
-      }));
+      unawaited(
+        _pages
+            .animateToPage(next, duration: duration, curve: Curves.easeOutCubic)
+            .whenComplete(() {
+              if (mounted && _turningTo == next) _turningTo = null;
+            }),
+      );
     } else {
       seek(next);
     }
@@ -170,34 +192,44 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
                   ),
                   child: StatefulBuilder(
                     builder: (slot, redraw) => AspectRatio(
-                    aspectRatio: page.width > 0 && page.height > 0
-                        ? page.width / page.height
-                        : 1 / (_ratios[index] ?? 4 / 3),
-                    child: ReaderTouchSurface.action(
-                      child: Semantics(
-                        button: true,
-                        label: context.l10n.imageReaderImagesOnly,
-                        child: InkWell(
-                          onTap: active ? widget.onGallery : null,
-                          child: widget.pictures.page(
-                            index,
-                            onAspect: active && (page.width <= 0 || page.height <= 0) &&
-                                    !_ratios.containsKey(index)
-                                ? (page, ratio) => _learnAspect(page, ratio, slot, redraw)
-                                : null,
+                      aspectRatio: page.width > 0 && page.height > 0
+                          ? page.width / page.height
+                          : 1 / (_ratios[index] ?? 4 / 3),
+                      child: ReaderTouchSurface.action(
+                        child: Semantics(
+                          button: true,
+                          label: context.l10n.imageReaderImagesOnly,
+                          child: InkWell(
+                            onTap: active ? widget.onGallery : null,
+                            child: widget.pictures.page(
+                              index,
+                              onAspect:
+                                  active &&
+                                      (page.width <= 0 || page.height <= 0) &&
+                                      !_ratios.containsKey(index)
+                                  ? (page, ratio) =>
+                                        _learnAspect(page, ratio, slot, redraw)
+                                  : null,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  ),
                 ),
               ),
             );
           }
-          final text = row < image ? page.beforeText[row] : page.afterText[row - image - 1];
+          final text = row < image
+              ? page.beforeText[row]
+              : page.afterText[row - image - 1];
           return Padding(
-            padding: EdgeInsets.fromLTRB(side, row == 0 || row == image + 1 ? 0 : gap, right, 0),
+            padding: EdgeInsets.fromLTRB(
+              side,
+              row == 0 || row == image + 1 ? 0 : gap,
+              right,
+              0,
+            ),
             child: ChapterBody(text: text),
           );
         },
@@ -227,7 +259,8 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
             value: value,
             divisions: _last < 40 ? _last : null,
             label: ratio,
-            semanticFormatterCallback: (v) => s.imageReaderPage(number(v), _last + 1),
+            semanticFormatterCallback: (v) =>
+                s.imageReaderPage(number(v), _last + 1),
             onChanged: (v) => _drag.value = v,
             onChangeEnd: (v) {
               _drag.value = null;
@@ -275,7 +308,9 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
             ),
             IconButton(
               tooltip: first ? s.previousChapter : s.imageReaderPrevious,
-              onPressed: first && widget.firstChapter ? null : () => step(false),
+              onPressed: first && widget.firstChapter
+                  ? null
+                  : () => step(false),
               icon: const Icon(Icons.arrow_back_rounded),
             ),
             Expanded(
@@ -285,11 +320,17 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
               ),
             ),
             IconButton(
-              tooltip: !last ? s.nextPage : widget.lastChapter ? s.bookFinish : s.nextChapter,
+              tooltip: !last
+                  ? s.nextPage
+                  : widget.lastChapter
+                  ? s.bookFinish
+                  : s.nextChapter,
               onPressed: () => step(true),
-              icon: Icon(last && widget.lastChapter
-                  ? Icons.done_rounded
-                  : Icons.arrow_forward_rounded),
+              icon: Icon(
+                last && widget.lastChapter
+                    ? Icons.done_rounded
+                    : Icons.arrow_forward_rounded,
+              ),
             ),
           ],
         ),
@@ -310,7 +351,8 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
         onAction: widget.onAction,
         child: PageView.builder(
           controller: _pages,
-          reverse: widget.rtl != (Directionality.of(context) == TextDirection.rtl),
+          reverse:
+              widget.rtl != (Directionality.of(context) == TextDirection.rtl),
           itemCount: _last + 1,
           onPageChanged: _changed,
           itemBuilder: _page,
@@ -319,7 +361,11 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     );
     return Column(
       children: [
-        Expanded(child: settings == null ? body : ReaderPaper(settings: settings, child: body)),
+        Expanded(
+          child: settings == null
+              ? body
+              : ReaderPaper(settings: settings, child: body),
+        ),
         if (widget.chrome) _controls(context),
       ],
     );

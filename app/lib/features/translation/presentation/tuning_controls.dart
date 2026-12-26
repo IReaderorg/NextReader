@@ -11,11 +11,18 @@ String translationLimitsLabel(
   TranslationTuning? tuning,
   SavedTranslationModel? saved,
 }) {
-  String limit(int? value) => value == null || value == 0 ? s.auto : s.formatNumber(value);
+  String limit(int? value) =>
+      value == null || value == 0 ? s.auto : s.formatNumber(value);
   return [
     if (provider.usesModel)
-      s.communityPair(s.tuningContext, limit(tuning?.contextTokens ?? saved?.contextTokens)),
-    s.communityPair(s.tuningParagraphs, limit(tuning?.paragraphs ?? saved?.paragraphs)),
+      s.communityPair(
+        s.tuningContext,
+        limit(tuning?.contextTokens ?? saved?.contextTokens),
+      ),
+    s.communityPair(
+      s.tuningParagraphs,
+      limit(tuning?.paragraphs ?? saved?.paragraphs),
+    ),
   ].join('\n');
 }
 
@@ -120,7 +127,9 @@ class _TuningState extends State<TranslationTuningControls> {
               current: current,
             ),
           );
-          if (mounted && result != null && ModalRoute.of(context)?.isCurrent == true) {
+          if (mounted &&
+              result != null &&
+              ModalRoute.of(context)?.isCurrent == true) {
             select(result);
           }
         },

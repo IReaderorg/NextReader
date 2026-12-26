@@ -83,7 +83,11 @@ class _HallReaderDetail extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final s = context.l10n;
-    final name = _rankName(s, entry.username, entry.isCurrentUser && !incognito);
+    final name = _rankName(
+      s,
+      entry.username,
+      entry.isCurrentUser && !incognito,
+    );
     final level = s.communityLevelShort(s.formatNumber(entry.level));
     final medal = _medal(colors, entry.rank);
     final minutes = entry.totalReadingTimeMinutes;

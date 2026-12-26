@@ -160,8 +160,9 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         ],
       );
     }
-    if (!_ready)
+    if (!_ready) {
       return LinearProgressIndicator(semanticsLabel: s.cloudSchedule);
+    }
     final status = _status;
     if (status == null) return Text(s.cloudManualBackup);
     final active = status.state == DeviceBackupState.active;
@@ -416,8 +417,9 @@ Future<_ScheduleApproval?> _approval(
           actions: [
             TextButton(
               onPressed: () {
-                if (ModalRoute.isCurrentOf(context) == true)
+                if (ModalRoute.isCurrentOf(context) == true) {
                   Navigator.pop(context);
+                }
               },
               child: Text(s.cancel),
             ),

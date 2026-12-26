@@ -63,9 +63,12 @@ final class _EnabledPlugin extends InstalledPlugin {
   // The host binds the selection key to the repository and ID, and the
   // digest to the entire validated package, including its preset values.
   bool matches(PluginPackage package) =>
-      selectionKey.isNotEmpty && selectionKey == package.selectionKey &&
-      sha256.length == 64 && sha256 == package.info.sha256 &&
-      id == package.info.id && version == package.info.version &&
+      selectionKey.isNotEmpty &&
+      selectionKey == package.selectionKey &&
+      sha256.length == 64 &&
+      sha256 == package.info.sha256 &&
+      id == package.info.id &&
+      version == package.info.version &&
       toolKind == package.info.toolKind;
 
   @override
@@ -165,7 +168,9 @@ final class PluginController extends ChangeNotifier {
     for (final package in value.installed) {
       if (!package.enabled) continue;
       final item = previous[package.selectionKey];
-      next.add(item != null && item.matches(package) ? item : _EnabledPlugin(package));
+      next.add(
+        item != null && item.matches(package) ? item : _EnabledPlugin(package),
+      );
     }
     // Revision guards and management see every accepted change. Keep the
     // inherited editor list stable for disabled or bookkeeping-only changes.
@@ -208,7 +213,8 @@ class PluginScope extends InheritedWidget {
   final List<InstalledPlugin> enabled;
   final PluginController? controller;
   final Future<void> Function(BuildContext, PluginKind)? configure;
-  final Future<void> Function(BuildContext context, String sourceId)? openSource;
+  final Future<void> Function(BuildContext context, String sourceId)?
+  openSource;
 
   static PluginScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PluginScope>();

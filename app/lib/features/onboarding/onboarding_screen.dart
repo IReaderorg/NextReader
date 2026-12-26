@@ -107,8 +107,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     child: CallbackShortcuts(
       bindings: {
         if (_flow.step != SetupStep.welcome)
-          const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
-              () => _move(_flow.back),
+          const SingleActivator(
+            LogicalKeyboardKey.escape,
+            includeRepeats: false,
+          ): () =>
+              _move(_flow.back),
       },
       child: Focus(
         autofocus: true,

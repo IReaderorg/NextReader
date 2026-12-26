@@ -127,28 +127,27 @@ Future<T?> sheet<T>(
   BuildContext context,
   Widget child, {
   bool enableDrag = true,
-}) =>
-    showModalBottomSheet<T>(
-      context: context,
-      enableDrag: enableDrag,
-      showDragHandle: enableDrag ? null : false,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 620),
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .82,
-          ),
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: child,
-          ),
-        ),
+}) => showModalBottomSheet<T>(
+  context: context,
+  enableDrag: enableDrag,
+  showDragHandle: enableDrag ? null : false,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 620),
+  builder: (context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .82,
       ),
-    );
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: child,
+      ),
+    ),
+  ),
+);
 
 Future<bool> confirmReaderAction(
   BuildContext context,

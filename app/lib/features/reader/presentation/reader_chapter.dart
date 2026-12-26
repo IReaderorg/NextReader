@@ -67,61 +67,62 @@ class ReaderChapter extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!paged || !finding) ...[
-        if (settings.showPageNumber ||
-            settings.showCurrentTime ||
-            elapsed != null) ...[
-          DefaultTextStyle(
-            style: theme.textTheme.labelLarge!.copyWith(
-              color: theme.colorScheme.primary,
+          if (settings.showPageNumber ||
+              settings.showCurrentTime ||
+              elapsed != null) ...[
+            DefaultTextStyle(
+              style: theme.textTheme.labelLarge!.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: Space.sm,
+                children: [
+                  if (settings.showPageNumber)
+                    ReaderCounter(
+                      index: index,
+                      count: count,
+                      active: active,
+                      pages: pages,
+                      onJumpToPage: onJumpToPage,
+                      reserveSpace: pagedBarVisible,
+                      stabilizeWidth:
+                          paged &&
+                          (settings.showCurrentTime || elapsed != null),
+                    ),
+                  if (elapsed != null)
+                    active
+                        ? ReaderTime(
+                            elapsed: elapsed,
+                            estimatedMinutes: estimatedMinutes,
+                          )
+                        : const SizedBox.square(dimension: 24),
+                  if (settings.showCurrentTime) const ReaderTime(),
+                ],
+              ),
             ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: Space.sm,
-              children: [
-                if (settings.showPageNumber)
-                  ReaderCounter(
-                    index: index,
-                    count: count,
-                    active: active,
-                    pages: pages,
-                    onJumpToPage: onJumpToPage,
-                    reserveSpace: pagedBarVisible,
-                    stabilizeWidth: paged &&
-                        (settings.showCurrentTime || elapsed != null),
-                  ),
-                if (elapsed != null)
-                  active
-                      ? ReaderTime(
-                          elapsed: elapsed,
-                          estimatedMinutes: estimatedMinutes,
-                        )
-                      : const SizedBox.square(dimension: 24),
-                if (settings.showCurrentTime) const ReaderTime(),
-              ],
+            const SizedBox(height: Space.sm),
+          ],
+          Semantics(
+            container: !headerInViewport,
+            header: headerInViewport ? null : true,
+            excludeSemantics: headerInViewport,
+            // The dock already shows the chapter title. Avoid painting
+            // part of it underneath the bar, keeping the heading and height.
+            child: Opacity(
+              opacity: pagedBarVisible ? 0 : 1,
+              alwaysIncludeSemantics: true,
+              child: Text(
+                title,
+                style: paged
+                    ? theme.textTheme.titleMedium
+                    : theme.textTheme.headlineMedium,
+                maxLines: paged ? 1 : null,
+                overflow: paged ? TextOverflow.ellipsis : null,
+              ),
             ),
           ),
-          const SizedBox(height: Space.sm),
-        ],
-        Semantics(
-          container: !headerInViewport,
-          header: headerInViewport ? null : true,
-          excludeSemantics: headerInViewport,
-          // The dock already shows the chapter title. Avoid painting
-          // part of it underneath the bar, keeping the heading and height.
-          child: Opacity(
-            opacity: pagedBarVisible ? 0 : 1,
-            alwaysIncludeSemantics: true,
-            child: Text(
-              title,
-              style: paged
-                  ? theme.textTheme.titleMedium
-                  : theme.textTheme.headlineMedium,
-              maxLines: paged ? 1 : null,
-              overflow: paged ? TextOverflow.ellipsis : null,
-            ),
-          ),
-        ),
-        SizedBox(height: paged ? Space.sm : Space.section),
+          SizedBox(height: paged ? Space.sm : Space.section),
         ],
         if (paged) Expanded(child: body) else body,
       ],
@@ -204,7 +205,8 @@ class ReaderCounter extends StatelessWidget {
       ),
     );
     final action = onJumpToPage;
-    final value = active && !reserveSpace && page != null && total > 1 && action != null
+    final value =
+        active && !reserveSpace && page != null && total > 1 && action != null
         ? ReaderTouchSurface.action(
             child: Tooltip(
               message: strings.imageReaderJump,
@@ -217,11 +219,7 @@ class ReaderCounter extends StatelessWidget {
           )
         : counter;
     if (!stabilizeWidth) return value;
-    return _CounterSlot(
-      key: ValueKey(index),
-      total: page?.count,
-      child: value,
-    );
+    return _CounterSlot(key: ValueKey(index), total: page?.count, child: value);
   }
 
   @override
@@ -480,7 +478,9 @@ class _PullToContinueState extends State<PullToContinue>
     if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
     if (event is ScrollStartNotification) {
       _cancel();
-      if (_enabled && event.dragDetails != null && event.metrics.extentAfter <= 0.5) {
+      if (_enabled &&
+          event.dragDetails != null &&
+          event.metrics.extentAfter <= 0.5) {
         _travel = 0;
         // Keep the chapter generation captured by the original callback.
         _advance = widget.onNext;

@@ -81,7 +81,9 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
   }
 
   void _failed(Object error) {
-    final issue = error is BookUpdateFailure ? error.issue : BookUpdateIssue.storage;
+    final issue = error is BookUpdateFailure
+        ? error.issue
+        : BookUpdateIssue.storage;
     setState(() {
       _issue = issue;
       if (issue == BookUpdateIssue.stale) _policy = null;
@@ -99,9 +101,12 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
     final interval = _interval;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    if (_saving || policy == null || interval == null ||
+    if (_saving ||
+        policy == null ||
+        interval == null ||
         (_mode == policy.mode && interval == policy.intervalHours) ||
-        security?.sealed == true || ModalRoute.of(context)?.isCurrent != true) {
+        security?.sealed == true ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     final request = _request;
@@ -119,7 +124,8 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
       ));
       if (!mounted || request != _request) return;
       if (!identical(security, SecurityScope.maybeOf(context)) ||
-          security?.sealed == true || security?.coverSession != session ||
+          security?.sealed == true ||
+          security?.coverSession != session ||
           ModalRoute.of(context)?.isCurrent != true) {
         setState(() => _saving = false);
         await _load();
@@ -128,9 +134,11 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted || request != _request) return;
-      if (error is BookUpdateFailure && error.issue == BookUpdateIssue.stale &&
+      if (error is BookUpdateFailure &&
+          error.issue == BookUpdateIssue.stale &&
           identical(security, SecurityScope.maybeOf(context)) &&
-          security?.sealed != true && security?.coverSession == session) {
+          security?.sealed != true &&
+          security?.coverSession == session) {
         _draft = (mode: mode, hours: interval);
       }
       _failed(error);
@@ -146,7 +154,8 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
     final policy = _policy;
     final draft = _draft;
     final interval = _interval;
-    final changed = policy != null &&
+    final changed =
+        policy != null &&
         interval != null &&
         (_mode != policy.mode || interval != policy.intervalHours);
     final error = switch (_issue) {
@@ -172,10 +181,12 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
               BookUpdateMode.paused => s.bookUpdatePaused,
               BookUpdateMode.interval => s.bookFlowMinimumHours(draft.hours),
             },
-            onTap: _saving ? null : () => setState(() {
-              _setChoice(draft.mode, draft.hours);
-              _draft = null;
-            }),
+            onTap: _saving
+                ? null
+                : () => setState(() {
+                    _setChoice(draft.mode, draft.hours);
+                    _draft = null;
+                  }),
           ),
         if (policy != null)
           RadioGroup<BookUpdateMode>(
@@ -191,10 +202,26 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
             child: SettingsGroup(
               children: [
                 for (final (mode, title, hint) in [
-                  (BookUpdateMode.inherit, s.bookUpdateInherit, s.bookFlowInheritHint),
-                  (BookUpdateMode.manual, s.bookUpdateManual, s.bookUpdateManualHint),
-                  (BookUpdateMode.paused, s.bookUpdatePaused, s.bookUpdatePausedHint),
-                  (BookUpdateMode.interval, s.bookUpdateInterval, s.bookUpdateIntervalHint),
+                  (
+                    BookUpdateMode.inherit,
+                    s.bookUpdateInherit,
+                    s.bookFlowInheritHint,
+                  ),
+                  (
+                    BookUpdateMode.manual,
+                    s.bookUpdateManual,
+                    s.bookUpdateManualHint,
+                  ),
+                  (
+                    BookUpdateMode.paused,
+                    s.bookUpdatePaused,
+                    s.bookUpdatePausedHint,
+                  ),
+                  (
+                    BookUpdateMode.interval,
+                    s.bookUpdateInterval,
+                    s.bookUpdateIntervalHint,
+                  ),
                 ])
                   RadioListTile<BookUpdateMode>(
                     value: mode,
@@ -233,10 +260,12 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
                 ChoiceChip(
                   label: Text(s.bookFlowMinimumHours(hours)),
                   selected: interval == hours,
-                  onSelected: _saving ? null : (_) => setState(() {
-                    _setChoice(BookUpdateMode.interval, hours);
-                    _draft = null;
-                  }),
+                  onSelected: _saving
+                      ? null
+                      : (_) => setState(() {
+                          _setChoice(BookUpdateMode.interval, hours);
+                          _draft = null;
+                        }),
                 ),
             ],
           ),
@@ -247,7 +276,10 @@ class _BookUpdateSheetState extends State<BookUpdateSheet> {
           const SizedBox(height: Space.md),
           Semantics(
             liveRegion: true,
-            child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
+            child: Text(
+              error,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ),
         ],
         const SizedBox(height: Space.lg),

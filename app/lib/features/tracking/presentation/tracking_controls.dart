@@ -175,7 +175,8 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
                       ),
                     ),
                   ),
-                  if (expired || (reloadOnConflict && error == TrackIssue.conflict))
+                  if (expired ||
+                      (reloadOnConflict && error == TrackIssue.conflict))
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: Text(context.l10n.refresh),

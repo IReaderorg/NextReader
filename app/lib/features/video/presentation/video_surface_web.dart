@@ -155,8 +155,6 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
   }
 
   @override
-  Widget build(BuildContext context) => HtmlElementView.fromTagName(
-    tagName: 'iframe',
-    onElementCreated: _create,
-  );
+  Widget build(BuildContext context) =>
+      HtmlElementView.fromTagName(tagName: 'iframe', onElementCreated: _create);
 }

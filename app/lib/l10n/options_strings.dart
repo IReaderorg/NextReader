@@ -1,11 +1,11 @@
 part of 'app_strings.dart';
 
 extension OptionsStrings on AppStrings {
-  String settingsResultCount(int count) =>
-      _plural('options.settingsResultCount', count, const {
-        'one': '{0} result',
-        'other': '{0} results',
-      });
+  String settingsResultCount(int count) => _plural(
+    'options.settingsResultCount',
+    count,
+    const {'one': '{0} result', 'other': '{0} results'},
+  );
 
   String get optionsDownloadNew =>
       _text('options.downloadNew', 'Download new chapters');

@@ -197,8 +197,9 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     final routes = [_approval, _editor];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final route in routes) {
-        if (route != null && route.isActive)
+        if (route != null && route.isActive) {
           route.navigator?.removeRoute(route);
+        }
       }
     });
   }
@@ -424,8 +425,9 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   String _lastKnown(AppStrings s, Reading saved) {
     final score = _knownScore(saved);
     final status = saved.status.label(s);
-    if (score != null)
+    if (score != null) {
       return s.trackerReadingScore(status, saved.chapter, score);
+    }
     return [
       s.trackerReading(status, saved.chapter),
       if (_account.scores) s.trackerAccount(s.trackerScore, s.unknown),
@@ -446,8 +448,9 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   ].join('\n');
 
   Future<void> _restore(Reading saved) async {
-    if (blocked || !active || _reloadPending || !identical(saved, _link.last))
+    if (blocked || !active || _reloadPending || !identical(saved, _link.last)) {
       return;
+    }
     if (_dirty && !await _discard()) return;
     if (!mounted || !active || blocked || !identical(saved, _link.last)) return;
     setState(() {
@@ -461,8 +464,13 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
 
   Future<void> _send() async {
     final status = _status;
-    if (status == null || _needsReview || _reloadPending || blocked || !active)
+    if (status == null ||
+        _needsReview ||
+        _reloadPending ||
+        blocked ||
+        !active) {
       return;
+    }
     final value = int.tryParse(_chapter.text.trim(), radix: 10);
     // Only representable chapter input can cross either transport.
     if (value == null || value < 0 || value > 0x7fffffff) {

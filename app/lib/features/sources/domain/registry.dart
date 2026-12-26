@@ -17,7 +17,10 @@ abstract interface class SourceRepository {
 /// Local, digest-bound suggestions. Looking up an imported title never opens
 /// the source or authorizes a request.
 abstract interface class LegacySourceHints {
-  Future<({Source source, Uri url})?> legacyMatch(int bookId, List<Source> sources);
+  Future<({Source source, Uri url})?> legacyMatch(
+    int bookId,
+    List<Source> sources,
+  );
 }
 
 abstract interface class SourceVisibilityStore {
@@ -164,8 +167,11 @@ class SourceRegistry {
     operation: SourceOperation.rollback,
   );
 
-  static bool _sameInstallation(InstalledSource? live, InstalledSource expected,
-      {bool? enabled}) {
+  static bool _sameInstallation(
+    InstalledSource? live,
+    InstalledSource expected, {
+    bool? enabled,
+  }) {
     bool sameGrants(List<String> first, List<String> second) =>
         first.length == second.length &&
         first.indexed.every((entry) => second[entry.$1] == entry.$2);
@@ -212,19 +218,26 @@ class SourceRegistry {
       final current = member.current;
       final id = current.source.id;
       final previous = member.previous;
-      if (!seen.add(id.toLowerCase()) || current.source.sha256.isEmpty) throw _invalid;
+      if (!seen.add(id.toLowerCase()) || current.source.sha256.isEmpty)
+        throw _invalid;
       if (!allows(current.source.adult) ||
           (previous != null && !allows(previous.source.adult))) {
-        throw const SourceFailure(SourceIssue.locked, operation: SourceOperation.rollback);
+        throw const SourceFailure(
+          SourceIssue.locked,
+          operation: SourceOperation.rollback,
+        );
       }
       final live = find(id);
       if (live == null || !_sameInstallation(live, current)) throw _stale;
       bound.add((current: live, previous: previous));
       if (id == item.source.id) selected = true;
       if (previous == null) continue;
-      if (previous.source.id != id || previous.source.adult != current.source.adult ||
-          previous.enabled != current.enabled || previous.repository != current.repository ||
-          previous.source.sha256.isEmpty || previous.source.sha256 == current.source.sha256) {
+      if (previous.source.id != id ||
+          previous.source.adult != current.source.adult ||
+          previous.enabled != current.enabled ||
+          previous.repository != current.repository ||
+          previous.source.sha256.isEmpty ||
+          previous.source.sha256 == current.source.sha256) {
         throw _invalid;
       }
       restoring = true;
@@ -235,7 +248,8 @@ class SourceRegistry {
       members: members,
       restore: ({required bool consent}) async {
         if (_writing) throw const SourceFailure(SourceIssue.busy);
-        if (!consent || !identical(_entries, snapshot) || !_current(item)) throw _stale;
+        if (!consent || !identical(_entries, snapshot) || !_current(item))
+          throw _stale;
         _writing = true;
         try {
           await review.restore(consent: consent);
@@ -243,7 +257,9 @@ class SourceRegistry {
           // A hidden entry cannot count as a successful removal.
           for (final member in members) {
             final id = member.current.source.id.toLowerCase();
-            final matches = _all.where((row) => row.source.id.toLowerCase() == id);
+            final matches = _all.where(
+              (row) => row.source.id.toLowerCase() == id,
+            );
             final previous = member.previous;
             if (previous == null
                 ? matches.isNotEmpty
@@ -304,8 +320,16 @@ class SourceRegistry {
     try {
       final restored = await review.restore(consent: consent);
       await _reloadRecovery();
-      if (!_sameInstallation(restored, review.previous, enabled: item.enabled) ||
-          !_sameInstallation(find(previous.id), review.previous, enabled: item.enabled)) {
+      if (!_sameInstallation(
+            restored,
+            review.previous,
+            enabled: item.enabled,
+          ) ||
+          !_sameInstallation(
+            find(previous.id),
+            review.previous,
+            enabled: item.enabled,
+          )) {
         throw _unverified;
       }
     } finally {

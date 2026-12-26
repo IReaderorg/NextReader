@@ -28,10 +28,17 @@ class _PreferenceFields extends StatelessWidget {
       if (group case final header?) {
         sections.add(SectionHeader(header.label));
         if (header.hint case final hint?) {
-          sections.add(Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(Space.lg, 0, Space.lg, Space.sm),
-            child: Text(hint),
-          ));
+          sections.add(
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.sm,
+              ),
+              child: Text(hint),
+            ),
+          );
         }
       }
       sections.add(SettingsGroup(children: rows));
@@ -63,7 +70,7 @@ class _PreferenceFields extends StatelessWidget {
     final s = context.l10n;
     final kind = item.kind;
     final hint = [
-      if (item.hint case final text?) text,
+      ?item.hint,
       if (item.requiredValue) s.sourcePreferenceRequired,
     ];
     if (kind == SourcePreferenceKind.toggle) {
@@ -71,10 +78,13 @@ class _PreferenceFields extends StatelessWidget {
         title: Text(item.label),
         subtitle: hint.isEmpty ? null : Text(hint.join('\n')),
         value: item.values.singleOrNull == 'true',
-        onChanged: saving ? null : (value) => onChange(item, [value.toString()]),
+        onChanged: saving
+            ? null
+            : (value) => onChange(item, [value.toString()]),
       );
     }
-    if (kind == SourcePreferenceKind.login || kind == SourcePreferenceKind.secret) {
+    if (kind == SourcePreferenceKind.login ||
+        kind == SourcePreferenceKind.secret) {
       final secret = kind == SourcePreferenceKind.secret;
       final entry = registry.find(source.id);
       final origin = item.origin;
@@ -90,28 +100,41 @@ class _PreferenceFields extends StatelessWidget {
           source.sha256.length != 64 ||
           !source.effectiveOrigins.contains(origin)) {
         unavailable = s.sourcePreferenceAccessUnavailable;
-      } else if (security == null || security.sealed || reading?.incognito != false) {
+      } else if (security == null ||
+          security.sealed ||
+          reading?.incognito != false) {
         unavailable = s.sourceAccessPrivate;
       }
       return ListTile(
-        leading: Icon(secret ? Icons.key_outlined : Icons.account_circle_outlined),
+        leading: Icon(
+          secret ? Icons.key_outlined : Icons.account_circle_outlined,
+        ),
         title: Text(item.label),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (origin != null) Text(origin, textDirection: TextDirection.ltr),
-            Text(unavailable ?? (secret ? s.sourcePreferenceSecret : s.sourceAccountPreference)),
+            Text(
+              unavailable ??
+                  (secret
+                      ? s.sourcePreferenceSecret
+                      : s.sourceAccountPreference),
+            ),
             if (item.hint case final text?) Text(text),
           ],
         ),
-        trailing: unavailable == null ? const Icon(Icons.shield_outlined) : null,
+        trailing: unavailable == null
+            ? const Icon(Icons.shield_outlined)
+            : null,
         enabled: !saving && unavailable == null,
         onTap: saving || unavailable != null ? null : () => onChange(item),
       );
     }
     final value = switch (kind) {
       SourcePreferenceKind.text => item.values.singleOrNull ?? '',
-      SourcePreferenceKind.slider => s.formatNumber(int.parse(item.values.single)),
+      SourcePreferenceKind.slider => s.formatNumber(
+        int.parse(item.values.single),
+      ),
       _ => [
         for (final choice in item.choices)
           if (item.values.contains(choice.key)) choice.label,
@@ -129,7 +152,10 @@ class _PreferenceFields extends StatelessWidget {
         _ => Icons.radio_button_checked_rounded,
       },
       title: item.label,
-      subtitle: [value.isEmpty ? s.safeSettingsBlank : value, ...hint].join('\n'),
+      subtitle: [
+        value.isEmpty ? s.safeSettingsBlank : value,
+        ...hint,
+      ].join('\n'),
       onTap: saving ? null : () => onChange(item),
     );
   }
@@ -145,7 +171,9 @@ class _PreferenceEditor extends StatefulWidget {
 
 class _PreferenceEditorState extends State<_PreferenceEditor> {
   late final _selected = widget.item.values.toSet();
-  late final _text = TextEditingController(text: widget.item.values.singleOrNull);
+  late final _text = TextEditingController(
+    text: widget.item.values.singleOrNull,
+  );
   late int _number = int.parse(widget.item.values.single);
 
   @override
@@ -168,7 +196,8 @@ class _PreferenceEditorState extends State<_PreferenceEditor> {
         ? [_number.toString()]
         : _selected.toList();
     final tooLong = text && _text.text.runes.length > item.limit!;
-    final canSave = !tooLong &&
+    final canSave =
+        !tooLong &&
         (!item.requiredValue || values.isNotEmpty) &&
         !listEquals(values, item.values);
     return ListView(
@@ -197,7 +226,11 @@ class _PreferenceEditorState extends State<_PreferenceEditor> {
             ),
           ),
         ] else if (slider) ...[
-          Text(s.formatNumber(_number), textAlign: TextAlign.center, style: type.titleMedium),
+          Text(
+            s.formatNumber(_number),
+            textAlign: TextAlign.center,
+            style: type.titleMedium,
+          ),
           Slider(
             min: item.min!.toDouble(),
             max: item.max!.toDouble(),
@@ -213,7 +246,9 @@ class _PreferenceEditorState extends State<_PreferenceEditor> {
             CheckboxListTile(
               title: Text(choice.label),
               value: _selected.contains(choice.key),
-              onChanged: _selected.length >= item.limit! && !_selected.contains(choice.key)
+              onChanged:
+                  _selected.length >= item.limit! &&
+                      !_selected.contains(choice.key)
                   ? null
                   : (checked) => setState(() {
                       if (checked == true) {

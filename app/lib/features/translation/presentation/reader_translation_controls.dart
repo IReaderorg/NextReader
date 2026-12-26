@@ -252,7 +252,8 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
                     ] else if (data.savedModels[kind] case final saved?) ...[
                       if (saved.model.isNotEmpty) saved.model,
                       if (!kind.onDevice &&
-                          (saved.contextTokens != null || saved.paragraphs != null))
+                          (saved.contextTokens != null ||
+                              saved.paragraphs != null))
                         translationLimitsLabel(s, kind, saved: saved),
                     ],
                   ].join(' · '),
@@ -277,7 +278,6 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
       );
     },
   );
-
 }
 
 const _custom = '';
@@ -422,26 +422,28 @@ class _ReaderChoice<T extends Object> extends StatelessWidget {
                     enabled: onSelect != null,
                     label: title,
                     child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: Space.target),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: Space.md,
-                        end: Space.sm,
+                      constraints: const BoxConstraints(
+                        minHeight: Space.target,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: Space.md,
+                          end: Space.sm,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                          const Icon(Icons.arrow_drop_down),
-                        ],
+                            const Icon(Icons.arrow_drop_down),
+                          ],
+                        ),
                       ),
-                    ),
                     ),
                   ),
                 ),
@@ -484,11 +486,13 @@ class _ChoiceListState<T extends Object> extends State<_ChoiceList<T>> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final query = _query.text.trim().toLowerCase();
-    final matches = widget.options.where((option) {
-      return query.isEmpty ||
-          option.name.toLowerCase().contains(query) ||
-          option.detail.toLowerCase().contains(query);
-    }).toList(growable: false);
+    final matches = widget.options
+        .where((option) {
+          return query.isEmpty ||
+              option.name.toLowerCase().contains(query) ||
+              option.detail.toLowerCase().contains(query);
+        })
+        .toList(growable: false);
     void choose(_Option<T> option) {
       if (option.enabled && ModalRoute.isCurrentOf(context) == true) {
         Navigator.pop(context, option.value);
@@ -628,7 +632,11 @@ class _EngineStatus extends StatelessWidget {
                       ),
                     if (current != null && !current.provider.onDevice)
                       Text(
-                        translationLimitsLabel(s, current.provider, tuning: current.tuning),
+                        translationLimitsLabel(
+                          s,
+                          current.provider,
+                          tuning: current.tuning,
+                        ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onPrimaryContainer,
                         ),

@@ -34,13 +34,19 @@ Future<bool?> _confirmNotebookExport(
         final narrow = MediaQuery.sizeOf(context).width < 400;
         void finish(bool? choice) {
           if (ModalRoute.isCurrentOf(context) != true) return;
-          Navigator.pop<bool>(context, choice != null && current() ? choice : null);
+          Navigator.pop<bool>(
+            context,
+            choice != null && current() ? choice : null,
+          );
         }
 
         return AlertDialog(
           scrollable: true,
           insetPadding: narrow
-              ? const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.lg)
+              ? const EdgeInsets.symmetric(
+                  horizontal: Space.sm,
+                  vertical: Space.lg,
+                )
               : null,
           title: Text(s.readingFlowExportNotebook),
           content: Column(
@@ -89,9 +95,11 @@ Future<bool?> _confirmNotebookExport(
                       RadioListTile<bool>(
                         contentPadding: EdgeInsets.zero,
                         value: format,
-                        title: Text(format
-                            ? s.readingFlowExportMarkdown
-                            : s.readingFlowExportPlain),
+                        title: Text(
+                          format
+                              ? s.readingFlowExportMarkdown
+                              : s.readingFlowExportPlain,
+                        ),
                       ),
                   ],
                 ),

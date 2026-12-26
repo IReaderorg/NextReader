@@ -257,20 +257,24 @@ class _RepositoryPageState extends State<_RepositoryPage> {
     for (final row in catalog ?? const <PluginOffer>[]) {
       if (missing.isNotEmpty) missing.remove(row.id);
       final prior = installed[row.id];
-      if (prior != null && prior.repositoryUrl == _source &&
-          prior.info.sameKind(row) && prior.info.version < row.version) {
+      if (prior != null &&
+          prior.repositoryUrl == _source &&
+          prior.info.sameKind(row) &&
+          prior.info.version < row.version) {
         updates[row.id] = row;
       }
     }
     final filtered = _kind == null && _query.isEmpty
         ? catalog
-        : catalog?.where(
-            (info) =>
-                (_kind == null || _kind == info.kind) &&
-                (_query.isEmpty ||
-                    info.name.toLowerCase().contains(_query) ||
-                    info.id.toLowerCase().contains(_query)),
-          ).toList(growable: false);
+        : catalog
+              ?.where(
+                (info) =>
+                    (_kind == null || _kind == info.kind) &&
+                    (_query.isEmpty ||
+                        info.name.toLowerCase().contains(_query) ||
+                        info.id.toLowerCase().contains(_query)),
+              )
+              .toList(growable: false);
     return Scaffold(
       appBar: AppBar(
         title: Text(s.pluginBrowse),
@@ -330,7 +334,11 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                                     },
                             ),
                             if (checkingInstalled && updates.isEmpty)
-                              Text(missing.isNotEmpty ? s.pluginMissing : s.pluginCurrent),
+                              Text(
+                                missing.isNotEmpty
+                                    ? s.pluginMissing
+                                    : s.pluginCurrent,
+                              ),
                             if (catalog.isEmpty)
                               Text(s.pluginNoCatalog)
                             else ...[
@@ -341,7 +349,8 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                                 ),
                                 onChanged: (value) {
                                   final term = value.trim().toLowerCase();
-                                  if (term != _query) setState(() => _query = term);
+                                  if (term != _query)
+                                    setState(() => _query = term);
                                 },
                               ),
                               const SizedBox(height: Space.sm),

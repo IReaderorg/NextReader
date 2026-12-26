@@ -58,9 +58,12 @@ final class _CoverRead {
   bool _matches(BuildContext view) {
     if (!view.mounted) return false;
     final tile = view.widget;
-    return tile is BookCover && tile.library == key.library &&
-        tile.book.id == key.id && tile.book.hasCover &&
-        tile.book.fetchedAt == key.fetchedAt && tile.book.lastUpdated == key.updated;
+    return tile is BookCover &&
+        tile.library == key.library &&
+        tile.book.id == key.id &&
+        tile.book.hasCover &&
+        tile.book.fetchedAt == key.fetchedAt &&
+        tile.book.lastUpdated == key.updated;
   }
 
   bool get needed => viewers.any(_matches);
@@ -122,13 +125,17 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     int? artwork,
     bool hidden,
     bool sealed,
-  })? _session;
+  })?
+  _session;
 
   bool get _active {
     final session = _session;
     final owner = session?.owner;
-    return _foreground && _visible && session?.sealed != true &&
-        owner?.sealed != true && owner?.coverSession == session?.session &&
+    return _foreground &&
+        _visible &&
+        session?.sealed != true &&
+        owner?.sealed != true &&
+        owner?.coverSession == session?.session &&
         owner?.artRevision == session?.artwork;
   }
 
@@ -169,7 +176,8 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     );
     if (_session != next) _invalidate();
     _session = next;
-    _visible = TickerMode.valuesOf(context).enabled &&
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false;
     if (_active) _schedule();
   }
@@ -231,10 +239,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     super.dispose();
   }
 
-  Future<Uint8List?> read(
-    BuildContext viewer,
-    _CoverKey key,
-  ) {
+  Future<Uint8List?> read(BuildContext viewer, _CoverKey key) {
     if (!mounted || key.generation != _generation || _session?.sealed == true) {
       return SynchronousFuture<Uint8List?>(null);
     }
@@ -290,10 +295,13 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     }
     // Keep room for opening books and loading the next shelf page. Drop
     // transient rows from a fling before they reach the native bridge.
-    final limit = _trimmed ? 1 : widget.settings.maxPerformanceMode ? 2 : 3;
+    final limit = _trimmed
+        ? 1
+        : widget.settings.maxPerformanceMode
+        ? 2
+        : 3;
     final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
-    if (_orderedAt != frame &&
-        (_reading < limit || _waiting.length > 32)) {
+    if (_orderedAt != frame && (_reading < limit || _waiting.length > 32)) {
       // Stable partition once per layout, even when many reads finish
       // together. Retain mounted prefetch rows behind visible copies.
       _orderedAt = frame;
@@ -340,12 +348,18 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   Future<void> _fetch(_CoverRead request) async {
     final key = request.key;
     var deferred = false;
-    bool current() => mounted && key.generation == _generation &&
-        identical(_pending[key], request) && request.needed;
+    bool current() =>
+        mounted &&
+        key.generation == _generation &&
+        identical(_pending[key], request) &&
+        request.needed;
     try {
       final library = key.library;
       final value = library is ShelfCoverReader
-          ? await (library as ShelfCoverReader).shelfCover(key.id, _quality.maxPixels)
+          ? await (library as ShelfCoverReader).shelfCover(
+              key.id,
+              _quality.maxPixels,
+            )
           : await library.cover(key.id);
       if (!current()) {
         request.result.complete();
@@ -354,8 +368,9 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       // The bridge read itself cannot be cancelled. Avoid retaining or
       // decoding late bytes in a hidden tile, but keep its Future alive.
       final reach = _active ? request.reach : _CoverReach.hidden;
-      if (value != null && (reach == _CoverReach.hidden ||
-          _trimmed && reach != _CoverReach.visible)) {
+      if (value != null &&
+          (reach == _CoverReach.hidden ||
+              _trimmed && reach != _CoverReach.visible)) {
         deferred = true;
         _waiting.addLast(request);
         _orderedAt = null;
@@ -392,7 +407,8 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     onNotification: (event) {
       // Cached rows can enter the viewport without rebuilding. Wake only
       // on settled scrolling or layout changes, including horizontal tabs.
-      if (event is ScrollEndNotification || event is ScrollMetricsNotification) {
+      if (event is ScrollEndNotification ||
+          event is ScrollMetricsNotification) {
         _schedule();
       }
       return false;
@@ -402,14 +418,21 @@ class _BookCoverWindowState extends State<BookCoverWindow>
 }
 
 class _LocalCovers extends InheritedWidget {
-  const _LocalCovers(this.window, this.generation, this.quality, {required super.child});
+  const _LocalCovers(
+    this.window,
+    this.generation,
+    this.quality, {
+    required super.child,
+  });
   final _BookCoverWindowState window;
   final int generation;
   final ThumbnailQuality quality;
 
   @override
   bool updateShouldNotify(_LocalCovers old) =>
-      window != old.window || generation != old.generation || quality != old.quality;
+      window != old.window ||
+      generation != old.generation ||
+      quality != old.quality;
 }
 
 /// Shared by library, resume, history, and book details.
@@ -456,7 +479,8 @@ class BookCover extends StatelessWidget {
       width: width,
       missingLabel: missingLabel,
       load: book.hasCover
-          ? () => covers?.window.read(context, identity) ?? library.cover(book.id)
+          ? () =>
+                covers?.window.read(context, identity) ?? library.cover(book.id)
           : null,
     );
   }
@@ -506,7 +530,11 @@ class BookArtwork extends StatelessWidget {
 }
 
 class _CoverImage extends StatefulWidget {
-  const _CoverImage({required this.load, required this.fallback, required this.width});
+  const _CoverImage({
+    required this.load,
+    required this.fallback,
+    required this.width,
+  });
   final Future<Uint8List?> Function() load;
   final Widget fallback;
   final double? width;
@@ -578,7 +606,9 @@ class _CoverImageState extends State<_CoverImage> {
       if (Scrollable.recommendDeferredLoadingForContext(context) &&
           !MediaQuery.accessibleNavigationOf(context) &&
           (w == null || _deferFixedCover())) {
-        final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+        final scrolling = Scrollable.maybeOf(context)
+            ?.position
+            .isScrollingNotifier;
         if (scrolling?.value == true) {
           _listen(scrolling);
           return widget.fallback;
@@ -591,7 +621,8 @@ class _CoverImageState extends State<_CoverImage> {
       context.getInheritedWidgetOfExactType<_LocalCovers>()?.window._schedule();
     }
     _listen(null);
-    if (w == null) return LayoutBuilder(builder: (_, box) => _image(box.maxWidth));
+    if (w == null)
+      return LayoutBuilder(builder: (_, box) => _image(box.maxWidth));
     return _image(w);
   }
 
@@ -599,14 +630,17 @@ class _CoverImageState extends State<_CoverImage> {
     future: _bytes,
     builder: (context, snapshot) {
       final bytes = snapshot.data;
-      if (bytes == null || snapshot.connectionState != ConnectionState.done ||
-          !width.isFinite || width <= 0) {
+      if (bytes == null ||
+          snapshot.connectionState != ConnectionState.done ||
+          !width.isFinite ||
+          width <= 0) {
         return widget.fallback;
       }
       final window = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
       final settings = window?.window.settings ?? ReadingScope.maybeOf(context);
       final ratio = MediaQuery.devicePixelRatioOf(context);
-      final pixels = settings?.coverDecodeBudget(width, ratio) ??
+      final pixels =
+          settings?.coverDecodeBudget(width, ratio) ??
           (width * ratio).ceil().clamp(1, ThumbnailQuality.high.maxPixels);
       if (_decoded?.width != pixels) {
         _release();

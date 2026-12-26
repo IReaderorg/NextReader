@@ -139,7 +139,9 @@ class _MatchPickerState extends State<_MatchPicker> {
         ListTile(
           leading: const Icon(Icons.link_off),
           selected: manual && target == null,
-          trailing: manual && target == null ? const Icon(Icons.check_rounded) : null,
+          trailing: manual && target == null
+              ? const Icon(Icons.check_rounded)
+              : null,
           title: Text(s.migrationKeep),
           onTap: () => _choose(-1, term),
         ),
@@ -164,10 +166,16 @@ class _MatchPickerState extends State<_MatchPicker> {
       slivers: [
         PinnedHeaderSliver(
           child: Material(
-            color: Theme.of(context).bottomSheetTheme.modalBackgroundColor ??
+            color:
+                Theme.of(context).bottomSheetTheme.modalBackgroundColor ??
                 Theme.of(context).colorScheme.surfaceContainerLow,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.sm),
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                Space.sm,
+                Space.lg,
+                Space.sm,
+              ),
               child: TextField(
                 controller: _query,
                 textInputAction: TextInputAction.search,
@@ -195,8 +203,7 @@ class _MatchPickerState extends State<_MatchPicker> {
         if (pending)
           const SliverToBoxAdapter(child: LinearProgressIndicator())
         else ...[
-          if (term.isEmpty)
-            SliverToBoxAdapter(child: _choices(context, term)),
+          if (term.isEmpty) SliverToBoxAdapter(child: _choices(context, term)),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -209,20 +216,28 @@ class _MatchPickerState extends State<_MatchPicker> {
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
                     Text(
-                      s.healthChapterTitle(widget.row.index + 1, widget.row.title),
+                      s.healthChapterTitle(
+                        widget.row.index + 1,
+                        widget.row.title,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: Space.sm),
                   ],
-                  Text(s.bookFlowTargetEdition, style: Theme.of(context).textTheme.labelLarge),
+                  Text(
+                    s.bookFlowTargetEdition,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                   Text(review.details.book.title),
                   Text(review.source.name),
                   Semantics(
                     liveRegion: true,
-                    child: Text(count == 0
-                        ? s.noResultsFound
-                        : s.bookFlowVisibleCount(count, chapters.length)),
+                    child: Text(
+                      count == 0
+                          ? s.noResultsFound
+                          : s.bookFlowVisibleCount(count, chapters.length),
+                    ),
                   ),
                 ],
               ),
@@ -240,13 +255,17 @@ class _MatchPickerState extends State<_MatchPicker> {
                   : automatic != null
                   ? s.bookFlowAutomaticTarget(automatic + 1)
                   : current
-                  ? manual ? s.bookFlowManualMatch : s.migrationAutomatic
+                  ? manual
+                        ? s.bookFlowManualMatch
+                        : s.migrationAutomatic
                   : null;
               return ListTile(
                 key: ValueKey(index),
                 enabled: owner == null,
                 selected: current && manual,
-                title: Text(s.healthChapterTitle(index + 1, chapters[index].title)),
+                title: Text(
+                  s.healthChapterTitle(index + 1, chapters[index].title),
+                ),
                 subtitle: detail == null ? null : Text(detail),
                 trailing: current
                     ? const Icon(Icons.link_rounded)

@@ -489,8 +489,9 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                     ? null
                     : () async {
                         if (!_current(revision) ||
-                            ModalRoute.isCurrentOf(context) != true)
+                            ModalRoute.isCurrentOf(context) != true) {
                           return;
+                        }
                         await shareDiscordActivity(
                           context,
                           sharing: sharing,

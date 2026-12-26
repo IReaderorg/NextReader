@@ -26,7 +26,12 @@ bool _managed(SourceRequestAccess row) =>
     row.account?.connected == true || row.account?.canRenew == true;
 
 bool _granted(SourceRequestAccess row) =>
-    row.writes || row.cookies || row.hasToken || row.events || row.sockets || _managed(row);
+    row.writes ||
+    row.cookies ||
+    row.hasToken ||
+    row.events ||
+    row.sockets ||
+    _managed(row);
 
 /// Both the installed source report and declared account settings review the
 /// live permission record. A declaration alone can never grant access.
@@ -41,7 +46,10 @@ Future<void> reviewSourceAccess(
 }) async {
   final security = SecurityScope.maybeOf(context);
   final reading = ReadingScope.maybeOf(context);
-  if (security == null || security.sealed || reading == null || reading.incognito) {
+  if (security == null ||
+      security.sealed ||
+      reading == null ||
+      reading.incognito) {
     return;
   }
   final session = security.coverSession;
@@ -63,7 +71,8 @@ Future<void> reviewSourceAccess(
     final row = rows.where((item) => item.origin == origin).singleOrNull;
     final Object accounts = backend;
     if (row == null ||
-        (requireCookies && !row.canUseCookies &&
+        (requireCookies &&
+            !row.canUseCookies &&
             (row.account == null || accounts is! SourceAccounts)) ||
         (requireToken && (kIsWeb || !row.canUseToken))) {
       notify(
@@ -86,7 +95,8 @@ Future<void> reviewSourceAccess(
       ),
     );
     if (!context.mounted || !current()) return;
-    if (action == _AccessAction.account && accounts is SourceAccounts &&
+    if (action == _AccessAction.account &&
+        accounts is SourceAccounts &&
         row.account != null) {
       final latest = (await backend.requestAccess(entry.source))
           .where((item) => item.origin == origin)
@@ -109,7 +119,8 @@ Future<void> reviewSourceAccess(
       notify(context, context.l10n.sourceAccessSaved);
     }
   } catch (_) {
-    if (context.mounted && current()) notify(context, context.l10n.networkFailed);
+    if (context.mounted && current())
+      notify(context, context.l10n.networkFailed);
   }
 }
 
@@ -219,9 +230,16 @@ class _SourceAccessSectionState extends State<SourceAccessSection> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(s.sourceAccess, style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  s.sourceAccess,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: Space.sm),
-                Text(reading.incognito ? s.sourceAccessPrivate : s.sourceAccessHint),
+                Text(
+                  reading.incognito
+                      ? s.sourceAccessPrivate
+                      : s.sourceAccessHint,
+                ),
                 const SizedBox(height: Space.sm),
                 SettingsGroup(
                   children: [
@@ -231,10 +249,14 @@ class _SourceAccessSectionState extends State<SourceAccessSection> {
                           !row.canUseCookies &&
                           !row.canReadEvents &&
                           !row.canReadSockets &&
-                          (row.account == null || widget.backend is! SourceAccounts) &&
+                          (row.account == null ||
+                              widget.backend is! SourceAccounts) &&
                           !row.hasToken)
                         ListTile(
-                          title: Text(row.origin, textDirection: TextDirection.ltr),
+                          title: Text(
+                            row.origin,
+                            textDirection: TextDirection.ltr,
+                          ),
                           subtitle: Text(s.sourceAccessNative),
                         )
                       else
@@ -247,7 +269,9 @@ class _SourceAccessSectionState extends State<SourceAccessSection> {
                               ? s.sourceAccountConnected
                               : row.account?.canRenew == true
                               ? s.sourceAccountExpired
-                              : _granted(row) ? s.enabled : s.disabled,
+                              : _granted(row)
+                              ? s.enabled
+                              : s.disabled,
                           onTap: _busy || reading.incognito
                               ? null
                               : () => _open(row),
@@ -374,8 +398,14 @@ class _AccessReviewState extends State<_AccessReview> {
     FocusScope.of(context).unfocus();
     setState(() {
       _issue = null;
-      _revokeAll = revoke ||
-          (!_managed(widget.row) && !_writes && !_cookies && !_token && !_events && !_sockets);
+      _revokeAll =
+          revoke ||
+          (!_managed(widget.row) &&
+              !_writes &&
+              !_cookies &&
+              !_token &&
+              !_events &&
+              !_sockets);
       _reviewing = true;
     });
   }
@@ -416,16 +446,19 @@ class _AccessReviewState extends State<_AccessReview> {
         setState(() => _closed = true);
         return;
       }
-      final updated = rows.where((row) => row.origin == widget.row.origin).singleOrNull;
+      final updated = rows
+          .where((row) => row.origin == widget.row.origin)
+          .singleOrNull;
       if (updated == null ||
           updated.events != events ||
           updated.sockets != sockets ||
           updated.writes != writes ||
           updated.cookies != cookies ||
           updated.hasToken != token ||
-          (managed && !_revokeAll &&
+          (managed &&
+              !_revokeAll &&
               (updated.account?.connected != widget.row.account?.connected ||
-               updated.account?.canRenew != widget.row.account?.canRenew)) ||
+                  updated.account?.canRenew != widget.row.account?.canRenew)) ||
           (_revokeAll && _managed(updated))) {
         throw const SourceFailure(SourceIssue.changed);
       }
@@ -436,7 +469,8 @@ class _AccessReviewState extends State<_AccessReview> {
       setState(() {
         _reviewing = false;
         _issue = issue;
-        _closed = _closed ||
+        _closed =
+            _closed ||
             issue == SourceIssue.changed ||
             issue == SourceIssue.staleModule;
       });
@@ -451,8 +485,12 @@ class _AccessReviewState extends State<_AccessReview> {
   void _account() {
     if (_busy || !_approved()) return;
     final row = widget.row;
-    if (_sockets != row.sockets || _events != row.events || _writes != row.writes || _cookies != row.cookies ||
-        _token != row.hasToken || _bearer?.text.isNotEmpty == true ||
+    if (_sockets != row.sockets ||
+        _events != row.events ||
+        _writes != row.writes ||
+        _cookies != row.cookies ||
+        _token != row.hasToken ||
+        _bearer?.text.isNotEmpty == true ||
         _replacement?.text.isNotEmpty == true) {
       notify(context, context.l10n.sourceAccountUnsaved);
       return;
@@ -493,7 +531,9 @@ class _AccessReviewState extends State<_AccessReview> {
     final row = widget.row;
     final source = widget.entry.source;
     final managed = _managed(row);
-    final change = _sockets != row.sockets || _events != row.events ||
+    final change =
+        _sockets != row.sockets ||
+        _events != row.events ||
         _writes != row.writes ||
         _cookies != row.cookies ||
         _token != row.hasToken ||
@@ -546,7 +586,10 @@ class _AccessReviewState extends State<_AccessReview> {
                 if (row.canUseCookies)
                   status(s.sourceAccessCookies, !_revokeAll && _cookies),
                 if (managed) ...[
-                  status(s.sourceAccountTitle, !_revokeAll && row.account!.connected),
+                  status(
+                    s.sourceAccountTitle,
+                    !_revokeAll && row.account!.connected,
+                  ),
                   if (row.account!.canRenew)
                     status(s.sourceAccountRenewal, !_revokeAll),
                   if (_revokeAll) Text(s.sourceAccountDisconnectHint),
@@ -555,7 +598,10 @@ class _AccessReviewState extends State<_AccessReview> {
                   if (row.hasToken && (_revokeAll || !_token))
                     Text(s.sourceAccessClearToken),
                   if (!_revokeAll && _token)
-                    status(s.sourceAccessReplacement, _replacement!.text.isNotEmpty),
+                    status(
+                      s.sourceAccessReplacement,
+                      _replacement!.text.isNotEmpty,
+                    ),
                 ],
                 if (_busy) const LinearProgressIndicator(),
                 const SizedBox(height: Space.md),
@@ -564,7 +610,9 @@ class _AccessReviewState extends State<_AccessReview> {
                   child: Text(_revokeAll ? s.revoke : s.approve),
                 ),
                 TextButton(
-                  onPressed: _busy ? null : () => setState(() => _reviewing = false),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _reviewing = false),
                   child: Text(s.back),
                 ),
               ] else ...[
@@ -574,11 +622,13 @@ class _AccessReviewState extends State<_AccessReview> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.account_circle_outlined),
                     title: Text(managed ? s.sourceAccountTitle : s.signIn),
-                    subtitle: Text(account.connected
-                        ? s.sourceAccountConnected
-                        : account.canRenew
-                        ? s.sourceAccountExpired
-                        : s.sourceAccountReview),
+                    subtitle: Text(
+                      account.connected
+                          ? s.sourceAccountConnected
+                          : account.canRenew
+                          ? s.sourceAccountExpired
+                          : s.sourceAccountReview,
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: _account,
                   ),
@@ -615,13 +665,18 @@ class _AccessReviewState extends State<_AccessReview> {
                     onChanged: (value) => setState(() => _cookies = value),
                   ),
                 if (!managed && row.canUseToken && kIsWeb) ...[
-                  Text(row.account == null ? s.sourceAccessNative : s.sourceAccountNative),
+                  Text(
+                    row.account == null
+                        ? s.sourceAccessNative
+                        : s.sourceAccountNative,
+                  ),
                   if (row.hasToken)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(s.sourceAccessClearToken),
                       value: !_token,
-                      onChanged: (value) => setState(() => _token = value != true),
+                      onChanged: (value) =>
+                          setState(() => _token = value != true),
                     ),
                 ] else if (!managed && row.canUseToken) ...[
                   SwitchListTile(

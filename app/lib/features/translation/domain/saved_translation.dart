@@ -89,5 +89,8 @@ abstract interface class SavedTranslationIndex {
 
   /// Use the same summary and opaque preview returned for the confirmation.
   /// A changed entry must be reviewed again before it can be removed.
-  Future<void> deleteReviewed(SavedTranslationSummary expected, String previewId);
+  Future<void> deleteReviewed(
+    SavedTranslationSummary expected,
+    String previewId,
+  );
 }

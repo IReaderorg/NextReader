@@ -257,12 +257,18 @@ final class EngineTrackingService
         bookIds: ids,
       );
       if (rows.length != ids.length) {
-        throw const TrackingFailure(TrackIssue.invalidResponse, 'reviewProgress');
+        throw const TrackingFailure(
+          TrackIssue.invalidResponse,
+          'reviewProgress',
+        );
       }
       final items = <TrackerProgressItem>[];
       for (final row in rows) {
         if (row.book.bookId != ids[items.length]) {
-          throw const TrackingFailure(TrackIssue.invalidResponse, 'reviewProgress');
+          throw const TrackingFailure(
+            TrackIssue.invalidResponse,
+            'reviewProgress',
+          );
         }
         items.add((
           book: _book(row.book),

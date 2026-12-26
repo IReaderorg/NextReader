@@ -73,7 +73,12 @@ class _SourcesPageState extends State<SourcesPage> {
   bool _writingPins = false;
 
   Future<void> _togglePin(InstalledSource item) async {
-    if (_writingPins || !item.enabled || item.source.extractorOnly || !_current(item)) return;
+    if (_writingPins ||
+        !item.enabled ||
+        item.source.extractorOnly ||
+        !_current(item)) {
+      return;
+    }
     _writingPins = true;
     try {
       final next = await _pinsStore.togglePin(item.source.id);
@@ -96,7 +101,9 @@ class _SourcesPageState extends State<SourcesPage> {
 
   void _open(Source source) {
     final item = _registry.find(source.id);
-    if (item == null || !item.enabled || source.extractorOnly ||
+    if (item == null ||
+        !item.enabled ||
+        source.extractorOnly ||
         !identical(item.source, source)) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
@@ -120,7 +127,9 @@ class _SourcesPageState extends State<SourcesPage> {
         context,
         SourceFailure.reason(error) == SourceIssue.dependencyConflict
             ? s.sourceRecoveryDependencyConflict
-            : removing ? s.sourceHubRemoveFailed : s.sourceHubChangeFailed,
+            : removing
+            ? s.sourceHubRemoveFailed
+            : s.sourceHubChangeFailed,
       );
     }
   }
@@ -145,14 +154,16 @@ class _SourcesPageState extends State<SourcesPage> {
               ListTile(
                 leading: SourceBadge.current(_registry, source),
                 title: Text(source.name),
-                subtitle: Text([
-                  dialog.l10n.sourceInstallSummary(
-                    source.base.host,
-                    source.language,
-                    source.version,
-                  ),
-                  if (sourceRoleLabel(dialog.l10n, source) case final role?) role,
-                ].join('\n')),
+                subtitle: Text(
+                  [
+                    dialog.l10n.sourceInstallSummary(
+                      source.base.host,
+                      source.language,
+                      source.version,
+                    ),
+                    ?sourceRoleLabel(dialog.l10n, source),
+                  ].join('\n'),
+                ),
               ),
               if (source.sha256.isNotEmpty)
                 ListTile(

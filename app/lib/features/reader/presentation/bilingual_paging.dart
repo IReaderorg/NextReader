@@ -201,8 +201,9 @@ Future<_PageLayout> _paginatePairs(
       final count = stacked ? n + m : (n > m ? n : m);
       for (var batch = 0; page < count && batch < 64; page++, batch++) {
         final other = stacked ? page - n : page;
-        if ((page >= n && !leftDone) || (other >= m && !rightDone))
+        if ((page >= n && !leftDone) || (other >= m && !rightDone)) {
           return false;
+        }
         final source = page < n
             ? original!.range(page)
             : TextRange.collapsed(a.length);

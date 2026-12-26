@@ -159,7 +159,8 @@ class _DetailsPageState extends State<DetailsPage> {
         ? null
         : details?.chapters.indexed
               .where((entry) => entry.$2.url == selected)
-              .singleOrNull?.$1;
+              .singleOrNull
+              ?.$1;
     return (
       visit: visit,
       details: details,
@@ -331,7 +332,9 @@ class _DetailsPageState extends State<DetailsPage> {
                 Text(
                   widget.match.book.title,
                   style: Theme.of(context).textTheme.titleLarge,
-                  textDirection: context.labelDirection(widget.match.book.title),
+                  textDirection: context.labelDirection(
+                    widget.match.book.title,
+                  ),
                 ),
                 SourceVideoAction.forSource(match: widget.match),
                 SourceIllustratedAction.forSource(match: widget.match),
@@ -442,7 +445,9 @@ class _DetailsPageState extends State<DetailsPage> {
                           leading: const Icon(Icons.menu_book_rounded),
                           title: Text(s.sourceDiscoverSelected),
                           subtitle: Text(chapters[selected].title),
-                          onTap: _busy ? null : () => _act(view, chapter: selected),
+                          onTap: _busy
+                              ? null
+                              : () => _act(view, chapter: selected),
                         )
                       else
                         Text(s.sourceDiscoverMapping),
@@ -459,28 +464,29 @@ class _DetailsPageState extends State<DetailsPage> {
                           child: chapters.isEmpty && link == null
                               ? _saveMedia(view)
                               : FilledButton.tonalIcon(
-                            icon: Icon(
-                              requireSearch
-                                  ? Icons.search_rounded
-                                  : link == null
-                                  ? Icons.favorite_border_rounded
-                                  : Icons.library_books_rounded,
-                            ),
-                            label: Text(
-                              requireSearch
-                                  ? s.readerSearchToAdd
-                                  : link == null
-                                  ? s.addToLibrary
-                                  : s.catalogOpenLibrary,
-                            ),
-                            onPressed: _busy ? null
-                                : requireSearch
-                                ? () => _searchTitle(book.title)
-                                : () => _act(
-                                    view,
-                                    save: link == null ? const [] : null,
+                                  icon: Icon(
+                                    requireSearch
+                                        ? Icons.search_rounded
+                                        : link == null
+                                        ? Icons.favorite_border_rounded
+                                        : Icons.library_books_rounded,
                                   ),
-                          ),
+                                  label: Text(
+                                    requireSearch
+                                        ? s.readerSearchToAdd
+                                        : link == null
+                                        ? s.addToLibrary
+                                        : s.catalogOpenLibrary,
+                                  ),
+                                  onPressed: _busy
+                                      ? null
+                                      : requireSearch
+                                      ? () => _searchTitle(book.title)
+                                      : () => _act(
+                                          view,
+                                          save: link == null ? const [] : null,
+                                        ),
+                                ),
                         ),
                         const SizedBox(width: Space.sm),
                         IconButton.filledTonal(
@@ -565,31 +571,32 @@ class _DetailsPageState extends State<DetailsPage> {
                           label: Text(s.catalogRelated),
                         ),
                       ),
-                    if (chapters.isNotEmpty) Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          link == null
-                              ? s.bookCount(chapters.length)
-                              : s.catalogSourceChapters(chapters.length),
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  _selecting = !_selecting;
-                                  _selected.clear();
-                                }),
-                          child: Text(
-                            _selecting
-                                ? s.catalogCancelSelection
-                                : s.selectChapters,
+                    if (chapters.isNotEmpty)
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            link == null
+                                ? s.bookCount(chapters.length)
+                                : s.catalogSourceChapters(chapters.length),
+                            style: theme.textTheme.titleMedium,
                           ),
-                        ),
-                      ],
-                    ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                    _selecting = !_selecting;
+                                    _selected.clear();
+                                  }),
+                            child: Text(
+                              _selecting
+                                  ? s.catalogCancelSelection
+                                  : s.selectChapters,
+                            ),
+                          ),
+                        ],
+                      ),
                     if (chapters.isNotEmpty) const Divider(),
                   ],
                 );
@@ -612,30 +619,31 @@ class _DetailsPageState extends State<DetailsPage> {
             },
           ),
         ),
-        if (chapters.isNotEmpty) Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.page,
-            Space.xs,
-            Space.page,
-            Space.md,
-          ),
-          child: _busy
-              ? const LinearProgressIndicator()
-              : SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.download_outlined),
-                    onPressed: batch.isEmpty
-                        ? null
-                        : () => _act(view, save: batch),
-                    label: Text(
-                      _selecting
-                          ? s.catalogDownload(batch.length)
-                          : s.downloadAll,
+        if (chapters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.page,
+              Space.xs,
+              Space.page,
+              Space.md,
+            ),
+            child: _busy
+                ? const LinearProgressIndicator()
+                : SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.download_outlined),
+                      onPressed: batch.isEmpty
+                          ? null
+                          : () => _act(view, save: batch),
+                      label: Text(
+                        _selecting
+                            ? s.catalogDownload(batch.length)
+                            : s.downloadAll,
+                      ),
                     ),
                   ),
-                ),
-        ),
+          ),
       ],
     );
   }

@@ -181,8 +181,9 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             ),
             TextButton(
               onPressed: () {
-                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true)
+                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) {
                   return;
+                }
                 Navigator.pop(ctx);
                 unawaited(copyText(context, output));
               },
@@ -191,8 +192,9 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             if (canShareText)
               FilledButton(
                 onPressed: () async {
-                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true)
+                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) {
                     return;
+                  }
                   final result = await shareText(output);
                   if (ctx.mounted && ModalRoute.isCurrentOf(ctx) == true) {
                     Navigator.pop(ctx);

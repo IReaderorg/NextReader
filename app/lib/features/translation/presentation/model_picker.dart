@@ -143,8 +143,9 @@ class _ModelPickerState extends State<_ModelPicker>
   }
 
   Future<void> _refresh() async {
-    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true)
+    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     final s = context.l10n;
     final destination = endpoint.trim();
     final uri = Uri.tryParse(destination);

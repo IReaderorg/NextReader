@@ -222,7 +222,9 @@ final class EngineTranslationService
               bookId: task.bookId,
               chapterIndex: task.chapterIndex,
               title: task.title,
-              status: wire.TranslationTaskStatus.values.byName(task.status.name),
+              status: wire.TranslationTaskStatus.values.byName(
+                task.status.name,
+              ),
               done: task.done,
               total: task.total,
               foreground: task.foreground,
@@ -234,10 +236,12 @@ final class EngineTranslationService
                   : wire.TranslationIssue.values.byName(task.issue!.name),
             ),
         ];
-        return _map(await api.translationClearReviewed(
-          db: await _location.path,
-          tasks: reviewed,
-        ));
+        return _map(
+          await api.translationClearReviewed(
+            db: await _location.path,
+            tasks: reviewed,
+          ),
+        );
       });
 
   @override

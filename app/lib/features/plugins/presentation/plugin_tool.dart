@@ -67,7 +67,9 @@ PluginController? _readerTools(
   final scope = PluginScope.maybeOf(context);
   final controller = scope?.controller;
   if (controller?.store is! PluginToolStore ||
-      !scope!.enabled.any((item) => accepts(item.toolKind))) return null;
+      !scope!.enabled.any((item) => accepts(item.toolKind))) {
+    return null;
+  }
   return controller;
 }
 
@@ -81,16 +83,23 @@ Future<void> _chooseReaderTool(
   _ReaderImage? image,
   _ReaderPassage? passage,
 }) async {
-  bool active() => context.mounted && current() &&
+  bool active() =>
+      context.mounted &&
+      current() &&
       ModalRoute.of(context)?.isCurrent == true &&
       identical(PluginScope.maybeOf(context)?.controller, controller);
   if (!active()) return;
   final store = controller.store;
   final library = controller.library;
   if (store is! PluginToolStore || library == null) return;
-  final tools = library.installed.where((item) =>
-      item.enabled && item.info.kind == PluginKind.tool &&
-      accepts(item.info.toolKind)).toList(growable: false);
+  final tools = library.installed
+      .where(
+        (item) =>
+            item.enabled &&
+            item.info.kind == PluginKind.tool &&
+            accepts(item.info.toolKind),
+      )
+      .toList(growable: false);
   if (tools.isEmpty) return;
   final choice = tools.length == 1
       ? tools.single
@@ -103,9 +112,11 @@ Future<void> _chooseReaderTool(
               final s = context.l10n;
               if (index == 0) {
                 return ListTile(
-                  title: Text(image == null
-                      ? s.pluginTool
-                      : s.imageReaderPage(image.page + 1, image.count)),
+                  title: Text(
+                    image == null
+                        ? s.pluginTool
+                        : s.imageReaderPage(image.page + 1, image.count),
+                  ),
                   subtitle: Text(s.pluginToolHint),
                   trailing: const CloseButton(),
                 );
@@ -177,8 +188,10 @@ class _ToolPageState extends State<_ToolPage> {
   int _generation = 0;
 
   bool get _blocked =>
-      _security?.sealed != false || _reading?.incognito != false ||
-      widget.image?.current() == false || widget.passage?.current() == false;
+      _security?.sealed != false ||
+      _reading?.incognito != false ||
+      widget.image?.current() == false ||
+      widget.passage?.current() == false;
 
   bool get _installed {
     final library = widget.controller.library;
@@ -220,7 +233,8 @@ class _ToolPageState extends State<_ToolPage> {
     if (widget.plugin.info.toolKind == 'source') {
       final sources = context
           .dependOnInheritedWidgetOfExactType<DownloadScope>()
-          ?.downloads.registry;
+          ?.downloads
+          .registry;
       if (sources != _sources) {
         _changes?.cancel();
         _sources = sources;
@@ -236,10 +250,15 @@ class _ToolPageState extends State<_ToolPage> {
 
   Future<PluginToolInfo> _load() async {
     final generation = _generation;
-    final info = await widget.store.toolInfo(widget.plugin.info, widget.revision);
+    final info = await widget.store.toolInfo(
+      widget.plugin.info,
+      widget.revision,
+    );
     if (widget.passage case final passage?) {
-      if (!_acceptsText(info.kind) || widget.plugin.info.toolKind != info.kind ||
-          info.imageInput || info.fileInput ||
+      if (!_acceptsText(info.kind) ||
+          widget.plugin.info.toolKind != info.kind ||
+          info.imageInput ||
+          info.fileInput ||
           (info.kind == 'ai') != (info.origin != null)) {
         throw const PluginFailure(PluginIssue.mismatch);
       }
@@ -252,15 +271,20 @@ class _ToolPageState extends State<_ToolPage> {
       }
     }
     if (widget.image case final image?) {
-      if (!info.imageInput || info.origin == null ||
+      if (!info.imageInput ||
+          info.origin == null ||
           (info.kind != 'ocr' && info.kind != 'imageTranslation')) {
         throw const PluginFailure(PluginIssue.mismatch);
       }
       if (image.size < 1 || image.size > info.limit) {
         throw const PluginFailure(PluginIssue.inputLimit);
       }
-      bool current() => mounted && generation == _generation && !_blocked &&
-          _installed && ModalRoute.of(context)?.isCurrent == true;
+      bool current() =>
+          mounted &&
+          generation == _generation &&
+          !_blocked &&
+          _installed &&
+          ModalRoute.of(context)?.isCurrent == true;
       if (!current()) throw const PluginFailure(PluginIssue.stale);
       final bytes = await image.read();
       if (!current() || bytes.length != image.size) {
@@ -282,7 +306,8 @@ class _ToolPageState extends State<_ToolPage> {
     if (!mounted || (!_blocked && _installed)) return;
     final review = _review;
     _review = null;
-    if (review != null && review.isActive) review.navigator?.removeRoute(review);
+    if (review != null && review.isActive)
+      review.navigator?.removeRoute(review);
     setState(_clear);
   }
 
@@ -392,7 +417,8 @@ class _ToolPageState extends State<_ToolPage> {
   Future<void> _save(PluginToolInfo info, PluginToolResult result) =>
       _perform(info, (current) async {
         final saved = await widget.store.saveResult(result, approved: current);
-        if (saved && current() && mounted) notify(context, context.l10n.pluginSaved);
+        if (saved && current() && mounted)
+          notify(context, context.l10n.pluginSaved);
       });
 
   @override
@@ -449,7 +475,10 @@ class _ToolPageState extends State<_ToolPage> {
         child: ListView(
           padding: const EdgeInsets.all(Space.page),
           children: [
-            Text(widget.plugin.info.type(s), style: theme.textTheme.titleMedium),
+            Text(
+              widget.plugin.info.type(s),
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: Space.sm),
             if (info.origin case final origin?) ...[
               Text(s.pluginWebsite, style: theme.textTheme.labelLarge),
@@ -463,8 +492,10 @@ class _ToolPageState extends State<_ToolPage> {
             ],
             if (widget.image case final image?) ...[
               const SizedBox(height: Space.md),
-              Text(s.imageReaderPage(image.page + 1, image.count),
-                  style: theme.textTheme.titleMedium),
+              Text(
+                s.imageReaderPage(image.page + 1, image.count),
+                style: theme.textTheme.titleMedium,
+              ),
               Text(s.pluginPageScope),
               if (_preview case final preview?) ...[
                 const SizedBox(height: Space.sm),
@@ -480,8 +511,12 @@ class _ToolPageState extends State<_ToolPage> {
               const SizedBox(height: Space.md),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _pick(info),
-                icon: Icon(info.imageInput ? Icons.image_outlined : Icons.attach_file),
-                label: Text(info.imageInput ? s.pluginPickImage : s.pluginPickFile),
+                icon: Icon(
+                  info.imageInput ? Icons.image_outlined : Icons.attach_file,
+                ),
+                label: Text(
+                  info.imageInput ? s.pluginPickImage : s.pluginPickFile,
+                ),
               ),
               if (bytes != null)
                 ListTile(
@@ -537,7 +572,9 @@ class _ToolPageState extends State<_ToolPage> {
                     ? value.text.runes.length > 512
                     : value.text.length > info.limit;
                 return FilledButton.icon(
-                  onPressed: _busy || !ready || tooLarge ? null : () => _run(info),
+                  onPressed: _busy || !ready || tooLarge
+                      ? null
+                      : () => _run(info),
                   icon: const Icon(Icons.play_arrow),
                   label: Text(s.pluginRun),
                 );
@@ -546,7 +583,10 @@ class _ToolPageState extends State<_ToolPage> {
             if (_busy) const LinearProgressIndicator(),
             if (_error case final issue?) ...[
               const SizedBox(height: Space.md),
-              Text(issue.message(s), style: TextStyle(color: theme.colorScheme.error)),
+              Text(
+                issue.message(s),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             ],
             if (_result case final result?) ...[
               const SizedBox(height: Space.xl),
@@ -562,12 +602,17 @@ class _ToolPageState extends State<_ToolPage> {
                     FilledButton.tonalIcon(
                       onPressed: _busy
                           ? null
-                          : () => _perform(info, (_) => openSource(context, info.sourceId!)),
+                          : () => _perform(
+                              info,
+                              (_) => openSource(context, info.sourceId!),
+                            ),
                       icon: const Icon(Icons.open_in_new),
                       label: Text(s.pluginOpenSource),
                     ),
                   TextButton.icon(
-                    onPressed: _busy ? null : () => copyText(context, result.text),
+                    onPressed: _busy
+                        ? null
+                        : () => copyText(context, result.text),
                     icon: const Icon(Icons.copy),
                     label: Text(s.copy),
                   ),

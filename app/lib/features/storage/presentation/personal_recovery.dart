@@ -110,7 +110,9 @@ Future<bool> _reviewRecovery(
                     children: [
                       for (final title in samples)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: Space.xs,
+                          ),
                           child: MetadataLabel(title, maxLines: 5),
                         ),
                     ],

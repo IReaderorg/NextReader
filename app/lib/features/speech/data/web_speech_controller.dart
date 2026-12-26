@@ -619,7 +619,11 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   Completer<bool>? _preview;
   Timer? _previewLimit;
 
-  void _endPreview(Completer<bool> pending, {bool cancelled = false, bool error = false}) {
+  void _endPreview(
+    Completer<bool> pending, {
+    bool cancelled = false,
+    bool error = false,
+  }) {
     if (!identical(_preview, pending)) return;
     _preview = null;
     _previewId = null;
@@ -650,12 +654,17 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     required DeviceVoice voice,
     required String text,
   }) {
-    if (_raw.isClosed || _preview != null ||
+    if (_raw.isClosed ||
+        _preview != null ||
         (_phase != SpeechPhase.idle && _phase != SpeechPhase.failed) ||
-        requestId.isEmpty || requestId.length > 96 ||
+        requestId.isEmpty ||
+        requestId.length > 96 ||
         RegExp(r'[^A-Za-z0-9._:-]').hasMatch(requestId) ||
-        engine != _engineId || !_driver.isSupported ||
-        !voice.installed || text.length > 500 || text.trim().isEmpty ||
+        engine != _engineId ||
+        !_driver.isSupported ||
+        !voice.installed ||
+        text.length > 500 ||
+        text.trim().isEmpty ||
         !_offered.any((item) => identical(item, voice)) ||
         _available?.indexOf(voice) == null) {
       return Future.error(const FormatException(webVoiceUnavailable));

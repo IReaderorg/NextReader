@@ -38,8 +38,12 @@ class _ResultPreviewState extends State<_ResultPreview> {
       painter.dispose();
       if (!truncated) return Text(widget.text, textDirection: direction);
       final s = context.l10n;
-      final expand = widget.note ? s.readingFlowShowNote : s.languageFlowShowPassage;
-      final collapse = widget.note ? s.readingFlowHideNote : s.languageFlowHidePassage;
+      final expand = widget.note
+          ? s.readingFlowShowNote
+          : s.languageFlowShowPassage;
+      final collapse = widget.note
+          ? s.readingFlowHideNote
+          : s.languageFlowHidePassage;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

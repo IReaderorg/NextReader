@@ -63,10 +63,12 @@ class _DiscoveryHost {
       schema.editions.isNotEmpty;
 
   DiscoveryOption? target(DiscoveryAction action) => schema.sections
-      .where((section) =>
-          section.key == action.section &&
-          !section.needsQuery &&
-          section.availableFor(book: action.bookUrl != null))
+      .where(
+        (section) =>
+            section.key == action.section &&
+            !section.needsQuery &&
+            section.availableFor(book: action.bookUrl != null),
+      )
       .singleOrNull;
 }
 
@@ -89,7 +91,9 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
     final registry = DownloadScope.of(context).registry;
     final Object backend = registry.repository;
     final source = widget.source;
-    if (source.extractorOnly || backend is! SourceDiscovery || source.sha256.isEmpty) {
+    if (source.extractorOnly ||
+        backend is! SourceDiscovery ||
+        source.sha256.isEmpty) {
       return null;
     }
     await registry.load();
@@ -103,7 +107,10 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
     return _DiscoveryHost(registry, source, backend, schema);
   }
 
-  Future<void> _choose(_DiscoveryHost host, List<DiscoveryOption> sections) async {
+  Future<void> _choose(
+    _DiscoveryHost host,
+    List<DiscoveryOption> sections,
+  ) async {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final book = widget.book;
@@ -131,7 +138,9 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
               return ListTile(
                 leading: const Icon(Icons.explore_outlined),
                 title: Text(book?.title ?? host.source.name),
-                subtitle: Text([s.sourceDiscoverSections, s.sourceDiscoverHint].join('\n')),
+                subtitle: Text(
+                  [s.sourceDiscoverSections, s.sourceDiscoverHint].join('\n'),
+                ),
               );
             }
             final row = sections[index - 1];
@@ -166,7 +175,8 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
     if (open != null) {
       await open(results);
     } else {
-      await Navigator.of(context).push<void>(MaterialPageRoute(builder: results));
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: results));
     }
   }
 
@@ -176,7 +186,8 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
     builder: (context, snapshot) {
       final host = snapshot.data;
       if (snapshot.connectionState != ConnectionState.done ||
-          host == null || !host.allowed ||
+          host == null ||
+          !host.allowed ||
           SecurityScope.maybeOf(context)?.sealed == true) {
         return const SizedBox.shrink();
       }

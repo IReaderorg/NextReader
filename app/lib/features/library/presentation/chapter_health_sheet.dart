@@ -358,7 +358,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final spans = identical(chapters, _scope) ? _spans : _ranges(chapters);
     DownloadIssue? failure;
     var retry = false;
-    while (mounted && current()) {
+    while (current()) {
+      if (!mounted) return;
       final strings = context.l10n;
       final confirmed = await confirmReaderAction(
         context,

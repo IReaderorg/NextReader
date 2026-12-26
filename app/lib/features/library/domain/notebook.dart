@@ -12,6 +12,7 @@ typedef Note = ({
   double updatedAt,
   String? status,
 });
+
 /// A display anchor carries only the quoted text needed to confirm its location.
 /// Unresolvable rows keep their page slot with a null quote.
 /// Original half-open UTF-16 range to its start in one prepared chapter.

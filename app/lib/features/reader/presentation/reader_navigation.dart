@@ -387,8 +387,9 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   void _changed() {
     // Composition can finish without a text change, so observe the editing
     // value but ignore cursor movement and unfinished conversion candidates.
-    if (_jump != null && (_composing || _input.text != _committed))
+    if (_jump != null && (_composing || _input.text != _committed)) {
       _invalidateJump();
+    }
     if (_composing || _input.text == _committed) return;
     _committed = _input.text;
     widget.search.change(_committed);
@@ -724,8 +725,9 @@ class _ReaderActionSheetState extends State<ReaderActionSheet> {
     final groups = widget.groups
         .map((group) {
           final (label, items) = group;
-          if (query.isEmpty || label.toLowerCase().contains(query))
+          if (query.isEmpty || label.toLowerCase().contains(query)) {
             return group;
+          }
           return (
             label,
             items
@@ -974,8 +976,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                             // track geometry where this interaction started.
                             if (!_scrubbing) return;
                             _cancelScrub();
-                            if (ModalRoute.isCurrentOf(context) == false)
+                            if (ModalRoute.isCurrentOf(context) == false) {
                               return;
+                            }
                             if (!chapters) {
                               widget.seek?.call(n);
                               return;

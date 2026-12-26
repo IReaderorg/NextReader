@@ -5,7 +5,10 @@ enum _PersonalAction { status, restore, save, delete }
 extension _PersonalSelection on SubtitleControls {
   bool get _personalBusy => _working || _applyingTranslation;
 
-  bool _canSave(String? revision) => !_personalBusy && _session == null && visible &&
+  bool _canSave(String? revision) =>
+      !_personalBusy &&
+      _session == null &&
+      visible &&
       (_picked || _restored != null && _restored == revision);
 
   Future<PersonalCaptions?> _personalCopy(
@@ -30,7 +33,8 @@ extension _PersonalSelection on SubtitleControls {
         if (lines.length % 96 == 0) await Future<void>.delayed(Duration.zero);
       }
       if (!approved()) return null;
-      if (lines.length != _cues.length) throw StateError('video.incompleteTranslation');
+      if (lines.length != _cues.length)
+        throw StateError('video.incompleteTranslation');
     }
     return (
       cues: _cues,
@@ -58,14 +62,16 @@ class _PersonalSection extends StatelessWidget {
   final FileIssue? issue;
   final ValueChanged<_PersonalAction> onAction;
 
-  bool get ownsTrack => known && revision != null && controls._restored == revision;
+  bool get ownsTrack =>
+      known && revision != null && controls._restored == revision;
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final busy = pending != null || controls._personalBusy;
     final saved = known && revision != null;
-    final restore = saved && (!ownsTrack || controls._problem == _Problem.personal);
+    final restore =
+        saved && (!ownsTrack || controls._problem == _Problem.personal);
     final save = known && controls._canSave(revision);
     final retry = !known && issue != null && issue != FileIssue.unsupported;
     final message = switch (issue) {
@@ -80,52 +86,80 @@ class _PersonalSection extends StatelessWidget {
     return SettingsGroup(
       children: [
         ListTile(
-          leading: Icon(ownsTrack && controls.visible
-              ? Icons.check_rounded : Icons.subtitles_outlined),
+          leading: Icon(
+            ownsTrack && controls.visible
+                ? Icons.check_rounded
+                : Icons.subtitles_outlined,
+          ),
           title: Text(s.personalCaptionsTitle),
           selected: ownsTrack && controls.visible,
-          onTap: !ownsTrack || controls.visible || busy ? null : () {
-            if (ownsTrack && ModalRoute.isCurrentOf(context) == true) {
-              controls._setDisplay(true);
-            }
-          },
-          subtitle: message == null ? null : Semantics(
-            liveRegion: issue != null,
-            child: Text(
-              message,
-              style: issue == null ? null : TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-          trailing: saved ? IconButton(
-            tooltip: s.personalCaptionsDelete,
-            icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: busy ? null : () => onAction(_PersonalAction.delete),
-          ) : null,
+          onTap: !ownsTrack || controls.visible || busy
+              ? null
+              : () {
+                  if (ownsTrack && ModalRoute.isCurrentOf(context) == true) {
+                    controls._setDisplay(true);
+                  }
+                },
+          subtitle: message == null
+              ? null
+              : Semantics(
+                  liveRegion: issue != null,
+                  child: Text(
+                    message,
+                    style: issue == null
+                        ? null
+                        : TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+          trailing: saved
+              ? IconButton(
+                  tooltip: s.personalCaptionsDelete,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: busy
+                      ? null
+                      : () => onAction(_PersonalAction.delete),
+                )
+              : null,
         ),
         if (pending == _PersonalAction.status) const LinearProgressIndicator(),
         if (restore || save || retry)
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(Space.md, 0, Space.md, Space.sm),
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.md,
+              0,
+              Space.md,
+              Space.sm,
+            ),
             child: Wrap(
               spacing: Space.sm,
               children: [
                 if (retry)
                   TextButton.icon(
-                    onPressed: busy ? null : () => onAction(_PersonalAction.status),
+                    onPressed: busy
+                        ? null
+                        : () => onAction(_PersonalAction.status),
                     icon: const Icon(Icons.refresh_rounded),
                     label: Text(s.retry),
                   ),
                 if (restore)
                   FilledButton.tonalIcon(
-                    onPressed: busy ? null : () => onAction(_PersonalAction.restore),
+                    onPressed: busy
+                        ? null
+                        : () => onAction(_PersonalAction.restore),
                     icon: const Icon(Icons.closed_caption_outlined),
                     label: Text(s.personalCaptionsRestore),
                   ),
                 if (save)
                   TextButton.icon(
-                    onPressed: busy ? null : () => onAction(_PersonalAction.save),
+                    onPressed: busy
+                        ? null
+                        : () => onAction(_PersonalAction.save),
                     icon: const Icon(Icons.save_outlined),
-                    label: Text(saved ? s.personalCaptionsReplace : s.personalCaptionsSave),
+                    label: Text(
+                      saved
+                          ? s.personalCaptionsReplace
+                          : s.personalCaptionsSave,
+                    ),
                   ),
               ],
             ),
@@ -146,10 +180,16 @@ Future<bool?> _confirmPersonal(
   required ValueChanged<ModalRoute<dynamic>> onRoute,
 }) async {
   final s = context.l10n;
-  final title = removing ? s.personalCaptionsDelete
-      : replacing ? s.personalCaptionsReplace : s.personalCaptionsSave;
-  final detail = removing ? s.personalCaptionsDeleteConsent
-      : replacing ? s.personalCaptionsReplaceConsent : s.personalCaptionsConsent;
+  final title = removing
+      ? s.personalCaptionsDelete
+      : replacing
+      ? s.personalCaptionsReplace
+      : s.personalCaptionsSave;
+  final detail = removing
+      ? s.personalCaptionsDeleteConsent
+      : replacing
+      ? s.personalCaptionsReplaceConsent
+      : s.personalCaptionsConsent;
   if (target == null && !partial) {
     final accepted = await confirmReaderAction(
       context,
@@ -167,7 +207,8 @@ Future<bool?> _confirmPersonal(
       onRoute(ModalRoute.of(context)!);
       return AlertDialog(
         insetPadding: MediaQuery.sizeOf(context).width < 360
-            ? const EdgeInsets.all(Space.lg) : null,
+            ? const EdgeInsets.all(Space.lg)
+            : null,
         title: Text(title),
         scrollable: true,
         content: Column(

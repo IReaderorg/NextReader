@@ -80,9 +80,10 @@ String? _dependencyIssue(
     final matches = switch (member.action) {
       'install' => old == null,
       'update' => old != null && old.source.version < member.version,
-      'reuse' => old != null &&
-          old.source.version == member.version &&
-          old.source.sha256 == member.sha256,
+      'reuse' =>
+        old != null &&
+            old.source.version == member.version &&
+            old.source.sha256 == member.sha256,
       _ => false,
     };
     if (!matches) return s.repoReleaseExpired;
@@ -104,7 +105,8 @@ Future<bool> reviewRepositoryRelease(
   final session = security?.coverSession;
   final previous = {
     entry.id: registry.find(entry.id),
-    for (final member in entry.dependencyPlan) member.id: registry.find(member.id),
+    for (final member in entry.dependencyPlan)
+      member.id: registry.find(member.id),
   };
   final approvals = <String>{};
   bool reviewed() => entry.dependencyPlan.every(
@@ -119,115 +121,123 @@ Future<bool> reviewRepositoryRelease(
   if (!active()) return false;
   final release = entry.release!;
   Widget review(BuildContext dialog, StateSetter redraw) {
-      final s = dialog.l10n;
-      final theme = Theme.of(dialog);
-      final label = theme.textTheme.titleSmall;
-      final issue = active()
-          ? _dependencyIssue(s, entry, previous)
-          : s.repoReleaseExpired;
-      final allow = canInstall && entry.installable && issue == null;
-      final children = <Widget>[
-            Text(allow ? title : entry.name, style: theme.textTheme.titleLarge),
-            const SizedBox(height: Space.md),
-            Text(s.repoReleasePrimary, style: label),
-            SelectableText(release.repository.toString(), textDirection: TextDirection.ltr),
-            Text(
-              release.signed ? s.repoReleaseSigned : s.repoReleaseUnsigned,
-              style: label,
-            ),
-            Text(releaseSummary(s, release)),
-            if (entry.description.isNotEmpty) ...[
-              const SizedBox(height: Space.md),
-              Text(entry.description),
-            ],
-            const Divider(),
-            Text([s.rating, entry.adult ? s.sourceHubAdult : s.general].join(' · ')),
-            Text([s.repoReleaseMaintenance, _maintenance(s, release.maintenance)].join(' · ')),
-            SelectableText(details),
-            if (issue != null) ...[
-              const SizedBox(height: Space.md),
-              Text(issue, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            if (entry.dependencyPlan.isNotEmpty) ...[
-              const Divider(),
-              Text(s.repoReleaseDependencies, style: theme.textTheme.titleMedium),
-              if (allow && entry.dependencyPlan.any((m) => m.action != 'reuse'))
-                Text(s.sourceDependencyReview),
-              for (final member in entry.dependencyPlan)
-                _MemberReview(
-                  member: member,
-                  installed: issue == null ? previous[member.id] : null,
-                  approved: approvals.contains(member.token),
-                  onChanged: !allow || member.action == 'reuse'
-                      ? null
-                      : (approve) => redraw(() {
-                          if (approve) {
-                            approvals.add(member.token);
-                          } else {
-                            approvals.remove(member.token);
-                          }
-                        }),
-                ),
-            ] else if (release.dependencies.isNotEmpty) ...[
-              const SizedBox(height: Space.md),
-              Text(s.repoReleaseDependencies, style: label),
-              SelectableText(release.dependencies.join('\n')),
-            ],
-            if (release.replacements.isNotEmpty) ...[
-              const SizedBox(height: Space.md),
-              Text(s.repoReleaseReplacements, style: label),
-              SelectableText(release.replacements.join('\n')),
-            ],
-            if (release.changelog.isNotEmpty) ...[
-              const SizedBox(height: Space.md),
-              Text(s.repoReleaseChanges, style: label),
-              Text(release.changelog),
-            ],
-            if (store != null && release.screenshots.isNotEmpty) ...[
-              const SizedBox(height: Space.md),
-              Text(s.repoReleaseScreenshots, style: label),
-              _Screenshots(store: store, release: release, active: active),
-            ],
-            if (settings != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.tune_rounded),
-                  label: Text(s.repoReleasePackage),
-                  onPressed: () => Navigator.pop(dialog, _Choice.settings),
-                ),
-              ),
-            const SizedBox(height: Space.md),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialog),
-                  child: Text(allow ? s.cancel : s.close),
-                ),
-                if (allow)
-                  FilledButton(
-                    onPressed: reviewed()
-                        ? () => Navigator.pop(dialog, _Choice.approve)
-                        : null,
-                    child: Text(s.sourceRecoveryApprove),
-                  ),
-              ],
-            ),
-      ];
-      if (entry.dependencyPlan.isNotEmpty) {
-        return ListView(padding: Space.sheet, children: children);
-      }
-      return SingleChildScrollView(
-        padding: Space.sheet,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: children,
+    final s = dialog.l10n;
+    final theme = Theme.of(dialog);
+    final label = theme.textTheme.titleSmall;
+    final issue = active()
+        ? _dependencyIssue(s, entry, previous)
+        : s.repoReleaseExpired;
+    final allow = canInstall && entry.installable && issue == null;
+    final children = <Widget>[
+      Text(allow ? title : entry.name, style: theme.textTheme.titleLarge),
+      const SizedBox(height: Space.md),
+      Text(s.repoReleasePrimary, style: label),
+      SelectableText(
+        release.repository.toString(),
+        textDirection: TextDirection.ltr,
+      ),
+      Text(
+        release.signed ? s.repoReleaseSigned : s.repoReleaseUnsigned,
+        style: label,
+      ),
+      Text(releaseSummary(s, release)),
+      if (entry.description.isNotEmpty) ...[
+        const SizedBox(height: Space.md),
+        Text(entry.description),
+      ],
+      const Divider(),
+      Text([s.rating, entry.adult ? s.sourceHubAdult : s.general].join(' · ')),
+      Text(
+        [
+          s.repoReleaseMaintenance,
+          _maintenance(s, release.maintenance),
+        ].join(' · '),
+      ),
+      SelectableText(details),
+      if (issue != null) ...[
+        const SizedBox(height: Space.md),
+        Text(issue, style: TextStyle(color: theme.colorScheme.error)),
+      ],
+      if (entry.dependencyPlan.isNotEmpty) ...[
+        const Divider(),
+        Text(s.repoReleaseDependencies, style: theme.textTheme.titleMedium),
+        if (allow && entry.dependencyPlan.any((m) => m.action != 'reuse'))
+          Text(s.sourceDependencyReview),
+        for (final member in entry.dependencyPlan)
+          _MemberReview(
+            member: member,
+            installed: issue == null ? previous[member.id] : null,
+            approved: approvals.contains(member.token),
+            onChanged: !allow || member.action == 'reuse'
+                ? null
+                : (approve) => redraw(() {
+                    if (approve) {
+                      approvals.add(member.token);
+                    } else {
+                      approvals.remove(member.token);
+                    }
+                  }),
+          ),
+      ] else if (release.dependencies.isNotEmpty) ...[
+        const SizedBox(height: Space.md),
+        Text(s.repoReleaseDependencies, style: label),
+        SelectableText(release.dependencies.join('\n')),
+      ],
+      if (release.replacements.isNotEmpty) ...[
+        const SizedBox(height: Space.md),
+        Text(s.repoReleaseReplacements, style: label),
+        SelectableText(release.replacements.join('\n')),
+      ],
+      if (release.changelog.isNotEmpty) ...[
+        const SizedBox(height: Space.md),
+        Text(s.repoReleaseChanges, style: label),
+        Text(release.changelog),
+      ],
+      if (store != null && release.screenshots.isNotEmpty) ...[
+        const SizedBox(height: Space.md),
+        Text(s.repoReleaseScreenshots, style: label),
+        _Screenshots(store: store, release: release, active: active),
+      ],
+      if (settings != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: const Icon(Icons.tune_rounded),
+            label: Text(s.repoReleasePackage),
+            onPressed: () => Navigator.pop(dialog, _Choice.settings),
+          ),
         ),
-      );
+      const SizedBox(height: Space.md),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: Space.sm,
+        runSpacing: Space.sm,
+        children: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(allow ? s.cancel : s.close),
+          ),
+          if (allow)
+            FilledButton(
+              onPressed: reviewed()
+                  ? () => Navigator.pop(dialog, _Choice.approve)
+                  : null,
+              child: Text(s.sourceRecoveryApprove),
+            ),
+        ],
+      ),
+    ];
+    if (entry.dependencyPlan.isNotEmpty) {
+      return ListView(padding: Space.sheet, children: children);
+    }
+    return SingleChildScrollView(
+      padding: Space.sheet,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      ),
+    );
   }
 
   final result = await sheet<_Choice>(
@@ -244,7 +254,10 @@ Future<bool> reviewRepositoryRelease(
   );
   if (!active()) return false;
   if (result == _Choice.settings) await settings?.call();
-  return result == _Choice.approve && canInstall && entry.installable && reviewed();
+  return result == _Choice.approve &&
+      canInstall &&
+      entry.installable &&
+      reviewed();
 }
 
 class _MemberReview extends StatelessWidget {
@@ -286,19 +299,24 @@ class _MemberReview extends StatelessWidget {
             Text(member.name, style: theme.textTheme.titleMedium),
             SelectableText(s.sourceReportId(member.id)),
             Text(action, style: label),
-            Text([
-              if (member.action == 'update' && current != null)
-                s.repositoryVersions(current, member.version)
-              else
-                s.sourceReportVersion(member.version),
-              releaseChannel(s, member.channel),
-              s.sourceRecoveryAbi(member.abi),
-              if (member.size case final bytes?) s.pluginSize(s.formatNumber(bytes)),
-            ].join(' · ')),
-            Text([
-              s.sourceReportLanguage(member.lang),
-              member.nsfw ? s.sourceHubAdult : s.general,
-            ].join(' · ')),
+            Text(
+              [
+                if (member.action == 'update' && current != null)
+                  s.repositoryVersions(current, member.version)
+                else
+                  s.sourceReportVersion(member.version),
+                releaseChannel(s, member.channel),
+                s.sourceRecoveryAbi(member.abi),
+                if (member.size case final bytes?)
+                  s.pluginSize(s.formatNumber(bytes)),
+              ].join(' · '),
+            ),
+            Text(
+              [
+                s.sourceReportLanguage(member.lang),
+                member.nsfw ? s.sourceHubAdult : s.general,
+              ].join(' · '),
+            ),
             if (max == null)
               Text(s.sourceDependencyMinimum(member.minVersion))
             else
@@ -306,18 +324,27 @@ class _MemberReview extends StatelessWidget {
             if (member.requiredBy.isNotEmpty) ...[
               const SizedBox(height: Space.sm),
               Text(s.sourceDependencyRequiredBy, style: label),
-              SelectableText(member.requiredBy.join('\n'), textDirection: TextDirection.ltr),
+              SelectableText(
+                member.requiredBy.join('\n'),
+                textDirection: TextDirection.ltr,
+              ),
             ],
             const Divider(),
             if (sites.isEmpty && covers.isEmpty)
               Text(s.sourceDependencyOffline),
             if (sites.isNotEmpty) ...[
               Text(s.sourceDependencySites, style: label),
-              SelectableText(sites.join('\n'), textDirection: TextDirection.ltr),
+              SelectableText(
+                sites.join('\n'),
+                textDirection: TextDirection.ltr,
+              ),
             ],
             if (covers.isNotEmpty) ...[
               Text(s.sourceDependencyCovers, style: label),
-              SelectableText(covers.join('\n'), textDirection: TextDirection.ltr),
+              SelectableText(
+                covers.join('\n'),
+                textDirection: TextDirection.ltr,
+              ),
             ],
             const SizedBox(height: Space.sm),
             SelectableText(
@@ -366,10 +393,7 @@ class _ScreenshotsState extends State<_Screenshots> {
     final approved = await confirmReaderAction(
       context,
       s.repoReleaseScreenshot,
-      [
-        s.repoReleaseScreenshotHint,
-        release.repository.origin,
-      ].join('\n'),
+      [s.repoReleaseScreenshotHint, release.repository.origin].join('\n'),
       action: s.approve,
     );
     if (!approved || !active()) return;

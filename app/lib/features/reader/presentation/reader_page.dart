@@ -527,8 +527,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         !showOriginal &&
         (translated != null || chapter != raw);
     // Never use another edition's selection to seed the original search.
-    if (selection != null && scoped == null && (switchEdition || shown != raw))
+    if (selection != null &&
+        scoped == null &&
+        (switchEdition || shown != raw)) {
       return;
+    }
     if (switchEdition) {
       final s = context.l10n;
       final approved = await confirmReaderAction(
@@ -1657,8 +1660,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             part.text != _savedText)) {
       return null;
     }
-    if (!showsTranslation && part != (showOriginal ? original : chapter))
+    if (!showsTranslation && part != (showOriginal ? original : chapter)) {
       return null;
+    }
 
     final book = widget.book;
     final owner = widget.library;
@@ -1813,8 +1817,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 _chapterStep == null) &&
         !_auto.running;
     void unavailable() {
-      if (ownsReader())
+      if (ownsReader()) {
         notify(context, context.l10n.readingFlowPassageUnavailable);
+      }
     }
 
     final (narration, offset) = selection;
@@ -2319,8 +2324,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _previewPage = null;
       _previewPosition = null;
       fraction = target == _resume.chapter ? _resume.progress : 0;
-      if (_singleHeading != null && target != index)
+      if (_singleHeading != null && target != index) {
         _singleHeading = nextHeading;
+      }
       index = target;
       _spoken = null;
       chapter = null;
@@ -2595,8 +2601,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!mounted ||
         closing ||
         widget.settings.incognito ||
-        _security?.sealed == true)
+        _security?.sealed == true) {
       return;
+    }
     final labels = context.l10n;
     notify(
       context,
@@ -2683,8 +2690,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (chapter == null ||
         closing ||
         _imagePreview ||
-        _security?.sealed == true)
+        _security?.sealed == true) {
       return;
+    }
     // A cleaned or translated hit is a transient location. Its reveal can
     // generate scroll and page callbacks, including during IME reflow.
     if (_find?.temporary == true) {
@@ -3078,8 +3086,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             if (!current()) return;
             _refreshBookmarks = true;
           }
-          if (_refreshBookmarks)
+          if (_refreshBookmarks) {
             await _reviewBookmarks(reviewed, target, shown, current);
+          }
           return;
         }
       }
@@ -4360,8 +4369,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
                 final title = _chapters[next].title;
                 final section = await _readSection(next, active: streamActive);
-                if (!streamActive())
+                if (!streamActive()) {
                   throw const SourceFailure(SourceIssue.cancelled);
+                }
                 if (section.original.title != title ||
                     _chapters[next].title != title) {
                   throw const SourceFailure(SourceIssue.changed);

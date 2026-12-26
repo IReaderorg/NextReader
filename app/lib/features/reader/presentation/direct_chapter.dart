@@ -368,8 +368,9 @@ extension _DirectChapter on _ReaderPageState {
       if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
       row = await widget.library.headingAt(book.id, target);
     } else if (view.total == book.count && target < view.total) {
-      if (view.first.bookmarkRevision.isEmpty)
+      if (view.first.bookmarkRevision.isEmpty) {
         throw ChapterFlagsIssue.unavailable;
+      }
       final start = view.first.rows.length == view.total
           ? 0
           : target - target % ChapterHeadingWindow.pageSize;

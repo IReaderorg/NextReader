@@ -40,9 +40,16 @@ final class EngineReviewStore implements ReviewStore, ReviewedEdits {
     updatedAtUs: review.versionTimeUs,
   );
 
-  Future<void> _change(wire.ReviewRecord? expected, wire.ReviewRecord? replacement) async {
+  Future<void> _change(
+    wire.ReviewRecord? expected,
+    wire.ReviewRecord? replacement,
+  ) async {
     try {
-      await api.reviewChange(db: await _db, expected: expected, replacement: replacement);
+      await api.reviewChange(
+        db: await _db,
+        expected: expected,
+        replacement: replacement,
+      );
     } catch (error, stack) {
       final issue = switch (error.toString()) {
         'review.changed' => ReviewEditIssue.changed,
@@ -55,7 +62,10 @@ final class EngineReviewStore implements ReviewStore, ReviewedEdits {
   }
 
   @override
-  Future<void> changeBookReview(BookReview? expected, BookReview? replacement) => _change(
+  Future<void> changeBookReview(
+    BookReview? expected,
+    BookReview? replacement,
+  ) => _change(
     expected == null ? null : _bookRecord(expected),
     replacement == null ? null : _bookRecord(replacement),
   );

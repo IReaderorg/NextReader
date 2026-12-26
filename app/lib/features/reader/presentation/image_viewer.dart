@@ -557,8 +557,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void didUpdateWidget(ImageChapterViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
     final colors = _imageColors(widget.options);
-    if (colors != _imageColors(oldWidget.options))
+    if (colors != _imageColors(oldWidget.options)) {
       _filter = _imageFilter(colors);
+    }
     final changed = oldWidget.pictures != widget.pictures;
     final trimChanged = oldWidget.trimBorders != widget.trimBorders;
     final switched =
@@ -643,8 +644,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _reflow(before: before);
       return;
     }
-    if (reframeSplit && (_split || oldWidget.options.splitWidePage))
+    if (reframeSplit && (_split || oldWidget.options.splitWidePage)) {
       _manualZoom = false;
+    }
     _reframe(
       before,
       oldWidget.mode == 'rtl',
@@ -656,8 +658,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _setSpread(bool paired, bool cover, {bool? widePages}) {
     final wide = widePages ?? _widePages;
     if (!_canPair ||
-        (_twoPages == paired && _cover == cover && _widePages == wide))
+        (_twoPages == paired && _cover == cover && _widePages == wide)) {
       return;
+    }
     setState(() => _reframe(widget.size, _rtl, pairing: (paired, cover, wide)));
     if (widget.onLayoutChanged case final update?) {
       update(_currentLayout);
@@ -1084,7 +1087,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         old,
         previous + center.dy,
         center.dx - before.width / 2,
-        this._pageRatio,
+        _pageRatio,
       );
       // Keep direct page jumps and the two ends exact. A resize between
       // jumps is a viewport change, never a new saved progress event.
@@ -2303,8 +2306,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             onSelected: (choice) {
               if (!mounted ||
                   pictures != widget.pictures ||
-                  mode != widget.mode)
+                  mode != widget.mode) {
                 return;
+              }
               if ((canSave || widget.onLayoutChanged != null) &&
                   (controller != _scroll ||
                       layout != _currentLayout ||
@@ -2322,8 +2326,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 case 'save-layout':
                 case 'default-layout':
                   final reset = choice == 'default-layout';
-                  if (widget.savingLayout || reset && !widget.hasSavedLayout)
+                  if (widget.savingLayout || reset && !widget.hasSavedLayout) {
                     return;
+                  }
                   widget.onSaveLayout?.call(reset ? null : layout);
                 case 'one-page':
                   _setSpread(false, _cover);

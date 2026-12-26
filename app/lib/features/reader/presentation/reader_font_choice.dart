@@ -25,8 +25,8 @@ class ReaderFontChoice extends StatelessWidget {
     final controller = context
         .getInheritedWidgetOfExactType<SecurityScope>()
         ?.notifier;
-    final session = controller?.ready == true &&
-            controller?.profile.protected == true
+    final session =
+        controller?.ready == true && controller?.profile.protected == true
         ? controller?.coverSession
         : null;
     final route = ModalRoute.of(context);
@@ -80,7 +80,8 @@ class ReaderFontChoice extends StatelessWidget {
     final owner = _owner(context, fonts);
     bool available() => owner() && current?.call() != false;
     final previous = fonts.selected;
-    if (!available() || fonts.busy ||
+    if (!available() ||
+        fonts.busy ||
         (!fromLibrary && !identical(previous, font))) {
       return false;
     }
@@ -154,7 +155,8 @@ class ReaderFontChoice extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(strings.failedToLoadFont(face.name)),
-                if (!face.saved) Text(strings.pluginSize(strings.formatNumber(face.size))),
+                if (!face.saved)
+                  Text(strings.pluginSize(strings.formatNumber(face.size))),
                 TextButton.icon(
                   onPressed: canPick ? () => _retry(context, face) : null,
                   icon: const Icon(Icons.refresh_rounded),
@@ -168,7 +170,10 @@ class ReaderFontChoice extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(face.name, textDirection: context.labelDirection(face.name)),
+                Text(
+                  face.name,
+                  textDirection: context.labelDirection(face.name),
+                ),
                 Text(strings.pluginSize(strings.formatNumber(face.size))),
               ],
             ),

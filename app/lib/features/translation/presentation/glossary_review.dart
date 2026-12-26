@@ -112,8 +112,9 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
 
   void _filter() {
     _timer?.cancel();
-    if (!mounted || !widget.current() || _review != null || _picking != null)
+    if (!mounted || !widget.current() || _review != null || _picking != null) {
       return;
+    }
     final query = _query.text.trim().toLowerCase();
     setState(() {
       _timer = null;

@@ -13,10 +13,8 @@ extension SourceDependencyStrings on AppStrings {
     'sourceDependency.reuse',
     'Use the installed version with its existing permissions',
   );
-  String get sourceDependencyRequiredBy => _text(
-    'sourceDependency.requiredBy',
-    'Required by',
-  );
+  String get sourceDependencyRequiredBy =>
+      _text('sourceDependency.requiredBy', 'Required by');
   String sourceDependencyMinimum(int minimum) => _text(
     'sourceDependency.minimum',
     'Requires version {0} or later',
@@ -27,18 +25,12 @@ extension SourceDependencyStrings on AppStrings {
     'Requires version {0} through {1}',
     [formatNumber(minimum), formatNumber(maximum)],
   );
-  String get sourceDependencySites => _text(
-    'sourceDependency.sites',
-    'Site access',
-  );
-  String get sourceDependencyCovers => _text(
-    'sourceDependency.covers',
-    'Cover image access',
-  );
-  String get sourceDependencyOffline => _text(
-    'sourceDependency.offline',
-    'No site access requested',
-  );
+  String get sourceDependencySites =>
+      _text('sourceDependency.sites', 'Site access');
+  String get sourceDependencyCovers =>
+      _text('sourceDependency.covers', 'Cover image access');
+  String get sourceDependencyOffline =>
+      _text('sourceDependency.offline', 'No site access requested');
   String sourceDependencyApprove(String id) => _text(
     'sourceDependency.approve',
     'Approve {0} and its permissions',

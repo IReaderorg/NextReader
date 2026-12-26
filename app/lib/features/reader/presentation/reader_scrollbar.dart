@@ -59,7 +59,8 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
     // Resolve the physical edge once for both the painted thumb and the
     // drag strip. Keep the content's own reading direction unchanged.
     final left = switch (widget.options.scrollbarSide) {
-      ReaderScrollbarSide.automatic => Directionality.of(context) == TextDirection.rtl,
+      ReaderScrollbarSide.automatic =>
+        Directionality.of(context) == TextDirection.rtl,
       ReaderScrollbarSide.left => true,
       ReaderScrollbarSide.right => false,
     };
@@ -79,7 +80,9 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
             if (widget.options.showScrollbar)
               RawScrollbar(
                 controller: widget.controller,
-                scrollbarOrientation: left ? ScrollbarOrientation.left : ScrollbarOrientation.right,
+                scrollbarOrientation: left
+                    ? ScrollbarOrientation.left
+                    : ScrollbarOrientation.right,
                 interactive: false,
                 thumbVisibility: true,
                 thickness: widget.options.scrollbarWidth.toDouble(),
@@ -103,9 +106,10 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
                 // above or below the thumb.
                 width: mode == DragMode.full
                     ? (widget.options.scrollbarPadding +
-                            widget.options.scrollbarWidth + 4)
-                        .clamp(16, 48)
-                        .toDouble()
+                              widget.options.scrollbarWidth +
+                              4)
+                          .clamp(16, 48)
+                          .toDouble()
                     : 48,
                 child: ValueListenableBuilder<ScrollMetrics?>(
                   valueListenable: _metrics,
@@ -138,7 +142,10 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
       if (controller.positions.length != 1 || !value.isFinite) return;
       final position = controller.position;
       if (!position.hasContentDimensions || !position.hasPixels) return;
-      final target = value.clamp(position.minScrollExtent, position.maxScrollExtent);
+      final target = value.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
       if (target != position.pixels) position.jumpTo(target);
     }
 
@@ -150,11 +157,15 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
       onTapUp: full ? (event) => seek(event.localPosition) : null,
       onVerticalDragStart: full
           ? (event) {
-              if (controller.positions.length != 1 || !controller.position.hasPixels) {
+              if (controller.positions.length != 1 ||
+                  !controller.position.hasPixels) {
                 return;
               }
               final y = event.localPosition.dy;
-              final top = ((controller.offset - min) / scale).clamp(0.0, travel);
+              final top = ((controller.offset - min) / scale).clamp(
+                0.0,
+                travel,
+              );
               if (y < top || y > top + thumb) seek(event.localPosition);
             }
           : null,

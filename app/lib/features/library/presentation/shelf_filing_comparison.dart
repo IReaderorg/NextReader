@@ -27,7 +27,9 @@ class _FilingComparison extends StatelessWidget {
     final theme = Theme.of(context);
     final current = now;
     final satisfied = current == (include ? total : 0);
-    final proposal = include ? s.bookFlowFilingInclude : s.bookFlowFilingExclude;
+    final proposal = include
+        ? s.bookFlowFilingInclude
+        : s.bookFlowFilingExclude;
 
     return Semantics(
       container: true,
@@ -42,7 +44,10 @@ class _FilingComparison extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(category.name, style: theme.textTheme.titleMedium),
+                    child: Text(
+                      category.name,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -67,7 +72,10 @@ class _FilingComparison extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
               if (satisfied)
-                Text(s.bookFlowFilingAlreadySaved, style: theme.textTheme.labelLarge)
+                Text(
+                  s.bookFlowFilingAlreadySaved,
+                  style: theme.textTheme.labelLarge,
+                )
               else
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,

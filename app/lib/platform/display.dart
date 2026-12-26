@@ -92,9 +92,10 @@ abstract final class DeviceDisplay {
     }
     try {
       return await channel.invokeMethod<bool>(
-        audioOnly ? 'openAudioPlayer' : 'openVideoPlayer',
-        address,
-      ) ?? false;
+            audioOnly ? 'openAudioPlayer' : 'openVideoPlayer',
+            address,
+          ) ??
+          false;
     } on PlatformException {
       return false;
     } on MissingPluginException {

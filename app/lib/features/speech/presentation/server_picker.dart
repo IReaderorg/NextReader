@@ -23,62 +23,69 @@ Future<bool> confirmSynthesis(
   final route = ModalRoute.of(context);
   if (owner?.sealed == true || route?.isCurrent != true) return false;
   final approved = await showDialog<bool>(
-        context: context,
-        builder: (context) => sample && (owner?.sealed == true ||
-            owner?.coverSession != session ||
-            !identical(owner, SecurityScope.maybeOf(context)))
-            ? AlertDialog(
-                content: Text(context.l10n.speechMoved),
-                actions: const [CloseButton()],
-              )
-            : AlertDialog(
-          scrollable: true,
-          title: Text(
-            sample
-                ? labels.speechConfirmProbe(provider)
-                : labels.speechConfirmPlay(provider),
-          ),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(
-                  server.address,
-                  style: Theme.of(context).textTheme.titleMedium,
+    context: context,
+    builder: (context) =>
+        sample &&
+            (owner?.sealed == true ||
+                owner?.coverSession != session ||
+                !identical(owner, SecurityScope.maybeOf(context)))
+        ? AlertDialog(
+            content: Text(context.l10n.speechMoved),
+            actions: const [CloseButton()],
+          )
+        : AlertDialog(
+            scrollable: true,
+            title: Text(
+              sample
+                  ? labels.speechConfirmProbe(provider)
+                  : labels.speechConfirmPlay(provider),
+            ),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    server.address,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
-              ),
-              for (final detail in [
-                if (server.kind == ServerKind.openai) server.model,
-                if (server.kind == ServerKind.gradio) server.apiName,
-                if (server.kind != ServerKind.gradio) server.speaker,
-              ])
-                if (detail.isNotEmpty)
-                  Text(detail, textDirection: TextDirection.ltr),
-              const SizedBox(height: Space.md),
-              if (sample && sampleText != null) ...[
-                Text(sampleText, style: Theme.of(context).textTheme.bodyMedium),
+                for (final detail in [
+                  if (server.kind == ServerKind.openai) server.model,
+                  if (server.kind == ServerKind.gradio) server.apiName,
+                  if (server.kind != ServerKind.gradio) server.speaker,
+                ])
+                  if (detail.isNotEmpty)
+                    Text(detail, textDirection: TextDirection.ltr),
                 const SizedBox(height: Space.md),
+                if (sample && sampleText != null) ...[
+                  Text(
+                    sampleText,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: Space.md),
+                ],
+                Text(
+                  sample ? labels.speechShareSample : labels.speechShareBook,
+                ),
+                if (server.kind == ServerKind.openai &&
+                    server.address.startsWith('https://'))
+                  Text(labels.listeningKeyUse),
               ],
-              Text(sample ? labels.speechShareSample : labels.speechShareBook),
-              if (server.kind == ServerKind.openai &&
-                  server.address.startsWith('https://'))
-                Text(labels.listeningKeyUse),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(labels.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(sample ? labels.test : labels.play),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(labels.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(sample ? labels.test : labels.play),
-            ),
-          ],
-        ),
-      );
+  );
   return approved == true &&
       context.mounted &&
       route?.isCurrent == true &&
@@ -121,7 +128,8 @@ class _VoiceProfileRowsState extends State<VoiceProfileRows> {
     final term = searchable ? _search.text.trim().toLowerCase() : '';
     bool matches(AudioEngineProfile profile) {
       final server = profile.server;
-      return term.isEmpty || profile.name.toLowerCase().contains(term) ||
+      return term.isEmpty ||
+          profile.name.toLowerCase().contains(term) ||
           server.kind.label(s).toLowerCase().contains(term) ||
           server.speaker.toLowerCase().contains(term) ||
           server.model.toLowerCase().contains(term) ||
@@ -133,48 +141,63 @@ class _VoiceProfileRowsState extends State<VoiceProfileRows> {
       if (choices.contains(widget.active)) widget.active,
       if (choices.contains(widget.selected)) widget.selected,
     };
-    final rows = !searchable ? choices : [
-      ...pinned,
-      for (final profile in choices)
-        if (profile != null && !pinned.contains(profile) && matches(profile)) profile,
-    ];
-    return SliverMainAxisGroup(slivers: [
-      if (searchable)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.sm),
-            child: TextField(
-              controller: _search,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: s.listeningProfileSearch,
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _search.text.isEmpty ? null : IconButton(
-                  tooltip: s.clearSearch,
-                  icon: const Icon(Icons.clear_rounded),
-                  onPressed: () => setState(_search.clear),
+    final rows = !searchable
+        ? choices
+        : [
+            ...pinned,
+            for (final profile in choices)
+              if (profile != null &&
+                  !pinned.contains(profile) &&
+                  matches(profile))
+                profile,
+          ];
+    return SliverMainAxisGroup(
+      slivers: [
+        if (searchable)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.sm),
+              child: TextField(
+                controller: _search,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: s.listeningProfileSearch,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: s.clearSearch,
+                          icon: const Icon(Icons.clear_rounded),
+                          onPressed: () => setState(_search.clear),
+                        ),
                 ),
               ),
             ),
           ),
+        SliverSettingsGroup(
+          itemCount: rows.length,
+          itemBuilder: (_, index) {
+            final profile = rows[index];
+            return KeyedSubtree(
+              key: ObjectKey(profile),
+              child: widget.row(profile),
+            );
+          },
         ),
-      SliverSettingsGroup(
-        itemCount: rows.length,
-        itemBuilder: (_, index) {
-          final profile = rows[index];
-          return KeyedSubtree(key: ObjectKey(profile), child: widget.row(profile));
-        },
-      ),
-      if (term.isNotEmpty && rows.length == pinned.length &&
-          !pinned.whereType<AudioEngineProfile>().any(matches))
-        SliverToBoxAdapter(
-          child: ListTile(title: Semantics(liveRegion: true, child: Text(s.noMatchesFound))),
-        ),
-    ]);
+        if (term.isNotEmpty &&
+            rows.length == pinned.length &&
+            !pinned.whereType<AudioEngineProfile>().any(matches))
+          SliverToBoxAdapter(
+            child: ListTile(
+              title: Semantics(liveRegion: true, child: Text(s.noMatchesFound)),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -190,64 +213,97 @@ Future<({AudioEngineProfile? profile})?> chooseVoiceProfile(
 }) {
   final owner = SecurityScope.maybeOf(context);
   final session = owner?.coverSession;
-  return sheet<({AudioEngineProfile? profile})>(context, Builder(builder: (sheet) {
-    final s = sheet.l10n;
-    if (!identical(owner, SecurityScope.maybeOf(sheet)) ||
-        owner?.sealed == true || session != owner?.coverSession) {
-      return ListTile(title: Text(s.speechStale), trailing: const CloseButton());
-    }
-    return CustomScrollView(
-      shrinkWrap: choices.length <= 6,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverPadding(
-          padding: Space.sheet,
-          sliver: SliverMainAxisGroup(slivers: [
-            SliverToBoxAdapter(
-              child: ListTile(
-                title: Text(title, style: Theme.of(sheet).textTheme.titleLarge),
-                subtitle: hint == null ? null : Text(hint),
-                trailing: const CloseButton(),
+  return sheet<({AudioEngineProfile? profile})>(
+    context,
+    Builder(
+      builder: (sheet) {
+        final s = sheet.l10n;
+        if (!identical(owner, SecurityScope.maybeOf(sheet)) ||
+            owner?.sealed == true ||
+            session != owner?.coverSession) {
+          return ListTile(
+            title: Text(s.speechStale),
+            trailing: const CloseButton(),
+          );
+        }
+        return CustomScrollView(
+          shrinkWrap: choices.length <= 6,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPadding(
+              padding: Space.sheet,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: ListTile(
+                      title: Text(
+                        title,
+                        style: Theme.of(sheet).textTheme.titleLarge,
+                      ),
+                      subtitle: hint == null ? null : Text(hint),
+                      trailing: const CloseButton(),
+                    ),
+                  ),
+                  VoiceProfileRows(
+                    choices: choices,
+                    active: active,
+                    selected: selected,
+                    row: (profile) {
+                      final server = profile?.server;
+                      final chosen = identical(
+                        profile,
+                        comparing ? selected : active,
+                      );
+                      return ListTile(
+                        selected: chosen,
+                        trailing: chosen
+                            ? const Icon(Icons.check_rounded)
+                            : null,
+                        title: Text(
+                          label?.call(profile) ??
+                              profile?.name ??
+                              s.speechDefaultVoice,
+                        ),
+                        subtitle: Text(
+                          [
+                            if (identical(active, profile)) s.currentEngine,
+                            if (server == null)
+                              s.speechSystemHint
+                            else ...[
+                              server.kind.label(s),
+                              '\u2066${Uri.parse(server.address).origin}\u2069',
+                              if (label == null && server.speaker.isNotEmpty)
+                                server.speaker,
+                              if (label == null &&
+                                  server.kind == ServerKind.openai &&
+                                  server.model.isNotEmpty)
+                                server.model,
+                              if (server.language.isNotEmpty) server.language,
+                              if (server.kind == ServerKind.gradio)
+                                server.apiName,
+                            ],
+                          ].join(' · '),
+                        ),
+                        onTap: () {
+                          if (ModalRoute.of(sheet)?.isCurrent == true &&
+                              owner?.sealed != true &&
+                              session == owner?.coverSession &&
+                              WidgetsBinding.instance.lifecycleState ==
+                                  AppLifecycleState.resumed) {
+                            Navigator.pop(sheet, (profile: profile));
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
-            VoiceProfileRows(
-              choices: choices,
-              active: active,
-              selected: selected,
-              row: (profile) {
-                final server = profile?.server;
-                final chosen = identical(profile, comparing ? selected : active);
-                return ListTile(
-                  selected: chosen,
-                  trailing: chosen ? const Icon(Icons.check_rounded) : null,
-                  title: Text(label?.call(profile) ?? profile?.name ?? s.speechDefaultVoice),
-                  subtitle: Text([
-                    if (identical(active, profile)) s.currentEngine,
-                    if (server == null) s.speechSystemHint else ...[
-                      server.kind.label(s),
-                      '\u2066${Uri.parse(server.address).origin}\u2069',
-                      if (label == null && server.speaker.isNotEmpty) server.speaker,
-                      if (label == null && server.kind == ServerKind.openai &&
-                          server.model.isNotEmpty) server.model,
-                      if (server.language.isNotEmpty) server.language,
-                      if (server.kind == ServerKind.gradio) server.apiName,
-                    ],
-                  ].join(' · ')),
-                  onTap: () {
-                    if (ModalRoute.of(sheet)?.isCurrent == true &&
-                        owner?.sealed != true && session == owner?.coverSession &&
-                        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-                      Navigator.pop(sheet, (profile: profile));
-                    }
-                  },
-                );
-              },
-            ),
-          ]),
-        ),
-      ],
-    );
-  }));
+          ],
+        );
+      },
+    ),
+  );
 }
 
 Future<void> showServerPicker(
@@ -266,13 +322,18 @@ Future<void> showServerPicker(
       save: (server, _) async {
         if (server == null) return (server: null);
         final validated = await createSpeechProbe().validate(server);
-        return (server: server.offline ? validated.withOffline(true) : validated);
+        return (
+          server: server.offline ? validated.withOffline(true) : validated,
+        );
       },
     ),
   );
-  if (result != null && context.mounted && route?.isCurrent == true &&
+  if (result != null &&
+      context.mounted &&
+      route?.isCurrent == true &&
       identical(owner, SecurityScope.maybeOf(context)) &&
-      owner?.sealed != true && owner?.coverSession == session) {
+      owner?.sealed != true &&
+      owner?.coverSession == session) {
     onChanged(result.server);
   }
 }
@@ -337,9 +398,17 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   bool _cancelled = false;
   // Only these fields share controllers across protocols. Keep the raw
   // input so switching templates also preserves an unfinished decimal.
-  final _drafts = <ServerKind, ({
-    String name, String address, String speaker, String language, String speed,
-  })>{};
+  final _drafts =
+      <
+        ServerKind,
+        ({
+          String name,
+          String address,
+          String speaker,
+          String language,
+          String speed,
+        })
+      >{};
   SpeechIssue? _issue;
 
   @override
@@ -391,7 +460,8 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final kind = _kind;
     if (kind == null) return null;
     final gradio = kind == ServerKind.gradio;
-    final speed = kind == ServerKind.openai ||
+    final speed =
+        kind == ServerKind.openai ||
             gradio && _parameters.text.contains('{studio.speed}')
         ? double.tryParse(_speed.text)
         : 1.0;
@@ -419,8 +489,7 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
     final route = ModalRoute.of(context);
-    bool permitted() =>
-        owner?.sealed != true && owner?.coverSession == session;
+    bool permitted() => owner?.sealed != true && owner?.coverSession == session;
     _cancelled = false;
     bool current() =>
         mounted && !_cancelled && permitted() && route?.isCurrent == true;
@@ -490,15 +559,18 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final profile = choice?.profile;
     if (!mounted || !current() || profile == null) return null;
     final uri = Uri.tryParse(profile.server.address);
-    if (uri == null || !{'https', 'http'}.contains(uri.scheme) ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    if (uri == null ||
+        !{'https', 'http'}.contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
       throw const SynthesisFailure('profile', null, SpeechIssue.endpoint);
     }
     final offline = widget.current?.offline == true || profile.server.offline;
     final approved = await confirmReaderAction(
       context,
       s.readerOptionValue(profile.name, '\u2066${uri.origin}\u2069'),
-      offline ? '${s.listeningProfileSession}\n\n${s.listeningOffline}'
+      offline
+          ? '${s.listeningProfileSession}\n\n${s.listeningOffline}'
           : s.listeningProfileSession,
       action: s.apply,
     );
@@ -515,10 +587,14 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final route = ModalRoute.of(context);
     final session = owner?.coverSession;
     final original = widget.current;
-    bool current() => mounted && route?.isCurrent == true &&
+    bool current() =>
+        mounted &&
+        route?.isCurrent == true &&
         identical(owner, SecurityScope.maybeOf(context)) &&
-        owner?.sealed != true && owner?.coverSession == session &&
-        (!savedProfile || !widget.profile && identical(original, widget.current));
+        owner?.sealed != true &&
+        owner?.coverSession == session &&
+        (!savedProfile ||
+            !widget.profile && identical(original, widget.current));
     if (!current()) return;
     setState(() {
       _saving = true;
@@ -527,7 +603,10 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     try {
       final selection = savedProfile ? await _chooseSaved(current) : null;
       if (!current() || savedProfile && selection == null) return;
-      final result = await widget.save(selection?.server ?? _draft(), _name.text);
+      final result = await widget.save(
+        selection?.server ?? _draft(),
+        _name.text,
+      );
       if (selection != null) {
         if (!current()) return;
         final latest = await audioStudioStore.load();
@@ -663,7 +742,8 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                               _name.text = draft.name;
                               _address.text = draft.address;
                               _speaker.text = draft.speaker;
-                            } else if (widget.profile && widget.current == null) {
+                            } else if (widget.profile &&
+                                widget.current == null) {
                               _template(kind);
                             } else {
                               _speaker.clear();
@@ -830,10 +910,12 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
             if (_saving) const LinearProgressIndicator(),
             if (_discovering)
               TextButton.icon(
-                onPressed: _cancelled ? null : () {
-                  setState(() => _cancelled = true);
-                  _discovery.cancel();
-                },
+                onPressed: _cancelled
+                    ? null
+                    : () {
+                        setState(() => _cancelled = true);
+                        _discovery.cancel();
+                      },
                 icon: const Icon(Icons.cancel_outlined),
                 label: Text(labels.cancel),
               ),

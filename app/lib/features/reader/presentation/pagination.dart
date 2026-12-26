@@ -125,7 +125,8 @@ Future<ChapterPages> paginateChapter({
   // a hit test and a line lookup. Start smaller for large type, retaining
   // the existing growth path when a whole sample fits on one page.
   final em = scaler.scale(style.fontSize ?? 14);
-  var chunkSize = width <= 6 * em || (width <= 12 * em && viewport.height <= 8 * em)
+  var chunkSize =
+      width <= 6 * em || (width <= 12 * em && viewport.height <= 8 * em)
       ? 512
       : width <= 12 * em
       ? 1024
@@ -209,7 +210,8 @@ Future<ChapterPages> paginateChapter({
           Offset(line.left + line.width / 2, line.baseline - line.ascent / 2),
         );
         final boundary = painter.getLineBoundary(position).start;
-        final next = start + (indent.active ? indent.original(boundary) : boundary);
+        final next =
+            start + (indent.active ? indent.original(boundary) : boundary);
         if (next <= edges.last || next >= end) continue;
         edges.add(next);
         top = line.baseline - line.ascent;

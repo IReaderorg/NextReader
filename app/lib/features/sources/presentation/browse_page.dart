@@ -284,11 +284,12 @@ class _BrowsePageState extends State<BrowsePage> {
       try {
         details = await visit.details;
       } catch (error) {
-        if (!media || !const {
-          SourceIssue.noMatch,
-          SourceIssue.unsupportedFormat,
-          SourceIssue.illustratedChapter,
-        }.contains(SourceFailure.reason(error))) {
+        if (!media ||
+            !const {
+              SourceIssue.noMatch,
+              SourceIssue.unsupportedFormat,
+              SourceIssue.illustratedChapter,
+            }.contains(SourceFailure.reason(error))) {
           rethrow;
         }
         await _details(match, visit: visit);
@@ -625,7 +626,9 @@ class _BrowsePageState extends State<BrowsePage> {
   );
 
   Future<void> _details(BookMatch match, {CatalogVisit? visit}) async {
-    if (!mounted || _expired || !_allowed(match.source) ||
+    if (!mounted ||
+        _expired ||
+        !_allowed(match.source) ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
@@ -646,7 +649,9 @@ class _BrowsePageState extends State<BrowsePage> {
     );
     // Reuse the identity already checked on the detail route. Scrolling
     // through a catalog must never request one lookup per book.
-    if (!mounted || _expired || saved == null ||
+    if (!mounted ||
+        _expired ||
+        saved == null ||
         (visit == null && _saving.contains(key))) {
       return;
     }

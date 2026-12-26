@@ -728,8 +728,9 @@ class _RuleDraftGuardState extends State<RuleDraftGuard> {
         ReadingScope.maybeOf(context)?.incognito == true;
     if (security?.session.locked != true &&
         !private &&
-        widget.current?.call() != false)
+        widget.current?.call() != false) {
       return;
+    }
     _expired = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
@@ -995,8 +996,9 @@ class _RuleEditorState extends State<RuleEditor> {
       context,
       _CleanupPresets(tools: tools),
     );
-    if (!mounted || preset == null || ModalRoute.isCurrentOf(context) != true)
+    if (!mounted || preset == null || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     await _replacePattern(
       preset.source,
       regex: preset.isRegex,
@@ -1020,8 +1022,9 @@ class _RuleEditorState extends State<RuleEditor> {
         s.cleanupReplaceHint,
         action: s.apply,
       );
-      if (!mounted || !approved || ModalRoute.isCurrentOf(context) != true)
+      if (!mounted || !approved || ModalRoute.isCurrentOf(context) != true) {
         return;
+      }
     }
     setState(() {
       source.text = pattern;
@@ -1226,8 +1229,9 @@ class _RuleEditorState extends State<RuleEditor> {
             label: Text(s.cleanupPreview),
             onPressed: () {
               if (widget.initialSource != null &&
-                  widget.currentRules?.call() == null)
+                  widget.currentRules?.call() == null) {
                 return;
+              }
               showRulePreview(
                 context,
                 tools,
@@ -1359,8 +1363,9 @@ class _EditorFrameState extends State<_EditorFrame> {
   }
 
   Future<void> _leave({bool popRoute = false}) async {
-    if (saving || _confirming || ModalRoute.isCurrentOf(context) != true)
+    if (saving || _confirming || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     final draft = widget.snapshot();
     if (draft != _baseline) {
       _confirming = true;

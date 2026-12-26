@@ -3,11 +3,7 @@ part of 'reading_hub.dart';
 /// Bound to the selected day, library snapshot and unlocked session by the
 /// activity card. Changing the selection never schedules a second query.
 class _DayHours extends StatefulWidget {
-  const _DayHours({
-    super.key,
-    required this.day,
-    required this.repository,
-  });
+  const _DayHours({super.key, required this.day, required this.repository});
 
   final int day;
   final DetailedReadingStats repository;
@@ -49,7 +45,8 @@ class _DayHoursState extends State<_DayHours> {
       failed = true;
     }
     if (!mounted) return;
-    final current = identical(SecurityScope.maybeOf(context), security) &&
+    final current =
+        identical(SecurityScope.maybeOf(context), security) &&
         security?.coverSession == session &&
         security?.sealed != true &&
         ReadingScope.maybeOf(context)?.incognito != true &&
@@ -133,7 +130,10 @@ class _DayHoursState extends State<_DayHours> {
                   spacing: Space.md,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(label(row.localHour), style: theme.textTheme.titleSmall),
+                    Text(
+                      label(row.localHour),
+                      style: theme.textTheme.titleSmall,
+                    ),
                     Text(
                       strings.readingHoursSessions(row.sessions),
                       style: theme.textTheme.bodySmall,

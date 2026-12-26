@@ -379,8 +379,9 @@ class _IllustrationState extends State<_Illustration>
       _settle = null;
     }
     if (image == null ||
-        (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024)
+        (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024) {
       return;
+    }
     // Release the large decode without another file read or network request.
     // Reuse the same compressed bytes for the reduced visible image.
     unawaited(image.evict());
@@ -411,8 +412,9 @@ class _IllustrationState extends State<_Illustration>
     _settle = null;
     final cancel = _cancelPending;
     _cancelPending = null;
-    if (cancel != null)
+    if (cancel != null) {
       unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
+    }
     widget.section.requests._waiting.remove(this);
     final image = _image;
     if (image != null) unawaited(image.evict());
@@ -516,8 +518,9 @@ class _IllustrationState extends State<_Illustration>
     final size = context.size;
     final previous = _decodedFor;
     final image = _image;
-    if (size == null || size.isEmpty || previous == null || image == null)
+    if (size == null || size.isEmpty || previous == null || image == null) {
       return;
+    }
     final density = MediaQuery.devicePixelRatioOf(context);
     if (previous.density == density &&
         previous.size.width == size.width &&
@@ -765,8 +768,12 @@ class _IllustrationState extends State<_Illustration>
   // Only failed pages need to track the visible rectangle of their action.
   void _placeRetry() {
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty)
+    if (box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize ||
+        box.size.isEmpty) {
       return;
+    }
     var bounds = Offset.zero & MediaQuery.sizeOf(context);
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport case final RenderBox clip when clip.hasSize) {

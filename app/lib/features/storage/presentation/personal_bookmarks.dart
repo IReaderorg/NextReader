@@ -138,8 +138,9 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
               barrierDismissible: false,
               builder: (context) {
                 track(ModalRoute.of(context)!);
-                if (!valid() || pageOffset != offset)
+                if (!valid() || pageOffset != offset) {
                   return const SizedBox.shrink();
+                }
                 return Dialog.fullscreen(
                   child: _BookmarkChoices(
                     key: ObjectKey(rows),
@@ -288,8 +289,9 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
       selected: chosen == keep,
       label: Text(label),
       onSelected: (select) {
-        if (!_active || _review != null || chosen != _decisions[item.slot])
+        if (!_active || _review != null || chosen != _decisions[item.slot]) {
           return;
+        }
         setState(() {
           if (select) {
             _decisions[item.slot] = keep;

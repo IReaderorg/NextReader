@@ -52,7 +52,8 @@ extension _FollowingChapter on _TranslationSheetState {
                 Text(s.chapterLanguageDisclosure),
               ],
             ),
-            value: _nextApproval?.chapter == chapter &&
+            value:
+                _nextApproval?.chapter == chapter &&
                 _nextApproval?.useGlossary == _useGlossary &&
                 identical(_nextApproval?.settings, settings),
             onChanged: (value) => _approveNext(

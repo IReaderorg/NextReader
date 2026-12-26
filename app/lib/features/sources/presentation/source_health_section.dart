@@ -87,17 +87,21 @@ class _SourceHealthSectionState extends State<SourceHealthSection> {
     final local = MaterialLocalizations.of(context);
     return ListTile(
       title: Text(_operation(s, row.operation)),
-      subtitle: Text([
-        _status(s, row.state),
-        s.sourceHealthStats(row.attempts, row.failures, row.lastMs),
-        s.optionsUpdatedAt(
-          local.formatMediumDate(row.updatedAt),
-          local.formatTimeOfDay(
-            TimeOfDay.fromDateTime(row.updatedAt),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      subtitle: Text(
+        [
+          _status(s, row.state),
+          s.sourceHealthStats(row.attempts, row.failures, row.lastMs),
+          s.optionsUpdatedAt(
+            local.formatMediumDate(row.updatedAt),
+            local.formatTimeOfDay(
+              TimeOfDay.fromDateTime(row.updatedAt),
+              alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                context,
+              ),
+            ),
           ),
-        ),
-      ].join('\n')),
+        ].join('\n'),
+      ),
     );
   }
 

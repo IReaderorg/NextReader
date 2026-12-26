@@ -131,8 +131,7 @@ class _BrowseFilterSheetState extends State<BrowseFilterSheet> {
               _draft.entries.any(
                 (entry) => !fields.any(
                   (field) =>
-                      field.id == entry.key &&
-                      _accepts(field, entry.value),
+                      field.id == entry.key && _accepts(field, entry.value),
                 ),
               );
           return ListView(
@@ -229,35 +228,35 @@ class _BrowseFilterSheetState extends State<BrowseFilterSheet> {
                     )
                   else
                     Padding(
-                    padding: const EdgeInsets.only(top: Space.lg),
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey(field.id),
-                      initialValue: _draft[field.id] ?? '',
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        label: MetadataLabel(field.label),
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: '',
-                          child: MetadataLabel(s.catalogFilterDefault),
+                      padding: const EdgeInsets.only(top: Space.lg),
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey(field.id),
+                        initialValue: _draft[field.id] ?? '',
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          label: MetadataLabel(field.label),
                         ),
-                        for (final option in field.options)
+                        items: [
                           DropdownMenuItem(
-                            value: option,
-                            child: MetadataLabel(option),
+                            value: '',
+                            child: MetadataLabel(s.catalogFilterDefault),
                           ),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        if (value.isEmpty) {
-                          _draft.remove(field.id);
-                        } else {
-                          _draft[field.id] = value;
-                        }
-                      },
+                          for (final option in field.options)
+                            DropdownMenuItem(
+                              value: option,
+                              child: MetadataLabel(option),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          if (value.isEmpty) {
+                            _draft.remove(field.id);
+                          } else {
+                            _draft[field.id] = value;
+                          }
+                        },
+                      ),
                     ),
-                  ),
               ],
             ],
           );

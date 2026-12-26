@@ -271,7 +271,11 @@ final class AppStrings with _Messages {
     // transfer the finished map without also returning the catalog string.
     final bytes = typed.Uint8List.sublistView(await rootBundle.load(key));
     if (kIsWeb || bytes.length < 50 * 1024) return _decodeCatalog(bytes);
-    return compute(_decodeCatalog, bytes, debugLabel: 'Decode interface labels');
+    return compute(
+      _decodeCatalog,
+      bytes,
+      debugLabel: 'Decode interface labels',
+    );
   }
 
   static Future<AppStrings> load(Locale requested) async {
