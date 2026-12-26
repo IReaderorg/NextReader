@@ -24,6 +24,7 @@ import 'editors.dart';
 import 'saved_translations_page.dart';
 
 part 'rule_book_picker.dart';
+part 'glossary_review.dart';
 
 class TranslationSettingsPage extends StatefulWidget {
   const TranslationSettingsPage({
@@ -48,10 +49,49 @@ class TranslationSettingsPage extends StatefulWidget {
 
 enum _GlossarySync { preparing, uploading }
 
-class _SettingsState extends State<TranslationSettingsPage> {
+class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingObserver {
   late Future<TranslationSettings> _settings = widget.repository.load();
   Future<int>? _queueCount;
   TranslationSettings? _changed;
+  ModalRoute<dynamic>? _reviewRoute;
+  int _reviewEpoch = 0;
+  Object? _reviewOwner;
+
+  Object _owner() => (
+    AppServicesScope.maybeOf(context),
+    SecurityScope.maybeOf(context),
+    SecurityScope.maybeOf(context)?.coverSession,
+    ReadingScope.maybeOf(context),
+  );
+
+  void _revokeReview() {
+    if (_syncing == null) return;
+    _reviewEpoch++;
+    final dialog = _reviewRoute;
+    _reviewRoute = null;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_syncing != null && _owner() != _reviewOwner) _revokeReview();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _revokeReview();
+  }
+
+  @override
+  void dispose() {
+    _revokeReview();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(TranslationSettingsPage oldWidget) {
@@ -62,7 +102,9 @@ class _SettingsState extends State<TranslationSettingsPage> {
     }
     if (!identical(widget.service, oldWidget.service) ||
         widget.bookId != oldWidget.bookId ||
+        widget.bookTitle != oldWidget.bookTitle ||
         !identical(widget.repository, oldWidget.repository)) {
+      _revokeReview();
       _queueCount = null;
     }
   }
@@ -80,6 +122,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
     if (!mounted || (_changed?.rules.revision ?? -1) > next.rules.revision) {
       return;
     }
+    if (_syncing == _GlossarySync.preparing) _revokeReview();
     setState(() => _changed = next);
   }
 
@@ -88,6 +131,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
 
   void _refresh() {
     if (mounted) {
+      _revokeReview();
       setState(() {
         _changed = null;
         _settings = widget.repository.load();
@@ -124,12 +168,44 @@ class _SettingsState extends State<TranslationSettingsPage> {
     }
   }
 
-  Future<void> _syncGlossaries(int revision) async {
-    if (_syncing != null) return;
+  Future<void> _syncGlossaries(ReadingRules rules) async {
+    if (_syncing != null || ModalRoute.isCurrentOf(context) != true) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    final revision = rules.revision;
     final repository = widget.repository;
-    bool current() => mounted && identical(repository, widget.repository);
     final services = AppServicesScope.maybeOf(context);
     final community = services?.community ?? communityRepository;
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final session = security?.coverSession;
+    final epoch = ++_reviewEpoch;
+    final page = ModalRoute.of(context);
+    bool private() => security?.sealed == true ||
+        security?.session.adultLocked == true || reading?.incognito == true;
+    if (private()) {
+      notify(context, context.l10n.catalogTextPrivacy);
+      return;
+    }
+    _reviewOwner = _owner();
+    bool current() => mounted && epoch == _reviewEpoch &&
+        page?.isActive == true && identical(repository, widget.repository) &&
+        _owner() == _reviewOwner && !private();
+    void watch(ModalRoute<dynamic> route) {
+      if (!route.isActive) return;
+      if (current()) {
+        _reviewRoute = route;
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (route.isActive) route.navigator?.removeRoute(route);
+        });
+      }
+    }
+    void privacyChanged() {
+      if (private() || security?.coverSession != session) _revokeReview();
+    }
+    final privacy = Listenable.merge([security, reading])..addListener(privacyChanged);
+    WidgetsBinding.instance.addObserver(this);
     setState(() => _syncing = _GlossarySync.preparing);
     try {
       final config = await (services?.syncConfig ?? syncConfigStore).load();
@@ -143,11 +219,38 @@ class _SettingsState extends State<TranslationSettingsPage> {
         );
         return;
       }
+      // This is the complete saved glossary at the revision passed to Rust,
+      // independent of the current list's book, search and enabled filters.
+      final terms = rules.entries
+          .where((entry) => entry.kind == RuleKind.glossary)
+          .toList(growable: false);
+      if (terms.isEmpty) {
+        notify(context, s.readingRuleEmptyGlossary);
+        return;
+      }
+      final reviewed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) {
+          watch(ModalRoute.of(dialog)!);
+          return _GlossaryReview(
+            destination: destination,
+            terms: terms,
+            current: current,
+          );
+        },
+      );
+      _reviewRoute = null;
+      if (!mounted || reviewed != true || !current() || page?.isCurrent != true) return;
+      final labels = context.l10n;
       final approved = await confirmReaderAction(
         context,
-        s.readingRuleSync,
-        s.readingRuleSyncConfirm(destination),
-        action: s.cloudUpload,
+        labels.readingRuleSync,
+        [
+          labels.readingRuleSyncConfirm(destination),
+          labels.libraryCareGlossaryTotal(terms.length),
+        ].join('\n\n'),
+        action: labels.cloudUpload,
+        onRoute: watch,
       );
       if (!mounted || !approved || !current() ||
           ModalRoute.of(context)?.isCurrent != true) {
@@ -190,6 +293,10 @@ class _SettingsState extends State<TranslationSettingsPage> {
     } catch (_) {
         if (mounted && current()) notify(context, context.l10n.readingRuleSyncFailed);
     } finally {
+      privacy.removeListener(privacyChanged);
+      WidgetsBinding.instance.removeObserver(this);
+      _reviewRoute = null;
+      _reviewOwner = null;
       if (mounted) setState(() => _syncing = null);
     }
   }
@@ -338,7 +445,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                               subtitle: s.readingRuleSyncHint,
                               onTap: _syncing != null
                                   ? null
-                                  : () => _syncGlossaries(data.rules.revision),
+                                  : () => _syncGlossaries(data.rules),
                             ),
                             if (_syncing == _GlossarySync.uploading)
                               const LinearProgressIndicator(),

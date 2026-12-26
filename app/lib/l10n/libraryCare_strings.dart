@@ -1,6 +1,22 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareSavedGlossary => _text(
+    'libraryCare.libraryCareSavedGlossary',
+    'Saved glossary',
+  );
+
+  String libraryCareGlossaryTotal(int count) => _text(
+    'libraryCare.libraryCareGlossaryTotal',
+    'All terms to upload · {0}',
+    [formatNumber(count)],
+  );
+
+  String get libraryCareGlossaryScope => _text(
+    'libraryCare.libraryCareGlossaryScope',
+    'Search and filters only change this view. The upload includes disabled terms, but leaves out their enabled state, replacements and cleanup filters. It uses current book titles and trims surrounding spaces. A blank note clears the synced note.',
+  );
+
   String get libraryCareOwnedBadges => _text(
     'libraryCare.libraryCareOwnedBadges',
     'Owned badges',
