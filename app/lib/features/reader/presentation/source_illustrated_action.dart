@@ -22,6 +22,7 @@ import '../../sources/domain/source_illustrations.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import '../../sources/presentation/source_attachments.dart' show saveIllustratedChapter;
+import '../../sources/presentation/source_recovery.dart';
 import '../display.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
@@ -41,6 +42,7 @@ class SourceIllustratedAction extends StatefulWidget {
     this.bookId,
   }) : id = link.sourceId,
        book = link.book,
+       revision = link.revision,
        expected = null;
 
   SourceIllustratedAction.forSource({super.key, required BookMatch match})
@@ -48,6 +50,7 @@ class SourceIllustratedAction extends StatefulWidget {
       book = match.book,
       expected = match.source,
       bookId = null,
+      revision = null,
       bookContext = null;
 
   final String id;
@@ -55,6 +58,7 @@ class SourceIllustratedAction extends StatefulWidget {
   final Source? expected;
   final BuildContext? bookContext;
   final int? bookId;
+  final int? revision;
 
   @override
   State<SourceIllustratedAction> createState() => _SourceIllustratedActionState();
@@ -113,6 +117,7 @@ IllustratedIndex _snapshotIndex(IllustratedIndex index) => (
 
 class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   StreamSubscription<void>? _changes;
+  SourceRegistry? _registry;
   late Future<_IllustratedBook?> _selection;
   int _revision = 0;
   bool _opening = false;
@@ -128,6 +133,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     super.didUpdateWidget(oldWidget);
     if (widget.id != oldWidget.id ||
         widget.bookId != oldWidget.bookId ||
+        widget.revision != oldWidget.revision ||
         widget.book != oldWidget.book ||
         !identical(widget.expected, oldWidget.expected) ||
         widget.bookContext != oldWidget.bookContext) {
@@ -138,7 +144,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   void _subscribe() {
     _changes?.cancel();
     final owner = widget.bookContext ?? context;
-    final registry = owner.mounted
+    final registry = _registry = owner.mounted
         ? owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads.registry
         : null;
     _selection = _load(registry, ++_revision);
@@ -157,6 +163,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     if (entry == null ||
         !entry.enabled ||
         entry.source.adult ||
+        !entry.source.mayHaveContent ||
         entry.source.sha256.isEmpty ||
         (widget.expected != null && !identical(entry.source, widget.expected)) ||
         book.url.origin != entry.source.base.origin) {
@@ -172,15 +179,16 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             origins: const <String>[],
             token: null,
           );
-    final token = index.token;
-    final available = token == null
-        ? index.chapters.isNotEmpty
-        : token.isNotEmpty && index.origins.isNotEmpty && index.chapters.isEmpty;
     if (!mounted ||
         revision != _revision ||
-        !available ||
         !identical(registry.find(entry.source.id), entry)) {
       return null;
+    }
+    final token = index.token;
+    if (token == null && index.chapters.isEmpty) return null;
+    if (token != null &&
+        (token.isEmpty || index.origins.isEmpty || index.chapters.isNotEmpty)) {
+      throw const SourceFailure(SourceIssue.invalidResponse);
     }
     return _IllustratedBook(
       registry: registry,
@@ -202,23 +210,61 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   Widget build(BuildContext context) => FutureBuilder<_IllustratedBook?>(
     future: _selection,
     builder: (context, snapshot) {
-      final selection = snapshot.data;
       if (snapshot.connectionState != ConnectionState.done ||
-          selection == null ||
-          !selection.authorized ||
           SecurityScope.maybeOf(context)?.sealed == true) {
         return const SizedBox.shrink();
       }
       final title = context.l10n.imageReaderOnline;
+      if (snapshot.error case final error?) {
+        final issue = SourceFailure.reason(error);
+        if (issue == SourceIssue.cancelled || issue == SourceIssue.unsupportedFormat) {
+          return const SizedBox.shrink();
+        }
+        return SourceRecovery(
+          name: title,
+          issue: issue,
+          source: widget.expected ?? _registry?.find(widget.id)?.source,
+          registry: _registry,
+          retry: () => setState(_subscribe),
+        );
+      }
+      final selection = snapshot.data;
+      if (selection == null || !selection.authorized) return const SizedBox.shrink();
       Future<void> open() async {
         final owner = widget.bookContext ?? context;
-        if (_opening || !owner.mounted ||
-            !selection.authorized ||
-            SecurityScope.maybeOf(context)?.sealed == true) {
-          return;
-        }
+        if (_opening || !owner.mounted) return;
+        final request = _selection;
+        final security = SecurityScope.maybeOf(context);
+        final session = security?.coverSession;
+        final private = ReadingScope.maybeOf(owner)?.incognito;
+        final downloads = owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
+        if (downloads == null || !identical(downloads.registry, selection.registry)) return;
+        bool current() =>
+            mounted && context.mounted && owner.mounted &&
+            identical(request, _selection) && ModalRoute.isCurrentOf(context) != false &&
+            identical(security, SecurityScope.maybeOf(context)) &&
+            security?.sealed != true && security?.coverSession == session &&
+            ReadingScope.maybeOf(owner)?.incognito == private &&
+            identical(downloads, owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads) &&
+            selection.authorized;
+        if (!current()) return;
         _opening = true;
         try {
+          if (widget.revision case final revision?) {
+            final CatalogLink? mapping;
+            try {
+              mapping = await downloads.library.linkedCatalog(selection.source.id, selection.book.url);
+            } catch (_) {
+              if (context.mounted && current()) notify(context, context.l10n.shelfLoadFailed);
+              return;
+            }
+            if (!context.mounted || !current()) return;
+            if (mapping == null || mapping.revision != revision ||
+                widget.bookId != null && mapping.book.id != widget.bookId) {
+              notify(context, context.l10n.downloadChanged);
+              return;
+            }
+          }
           if (widget.bookContext != null) Navigator.pop(context);
           if (!owner.mounted || !selection.authorized) return;
           await Navigator.of(owner).push<void>(

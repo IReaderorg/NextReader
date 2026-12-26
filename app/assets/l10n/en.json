@@ -5099,7 +5099,7 @@
   "video.season": "Season {0}",
   "video.seasonEpisode": "Season {0} · Episode {1}",
   "video.quality": "Video quality",
-  "video.consent": "Stream video and optional subtitles from {0}? This site will receive your IP address.",
+  "video.consent": "Stream media and optional subtitles from {0}? This site will receive your IP address.",
   "video.noEpisodes": "No playable videos are available for this title.",
   "video.subtitleList": "Subtitles · {0}",
   "video.locked": "Playback stopped when the app locked. Choose the video again to resume.",

@@ -5099,7 +5099,7 @@
   "video.season": "Temporada {0}",
   "video.seasonEpisode": "Temporada {0} · Episodio {1}",
   "video.quality": "Calidad del vídeo",
-  "video.consent": "¿Reproducir el vídeo y los subtítulos opcionales desde {0}? El sitio recibirá tu dirección IP.",
+  "video.consent": "¿Reproducir contenido multimedia y subtítulos opcionales desde {0}? El sitio recibirá tu dirección IP.",
   "video.noEpisodes": "No hay vídeos disponibles para este título.",
   "video.subtitleList": "Subtítulos · {0}",
   "video.locked": "La reproducción se detuvo al bloquearse la aplicación. Vuelve a elegir el vídeo para continuar.",

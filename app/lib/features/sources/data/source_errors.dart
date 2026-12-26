@@ -47,7 +47,8 @@ SourceIssue? _hostIssue(String code) => switch (code) {
   'source.region' => SourceIssue.region,
   'source.stale' || 'source.outdated' ||
   'source.selection_required' => SourceIssue.staleModule,
-  'source.invalid_response' || 'media.invalid' => SourceIssue.invalidResponse,
+  'source.invalid_response' || 'media.invalid' || 'video.invalid' =>
+    SourceIssue.invalidResponse,
   'source.expired' || 'media.expired' => SourceIssue.expired,
   'source.unsupported' || 'media.unsupported' => SourceIssue.unsupportedFormat,
   'source.permission' || 'media.permission' => SourceIssue.permissionDenied,

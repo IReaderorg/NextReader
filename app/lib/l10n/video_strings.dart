@@ -50,7 +50,7 @@ extension VideoStrings on AppStrings {
   String get videoQuality =>
       _text('video.quality', 'Video quality');
   String videoConsent(String v0) =>
-      _text('video.consent', 'Stream video and optional subtitles from {0}? This site will receive your IP address.', [v0]);
+      _text('video.consent', 'Stream media and optional subtitles from {0}? This site will receive your IP address.', [v0]);
   String get videoNoEpisodes =>
       _text('video.noEpisodes', 'No playable videos are available for this title.');
   String videoSubtitleList(String v0) =>

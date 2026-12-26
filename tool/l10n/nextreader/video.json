@@ -144,10 +144,10 @@
     "ar": "جودة الفيديو"
   },
   "video.consent": {
-    "en": "Stream video and optional subtitles from {0}? This site will receive your IP address.",
-    "es": "¿Reproducir el vídeo y los subtítulos opcionales desde {0}? El sitio recibirá tu dirección IP.",
-    "fa": "ویدیو و زیرنویس اختیاری از {0} پخش شود؟ این سایت نشانی IP شما را دریافت می‌کند.",
-    "ar": "هل تريد تشغيل الفيديو والترجمة الاختيارية من {0}؟ سيحصل هذا الموقع على عنوان IP الخاص بك."
+    "en": "Stream media and optional subtitles from {0}? This site will receive your IP address.",
+    "es": "¿Reproducir contenido multimedia y subtítulos opcionales desde {0}? El sitio recibirá tu dirección IP.",
+    "fa": "رسانه و زیرنویس اختیاری از {0} پخش شود؟ این سایت نشانی IP شما را دریافت می‌کند.",
+    "ar": "هل تريد تشغيل الوسائط والترجمة الاختيارية من {0}؟ سيحصل هذا الموقع على عنوان IP الخاص بك."
   },
   "video.noEpisodes": {
     "en": "No playable videos are available for this title.",

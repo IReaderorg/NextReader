@@ -1356,6 +1356,13 @@ final class NativeWasmBackend
           ),
       ];
     } catch (error, stack) {
+      // A malformed catalog needs recovery. A provider with no media
+      // capability should simply omit the optional action.
+      final code = error.toString();
+      if (code == 'video.invalid' || code.startsWith('source.') ||
+          code.startsWith('media.')) {
+        _fail(SourceOperation.catalog, error, stack);
+      }
       _videoFailure(error, stack);
     }
   }

@@ -2282,7 +2282,11 @@ class _BookPageState extends State<BookPage> {
                 item('search', Icons.search_rounded, strings.bookSearch),
                 item('notes', Icons.notes_rounded, strings.bookNotes),
                 if (current != null && current.link != null)
-                  SourceVideoAction(link: current.link!, bookContext: context),
+                  SourceVideoAction(
+                    link: current.link!,
+                    bookId: id,
+                    bookContext: context,
+                  ),
                 if (current != null && current.link != null)
                   SourceIllustratedAction(
                     link: current.link!,

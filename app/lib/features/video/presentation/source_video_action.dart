@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/chapter_list.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
@@ -13,6 +14,7 @@ import '../../sources/domain/registry.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
+import '../../sources/presentation/source_recovery.dart';
 import 'video_player_page.dart';
 
 /// Both entry points resolve the current installation, never a stored URL
@@ -22,6 +24,7 @@ class SourceVideoAction extends StatefulWidget {
     super.key,
     required LinkedBookReference link,
     required BuildContext bookContext,
+    this.bookId,
   }) : _link = link,
        _bookContext = bookContext,
        _match = null;
@@ -29,11 +32,13 @@ class SourceVideoAction extends StatefulWidget {
   const SourceVideoAction.forSource({super.key, required BookMatch match})
     : _match = match,
       _link = null,
+      bookId = null,
       _bookContext = null;
 
   final LinkedBookReference? _link;
   final BookMatch? _match;
   final BuildContext? _bookContext;
+  final int? bookId;
 
   String get _id => _link?.sourceId ?? _match!.source.id;
   RemoteBook get _book => _link?.book ?? _match!.book;
@@ -50,9 +55,16 @@ typedef _Selection = ({
   List<PlaybackEpisode> episodes,
 });
 
+bool _audioOnly(List<PlaybackEpisode> episodes) =>
+    episodes.isNotEmpty &&
+    episodes.every((row) =>
+        row.choices.isNotEmpty && row.choices.every((item) => item.audioOnly));
+
 class _SourceVideoActionState extends State<SourceVideoAction> {
   late Future<_Selection?> _selection;
   StreamSubscription<void>? _changes;
+  SourceRegistry? _registry;
+  bool _opening = false;
 
   @override
   void initState() {
@@ -65,6 +77,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     super.didUpdateWidget(oldWidget);
     if (widget._id != oldWidget._id ||
         widget._book != oldWidget._book ||
+        widget.bookId != oldWidget.bookId ||
+        widget._bookContext != oldWidget._bookContext ||
+        widget._link?.revision != oldWidget._link?.revision ||
         widget._match?.source != oldWidget._match?.source) {
       _subscribe();
     }
@@ -73,7 +88,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
   void _subscribe() {
     _changes?.cancel();
     final owner = widget._bookContext ?? context;
-    final registry = owner.mounted
+    final registry = _registry = owner.mounted
         ? owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads.registry
         : null;
     _selection = _load(registry);
@@ -94,6 +109,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     if (entry == null ||
         !entry.enabled ||
         entry.source.adult ||
+        !entry.source.mayHavePlayback ||
         entry.source.sha256.isEmpty ||
         (expected != null && !identical(expected, entry.source)) ||
         book.url.origin != entry.source.base.origin) {
@@ -120,31 +136,90 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
   Widget build(BuildContext context) => FutureBuilder<_Selection?>(
     future: _selection,
     builder: (context, snapshot) {
-      final selection = snapshot.data;
       if (snapshot.connectionState != ConnectionState.done ||
-          selection == null ||
           SecurityScope.maybeOf(context)?.sealed == true) {
         return const SizedBox.shrink();
       }
       final s = context.l10n;
+      if (snapshot.error case final error?) {
+        final issue = switch (error) {
+          PlaybackFailure(issue: PlaybackIssue.expired) => SourceIssue.expired,
+          PlaybackFailure(issue: PlaybackIssue.permission) => SourceIssue.permissionDenied,
+          PlaybackFailure(issue: PlaybackIssue.busy) => SourceIssue.busy,
+          PlaybackFailure(issue: PlaybackIssue.unsupported) => SourceIssue.unsupportedFormat,
+          _ => SourceFailure.reason(error),
+        };
+        if (issue == SourceIssue.cancelled || issue == SourceIssue.unsupportedFormat) {
+          return const SizedBox.shrink();
+        }
+        return SourceRecovery(
+          name: s.videoServers,
+          issue: issue,
+          source: widget._match?.source ?? _registry?.find(widget._id)?.source,
+          registry: _registry,
+          retry: () => setState(_subscribe),
+        );
+      }
+      final selection = snapshot.data;
+      if (selection == null) return const SizedBox.shrink();
+      final audio = _audioOnly(selection.episodes);
       final label = selection.episodes.any((item) => item.broadcast != null)
           ? s.videoGuide
+          : audio
+          ? s.bookListen
           : selection.episodes.length == 1
           ? s.videoWatch
           : s.videoEpisodes;
-      void open() {
+      Future<void> open() async {
         final owner = widget._bookContext ?? context;
-        if (!owner.mounted) return;
-        if (widget._bookContext != null) Navigator.pop(context);
-        if (!owner.mounted) return;
-        Navigator.of(owner).push<void>(
-          MaterialPageRoute(builder: (_) => _VideoChoices(selection)),
-        );
+        if (_opening || !owner.mounted) return;
+        final request = _selection;
+        final security = SecurityScope.maybeOf(context);
+        final session = security?.coverSession;
+        final private = ReadingScope.maybeOf(owner)?.incognito;
+        final downloads = owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
+        if (downloads == null || !identical(downloads.registry, selection.registry)) return;
+        final entry = selection.registry.find(selection.source.id);
+        if (entry == null || !entry.enabled || !identical(entry.source, selection.source)) return;
+        bool current() =>
+            mounted && context.mounted && owner.mounted &&
+            identical(request, _selection) && ModalRoute.isCurrentOf(context) != false &&
+            identical(security, SecurityScope.maybeOf(context)) &&
+            security?.sealed != true && security?.coverSession == session &&
+            ReadingScope.maybeOf(owner)?.incognito == private &&
+            identical(downloads, owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads) &&
+            identical(selection.registry.find(selection.source.id), entry);
+        if (!current()) return;
+        _opening = true;
+        try {
+          if (widget._link case final link?) {
+            final CatalogLink? mapping;
+            try {
+              mapping = await downloads.library.linkedCatalog(selection.source.id, selection.book.url);
+            } catch (_) {
+              if (context.mounted && current()) notify(context, context.l10n.shelfLoadFailed);
+              return;
+            }
+            if (!context.mounted || !current()) return;
+            if (mapping == null || mapping.revision != link.revision ||
+                widget.bookId != null && mapping.book.id != widget.bookId) {
+              notify(context, context.l10n.downloadChanged);
+              return;
+            }
+            Navigator.pop(context);
+          }
+          if (!owner.mounted) return;
+          await Navigator.of(owner).push<void>(
+            MaterialPageRoute(builder: (_) => _VideoChoices(selection)),
+          );
+        } finally {
+          _opening = false;
+        }
       }
 
       if (widget._bookContext != null) {
         return ActionTile(
-          icon: Icons.play_circle_outline_rounded,
+          icon: audio ? Icons.headphones_rounded : Icons.play_circle_outline_rounded,
           title: label,
           onTap: open,
         );
@@ -154,7 +229,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         child: SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            icon: const Icon(Icons.play_arrow_rounded),
+            icon: Icon(audio ? Icons.headphones_rounded : Icons.play_arrow_rounded),
             onPressed: open,
             label: Text(label),
           ),
@@ -566,7 +641,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
     final s = context.l10n;
     final approved = await confirmReaderAction(
       context,
-      s.videoWatch,
+      choice.audioOnly ? s.bookListen : s.videoWatch,
       s.videoConsent(choice.host),
       action: s.play,
     );
@@ -683,7 +758,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
             _guide
                 ? s.videoGuide
                 : _episodes.length == 1
-                ? s.videoQuality
+                ? (_audioOnly(_episodes) ? s.videoServers : s.videoQuality)
                 : s.videoEpisodes,
             style: theme.textTheme.titleLarge,
           ),
@@ -768,7 +843,9 @@ class _VideoChoicesState extends State<_VideoChoices> {
         color: _busy ? theme.disabledColor : theme.colorScheme.primary,
         size: 32,
       ),
-      title: Text(item.label.isEmpty ? s.videoWatch : item.label),
+      title: Text(item.label.isEmpty
+          ? (item.audioOnly ? s.bookListen : s.videoWatch)
+          : item.label),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
