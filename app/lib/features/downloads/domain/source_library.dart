@@ -286,13 +286,21 @@ class SourceLibrary {
     int index,
     bool Function() active, {
     SourceIssue? missing,
+    String? expectedSourceId,
+    String? expectedTitle,
   }) async {
     final generation = _libraryGeneration;
     final link = await _chapterLinks(id, [index]);
     if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
+    if (expectedSourceId != null && link.sourceId != expectedSourceId) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
     final chapter = link.byIndex[index];
     if (chapter == null) {
       throw SourceFailure(missing ?? SourceIssue.chapterMissing);
+    }
+    if (expectedTitle != null && chapter.title != expectedTitle) {
+      throw const SourceFailure(SourceIssue.changed);
     }
     if (!active()) return;
     await registry.load();

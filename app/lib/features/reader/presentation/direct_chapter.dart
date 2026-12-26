@@ -1,6 +1,23 @@
 part of 'reader_page.dart';
 
-/// Large imports can show one local chapter without holding the entire index.
+/// A downloaded chapter has a scoped heading review with a current count.
+/// Missing content and older hosts use the regular catalog opening flow.
+Future<ChapterInfo?> _downloadedHeading(
+  ReaderBookmarkStore store,
+  Book book,
+  int index,
+) async {
+  try {
+    final entry = await store.reviewReaderBookmark(book.id, index);
+    if (entry == null || entry.total != book.count) return null;
+    return entry.row;
+  } on ChapterFlagsIssue catch (issue) {
+    if (issue != ChapterFlagsIssue.unavailable) rethrow;
+    return null;
+  }
+}
+
+/// Large books can show one offline chapter without holding the entire index.
 /// Only consumers of the whole table of contents pay for assembling it.
 extension _DirectChapter on _ReaderPageState {
   bool get _inReader =>
@@ -11,8 +28,9 @@ extension _DirectChapter on _ReaderPageState {
   Future<ChapterInfo?> _nextHeading(
     int target,
     String? expected,
-    Object ticket,
-  ) async {
+    Object ticket, {
+    required bool localOnly,
+  }) async {
     final library = widget.library;
     final book = widget.book;
     final session = _security?.coverSession;
@@ -27,10 +45,16 @@ extension _DirectChapter on _ReaderPageState {
     try {
       final row = await library.headingAt(book.id, target);
       if (!current()) return null;
-      if (row == null || !row.available ||
+      if (row == null || !row.available && book.sourceId == null ||
           expected != null && row.title != expected ||
           _singleHeading == null && row.title != _chapters[target].title) {
         notify(context, context.l10n.catalogChanged);
+        return null;
+      }
+      // A linked chapter may have been evicted between two turns. Only an
+      // explicit online turn can enter the normal guarded download flow.
+      if (!row.available && localOnly) {
+        unawaited(_save());
         return null;
       }
       return row;

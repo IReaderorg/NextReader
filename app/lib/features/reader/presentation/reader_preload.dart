@@ -35,7 +35,7 @@ extension _OfflinePreload on _ReaderPageState {
       }
       if (_singleHeading != null) {
         return (_headingRequest == null || _preparedNext != null) &&
-            book.isLocal && book.sourceId == null &&
+            (book.isLocal || book.sourceId != null) &&
             library is ChapterHeadingReader && library is ReaderPreloader &&
             !_needsReaderCatalog(library, settings);
       }
@@ -86,7 +86,13 @@ extension _OfflinePreload on _ReaderPageState {
           final heading = _singleHeading == null
               ? _chapters[next]
               : await (library as ChapterHeadingReader).readHeading(book.id, next);
-          if (!current() || heading == null || !heading.available) return;
+          if (!current() || heading == null) return;
+          if (!heading.available) {
+            if (_singleHeading != null && book.sourceId != null) {
+              _scheduleWifiPreload(next, version, heading.title);
+            }
+            return;
+          }
           final staged = await preloader.preloadReading(book.id, next);
           if (!current() ||
               staged == null ||

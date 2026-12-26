@@ -90,16 +90,19 @@ Future<void> openChapter(
       : null;
   bool current() => opening?.current() ?? owns();
   try {
-    // Opening one chapter of a large local book shouldn't require copying
-    // thousands of unrelated titles. The drawer can request them later.
+    // Opening a local or downloaded chapter need not transfer the catalog.
+    // A linked book may have grown since the shelf was last displayed.
+    final linked = book.sourceId != null;
     if (chapters == null && focus == null &&
-        book.isLocal && book.sourceId == null &&
+        (linked ? book.downloaded != 0 && library is ReaderBookmarkStore : book.isLocal) &&
         book.count > 2048 && book.count <= 100000 &&
         index >= 0 && index < book.count &&
         !_needsReaderCatalog(library, settings) &&
         library is ReviewedChapters && library is ReaderChapterOpener &&
         library is ChapterHeadingReader) {
-      final read = library.headingAt(book.id, index);
+      final read = linked
+          ? _downloadedHeading(library as ReaderBookmarkStore, book, index)
+          : library.headingAt(book.id, index);
       final heading = await (opening?.waitFor(read) ?? read);
       if (!context.mounted || !current()) return;
       if (heading != null && heading.available) {
@@ -1778,7 +1781,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _wifiTicket = null;
   }
 
-  void _scheduleWifiPreload(int next, int revision) {
+  void _scheduleWifiPreload(int next, int revision, String expectedTitle) {
     final source = widget.book.sourceId;
     final security = _security;
     if (source == null ||
@@ -1817,7 +1820,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (!await onValidatedWifi() || !active()) return;
         final latest = await widget.library.headingAt(widget.book.id, next);
         if (!active() || latest == null || latest.available ||
-            latest.title != _chapters[next].title) {
+            latest.title != expectedTitle) {
           return;
         }
         await downloads.preloadNext(
@@ -1852,7 +1855,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (target != index + 1 || _preparedNext == null) _clearOfflinePreload();
       final request = Object();
       _headingRequest = request;
-      nextHeading = await _nextHeading(target, expectedHeading, request);
+      nextHeading = await _nextHeading(target, expectedHeading, request, localOnly: localOnly);
       if (!_acceptsInput || !identical(request, _headingRequest)) return;
       _headingRequest = null;
       if (nextHeading == null ||
@@ -1944,6 +1947,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             target,
             active,
             missing: SourceIssue.backupMissing,
+            expectedSourceId: widget.book.sourceId,
+            expectedTitle: latest.title,
           );
           if (!current()) return;
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
@@ -2072,7 +2077,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           widget.settings.preloadNextChapter &&
           next < _chapterCount &&
           !_chapters[next].available) {
-        _scheduleWifiPreload(next, revision);
+        _scheduleWifiPreload(next, revision, _chapters[next].title);
       }
       if (focus == null) {
         unawaited(_save());
