@@ -19,16 +19,18 @@ Future<List<Book>> importPickedBooks(
   PickedBooks selection, {
   required bool Function() current,
   ValueChanged<Book>? onOpen,
+  VoidCallback? onPickAgain,
 }) async {
   final saved = <int, Book>{};
   Future<void>? work;
   var closed = false;
-  final chosenId = await showDialog<int>(
+  final choice = await showDialog<_ImportChoice>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _ImportDialog(
       selection: selection,
       allowOpen: onOpen != null,
+      allowPickAgain: onPickAgain != null,
       current: () => !closed && current(),
       onImported: (book) => saved.putIfAbsent(book.id, () => book),
       onRun: (run) => work = run,
@@ -39,13 +41,18 @@ Future<List<Book>> importPickedBooks(
   closed = true;
   await work;
   // Duplicate rows refer to the same book that will be filed by the caller.
-  final chosen = saved[chosenId];
-  if (chosen != null && onOpen != null && context.mounted && current() &&
+  if (choice != null && context.mounted && current() &&
       ModalRoute.isCurrentOf(context) != false) {
-    onOpen(chosen);
+    if (choice.pickAgain) {
+      onPickAgain?.call();
+    } else if (saved[choice.id] case final chosen?) {
+      onOpen?.call(chosen);
+    }
   }
   return saved.values.toList(growable: false);
 }
+
+typedef _ImportChoice = ({int? id, bool pickAgain});
 
 enum _ImportPhase { running, pausing, paused, stopping, done }
 
@@ -63,6 +70,7 @@ class _ImportDialog extends StatefulWidget {
   const _ImportDialog({
     required this.selection,
     required this.allowOpen,
+    required this.allowPickAgain,
     required this.current,
     required this.onImported,
     required this.onRun,
@@ -70,6 +78,7 @@ class _ImportDialog extends StatefulWidget {
 
   final PickedBooks selection;
   final bool allowOpen;
+  final bool allowPickAgain;
   final bool Function() current;
   final ValueChanged<Book> onImported;
   final ValueChanged<Future<void>> onRun;
@@ -294,13 +303,15 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     }
   }
 
-  void _finish([int? id]) {
+  void _finish({int? id, bool pickAgain = false}) {
     if (!mounted || _closing || _active || _route?.isCurrent != true) return;
     if (id != null && (!_interactive || !widget.allowOpen || !_bookIds.contains(id))) {
       return;
     }
+    if (pickAgain && (!_interactive || !widget.allowPickAgain ||
+        id != null || _failed.isEmpty && _skipped.isEmpty)) return;
     _closing = true;
-    Navigator.pop<int>(context, id);
+    Navigator.pop<_ImportChoice>(context, (id: id, pickAgain: pickAgain));
   }
 
   Widget _summary(AppStrings s) {
@@ -375,7 +386,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
               icon: const Icon(Icons.menu_book_outlined),
               onPressed: () {
                 if (_interactive && _matches(result, s, _search.text.trim().toLowerCase())) {
-                  _finish(book.id);
+                  _finish(id: book.id);
                 }
               },
             )
@@ -403,7 +414,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     ];
     final canPause = visible && _phase == _ImportPhase.running && remaining > 1;
     final pausing = _phase == _ImportPhase.pausing;
-    return PopScope<int>(
+    return PopScope<_ImportChoice>(
       canPop: !_active,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _stop();
@@ -522,6 +533,13 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                   overflowAlignment: OverflowBarAlignment.end,
                   spacing: Space.sm,
                   children: [
+                    if (!_active && visible && widget.allowPickAgain &&
+                        (_failed.isNotEmpty || _skipped.isNotEmpty))
+                      TextButton.icon(
+                        onPressed: () => _finish(pickAgain: true),
+                        icon: const Icon(Icons.folder_open_outlined),
+                        label: Text(s.appHomeImportBooks),
+                      ),
                     if (!_active)
                       FilledButton(
                         onPressed: _finish,

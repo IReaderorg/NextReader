@@ -889,44 +889,56 @@ class _HomeState extends State<_Home> {
       if (catalog != null) {
         book = await showOpdsCatalog(context, catalog);
       } else if (library case final BatchBookImporter picker) {
-        final selection = await picker.pickBooks();
-        if (selection == null) return;
-        try {
-          if (!mounted || !sameLibrary()) return;
-          // Opening the system picker itself can background the reader. A
-          // choice returned to a locked app needs confirmation after unlock.
-          if (security?.sealed == true) {
-            final s = context.l10n;
-            final proceed = await confirmReaderAction(
-              context,
-              s.appHomeImportBooks,
-              s.appHomeImportConfirm,
-              action: s.appHomeImportBooks,
-            );
-            if (!proceed || !mounted || !sameLibrary()) return;
-          }
-          session = security?.coverSession;
-          if (!current()) return;
-          if (selection.count > 1) {
-            batch = true;
-            Book? target;
-            final imported = await importPickedBooks(
-              context,
-              selection,
-              current: current,
-              onOpen: (row) => target = row,
-            );
-            changed = imported.isNotEmpty;
-            if (changed && mounted && current()) {
-              await askImportedCategories(context, imported);
+        Book? chosen;
+        var pickAgain = false;
+        do {
+          pickAgain = false;
+          // Each pass needs a new, explicit picker grant. Never retry a
+          // consumed document handle or carry the previous opening choice.
+          final selection = await picker.pickBooks();
+          if (selection == null) return;
+          try {
+            if (!mounted || !sameLibrary()) return;
+            // Opening the system picker itself can background the reader. A
+            // choice returned to a locked app needs confirmation after unlock.
+            if (security?.sealed == true) {
+              final s = context.l10n;
+              final proceed = await confirmReaderAction(
+                context,
+                s.appHomeImportBooks,
+                s.appHomeImportConfirm,
+                action: s.appHomeImportBooks,
+              );
+              if (!proceed || !mounted || !sameLibrary()) return;
             }
-            book = imported.where((row) => row.id == target?.id).firstOrNull;
-          } else {
-            book = await selection.importAt(0, current);
+            session = security?.coverSession;
+            if (!current()) return;
+            batch = selection.count > 1;
+            if (batch) {
+              Book? target;
+              final imported = await importPickedBooks(
+                context,
+                selection,
+                current: current,
+                onOpen: (row) => target = row,
+                onPickAgain: () => pickAgain = true,
+              );
+              if (imported.isNotEmpty) {
+                changed = true;
+                if (mounted && current()) {
+                  await askImportedCategories(context, imported);
+                }
+              }
+              chosen = imported.where((row) => row.id == target?.id).firstOrNull;
+            } else {
+              chosen = await selection.importAt(0, current);
+            }
+          } finally {
+            await selection.release();
           }
-        } finally {
-          await selection.release();
-        }
+        } while (pickAgain && current() && tab == destination &&
+            route?.isCurrent == true && !selecting);
+        book = chosen;
       } else {
         book = await library.importBook();
       }
