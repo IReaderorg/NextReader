@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
@@ -123,6 +124,42 @@ class _Opening extends _Prepared implements ReaderChapterOpener {
   }
 }
 
+class _DirectOpening extends _Opening
+    implements ChapterHeadingReader, ReviewedChapters {
+  final headings = <int>[];
+  final blockedHeadings = <int, Completer<void>>{};
+
+  @override
+  Future<ChapterInfo?> readHeading(int bookId, int index) async {
+    headings.add(index);
+    final gate = blockedHeadings[index];
+    if (gate != null) await gate.future;
+    return (
+      title: (await read(bookId, index)).title,
+      bookmarked: false,
+      available: true,
+      wasRead: false,
+      addedAt: 0.0,
+      uploadedAtMs: null,
+    );
+  }
+
+  @override
+  Future<ChapterCatalog?> chapterCatalog(
+    int bookId, {
+    bool Function()? current,
+  }) => fail('Direct turns must not read the entire catalog');
+
+  @override
+  Future<ChapterFlagChange> changeChapterFlags(
+    int bookId,
+    List<int> indices, {
+    required bool bookmark,
+    required bool value,
+    required String revision,
+  }) => fail('Unexpected change to chapter flags');
+}
+
 class _Preloading extends _Opening implements ReaderPreloader {
   final preparedAhead = <int>[];
   final resumed = <int>[];
@@ -156,6 +193,7 @@ Future<ReadingPreferences> _open(
   WidgetTester tester,
   _Library library, {
   bool incognito = false,
+  int chapterCount = 2,
   String language = 'es',
   double scale = 1,
   Size viewport = const Size(360, 740),
@@ -171,6 +209,7 @@ Future<ReadingPreferences> _open(
   final book = await library.saveBook('El faro', 'Luz', [
     (title: 'Alba', text: 'Amanece sobre el puerto.\n' * 120),
     (title: 'Ocaso', text: 'Cae la noche.\n' * 100),
+    for (var i = 2; i < chapterCount; i++) (title: 'Capítulo $i', text: 'Luz'),
   ]);
   await tester.pumpWidget(
     ReadingScope(
@@ -219,6 +258,38 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'direct turns share a pending heading and discard a superseded turn',
+    (tester) async {
+      final library = _DirectOpening();
+      await _open(tester, library, chapterCount: 2049);
+      expect(library.headings, [0]);
+      final next = library.blockedHeadings[1] = Completer<void>();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(library.headings, [0, 1]);
+      expect(library.openings, [0]);
+      next.complete();
+      await tester.pumpAndSettle();
+      expect(library.openings, [0, 1]);
+
+      final lateTurn = library.blockedHeadings[2] = Completer<void>();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(library.headings, [0, 1, 2, 0]);
+      expect(library.openings, [0, 1, 0]);
+      lateTurn.complete();
+      await tester.pumpAndSettle();
+      expect(library.openings, [0, 1, 0]);
+      expect(
+        tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
+        startsWith('Amanece sobre el puerto.'),
+      );
+      await _back(tester);
+    },
+  );
+
   testWidgets(
     'staged chapter opens with the new translation and no second preparation',
     (tester) async {

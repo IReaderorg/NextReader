@@ -218,8 +218,10 @@ final class _QueueWindow {
     if (changed && _jobs.isNotEmpty) _anchorVisibleBook();
     _jobs = next;
     _revision = service.queue.revision;
+    // The empty state removes the list before a drag or fling can report
+    // ScrollEnd, even when jobs outside the current filter remain.
+    if (view.ids.isEmpty) _scrolling = false;
     if (_jobs.isEmpty) {
-      _scrolling = false;
       _coverIssue = null;
       _recent.clear();
       _typing?.cancel();

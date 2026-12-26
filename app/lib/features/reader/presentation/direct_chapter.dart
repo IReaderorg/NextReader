@@ -77,6 +77,14 @@ Future<ChapterInfo?> _passageHeading(
   return latest;
 }
 
+typedef _HeadingTurn = ({
+  int target,
+  String? expected,
+  bool localOnly,
+  bool following,
+  NotebookTarget? focus,
+});
+
 /// Large books can show one offline chapter without holding the entire index.
 /// Only consumers of the whole table of contents pay for assembling it.
 extension _DirectChapter on _ReaderPageState {
@@ -122,12 +130,8 @@ extension _DirectChapter on _ReaderPageState {
     return catalog;
   }
 
-  Future<ChapterInfo?> _nextHeading(
-    int target,
-    String? expected,
-    Object ticket, {
-    required bool localOnly,
-  }) async {
+  Future<ChapterInfo?> _nextHeading(_HeadingTurn turn, Object ticket) async {
+    final target = turn.target;
     final library = widget.library;
     final book = widget.book;
     final session = _security?.coverSession;
@@ -137,25 +141,26 @@ extension _DirectChapter on _ReaderPageState {
     bool current() =>
         _acceptsInput &&
         revision == generation &&
-        identical(ticket, _headingRequest) &&
+        identical(ticket, _headingRequest?.ticket) &&
         identical(owner, _security) &&
         session == _security?.coverSession &&
         identical(library, widget.library) &&
         identical(book, widget.book) &&
         private == widget.settings.incognito;
+    _headingRequest = (ticket: ticket, turn: turn, current: current);
     try {
       final row = await library.headingAt(book.id, target);
       if (!mounted || !current()) return null;
       if (row == null ||
           !row.available && book.sourceId == null ||
-          expected != null && row.title != expected ||
+          turn.expected != null && row.title != turn.expected ||
           _singleHeading == null && row.title != _chapters[target].title) {
         notify(context, context.l10n.catalogChanged);
         return null;
       }
       // A linked chapter may have been evicted between two turns. Only an
       // explicit online turn can enter the normal guarded download flow.
-      if (!row.available && localOnly) {
+      if (!row.available && turn.localOnly) {
         unawaited(_save());
         return null;
       }

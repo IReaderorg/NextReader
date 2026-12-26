@@ -274,7 +274,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _catalogForDrawer = false;
   void Function()? _afterDrawerClose;
   bool _catalogFailed = false;
-  Object? _headingRequest;
+  ({Object ticket, _HeadingTurn turn, bool Function() current})? _headingRequest;
   Object? _catalogTicket;
   late final scroll = _ReaderScroll(
     () => _infinite || _focus != null || _speechFocus != null ? 0 : fraction,
@@ -2256,21 +2256,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }) async {
     if (target < 0 || target >= _chapterCount || closing) return;
     _chapterStep = null;
-    _headingRequest = null;
     ChapterInfo? nextHeading;
     if (_singleHeading != null && target != index) {
+      final turn = (
+        target: target,
+        expected: expectedHeading,
+        localOnly: localOnly,
+        following: following,
+        focus: focus,
+      );
+      // The visible index stays put until the heading arrives. Key repeats
+      // must not keep restarting the same turn on a slow store.
+      final pending = _headingRequest;
+      if (pending != null && pending.turn == turn && pending.current()) return;
       // Prioritize the explicit heading lookup over a pending speculative read.
       if (target != index + 1 || _preparedNext == null) _clearOfflinePreload();
       final request = Object();
-      _headingRequest = request;
-      nextHeading = await _nextHeading(
-        target,
-        expectedHeading,
-        request,
-        localOnly: localOnly,
-      );
-      if (!_acceptsInput || !identical(request, _headingRequest)) return;
+      nextHeading = await _nextHeading(turn, request);
+      final active = _headingRequest;
+      if (active == null || !identical(request, active.ticket)) return;
+      final current = active.current();
       _headingRequest = null;
+      if (!current) return;
       if (nextHeading == null ||
           (_singleHeading == null &&
               nextHeading.title != _chapters[target].title)) {
@@ -2281,6 +2288,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         return;
       }
+    } else {
+      _headingRequest = null;
     }
     final replacing = generation > 0 && chapter == null && error == null;
     if (replacing && target == index && focus == _focus) return;

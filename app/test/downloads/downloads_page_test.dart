@@ -5,6 +5,7 @@ import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
 import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/book_cover.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
@@ -55,6 +56,58 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'clearing a queue emptied mid-drag loads previously unseen covers',
+    (tester) async {
+      DownloadJob job(Book row) => DownloadJob(
+        bookId: row.id,
+        title: row.title,
+        total: row.count,
+        completed: 0,
+        state: DownloadState.paused,
+      );
+      final matches = <DownloadJob>[];
+      for (var i = 0; i < 10; i++) {
+        final row = await service.library.saveBook('Wave $i', 'Ada', [
+          (title: 'First', text: 'Test'),
+        ]);
+        matches.add(job(row));
+      }
+      store.response = DownloadSnapshot(
+        revision: 1,
+        jobs: [...matches, job(book)],
+      );
+      await mount(tester, const Locale('en'));
+      final s = tester.element(find.byType(DownloadsPage)).l10n;
+      await tester.tap(find.byTooltip(s.downloadSearch));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Wave');
+      await tester.pumpAndSettle();
+      final cover = find.byWidgetPredicate(
+        (widget) => widget is BookCover && widget.book.id == book.id,
+      );
+      expect(find.byType(BookCover), findsWidgets);
+      expect(cover, findsNothing);
+
+      final list = find.byType(ListView);
+      final drag = await tester.startGesture(tester.getCenter(list));
+      await drag.moveBy(const Offset(0, -80));
+      await tester.pump();
+      final scroll = tester.widget<ListView>(list).controller!;
+      expect(scroll.position.isScrollingNotifier.value, isTrue);
+      store.response = DownloadSnapshot(revision: 2, jobs: [job(book)]);
+      await service.queue.load();
+      await tester.pumpAndSettle();
+      expect(find.text(s.noResultsFound), findsOneWidget);
+      await drag.up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.clearFilters));
+      await tester.pumpAndSettle();
+      expect(cover, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'returning to an empty queue reads restored jobs and app resume picks up completion',
