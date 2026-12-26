@@ -129,10 +129,21 @@ impl ChapterQuery {
         )
     }
 
+    fn normalized_title_filter(&self) -> impl Fn(&str) -> bool {
+        let term = normalized(self.search.as_deref().unwrap_or_default());
+        move |key| key.contains(&term)
+    }
+
+    /// Source-ordered scans need no retained sort or duplicate keys.
+    pub(crate) fn title_filter(&self) -> impl Fn(&str) -> bool {
+        let matches = self.normalized_title_filter();
+        move |title| matches(&normalized(title))
+    }
+
     /// The caller has already bounded the number and combined size of headings.
     /// Identify duplicates across the book before searching or excluding rows.
     pub(crate) fn select(&self, rows: Vec<ChapterEntry>) -> ChapterPage {
-        let term = normalized(self.search.as_deref().unwrap_or_default());
+        let matches_title = self.normalized_title_filter();
         let mut keyed: Vec<_> = rows
             .into_iter()
             .map(|row| (normalized(&row.title), row))
@@ -151,7 +162,7 @@ impl ChapterQuery {
             }
         }
         keyed.retain(|(title, row)| {
-            title.contains(&term)
+            matches_title(title)
                 && self.filters.iter().all(|constraint| {
                     let matches = match constraint.filter {
                         ChapterFilter::Unread => !row.was_read,

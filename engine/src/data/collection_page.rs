@@ -147,15 +147,58 @@ pub fn speech_legacy_matches(
     })
 }
 
+/// The full-book selector charges every heading before it filters. Keep that
+/// budget for sparse bookmark searches using SQLite record headers, without
+/// copying unbookmarked titles or reading chapter bodies. Bound damaged tables
+/// to the same one extra row as the full selector.
+fn check_heading_budget(conn: &Connection, book_id: u32) -> Result<(), String> {
+    let (fits, valid) = conn
+        .query_row(
+            "SELECT count(*)<=?2 AND coalesce(max(bytes),0)<=?3
+                    AND coalesce(sum(bytes),0)<=?4, coalesce(min(valid),1)
+             FROM (
+                 SELECT coalesce(octet_length(title),?3+1) AS bytes,
+                        typeof(title)='text' AND typeof(ordinal)='integer'
+                        AND ordinal BETWEEN 0 AND ?5
+                        AND typeof(bookmarked)='integer' AND typeof(was_read)='integer'
+                        AND typeof(available)='integer' AS valid
+                 FROM chapters WHERE book_id=?1 LIMIT (?2+1)
+             )",
+            params![
+                book_id,
+                MAX_CHAPTERS as u32,
+                MAX_HEADING_BYTES as u32,
+                MAX_HEADING_TOTAL as u32,
+                u32::MAX
+            ],
+            |row| Ok((row.get::<_, bool>(0)?, row.get::<_, bool>(1)?)),
+        )
+        .map_err(storage)?;
+    if !fits {
+        return Err(LIMIT.into());
+    }
+    if !valid {
+        return Err(STORAGE.into());
+    }
+    Ok(())
+}
+
 pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String> {
     query.validate()?;
     read(db, |conn| {
         // Source order (including the global bookmark view) pages directly
         // through the primary key. Other orderings only inspect one book.
+        let bookmarks = query.bookmarks_only();
         let simple = query.order == ChapterOrder::Source
             && query.search.is_none()
-            && (query.filters.is_empty() || query.bookmarks_only());
-        let scope = match (query.book_id, simple && query.bookmarks_only()) {
+            && (query.filters.is_empty() || bookmarks);
+        let title_filter = (query.order == ChapterOrder::Source
+            && query.search.is_some()
+            && bookmarks)
+            .then(|| query.title_filter());
+        let scope = match (query.book_id, simple && bookmarks) {
+            // Match the full selector's integer-to-bool conversion.
+            (Some(_), _) if title_filter.is_some() => "WHERE book_id=?1 AND bookmarked<>0",
             (Some(_), true) => "WHERE book_id=?1 AND bookmarked=1",
             (Some(_), false) => "WHERE book_id=?1",
             (None, true) => "WHERE ?1 IS NULL AND bookmarked=1",
@@ -165,12 +208,15 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
             .book_id
             .map(|book| check_book(conn, book))
             .transpose()?;
+        if title_filter.is_some() {
+            check_heading_budget(conn, query.book_id.ok_or(INVALID)?)?;
+        }
         let (offset, limit) = if simple {
             (query.offset, query.limit)
         } else {
             (0, MAX_CHAPTERS as u32 + 1)
         };
-        let order = if simple && query.descending {
+        let order = if (simple || title_filter.is_some()) && query.descending {
             "book_id DESC,ordinal DESC"
         } else {
             "book_id,ordinal"
@@ -191,28 +237,44 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
             .map_err(storage)?;
         let mut items = Vec::new();
         let mut bytes = 0;
+        let mut scanned = 0;
+        let mut matched = 0;
         while let Some(row) = rows.next().map_err(storage)? {
-            let title = row
-                .get::<_, Option<String>>(2)
-                .map_err(storage)?
-                .ok_or(LIMIT)?;
+            let title = match row.get_ref(2).map_err(storage)? {
+                rusqlite::types::ValueRef::Null => return Err(LIMIT.into()),
+                value => value.as_str().map_err(|_| STORAGE)?,
+            };
+            scanned += 1;
             bytes += title.len();
-            if items.len() == MAX_CHAPTERS || bytes > MAX_HEADING_TOTAL {
+            if scanned > MAX_CHAPTERS || bytes > MAX_HEADING_TOTAL {
                 return Err(LIMIT.into());
+            }
+            if let Some(matches) = &title_filter {
+                if !matches(title) {
+                    continue;
+                }
+                // Continue counting after the slice fills for an exact total.
+                matched += 1;
+                if matched <= query.offset || items.len() >= query.limit as usize {
+                    continue;
+                }
             }
             items.push(ChapterEntry {
                 book_id: row.get(0).map_err(storage)?,
                 index: row.get(1).map_err(storage)?,
-                title,
+                title: title.to_owned(),
                 bookmarked: row.get(3).map_err(storage)?,
                 was_read: row.get(4).map_err(storage)?,
                 available: row.get(5).map_err(storage)?,
             });
         }
+        if title_filter.is_some() {
+            return Ok(ChapterPage { total: matched, items });
+        }
         if !simple {
             return Ok(query.select(items));
         }
-        let total = if query.bookmarks_only() {
+        let total = if bookmarks {
             conn.query_row(
                 &format!("SELECT count(*) FROM chapters {scope}"),
                 [query.book_id],
