@@ -2,6 +2,7 @@
 
 ## Reader and media changes · unverified
 
+- Playback and illustrated chapters have separate, user-approved online lookups. Closing a chapter or locking the profile invalidates active previews. A temporary app switch keeps background playback available. Device behavior, long sessions and interruption recovery remain unverified.
 - Release stabilization includes returning to deep activity lists, refreshing notes after interrupted edits, offline font recovery, media session checks, voice presets and separate duplicate recovery. Reading Hub counts genres across favorite books. IReader-style XP comes from current records and cannot recreate the original order of unlocks. Personal sync holds disputed bookmark removals for explicit review on this device. See [1.0 limits](RELEASE_HANDOFF.md).
 - Find can search visible cleaned text within the literal search limit. Highlights only project when both passages match. Saved notes and editing use original coordinates. Older hosts may lack projections. Long books can open notebook passages or start narration through a bounded catalog window. Broad searches and some reading modes still need a full list.
 - New IReader restores remember each keyed chapter’s last visit. Existing history is untouched. Public reviews require the same approved account, project and draft. Font preview failures leave local choices accessible. Personal progress conflicts still resolve one at a time.
