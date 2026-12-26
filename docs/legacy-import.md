@@ -4,7 +4,7 @@ Keep the original backup and the original app. Choose a copy of the backup made 
 
 ## What the decoder returns
 
-`engine/src/data/legacy.rs` reads bytes into a `LegacyBackup` with books and warnings. It preserves source IDs, book and chapter keys, titles, authors, descriptions, cover references, category names, chapter order, numbers, read flags, bookmarks, last page numbers and matching reading positions.
+`engine/src/data/legacy.rs` reads bytes into a `LegacyBackup` with books and warnings. It preserves source IDs, book and chapter keys, titles, authors, descriptions, cover references, category names, genres, chapter order, numbers, distinct fetch and upload dates, read flags, bookmarks, last page numbers and matching reading positions.
 
 - Match books by source ID **and** book key. Within a book match chapters by key. Source IDs can be negative. Never rely on filenames or ZIP entry order.
 - Missing chapter text stays explicitly absent. An empty library, invalid metadata, conflicting content or a damaged archive fails before any database writes. A metadata-only backup cannot recreate downloaded chapters.
@@ -31,9 +31,9 @@ Choose the most complete backup first. Preview counts new shelf books, duplicate
 When you apply a restore, Omnira reads the backup again and checks identities inside a SQLite write transaction. An earlier preview can differ if the file or library has changed. All additions, memberships and source metadata commit together. A failed insert rolls the entire import back. Two concurrent imports of the same book can add it only once.
 
 - Books with chapter records appear on the shelf. A chapter missing its text stays in the table of contents as unavailable. Its title, read flag and bookmark survive.
-- Books without any chapter records are saved as metadata only. They stay off the shelf until a later backup supplies chapters under the same source ID and book key.
+- Books without any chapter records are saved as metadata only. They stay off the shelf until a later backup supplies chapters under the same source ID and book key. If that IReader backup lacks an author, the book keeps its earlier author. A missing synopsis can come from the later backup.
 - Existing shelf entries matching the same source ID and book key are skipped, even if a later backup has extra chapters or offline text. This keeps newer bookmarks, edits and reading positions intact.
-- Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in Omnira keeps its ID and existing members. The activity screen shows the most recent matching chapter as visited. Older per-chapter timestamps stay in the original source metadata.
+- Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in Omnira keeps its ID and existing members. History keeps each matched chapter’s latest dated visit. Grouping by book shows the newest one. Unknown fetch dates stay empty. Importing again leaves existing history and any cleared visits alone.
 - `legacy_books` retains source IDs, keys, descriptions, cover URLs and original category names. `legacy_chapters` keeps chapter keys, original ordering, numbers, page positions, timestamps and progress. The restore process never opens the stored URLs or installs extensions.
 
 ## Recovering missing offline text

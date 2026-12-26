@@ -397,6 +397,10 @@ pub(super) const INSERT_SOURCE_BOOK: &str =
              VALUES(?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(source_id,book_key) DO UPDATE SET book_id=excluded.book_id,
                  publication_status=0,last_updated=0,
+                 author=CASE WHEN trim(legacy_books.author,char(9,10,13,32))=''
+                             THEN excluded.author ELSE legacy_books.author END,
+                 description=CASE WHEN trim(legacy_books.description,char(9,10,13,32))=''
+                                  THEN excluded.description ELSE legacy_books.description END,
                  legacy_genres=coalesce(legacy_books.legacy_genres,excluded.legacy_genres)
              WHERE legacy_books.book_id IS NULL AND excluded.book_id IS NOT NULL";
 pub(super) const INSERT_SOURCE_CHAPTER: &str =
@@ -511,11 +515,15 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
     txn.execute(
         "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,favorite,last_read,
                            publication_status,last_updated)
-         VALUES(?,?,?,?,?,?,1,?,?,?)",
+         VALUES(?,?,COALESCE(?,(SELECT author FROM legacy_books
+                                 WHERE source_id=? AND book_key=? AND book_id IS NULL),''),
+                ?,?,?,1,?,?,?)",
         params![
             &digest[..],
             book.title,
-            book.author,
+            (!book.author.trim().is_empty()).then_some(book.author.as_str()),
+            book.source_id,
+            book.key,
             book.chapters.len() as i64,
             current as i64,
             chapter.progress,
@@ -526,10 +534,12 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
     )?;
     let book_id = txn.last_insert_rowid();
     let mut add = txn.prepare_cached(INSERT_CHAPTER)?;
-    let mut clear_added =
-        txn.prepare_cached("UPDATE chapters SET added_at=0 WHERE book_id=? AND ordinal=?")?;
+    let mut restore_activity = txn.prepare_cached(
+        "UPDATE chapters SET added_at=0,visited_at=? WHERE book_id=? AND ordinal=?",
+    )?;
     let mut source = txn.prepare_cached(INSERT_SOURCE_CHAPTER)?;
     for (ordinal, c) in book.chapters.iter().enumerate() {
+        let visited_at = c.last_read as f64 / 1000.0;
         add.execute(params![
             book_id,
             ordinal as i64,
@@ -539,12 +549,13 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
             c.text.is_some(),
             c.read,
             c.added_at,
-            if current == ordinal { last_read } else { 0.0 },
+            visited_at,
             c.uploaded_at_ms,
         ])?;
-        // The insertion trigger dates newly discovered chapters. Leave unknown dates unset.
+        // remember_addition assigns both dates for a new chapter with no fetch date.
+        // Keep unknown fetch dates unset and restore this chapter's own visit.
         if c.added_at == 0.0 {
-            clear_added.execute(params![book_id, ordinal as i64])?;
+            restore_activity.execute(params![visited_at, book_id, ordinal as i64])?;
         }
         source.execute(params![
             book_id,

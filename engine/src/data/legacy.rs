@@ -13,6 +13,7 @@ const MAX_EXPANDED: usize = 96 * MIB;
 const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
 const MAX_PAGES: usize = 50_000;
+const MAX_DATE_MS: i64 = 253_402_300_799_999;
 const INVALID: &str = "Invalid IReader backup metadata.";
 
 #[derive(Debug, Default)]
@@ -141,8 +142,11 @@ impl Import {
     // IReader stores epoch milliseconds. Zero is unknown, never the import time.
     fn seconds(&mut self, field: Field<'_>) -> Result<f64, String> {
         let ms = field.int()?;
-        self.unsupported |= ms < 0;
-        Ok(ms.max(0) as f64 / 1000.0)
+        if !(0..=MAX_DATE_MS).contains(&ms) {
+            self.unsupported = true;
+            return Ok(0.0);
+        }
+        Ok(ms as f64 / 1000.0)
     }
     fn chapter(&mut self, bytes: &[u8]) -> Result<LegacyChapter, String> {
         let mut chapter = LegacyChapter::default();
@@ -156,7 +160,7 @@ impl Import {
                 6 => chapter.added_at = self.seconds(f)?,
                 7 => match f {
                     Field::Int(0) => {}
-                    Field::Int(ms @ 1..=253_402_300_799_999) => chapter.uploaded_at_ms = Some(ms),
+                    Field::Int(ms @ 1..=MAX_DATE_MS) => chapter.uploaded_at_ms = Some(ms),
                     _ => self.unsupported = true,
                 },
                 8 => chapter.number = f.float()?,
@@ -315,6 +319,10 @@ impl Import {
                 unmatched += 1;
                 continue;
             };
+            if !(0..=MAX_DATE_MS).contains(&history.last_read) {
+                self.unsupported = true;
+                continue;
+            }
             let item = &mut self.backup.books[book].chapters[chapter];
             if history.last_read >= item.last_read {
                 item.last_read = history.last_read;
