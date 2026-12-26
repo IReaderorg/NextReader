@@ -222,15 +222,17 @@ class _BookPageState extends State<BookPage> {
             if (slot >= 0) {
               _restoreRow(first, slot);
             } else {
-              // Reading can remove the top chapter from an unread filter.
-              // Keep its visible neighbour in place when it still exists.
-              final next = _firstVisible(afterSlot: first.slot);
-              if (next != null && next.index < current.rows.length &&
-                  current.rows[next.index].title == next.title) {
-                final nextSlot = first.slot < visible.length && visible[first.slot] == next.index
-                    ? first.slot
-                    : visible.indexOf(next.index);
-                if (nextSlot >= 0) _restoreRow(next, nextSlot);
+              // Several chapters can disappear together from an unread or
+              // offline filter. Only consider neighbours that were on screen.
+              final nearby = {
+                for (final row in _visibleRows())
+                  if (row.slot > first.slot && row.index < current.rows.length &&
+                      current.rows[row.index].title == row.title)
+                    row.index: row,
+              };
+              if (nearby.isNotEmpty) {
+                final nextSlot = visible.indexWhere(nearby.containsKey);
+                if (nextSlot >= 0) _restoreRow(nearby[visible[nextSlot]]!, nextSlot);
               }
             }
           }
@@ -287,11 +289,15 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
-  Future<List<String>> _categoryNames(LibraryRepository library, int id) async {
-    final (groups, membership) = await (
-      library.collections(),
-      library.bookCollections(id),
-    ).wait;
+  Future<List<String>> _categoryNames(
+    LibraryRepository library,
+    int id,
+    bool Function() current,
+  ) async {
+    // Unfiled books don't need the entire category list on each return.
+    final membership = await library.bookCollections(id);
+    if (membership.isEmpty || !current()) return const [];
+    final groups = await library.collections();
     return [
       for (final group in groups)
         if (membership.contains(group.id)) group.name,
@@ -337,7 +343,7 @@ class _BookPageState extends State<BookPage> {
       readRows(),
       readLink(),
       service.migrationOrigin(id),
-      _categoryNames(library, id),
+      _categoryNames(library, id, current),
     ).wait;
     if (!current()) throw ChapterFlagsIssue.stale;
     _BookData? prior;
@@ -427,15 +433,25 @@ class _BookPageState extends State<BookPage> {
     _download.value = _currentDownload;
     _subscription = service.queue.changes.listen((_) {
       if (!mounted) return;
-      final previous = _download.value?.job;
-      _download.value = _currentDownload;
-      final next = _download.value?.job;
+      final before = _download.value;
+      final after = _currentDownload;
+      final previous = before?.job;
+      final next = after?.job;
+      // The compact status tile sits above the rows. Pin the visible chapter
+      // before a tile appears, disappears or gains a retry action, never on
+      // each progress tick. A centered list already has a stable origin.
+      if (_geometry?.$2 == false && _anchor == null &&
+          (previous?.state != next?.state || before?.issue != after?.issue)) {
+        final first = _firstVisible();
+        if (first != null) setState(() => _restoreRow(first, first.slot));
+      }
+      _download.value = after;
       // Re-read partial offline results when work stops, never per chapter.
       if (previous != null &&
           (next == null ||
               next.state != previous.state && next.state != DownloadState.queued)) {
-        // The reader return already requires a fresh catalog, including any
-        // queue changes made while this route is covered.
+        // Returning from the reader or Downloads already reads a fresh
+        // catalog, including changes made while this route was covered.
         if (_opening && ModalRoute.isCurrentOf(context) == false) return;
         _refresh(chaptersOnly: true);
       }
@@ -519,16 +535,13 @@ class _BookPageState extends State<BookPage> {
 
   // Sample only the mounted sliver children at a layout or data transition.
   // No measurements, controller writes or chapter scans run during scrolling.
-  _VisibleChapter? _firstVisible({int afterSlot = -1}) {
-    if (_mountedRows.isEmpty || _scroll.positions.length != 1) return null;
+  Iterable<_VisibleChapter> _visibleRows() sync* {
+    if (_mountedRows.isEmpty || _scroll.positions.length != 1) return;
     final position = _scroll.position;
     if (!position.hasContentDimensions || position.extentBefore <= 0 ||
-        position.isScrollingNotifier.value) return null;
-    _VisibleChapter? first;
-    var clipped = false;
+        position.isScrollingNotifier.value) return;
     for (final state in _mountedRows) {
-      if (!state.mounted || state.widget.slot <= afterSlot ||
-          !identical(state.widget.query, _query.value)) continue;
+      if (!state.mounted || !identical(state.widget.query, _query.value)) continue;
       final box = state.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       final viewport = RenderAbstractViewport.maybeOf(box);
@@ -539,17 +552,23 @@ class _BookPageState extends State<BookPage> {
         continue;
       }
       final row = state.widget;
+      yield (
+        index: row.index,
+        title: row.title,
+        slot: row.slot,
+        fraction: top / height,
+      );
+    }
+  }
+
+  _VisibleChapter? _firstVisible() {
+    _VisibleChapter? first;
+    for (final row in _visibleRows()) {
       // Prefer a whole row below a clipped one so its fractional position
       // can be represented by the sliver anchor without negative offsets.
-      if (first == null || clipped && top >= 0 ||
-          clipped == (top < 0) && row.slot < first.slot) {
-        clipped = top < 0;
-        first = (
-          index: row.index,
-          title: row.title,
-          slot: row.slot,
-          fraction: (top / height).clamp(0.0, .8).toDouble(),
-        );
+      if (first == null || first.fraction < 0 && row.fraction >= 0 ||
+          (first.fraction < 0) == (row.fraction < 0) && row.slot < first.slot) {
+        first = row;
       }
     }
     return first;
@@ -558,7 +577,7 @@ class _BookPageState extends State<BookPage> {
   void _restoreRow(_VisibleChapter first, int slot) {
     _anchor = first.index;
     _anchorSlot = slot;
-    _restoredFraction = first.fraction;
+    _restoredFraction = first.fraction.clamp(0.0, .8).toDouble();
     _listGeneration++;
   }
 
@@ -1570,7 +1589,9 @@ class _BookPageState extends State<BookPage> {
     try {
       final current = await source;
       if (!session() || !identical(source, data)) return;
-      final groups = await _categoryNames(library, id);
+      final groups = await _categoryNames(
+        library, id, () => session() && identical(source, data),
+      );
       if (!session() || !identical(source, data) ||
           listEquals(groups, current.categories)) return;
       setState(() => data = SynchronousFuture(current.withDisplay(groups: groups)));
@@ -1891,8 +1912,20 @@ class _BookPageState extends State<BookPage> {
             }
           }
         case 'queue':
-          await showDownloads(context);
-          _refresh();
+          if (!_canTransfer) return;
+          final id = book.id;
+          final library = widget.library;
+          _opening = true;
+          try {
+            await showDownloads(context);
+          } finally {
+            _opening = false;
+            if (mounted && widget.book.id == id &&
+                identical(widget.library, library) && _canTransfer) {
+              // Downloads can also open another detail page for this book.
+              _refresh();
+            }
+          }
         case 'archive':
         case 'unarchive':
         case 'pin':
