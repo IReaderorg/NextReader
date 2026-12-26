@@ -5842,6 +5842,32 @@ Future<void> speechClearInventory({
   await httpApiClient.call('speech_clear_inventory', {'revision': revision});
 }
 
+Future<SpeechCacheInventory?> speechAgedInventory({
+  required String db,
+  required int days,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('speech_aged_inventory', {'days': days}),
+      SpeechCacheInventory.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'speech_aged_inventory'") rethrow;
+    return null;
+  }
+}
+
+Future<void> speechClearAgedInventory({
+  required String db,
+  required int days,
+  required String revision,
+}) async {
+  await httpApiClient.call('speech_clear_aged_inventory', {
+    'days': days,
+    'revision': revision,
+  });
+}
+
 Future<int> speechCacheSize({required String db, required bool clear}) async =>
     await httpApiClient.call('speech_cache_size', {'clear': clear}) as int;
 

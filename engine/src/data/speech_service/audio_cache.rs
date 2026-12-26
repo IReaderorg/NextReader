@@ -18,7 +18,7 @@ use std::{
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
-    time::UNIX_EPOCH,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const STORAGE: &str = "speech.storage";
@@ -241,6 +241,50 @@ pub fn cache_inventory(db: &str) -> Result<SpeechCacheInventory, String> {
     Ok(inventory(&location(db)?, *generation)?.summary)
 }
 
+fn minimum_age(days: u32) -> Result<Duration, String> {
+    if !(1..=365).contains(&days) {
+        return Err(REJECTED.into());
+    }
+    Ok(Duration::from_secs(u64::from(days) * 86_400))
+}
+
+fn aged(mut current: Inventory, age: Duration) -> Result<Inventory, String> {
+    // Sample once after inspecting every file. The full digest already binds
+    // profile, generation, sorted names, sizes and nanosecond timestamps.
+    // Bind membership rather than the clock so a review remains usable until
+    // a file changes or crosses the age boundary.
+    let cutoff = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| STORAGE)?
+        .checked_sub(age)
+        .map(|time| time.as_nanos());
+    let mut hash = Sha256::new()
+        .chain_update(b"speech-cache-aged-inventory.v1\0")
+        .chain_update(age.as_secs().to_be_bytes())
+        .chain_update(current.summary.revision.as_bytes());
+    let mut bytes = 0u32;
+    current.files.retain(|name, (size, modified)| {
+        if cutoff.is_none_or(|limit| *modified > limit) {
+            return false;
+        }
+        hash.update(name.as_bytes());
+        bytes += *size as u32; // Subset of the bounded full inventory.
+        true
+    });
+    current.summary = SpeechCacheInventory {
+        bytes,
+        clips: current.files.len() as u32,
+        revision: hex_digest(&hash.finalize()),
+    };
+    Ok(current)
+}
+
+pub fn aged_inventory(db: &str, days: u32) -> Result<SpeechCacheInventory, String> {
+    let age = minimum_age(days)?;
+    let generation = GENERATION.lock().map_err(|_| STORAGE)?;
+    Ok(aged(inventory(&location(db)?, *generation)?, age)?.summary)
+}
+
 fn remove_reviewed(dir: &Path, name: &str, stamp: FileStamp) -> Result<(), String> {
     if !wave_name(name) || !directory_exists(dir)? {
         return Err(STALE.into());
@@ -257,6 +301,14 @@ fn remove_reviewed(dir: &Path, name: &str, stamp: FileStamp) -> Result<(), Strin
 }
 
 pub fn clear_inventory(db: &str, revision: &str) -> Result<(), String> {
+    clear_reviewed(db, revision, None)
+}
+
+pub fn clear_aged_inventory(db: &str, days: u32, revision: &str) -> Result<(), String> {
+    clear_reviewed(db, revision, Some(minimum_age(days)?))
+}
+
+fn clear_reviewed(db: &str, revision: &str, age: Option<Duration>) -> Result<(), String> {
     if !valid_review(revision) {
         return Err(REJECTED.into());
     }
@@ -266,11 +318,21 @@ pub fn clear_inventory(db: &str, revision: &str) -> Result<(), String> {
         // An over-budget inventory could not have been reviewed.
         if error == TOO_LARGE { STALE.into() } else { error }
     })?;
-    if current.summary.revision != revision || location(db)? != dir {
+    if location(db)? != dir {
         return Err(STALE.into());
     }
+    let current = match age {
+        Some(age) => aged(current, age)?,
+        None => current,
+    };
+    if current.summary.revision != revision {
+        return Err(STALE.into());
+    }
+    if age.is_some() && current.files.is_empty() {
+        return Ok(());
+    }
     // Earlier syntheses cannot publish while we hold the lock. Invalidate
-    // them on the first successful removal, or an approved empty clear.
+    // them on the first successful removal, or an approved empty full clear.
     let mut files = current.files.into_iter();
     if let Some((name, stamp)) = files.next() {
         remove_reviewed(&dir, &name, stamp)?;

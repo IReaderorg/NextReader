@@ -2653,6 +2653,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_cache_size"
         | "speech_cache_inventory"
         | "speech_clear_inventory"
+        | "speech_aged_inventory"
+        | "speech_clear_aged_inventory"
         | "speech_cache_reviewed_plan"
         | "speech_cache_download_plan"
         | "speech_cache_plan"

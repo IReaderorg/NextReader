@@ -124,9 +124,15 @@ revision for the current library. `speech_clear_inventory` checks the same
 file list and metadata under the cache lock before removal. A changed
 inventory requires a fresh review. External filesystem errors can still
 interrupt removal. Hosts without inventory support retain the size check
-before clearing. Both operations are app-only.
+before clearing. The age-limited pair `speech_aged_inventory` and
+`speech_clear_aged_inventory` accepts 1–365 full days since file modification.
+A review binds the threshold, full inventory and matching clips. An older
+host cannot apply an age-limited removal. Nothing expires automatically.
+All four operations are shared by native, server and local CLI clients.
 
-Book Details and reading start with `open_chapter_catalog`. It includes up
+Large, unlinked local books can open one indexed heading directly. The
+drawer, speech, bookmark changes, preloading and infinite reading still need
+the full list. Book Details and full reads use `open_chapter_catalog`. It includes up
 to 512 headings, read and bookmark revisions, and a stamp for each remaining
 `chapter_catalog_page`. For larger books the app sends up to four stamps
 per `chapter_catalog_batch`. The engine accepts one to eight consecutive

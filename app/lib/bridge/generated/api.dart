@@ -4522,6 +4522,22 @@ Future<void> speechClearInventory({
   revision: revision,
 );
 
+/// Review downloaded WAVs modified at least this many full days ago.
+Future<SpeechCacheInventory> speechAgedInventory({
+  required String db,
+  required int days,
+}) => RustLib.instance.api.crateApiSpeechAgedInventory(db: db, days: days);
+
+Future<void> speechClearAgedInventory({
+  required String db,
+  required int days,
+  required String revision,
+}) => RustLib.instance.api.crateApiSpeechClearAgedInventory(
+  db: db,
+  days: days,
+  revision: revision,
+);
+
 Future<int> speechCacheSize({required String db, required bool clear}) =>
     RustLib.instance.api.crateApiSpeechCacheSize(db: db, clear: clear);
 

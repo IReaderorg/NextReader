@@ -49,6 +49,15 @@ pub(super) fn dispatch(
             state.db_path(),
             get("revision")?,
         )?),
+        "speech_aged_inventory" => encode(api::speech_aged_inventory(
+            state.db_path(),
+            super::u32_of(params, "days").map_err(|_| REJECTED)?,
+        )?),
+        "speech_clear_aged_inventory" => encode(api::speech_clear_aged_inventory(
+            state.db_path(),
+            super::u32_of(params, "days").map_err(|_| REJECTED)?,
+            get("revision")?,
+        )?),
         "speech_cache_size" => encode(api::speech_cache_size(
             state.db_path(),
             bool_of(params, "clear").map_err(|_| REJECTED)?,

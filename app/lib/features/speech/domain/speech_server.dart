@@ -76,6 +76,13 @@ abstract interface class ReviewedAudioInventory {
   Future<void> clearClips(String revision);
 }
 
+/// Modification age in full days. An older host can decline inspection, but
+/// a review of a subset can never authorize clearing the complete inventory.
+abstract interface class AgedAudioInventory {
+  Future<AudioInventory?> inspectOlderClips(int days);
+  Future<void> clearOlderClips(int days, String revision);
+}
+
 abstract interface class SpeechCache {
   Future<int> size({bool clear = false});
   Future<void> download(

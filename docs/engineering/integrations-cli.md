@@ -60,6 +60,22 @@ or contacting a service. Version 1 JSON returns only `hits` with
 When the cursor is non-null, repeat the same query on the unchanged file
 with `--from-utf16 OFFSET`. Use `--limit` for 1 to 100 matches (default 50).
 
+## Review and clear downloaded speech
+
+```sh
+nextreader --mode local --json speech cache inventory --days 30
+# Review the counts and put only result.revision on one line in revision.txt.
+nextreader --mode local --json speech cache clear --days 30 --revision-stdin --dry-run < revision.txt
+nextreader --mode local --json speech cache clear --days 30 --revision-stdin --yes < revision.txt
+```
+
+Inventory reports `clips`, `bytes` and a review `revision` without filenames
+or voice labels. `--days` takes 1 to 365 full days since a downloaded file
+was last modified. Omit it on every command to review the entire speech
+cache. Use the same local profile and age for each step. A dry run compares
+the supplied revision without removing files. If the selection changes,
+review it again. Clearing requires both the piped revision and `--yes`.
+
 ## Save a speech passage
 
 ```sh

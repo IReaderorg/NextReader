@@ -44,7 +44,7 @@ Future<List<int>> speechPassageEnds(String text) =>
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
 final class ServerSynthesis
     implements SpeechSynthesis, SpeechProbe, ReviewedSpeechCache,
-        ReviewedAudioInventory, SpeechDiscovery {
+        ReviewedAudioInventory, AgedAudioInventory, SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
   bool? _supportsReview;
@@ -123,10 +123,17 @@ final class ServerSynthesis
         });
 
   @override
-  Future<AudioInventory?> inspectClips() => speechCall('inspectClips', () async {
+  Future<AudioInventory?> inspectClips() => _inventory(null);
+
+  @override
+  Future<AudioInventory?> inspectOlderClips(int days) => _inventory(days);
+
+  Future<AudioInventory?> _inventory(int? days) => speechCall('inspectClips', () async {
     await ensureEngine();
-    final SpeechCacheInventory? inventory =
-        await api.speechCacheInventory(db: await EngineDatabase().path);
+    final db = await EngineDatabase().path;
+    final SpeechCacheInventory? inventory = days == null
+        ? await api.speechCacheInventory(db: db)
+        : await api.speechAgedInventory(db: db, days: days);
     if (inventory == null) return null;
     if (inventory.revision.isEmpty) {
       throw const SynthesisFailure('inspectClips', null, SpeechIssue.stale);
@@ -146,6 +153,17 @@ final class ServerSynthesis
       revision: revision,
     );
   });
+
+  @override
+  Future<void> clearOlderClips(int days, String revision) =>
+      speechCall('clearClips', () async {
+        await ensureEngine();
+        await api.speechClearAgedInventory(
+          db: await EngineDatabase().path,
+          days: days,
+          revision: revision,
+        );
+      });
 
   @override
   Future<int> size({bool clear = false}) => speechCall('cacheSize', () async {

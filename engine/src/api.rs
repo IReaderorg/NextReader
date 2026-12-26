@@ -3827,6 +3827,15 @@ pub fn speech_clear_inventory(db: String, revision: String) -> Result<(), String
     speech_service::clear_inventory(&db, &revision)
 }
 
+/// Review downloaded WAVs modified at least this many full days ago.
+pub fn speech_aged_inventory(db: String, days: u32) -> Result<SpeechCacheInventory, String> {
+    speech_service::aged_inventory(&db, days)
+}
+
+pub fn speech_clear_aged_inventory(db: String, days: u32, revision: String) -> Result<(), String> {
+    speech_service::clear_aged_inventory(&db, days, &revision)
+}
+
 pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {
     speech_service::cache_size(&db, clear)
 }

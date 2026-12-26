@@ -7,7 +7,7 @@ use nextreader_engine::{
         collection_page::ChapterText,
         speech_profiles::SpeechProfiles,
         speech_service::{MAX_PASSAGE_UTF16, validate_passage},
-        waveform,
+        valid_position_revision, waveform,
     },
 };
 use serde_json::{Value, json};
@@ -21,6 +21,9 @@ use std::{
 
 #[derive(Subcommand)]
 pub(crate) enum SpeechCommand {
+    /// Review or remove downloaded speech clips in a local profile.
+    #[command(subcommand)]
+    Cache(CacheCommand),
     /// Find UTF-16 offsets in a local speech file without accessing a profile or server.
     Find {
         /// Exact prepared or translated UTF-8 text, up to 2 MiB.
@@ -43,6 +46,27 @@ pub(crate) enum SpeechCommand {
     },
     /// Save a single passage from a chapter or a short UTF-8 file as PCM WAV.
     Synthesize(SynthesizeArgs),
+}
+
+#[derive(Subcommand)]
+pub(crate) enum CacheCommand {
+    /// Show total clips, bytes and the revision needed to clear this selection.
+    Inventory(CacheScope),
+    /// Review with --dry-run or remove with --revision-stdin and --yes.
+    Clear {
+        #[command(flatten)]
+        scope: CacheScope,
+        /// Read the reviewed inventory revision from a non-interactive pipe.
+        #[arg(long)]
+        revision_stdin: bool,
+    },
+}
+
+#[derive(Args)]
+pub(crate) struct CacheScope {
+    /// Select files last modified at least this many full days ago. Omit for all clips.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=365))]
+    days: Option<u32>,
 }
 
 #[derive(Args)]
@@ -76,6 +100,7 @@ pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
         )?)
     };
     match command {
+        SpeechCommand::Cache(command) => cache(ctx, command),
         SpeechCommand::Find { input, query_stdin, from_utf16, limit } => {
             if !query_stdin {
                 return Err(CliError::new("invalid_input"));
@@ -107,6 +132,53 @@ pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
         }
         SpeechCommand::Synthesize(args) => synthesize(ctx, profiles()?, args),
     }
+}
+
+fn cache(ctx: &Context, command: CacheCommand) -> CliResult<Value> {
+    let (scope, clear, revision_stdin) = match command {
+        CacheCommand::Inventory(scope) => (scope, false, false),
+        CacheCommand::Clear { scope, revision_stdin } => {
+            ctx.confirm()?;
+            (scope, !ctx.dry_run, revision_stdin)
+        }
+    };
+    let expected = if revision_stdin {
+        let revision = super::translation::private_line(ctx, 64)?;
+        if !valid_position_revision(&revision) {
+            return Err(CliError::new("invalid_input"));
+        }
+        Some(revision)
+    } else {
+        None
+    };
+    ctx.check()?;
+    if clear {
+        // Never obtain a fresh revision on behalf of a destructive request.
+        let revision = expected.ok_or_else(|| CliError::new("invalid_input"))?;
+        match scope.days {
+            Some(days) => api::speech_clear_aged_inventory(ctx.db(), days, revision),
+            None => api::speech_clear_inventory(ctx.db(), revision),
+        }
+        .map_err(CliError::engine)?;
+        return Ok(json!({"applied":true,"days":scope.days}));
+    }
+
+    let review = match scope.days {
+        Some(days) => api::speech_aged_inventory(ctx.db(), days),
+        None => api::speech_cache_inventory(ctx.db()),
+    }
+    .map_err(CliError::engine)?;
+    ctx.check()?;
+    if expected.is_some_and(|revision| revision != review.revision) {
+        return Err(CliError::new("conflict"));
+    }
+    let mut result = json!({
+        "dryRun":ctx.dry_run, "days":scope.days, "clips":review.clips, "bytes":review.bytes,
+    });
+    if !revision_stdin {
+        result["revision"] = review.revision.into();
+    }
+    Ok(result)
 }
 
 /// Keep each approval scoped to one engine-selected passage. The UTF-16

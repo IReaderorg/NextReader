@@ -24,7 +24,7 @@ pub(crate) enum IntegrationsCommand {
     /// Inspect reading rule metadata or preview display cleanup locally.
     #[command(subcommand)]
     Rules(RulesCommand),
-    /// Find speech offsets in a file, inspect voices or synthesize a passage.
+    /// Find speech offsets, manage local audio, inspect voices or synthesize a passage.
     #[command(subcommand)]
     Speech(speech::SpeechCommand),
     /// Inspect or synchronize the configured account.
@@ -51,7 +51,8 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
         Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
             | Translation(translation::TranslationCommand::Find { .. })
     );
-    if local_preview && ctx.is_server() {
+    let local_cache = matches!(&command, Speech(speech::SpeechCommand::Cache(_)));
+    if (local_preview || local_cache) && ctx.is_server() {
         return Err(CliError::new("unavailable"));
     }
     if ctx.dry_run || local_preview {
