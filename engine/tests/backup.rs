@@ -212,8 +212,14 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
         key: String,
         #[prost(string, tag = "3")]
         title: String,
+        #[prost(string, repeated, tag = "6")]
+        genres: Vec<String>,
+        #[prost(int64, tag = "7")]
+        status: i64,
         #[prost(string, tag = "8")]
         cover: String,
+        #[prost(int64, tag = "10")]
+        last_updated: i64,
         #[prost(message, repeated, tag = "15")]
         chapters: Vec<Page>,
         #[prost(int64, repeated, packed = "false", tag = "16")]
@@ -229,6 +235,10 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
         read: bool,
         #[prost(bool, tag = "5")]
         bookmark: bool,
+        #[prost(int64, tag = "6")]
+        fetched: i64,
+        #[prost(int64, tag = "7")]
+        uploaded: i64,
         #[prost(int64, tag = "12")]
         page: i64,
     }
@@ -236,7 +246,7 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
     let original = tmp.path().join("metadata.pb").display().to_string();
     let existing =
         api::create_category(db.clone(), "Ocean".into(), None).expect("user created category");
-    let metadata = Metadata {
+    let mut metadata = Metadata {
         categories: vec![Group {
             name: "  Ocean  ".into(),
             order: 11,
@@ -246,6 +256,9 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
                 source: -12,
                 key: "/sea".into(),
                 title: "Sea".into(),
+                genres: vec![" Maritime ".into(), "Drama".into()],
+                status: 2,
+                last_updated: 12_500,
                 cover: "https://example.invalid/cover.png".into(),
                 categories: vec![11],
                 chapters: vec![Page {
@@ -253,6 +266,8 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
                     title: "One".into(),
                     read: true,
                     bookmark: true,
+                    fetched: 13_250,
+                    uploaded: 11_777,
                     page: 9,
                 }],
             },
@@ -260,6 +275,9 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
                 source: -12,
                 key: "/lake".into(),
                 title: "Lake".into(),
+                genres: vec!["Memoir".into()],
+                status: 5,
+                last_updated: 16_750,
                 ..Default::default()
             },
         ],
@@ -285,7 +303,9 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
              UPDATE sync_configuration SET include_covers=0",
         )
         .expect("omit embedded covers, retain source links");
-    std::fs::write(&path, export(&db).expect("snapshot")).expect("write");
+    let bytes = export(&db).expect("snapshot");
+    assert!(bytes.starts_with(b"NextReader\x1a\x13"));
+    std::fs::write(&path, bytes).expect("write");
     for apply in [false, true] {
         let report = restore(&target, &path, apply).expect("merge");
         assert_eq!(
@@ -308,26 +328,55 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
         api::category_books(target.clone(), names[0].id).expect("portable membership"),
         [book.id]
     );
+    let details = api::imported_book_details(target.clone(), book.id)
+        .expect("book details")
+        .expect("legacy genres");
+    assert_eq!(details.genres, ["Maritime", "Drama"]);
     let chapters = api::contents(target.clone(), book.id).expect("chapters");
+    assert_eq!(chapters[0].added_at, Some(13.25));
+    assert_eq!(chapters[0].uploaded_at_ms, Some(11_777));
     assert!(chapters[0].bookmarked && chapters[0].was_read && !chapters[0].available);
     assert!(api::read_chapter(target.clone(), book.id, 0).is_err());
     let matches: bool = Connection::open(&target)
         .expect("open")
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM legacy_books JOIN legacy_chapters USING(book_id)
-        WHERE source_id=-12 AND book_key='/sea' AND chapter_key='/one' AND last_page_read=9
-        AND cover_url='https://example.invalid/cover.png')",
+            r#"SELECT EXISTS(SELECT 1 FROM legacy_books l JOIN legacy_chapters USING(book_id)
+                 JOIN books b ON b.id=l.book_id
+                 WHERE l.source_id=-12 AND l.book_key='/sea' AND chapter_key='/one' AND last_page_read=9
+                 AND l.cover_url='https://example.invalid/cover.png'
+                 AND b.publication_status=2 AND b.last_updated=12.5)
+               AND EXISTS(SELECT 1 FROM legacy_books WHERE source_id=-12 AND book_key='/lake'
+                 AND book_id IS NULL AND legacy_genres='["Memoir"]'
+                 AND publication_status=5 AND last_updated=16.75)"#,
             [],
             |r| r.get(0),
         )
         .expect("inspect sources");
     assert!(matches);
     assert_eq!(
-        api::restore_backup(target, original, true)
+        api::restore_backup(target.clone(), original.clone(), true)
             .expect("repeated metadata")
             .duplicates,
         2
     );
+
+    // A newer portable copy must not overwrite either record or a local edit.
+    api::bookmark(target.clone(), book.id, 0, false).expect("remove bookmark");
+    let local = export(&target).expect("local snapshot");
+    metadata.books[0].chapters[0].uploaded = 14_999;
+    for entry in &mut metadata.books {
+        entry.status = 4;
+        entry.genres = vec!["History".into()];
+    }
+    let newer = tmp.path().join("newer.db").display().to_string();
+    std::fs::write(&original, prost::Message::encode_to_vec(&metadata)).expect("new metadata");
+    api::restore_backup(newer.clone(), original, true).expect("import newer copy");
+    std::fs::write(&path, export(&newer).expect("newer snapshot")).expect("write newer copy");
+    for apply in [false, true] {
+        let report = restore(&target, &path, apply).expect("duplicate portable records");
+        assert_eq!((report.added, report.duplicates), (0, 2));
+        assert_eq!(export(&target).expect("local data preserved"), local);
+    }
 }
 
 const MAGIC: &[u8] = b"NextReader\x1a\x01";

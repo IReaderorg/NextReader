@@ -165,6 +165,110 @@ fn disk_full_during_upgrade_or_import_preserves_offline_edits_and_retries_once()
 }
 
 #[test]
+fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
+    use crate::data::{
+        restore::{LEGACY_SCHEMA, legacy_digest},
+        sqlite::{SCHEMA_VERSION, evict_path, schema_version},
+    };
+    use crate::domain::{LibraryRepository, activity::recent_chapters};
+
+    let dir = tempfile::tempdir().expect("private folder");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    let additions = |conn: &Connection| {
+        conn.query_row(
+            "SELECT (SELECT count(*) FROM sqlite_schema WHERE name IN
+              ('dismissed_updates','chapter_additions_by_book',
+               'personal_bookmark_base','personal_bookmark_reset'))
+             + (SELECT count(*) FROM pragma_table_info('chapters') WHERE name='imported_upload_ms')
+             + (SELECT count(*) FROM pragma_table_info('legacy_books') WHERE name='legacy_genres')",
+            [],
+            |r| r.get::<_, u32>(0),
+        )
+        .expect("post-50 objects")
+    };
+    {
+        let mut conn = Connection::open(&db).expect("profile");
+        SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
+        assert_eq!(schema_version(&conn, false), Ok(54), "update v50 fixture");
+        conn.execute_batch(LEGACY_SCHEMA).expect("legacy owner");
+        // Undo all four migrations before writing any user rows. VACUUM
+        // removes freed pages so the existing disk-full budget is effective.
+        conn.execute_batch(
+            "DROP TRIGGER personal_bookmark_reset;
+             DROP TABLE personal_bookmark_base;
+             ALTER TABLE legacy_books DROP COLUMN legacy_genres;
+             ALTER TABLE chapters DROP COLUMN imported_upload_ms;
+             DROP INDEX chapter_additions_by_book;
+             DROP TABLE dismissed_updates;
+             PRAGMA user_version=50;",
+        )
+        .expect("v50 schema");
+        conn.execute(
+            "INSERT INTO books(id,digest,title,author,chapter_count,chapter,progress,last_read)
+             VALUES(7,?1,'Voyage','Writer',2,1,0.25,300)",
+            [&legacy_digest(42, "/voyage")[..]],
+        )
+        .expect("book");
+        conn.execute_batch(
+            "INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,available,
+                                  was_read,added_at,visited_at)
+             VALUES(7,0,'Arrival','A sail.',1,1,1,100.5,200.5),(7,1,'Storm','',0,0,0,101,300);
+             INSERT INTO legacy_books(source_id,book_key,book_id,title,author,
+                                      description,cover_url,category_names)
+             VALUES(42,'/voyage',7,'Voyage','Writer','','','[]');
+             INSERT INTO legacy_chapters(book_id,ordinal,chapter_key,source_order,chapter_number,
+                                         last_page_read,last_read_ms,progress)
+             VALUES(7,0,'/first',0,1,8,200500,1),(7,1,'/next',1,2,2,300000,0.25);
+             UPDATE personal_sync SET revision=7,provider='drive',drive_scope=zeroblob(32),
+                watch=1,dirty=0,last_sync=300000,applied=3 WHERE singleton=1;
+             VACUUM;",
+        )
+        .expect("populated v50");
+        assert_eq!(additions(&conn), 0);
+        restrict_growth(&conn);
+        assert!(SqliteLibrary::configure(&mut conn, &db, false).is_err());
+        assert!(conn.is_autocommit());
+        assert_eq!(schema_version(&conn, false), Ok(50));
+        assert_eq!(additions(&conn), 0);
+    }
+
+    for _ in 0..2 {
+        let mut lib = SqliteLibrary::open(&db).expect("retry upgrade and cold reopen");
+        let history = recent_chapters(&mut lib, true, 0, 2).expect("visits");
+        assert_eq!(history.len(), 2);
+        assert_eq!((history[0].index, history[0].time), (1, 300.0));
+        assert_eq!((history[1].index, history[1].time), (0, 200.5));
+        assert_eq!(lib.chapter(7, 0).expect("offline").text, "A sail.");
+        let rows = lib.contents(7).expect("chapter state");
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].bookmarked && rows[0].was_read && !rows[1].available);
+        assert_eq!(rows[0].added_at, Some(100.5));
+        assert!(rows.iter().all(|row| row.uploaded_at_ms.is_none()));
+        let conn = lib.connection();
+        assert_eq!(schema_version(conn, false), Ok(SCHEMA_VERSION));
+        assert_eq!(additions(conn), 6);
+        let retained: bool = conn
+            .query_row(
+                "SELECT b.chapter=1 AND b.progress=0.25 AND l.legacy_genres IS NULL
+                    AND c.chapter_key='/next' AND c.last_read_ms=300000 AND c.last_page_read=2
+                    AND s.revision=7 AND s.provider='drive' AND s.drive_scope=zeroblob(32)
+                    AND s.watch=1 AND s.dirty=0 AND s.last_sync=300000 AND s.applied=3
+                    AND NOT EXISTS(SELECT 1 FROM personal_bookmark_base)
+                    AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)
+                 FROM books b JOIN legacy_books l ON l.book_id=b.id
+                 JOIN legacy_chapters c ON c.book_id=b.id AND c.ordinal=b.chapter
+                 CROSS JOIN personal_sync s WHERE b.id=7 AND s.singleton=1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("progress and personal sync");
+        assert!(retained);
+        drop(lib);
+        evict_path(&db);
+    }
+}
+
+#[test]
 fn a_racing_alias_cannot_be_initialized_or_followed() {
     let dir = tempfile::tempdir().expect("folder");
     let path = dir.path().join("library.sqlite3");
