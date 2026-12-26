@@ -335,7 +335,11 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   final _discovery = createSpeechDiscovery();
   bool _discovering = false;
   bool _cancelled = false;
-  final _drafts = <ServerKind, (String, String, String)> {};
+  // Only these fields share controllers across protocols. Keep the raw
+  // input so switching templates also preserves an unfinished decimal.
+  final _drafts = <ServerKind, ({
+    String name, String address, String speaker, String language, String speed,
+  })>{};
   SpeechIssue? _issue;
 
   @override
@@ -386,17 +390,22 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   SpeechServer? _draft() {
     final kind = _kind;
     if (kind == null) return null;
-    final speed = double.tryParse(_speed.text);
-    final index = int.tryParse(_index.text);
+    final gradio = kind == ServerKind.gradio;
+    final speed = kind == ServerKind.openai ||
+            gradio && _parameters.text.contains('{studio.speed}')
+        ? double.tryParse(_speed.text)
+        : 1.0;
+    final index = gradio ? int.tryParse(_index.text) : 0;
     return SpeechServer(
       kind: kind,
       address: _address.text,
       speaker: _speaker.text,
-      language: _language.text,
-      model: _model.text,
-      apiName: _api.text,
-      parameters: _parameters.text,
-      legacy: _legacy,
+      language: kind == ServerKind.coqui || gradio ? _language.text : '',
+      model: kind == ServerKind.openai ? _model.text : '',
+      apiName: gradio ? _api.text : '',
+      parameters: gradio ? _parameters.text : '["{text}"]',
+      legacy: gradio && _legacy,
+      offline: !widget.profile && widget.current?.offline == true,
       // Preserve malformed input for editing. Use invalid wire sentinels for
       // values that cannot be represented by the native and web transports.
       speed: speed != null && speed.isFinite ? speed : 0,
@@ -636,18 +645,27 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                         : (_) => setState(() {
                             if (kind == _kind) return;
                             if (_kind case final previous?) {
-                              _drafts[previous] =
-                                  (_name.text, _address.text, _speaker.text);
+                              _drafts[previous] = (
+                                name: _name.text,
+                                address: _address.text,
+                                speaker: _speaker.text,
+                                language: _language.text,
+                                speed: _speed.text,
+                              );
                             }
                             _kind = kind;
                             if (_issue != SpeechIssue.stale) _issue = null;
-                            if (_drafts[kind] case final draft?) {
-                              _name.text = draft.$1;
-                              _address.text = draft.$2;
-                              _speaker.text = draft.$3;
+                            if (kind == null) return;
+                            final draft = _drafts[kind];
+                            _language.text = draft?.language ?? '';
+                            _speed.text = draft?.speed ?? '1.0';
+                            if (draft != null) {
+                              _name.text = draft.name;
+                              _address.text = draft.address;
+                              _speaker.text = draft.speaker;
                             } else if (widget.profile && widget.current == null) {
-                              _template(kind!);
-                            } else if (kind != null) {
+                              _template(kind);
+                            } else {
                               _speaker.clear();
                             }
                           }),
