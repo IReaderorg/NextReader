@@ -217,9 +217,31 @@ pub fn playback_index(work: &Work) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lookup {
     Standard,
+    Extractor,
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
     ResolvePlayback,
+}
+
+/// Private references are opaque identifiers, never URLs, paths or credentials.
+pub fn valid_extractor_key(key: &str) -> bool {
+    !matches!(key, "" | "." | "..")
+        && key.len() <= 246
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+impl Lookup {
+    pub(crate) fn extractor(request: &Request) -> Result<Self, String> {
+        if request.part_key.is_some()
+            || request.asset_key.is_some()
+            || !valid_extractor_key(&request.work_key)
+        {
+            return Err(PERMISSION.into());
+        }
+        Ok(Self::Extractor)
+    }
 }
 
 pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {

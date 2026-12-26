@@ -192,14 +192,7 @@ impl Extraction {
             return Ok(None);
         };
         let (id, key) = reference.split_once('/').ok_or(INVALID)?;
-        if id == owner.source_id
-            || !is_valid_source_id(id)
-            || key.is_empty()
-            || matches!(key, "." | "..")
-            || !key
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
-        {
+        if id == owner.source_id || !is_valid_source_id(id) || !content::valid_extractor_key(key) {
             return Err(INVALID.into());
         }
         let current = {

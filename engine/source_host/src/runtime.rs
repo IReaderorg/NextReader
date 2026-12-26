@@ -842,6 +842,20 @@ impl WasmSourceHost {
         {
             return Err("source.unsupported".into());
         }
+        let enabled = |name: &str| {
+            contract
+                .enabled
+                .iter()
+                .any(|entry| entry.id == name && entry.version == content::VERSION)
+        };
+        let lookup = if contract.extractor_only() {
+            content::Lookup::extractor(request)?
+        } else {
+            content::Lookup::Offline {
+                illustrated: enabled(content::ILLUSTRATED_ID),
+                playback: enabled(content::PLAYBACK_INDEX_ID),
+            }
+        };
         let bytes = self
             .invoke(
                 &module,
@@ -857,16 +871,6 @@ impl WasmSourceHost {
                     error
                 }
             })?;
-        let enabled = |name: &str| {
-            contract
-                .enabled
-                .iter()
-                .any(|entry| entry.id == name && entry.version == content::VERSION)
-        };
-        let lookup = content::Lookup::Offline {
-            illustrated: enabled(content::ILLUSTRATED_ID),
-            playback: enabled(content::PLAYBACK_INDEX_ID),
-        };
         let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
         crate::broadcast::require(
             &response.work,
@@ -953,6 +957,8 @@ impl WasmSourceHost {
                 return Err("source.unsupported".into());
             }
             content::Lookup::ResolvePlayback
+        } else if features.extractor_only() {
+            content::Lookup::extractor(request)?
         } else if request.asset_key.is_some() || enabled("source.extractor") {
             content::Lookup::Standard
         } else if enabled(content::ILLUSTRATED_ID) {

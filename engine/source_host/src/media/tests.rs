@@ -283,3 +283,130 @@ fn request_and_response_limits_reject_bad_identities_and_oversize_payloads() {
         json!((0..513).map(|id| page(&id.to_string())).collect::<Vec<_>>());
     assert!(check(&chapter).is_err());
 }
+
+#[test]
+fn dedicated_extractors_cannot_fall_back_to_a_legacy_catalog() {
+    let inspect = |features: &Value| {
+        let reply = json!({
+            "kind":"manifest",
+            "manifest":{"id":"test.fixture.novel","name":"Fixture Novel","lang":"en",
+                "version":1,"base_urls":[ORIGIN],"supports_latest":false},
+            "extensions":{"capabilities":features}
+        });
+        decode_contract(reply.to_string().as_bytes()).map(|(_, features)| features)
+    };
+    let mut features = json!([
+        {"id":"source.content","version":1},
+        {"id":"source.extractor","version":1},
+    ]);
+    let mixed = inspect(&features).expect("mixed catalog and extraction");
+    assert!(!mixed.extractor_only());
+    assert!(mixed.restricted_to(|_, _| false).compatible());
+
+    features.as_array_mut().expect("features").push(json!({
+        "id":"source.extractor_only","version":2
+    }));
+    let future = inspect(&features).expect("skip unknown optional version");
+    assert!(!future.extractor_only());
+    assert_eq!(future.skipped.len(), 1);
+    assert_eq!(future.skipped[0].id, "source.extractor_only");
+
+    features[2]["version"] = json!(1);
+    assert_eq!(
+        inspect(&features).expect_err("optional dedicated role"),
+        capabilities::INCOMPATIBLE
+    );
+    features[0]["required"] = json!(true);
+    features[1]["required"] = json!(true);
+    assert_eq!(
+        inspect(&features).expect_err("target may lack just the role"),
+        capabilities::INCOMPATIBLE
+    );
+    features[2]["required"] = json!(true);
+    for index in 0..2 {
+        features[index]["required"] = json!(false);
+        assert_eq!(
+            inspect(&features).expect_err("dedicated prerequisite cannot be optional"),
+            capabilities::INCOMPATIBLE
+        );
+        features[index]["required"] = json!(true);
+    }
+    let dedicated = inspect(&features).expect("required service");
+    assert!(dedicated.extractor_only());
+    assert!(!dedicated.restricted_to(|_, _| false).compatible());
+    assert!(
+        !dedicated
+            .restricted_to(|id, _| id != "source.extractor_only")
+            .compatible()
+    );
+}
+
+#[test]
+fn dedicated_extractor_requests_only_accept_an_opaque_key_and_cursor() {
+    use crate::content::{Lookup, Request};
+    let mut query = Request {
+        work_key: "work_3.v1-1".into(),
+        ..Default::default()
+    };
+    assert!(matches!(Lookup::extractor(&query), Ok(Lookup::Extractor)));
+    query.cursor = Some("next".into());
+    assert!(matches!(Lookup::extractor(&query), Ok(Lookup::Extractor)));
+    let denied = |query: &Request| {
+        assert_eq!(
+            Lookup::extractor(query).err().as_deref(),
+            Some("source.permission")
+        );
+    };
+    query.part_key = Some("episode".into());
+    denied(&query);
+    query.asset_key = Some("track".into());
+    denied(&query);
+    query.part_key = None;
+    denied(&query);
+    query.asset_key = None;
+    query.work_key = "x".repeat(246);
+    assert!(matches!(Lookup::extractor(&query), Ok(Lookup::Extractor)));
+    query.work_key.push('x');
+    denied(&query);
+    for key in ["work/3", "work:3", ".", "..", ""] {
+        query.work_key = key.into();
+        denied(&query);
+    }
+}
+
+#[test]
+fn dedicated_content_and_resolution_reject_a_deferred_second_track() {
+    use crate::content::{Lookup, Request, checked_response};
+    let query = Request {
+        work_key: "work-3".into(),
+        ..Default::default()
+    };
+    let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+    let check = |value: &Value, lookup| {
+        checked_response(value.to_string().as_bytes(), &query, &policy, lookup)
+    };
+    let dedicated = Lookup::extractor(&query).expect("opaque key");
+    let direct = json!({"key":"main","kind":"video","label":"Original",
+        "url":format!("{ORIGIN}/video.mp4")});
+    let mut response = json!({"kind":"content","version":1,"work":{
+        "key":"work-3","kind":"movie","title":"Film",
+        "parts":[{"key":"film","kind":"movie","title":"Film",
+            "segments":[{"key":"feature","kind":"video","tracks":[direct]}]}]
+    }});
+    check(&response, dedicated).expect("direct track");
+    for key in ["later", "extract/test.fixture.novel/other"] {
+        response["work"]["parts"][0]["segments"][0]["tracks"] = json!([
+            direct, {"key":"other","kind":"video","label":"Later","deferred_key":key}
+        ]);
+        assert_eq!(
+            check(&response, dedicated).err().as_deref(),
+            Some("source.permission")
+        );
+        let offline = Lookup::Offline {
+            illustrated: false,
+            playback: false,
+        };
+        check(&response, offline).expect("mixed catalog may defer playback");
+        check(&response, Lookup::Standard).expect("mixed provider may return other choices");
+    }
+}

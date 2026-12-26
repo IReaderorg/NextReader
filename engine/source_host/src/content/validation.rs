@@ -303,6 +303,10 @@ pub(super) fn response(
                 if !keys.insert(&track.key) || !compatible(&segment.kind, &track.kind) {
                     return Err(INVALID.into());
                 }
+                // An extractor may supply its own tracks, never a second hop.
+                if lookup == super::Lookup::Extractor && track.deferred_key.is_some() {
+                    return Err(PERMISSION.into());
+                }
                 check_track(track, policy, now)?;
                 resolved |= track.url.is_some()
                     && (req.asset_key.as_ref() == Some(&track.key)

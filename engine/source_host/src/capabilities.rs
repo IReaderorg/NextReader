@@ -179,17 +179,23 @@ pub fn negotiate(
         entry.id == crate::content::EXTRACTOR_ONLY_ID && entry.version == crate::content::VERSION
     }) || report.extractor_only()
         && report.enabled.iter().any(|entry| {
-            matches!(
-                entry.id.as_str(),
-                "source.filters"
-                    | "source.page"
-                    | "source.media"
-                    | "source.metadata"
-                    | crate::content::ILLUSTRATED_ID
-                    | crate::content::PLAYBACK_INDEX_ID
-                    | crate::discovery::ID
-                    | crate::updates::ID
-            )
+            // A dedicated service has no catalog fallback on an older host.
+            !entry.required
+                && matches!(
+                    entry.id.as_str(),
+                    crate::content::ID | "source.extractor" | crate::content::EXTRACTOR_ONLY_ID
+                )
+                || matches!(
+                    entry.id.as_str(),
+                    "source.filters"
+                        | "source.page"
+                        | "source.media"
+                        | "source.metadata"
+                        | crate::content::ILLUSTRATED_ID
+                        | crate::content::PLAYBACK_INDEX_ID
+                        | crate::discovery::ID
+                        | crate::updates::ID
+                )
         })
     {
         return Err(INCOMPATIBLE.into());
