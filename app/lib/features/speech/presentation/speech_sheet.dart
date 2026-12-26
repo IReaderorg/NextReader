@@ -381,6 +381,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   );
   bool _fullscreen = false;
   bool _paged = false;
+  final _pageJumps = ValueNotifier<int>(0);
   bool _leaving = false;
   String Function(AppStrings)? _failure;
   bool _translationMissing = false;
@@ -632,6 +633,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     unawaited(_updates.cancel());
     unawaited(_preferenceChanges?.cancel());
     _position.dispose();
+    _pageJumps.dispose();
     _marker.dispose();
     _settings.removeListener(_syncPaper);
     _paper.dispose();
@@ -1314,6 +1316,19 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ? _controls.selected.title
         : book.chapters[book.index + _controls.offset].title;
     final immersive = !_fromReader && _fullscreen;
+    final paged = prefs?.value.paged ?? _paged;
+    // The dialog covers this route. Keep its ownership tied to the exact
+    // narration and playback session, independently of progressing words.
+    bool pageCurrent() =>
+        permitted() && !_busy && !_streamFailed && !_finding &&
+        _cacheRevision.value == cacheRevision && _selection == selection &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        identical(widget.book, book) && identical(_server, cacheServer) &&
+        identical(_controls.selected, selected) && _controls.offset == cacheOffset &&
+        _latest?.chapterId == state.chapterId && _latest?.phase == state.phase &&
+        _scaffold.currentState?.isDrawerOpen != true &&
+        _scaffold.currentState?.isEndDrawerOpen != true;
+    final canReview = paged && !immersive && !awaiting && !_finding;
     final availableWidth =
         MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
     final titleWidth = MediaQuery.textScalerOf(context).scale(16) * 10;
@@ -1348,6 +1363,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       },
       child: Scaffold(
         key: _scaffold,
+        resizeToAvoidBottomInset: !paged,
         onDrawerChanged: (_) => _cancelledStart = true,
         onEndDrawerChanged: _settingsOpened,
         drawer: book == null || _fromReader
@@ -1646,7 +1662,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   findRange: _findRange,
                   settings: _paper,
                   style: options.style,
-                  paged: prefs?.value.paged ?? _paged,
+                  paged: paged,
+                  pageCurrent: canReview ? pageCurrent : null,
+                  pageJumps: paged ? _pageJumps : null,
                   translated: book?.isTranslated == true,
                   onSeek: (offset) {
                     if (awaiting || !samePlayback()) return;
@@ -1709,6 +1727,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         autofocus: true,
         onKeyEvent: (_, event) {
           if (event is KeyDownEvent) _cancelledStart = true;
+          if (canReview && _present &&
+              const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false)
+                  .accepts(event, HardwareKeyboard.instance) &&
+              pageCurrent() && ModalRoute.isCurrentOf(context) == true &&
+              FocusManager.instance.primaryFocus?.context
+                  ?.findAncestorWidgetOfExactType<EditableText>() == null) {
+            _pageJumps.value++;
+            return KeyEventResult.handled;
+          }
           return KeyEventResult.ignored;
         },
         child: Listener(

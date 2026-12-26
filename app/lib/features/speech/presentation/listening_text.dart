@@ -10,6 +10,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/paged_chapter.dart';
+import '../../reader/presentation/reader_chapter.dart' show ReaderCounter;
 import '../domain/passage.dart';
 import '../domain/listening_style.dart';
 import 'listening_appearance.dart';
@@ -33,6 +34,8 @@ class ListeningText extends StatefulWidget {
     required this.style,
     required this.settings,
     required this.paged,
+    this.pageJumps,
+    this.pageCurrent,
     required this.translated,
     required this.onSeek,
     required this.onBoundary,
@@ -51,6 +54,8 @@ class ListeningText extends StatefulWidget {
   final int revealRequest;
   final TextRange? findRange;
   final bool highlight, paged, translated, fullscreen;
+  final Listenable? pageJumps;
+  final bool Function()? pageCurrent;
   final ValueChanged<int> onSeek;
   final ValueChanged<ReadingAction> onBoundary;
   final VoidCallback toggleControls;
@@ -61,14 +66,31 @@ class ListeningText extends StatefulWidget {
 
 class _ListeningTextState extends State<ListeningText> {
   ChapterBody? _body;
+  final _pager = GlobalKey<PagedChapterState>();
+  final _pages = ValueNotifier<PageProgress?>(null);
+  bool _choosingPage = false;
+  int? _progressPointer;
   Offset? _down;
   bool _browsing = false;
   bool _stopped = false;
   int? _returnAt;
   TextRange? _match;
 
-  bool get _following => !_stopped && !_browsing &&
+  bool get _following => !_stopped && !_browsing && !_choosingPage &&
       (widget.followSpeech || _returnAt != null || _match != null);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.pageJumps?.addListener(_jumpToPage);
+  }
+
+  @override
+  void dispose() {
+    widget.pageJumps?.removeListener(_jumpToPage);
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -81,6 +103,12 @@ class _ListeningTextState extends State<ListeningText> {
     super.didUpdateWidget(oldWidget);
     final changedText = widget.passages.text != oldWidget.passages.text ||
         widget.translated != oldWidget.translated;
+    if (widget.pageJumps != oldWidget.pageJumps) {
+      oldWidget.pageJumps?.removeListener(_jumpToPage);
+      widget.pageJumps?.addListener(_jumpToPage);
+    }
+    if (changedText || widget.paged != oldWidget.paged) _pages.value = null;
+    if (!widget.paged || widget.fullscreen || changedText) _progressPointer = null;
     // Reveal the exact match once, even when continuous follow is off.
     // Subsequent speech ranges and manual browsing resume normal behavior.
     if (widget.revealRequest != oldWidget.revealRequest && !changedText) {
@@ -125,8 +153,51 @@ class _ListeningTextState extends State<ListeningText> {
     }
   }
 
+  void _browse() {
+    _browsing = true;
+    _match = null;
+    _returnAt = null;
+    _body = null;
+  }
+
+  Future<void> _jumpToPage() async {
+    final pager = _pager.currentState;
+    final from = _pages.value;
+    final permitted = widget.pageCurrent;
+    final passages = widget.passages;
+    final reveal = widget.revealRequest;
+    final translated = widget.translated;
+    bool current() => mounted && widget.paged && !widget.fullscreen &&
+        permitted?.call() == true && identical(pager, _pager.currentState) &&
+        identical(passages, widget.passages) && translated == widget.translated &&
+        reveal == widget.revealRequest;
+    if (_choosingPage || _down != null || _progressPointer != null ||
+        pager == null || from == null ||
+        from.count < 2 || !current() || ModalRoute.isCurrentOf(context) != true) return;
+    // The player can publish a newer spoken range as the dialog pops,
+    // before the pager commits the user's choice at the end of the frame.
+    setState(() {
+      _choosingPage = true;
+      _body = null;
+    });
+    try {
+      await pager.jumpToPage(current: current);
+    } finally {
+      if (mounted) {
+        final to = _pages.value;
+        setState(() {
+          _choosingPage = false;
+          _body = null;
+          if (current() && to != null && to.count == from.count && to.page != from.page) {
+            _browse();
+          }
+        });
+      }
+    }
+  }
+
   bool _onScroll(ScrollNotification event) {
-    if (_browsing || event.depth != 0) return false;
+    if (_browsing || _choosingPage || event.depth != 0) return false;
     // Take ownership as soon as the drag starts, before another passage
     // can interrupt it. Scrollbar and keyboard jumps originate in input
     // callbacks. The shared text and page reveals run after layout.
@@ -136,14 +207,7 @@ class _ListeningTextState extends State<ListeningText> {
         event is UserScrollNotification &&
             event.direction != ScrollDirection.idle ||
         event is ScrollUpdateNotification && event.dragDetails != null;
-    if (manual) {
-      setState(() {
-        _browsing = true;
-        _match = null;
-        _returnAt = null;
-        _body = null;
-      });
-    }
+    if (manual) setState(_browse);
     return false;
   }
 
@@ -221,11 +285,18 @@ class _ListeningTextState extends State<ListeningText> {
         ? Padding(
             padding: padding,
             child: PagedChapter(
+              key: _pager,
               content: body,
               initialFraction: fraction,
               transitions: settings.readerOptions.transitions,
               onBoundary: widget.onBoundary,
-              onProgress: (_) {},
+              onPartialProgress: (_) => _pages.value = null,
+              onProgress: (page) {
+                final old = _pages.value;
+                if (old?.page != page.page || old?.count != page.count) {
+                  _pages.value = page;
+                }
+              },
             ),
           )
         : ListeningViewport(
@@ -263,7 +334,7 @@ class _ListeningTextState extends State<ListeningText> {
                       child: SizedBox.expand(child: content),
                     ),
                   ),
-                  if (widget.speechActive && widget.focus != null &&
+                  if (!_choosingPage && widget.speechActive && widget.focus != null &&
                       !_following && (_browsing || widget.focus != widget.passages.first))
                     PositionedDirectional(
                       end: Space.lg,
@@ -281,16 +352,70 @@ class _ListeningTextState extends State<ListeningText> {
                 ],
               ),
             ),
-            if (!widget.fullscreen)
-              _ListeningProgress(
-                passages: widget.passages,
-                offset: widget.offset,
-                position: widget.position,
-                translated: widget.translated,
-                seek: widget.canSeek ? _seek : null,
-              ),
+            if (!widget.fullscreen) _progress(context),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _progress(BuildContext context) {
+    final progress = _ListeningProgress(
+      passages: widget.passages,
+      offset: widget.offset,
+      position: widget.position,
+      translated: widget.translated,
+      seek: widget.canSeek ? _seek : null,
+    );
+    if (!widget.paged) return progress;
+    // Reserve the same height during measurement and after the count arrives.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 680),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Listener(
+              onPointerDown: (event) => _progressPointer = event.pointer,
+              onPointerUp: (_) => _progressPointer = null,
+              onPointerCancel: (_) => _progressPointer = null,
+              child: progress,
+            ),
+          ),
+          Flexible(
+            child: SizedBox(
+              height: Space.target,
+              child: ValueListenableBuilder<PageProgress?>(
+                valueListenable: _pages,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.menu_book_outlined, size: 18),
+                      const SizedBox(width: Space.xs),
+                      ReaderCounter(index: 0, count: 0, pages: _pages, active: false),
+                    ],
+                  ),
+                ),
+                builder: (context, page, counter) {
+                  if (page == null) return const SizedBox.shrink();
+                  if (page.count < 2) {
+                    return Padding(padding: const EdgeInsets.all(Space.sm), child: counter);
+                  }
+                  return Tooltip(
+                    message: context.l10n.imageReaderJump,
+                    child: TextButton(
+                      style: TextButton.styleFrom(minimumSize: const Size.square(Space.target)),
+                      onPressed: widget.pageCurrent == null || _choosingPage ? null : _jumpToPage,
+                      child: counter!,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
