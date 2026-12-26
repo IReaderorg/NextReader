@@ -1283,7 +1283,7 @@ const _mediaScript = r'''
           // Track IDs are local to a manifest. Only the same edition can
           // reuse them. Other servers can match an unambiguous hint.
           const preference = value.keepTrack ? previous.preference :
-            {...previous.preference, audio:'', quality:''};
+            {...previous.preference, audio:'', audioIdentity:null, quality:''};
           openStream(value, value.seekable === false ? 0 : previous.position, previous.play,
             preference);
         }
@@ -1418,6 +1418,7 @@ const _mediaScript = r'''
     if (adaptive) {
       const actual = adaptive.preference();
       preference.audio = actual.audio;
+      preference.audioIdentity = actual.audioIdentity;
       preference.quality = actual.quality;
       // A replacement may lack the requested language or resolution.
       // Keep that intent for later switches without labelling it active.
@@ -1601,6 +1602,7 @@ const _mediaScript = r'''
         resume || busy || !interactive || !onStage || document.hidden) return;
     cancelGesture();
     const selection = {audio:byId('language').value, quality:byId('variant').value,
+      audioIdentity:byId('language').selectedOptions[0]?.audioIdentity || null,
       audioHint:audioChange ? null : preferred.audioHint,
       qualityHint:audioChange ? preferred.qualityHint : null};
     if (adaptive.choose(selection)) {
@@ -1618,6 +1620,10 @@ const _mediaScript = r'''
     openStream(playback, restoreTrack.position, restoreTrack.play, selection);
   }
   byId('variant').onchange = () => changeTrack();
+  // Track events can arrive after the browser has already reordered its
+  // AudioTrackList. Bind the rendered option to its track, never its position.
+  const nativeAudio = new WeakMap();
+  const nativeAudioLabel = (row, i) => row.label || row.language || String(i + 1);
   function enableAudio(tracks, selected) {
     const previous = tracks.filter(row => row.enabled);
     try {
@@ -1640,13 +1646,19 @@ const _mediaScript = r'''
 
   byId('language').onchange = () => {
     if (adaptive) changeTrack(true);
-    else if (video.audioTracks && !busy && !pending && !accepted && !recovering &&
+    else if (video.audioTracks && video.currentSrc === current &&
+        !busy && !pending && !accepted && !recovering &&
         !resume && interactive && onStage && !document.hidden) {
       const tracks = Array.from(video.audioTracks);
-      const selected = tracks[byId('language').selectedIndex];
-      if (enableAudio(tracks, selected)) {
-        preferred = {...preferred, audio:'',
-          audioHint:{language:selected.language, label:selected.label}};
+      const selector = byId('language');
+      const selected = nativeAudio.get(selector.options[selector.selectedIndex]);
+      if (!tracks.includes(selected)) {
+        notify('action', 'trackFailed');
+      } else if (enableAudio(tracks, selected)) {
+        const unique = tracks.filter(row => row.language === selected.language &&
+          row.label === selected.label).length === 1;
+        preferred = {...preferred, audio:'', audioIdentity:null,
+          audioHint:unique ? {language:selected.language, label:selected.label} : null};
       }
       syncAudio();
     }
@@ -1655,14 +1667,25 @@ const _mediaScript = r'''
   function syncAudio() {
     if (adaptive || !video.audioTracks || video.currentSrc !== current) return;
     const tracks = Array.from(video.audioTracks);
-    byId('language').selectedIndex = tracks.filter(row => row.enabled).length === 1
+    const selector = byId('language');
+    if (selector.options.length !== tracks.length ||
+        tracks.some((track, i) => nativeAudio.get(selector.options[i]) !== track ||
+          selector.options[i].textContent !== nativeAudioLabel(track, i))) {
+      selector.options.length = 0;
+      tracks.forEach((row, i) => {
+        const option = new Option(nativeAudioLabel(row, i), i);
+        nativeAudio.set(option, row);
+        selector.add(option);
+      });
+    }
+    selector.hidden = tracks.length < 2;
+    selector.selectedIndex = tracks.filter(row => row.enabled).length === 1
       ? tracks.findIndex(row => row.enabled) : -1;
     showRendition();
   }
 
   function nativeTracks(restore = false) {
     if (adaptive || !video.audioTracks || video.currentSrc !== current) return;
-    const selector = byId('language');
     const selected = preferred.audioHint;
     if (restore && selected && (selected.language || selected.label)) {
       const tracks = Array.from(video.audioTracks);
@@ -1671,12 +1694,6 @@ const _mediaScript = r'''
         (item.label || '') === (selected.label || ''));
       if (matches.length === 1 && !matches[0].enabled) enableAudio(tracks, matches[0]);
     }
-    selector.options.length = 0;
-    for (let i=0; i<video.audioTracks.length; i++) {
-      const row = video.audioTracks[i];
-      selector.add(new Option(row.label || row.language || String(i + 1), i, false, row.enabled));
-    }
-    selector.hidden = selector.options.length < 2;
     syncAudio();
   }
   if (video.audioTracks) {

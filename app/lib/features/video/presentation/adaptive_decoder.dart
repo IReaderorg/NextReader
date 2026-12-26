@@ -25,6 +25,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     clearTimeout(timer);
     clearTimeout(refreshTimer);
     scope.abort();
+    audio.hidden = true;
+    audio.options.length = 0;
     onError();
   }
   async function get(url, json) {
@@ -71,10 +73,22 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     const label = track.label || '';
     if (track.kind === 'audio') {
       const language = track.language || '';
-      return language.trim() || label.trim() ? {language, label} : null;
+      // The host can use the manifest-local ID as an unnamed track's label.
+      // It identifies a menu choice here, not a language on another server.
+      return language.trim() || (label !== track.id && label.trim()) ? {language, label} : null;
     }
     const height = track.height || 0;
     return height > 0 || label.trim() ? {height, label} : null;
+  }
+  function audioIdentity(track) {
+    if (!track) return null;
+    const {id, mime, language, label} = track;
+    return {id, mime, language, label};
+  }
+  function sameAudio(row, prior) {
+    return row.id === prior.id && row.mime === prior.mime &&
+      (row.language || '') === (prior.language || '') &&
+      (row.label || '') === (prior.label || '');
   }
   function restoreId(rows, id, wanted) {
     if (id) return rows.some(row => row.id === id) ? id : '';
@@ -91,12 +105,16 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   function preference() {
     if (!plan) return {
       audio:spoken || '', quality:selected || '',
+      audioIdentity:preferred.audioIdentity || null,
       audioHint:preferred.audioHint || null, qualityHint:preferred.qualityHint || null
     };
     const sound = variants.find(row => row.kind === 'audio' && row.id === spoken);
     const picture = selected && variants.find(row => row.kind === 'video' && row.id === selected);
-    return {audio:spoken || '', quality:selected || '',
-      audioHint:hint(sound), qualityHint:hint(picture)};
+    const soundHint = hint(sound);
+    const ambiguous = soundHint && variants.some(row => row.kind === 'audio' && row !== sound &&
+      (row.language || '') === soundHint.language && (row.label || '') === soundHint.label);
+    return {audio:spoken || '', quality:selected || '', audioIdentity:audioIdentity(sound),
+      audioHint:ambiguous ? null : soundHint, qualityHint:hint(picture)};
   }
   // A lane can have several renditions queued ahead of the playhead.
   // Record only successful appends, retaining no fragments or ticket URLs.
@@ -139,7 +157,11 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   }
   function options(selector, choices, automatic) {
     selector.options.length = automatic ? 1 : 0;
-    for (const row of choices) selector.add(new Option(label(row), row.id));
+    for (const row of choices) {
+      const option = new Option(label(row), row.id);
+      if (row.kind === 'audio') option.audioIdentity = audioIdentity(row);
+      selector.add(option);
+    }
     selector.hidden = choices.length <= 1;
   }
   function select(kind) {
@@ -415,7 +437,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   }
   async function readPlan(initial) {
     let path = '/stream.json';
-    if (!initial && plan.selective_hls) {
+    const partial = !initial && plan.selective_hls;
+    if (partial) {
       // The first plan contains every rendition. Refresh only the current
       // lanes and a pending switch, retaining the device's decoder decisions.
       const ids = new Set(lanes.map(lane => lane.track.id));
@@ -452,6 +475,14 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       if (videoTracks.length && !next.tracks.some(t => t.kind === 'video')) throw Error();
       const videos = next.tracks.filter(t => t.kind === 'video');
       const sound = next.tracks.filter(t => t.kind === 'audio');
+      // A replacement decoder must not silently accept a different audio
+      // rendition that has inherited the requested manifest position.
+      if (spoken && preferred.audioIdentity &&
+          !sound.some(row => row.id === spoken && sameAudio(row, preferred.audioIdentity))) {
+        if (requireSelection) throw Error();
+        // A fresh retry can still restore a unique language/label hint.
+        spoken = '';
+      }
       if (requireSelection && ((selected && !videos.some(t => t.id === selected)) ||
           (spoken && !sound.some(t => t.id === spoken)))) throw Error();
       selected = restoreId(videos, selected, preferred.qualityHint);
@@ -479,9 +510,21 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       for (const lane of lanes) {
         const row = next.tracks.find(t => t.kind === lane.track.kind &&
           t.id === lane.track.id && t.mime === lane.track.mime);
-        if (!row) throw Error();
+        if (!row || (row.kind === 'audio' && !sameAudio(row, lane.track))) throw Error();
         lane.track = row;
         lane.done = false;
+      }
+      // A selective live HLS response deliberately omits unused alternatives.
+      // Only a complete plan can replace the menu, preserving the active ID.
+      if (!partial && lanes.some(lane => lane.track.kind === 'audio')) {
+        const old = variants.filter(t => t.kind === 'audio');
+        const sound = next.tracks.filter(t => t.kind === 'audio');
+        if (old.length !== sound.length || sound.some((row, i) => !sameAudio(row, old[i]))) {
+          variants = variants.filter(t => t.kind !== 'audio')
+            .concat(sound.map(({segments, init, ...choice}) => choice));
+          options(audio, sound, false);
+          audio.value = spoken;
+        }
       }
       plan = next;
     }
