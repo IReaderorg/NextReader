@@ -981,6 +981,16 @@ Future<MigrationOrigin?> migrationOrigin({
 Future<LinkedState?> linkedState({required String db, required int bookId}) =>
     RustLib.instance.api.crateApiLinkedState(db: db, bookId: bookId);
 
+Future<LinkedChapterWindow?> linkedChapterWindow({
+  required String db,
+  required int bookId,
+  required List<int> ordinals,
+}) => RustLib.instance.api.crateApiLinkedChapterWindow(
+  db: db,
+  bookId: bookId,
+  ordinals: ordinals,
+);
+
 Future<CatalogLink?> linkedCatalog({
   required String db,
   required String sourceId,

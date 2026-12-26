@@ -877,7 +877,7 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
 }
 
 use crate::domain::migration::{
-    self, CatalogLink, LinkedState, MigrationCandidates, MigrationDraft, MigrationOrigin,
+    self, CatalogLink, LinkedChapterWindow, LinkedState, MigrationCandidates, MigrationDraft, MigrationOrigin,
     MigrationPlan, ProviderDraft, ProviderMatch, ProviderReview, ProviderIdentity, ProviderState, ProviderTarget, RefreshResult,
     RefreshTarget,
 };
@@ -896,6 +896,14 @@ pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrig
 }
 pub fn linked_state(db: String, book_id: u32) -> Result<Option<LinkedState>, String> {
     migration::linked_state(&mut crate::data::migration::open(&db)?, book_id)
+}
+
+pub fn linked_chapter_window(
+    db: String,
+    book_id: u32,
+    ordinals: Vec<u32>,
+) -> Result<Option<LinkedChapterWindow>, String> {
+    migration::linked_chapter_window(&mut crate::data::migration::open(&db)?, book_id, &ordinals)
 }
 
 pub fn linked_catalog(

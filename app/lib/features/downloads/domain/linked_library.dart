@@ -63,6 +63,18 @@ abstract interface class BookUpdatePolicyStore {
 /// a requested key that still maps to a local chapter, including sparse links.
 typedef CatalogLink = ({Book book, int revision, int read, int? ordinal});
 
+/// An active mapping at one link revision. Only requested ordinals are present.
+typedef LinkedSelection = ({
+  String sourceId,
+  int revision,
+  Map<int, RemoteChapter> byIndex,
+});
+
+abstract interface class LinkedChapterReader {
+  /// One snapshot of 1–256 distinct ordinals. Missing mappings stay absent.
+  Future<LinkedSelection?> linkedChapterWindow(int bookId, List<int> ordinals);
+}
+
 class LinkedBook {
   LinkedBook({
     required this.sourceId,

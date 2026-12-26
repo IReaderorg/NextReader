@@ -20,7 +20,8 @@ use crate::domain::{
     BookSummary,
     linked::{LinkedDetails, valid_author, valid_heading, valid_title, validate_book},
     migration::{
-        CatalogLink, ChapterIdentity, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan,
+        CatalogLink, ChapterIdentity, LinkedChapterWindow, LinkedState, MigrationDraft,
+        MigrationOrigin, MigrationPlan,
         MigrationRepository, MigrationRow, RefreshResult, RefreshTarget, plan,
     },
 };
@@ -129,7 +130,7 @@ fn origin(conn: &Connection, id: u32) -> Result<Option<MigrationOrigin>, String>
     }))
 }
 
-fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
+pub(super) fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
     if !table_exists(conn, "migration_undo").map_err(db_error)? {
         return Ok(0);
     }
@@ -527,6 +528,13 @@ impl MigrationRepository for MigrationStore {
     }
     fn origin(&mut self, id: u32) -> Result<Option<MigrationOrigin>, String> {
         self.read(|conn| origin(conn, id))
+    }
+    fn chapter_window(
+        &mut self,
+        book_id: u32,
+        ordinals: &[u32],
+    ) -> Result<Option<LinkedChapterWindow>, String> {
+        self.read(|conn| super::linked::linked_chapter_window(conn, book_id, ordinals))
     }
     fn state(&mut self, id: u32) -> Result<Option<LinkedState>, String> {
         self.read(|conn| {

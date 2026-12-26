@@ -11,6 +11,13 @@ book summaries together. The web client can read earlier servers with the two
 original calls. Review-bound edits require a matching server. Restore previews
 can include four new media notices. These changes remain unverified.
 
+The app-only `linked_chapter_window` read takes 1–256 distinct chapter ordinals.
+A missing link returns null. A link without requested mappings returns an empty
+selection. Native and HTTP preserve sparse ordinals and the mapping revision.
+The web adapter uses `linked_state` only if the server lacks this read. Large
+explicit selections use a single full snapshot. Keep private fetch URLs out of
+terminal output. No SDK, guest permissions or source ABI changes are required.
+
 For a directly opened local chapter, `review_reader_bookmark` and
 `change_reader_bookmark` bind the bookmark to that edition, ordinal,
 heading and dates. Reading another chapter or marking it read does not

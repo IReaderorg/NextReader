@@ -145,10 +145,10 @@ Future<void> openChapter(
       return;
     }
     if (!rows[index].available) {
-      final read = DownloadScope.of(context).library.linkedBook(book.id);
+      final read = DownloadScope.of(context).mappedChapters(book.id, [index]);
       final linked = await (opening?.waitFor(read) ?? read);
       if (!context.mounted || !current()) return;
-      if (linked?.byIndex.containsKey(index) != true) {
+      if (linked?.contains(index) != true) {
         notify(context, context.l10n.safeSourceBackupMissing);
         return;
       }
@@ -1938,13 +1938,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         if (!latest.available) {
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
-          final link = await downloads.library.linkedBook(widget.book.id);
+          await downloads.readNow(
+            widget.book.id,
+            target,
+            active,
+            missing: SourceIssue.backupMissing,
+          );
           if (!current()) return;
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
-          if (link == null || !link.byIndex.containsKey(target)) {
-            throw const SourceFailure(SourceIssue.backupMissing);
-          }
-          await downloads.readNow(widget.book.id, target, active);
         }
         if (!mounted || revision != generation) return;
       }

@@ -1083,6 +1083,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::linked_state(db(), u32_of(params, "bookId")?)?)
         }
+        "linked_chapter_window" => {
+            let ordinals = u32_list(params, "ordinals")?;
+            let _guard = lock(&state.db_lock);
+            encode(api::linked_chapter_window(db(), u32_of(params, "bookId")?, ordinals)?)
+        }
         "linked_catalog" => {
             let _guard = lock(&state.db_lock);
             encode(api::linked_catalog(

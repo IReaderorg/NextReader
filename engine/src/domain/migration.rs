@@ -32,6 +32,17 @@ pub struct LinkedState {
     pub revision: u32,
 }
 
+/// Only the requested local ordinals which have active links. Never a
+/// replacement catalog. Chapters and ordinals have the same ordering.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedChapterWindow {
+    pub source_id: String,
+    pub revision: u32,
+    pub ordinals: Vec<u32>,
+    pub chapters: Vec<linked::LinkedChapter>,
+}
+
 /// Current library state for one source identity. A missing ordinal means
 /// that the requested chapter has no active local mapping.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -140,6 +151,11 @@ pub trait MigrationRepository {
     ) -> Result<(), String>;
     fn origin(&mut self, book_id: u32) -> Result<Option<MigrationOrigin>, String>;
     fn state(&mut self, book_id: u32) -> Result<Option<LinkedState>, String>;
+    fn chapter_window(
+        &mut self,
+        book_id: u32,
+        ordinals: &[u32],
+    ) -> Result<Option<LinkedChapterWindow>, String>;
     fn preview(&mut self, draft: &MigrationDraft) -> Result<MigrationPlan, String>;
     fn apply(&mut self, draft: &MigrationDraft, token: &str) -> Result<BookSummary, String>;
     fn undo(&mut self, book_id: u32, revision: u32) -> Result<BookSummary, String>;
@@ -257,6 +273,20 @@ pub fn linked_state(
 ) -> Result<Option<LinkedState>, String> {
     check_id(book_id)?;
     repo.state(book_id)
+}
+
+pub fn linked_chapter_window(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    ordinals: &[u32],
+) -> Result<Option<LinkedChapterWindow>, String> {
+    check_id(book_id)?;
+    if !(1..=256).contains(&ordinals.len())
+        || ordinals.iter().copied().collect::<HashSet<_>>().len() != ordinals.len()
+    {
+        return Err("linked.invalidSelection".into());
+    }
+    repo.chapter_window(book_id, ordinals)
 }
 
 fn normalized(mut draft: MigrationDraft) -> Result<MigrationDraft, String> {

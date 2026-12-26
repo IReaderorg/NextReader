@@ -832,9 +832,9 @@ class ActivityPageState extends State<ActivityPage> {
     setState(() {});
     try {
       // A migrated book can have gaps in its source mapping. Look up only on tap.
-      final link = await service.library.linkedBook(book.id);
+      final mapped = await service.mappedChapters(book.id, [event.index]);
       if (!mounted || !current() || _selecting || _busy) return;
-      if (link == null || !link.byIndex.containsKey(event.index)) {
+      if (!mapped.contains(event.index)) {
         notify(context, context.l10n.downloadUnavailable);
         return;
       }
@@ -941,11 +941,14 @@ class ActivityPageState extends State<ActivityPage> {
         if (book == null || !entry.value.every(_sameRow)) return;
         var attempted = entry.value;
         try {
-          final link = await service.library.linkedBook(entry.key);
+          final linked = await service.mappedChapters(
+            entry.key,
+            entry.value.map((event) => event.index),
+          );
           if (!mounted || !current() || !entry.value.every(_sameRow)) return;
           attempted = [
             for (final event in entry.value)
-              if (link != null && link.byIndex.containsKey(event.index)) event,
+              if (linked.contains(event.index)) event,
           ];
           final mapped = [for (final event in attempted) event.index];
           unavailable += entry.value.length - mapped.length;

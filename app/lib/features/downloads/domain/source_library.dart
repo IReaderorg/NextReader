@@ -84,8 +84,8 @@ class SourceLibrary {
   final SourceComparator? comparison;
   final DownloadQueue queue;
 
-  // Interactive reads and source management can reuse a single linked table
-  // of contents. Background work uses the engine's own transactional snapshot.
+  // Only catalog operations cache the complete mapping. Interactive reads
+  // and preloading use a fresh, revision-bound selection.
   int _libraryGeneration = 0;
   int? _cachedId;
   LinkedBook? _cached;
@@ -247,17 +247,61 @@ class SourceLibrary {
     if (selected.isNotEmpty) await queue.add(book.id, selected);
   }
 
-  Future<void> readNow(int id, int index, bool Function() active) async {
-    await registry.load();
-    final link = await _linked(id);
+  Future<LinkedSelection?> _chapterLinks(int id, List<int> ordinals) async {
+    final generation = _libraryGeneration;
+    if (_disposed) throw _missingSource;
+    final owner = library;
+    final LinkedSelection? result;
+    if (owner is LinkedChapterReader && ordinals.length <= 256) {
+      result = await (owner as LinkedChapterReader).linkedChapterWindow(id, ordinals);
+    } else {
+      // Keep a large explicit batch on a single revision, including on hosts
+      // which only support the complete linked catalog.
+      final book = await owner.linkedBook(id);
+      result = book == null ? null : (
+        sourceId: book.sourceId,
+        revision: book.revision,
+        byIndex: {
+          for (final ordinal in ordinals)
+            if (book.byIndex[ordinal] case final chapter?) ordinal: chapter,
+        },
+      );
+    }
+    if (generation != _libraryGeneration || _disposed) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    return result;
+  }
+
+  /// The feed only needs to know which local rows can be queued.
+  Future<Set<int>> mappedChapters(int id, Iterable<int> indices) async {
+    final ordinals = indices.toSet();
+    if (ordinals.isEmpty) return const {};
+    final result = await _chapterLinks(id, ordinals.toList(growable: false));
+    return result?.byIndex.keys.toSet() ?? const {};
+  }
+
+  Future<void> readNow(
+    int id,
+    int index,
+    bool Function() active, {
+    SourceIssue? missing,
+  }) async {
+    final generation = _libraryGeneration;
+    final link = await _chapterLinks(id, [index]);
+    if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
     final chapter = link.byIndex[index];
     if (chapter == null) {
-      throw const SourceFailure(SourceIssue.chapterMissing);
+      throw SourceFailure(missing ?? SourceIssue.chapterMissing);
     }
     if (!active()) return;
+    await registry.load();
+    if (!active()) return;
+    if (_disposed || generation != _libraryGeneration) throw _missingSource;
     final entry = _authorized(link.sourceId, chapter.url);
     final text = await catalog.read(entry.source, chapter);
     if (!active()) return;
+    if (_disposed || generation != _libraryGeneration) throw _missingSource;
     _recheck(entry, chapter.url);
     await library.storeLinked(id, link.revision, index, chapter.url, text);
   }
@@ -284,7 +328,7 @@ class SourceLibrary {
         queue.issue == null &&
         !queue.jobs.any((job) => job.bookId == id);
     if (!allowed()) return;
-    final linked = await library.linkedBook(id);
+    final linked = await _chapterLinks(id, [index]);
     if (!allowed() || linked == null || linked.sourceId != sourceId) return;
     final chapter = linked.byIndex[index];
     if (chapter == null) return;

@@ -311,6 +311,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkedChapterWindow dco_decode_box_autoadd_linked_chapter_window(dynamic raw);
+
+  @protected
   LinkedDetails dco_decode_box_autoadd_linked_details(dynamic raw);
 
   @protected
@@ -893,6 +896,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedChapter dco_decode_linked_chapter(dynamic raw);
+
+  @protected
+  LinkedChapterWindow dco_decode_linked_chapter_window(dynamic raw);
 
   @protected
   LinkedDetails dco_decode_linked_details(dynamic raw);
@@ -1492,6 +1498,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LibraryDiagnosticCounts? dco_decode_opt_box_autoadd_library_diagnostic_counts(
+    dynamic raw,
+  );
+
+  @protected
+  LinkedChapterWindow? dco_decode_opt_box_autoadd_linked_chapter_window(
     dynamic raw,
   );
 
@@ -2583,6 +2594,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkedChapterWindow sse_decode_box_autoadd_linked_chapter_window(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LinkedDetails sse_decode_box_autoadd_linked_details(
     SseDeserializer deserializer,
   );
@@ -3357,6 +3373,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedChapter sse_decode_linked_chapter(SseDeserializer deserializer);
+
+  @protected
+  LinkedChapterWindow sse_decode_linked_chapter_window(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LinkedDetails sse_decode_linked_details(SseDeserializer deserializer);
@@ -4174,6 +4195,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LibraryDiagnosticCounts? sse_decode_opt_box_autoadd_library_diagnostic_counts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LinkedChapterWindow? sse_decode_opt_box_autoadd_linked_chapter_window(
     SseDeserializer deserializer,
   );
 
@@ -5524,6 +5550,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_linked_chapter_window(
+    LinkedChapterWindow self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_linked_details(
     LinkedDetails self,
     SseSerializer serializer,
@@ -6527,6 +6559,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_linked_chapter(LinkedChapter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_chapter_window(
+    LinkedChapterWindow self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_linked_details(LinkedDetails self, SseSerializer serializer);
@@ -7566,6 +7604,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_library_diagnostic_counts(
     LibraryDiagnosticCounts? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_linked_chapter_window(
+    LinkedChapterWindow? self,
     SseSerializer serializer,
   );
 

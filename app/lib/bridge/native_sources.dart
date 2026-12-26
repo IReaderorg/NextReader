@@ -1,7 +1,7 @@
 part of 'native_library.dart';
 
 mixin _NativeSources
-    implements MigrationRepository, MigrationCandidateRepository {
+    implements MigrationRepository, MigrationCandidateRepository, LinkedChapterReader {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
 
@@ -104,6 +104,38 @@ mixin _NativeSources
     }
   }
 
+  @override
+  Future<LinkedSelection?> linkedChapterWindow(
+    int bookId,
+    List<int> ordinals,
+  ) async {
+    final window = await api.linkedChapterWindow(
+      db: await _db,
+      bookId: bookId,
+      ordinals: ordinals,
+    );
+    if (window == null) return null;
+    final wanted = ordinals.toSet();
+    if (window.chapters.length != window.ordinals.length ||
+        window.ordinals.any((ordinal) => !wanted.remove(ordinal))) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    return (
+      sourceId: window.sourceId,
+      revision: window.revision,
+      byIndex: Map<int, RemoteChapter>.unmodifiable({
+        for (final (i, chapter) in window.chapters.indexed)
+          window.ordinals[i]: _remoteChapter(chapter),
+      }),
+    );
+  }
+
+  RemoteChapter _remoteChapter(wire.LinkedChapter chapter) => (
+    title: chapter.title,
+    url: Uri.parse(chapter.url),
+    uploadedAtMs: chapter.uploadedAtMs?.toInt(),
+  );
+
   Future<LinkedBook?> linkedBook(int id) async {
     final state = await api.linkedState(db: await _db, bookId: id);
     if (state == null) return null;
@@ -121,14 +153,9 @@ mixin _NativeSources
         summary: saved.synopsis,
         genres: saved.genres,
         publicationStatus: saved.publicationStatus,
-        chapters: List<RemoteChapter>.unmodifiable([
-          for (final chapter in saved.chapters)
-            (
-              title: chapter.title,
-              url: Uri.parse(chapter.url),
-              uploadedAtMs: chapter.uploadedAtMs?.toInt(),
-            ),
-        ]),
+        chapters: List<RemoteChapter>.unmodifiable(
+          saved.chapters.map(_remoteChapter),
+        ),
       ),
     );
   }

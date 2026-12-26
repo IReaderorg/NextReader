@@ -6,7 +6,7 @@ use super::sqlite::{SqliteLibrary, by_digest, db_error};
 use crate::domain::{
     BookSummary,
     linked::{LinkedChapter, LinkedDetails, LinkedRepository, check_count},
-    migration::RefreshResult,
+    migration::{LinkedChapterWindow, RefreshResult},
     shelf_query::MAX_PAGE,
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, TransactionBehavior, params};
@@ -275,14 +275,67 @@ impl LinkedRepository for SqliteLibrary {
     }
 }
 
+fn chapter_columns(version: u32) -> &'static str {
+    if version >= 28 {
+        "c.title,l.chapter_url,l.uploaded_at_ms"
+    } else {
+        "c.title,l.chapter_url,NULL"
+    }
+}
+
+fn linked_chapter(row: &rusqlite::Row<'_>) -> rusqlite::Result<LinkedChapter> {
+    Ok(LinkedChapter {
+        title: row.get(0)?,
+        url: row.get(1)?,
+        uploaded_at_ms: row.get(2)?,
+    })
+}
+
+/// Read inside the caller's migration snapshot. Drive both primary-key
+/// lookups from the requested ordinals so sparse links keep their positions.
+pub(super) fn linked_chapter_window(
+    conn: &Connection,
+    book_id: u32,
+    ordinals: &[u32],
+) -> Result<Option<LinkedChapterWindow>, String> {
+    let Some(source_id) = conn
+        .query_row(
+            "SELECT source_id FROM linked_books JOIN books ON id=book_id WHERE book_id=?",
+            [book_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db_error)?
+    else {
+        return Ok(None);
+    };
+    let mut window = LinkedChapterWindow {
+        source_id,
+        revision: super::migration::revision(conn, book_id)?,
+        ordinals: Vec::with_capacity(ordinals.len()),
+        chapters: Vec::with_capacity(ordinals.len()),
+    };
+    let columns = chapter_columns(super::sqlite::schema_version(conn, false)?);
+    let mut statement = conn
+        .prepare_cached(&format!(
+            "SELECT {columns},l.ordinal FROM json_each(?2) wanted
+             CROSS JOIN linked_chapters l ON l.book_id=?1 AND l.ordinal=wanted.value
+             CROSS JOIN chapters c ON c.book_id=l.book_id AND c.ordinal=l.ordinal
+             ORDER BY wanted.key"
+        ))
+        .map_err(db_error)?;
+    let requested = serde_json::to_string(ordinals).map_err(|_| "collection.invalid")?;
+    let mut rows = statement.query(params![book_id, requested]).map_err(db_error)?;
+    while let Some(row) = rows.next().map_err(db_error)? {
+        window.ordinals.push(row.get(3).map_err(db_error)?);
+        window.chapters.push(linked_chapter(row).map_err(db_error)?);
+    }
+    Ok(Some(window))
+}
+
 pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
     let version = super::sqlite::schema_version(txn, false)?;
     let genres = if version >= 30 { "genres_json" } else { "NULL" };
-    let uploaded = if version >= 28 {
-        "uploaded_at_ms"
-    } else {
-        "NULL"
-    };
     let publication = if version >= 27 {
         "NULLIF(publication_status,0)"
     } else {
@@ -311,19 +364,14 @@ pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetail
         .optional()
         .map_err(db_error)?;
     if let Some(book) = result.as_mut() {
+        let columns = chapter_columns(version);
         book.chapters = txn
             .prepare(
-                &format!("SELECT title,chapter_url,{uploaded} FROM chapters JOIN linked_chapters USING(book_id,ordinal)
+                &format!("SELECT {columns} FROM chapters c JOIN linked_chapters l USING(book_id,ordinal)
                  WHERE book_id=? ORDER BY ordinal"),
             )
             .map_err(db_error)?
-            .query_map([id], |r| {
-                Ok(LinkedChapter {
-                    uploaded_at_ms: r.get(2)?,
-                    title: r.get(0)?,
-                    url: r.get(1)?,
-                })
-            })
+            .query_map([id], linked_chapter)
             .map_err(db_error)?
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)?;

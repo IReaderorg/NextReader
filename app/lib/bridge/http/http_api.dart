@@ -2567,6 +2567,42 @@ Future<CatalogLink?> linkedCatalog({
   return result == null ? null : _one(result, CatalogLink.fromJson);
 }
 
+Future<LinkedChapterWindow?> linkedChapterWindow({
+  required String db,
+  required int bookId,
+  required List<int> ordinals,
+}) async {
+  try {
+    final result = await httpApiClient.call('linked_chapter_window', {
+      'bookId': bookId,
+      'ordinals': ordinals,
+    });
+    return result == null ? null : _one(result, LinkedChapterWindow.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'linked_chapter_window'") rethrow;
+    // Older servers only expose the complete, revision-bound mapping.
+    final previous = await linkedState(db: db, bookId: bookId);
+    if (previous == null) return null;
+    final wanted = ordinals.toSet();
+    final selected = {
+      for (final (i, ordinal) in previous.ordinals.indexed)
+        if (wanted.contains(ordinal)) ordinal: previous.details.chapters[i],
+    };
+    return LinkedChapterWindow(
+      sourceId: previous.details.sourceId,
+      revision: previous.revision,
+      ordinals: Uint32List.fromList([
+        for (final ordinal in ordinals)
+          if (selected.containsKey(ordinal)) ordinal,
+      ]),
+      chapters: [
+        for (final ordinal in ordinals)
+          if (selected[ordinal] case final chapter?) chapter,
+      ],
+    );
+  }
+}
+
 Future<LinkedState?> linkedState({
   required String db,
   required int bookId,

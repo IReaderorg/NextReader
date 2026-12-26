@@ -1307,6 +1307,40 @@ class CatalogLink {
   };
 }
 
+class LinkedChapterWindow {
+  final String sourceId;
+  final int revision;
+  final Uint32List ordinals;
+  final List<LinkedChapter> chapters;
+
+  const LinkedChapterWindow({
+    required this.sourceId,
+    required this.revision,
+    required this.ordinals,
+    required this.chapters,
+  });
+
+  factory LinkedChapterWindow.fromJson(Map<String, dynamic> json) =>
+      LinkedChapterWindow(
+        sourceId: json['sourceId'] as String,
+        revision: (json['revision'] as num).toInt(),
+        ordinals: Uint32List.fromList([
+          for (final e in json['ordinals'] as List) (e as num).toInt(),
+        ]),
+        chapters: [
+          for (final e in json['chapters'] as List)
+            LinkedChapter.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sourceId': sourceId,
+    'revision': revision,
+    'ordinals': List<int>.from(ordinals),
+    'chapters': [for (final e in chapters) e.toJson()],
+  };
+}
+
 class LinkedState {
   final LinkedDetails details;
   final Uint32List ordinals;

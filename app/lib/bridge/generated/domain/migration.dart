@@ -41,6 +41,39 @@ class CatalogLink {
           ordinal == other.ordinal;
 }
 
+/// Only the requested local ordinals which have active links. Never a
+/// replacement catalog. Chapters and ordinals have the same ordering.
+class LinkedChapterWindow {
+  final String sourceId;
+  final int revision;
+  final Uint32List ordinals;
+  final List<LinkedChapter> chapters;
+
+  const LinkedChapterWindow({
+    required this.sourceId,
+    required this.revision,
+    required this.ordinals,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      sourceId.hashCode ^
+      revision.hashCode ^
+      ordinals.hashCode ^
+      chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LinkedChapterWindow &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          revision == other.revision &&
+          ordinals == other.ordinals &&
+          chapters == other.chapters;
+}
+
 class LinkedState {
   final LinkedDetails details;
 
