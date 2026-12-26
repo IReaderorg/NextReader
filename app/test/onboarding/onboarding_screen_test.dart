@@ -17,9 +17,12 @@ Future<ReadingPreferences> mount(
 }) async {
   final settings = ReadingPreferences(null);
   addTearDown(settings.dispose);
+  // Like the app root, replace the busy setup screen only after a successful save.
+  final finished = ValueNotifier(false);
+  addTearDown(finished.dispose);
   await tester.pumpWidget(
     ListenableBuilder(
-      listenable: settings,
+      listenable: Listenable.merge([settings, finished]),
       builder: (context, _) => MaterialApp(
         theme: ReaderDesign.theme(Palette.night, Brightness.dark),
         locale: AppStrings.localeFor(settings.languageTag) ?? locale,
@@ -35,11 +38,16 @@ Future<ReadingPreferences> mount(
                 ),
                 child: child!,
               ),
-        home: OnboardingScreen(
-          settings: settings,
-          repository: repository,
-          onComplete: onComplete ?? () {},
-        ),
+        home: finished.value
+            ? const SizedBox.shrink()
+            : OnboardingScreen(
+                settings: settings,
+                repository: repository,
+                onComplete: () {
+                  finished.value = true;
+                  onComplete?.call();
+                },
+              ),
       ),
     ),
   );
@@ -65,7 +73,7 @@ void main() {
         locale: const Locale('es', 'MX'),
       );
       expect(find.byType(BrandMark), findsOneWidget);
-      expect(find.text('Bienvenido an Omnira'), findsOneWidget);
+      expect(find.text('Bienvenido a Omnira'), findsOneWidget);
       expect(find.text('Español'), findsOneWidget);
       expect(settings.languageTag, isEmpty);
       await choose(tester, 'Idioma de la aplicación');
@@ -106,9 +114,11 @@ void main() {
       await choose(tester, 'Complete Setup');
       expect(find.textContaining('hidden-diagnostic'), findsNothing);
       expect(completions, 0);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
       repository.failSave = false;
       await choose(tester, 'Complete Setup');
       expect(completions, 1);
+      expect(find.byType(OnboardingScreen), findsNothing);
       expect(repository.completed, [(sync: false, share: false)]);
     },
   );

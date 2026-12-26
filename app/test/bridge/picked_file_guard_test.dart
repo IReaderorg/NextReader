@@ -103,7 +103,17 @@ void main() {
               ),
               createFile: (_) => _DiscardFile(),
             ),
-            throwsA(backup ? same(RestoreIssue.limit) : isA<FormatException>()),
+            throwsA(
+              backup
+                  ? same(RestoreIssue.limit)
+                  : isA<BookImportFailure>()
+                        .having(
+                          (error) => error.issue,
+                          'issue',
+                          BookImportIssue.fileLimit,
+                        )
+                        .having((error) => error.cause, 'cause', 'book.limit'),
+            ),
           );
           expect(chunks, 129);
           expect(closed, isTrue);

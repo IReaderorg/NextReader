@@ -35,7 +35,7 @@ void main() {
         expect(received, same(library.data));
         expect(
           names.single,
-          matches(RegExp(r'^NextReader-\d{4}-\d{2}-\d{2}\.nrb$')),
+          matches(RegExp(r'^Omnira-\d{4}-\d{2}-\d{2}\.nrb$')),
         );
       },
     );
