@@ -41,6 +41,30 @@ void _compact(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+Future<void> _approveRule(
+  WidgetTester tester,
+  CategoryRulesFixture store,
+  String category,
+) async {
+  final s = tester.element(find.byType(CollectionsSheet)).l10n;
+  final reads = store.reads;
+  final applies = store.applies;
+  await tester.tap(find.text(s.categoryRuleApply(1)));
+  // The sheet stays busy while its approval dialog is open.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  final dialog = find.byType(AlertDialog);
+  expect(find.text(s.bookFlowRulesScope), findsOneWidget);
+  expect(find.text(s.categoryRuleSmartCount(category, 0)), findsOneWidget);
+  expect(store.reads, reads);
+  expect(store.applies, applies);
+  await tester.tap(find.descendant(of: dialog, matching: find.text(s.apply)));
+  await tester.pumpAndSettle();
+  expect(store.applies, applies + 1);
+  // Legacy stores recheck the approved rules, then refresh the overview.
+  expect(store.reads, reads + 2);
+}
+
 void main() {
   testWidgets('editing one migrated rule keeps its siblings intact', (
     tester,
@@ -86,7 +110,12 @@ void main() {
     await _render(tester, store, locale: 'es', scale: 1.4);
     expect(find.text('Nueva categoría'), findsOneWidget);
     expect(find.text('Smart categories'), findsNothing);
+    final smart = find.text('Categorías inteligentes');
+    await tester.tap(smart);
+    await tester.pumpAndSettle();
     expect(find.text('Sin categoría (37)'), findsOneWidget);
+    await tester.tap(smart);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Regla automática'));
     await tester.pumpAndSettle();
     expect(find.text('Regla automática para Travel'), findsOneWidget);
@@ -105,8 +134,10 @@ void main() {
       find.widgetWithText(TextField, 'New category'),
       'Rainy Reads',
     );
+    await tester.pump();
     await tester.tap(find.byTooltip('Create category'));
     await tester.pumpAndSettle();
+    expect(store.reads, 2);
     expect(find.text('Rainy Reads'), findsOneWidget);
     expect(find.text('Smart categories'), findsOneWidget);
     await tester.tap(find.byTooltip('Auto-rule'));
@@ -123,17 +154,15 @@ void main() {
     expect(find.text('Title contains “Atlas”'), findsOneWidget);
     expect(find.text('Apply 1 auto-rule'), findsOneWidget);
     expect(store.reads, 3);
-    await tester.tap(find.text('Apply 1 auto-rule'));
-    await tester.pumpAndSettle();
+    await _approveRule(tester, store, 'Rainy Reads');
     expect(store.applies, 1);
-    expect(store.reads, 4);
+    expect(store.reads, 5);
     expect(
       find.text('New category assignments · 1. Rules checked · 1.'),
       findsOneWidget,
     );
     store.result = (assigned: 0, rulesEvaluated: 1);
-    await tester.tap(find.text('Apply 1 auto-rule'));
-    await tester.pumpAndSettle();
+    await _approveRule(tester, store, 'Rainy Reads');
     expect(find.text('No new matches.'), findsOneWidget);
     await tester.tap(find.byTooltip('Auto-rule'));
     await tester.pumpAndSettle();
@@ -188,8 +217,7 @@ void main() {
         CategoryRuleIssue.membershipLimit,
         'source-private',
       );
-      await tester.tap(find.text('Apply 1 auto-rule'));
-      await tester.pumpAndSettle();
+      await _approveRule(tester, store, 'Travel');
       expect(
         find.text('Too many category assignments. No changes were made.'),
         findsOneWidget,
@@ -204,7 +232,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('This rule changed.'), findsOneWidget);
       expect(find.text('Auto-rule removed.'), findsNothing);
+      expect(find.text('Remove rule'), findsNothing);
       store.removeFailure = null;
+      await tester.tap(find.text('Load latest rule'));
+      await tester.pumpAndSettle();
+      expect(find.text('Moon'), findsOneWidget);
+      expect(store.rules, hasLength(1));
       await tester.tap(find.text('Remove rule'));
       await tester.pumpAndSettle();
       expect(find.text('Auto-rule removed.'), findsOneWidget);

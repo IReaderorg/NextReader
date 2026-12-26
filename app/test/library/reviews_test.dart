@@ -11,10 +11,19 @@ import 'package:nextreader/features/library/presentation/reviews_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Community extends Fake implements CommunityRepository {
+class _Community extends Fake
+    implements CommunityRepository, ReviewedPublications {
   final firstLoad = Completer<List<RemoteBookReviewItem>>();
   final reviews = <RemoteBookReviewItem>[];
   int reads = 0;
+  PublicReviewDraft? preview;
+  String? submittedApproval;
+
+  static const CommunityReviewApproval approval = (
+    account: 'Ada',
+    destination: 'https://reviews.example.org',
+    approval: 'review-ticket',
+  );
 
   @override
   Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle) async {
@@ -23,17 +32,28 @@ class _Community extends Fake implements CommunityRepository {
   }
 
   @override
-  Future<RemoteBookReviewItem> submitBookReview({
-    required String bookTitle,
-    required int rating,
-    required String reviewText,
-  }) async {
+  Future<CommunityReviewApproval?> reviewPublication(
+    PublicReviewDraft draft,
+  ) async {
+    preview = draft;
+    return approval;
+  }
+
+  @override
+  Future<RemoteBookReviewItem> publishBookReview(
+    PublicReviewDraft draft,
+    String token,
+  ) async {
+    submittedApproval = token;
+    if (draft != preview || token != approval.approval) {
+      throw StateError('Publication differs from the approved draft');
+    }
     final item = RemoteBookReviewItem(
       id: 'review',
       userId: 'user',
-      bookTitle: bookTitle,
-      rating: rating,
-      reviewText: reviewText,
+      bookTitle: draft.bookTitle,
+      rating: draft.rating,
+      reviewText: draft.reviewText,
       username: 'Ada',
     );
     reviews.add(item);
@@ -107,6 +127,61 @@ Widget _app(
   ),
 );
 
+Future<void> _reviewPublication(
+  WidgetTester tester,
+  _Community community,
+  String book,
+  String text, {
+  bool spoiler = false,
+}) async {
+  final s = tester.element(find.byType(BookReviewsSheet)).l10n;
+  final publish = find.text(s.reviewPublish);
+  await tester.ensureVisible(publish);
+  await tester.tap(publish);
+  // The editor shows a busy indicator until the decision returns.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  expect(community.preview, (
+    bookTitle: book,
+    chapterName: null,
+    rating: 5,
+    reviewText: text,
+  ));
+  const approval = _Community.approval;
+  final dialog = find.byType(AlertDialog);
+  for (final detail in [
+    s.bookFlowReviewDestination(approval.account, approval.destination),
+    spoiler ? s.reviewPublishSpoilers : s.reviewPublishAudience,
+    s.reviewShareTitle(book, 5),
+    text,
+  ]) {
+    expect(
+      find.descendant(of: dialog, matching: find.textContaining(detail)),
+      findsOneWidget,
+    );
+  }
+  expect(find.textContaining(approval.approval), findsNothing);
+  expect(community.submittedApproval, isNull);
+  expect(community.reviews, isEmpty);
+}
+
+Future<void> _confirmDelete(
+  WidgetTester tester,
+  Finder trigger,
+  String title,
+) async {
+  final s = tester.element(trigger).l10n;
+  await tester.tap(trigger);
+  await tester.pumpAndSettle();
+  final dialog = find.widgetWithText(AlertDialog, s.reviewDeleteLocalHint);
+  expect(
+    find.descendant(of: dialog, matching: find.text(title)),
+    findsOneWidget,
+  );
+  await tester.tap(find.descendant(of: dialog, matching: find.text(s.delete)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'public lookup requires a tap and a late reply cannot erase a new review',
@@ -132,11 +207,8 @@ void main() {
         find.widgetWithText(TextField, 'Review notes'),
         'New review',
       );
-      await tester.tap(find.text('Publish'));
-      await tester.pumpAndSettle();
+      await _reviewPublication(tester, community, 'Sea', 'New review');
       final s = tester.element(find.byType(BookReviewsSheet)).l10n;
-      expect(find.text(s.reviewPublishAudience), findsOneWidget);
-      expect(community.reviews, isEmpty);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -144,10 +216,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(community.submittedApproval, _Community.approval.approval);
       expect(community.reviews.single.reviewText, 'New review');
-      expect(community.reads, 2);
+      expect(community.reads, 1);
+      expect(find.text('Ada'), findsOneWidget);
       community.firstLoad.complete([]);
       await tester.pumpAndSettle();
+      expect(find.text('Ada'), findsOneWidget);
+      await tester.ensureVisible(findReviews);
+      await tester.tap(findReviews);
+      await tester.pumpAndSettle();
+      expect(community.reads, 2);
       expect(find.text('Ada'), findsOneWidget);
     },
   );
@@ -172,13 +251,22 @@ void main() {
       );
       await tester.tap(find.text(s.reviewSpoilers));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(s.reviewPublish));
-      await tester.pumpAndSettle();
+      await _reviewPublication(
+        tester,
+        community,
+        'El puerto',
+        'Mi borrador',
+        spoiler: true,
+      );
       expect(find.text('¿Publicar esta reseña?'), findsOneWidget);
-      expect(find.text(s.reviewPublishSpoilers), findsOneWidget);
-      expect(community.reviews, isEmpty);
-      await tester.tap(find.text(s.cancel));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(s.cancel),
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(community.submittedApproval, isNull);
       expect(community.reviews, isEmpty);
       expect(find.text('Mi borrador'), findsOneWidget);
       expect(community.reads, 0);
@@ -331,8 +419,7 @@ void main() {
       );
       await tester.ensureVisible(deletes.first);
       await tester.pumpAndSettle();
-      await tester.tap(deletes.first);
-      await tester.pumpAndSettle();
+      await _confirmDelete(tester, deletes.first, 'Journey 0');
       expect(await store.getChapterReview(7, 0), isNull);
       expect(find.text('Keep this'), findsOneWidget);
     },
@@ -427,13 +514,12 @@ void main() {
       'Iron Citadel — ★★★★☆ (4/5)\nMust read\nTight plot and crisp dialogue.',
     );
     store.failWrite = true;
-    await tester.tap(find.byTooltip('Delete review'));
-    await tester.pumpAndSettle();
+    final remove = find.byTooltip('Delete review');
+    await _confirmDelete(tester, remove, 'Delete review');
     expect(find.text('Could not remove review.'), findsOneWidget);
     expect((await store.getBookReview(42))!.headline, 'Must read');
     store.failWrite = false;
-    await tester.tap(find.byTooltip('Delete review'));
-    await tester.pumpAndSettle();
+    await _confirmDelete(tester, remove, 'Delete review');
     expect(find.text('No reviews yet'), findsOneWidget);
     expect(await store.getBookReview(42), isNull);
   });
@@ -529,13 +615,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('🌊 Morning'), findsOneWidget);
       store.failWrite = true;
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      await _confirmDelete(tester, find.text('Delete'), 'Delete chapter review');
       expect(find.text('Could not remove review.'), findsOneWidget);
       expect(await store.getChapterReview(7, 0), isNotNull);
       store.failWrite = false;
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      await _confirmDelete(tester, find.text('Delete'), 'Delete chapter review');
       expect(await store.getChapterReview(7, 0), isNull);
     },
   );

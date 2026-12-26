@@ -769,7 +769,7 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
   Future<void> _publishReview() async {
     if (!_publicAllowed) return;
     final revision = _revision;
-    if (_busy || _confirming || !_current || _stale || _findingReviews) return;
+    if (_busy || _confirming || !_current || _stale) return;
     final review = _currentReview();
     final text = [
       if (review.headline.isNotEmpty) review.headline,
@@ -833,6 +833,10 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
         return;
       }
       setState(() {
+        // A lookup started before this publication can still return an
+        // older snapshot. Only a new explicit lookup may replace the post.
+        _remoteRequest++;
+        _findingReviews = false;
         _noReviews = false;
         _remoteReviews = [
           posted,
@@ -1128,9 +1132,7 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
             count: _remoteReviews.isEmpty ? null : _remoteReviews.length,
           ),
           OutlinedButton.icon(
-            onPressed: _busy || _stale || _findingReviews
-                ? null
-                : _publishReview,
+            onPressed: _busy || _stale ? null : _publishReview,
             icon: const Icon(Icons.cloud_upload_outlined),
             label: Text(s.reviewPublish),
           ),

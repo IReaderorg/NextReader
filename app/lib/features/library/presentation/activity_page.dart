@@ -581,10 +581,11 @@ class ActivityPageState extends State<ActivityPage> {
       _dateFilter == _HistoryDateFilter.allTime ||
       _loadedFilter == _activeFilter();
 
-  bool _actionCurrent(int ticket) {
+  bool _actionCurrent(int ticket) => !_replacing && _viewCurrent(ticket);
+
+  bool _viewCurrent(int ticket) {
     if (!mounted ||
         ticket != generation ||
-        _replacing ||
         _sealed ||
         _security?.sealed == true ||
         _security?.coverSession != _session ||
@@ -2669,7 +2670,9 @@ class ActivityPageState extends State<ActivityPage> {
         color: filtered ? Theme.of(context).colorScheme.primary : null,
       ),
       onSelected: (filter) {
-        if (menuCurrent() && identical(categories, _categories)) {
+        // A category change starts a new generation even while the previous
+        // category is loading. Row actions still require a settled view.
+        if (_viewCurrent(ticket) && identical(categories, _categories)) {
           _selectFilter(filter);
         }
       },
