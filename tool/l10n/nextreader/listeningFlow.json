@@ -707,11 +707,35 @@
     "fa": "زمانی بین {0} و {1} وارد کنید.",
     "ar": "أدخل وقتًا بين {0} و{1}."
   },
+  "listeningFlow.upcomingSingle": {
+    "en": "Chapter {0}",
+    "es": "Capítulo {0}",
+    "fa": "فصل {0}",
+    "ar": "الفصل {0}"
+  },
+  "listeningFlow.upcomingRange": {
+    "en": "Chapters {0}–{1}",
+    "es": "Capítulos {0}–{1}",
+    "fa": "فصل‌های {0}–{1}",
+    "ar": "الفصول {0}–{1}"
+  },
+  "listeningFlow.previousGroup": {
+    "en": "Previous group",
+    "es": "Grupo anterior",
+    "fa": "گروه قبلی",
+    "ar": "المجموعة السابقة"
+  },
+  "listeningFlow.nextGroup": {
+    "en": "Next group",
+    "es": "Grupo siguiente",
+    "fa": "گروه بعدی",
+    "ar": "المجموعة التالية"
+  },
   "listeningFlow.upcomingScope": {
-    "en": "Up to five upcoming chapters are listed. Audio is checked only for locally available text in the selected edition and voice.",
-    "es": "Se muestran hasta cinco capítulos siguientes. Solo se comprueba el audio del texto disponible en el dispositivo para la edición y la voz seleccionadas.",
-    "fa": "حداکثر پنج فصل بعدی نمایش داده می‌شود. در نسخه و صدای انتخاب‌شده، فقط صدای متن‌های موجود روی دستگاه بررسی می‌شود.",
-    "ar": "تُعرض خمسة فصول قادمة على الأكثر. يُفحص الصوت فقط للنص المتاح على الجهاز وفقًا للإصدار والصوت المحددين."
+    "en": "Up to five chapters are shown at a time. Audio is checked only for locally available text in the selected edition and voice.",
+    "es": "Se muestran hasta cinco capítulos a la vez. Solo se comprueba el audio del texto disponible en el dispositivo para la edición y la voz seleccionadas.",
+    "fa": "هر بار حداکثر پنج فصل نمایش داده می‌شود. در نسخه و صدای انتخاب‌شده، فقط صدای متن‌های موجود روی دستگاه بررسی می‌شود.",
+    "ar": "تُعرض خمسة فصول على الأكثر في كل مرة. يُفحص الصوت فقط للنص المتاح على الجهاز وفقًا للإصدار والصوت المحددين."
   },
   "listeningFlow.selectMissingAudio": {
     "en": "Select chapters with no saved clips",

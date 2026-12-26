@@ -405,9 +405,24 @@ extension ListeningFlowStrings on AppStrings {
       '\u2066$time\u2069',
     ],
   );
+  String listeningUpcomingRange(int first, int last) => first == last
+      ? _text(
+          'listeningFlow.upcomingSingle',
+          'Chapter {0}',
+          ['\u2066${formatNumber(first)}\u2069'],
+        )
+      : _text(
+          'listeningFlow.upcomingRange',
+          'Chapters {0}–{1}',
+          ['\u2066${formatNumber(first)}', '${formatNumber(last)}\u2069'],
+        );
+  String get listeningPreviousGroup =>
+      _text('listeningFlow.previousGroup', 'Previous group');
+  String get listeningNextGroup =>
+      _text('listeningFlow.nextGroup', 'Next group');
   String get listeningUpcomingScope => _text(
     'listeningFlow.upcomingScope',
-    'Up to five upcoming chapters are listed. Audio is checked only for locally available text in the selected edition and voice.',
+    'Up to five chapters are shown at a time. Audio is checked only for locally available text in the selected edition and voice.',
   );
   String get listeningSelectMissingAudio => _text(
     'listeningFlow.selectMissingAudio',
