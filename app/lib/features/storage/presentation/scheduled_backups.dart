@@ -15,6 +15,18 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
   bool _busy = false;
   bool _failed = false;
   int _revision = 0;
+  _ScheduleApproval? _draft;
+
+  @override
+  void didUpdateWidget(_ScheduledBackups oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.security != widget.security ||
+        oldWidget.config?.revision != widget.config?.revision) {
+      _draft = null;
+      ++_revision;
+      _refresh();
+    }
+  }
 
   @override
   void initState() {
@@ -42,6 +54,7 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
       final status = await platformBackupSchedule.status();
       if (!mounted || revision != _revision) return;
       setState(() {
+        if (status != _status) _draft = null;
         _status = status;
         _ready = true;
         _failed = false;
@@ -57,31 +70,54 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
     try {
       if (enabled) {
         final config = widget.config;
-        if (config == null) return;
+        final status = _status;
+        if (config == null || status == null || _failed) return;
         final revision = _revision;
         final owner = widget.security;
+        final session = owner.coverSession;
+        final reading = ReadingScope.maybeOf(context);
+        bool current() =>
+            mounted &&
+            revision == _revision &&
+            config.revision == widget.config?.revision &&
+            ModalRoute.isCurrentOf(context) == true &&
+            owner == widget.security &&
+            owner.coverSession == session &&
+            !owner.sealed &&
+            !owner.profile.protected &&
+            ReadingScope.maybeOf(context) == reading &&
+            reading?.incognito != true;
+        if (!current()) return;
         final plan = await _approval(
           context,
           config,
-          retentionSupported: _status?.retentionSupported == true,
+          retentionSupported: status.retentionSupported,
+          draft: _draft,
         );
-        if (!mounted || plan == null) return;
-        if (revision != _revision ||
-            config.revision != widget.config?.revision ||
-            ModalRoute.isCurrentOf(context) != true ||
-            owner != widget.security ||
-            owner.sealed ||
-            ReadingScope.maybeOf(context)?.incognito == true) {
-          notify(context, context.l10n.cloudScheduleError);
+        if (!mounted) return;
+        if (plan == null) {
+          _draft = null;
           return;
         }
+        final latest = await platformBackupSchedule.status();
+        if (!mounted) return;
+        if (!current() || latest != status) {
+          _draft = null;
+          notify(context, context.l10n.libraryCareScheduleReview);
+          return;
+        }
+        // A failed platform request can be retried with the same options.
+        // Consent itself is never part of the restored form.
+        _draft = plan;
         await owner.session.ifUnprotected(
           () => platformBackupSchedule.approve(
             plan.schedule,
             retention: plan.retention,
           ),
         );
+        _draft = null;
       } else {
+        _draft = null;
         await platformBackupSchedule.revoke();
       }
     } catch (_) {
@@ -109,7 +145,7 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         ],
       );
     }
-    if (!_ready) return const SizedBox.shrink();
+    if (!_ready) return LinearProgressIndicator(semanticsLabel: s.cloudSchedule);
     final status = _status;
     if (status == null) return Text(s.cloudManualBackup);
     final active = status.state == DeviceBackupState.active;
@@ -128,6 +164,13 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           value: active,
           onChanged: _busy || (!active && !canEnable) ? null : _change,
         ),
+        if (_busy) LinearProgressIndicator(semanticsLabel: s.cloudSchedule),
+        if (_draft != null && !_busy && canEnable)
+          TextButton.icon(
+            onPressed: () => _change(true),
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(s.retry),
+          ),
         Text(
           private
               ? s.backupPrivate
@@ -141,11 +184,13 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           const SizedBox(height: Space.sm),
           Text(s.backupUnlockedOnly),
           Text(
-            s.cloudScheduleProgress(
-              status.saved,
-              current.maximum,
-              current.hours,
-            ),
+            status.retention == null
+                ? s.cloudScheduleProgress(
+                    status.saved,
+                    current.maximum,
+                    current.hours,
+                  )
+                : s.libraryCareScheduleInterval(current.hours),
           ),
           Text(
             current.covers ? s.cloudScheduleCovers : s.cloudScheduleNoCovers,
@@ -188,7 +233,7 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         ],
         if (status.state == DeviceBackupState.full) Text(s.cloudScheduleFull),
         if (interrupted) Text(s.cloudScheduleInterrupted),
-        if (active || interrupted)
+        if (active || interrupted || status.state == DeviceBackupState.full)
           _Actions([
             if (interrupted)
               TextButton(
@@ -215,13 +260,14 @@ Future<_ScheduleApproval?> _approval(
   BuildContext context,
   SyncConfig config, {
   required bool retentionSupported,
+  _ScheduleApproval? draft,
 }) {
-  var hours = config.backupIntervalHours;
-  var maximum = config.maxLocalBackups;
-  var covers = config.includeCovers;
-  var rolling = false;
-  var days = 0;
-  var mib = 0;
+  var hours = draft?.schedule.hours ?? config.backupIntervalHours;
+  var maximum = draft?.schedule.maximum ?? config.maxLocalBackups;
+  var covers = draft?.schedule.covers ?? config.includeCovers;
+  var rolling = retentionSupported && draft?.retention != null;
+  var days = draft?.retention?.days ?? 0;
+  var mib = draft?.retention?.mib ?? 0;
   var consent = false;
   return showDialog<_ScheduleApproval>(
     context: context,

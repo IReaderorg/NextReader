@@ -80,6 +80,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
 
   @override
@@ -107,6 +109,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.config.revision != widget.config.revision && _store != null) {
       _cancel();
+      _state = null;
+      _warning = null;
+      _failure = null;
       unawaited(_load());
     }
   }
@@ -140,30 +145,18 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
 
   // Compare the reviewed fields too. Connection and account status can
   // change independently of a content selection.
-  Record _scope(PersonalSyncState state) => (
-    state.revision,
-    state.provider,
-    state.destination,
-    state.connected,
-    state.sharedSignIn,
-    state.content.books,
-    state.content.chapters,
-    state.content.content,
-    state.content.progress,
-    state.content.tracking,
-    state.content.reader,
-    state.content.launch,
-    state.content.changes,
-    state.content.wifi,
-  );
+  bool _reviewed(PersonalSyncState state) {
+    final current = _state;
+    return current != null &&
+        state.revision == current.revision &&
+        samePersonalSyncScope(state, current);
+  }
 
   void _accept(PersonalSyncState next) {
     if (!mounted || next.revision < (_state?.revision ?? -1)) return;
     _loadId++;
     final previous = _state;
-    if (_reviewDialog != null &&
-        previous != null &&
-        _scope(next) != _scope(previous)) {
+    if (_reviewDialog != null && !_reviewed(next)) {
       _cancel();
     }
     if (previous?.provider != next.provider ||
@@ -311,8 +304,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         _enabled &&
         epoch == _epoch &&
         revision == widget.config.revision &&
-        _state != null &&
-        _scope(_state!) == _scope(state) &&
+        _reviewed(state) &&
         !personalSyncHidden(context) &&
         ModalRoute.of(context)?.isCurrent == true;
   }
@@ -330,8 +322,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         !_hidden &&
         ModalRoute.of(context)?.isCurrent == true &&
         !personalSyncHidden(context) &&
-        _state != null &&
-        _scope(_state!) == _scope(state) &&
+        _reviewed(state) &&
         _state?.connected == true &&
         _state?.content.books == true;
     if (!_enabled ||
@@ -412,7 +403,14 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         state,
         SyncTrigger.manual,
         settings,
-        () => mounted && epoch == _epoch && !_hidden && _foreground,
+        () =>
+            mounted &&
+            epoch == _epoch &&
+            !_hidden &&
+            _foreground &&
+            identical(settings, ReadingScope.maybeOf(context)) &&
+            _state != null &&
+            samePersonalSyncScope(state, _state!),
       ),
       transfer: true,
     );
@@ -426,7 +424,13 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (next.automatic && increases && !await _consent(state, next, true)) {
       return;
     }
-    if (mounted) await _act((store) => store.select(state, next));
+    if (!mounted ||
+        !_enabled ||
+        !_reviewed(state) ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    await _act((store) => store.select(state, next));
   }
 
   Widget _status(PersonalSyncState state) {
@@ -638,13 +642,16 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         if (state != null) _status(state),
         if (_busy || state == null && _failure == null) const LoadingBar(),
         if (_failure case final failure?)
-          ListTile(
-            leading: const Icon(Icons.error_outline),
-            title: Text(_error(s, failure)),
-            trailing: IconButton(
-              tooltip: s.refresh,
-              onPressed: _enabled ? _load : null,
-              icon: const Icon(Icons.refresh),
+          Semantics(
+            liveRegion: true,
+            child: ListTile(
+              leading: const Icon(Icons.error_outline),
+              title: Text(_error(s, failure)),
+              trailing: IconButton(
+                tooltip: s.refresh,
+                onPressed: _enabled ? _load : null,
+                icon: const Icon(Icons.refresh),
+              ),
             ),
           ),
         if (state != null && !_hidden) ...[
@@ -653,6 +660,17 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             child: Text(s.personalScope),
           ),
           _PersonalSetup(
+            key: ValueKey((
+              _store,
+              widget.config.revision,
+              state.provider,
+              state.destination,
+              state.supabaseUrl,
+              state.webDavUrl,
+              state.sharedSignIn,
+              state.connected,
+            )),
+            session: _epoch,
             state: state,
             config: widget.config,
             enabled: _enabled,

@@ -19,6 +19,7 @@ import '../../library/presentation/book_page.dart';
 import '../../preferences/presentation/leaderboard_refresh_tile.dart';
 import '../../security/security_controller.dart';
 import '../../statistics/domain/statistics.dart';
+import '../../statistics/presentation/draft_guard.dart' show StatisticsDraftGuard;
 import '../../storage/presentation/sync_backup_page.dart';
 import '../../storage/storage_scope.dart';
 import '../community_services.dart';
@@ -33,6 +34,115 @@ part 'hall_reader_detail.dart';
 part 'donation_standing.dart';
 
 enum _ProfileAction { edit, refresh, password, signOut }
+
+// Keep the shared prompt open with its original draft when review is declined.
+class _ResumeProfileDraft implements Exception {
+  const _ResumeProfileDraft();
+}
+
+String _profileDraftError(AppStrings s, Object error) =>
+    error is _ResumeProfileDraft ? s.cancelled : communityErrorText(s, error);
+
+Future<bool?> _showProfileEditor(
+  BuildContext context, {
+  required String title,
+  required String hint,
+  required String action,
+  required List<PromptField> fields,
+  required Future<void> Function(List<String>) submit,
+}) {
+  final values = [for (final field in fields) field.initial];
+  var busy = false;
+  var saved = false;
+  Object? failure;
+  return showDialog<bool>(
+    context: context,
+    builder: (_) => StatefulBuilder(
+      builder: (dialog, update) {
+        final s = dialog.l10n;
+        Future<void> review() async {
+          if (busy) return;
+          update(() {
+            busy = true;
+            failure = null;
+          });
+          try {
+            await submit(List.unmodifiable(values));
+            if (dialog.mounted) update(() => saved = true);
+          } catch (error) {
+            if (!dialog.mounted) return;
+            update(() {
+              busy = false;
+              if (error is! _ResumeProfileDraft) failure = error;
+            });
+          }
+        }
+
+        return StatisticsDraftGuard<bool>(
+          dirty: fields.indexed.any((item) => values[item.$1] != item.$2.initial),
+          busy: busy,
+          savedResult: saved ? true : null,
+          child: AlertDialog(
+            scrollable: true,
+            insetPadding: const EdgeInsets.all(Space.md),
+            title: Text(title),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(hint),
+                for (final (index, field) in fields.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.md),
+                    child: TextFormField(
+                      key: ValueKey(field.key),
+                      initialValue: field.initial,
+                      readOnly: busy,
+                      maxLines: field.lines,
+                      obscureText: field.secret,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: field.keyboardType,
+                      textDirection: field.secret || field.keyboardType == TextInputType.url
+                          ? TextDirection.ltr
+                          : null,
+                      textInputAction: field.lines > 1
+                          ? TextInputAction.newline
+                          : index == fields.length - 1
+                          ? TextInputAction.done
+                          : TextInputAction.next,
+                      onChanged: (value) => update(() {
+                        values[index] = value;
+                        failure = null;
+                      }),
+                      decoration: InputDecoration(labelText: field.label),
+                    ),
+                  ),
+                if (failure case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      communityErrorText(s, error),
+                      style: TextStyle(color: Theme.of(dialog).colorScheme.error),
+                    ),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.maybePop(dialog),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: busy ? null : review,
+                child: Text(busy ? s.loading : action),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
 
 enum _PasswordError { different, confirmation }
 
@@ -78,6 +188,7 @@ class CloudProfilePage extends StatefulWidget {
 
 class _CloudProfilePageState extends State<CloudProfilePage> {
   ProfileSocial? _social;
+  int _loadRevision = 0;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
@@ -98,6 +209,16 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   }
 
   @override
+  void didUpdateWidget(CloudProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.repository, oldWidget.repository)) return;
+    _profile = null;
+    _achievements = const [];
+    _syncConfig = const SyncConfig();
+    unawaited(_load());
+  }
+
+  @override
   void dispose() {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
@@ -106,6 +227,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
+    final revision = ++_loadRevision;
+    final repository = widget.repository;
+    bool current() => mounted &&
+        revision == _loadRevision &&
+        identical(repository, widget.repository);
     setState(() {
       _social = null;
       _loading = true;
@@ -117,24 +243,24 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           .getInheritedWidgetOfExactType<AppServicesScope>()
           ?.services;
       final sync = await (services?.syncConfig ?? syncConfigStore).load();
-      if (!mounted) return;
+      if (!current()) return;
       CloudProfile? profile;
       List<RemoteAchievementItem> achievements = const [];
       if (sync.configured) {
-        profile = await widget.repository.getCurrentProfile(
+        profile = await repository.getCurrentProfile(
           forceRefresh: forceRefresh,
         );
-        if (!mounted) return;
+        if (!current()) return;
         if (profile != null) {
           try {
-            achievements = await widget.repository.fetchAchievements();
+            achievements = await repository.fetchAchievements();
           } catch (error) {
-            if (!mounted) return;
+            if (!current()) return;
             _achievementsIssue = communityIssue(error);
           }
         }
       }
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _syncConfig = sync;
         _profile = profile;
@@ -142,7 +268,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         _loading = false;
       });
     } on CommunityBackendException catch (err) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _error = err.issue;
         _profile = null;
@@ -150,7 +276,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _error = CommunityIssue.storage;
         _profile = null;
@@ -356,23 +482,29 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Future<void> _editProfile(CloudProfile profile) async {
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final revision = _loadRevision;
     final session = security?.coverSession;
     final repository = widget.repository;
     bool active() =>
         mounted &&
         !_busy &&
         !_loading &&
+        revision == _loadRevision &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        identical(ReadingScope.maybeOf(context), reading) &&
+        reading?.incognito != true &&
         identical(_profile, profile) &&
         identical(widget.repository, repository) &&
         security?.sealed != true &&
         security?.coverSession == session;
     if (!active()) return;
     CloudProfile? updated;
-    final result = await showInputPrompt(
+    final result = await _showProfileEditor(
       context,
       title: s.communityEditProfile,
-      hint: s.profileMediaEditHint,
-      action: s.save,
+      hint: [s.profileMediaEditHint, s.profileFieldVisibility].join('\n\n'),
+      action: s.profileReviewChanges,
       fields: [
         PromptField(
           'profile-username',
@@ -394,6 +526,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           'profile-eth-wallet',
           s.communityEthWallet,
           initial: profile.ethWalletAddress,
+          secret: true,
         ),
         PromptField(
           'profile-avatar-url',
@@ -433,6 +566,31 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
             cover == null) {
           return;
         }
+        final approved = await confirmReaderAction(
+          context,
+          s.profileReviewChanges,
+          [
+            s.profileFieldVisibility,
+            for (final (label, value) in [
+              (s.communityUsername, username),
+              (s.communityDisplayName, displayName),
+              (s.communityBio, bio),
+              (s.communityEthWallet, wallet),
+              (s.profileMediaAvatarUrl, avatar),
+              (s.profileMediaCoverUrl, cover),
+            ])
+              if (value != null)
+                [label, value.trim().isEmpty ? s.remove : value].join('\n'),
+          ].join('\n\n'),
+          action: s.save,
+        );
+        if (!approved) throw const _ResumeProfileDraft();
+        if (!active()) {
+          throw const CommunityBackendException(
+            CommunityIssue.stale,
+            operation: 'update_profile',
+          );
+        }
         updated = await repository.updateProfile(
           expectedProfileId: profile.id,
           avatarUrl: avatar,
@@ -443,9 +601,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           ethWalletAddress: wallet,
         );
       },
-      errorText: communityErrorText,
     );
-    if (!mounted || !active() || result == null || updated?.id != profile.id) {
+    if (!mounted || !active() || result != true || updated?.id != profile.id) {
       return;
     }
     setState(() => _profile = updated);
@@ -456,6 +613,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Widget build(BuildContext context) {
     final profile = _profile;
     final security = SecurityScope.maybeOf(context);
+    final private = security?.sealed == true ||
+        ReadingScope.maybeOf(context)?.incognito == true;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -509,6 +668,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
               itemBuilder: (context) => [
                 PopupMenuItem(
                   value: _ProfileAction.edit,
+                  enabled: !private,
                   child: Text(l10n.communityEditProfile),
                 ),
                 PopupMenuItem(
@@ -1482,7 +1642,10 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         : null;
     final own = !_loading && _error == null && _kind == LeaderboardKind.reading
         ? _standing ??
-              _readingEntries.where((entry) => entry.isCurrentUser).firstOrNull
+              _readingEntries
+                  .where((entry) =>
+                      entry.isCurrentUser && entry.userId == _profile?.id)
+                  .firstOrNull
         : null;
     return Scaffold(
       bottomNavigationBar: own == null
@@ -1550,12 +1713,17 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: CustomScrollView(
+                    key: PageStorageKey((widget.repository, _kind)),
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.all(Space.page),
                         sliver: SliverList.list(
                           children: [
                             SegmentedButton<LeaderboardKind>(
+                              direction: MediaQuery.textScalerOf(context).scale(16) > 21 ||
+                                      MediaQuery.sizeOf(context).width < 380
+                                  ? Axis.vertical
+                                  : Axis.horizontal,
                               segments: [
                                 for (final k in LeaderboardKind.values)
                                   ButtonSegment(

@@ -40,6 +40,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
   LeaderboardEntry? _rank;
   int? _online;
   int? _session;
+  bool _showEmail = false;
 
   @override
   void initState() {
@@ -57,6 +58,13 @@ class _ProfileHeaderState extends State<_ProfileHeader>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
+    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    if (incognito ||
+        security?.sealed == true ||
+        _session != security?.coverSession ||
+        ModalRoute.isCurrentOf(context) != true) {
+      _showEmail = false;
+    }
     if (_session != security?.coverSession || security?.sealed == true) {
       _revision++;
       _rank = null;
@@ -66,7 +74,8 @@ class _ProfileHeaderState extends State<_ProfileHeader>
     _visible =
         ModalRoute.isCurrentOf(context) == true &&
         TickerMode.valuesOf(context).enabled &&
-        security?.sealed != true;
+        security?.sealed != true &&
+        !incognito;
     if (!_visible) _revision++;
     _requestStanding();
   }
@@ -142,7 +151,8 @@ class _ProfileHeaderState extends State<_ProfileHeader>
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
       final level = local?.level ?? profile.level;
-      final name = s.accountName(profile);
+      final account = s.accountName(profile);
+      final name = account == profile.email ? s.communityReader : account;
       final equipped = switch (profile.activeTitleId) {
         'title_bookworm' => s.communityBookworm,
         'title_night_owl' => s.communityNightOwl,
@@ -238,11 +248,21 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                           ),
                         ),
                       ],
-                      if (profile.email.isNotEmpty && profile.email != name)
-                        Text(
-                          profile.email,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: ink,
+                      if (profile.email.isNotEmpty &&
+                          ReadingScope.maybeOf(context)?.incognito != true &&
+                          SecurityScope.maybeOf(context)?.sealed != true)
+                        Semantics(
+                          toggled: _showEmail,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(foregroundColor: ink),
+                            icon: Icon(_showEmail
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            label: Text(
+                              _showEmail ? profile.email : s.communityEmail,
+                              textDirection: _showEmail ? TextDirection.ltr : null,
+                            ),
+                            onPressed: () => setState(() => _showEmail = !_showEmail),
                           ),
                         ),
                       if (profile.bio.isNotEmpty) ...[

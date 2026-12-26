@@ -30,14 +30,32 @@ class _PeerControlsState extends State<_PeerControls>
   bool _busy = false;
   bool _ended = false;
   bool _discovering = false;
+  bool _scanning = false;
+  bool _savingAddress = false;
+  bool _stopFailed = false;
+  bool _applying = false;
+  String? _sender;
+  int _addressRevision = 0;
   int _epoch = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadSaved();
   }
+
+  @override
+  void didUpdateWidget(_PeerControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.store != oldWidget.store || widget.port != oldWidget.port) {
+      _end(owner: oldWidget.store);
+      _saved = const [];
+      _address.clear();
+      if (!_hidden) _loadSaved();
+    }
+  }
+
+  bool _initial = true;
 
   @override
   void didChangeDependencies() {
@@ -48,13 +66,25 @@ class _PeerControlsState extends State<_PeerControls>
         private ||
         security?.sealed == true ||
         security?.session.adultLocked == true;
-    if (hidden && !_hidden) _end();
+    if (hidden && !_hidden) {
+      _end();
+      _address.clear();
+      _saved = const [];
+    }
+    final load = !hidden && (_initial || _hidden);
     _hidden = hidden;
+    _initial = false;
+    if (load) _loadSaved();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) setState(_end);
+    if (!mounted) return;
+    if (state != AppLifecycleState.resumed) {
+      setState(() => _end());
+    } else if (!_hidden) {
+      _loadSaved();
+    }
   }
 
   @override
@@ -77,11 +107,18 @@ class _PeerControlsState extends State<_PeerControls>
     }
   }
 
-  void _end() {
+  void _end({PeerStore? owner}) {
     _epoch++;
     _timer?.cancel();
     _timer = null;
-    unawaited(_release(widget.store, _offer?.id, _preview?.id));
+    unawaited(_release(owner ?? widget.store, _offer?.id,
+        _applying ? null : _preview?.id));
+    _sender = null;
+    _nearby = const [];
+    _discovering = false;
+    _scanning = false;
+    _stopFailed = false;
+    _applying = false;
     _busy = false;
     _offer = null;
     _preview = null;
@@ -105,12 +142,40 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   Future<void> _loadSaved({String? address, bool save = false}) async {
-    final epoch = _epoch;
+    final revision = ++_addressRevision;
+    final store = widget.store;
     try {
-      final rows = await widget.store.addresses(address: address, save: save);
-      if (mounted && _epoch == epoch) setState(() => _saved = rows);
+      final rows = await store.addresses(address: address, save: save);
+      if (!mounted || _hidden || store != widget.store ||
+          revision != _addressRevision) return;
+      setState(() {
+        _saved = rows;
+        if (address != null && !save && _address.text.trim() == address) {
+          _address.clear();
+          _code.clear();
+        }
+      });
     } catch (error) {
-      if (_valid(epoch)) _error(error);
+      if (mounted && !_hidden && revision == _addressRevision) _error(error);
+    }
+  }
+
+  bool _canProceed(int epoch) => _valid(epoch) && !_busy &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  Future<void> _bookmarkChange(String address, bool saved) async {
+    final epoch = _epoch;
+    if (_savingAddress || !_canProceed(epoch)) return;
+    final s = context.l10n;
+    if (saved && !await _confirm(context, s.peerForget,
+        '$address\n\n${s.libraryCareForgetPeer}', s.peerForget)) return;
+    if (!_canProceed(epoch) || _savingAddress ||
+        _saved.contains(address) != saved) return;
+    setState(() => _savingAddress = true);
+    try {
+      await _loadSaved(address: address, save: !saved);
+    } finally {
+      if (mounted) setState(() => _savingAddress = false);
     }
   }
 
@@ -119,20 +184,32 @@ class _PeerControlsState extends State<_PeerControls>
     final s = context.l10n;
     if (_busy ||
         !await _confirm(context, s.peerDiscover, s.peerBroadcast, s.start) ||
-        !_valid(epoch)) {
+        !_canProceed(epoch)) {
       return;
     }
     setState(() {
       _busy = true;
-      _discovering = true;
+      _scanning = true;
+      _discovering = false;
+      _nearby = const [];
     });
     try {
       final nearby = await widget.store.discover(approved: true);
-      if (_valid(epoch)) setState(() => _nearby = nearby);
+      if (_valid(epoch)) {
+        setState(() {
+          _nearby = nearby;
+          _discovering = true;
+        });
+      }
     } catch (error) {
       if (_valid(epoch)) _error(error);
     } finally {
-      if (_valid(epoch)) setState(() => _busy = false);
+      if (_valid(epoch)) {
+        setState(() {
+          _busy = false;
+          _scanning = false;
+        });
+      }
     }
   }
 
@@ -150,11 +227,29 @@ class _PeerControlsState extends State<_PeerControls>
             _ended = true;
           });
         }
-      } catch (error) {
+      } catch (_) {
         if (!_valid(epoch)) return;
-        setState(_end);
-        _error(error);
+        await _stop(offer);
       }
+    });
+  }
+
+  Future<void> _stop(LocalOffer offer) async {
+    if (_busy || _offer?.id != offer.id) return;
+    final epoch = ++_epoch;
+    _timer?.cancel();
+    setState(() => _busy = true);
+    var stopped = false;
+    try {
+      stopped = !await widget.store.active(offer.id, stop: true);
+    } catch (_) {
+      // Keep the handle for an explicit retry. Never redisplay its code.
+    }
+    if (!_valid(epoch)) return;
+    setState(() {
+      _busy = false;
+      _stopFailed = !stopped;
+      if (stopped) _offer = null;
     });
   }
 
@@ -164,7 +259,7 @@ class _PeerControlsState extends State<_PeerControls>
     final s = context.l10n;
     if (_busy ||
         !await _confirm(context, s.peerSend, s.peerConsent, s.start) ||
-        !_valid(epoch)) {
+        !_canProceed(epoch)) {
       return;
     }
     setState(() {
@@ -173,7 +268,7 @@ class _PeerControlsState extends State<_PeerControls>
     });
     try {
       final offer = await store.start(approved: true);
-      if (!_valid(epoch)) {
+      if (!_valid(epoch) || ModalRoute.isCurrentOf(context) != true) {
         await store.active(offer.id, stop: true);
         return;
       }
@@ -200,17 +295,21 @@ class _PeerControlsState extends State<_PeerControls>
     if (!await _confirm(
           context,
           s.peerReceive,
-          s.peerRequest(peer, widget.port.toString()),
+          s.peerRequest('\u2066$peer\u2069', widget.port.toString()),
           s.connect,
         ) ||
-        !_valid(epoch)) {
+        !_canProceed(epoch) || _address.text.trim() != peer ||
+        _code.text.trim() != code) {
       return;
     }
     _code.clear();
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _sender = peer;
+    });
     try {
       final preview = await store.receive(peer, code, approved: true);
-      if (!_valid(epoch)) {
+      if (!_valid(epoch) || ModalRoute.isCurrentOf(context) != true) {
         if (preview.positions.isNotEmpty) {
           await store.finish(preview.id, const []);
         }
@@ -236,13 +335,17 @@ class _PeerControlsState extends State<_PeerControls>
         !await _confirm(
           context,
           s.peerReview,
-          s.peerApply(ids.length.toString()),
+          '${_sender ?? ''}\n\n${s.peerApply(s.formatNumber(ids.length))}',
           s.apply,
         ) ||
-        !_valid(epoch)) {
+        !_canProceed(epoch) || _preview?.id != preview.id ||
+        ids.length != _selected.length || !_selected.containsAll(ids)) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _applying = true;
+    });
     try {
       await widget.store.finish(preview.id, ids);
       if (!_valid(epoch)) return;
@@ -254,6 +357,8 @@ class _PeerControlsState extends State<_PeerControls>
       if (_valid(epoch)) {
         setState(() {
           _preview = null;
+          _sender = null;
+          _applying = false;
           _selected.clear();
           _busy = false;
         });
@@ -276,13 +381,16 @@ class _PeerControlsState extends State<_PeerControls>
         for (final address in rows)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.devices_outlined),
+            selected: _address.text.trim() == address,
+            leading: Icon(_address.text.trim() == address
+                ? Icons.check_circle_outline
+                : Icons.devices_outlined),
             title: Text(address, textDirection: TextDirection.ltr),
             onTap: _busy
                 ? null
                 : () => setState(() {
+                    if (_address.text.trim() != address) _code.clear();
                     _address.text = address;
-                    _code.clear();
                   }),
             trailing: _bookmark(address),
           ),
@@ -295,9 +403,9 @@ class _PeerControlsState extends State<_PeerControls>
     return IconButton(
       tooltip: saved ? context.l10n.peerForget : context.l10n.peerBookmark,
       icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline),
-      onPressed: _busy || address.isEmpty
+      onPressed: _busy || _savingAddress || address.isEmpty
           ? null
-          : () => _loadSaved(address: address, save: !saved),
+          : () => _bookmarkChange(address, saved),
     );
   }
 
@@ -317,7 +425,11 @@ class _PeerControlsState extends State<_PeerControls>
   Widget _review(LocalPreview preview) {
     final s = context.l10n;
     return _Section(s.peerReview, [
-      Text(s.peerSkipped(preview.skipped.toString())),
+      Text(s.peerReceive, style: Theme.of(context).textTheme.titleMedium),
+      if (_sender case final sender?)
+        Text(sender, textDirection: TextDirection.ltr),
+      Text(s.peerSkipped(s.formatNumber(preview.skipped))),
+      if (_applying) LinearProgressIndicator(semanticsLabel: s.apply),
       if (preview.positions.isEmpty)
         Text(s.peerNoMatch)
       else ...[
@@ -377,7 +489,7 @@ class _PeerControlsState extends State<_PeerControls>
             onPressed: _busy || _selected.isEmpty
                 ? null
                 : () => _apply(preview),
-            child: Text(s.peerSelected(_selected.length.toString())),
+            child: Text(s.peerSelected(s.formatNumber(_selected.length))),
           ),
       ]),
     ]);
@@ -390,6 +502,10 @@ class _PeerControlsState extends State<_PeerControls>
     if (_preview case final preview?) return _review(preview);
     return _Section(s.peerTitle, [
       SegmentedButton<bool>(
+        direction: MediaQuery.textScalerOf(context).scale(16) > 22 ||
+                MediaQuery.sizeOf(context).width < 360
+            ? Axis.vertical
+            : Axis.horizontal,
         segments: [
           ButtonSegment(value: true, label: Text(s.peerSend)),
           ButtonSegment(value: false, label: Text(s.peerReceive)),
@@ -404,32 +520,51 @@ class _PeerControlsState extends State<_PeerControls>
               }),
       ),
       const SizedBox(height: Space.md),
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy) ...[
+        LinearProgressIndicator(
+          semanticsLabel: _sending
+              ? (_offer == null ? s.peerSend : s.stop)
+              : (_scanning ? s.peerDiscover : s.peerReceive),
+        ),
+        if (!_sending && !_scanning && _sender != null)
+          Text(_sender!, textDirection: TextDirection.ltr),
+      ],
       if (_sending) ...[
         if (_offer case final offer?) ...[
-          Text(s.peerSharing(offer.count.toString(), widget.port.toString())),
-          if (offer.address case final ip?)
-            Text(
-              ip,
-              textDirection: TextDirection.ltr,
-              style: Theme.of(context).textTheme.titleLarge,
+          if (_stopFailed)
+            Semantics(liveRegion: true, child: Text(s.libraryCareStopFailed))
+          else if (!_busy) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                s.peerSharing(s.formatNumber(offer.count), widget.port.toString()),
+              ),
             ),
-          const SizedBox(height: Space.sm),
-          Text(s.peerInvitation),
-          Text(
-            offer.code,
-            textDirection: TextDirection.ltr,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontFamily: 'monospace'),
-          ),
-          const SizedBox(height: Space.md),
+            if (offer.address case final ip?) ...[
+              Text(s.peerAddress),
+              Text(
+                ip,
+                textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ],
+            const SizedBox(height: Space.sm),
+            Text(s.peerInvitation),
+            Text(
+              offer.code,
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontFamily: 'monospace'),
+            ),
+            const SizedBox(height: Space.md),
+          ],
           OutlinedButton.icon(
-            onPressed: () => setState(_end),
+            onPressed: _busy ? null : () => _stop(offer),
             icon: const Icon(Icons.stop_circle_outlined),
             label: Text(s.stop),
           ),
         ] else ...[
-          Text(_ended ? s.peerEnded : s.peerSendHint),
+          Semantics(liveRegion: true, child: Text(_ended ? s.peerEnded : s.peerSendHint)),
           const SizedBox(height: Space.sm),
           FilledButton.icon(
             onPressed: _busy ? null : _start,

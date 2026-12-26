@@ -38,6 +38,7 @@ class CommunityHubPage extends StatefulWidget {
 
 class _CommunityHubPageState extends State<CommunityHubPage> {
   CommunityHubSnapshot? _snapshot;
+  CommunityIssue? _loadIssue;
   bool _loading = true;
   bool _busy = false;
   int _request = 0;
@@ -48,9 +49,22 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(CommunityHubPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.repository, oldWidget.repository)) {
+      _snapshot = null;
+      _busy = false;
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     final request = ++_request;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadIssue = null;
+    });
     try {
       final snap = await widget.repository.loadHubOverview();
       if (!mounted || request != _request) return;
@@ -61,28 +75,35 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {
-        _snapshot = CommunityHubSnapshot(
-          supabaseConfigured: false,
-          supabaseUrl: '',
-          issue: communityIssue(error),
-        );
+        _snapshot = null;
+        _loadIssue = communityIssue(error);
         _loading = false;
       });
     }
   }
 
   Future<void> _open(Future<void> Function() route) async {
+    final repository = widget.repository;
     await route();
-    if (mounted) await _load();
+    if (mounted && identical(repository, widget.repository)) {
+      _snapshot = null;
+      await _load();
+    }
   }
 
   Future<void> _checkIn() async {
-    if (_busy) return;
+    if (_busy || _loading || _snapshot?.profile == null ||
+        _snapshot?.originMismatch == true) return;
+    final repository = widget.repository;
     setState(() => _busy = true);
     try {
-      await claimCommunityReward(context, widget.repository, _load);
+      await claimCommunityReward(context, repository, () async {
+        if (mounted && identical(repository, widget.repository)) await _load();
+      });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(repository, widget.repository)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -90,7 +111,15 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   Widget build(BuildContext context) {
     final snap = _snapshot;
     final discord = snap?.discordStatus;
-    final profile = snap?.profile;
+    final profile = snap?.originMismatch == true ? null : snap?.profile;
+    final accountIssue = _loadIssue ??
+        (snap?.originMismatch == true
+            ? CommunityIssue.origin
+            : profile == null &&
+                    snap?.issue != CommunityIssue.signedOut &&
+                    snap?.issue != CommunityIssue.unconfigured
+                ? snap?.issue
+                : null);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -114,6 +143,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: SingleChildScrollView(
+                    key: const PageStorageKey('community-hub-scroll'),
                     padding: const EdgeInsets.fromLTRB(
                       Space.lg,
                       Space.sm,
@@ -123,7 +153,15 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (snap != null && !snap.supabaseConfigured)
+                        if (_loading)
+                          LinearProgressIndicator(semanticsLabel: l10n.loading)
+                        else if (accountIssue case final issue?)
+                          CommunityErrorPanel(
+                            title: l10n.community,
+                            issue: issue,
+                            retry: _load,
+                          )
+                        else if (snap != null && !snap.supabaseConfigured)
                           Material(
                             color: colors.secondaryContainer.withValues(
                               alpha: .55,
@@ -243,35 +281,19 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           ],
                                         ),
                                       ),
-                                      Flexible(
-                                        child: profile != null
-                                            ? FilledButton.tonal(
-                                                onPressed: _busy || _loading
-                                                    ? null
-                                                    : _checkIn,
-                                                child: Text(
-                                                  l10n.communityCheckIn,
-                                                ),
-                                              )
-                                            : FilledButton(
-                                                onPressed: () => _open(
-                                                  () => showCloudProfilePage(
-                                                    context,
-                                                    library: widget.library,
-                                                    repository:
-                                                        widget.repository,
-                                                  ),
-                                                ),
-                                                child: Text(l10n.signIn),
-                                              ),
-                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: Space.sm),
                                   Wrap(
                                     spacing: Space.sm,
                                     runSpacing: Space.xs,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
+                                      if (profile != null)
+                                        FilledButton.tonal(
+                                          onPressed: _busy ? null : _checkIn,
+                                          child: Text(l10n.communityCheckIn),
+                                        ),
                                       ActionChip(
                                         avatar: const Icon(
                                           Icons.person_outline_rounded,
@@ -282,7 +304,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                               ? l10n.signIn
                                               : l10n.profile,
                                         ),
-                                        onPressed: () => _open(
+                                        onPressed: _busy ? null : () => _open(
                                           () => showCloudProfilePage(
                                             context,
                                             library: widget.library,
@@ -296,7 +318,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           size: 16,
                                         ),
                                         label: Text(l10n.communitySettings),
-                                        onPressed: () => _open(
+                                        onPressed: _busy ? null : () => _open(
                                           () =>
                                               showSyncAndBackupConfig(context),
                                         ),
@@ -307,20 +329,11 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                               ),
                             ),
                           ),
-                        if (snap?.issue case final issue?) ...[
+                        if (snap?.issue case final issue?
+                            when !_loading && issue != accountIssue) ...[
                           const SizedBox(height: Space.sm),
                           Text(
                             l10n.communityFailure(issue),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.error,
-                            ),
-                          ),
-                        ],
-                        if (snap?.originMismatch == true &&
-                            snap?.issue != CommunityIssue.origin) ...[
-                          const SizedBox(height: Space.sm),
-                          Text(
-                            l10n.syncConfigOrigin,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.error,
                             ),

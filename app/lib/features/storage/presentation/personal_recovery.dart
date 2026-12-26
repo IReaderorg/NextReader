@@ -76,12 +76,21 @@ Future<bool> _reviewRecovery(
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () {
+                  if (ModalRoute.isCurrentOf(context) == true) {
+                    Navigator.pop(context, false);
+                  }
+                },
                 child: Text(canApply ? s.cancel : s.done),
               ),
               if (canApply)
                 FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
+                  onPressed: () {
+                    if (ModalRoute.isCurrentOf(context) == true &&
+                        !personalSyncHidden(context)) {
+                      Navigator.pop(context, true);
+                    }
+                  },
                   child: Text(s.personalRecoveryApply),
                 ),
             ],

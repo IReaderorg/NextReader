@@ -350,22 +350,48 @@ class _ProfileSocial extends StatefulWidget {
 
 class _ProfileSocialState extends State<_ProfileSocial> {
   bool _busy = false;
+  bool _private = false;
+  int _revision = 0;
+  int? _session;
   CommunityIssue? _error;
   ProfileSocial? _data;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final hidden = security?.sealed == true ||
+        ReadingScope.maybeOf(context)?.incognito == true;
+    if (_session != security?.coverSession || hidden != _private) {
+      _revision++;
+      _session = security?.coverSession;
+      _private = hidden;
+      _busy = false;
+      _data = null;
+      _error = null;
+    }
+  }
+
   Future<void> _load() async {
-    if (_busy) return;
+    if (_busy || _private) return;
+    final revision = ++_revision;
+    final profileId = widget.profileId;
+    final activity = widget.activity;
+    bool current() => mounted &&
+        revision == _revision &&
+        profileId == widget.profileId &&
+        identical(activity, widget.activity);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final data = await widget.activity.social(widget.profileId);
-      if (!mounted) return;
+      final data = await activity.social(profileId);
+      if (!current()) return;
       setState(() => _data = data);
       widget.onChanged(data);
     } catch (error) {
-      if (mounted) {
+      if (current()) {
         widget.onChanged(null);
         setState(() {
           _data = null;
@@ -373,38 +399,57 @@ class _ProfileSocialState extends State<_ProfileSocial> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (current()) setState(() => _busy = false);
     }
   }
 
   Future<void> _comment() async {
+    if (_private || _busy) return;
+    final revision = _revision;
+    final profileId = widget.profileId;
+    final activity = widget.activity;
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    bool active() => mounted &&
+        !_private &&
+        revision == _revision &&
+        identical(activity, widget.activity) &&
+        profileId == widget.profileId &&
+        security?.sealed != true &&
+        session == security?.coverSession &&
+        ReadingScope.maybeOf(context)?.incognito != true;
     final result = await showInputPrompt(
       context,
       title: s.profileComment,
       hint: s.profileCommentAudience,
-      action: s.profilePost,
+      action: s.continueAction,
       fields: [PromptField('profile-comment', s.profileComment, lines: 4)],
-      submit: (values) {
-        if (!mounted ||
-            security?.sealed == true ||
-            security?.coverSession != session) {
+      submit: (values) async {
+        if (active()) {
+          final approved = await confirmReaderAction(
+            context,
+            s.profileComment,
+            [s.profileCommentAudience, values.single].join('\n\n'),
+            action: s.profilePost,
+          );
+          if (!approved) throw const _ResumeProfileDraft();
+        }
+        if (!active()) {
           throw const CommunityBackendException(
             CommunityIssue.stale,
             operation: 'post_profile_comment',
           );
         }
-        return widget.activity.postComment(
-          widget.profileId,
+        await activity.postComment(
+          profileId,
           values.single,
           approved: true,
         );
       },
-      errorText: communityErrorText,
+      errorText: _profileDraftError,
     );
-    if (mounted && result != null) {
+    if (active() && result != null) {
       notify(context, s.profilePosted);
       await _load();
     }
@@ -412,6 +457,7 @@ class _ProfileSocialState extends State<_ProfileSocial> {
 
   @override
   Widget build(BuildContext context) {
+    if (_private) return const SizedBox.shrink();
     final s = context.l10n;
     final data = _data;
     String count(int value) => value >= 1000
@@ -448,7 +494,7 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                     ],
                   ),
                 ),
-              if (data.recentActivity case final items? when items.isNotEmpty)
+              if (data.recentActivity case final items?)
                 _RecentActivity(items: items),
               if (data.comments case final comments?) ...[
                 SectionHeader(
@@ -518,6 +564,7 @@ class _RecentActivity extends StatelessWidget {
           context.l10n.profileMediaRecent,
           icon: Icons.history_rounded,
         ),
+        if (items.isEmpty) Text(context.l10n.profileActivityEmpty),
         for (final item in items.take(12))
           _ActivityRow(key: ValueKey(item.id), item: item),
       ],

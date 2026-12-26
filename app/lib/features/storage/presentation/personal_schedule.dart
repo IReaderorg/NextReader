@@ -19,6 +19,27 @@ bool personalSyncHidden(BuildContext context) {
       security?.session.adultLocked == true;
 }
 
+// A successful transfer can advance the revision without changing consent.
+// Compare the visible destination and permissions before applying its reader
+// preferences or starting any queued work.
+bool samePersonalSyncScope(PersonalSyncState a, PersonalSyncState b) =>
+    a.provider == b.provider &&
+    a.destination == b.destination &&
+    a.connected == b.connected &&
+    a.sharedSignIn == b.sharedSignIn &&
+    a.supabaseUrl == b.supabaseUrl &&
+    a.webDavUrl == b.webDavUrl &&
+    a.hasDrive == b.hasDrive &&
+    a.content.books == b.content.books &&
+    a.content.chapters == b.content.chapters &&
+    a.content.content == b.content.content &&
+    a.content.progress == b.content.progress &&
+    a.content.tracking == b.content.tracking &&
+    a.content.reader == b.content.reader &&
+    a.content.launch == b.content.launch &&
+    a.content.changes == b.content.changes &&
+    a.content.wifi == b.content.wifi;
+
 ReaderSnapshot _reader(ReadingPreferences settings) => (
   size: settings.size.round(),
   lineHeight: (settings.size * settings.leading).round(),
@@ -106,17 +127,28 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final store = AppServicesScope.maybeOf(context)?.personalSync;
-    _settings = ReadingScope.maybeOf(context);
+    final settings = ReadingScope.maybeOf(context);
     final hidden = personalSyncHidden(context);
-    if (_store == store && _hidden == hidden) return;
-    if (_store != store) {
+    if (identical(_store, store) &&
+        identical(_settings, settings) &&
+        _hidden == hidden) {
+      return;
+    }
+    _settings = settings;
+    if (!identical(_store, store)) {
       _pause();
       unawaited(_subscription?.cancel());
       _store = store;
       _opened = false;
+      _failures = 0;
       _status = null;
       _subscription = store?.changes.listen((state) {
-        if (!mounted || _store != store) return;
+        if (!mounted || !identical(_store, store)) return;
+        final previous = _status;
+        if (previous != null && state.revision < previous.revision) return;
+        if (previous == null || !samePersonalSyncScope(previous, state)) {
+          _pause();
+        }
         _status = state;
         _opened = true;
         _failures = 0;
@@ -169,6 +201,8 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
     try {
       final status = await store.load();
       if (!current()) return;
+      final previous = _status;
+      if (previous != null && status.revision < previous.revision) return;
       _status = status;
       final atLaunch = !_opened && status.content.launch;
       _opened = true;
@@ -186,6 +220,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         current,
       );
       if (!current()) return;
+      if (after.revision < (_status?.revision ?? -1)) return;
       _status = after;
       _failures = 0;
       if (after.revision != status.revision && after.applied > 0) {
@@ -206,7 +241,12 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         _status = null;
       }
     } catch (_) {
-      if (current()) _status = null;
+      if (current()) {
+        if (_status?.content.automatic == true) {
+          notify(context, context.l10n.personalAutomaticError);
+        }
+        _status = null;
+      }
     } finally {
       _inFlight = false;
       if (current()) _schedule(retry: retry);

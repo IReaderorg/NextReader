@@ -1,4 +1,58 @@
 {
+  "libraryCare.libraryCareStopFailed": {
+    "en": "Could not confirm that sharing stopped. Try again or wait for the code to expire.",
+    "es": "No se pudo confirmar que se haya dejado de compartir. Inténtalo de nuevo o espera a que caduque el código.",
+    "fa": "توقف اشتراک‌گذاری تأیید نشد. دوباره تلاش کنید یا منتظر انقضای کد بمانید.",
+    "ar": "تعذّر تأكيد إيقاف المشاركة. حاول مجددًا أو انتظر انتهاء صلاحية الرمز."
+  },
+  "libraryCare.libraryCareForgetPeer": {
+    "en": "Remove this saved address? This does not revoke a code already shared.",
+    "es": "¿Eliminar esta dirección guardada? Los códigos que ya compartiste seguirán siendo válidos hasta que caduquen.",
+    "fa": "این نشانی ذخیره‌شده حذف شود؟ با این کار کدی که قبلاً به اشتراک گذاشته‌اید باطل نمی‌شود.",
+    "ar": "هل تريد إزالة هذا العنوان المحفوظ؟ لن يؤدي ذلك إلى إلغاء رمز سبق أن شاركته."
+  },
+  "libraryCare.libraryCareProjectDraft": {
+    "en": "Save or discard your project edits before changing connections.",
+    "es": "Guarda o descarta los cambios del proyecto antes de cambiar de conexión.",
+    "fa": "پیش از تغییر اتصال، ویرایش‌های پروژه را ذخیره یا لغو کنید.",
+    "ar": "احفظ تعديلات المشروع أو تجاهلها قبل تغيير الاتصال."
+  },
+  "libraryCare.profileReviewChanges": {
+    "en": "Review profile changes",
+    "es": "Revisar cambios del perfil",
+    "fa": "مرور تغییرات نمایه",
+    "ar": "مراجعة تغييرات الملف الشخصي"
+  },
+  "libraryCare.profileFieldVisibility": {
+    "en": "Changed profile fields may be public. Only share details you want others to see.",
+    "es": "Los campos modificados del perfil podrían ser públicos. Comparte solo los datos que quieras que vean otras personas.",
+    "fa": "فیلدهای ویرایش‌شدهٔ نمایه ممکن است عمومی باشند. فقط اطلاعاتی را به اشتراک بگذارید که می‌خواهید دیگران ببینند.",
+    "ar": "قد تظهر حقول الملف الشخصي المعدّلة للعامة. شارك فقط التفاصيل التي تريد أن يراها الآخرون."
+  },
+  "libraryCare.profileActivityEmpty": {
+    "en": "No recent activity.",
+    "es": "No hay actividad reciente.",
+    "fa": "فعالیت اخیری وجود ندارد.",
+    "ar": "لا يوجد نشاط حديث."
+  },
+  "libraryCare.libraryCareKeyCleared": {
+    "en": "The address changed. Enter the key for this project.",
+    "es": "La dirección ha cambiado. Introduce la clave de este proyecto.",
+    "fa": "نشانی تغییر کرد. کلید این پروژه را وارد کنید.",
+    "ar": "تغيّر العنوان. أدخل مفتاح هذا المشروع."
+  },
+  "libraryCare.libraryCareScheduleReview": {
+    "en": "Schedule settings changed. Review them again before starting backups.",
+    "es": "La programación ha cambiado. Revísala antes de iniciar las copias.",
+    "fa": "تنظیمات زمان‌بندی تغییر کرده است. پیش از شروع پشتیبان‌گیری دوباره آن را مرور کنید.",
+    "ar": "تغيّرت إعدادات الجدولة. راجعها مجددًا قبل بدء النسخ الاحتياطي."
+  },
+  "libraryCare.libraryCareScheduleInterval": {
+    "en": "Backup interval in hours: {0}",
+    "es": "Intervalo entre copias en horas: {0}",
+    "fa": "فاصلهٔ پشتیبان‌گیری به ساعت: {0}",
+    "ar": "الفاصل بين النسخ الاحتياطية بالساعات: {0}"
+  },
   "libraryCare.quoteResultsShown": {
     "en": "Quotes shown: {0}",
     "es": "Citas mostradas: {0}",

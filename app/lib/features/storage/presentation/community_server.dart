@@ -40,6 +40,37 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
   final _key = TextEditingController();
   bool _mask = true;
   bool _busy = false;
+  bool _keyCleared = false;
+
+  @override
+  void didUpdateWidget(CommunityServerEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.config;
+    final next = widget.config;
+    if (!identical(oldWidget.store, widget.store) ||
+        old.singleUrl != next.singleUrl ||
+        old.authUrl != next.authUrl ||
+        old.readingUrl != next.readingUrl ||
+        old.libraryUrl != next.libraryUrl ||
+        old.requiresReview != next.requiresReview ||
+        old.hasSingleKey != next.hasSingleKey) {
+      _url.text = next.singleUrl;
+      _key.clear();
+      _keyCleared = false;
+      _mask = true;
+    }
+  }
+
+  void _addressChanged(String value) {
+    // Never let a key typed for one destination follow a pasted address.
+    setState(() {
+      if (_key.text.isNotEmpty) {
+        _key.clear();
+        _keyCleared = true;
+      }
+      _mask = true;
+    });
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -66,7 +97,9 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     bool current() =>
         mounted &&
         widget.config == config &&
-        widget.store == store &&
+        identical(widget.store, store) &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        identical(ReadingScope.maybeOf(context), reading) &&
         security?.sealed != true &&
         security?.coverSession == session &&
         (!test || reading?.incognito != true) &&
@@ -76,6 +109,10 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     final key = _key.text;
     final probeUrl = url.isEmpty && key.isEmpty ? config.authUrl ?? '' : url;
     FocusScope.of(context).unfocus();
+    if (!restore && _keyCleared && key.isEmpty && url != config.singleUrl) {
+      notify(context, s.libraryCareKeyCleared);
+      return;
+    }
     if (test) {
       if (store is! SyncConfigTester) return;
       if (probeUrl.isEmpty ||
@@ -143,10 +180,15 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
               url,
               anonKey: key.isEmpty ? null : key,
             );
-      if (!mounted) return;
+      if (!mounted || !identical(widget.store, store) || widget.config != config) {
+        return;
+      }
       _url.text = saved.singleUrl;
       _key.clear();
-      setState(() => _mask = true);
+      setState(() {
+        _mask = true;
+        _keyCleared = false;
+      });
       AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
       widget.onSaved(saved);
       if (mounted && current()) {
@@ -187,6 +229,7 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
     super.build(context);
     final s = context.l10n;
     final config = widget.config;
+    final sameAddress = _url.text.trim() == config.singleUrl;
     final enabled =
         widget.enabled &&
         !_busy &&
@@ -211,6 +254,7 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
           key: const ValueKey('sync-project-url'),
           enabled: enabled,
           controller: _url,
+          onChanged: _addressChanged,
           textDirection: TextDirection.ltr,
           keyboardType: TextInputType.url,
           autocorrect: false,
@@ -227,15 +271,20 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
           key: const ValueKey('sync-project-key'),
           enabled: enabled,
           controller: _key,
+          onChanged: (_) {
+            if (_keyCleared) setState(() => _keyCleared = false);
+          },
           textDirection: TextDirection.ltr,
-          obscureText: _mask,
+          obscureText: _mask || !enabled,
           autocorrect: false,
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.key_rounded),
             labelText: s.cloudAnonKey,
-            helperText: config.hasSingleKey && !config.requiresReview
+            helperText: _keyCleared && !sameAddress
+                ? s.libraryCareKeyCleared
+                : sameAddress && config.hasSingleKey && !config.requiresReview
                 ? s.syncConfigKeepKey
                 : null,
             helperMaxLines: 5,

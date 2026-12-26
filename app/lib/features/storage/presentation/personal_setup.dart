@@ -2,11 +2,14 @@ part of 'personal_panel.dart';
 
 class _PersonalSetup extends StatefulWidget {
   const _PersonalSetup({
+    super.key,
+    required this.session,
     required this.state,
     required this.config,
     required this.enabled,
     required this.act,
   });
+  final int session;
   final PersonalSyncState state;
   final SyncConfig config;
   final bool enabled;
@@ -23,15 +26,32 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   late final _url = TextEditingController(text: widget.state.supabaseUrl);
   final _key = TextEditingController();
   bool _mask = true;
+  String? _keyProject;
+
+  bool get _dirty =>
+      _url.text.trim() != widget.state.supabaseUrl || _key.text.isNotEmpty;
+
+  bool _current(_PersonalSetup start) =>
+      mounted &&
+      widget.session == start.session &&
+      widget.state.revision == start.state.revision &&
+      !personalSyncHidden(context);
+
+  Future<void> _discard() async {
+    final s = context.l10n;
+    if (!await _confirm(s.personalDatabase, s.providerDiscard, s.reset)) return;
+    setState(() {
+      _url.text = widget.state.supabaseUrl;
+      _key.clear();
+      _keyProject = null;
+      _mask = true;
+    });
+  }
 
   @override
   void didUpdateWidget(_PersonalSetup oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.state.supabaseUrl != oldWidget.state.supabaseUrl) {
-      _url.text = widget.state.supabaseUrl;
-      _key.clear();
-      _mask = true;
-    }
+    if (widget.session != oldWidget.session) _mask = true;
   }
 
   @override
@@ -42,17 +62,22 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   }
 
   Future<bool> _confirm(String title, String detail, String action) async {
+    final start = widget;
     return await confirmReaderAction(context, title, detail, action: action) &&
-        mounted &&
+        _current(start) &&
+        ModalRoute.isCurrentOf(context) == true &&
         widget.enabled;
   }
 
   Future<void> _test() async {
+    final start = widget;
     final s = context.l10n;
     final state = widget.state;
     final url = _url.text.trim();
     final key = _key.text;
-    if (url.isEmpty || key.isEmpty && url != state.supabaseUrl) {
+    if (url.isEmpty ||
+        key.isNotEmpty && _keyProject != url ||
+        key.isEmpty && url != state.supabaseUrl) {
       notify(context, s.cloudConfigError);
       return;
     }
@@ -61,12 +86,13 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     }
     await widget.act((store) async {
       await store.probe(state.revision, url, key.isEmpty ? null : key);
-      if (mounted) notify(context, s.personalReachable);
+      if (_current(start)) notify(context, s.personalReachable);
       return null;
     });
   }
 
   Future<void> _save({bool importing = false}) async {
+    final start = widget;
     final s = context.l10n;
     final state = widget.state;
     final url = _url.text.trim();
@@ -80,15 +106,21 @@ class _PersonalSetupState extends State<_PersonalSetup> {
         fields: [PromptField('personal-import', s.cloudConfigInput, lines: 5)],
         action: s.continueAction,
       );
-      if (!mounted || result == null || !widget.enabled) return;
+      if (!_current(start) || result == null || !widget.enabled) return;
       config = result.single;
-    } else if (url.isEmpty || key.isEmpty && url != state.supabaseUrl) {
+    } else if (url.isEmpty ||
+        key.isNotEmpty && _keyProject != url ||
+        key.isEmpty && url != state.supabaseUrl) {
       notify(context, s.cloudConfigError);
       return;
     }
     if (state.provider != PersonalProvider.disabled ||
         state.supabaseUrl.isNotEmpty) {
-      if (!await _confirm(s.cloudSaveProject, s.personalChange, s.save) ||
+      if (!await _confirm(
+            s.cloudSaveProject,
+            [if (!importing) url, s.personalChange].join('\n\n'),
+            s.save,
+          ) ||
           !mounted) {
         return;
       }
@@ -102,8 +134,9 @@ class _PersonalSetupState extends State<_PersonalSetup> {
               key: key,
               config: config,
             );
-      if (mounted) {
+      if (_current(start)) {
         _key.clear();
+        _keyProject = null;
         _url.text = next.supabaseUrl;
         setState(() => _mask = true);
         notify(context, s.cloudSettingsSaved);
@@ -113,11 +146,12 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   }
 
   Future<void> _export() async {
+    final start = widget;
     final s = context.l10n;
     final state = widget.state;
     if (!await _confirm(
           s.cloudExportConfig,
-          s.personalShare,
+          [state.supabaseUrl, s.personalShare].join('\n\n'),
           s.continueAction,
         ) ||
         !mounted) {
@@ -125,7 +159,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     }
     await widget.act((store) async {
       final output = await store.export(state.revision);
-      if (!mounted) return null;
+      if (!_current(start) || ModalRoute.isCurrentOf(context) != true) return null;
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -142,6 +176,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             ),
             TextButton(
               onPressed: () {
+                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) return;
                 Navigator.pop(ctx);
                 unawaited(copyText(context, output));
               },
@@ -150,8 +185,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             if (canShareText)
               FilledButton(
                 onPressed: () async {
+                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) return;
                   final result = await shareText(output);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (ctx.mounted && ModalRoute.isCurrentOf(ctx) == true) {
+                    Navigator.pop(ctx);
+                  }
                   if (mounted && result == TextShareResult.unavailable) {
                     notify(context, s.statsShareUnavailable);
                   }
@@ -166,6 +204,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   }
 
   Future<void> _signIn() async {
+    final start = widget;
     final state = widget.state;
     final s = context.l10n;
     final result = await showInputPrompt(
@@ -182,7 +221,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
       ],
       action: s.signIn,
     );
-    if (!mounted || result == null || !widget.enabled) return;
+    if (result == null) return;
+    if (!_current(start) || !widget.enabled || _dirty) {
+      result.clear();
+      return;
+    }
     await widget.act((store) async {
       final pending = store.signIn(state, result.first, result.last);
       result.clear();
@@ -222,6 +265,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   }
 
   Future<void> _configureDav() async {
+    final start = widget;
     final s = context.l10n;
     final state = widget.state;
     final folder = await showInputPrompt(
@@ -237,10 +281,10 @@ class _PersonalSetupState extends State<_PersonalSetup> {
         ),
       ],
     );
-    if (!mounted || folder == null || !widget.enabled) return;
+    if (!_current(start) || folder == null || !widget.enabled) return;
     await widget.act((store) async {
       final destination = await store.davDestination(folder.single.trim());
-      if (!mounted || personalSyncHidden(context)) return null;
+      if (!_current(start)) return null;
       final input = await showInputPrompt(
         context,
         title: s.providersDav,
@@ -251,7 +295,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
           PromptField('sync-dav-password', s.davPassword, secret: true),
         ],
       );
-      if (!mounted || input == null || personalSyncHidden(context)) return null;
+      if (input == null) return null;
+      if (!_current(start)) {
+        input.clear();
+        return null;
+      }
       final next = store.configureDav(
         state.revision,
         destination,
@@ -273,6 +321,8 @@ class _PersonalSetupState extends State<_PersonalSetup> {
 
   Widget _database(AppStrings s, PersonalSyncState state) {
     final enabled = widget.enabled;
+    final saved = enabled && !_dirty;
+    final keyMatches = _key.text.isEmpty || _keyProject == _url.text.trim();
     final active = state.provider == PersonalProvider.supabase;
     return ExpansionTile(
       initiallyExpanded:
@@ -303,12 +353,12 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             ),
             if (state.supabaseUrl.isNotEmpty)
               OutlinedButton.icon(
-                onPressed: enabled ? _export : null,
+                onPressed: saved ? _export : null,
                 icon: const Icon(Icons.share_outlined),
                 label: Text(s.share),
               ),
             OutlinedButton.icon(
-              onPressed: enabled ? () => _save(importing: true) : null,
+              onPressed: saved ? () => _save(importing: true) : null,
               icon: const Icon(Icons.file_download_outlined),
               label: Text(s.importAction),
             ),
@@ -326,6 +376,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
         const SizedBox(height: Space.md),
         TextField(
           controller: _url,
+          onChanged: (_) => setState(() => _mask = true),
           enabled: enabled,
           keyboardType: TextInputType.url,
           textDirection: TextDirection.ltr,
@@ -336,6 +387,14 @@ class _PersonalSetupState extends State<_PersonalSetup> {
         const SizedBox(height: Space.md),
         TextField(
           controller: _key,
+          enableIMEPersonalizedLearning: false,
+          onChanged: (value) => setState(() {
+            if (value.isEmpty) {
+              _keyProject = null;
+            } else {
+              _keyProject ??= _url.text.trim();
+            }
+          }),
           enabled: enabled,
           obscureText: _mask,
           textDirection: TextDirection.ltr,
@@ -343,7 +402,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
           enableSuggestions: false,
           decoration: InputDecoration(
             labelText: s.cloudAnonKey,
-            helperText: state.supabaseUrl.isNotEmpty
+            errorText: keyMatches ? null : s.cloudConfigError,
+            errorMaxLines: 5,
+            helperText: state.supabaseUrl.isNotEmpty &&
+                    state.supabaseUrl == _url.text.trim() &&
+                    _key.text.isEmpty
                 ? s.syncConfigKeepKey
                 : null,
             helperMaxLines: 3,
@@ -364,24 +427,24 @@ class _PersonalSetupState extends State<_PersonalSetup> {
           runSpacing: Space.xs,
           children: [
             OutlinedButton.icon(
-              onPressed: enabled ? _test : null,
+              onPressed: enabled && keyMatches ? _test : null,
               icon: const Icon(Icons.science_outlined),
               label: Text(s.test),
             ),
             FilledButton.icon(
-              onPressed: enabled ? () => _save() : null,
+              onPressed: enabled && keyMatches ? () => _save() : null,
               icon: const Icon(Icons.save_outlined),
               label: Text(s.cloudSaveProject),
             ),
             if (active && !state.connected)
               FilledButton.tonal(
-                onPressed: enabled ? _signIn : null,
+                onPressed: saved ? _signIn : null,
                 child: Text(s.signIn),
               ),
             if (widget.config.authUrl case final url?
                 when !widget.config.requiresReview)
               TextButton(
-                onPressed: enabled ? () => _link(url) : null,
+                onPressed: saved ? () => _link(url) : null,
                 child: Text(s.personalLink),
               ),
           ],
@@ -394,10 +457,24 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final state = widget.state;
-    final enabled = widget.enabled;
+    final enabled = widget.enabled && !_dirty;
     return SettingsGroup(
       children: [
         _database(s, state),
+        if (_dirty)
+          Padding(
+            padding: const EdgeInsets.all(Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.libraryCareProjectDraft),
+                TextButton(
+                  onPressed: widget.enabled ? _discard : null,
+                  child: Text(s.reset),
+                ),
+              ],
+            ),
+          ),
         ListTile(
           leading: const Icon(Icons.add_to_drive_outlined),
           title: Text(s.providersDrive),
