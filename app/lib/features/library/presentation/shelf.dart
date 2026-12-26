@@ -537,23 +537,24 @@ class LibraryShelfState extends State<LibraryShelf> {
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool visible() =>
+    bool attached() =>
         mounted &&
         identical(repo, widget.library) &&
-        route?.isCurrent != false &&
         security?.sealed != true &&
         security?.coverSession == session &&
-        identical(security, SecurityScope.maybeOf(context));
+        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier);
+    bool visible() => attached() && route?.isCurrent != false;
+    bool sameSelection() =>
+        revision == widget.revision &&
+        initialView == view.encode() &&
+        selection.count == ids.length &&
+        ids.every(selection.contains);
 
     // The shelf can refresh behind a dialog. Never apply the old selection
     // or silently retarget its approval to the books that remain.
     bool current({bool submitting = false}) {
       if (!visible()) return false;
-      if (revision == widget.revision &&
-          initialView == view.encode() &&
-          selection.count == ids.length &&
-          ids.every(selection.contains) &&
-          (!submitting || _pages != null)) {
+      if (sameSelection() && (!submitting || _pages != null)) {
         return true;
       }
       if (submitting) notify(context, context.l10n.shelfUpdateFailed);
@@ -594,21 +595,47 @@ class LibraryShelfState extends State<LibraryShelf> {
             });
           }
         case ShelfAction.categories:
-          var review = await widget.library.reviewShelfFiling(ids.toList());
+          final library = widget.library;
+          final frozen = List<int>.unmodifiable(ids);
+          final settings = widget.settings;
+          final private = settings.incognito;
+          final access = security?.artRevision;
+          final editsAtOpen = _selectionEdits.value;
+          var request = _request;
+          // The editor covers the shelf and checks its own topmost route.
+          // A new shelf query must not retarget an open review.
+          bool filingCurrent() =>
+              attached() && route?.isActive == true && busy &&
+              security?.busy != true && security?.artRevision == access &&
+              identical(settings, widget.settings) && settings.incognito == private &&
+              request == _request && editsAtOpen == _selectionEdits.value &&
+              sameSelection();
+          if (!filingCurrent()) return;
+          var review = await library.reviewShelfFiling(frozen);
           if (review.memberships.isEmpty) {
-            if (!current()) return;
+            if (!current() || !filingCurrent()) return;
             await _categories();
             if (!current()) return;
-            review = await widget.library.reviewShelfFiling(ids.toList());
+            // Returning from category creation intentionally reloads the shelf.
+            request = _request;
+            if (!filingCurrent()) return;
+            review = await library.reviewShelfFiling(frozen);
           }
-          if (!mounted || review.memberships.isEmpty || !current()) return;
-          final edits = await editShelfCategories(
+          if (!mounted || review.memberships.isEmpty || !current() || !filingCurrent()) return;
+          final saved = await editShelfCategories(
             context,
-            review.memberships,
+            review,
             ids,
+            current: filingCurrent,
+            refresh: () => library.reviewShelfFiling(frozen),
+            save: (edits, revision) async {
+              if (!filingCurrent() || _pages == null || !edits.changed) {
+                throw const StaleShelf();
+              }
+              await edits.apply(repo, revision: revision);
+            },
           );
-          if (edits == null || !current(submitting: true)) return;
-          await edits.apply(repo, revision: review.revision);
+          if (!saved || !visible() || !filingCurrent()) return;
         case ShelfAction.read:
         case ShelfAction.unread:
           undo = await repo.markShelfRead(

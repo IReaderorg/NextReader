@@ -443,4 +443,50 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.rulesChanged',
     'The enabled rules changed. Review the updated list before applying.',
   );
+
+  String get bookFlowFilingRetry => _text(
+    'bookFlow.filingRetry',
+    'Could not save your changes. Your draft is still here.',
+  );
+
+  String get bookFlowFilingRefresh => _text(
+    'bookFlow.filingRefresh',
+    'Membership changed. Refresh to compare your draft with the latest assignments.',
+  );
+
+  String get bookFlowFilingRefreshFailed => _text(
+    'bookFlow.filingRefreshFailed',
+    'Could not refresh the categories. Your draft is still here.',
+  );
+
+  String get bookFlowFilingExpired => _text(
+    'bookFlow.filingExpired',
+    'The book selection changed. Close this editor and select the books again.',
+  );
+
+  String bookFlowFilingCompare(int before, int now, int total) => _text(
+    'bookFlow.filingCompare',
+    'Previously assigned {0} of {2} · Now {1} of {2}',
+    [formatNumber(before), formatNumber(now), formatNumber(total)],
+  );
+
+  String get bookFlowFilingInclude => _text(
+    'bookFlow.filingInclude',
+    'Add all selected books',
+  );
+
+  String get bookFlowFilingExclude => _text(
+    'bookFlow.filingExclude',
+    'Remove all selected books from this category',
+  );
+
+  String get bookFlowFilingReconfirm => _text(
+    'bookFlow.filingReconfirm',
+    'Confirm or undo each change before applying. Use Undo to clear saved or unavailable entries from this draft.',
+  );
+
+  String get bookFlowFilingConfirm => _text(
+    'bookFlow.filingConfirm',
+    'Keep this change',
+  );
 }

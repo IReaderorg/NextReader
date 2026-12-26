@@ -496,5 +496,59 @@
     "es": "Las reglas activas cambiaron. Revisa la lista actualizada antes de aplicarlas.",
     "fa": "قوانین فعال تغییر کرده‌اند. پیش از اعمال، فهرست به‌روزشده را مرور کنید.",
     "ar": "تغيّرت القواعد المفعّلة. راجع القائمة المحدّثة قبل التطبيق."
+  },
+  "bookFlow.filingRetry": {
+    "en": "Could not save your changes. Your draft is still here.",
+    "es": "No se pudieron guardar los cambios. Tu borrador sigue aquí.",
+    "fa": "تغییرات ذخیره نشد. پیش‌نویس شما همچنان اینجاست.",
+    "ar": "تعذّر حفظ التغييرات. ما زالت مسودتك هنا."
+  },
+  "bookFlow.filingRefresh": {
+    "en": "Membership changed. Refresh to compare your draft with the latest assignments.",
+    "es": "Cambió la composición de las categorías. Actualiza para comparar tu borrador con las asignaciones actuales.",
+    "fa": "کتاب‌های دسته‌ها تغییر کرده‌اند. برای مقایسهٔ پیش‌نویس با آخرین دسته‌بندی‌ها، فهرست را به‌روز کنید.",
+    "ar": "تغيّرت عضوية الفئات. حدّث القائمة لمقارنة مسودتك بأحدث التعيينات."
+  },
+  "bookFlow.filingRefreshFailed": {
+    "en": "Could not refresh the categories. Your draft is still here.",
+    "es": "No se pudieron actualizar las categorías. Tu borrador sigue aquí.",
+    "fa": "دسته‌ها به‌روز نشدند. پیش‌نویس شما همچنان اینجاست.",
+    "ar": "تعذّر تحديث الفئات. ما زالت مسودتك هنا."
+  },
+  "bookFlow.filingExpired": {
+    "en": "The book selection changed. Close this editor and select the books again.",
+    "es": "Cambió la selección de libros. Cierra este editor y vuelve a seleccionar los libros.",
+    "fa": "کتاب‌های انتخاب‌شده تغییر کرده‌اند. این ویرایشگر را ببندید و کتاب‌ها را دوباره انتخاب کنید.",
+    "ar": "تغيّرت الكتب المحددة. أغلق هذا المحرّر وحدّد الكتب من جديد."
+  },
+  "bookFlow.filingCompare": {
+    "en": "Previously assigned {0} of {2} · Now {1} of {2}",
+    "es": "Antes se asignaron {0} de {2} · Ahora {1} de {2}",
+    "fa": "پیش‌تر {0} از {2} کتاب در این دسته بود · اکنون {1} از {2} کتاب",
+    "ar": "سابقًا ضمّت الفئة {0} من أصل {2} · الآن {1} من أصل {2}"
+  },
+  "bookFlow.filingInclude": {
+    "en": "Add all selected books",
+    "es": "Añadir todos los libros seleccionados",
+    "fa": "افزودن همهٔ کتاب‌های انتخاب‌شده",
+    "ar": "إضافة كل الكتب المحددة"
+  },
+  "bookFlow.filingExclude": {
+    "en": "Remove all selected books from this category",
+    "es": "Quitar todos los libros seleccionados de esta categoría",
+    "fa": "حذف همهٔ کتاب‌های انتخاب‌شده از این دسته",
+    "ar": "إزالة كل الكتب المحددة من هذه الفئة"
+  },
+  "bookFlow.filingReconfirm": {
+    "en": "Confirm or undo each change before applying. Use Undo to clear saved or unavailable entries from this draft.",
+    "es": "Confirma o deshaz cada cambio antes de aplicarlos. Usa Deshacer para quitar del borrador las entradas ya guardadas o no disponibles.",
+    "fa": "پیش از اعمال، هر تغییر را تأیید یا لغو کنید. با «واگرد» موارد ذخیره‌شده یا خارج از دسترس را از پیش‌نویس بردارید.",
+    "ar": "أكّد كل تغيير أو تراجع عنه قبل التطبيق. استخدم «تراجع» لإزالة العناصر المحفوظة أو غير المتاحة من المسودة."
+  },
+  "bookFlow.filingConfirm": {
+    "en": "Keep this change",
+    "es": "Mantener este cambio",
+    "fa": "نگه داشتن این تغییر",
+    "ar": "الاحتفاظ بهذا التغيير"
   }
 }
