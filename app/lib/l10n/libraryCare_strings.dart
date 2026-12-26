@@ -1,6 +1,26 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareQuoteSaveImage => _text(
+    'libraryCare.libraryCareQuoteSaveImage',
+    'Save image',
+  );
+
+  String get libraryCareQuotePngHint => _text(
+    'libraryCare.libraryCareQuotePngHint',
+    'Save the card shown above as a PNG on this device.',
+  );
+
+  String get libraryCareQuotePngReady => _text(
+    'libraryCare.libraryCareQuotePngReady',
+    'Image ready. Select Save PNG to download it.',
+  );
+
+  String get libraryCareQuoteDownloadStarted => _text(
+    'libraryCare.libraryCareQuoteDownloadStarted',
+    'Image download requested',
+  );
+
   String get libraryCareRuleSavedOutside => _text(
     'libraryCare.libraryCareRuleSavedOutside',
     'Rule saved. The list changed, so the saved entry could not be located in this scope.',

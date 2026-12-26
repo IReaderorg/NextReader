@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCareQuoteSaveImage": {
+    "en": "Save image",
+    "es": "Guardar imagen",
+    "fa": "ذخیرهٔ تصویر",
+    "ar": "حفظ الصورة"
+  },
+  "libraryCare.libraryCareQuotePngHint": {
+    "en": "Save the card shown above as a PNG on this device.",
+    "es": "Guarda la tarjeta de arriba como PNG en este dispositivo.",
+    "fa": "کارت بالا را به‌صورت PNG در این دستگاه ذخیره کنید.",
+    "ar": "احفظ البطاقة المعروضة أعلاه بصيغة PNG على هذا الجهاز."
+  },
+  "libraryCare.libraryCareQuotePngReady": {
+    "en": "Image ready. Select Save PNG to download it.",
+    "es": "Imagen lista. Selecciona Guardar PNG para descargarla.",
+    "fa": "تصویر آماده است. برای دانلود، گزینهٔ ذخیرهٔ PNG را انتخاب کنید.",
+    "ar": "الصورة جاهزة. اختر حفظ PNG لتنزيلها."
+  },
+  "libraryCare.libraryCareQuoteDownloadStarted": {
+    "en": "Image download requested",
+    "es": "Se solicitó la descarga de la imagen",
+    "fa": "درخواست دانلود تصویر ارسال شد",
+    "ar": "طُلب تنزيل الصورة"
+  },
   "libraryCare.libraryCareRuleSavedOutside": {
     "en": "Rule saved. The list changed, so the saved entry could not be located in this scope.",
     "es": "Regla guardada. La lista cambió y no se pudo localizar la entrada en este ámbito.",

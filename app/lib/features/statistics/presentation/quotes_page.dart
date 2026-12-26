@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +14,9 @@ import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../platform/text_share.dart';
+import '../../community/art_generation.dart' show saveGeneratedArtwork;
 import '../../community/presentation/discord_share.dart';
+import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/quotes.dart';
 import 'draft_guard.dart';
 
@@ -507,9 +510,19 @@ Future<void> _exportCard(
   QuoteRepository repository,
   SavedQuote quote, {
   bool copyOnly = false,
+  required bool Function() current,
 }) async {
   final (background, foreground, accent) = quote.style.palette;
   final route = ModalRoute.of(context);
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  bool canOpen() =>
+      context.mounted &&
+      route?.isCurrent == true &&
+      current() &&
+      identical(security, SecurityScope.maybeOf(context)) &&
+      security?.coverSession == session &&
+      security?.sealed != true;
   try {
     final values = await repository.exports(
       quote,
@@ -517,21 +530,32 @@ Future<void> _exportCard(
       foreground: foreground.toARGB32(),
       accent: accent.toARGB32(),
     );
-    if (!context.mounted || route?.isCurrent == false) return;
+    if (!context.mounted || !canOpen()) return;
     if (copyOnly) {
       await copyText(
         context,
         values.plain,
         success: context.l10n.quoteCopied,
-        onFailure: () => unawaited(
-          showQuoteExportSheet(context, quote: quote, exports: values),
-        ),
+        onFailure: () {
+          if (!canOpen()) return;
+          unawaited(showQuoteExportSheet(
+            context,
+            quote: quote,
+            exports: values,
+            current: current,
+          ));
+        },
       );
     } else {
-      await showQuoteExportSheet(context, quote: quote, exports: values);
+      await showQuoteExportSheet(
+        context,
+        quote: quote,
+        exports: values,
+        current: current,
+      );
     }
   } catch (_) {
-    if (context.mounted && route?.isCurrent != false) {
+    if (context.mounted && canOpen()) {
       notify(context, context.l10n.quoteExportFailed);
     }
   }
@@ -562,13 +586,18 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
 
   Future<void> _export({bool copyOnly = false}) async {
     if (_exporting) return;
+    final quote = widget.quote;
+    final repository = widget.repository;
     setState(() => _exporting = true);
     try {
       await _exportCard(
         context,
-        widget.repository,
-        widget.quote,
+        repository,
+        quote,
         copyOnly: copyOnly,
+        current: () => mounted &&
+            identical(repository, widget.repository) &&
+            identical(quote, widget.quote),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -999,6 +1028,24 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     );
   }
 
+  bool Function() _currentDraft() {
+    final repository = widget.repository;
+    final initial = widget.initial;
+    final style = _style;
+    final text = _text.text;
+    final book = _book.text;
+    final author = _author.text;
+    final chapter = _chapter.text;
+    return () => mounted &&
+        identical(repository, widget.repository) &&
+        identical(initial, widget.initial) &&
+        style == _style &&
+        text == _text.text &&
+        book == _book.text &&
+        author == _author.text &&
+        chapter == _chapter.text;
+  }
+
   Future<void> _save({bool export = false}) async {
     if (_saving) return;
     setState(() {
@@ -1007,9 +1054,10 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       _failed = false;
     });
     try {
+      final current = _currentDraft();
       final saved = await widget.repository.save(_submission(context.l10n));
-      if (mounted && export && ModalRoute.isCurrentOf(context) == true) {
-        await _exportCard(context, widget.repository, saved);
+      if (mounted && export && current() && ModalRoute.isCurrentOf(context) == true) {
+        await _exportCard(context, widget.repository, saved, current: current);
       }
       if (mounted) setState(() => _saved = true);
     } catch (_) {
@@ -1133,55 +1181,36 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       onSave: ready ? () => _save() : null,
       onSaveExport: ready ? () => _save(export: true) : null,
       onShare: ready
-          ? () => showQuoteExportSheet(context, quote: _submission(s))
+          ? () => showQuoteExportSheet(
+              context,
+              quote: _submission(s),
+              current: _currentDraft(),
+            )
           : null,
     );
   }
 }
 
-Future<void> _shareDiscordCard(
-  BuildContext context,
+Future<Uint8List?> _captureQuoteCard(
   GlobalKey card,
-  SavedQuote quote,
+  bool Function() current,
 ) async {
-  bool active() => context.mounted && ModalRoute.of(context)?.isCurrent == true;
-  final ByteData? bytes;
-  try {
-    await WidgetsBinding.instance.endOfFrame;
-    if (!context.mounted || !active()) return;
-    final boundary = card.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary || boundary.size.isEmpty) {
-      notify(context, context.l10n.quoteExportFailed);
-      return;
-    }
-    // Capture only the displayed card, including its attribution, never the sheet.
-    final image = await boundary.toImage(
-      pixelRatio: 899.99 / boundary.size.longestSide,
-    );
-    try {
-      bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    } finally {
-      image.dispose();
-    }
-  } catch (_) {
-    if (context.mounted && active()) {
-      notify(context, context.l10n.quoteExportFailed);
-    }
-    return;
-  }
-  if (!context.mounted || !active()) return;
-  if (bytes == null) {
-    notify(context, context.l10n.quoteExportFailed);
-    return;
-  }
-  await shareToDiscord(
-    context,
-    kind: 'quote',
-    image: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-    title: quote.bookTitle,
-    text: quote.text,
-    author: quote.author,
+  await WidgetsBinding.instance.endOfFrame;
+  if (!current()) return null;
+  final boundary = card.currentContext?.findRenderObject();
+  if (boundary is! RenderRepaintBoundary || boundary.size.isEmpty) return null;
+  // Capture the displayed card with its attribution, never the sheet.
+  final image = await boundary.toImage(
+    pixelRatio: 899.99 / boundary.size.longestSide,
   );
+  try {
+    if (!current()) return null;
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes == null || bytes.lengthInBytes == 0) return null;
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  } finally {
+    image.dispose();
+  }
 }
 
 /// Exports are tied to the displayed quote revision and its card palette.
@@ -1189,14 +1218,131 @@ Future<void> showQuoteExportSheet(
   BuildContext context, {
   required SavedQuote quote,
   QuoteExports? exports,
+  bool Function()? current,
 }) {
   final card = GlobalKey();
-  var sharing = false;
+  final page = ModalRoute.of(context);
+  final security = SecurityScope.maybeOf(context);
+  final reading = ReadingScope.maybeOf(context);
+  var session = security?.coverSession;
+  var busy = false;
+  var generation = 0;
+  var privacyRevision = 0;
+  Object? layout;
+  Uint8List? prepared;
+
+  void invalidate() {
+    generation++;
+    prepared = null;
+  }
+
+  void observe() {
+    // A native picker may background the app without actually locking it.
+    if (security?.session.locked == true || reading?.incognito == true) {
+      privacyRevision++;
+    }
+    if (security?.coverSession != session ||
+        security?.sealed == true ||
+        reading?.incognito == true) {
+      session = security?.coverSession;
+      invalidate();
+    }
+  }
+
+  security?.addListener(observe);
+  reading?.addListener(observe);
   return sheet<void>(
     context,
-    Builder(
-      builder: (sheetContext) {
+    StatefulBuilder(
+      builder: (sheetContext, update) {
         final strings = sheetContext.l10n;
+        final route = ModalRoute.of(sheetContext);
+        final nextLayout = (
+          MediaQuery.sizeOf(sheetContext).width,
+          MediaQuery.textScalerOf(sheetContext),
+          Localizations.localeOf(sheetContext),
+          Directionality.of(sheetContext),
+        );
+        final unlocked =
+            identical(security, SecurityScope.maybeOf(sheetContext)) &&
+            identical(reading, ReadingScope.maybeOf(sheetContext)) &&
+            security?.sealed != true &&
+            reading?.incognito != true;
+        if (!unlocked || route?.isCurrent != true || layout != nextLayout) {
+          invalidate();
+          layout = nextLayout;
+        }
+        bool active() =>
+            context.mounted &&
+            sheetContext.mounted &&
+            page?.isActive == true &&
+            route?.isCurrent == true &&
+            (current?.call() ?? true) &&
+            security?.sealed != true &&
+            reading?.incognito != true &&
+            identical(security, SecurityScope.maybeOf(sheetContext)) &&
+            identical(reading, ReadingScope.maybeOf(sheetContext));
+
+        Future<void> imageAction({required bool local}) async {
+          if (busy || route?.isCurrent != true) return;
+          if (!active()) {
+            invalidate();
+            notify(sheetContext, strings.quoteExportFailed);
+            return;
+          }
+          final attempt = generation;
+          final privacy = privacyRevision;
+          bool valid() => attempt == generation && active();
+          final ready = local ? prepared : null;
+          update(() {
+            busy = true;
+            prepared = null;
+          });
+          var saving = false;
+          try {
+            // The browser must enter the file saver directly from the second
+            // tap, with no frame wait or PNG encoding between tap and handoff.
+            final bytes = ready ?? await _captureQuoteCard(card, valid);
+            if (!sheetContext.mounted || !valid()) return;
+            if (bytes == null) {
+              notify(sheetContext, strings.quoteExportFailed);
+            } else if (!local) {
+              await shareToDiscord(
+                sheetContext,
+                kind: 'quote',
+                image: bytes,
+                title: quote.bookTitle,
+                text: quote.text,
+                author: quote.author,
+              );
+            } else if (kIsWeb && ready == null) {
+              prepared = bytes;
+            } else {
+              saving = true;
+              final saved = await saveGeneratedArtwork(bytes);
+              if (!saved || !sheetContext.mounted ||
+                  privacy != privacyRevision || !active()) return;
+              Navigator.pop(sheetContext);
+              if (context.mounted) {
+                notify(
+                  context,
+                  kIsWeb ? strings.libraryCareQuoteDownloadStarted : strings.artSaved,
+                );
+              }
+            }
+          } catch (_) {
+            if (sheetContext.mounted &&
+                (saving ? privacy == privacyRevision && active() : valid())) {
+              notify(
+                sheetContext,
+                saving ? strings.artSaveFailed : strings.quoteExportFailed,
+              );
+            }
+          } finally {
+            if (sheetContext.mounted) update(() => busy = false);
+          }
+        }
+
         final plain =
             exports?.plain ??
             strings.statsDraftQuote(
@@ -1226,7 +1372,7 @@ Future<void> showQuoteExportSheet(
                   Expanded(
                     child: Text(
                       strings.quoteExport,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(sheetContext).textTheme.titleLarge,
                     ),
                   ),
                   const CloseButton(),
@@ -1244,38 +1390,38 @@ Future<void> showQuoteExportSheet(
                 ),
               ),
               const SizedBox(height: Space.md),
+              if (busy && route?.isCurrent == true) const LoadingBar(),
               SettingsGroup(
                 children: [
-                  StatefulBuilder(
-                    builder: (actionContext, setState) => ActionTile(
-                      icon: Icons.send_outlined,
-                      title: strings.statsShareDiscord,
-                      subtitle: strings.statsDiscordCardHint,
-                      onTap: sharing
+                  Semantics(
+                    liveRegion: true,
+                    child: ActionTile(
+                      icon: Icons.save_alt_outlined,
+                      title: prepared == null
+                          ? strings.libraryCareQuoteSaveImage
+                          : strings.artDetailSave,
+                      subtitle: prepared == null
+                          ? strings.libraryCareQuotePngHint
+                          : strings.libraryCareQuotePngReady,
+                      onTap: busy || !unlocked
                           ? null
-                          : () async {
-                              if (sharing) return;
-                              setState(() => sharing = true);
-                              try {
-                                await _shareDiscordCard(
-                                  actionContext,
-                                  card,
-                                  quote,
-                                );
-                              } finally {
-                                if (actionContext.mounted) {
-                                  setState(() => sharing = false);
-                                }
-                              }
-                            },
+                          : () => imageAction(local: true),
                     ),
+                  ),
+                  ActionTile(
+                    icon: Icons.send_outlined,
+                    title: strings.statsShareDiscord,
+                    subtitle: strings.statsDiscordCardHint,
+                    onTap: busy || !unlocked
+                        ? null
+                        : () => imageAction(local: false),
                   ),
                   if (canShareText)
                     ActionTile(
                       icon: Icons.share_outlined,
                       title: strings.share,
                       subtitle: strings.quotePlainHint,
-                      onTap: () async {
+                      onTap: busy ? null : () async {
                         final result = await shareText(plain);
                         if (!sheetContext.mounted) return;
                         if (result == TextShareResult.unavailable) {
@@ -1290,14 +1436,14 @@ Future<void> showQuoteExportSheet(
                     icon: Icons.copy_rounded,
                     title: strings.quoteCopyPlain,
                     subtitle: strings.quotePlainHint,
-                    onTap: () => copy(plain, strings.quoteCopied),
+                    onTap: busy ? null : () => copy(plain, strings.quoteCopied),
                   ),
                   if (exports != null)
                     ActionTile(
                       icon: Icons.code_rounded,
                       title: strings.quoteCopyMarkdown,
                       subtitle: strings.quoteMarkdownHint,
-                      onTap: () =>
+                      onTap: busy ? null : () =>
                           copy(exports.markdown, strings.quoteMarkdownCopied),
                     ),
                   if (exports != null)
@@ -1307,7 +1453,7 @@ Future<void> showQuoteExportSheet(
                       subtitle: strings.quoteSvgHint(
                         quote.style.label(strings),
                       ),
-                      onTap: () => copy(exports.svg, strings.quoteSvgCopied),
+                      onTap: busy ? null : () => copy(exports.svg, strings.quoteSvgCopied),
                     ),
                 ],
               ),
@@ -1316,5 +1462,9 @@ Future<void> showQuoteExportSheet(
         );
       },
     ),
-  );
+  ).whenComplete(() {
+    invalidate();
+    reading?.removeListener(observe);
+    security?.removeListener(observe);
+  });
 }
