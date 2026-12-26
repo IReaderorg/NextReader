@@ -1,4 +1,16 @@
 {
+  "libraryCare.libraryCareExactChapters": {
+    "en": "Exact chapter count",
+    "es": "Número exacto de capítulos",
+    "fa": "تعداد دقیق فصل‌ها",
+    "ar": "عدد الفصول بالضبط"
+  },
+  "libraryCare.libraryCareRecoveryCountError": {
+    "en": "Enter a whole number or 0 for books pending migration.",
+    "es": "Introduce un número entero positivo o 0 para los libros pendientes de migración.",
+    "fa": "یک عدد صحیح مثبت وارد کنید. برای کتاب‌های در انتظار انتقال، ۰ را وارد کنید.",
+    "ar": "أدخل عددًا صحيحًا موجبًا أو ٠ للكتب التي تنتظر الترحيل."
+  },
   "libraryCare.libraryCareQuoteSaveImage": {
     "en": "Save image",
     "es": "Guardar imagen",

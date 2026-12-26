@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareExactChapters => _text(
+    'libraryCare.libraryCareExactChapters',
+    'Exact chapter count',
+  );
+
+  String get libraryCareRecoveryCountError => _text(
+    'libraryCare.libraryCareRecoveryCountError',
+    'Enter a whole number or 0 for books pending migration.',
+  );
+
   String get libraryCareQuoteSaveImage => _text(
     'libraryCare.libraryCareQuoteSaveImage',
     'Save image',

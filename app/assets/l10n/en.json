@@ -2078,6 +2078,8 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareExactChapters": "Exact chapter count",
+  "libraryCare.libraryCareRecoveryCountError": "Enter a whole number or 0 for books pending migration.",
   "libraryCare.libraryCareQuoteSaveImage": "Save image",
   "libraryCare.libraryCareQuotePngHint": "Save the card shown above as a PNG on this device.",
   "libraryCare.libraryCareQuotePngReady": "Image ready. Select Save PNG to download it.",

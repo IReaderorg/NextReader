@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
@@ -13,6 +13,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../platform/text_share.dart';
 import '../../../platform/validated_wifi.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/personal_sync.dart';
 import '../domain/sync_config.dart';
@@ -403,6 +404,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final revision = widget.config.revision;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    final page = ModalRoute.of(context);
     if (_setupKey.currentState?._dirty == true) {
       notify(context, context.l10n.libraryCareProjectDraft);
       return;
@@ -412,6 +415,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         epoch == _epoch &&
         revision == widget.config.revision &&
         identical(store, _store) &&
+        page?.isActive == true &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
         identical(security, SecurityScope.maybeOf(context)) &&
         session == security?.coverSession &&
         _foreground &&
@@ -423,7 +428,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         state.pending == _state?.pending &&
         _state?.connected == true &&
         _state?.content.books == true;
-    bool current() => valid() && ModalRoute.of(context)?.isCurrent == true;
+    bool current() => valid() && page?.isCurrent == true;
     void reviewRoute(ModalRoute<dynamic> route) {
       if (valid()) {
         _reviewDialog = route;
@@ -441,21 +446,17 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       return;
     }
     final s = context.l10n;
-    final account = state.provider == PersonalProvider.supabase && state.sharedSignIn
+    // Keep connection URLs in the scope comparison, out of the book review.
+    final destination = state.provider == PersonalProvider.supabase && state.sharedSignIn
         ? s.recoverySharedAccount
         : s.recoveryConnectedAccount(_title(s, state.provider));
-    final drive = state.provider == PersonalProvider.drive;
-    final destination = drive ? account : state.destination;
     final scope = state.content.copyWith(
       tracking: false,
       reader: false,
       launch: false,
       changes: false,
     );
-    final selection = [
-      if (!drive) account,
-      _selection(s, scope, schedule: false),
-    ].join('\n');
+    final selection = _selection(s, scope, schedule: false);
     final approved = await confirmReaderAction(
       context,
       s.personalRecoveryTitle,
@@ -479,11 +480,13 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       final options = await selectedStore?.recoveryOptions(state);
       if (!mounted || !current()) return null;
       final PersonalRecovery preview;
+      final choices = options == null
+          ? const <PersonalRecoveryBook>[]
+          : _recoveryChoices(options);
       List<int>? slots;
       try {
         if (options != null) {
           preview = options.preview;
-          final choices = _recoveryChoices(options);
           _reviewingBooks = true;
           if (choices.isEmpty) {
             await _reviewRecovery(context, preview, destination, selection, reviewRoute);
@@ -495,6 +498,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             destination,
             selection,
             reviewRoute,
+            valid,
           );
           if (slots == null || slots.isEmpty) return null;
         } else {
@@ -523,7 +527,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       // outside this panel. The engine validates the token at apply time.
       final live = await syncStore.load();
       if (!mounted || !current()) return null;
-      if (!_reviewed(live) || live.pending != state.pending) {
+      if (!_reviewed(live) || live.pending != state.pending ||
+          options != null && !listEquals(choices, options.choices)) {
         throw const PersonalFailure(PersonalIssue.changed, 'recover');
       }
       final result = options == null

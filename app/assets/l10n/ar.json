@@ -2109,6 +2109,8 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCareExactChapters": "عدد الفصول بالضبط",
+  "libraryCare.libraryCareRecoveryCountError": "أدخل عددًا صحيحًا موجبًا أو ٠ للكتب التي تنتظر الترحيل.",
   "libraryCare.libraryCareQuoteSaveImage": "حفظ الصورة",
   "libraryCare.libraryCareQuotePngHint": "احفظ البطاقة المعروضة أعلاه بصيغة PNG على هذا الجهاز.",
   "libraryCare.libraryCareQuotePngReady": "الصورة جاهزة. اختر حفظ PNG لتنزيلها.",

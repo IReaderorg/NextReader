@@ -2078,6 +2078,8 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareExactChapters": "Número exacto de capítulos",
+  "libraryCare.libraryCareRecoveryCountError": "Introduce un número entero positivo o 0 para los libros pendientes de migración.",
   "libraryCare.libraryCareQuoteSaveImage": "Guardar imagen",
   "libraryCare.libraryCareQuotePngHint": "Guarda la tarjeta de arriba como PNG en este dispositivo.",
   "libraryCare.libraryCareQuotePngReady": "Imagen lista. Selecciona Guardar PNG para descargarla.",

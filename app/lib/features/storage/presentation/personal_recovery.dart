@@ -56,12 +56,7 @@ Future<bool> _reviewRecovery(
             content: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  destination,
-                  textDirection: destination.startsWith('https://')
-                      ? TextDirection.ltr
-                      : null,
-                ),
+                Text(destination),
                 const SizedBox(height: Space.md),
                 Material(
                   color: theme.colorScheme.surfaceContainerHighest,

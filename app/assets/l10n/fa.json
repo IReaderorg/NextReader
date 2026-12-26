@@ -2039,6 +2039,8 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.libraryCareExactChapters": "تعداد دقیق فصل‌ها",
+  "libraryCare.libraryCareRecoveryCountError": "یک عدد صحیح مثبت وارد کنید. برای کتاب‌های در انتظار انتقال، ۰ را وارد کنید.",
   "libraryCare.libraryCareQuoteSaveImage": "ذخیرهٔ تصویر",
   "libraryCare.libraryCareQuotePngHint": "کارت بالا را به‌صورت PNG در این دستگاه ذخیره کنید.",
   "libraryCare.libraryCareQuotePngReady": "تصویر آماده است. برای دانلود، گزینهٔ ذخیرهٔ PNG را انتخاب کنید.",
