@@ -1468,8 +1468,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       setState(() {
         _changingEdition = null;
         _switching = false;
+        _opening = _canRemember;
       });
-      if (_canRemember) unawaited(_openProgress(next));
+      if (_opening) unawaited(_openProgress(next));
       if (selected.id != old?.id || selected.host != old?.host) {
         _renew = false;
         if (selected.id == _backup?.id ||
@@ -1761,7 +1762,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       ),
                     ),
                   )
-                else if (_opening)
+                else if (_opening && !_selected)
                   const Center(child: LoadingSpinner())
                 else if (_historyUnavailable)
                   EmptyPanel(
@@ -1812,6 +1813,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       onAction: _playerAction,
                       resumeMs: _resumeMs,
                       live: _edition?.live ?? false,
+                      progressPending: _opening && _canRemember,
                       onProgress: _progress == null ? null : _remember,
                       format: _edition?.format,
                       seekable: _edition?.seekable ?? true,

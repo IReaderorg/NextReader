@@ -408,18 +408,29 @@ const _mediaScript = r'''
   // coarse position or an explicit user/lifecycle event to Flutter.
   let canReport = document.body.dataset.progress === 'true' && address.test(remote);
   let playingGeneration = -1, nextReport = 0, seekTimer = null, lastReport = '';
-  let soughtAfterPlaying = false;
+  let holdingHistory = false, soughtAfterPlaying = false, seekFlush = 0;
+  function cancelSeekFlush() {
+    if (seekFlush) notify('progress', JSON.stringify([0, 0, 0, 0, seekFlush]));
+    seekFlush = 0;
+  }
   function cancelSeekReport() {
     clearTimeout(seekTimer);
     seekTimer = null;
   }
   function progress(request = 0) {
     cancelSeekReport();
+    const eligible = canReport && playingGeneration === generation &&
+      playback?.seekable && !playback.live && !pending && !accepted && !restoreTrack &&
+      !recovering && !resume && !video.error && video.currentSrc === current;
+    // The host already bounds the flush. Wait for the decoder's actual
+    // position rather than acknowledging a seek that hasn't landed yet.
+    if (request && video.seeking && eligible) {
+      seekFlush = request;
+      return;
+    }
     const duration = Math.round(video.duration * 1000);
     const position = Math.round(video.currentTime * 1000);
-    if (canReport && playingGeneration === generation && playback?.seekable && !playback.live &&
-        !pending && !accepted && !restoreTrack && !recovering && !resume &&
-        !video.error && !video.seeking && video.currentSrc === current &&
+    if (eligible && !video.seeking &&
         duration > 0 && duration <= 0xffffffff && position >= 0 && position <= duration &&
         (position > 0 || soughtAfterPlaying || video.ended)) {
       const sample = [playback.sequence, position, duration, video.ended ? 1 : 0];
@@ -450,8 +461,15 @@ const _mediaScript = r'''
     });
     video.addEventListener('seeking', cancelSeekReport);
     video.addEventListener('seeked', () => {
-      if (!canReport || playingGeneration !== generation || pending || resume) return;
+      if (video.seeking || playingGeneration !== generation || pending || resume) return;
       soughtAfterPlaying = true;
+      if (!canReport) return;
+      if (seekFlush) {
+        const request = seekFlush;
+        seekFlush = 0;
+        progress(request);
+        return;
+      }
       cancelSeekReport();
       seekTimer = setTimeout(() => progress(), 400);
     });
@@ -1200,12 +1218,23 @@ const _mediaScript = r'''
           forgetQueuePositions();
           command({action:'pause'});
         }
+        const wasReporting = canReport;
         canReport = value.progress === true && address.test(remote);
+        holdingHistory = !canReport && !!playback && value.pendingHistory === playback.sequence;
         if (!canReport) {
           cancelSeekReport();
-          playingGeneration = -1;
+          cancelSeekFlush();
+          // A replacement may be paused while its history revision opens.
+          // Preserve eligibility only for that acknowledged sequence.
+          if (!holdingHistory) {
+            playingGeneration = -1;
+            soughtAfterPlaying = false;
+          }
           lastReport = '';
-        } else rememberPlaying();
+        } else {
+          rememberPlaying();
+          if (!wasReporting && soughtAfterPlaying) progress();
+        }
         sleepDue();
         break;
       case 'sleep':
@@ -1430,7 +1459,7 @@ const _mediaScript = r'''
       preference.qualityHint = preferred.qualityHint || actual.qualityHint;
     }
     return {source:playback, preference, position, rate, play:intended && onStage,
-      reporting:canReport && playingGeneration === generation};
+      reporting:playingGeneration === generation};
   }
 
   // Selectors reflect the request. Report what is actually playing separately,
@@ -1477,7 +1506,7 @@ const _mediaScript = r'''
     trackTimer = setTimeout(() => {
       if (recovering && generation === restored) failure();
     }, 20000);
-    if (previous.reporting && canReport) playingGeneration = generation;
+    if (previous.reporting && (canReport || holdingHistory)) playingGeneration = generation;
   }
 
   function status(ok) {
@@ -1488,7 +1517,7 @@ const _mediaScript = r'''
     clearTimeout(deadline);
     if (ok) {
       accepted = restore;
-      if (restore.reporting && canReport) playingGeneration = generation;
+      if (restore.reporting && (canReport || holdingHistory)) playingGeneration = generation;
     } else rollback(restore);
     updateSelectors();
     timeline();
@@ -1501,7 +1530,7 @@ const _mediaScript = r'''
     if (pending) status(true);
     if (restoreTrack || recovering) {
       clearTimeout(trackTimer);
-      if (restoreTrack?.reporting && canReport) playingGeneration = generation;
+      if (restoreTrack?.reporting && (canReport || holdingHistory)) playingGeneration = generation;
       restoreTrack = null;
       recovering = false;
       updateSelectors();
@@ -1518,6 +1547,7 @@ const _mediaScript = r'''
     }
     playingGeneration = -1;
     cancelSeekReport();
+    cancelSeekFlush();
     if (pending) status(false);
     else if (restoreTrack) {
       const previous = restoreTrack;
@@ -1557,6 +1587,7 @@ const _mediaScript = r'''
     const rev = ++generation;
     cancelGesture();
     cancelSeekReport();
+    cancelSeekFlush();
     soughtAfterPlaying = false;
     scrubbing = canAdvance = false;
     clockStamp = '';
@@ -2085,6 +2116,7 @@ const _mediaScript = r'''
   });
   window.addEventListener('pagehide', () => {
     forgetQueuePositions();
+    cancelSeekFlush();
     if (canReport) progress();
     current = '';
     clearTimeout(deadline);

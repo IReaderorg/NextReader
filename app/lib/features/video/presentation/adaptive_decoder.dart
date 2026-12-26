@@ -249,11 +249,13 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   }
   async function fill(lane, version, allowSwitch = true) {
     const sb = lane.buffer;
+    const request = seekRevision;
     const time = target == null ? video.currentTime : target;
     const through = covers(sb.buffered, time);
     const horizon = Math.min(ahead, Math.max(4, capacity / (lane.track.bandwidth || 1)));
     if (sb.buffered.length && sb.buffered.start(0) < time - horizon * 2) {
       await change(sb, () => sb.remove(0, time - horizon));
+      if (request !== seekRevision) return false;
     }
     if (through - time > horizon) return false;
     const desired = select(lane.track.kind);
@@ -264,7 +266,6 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     const next = allowSwitch && !refreshing && wanted && wanted.id !== lane.track.id &&
       wanted.mime === lane.track.mime && nextPiece(wanted.segments, through);
     if (next && Math.abs(start(next) - through) < .05) {
-      const request = seekRevision;
       const revision = choiceRevision;
       const preference = selected;
       const current = () => !stop.aborted && version === epoch &&
@@ -329,6 +330,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       if (version !== epoch) return false;
       await append(sb, bytes);
       lane.initial = true;
+      if (request !== seekRevision) return false;
     }
     const seg = nextPiece(row.segments, through);
     if (!seg) {
@@ -341,9 +343,15 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       if (through === time && !plan.live) throw Error();
       return false;
     }
-    const request = seekRevision;
     const begin = performance.now();
-    const payload = await get(seg.url, false);
+    let payload;
+    try {
+      payload = await get(seg.url, false);
+    } catch (error) {
+      // The other lane may still be fetching when the user seeks again.
+      // Only fragment failures belong to a particular seek.
+      return {error, request};
+    }
     if (version !== epoch || request !== seekRevision || stop.aborted) return false;
     if (row !== lane.track && !lane.track.segments.some(part => part.id === seg.id)) {
       return false;
@@ -373,20 +381,26 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     if (pending) { schedule(120); return; }
     pending = true;
     const version = epoch;
+    const request = seekRevision;
     try {
       const progress = await Promise.all(lanes.map(lane =>
         fill(lane, version).catch(error => ({error}))));
       if (version !== epoch || stop.aborted) return;
-      const problem = progress.find(result => result && result.error);
+      const problem = progress.find(result => result && result.error &&
+        (result.request == null || result.request === seekRevision));
       if (problem) throw problem.error;
-      if (progress.some(Boolean)) retries = 0;
+      // seek() already scheduled the new position. Don't delay that pump
+      // or end the stream using the previous position's lane results.
+      if (request !== seekRevision) return;
+      const advanced = progress.includes(true);
+      if (advanced) retries = 0;
       ready();
       if (!plan.live && lanes.every(l => l.done) && ms.readyState === 'open' &&
           lanes.every(l => !l.buffer.updating)) {
         ms.endOfStream();
       }
       if (!lanes.every(l => l.done) && (!video.paused || target != null)) {
-        schedule(progress.some(Boolean) ? 0 : 550);
+        schedule(advanced ? 0 : 550);
       }
     } catch (error) {
       if (version !== epoch || stop.aborted) return;

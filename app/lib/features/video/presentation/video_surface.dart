@@ -479,6 +479,7 @@ class VideoSurface extends StatefulWidget {
     this.seekable = true,
     this.live = false,
     this.resumeMs = 0,
+    this.progressPending = false,
     this.onProgress,
     this.theater = false,
     this.hasOptions = false,
@@ -499,6 +500,7 @@ class VideoSurface extends StatefulWidget {
   final bool seekable;
   final bool live;
   final int resumeMs;
+  final bool progressPending;
   final void Function(int positionMs, int durationMs, bool ended)? onProgress;
   final bool theater;
   final bool hasOptions;
@@ -555,6 +557,9 @@ class _VideoSurfaceState extends State<VideoSurface>
               request >= 0 &&
               request <= 0xffffffff) {
         final controls = widget.controls;
+        // A zero duration acknowledges a flush with no sample. A real sample
+        // from the previous decoder cannot finish this stream's flush.
+        if (duration != 0 && stream != controls._playingSequence) return;
         if (request != 0) {
           final sample = _sample;
           if (request != _request || sample == null || sample.isCompleted) {
@@ -562,11 +567,7 @@ class _VideoSurfaceState extends State<VideoSurface>
           }
           sample.complete();
         }
-        // A zero duration acknowledges an explicit flush with no new sample.
-        if (duration == 0 ||
-            controls._pending != null ||
-            stream != controls._playingSequence ||
-            !_trackable) {
+        if (duration == 0 || controls._pending != null || !_trackable) {
           return;
         }
         widget.onProgress!(position, duration, end == 1);
@@ -648,6 +649,8 @@ class _VideoSurfaceState extends State<VideoSurface>
             'active': _acceptsInput,
             'onStage': _onStage && !_background,
             'progress': _trackable,
+            if (widget.progressPending && _canResume && sequence != 0)
+              'pendingHistory': sequence,
           })
           .catchError((Object _) {}),
     );
@@ -668,6 +671,7 @@ class _VideoSurfaceState extends State<VideoSurface>
         (widget.onAction == null) != (oldWidget.onAction == null) ||
         widget.hasCaptions != oldWidget.hasCaptions ||
         widget.busy != oldWidget.busy ||
+        widget.progressPending != oldWidget.progressPending ||
         widget.onProgress != oldWidget.onProgress) {
       _syncView(sections: sections);
     }
