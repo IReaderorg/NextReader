@@ -1,6 +1,22 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareServerBehind => _text(
+    'libraryCare.libraryCareServerBehind',
+    'The saved server position is behind the saved local position.',
+  );
+
+  String get libraryCareServerAhead => _text(
+    'libraryCare.libraryCareServerAhead',
+    'The saved server position is ahead of the saved local position.',
+  );
+
+  String libraryCareOtherConflictChoices(int count) => _text(
+    'libraryCare.libraryCareOtherConflictChoices',
+    'Only this conflict will be resolved. Other unconfirmed choices will be cleared ({0}). Those conflicts will remain open.',
+    [formatNumber(count)],
+  );
+
   String get libraryCareModelUnlisted => _text(
     'libraryCare.libraryCareModelUnlisted',
     'Your current model is missing from this list. Its ID is unchanged.',

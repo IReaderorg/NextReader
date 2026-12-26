@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCareServerBehind": {
+    "en": "The saved server position is behind the saved local position.",
+    "es": "La posición guardada en el servidor está por detrás de la guardada en este dispositivo.",
+    "fa": "موقعیت ذخیره‌شده در سرور از موقعیت ذخیره‌شده در این دستگاه عقب‌تر است.",
+    "ar": "موضع القراءة المحفوظ على الخادم أقل تقدمًا من الموضع المحفوظ على هذا الجهاز."
+  },
+  "libraryCare.libraryCareServerAhead": {
+    "en": "The saved server position is ahead of the saved local position.",
+    "es": "La posición guardada en el servidor está por delante de la guardada en este dispositivo.",
+    "fa": "موقعیت ذخیره‌شده در سرور از موقعیت ذخیره‌شده در این دستگاه جلوتر است.",
+    "ar": "موضع القراءة المحفوظ على الخادم أكثر تقدمًا من الموضع المحفوظ على هذا الجهاز."
+  },
+  "libraryCare.libraryCareOtherConflictChoices": {
+    "en": "Only this conflict will be resolved. Other unconfirmed choices will be cleared ({0}). Those conflicts will remain open.",
+    "es": "Solo se resolverá este conflicto. Se borrarán las demás decisiones sin confirmar ({0}). Esos conflictos seguirán pendientes.",
+    "fa": "فقط این تعارض حل می‌شود. سایر انتخاب‌های تأییدنشده ({0}) پاک می‌شوند و تعارض‌های مربوط به آن‌ها حل‌نشده می‌مانند.",
+    "ar": "سيُحل هذا التعارض وحده. ستُمسح الخيارات الأخرى غير المؤكدة ({0}) وستبقى تعارضاتها معلّقة."
+  },
   "libraryCare.libraryCareModelUnlisted": {
     "en": "Your current model is missing from this list. Its ID is unchanged.",
     "es": "Tu modelo actual no aparece en esta lista. Se conserva su ID.",

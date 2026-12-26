@@ -414,7 +414,7 @@ class _CloudPanelState extends State<_CloudPanel> {
     final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
     final labels = MaterialLocalizations.of(context);
     return context.l10n.cloudStamp(
-      labels.formatMediumDate(date),
+      labels.formatShortDate(date),
       labels.formatTimeOfDay(
         TimeOfDay.fromDateTime(date),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
@@ -430,6 +430,29 @@ class _CloudPanelState extends State<_CloudPanel> {
         s.libraryCareNoPosition,
       if (row.updatedAtMs > 0 && row.updatedAtMs <= 8640000000000000)
         _stamp(row.updatedAtMs),
+    ].join('\n');
+  }
+
+  String _remotePosition(AppStrings s, CloudConflict conflict) {
+    final local = conflict.local;
+    final remote = conflict.remote;
+    final label = s.cloudRemotePosition(_position(s, remote));
+    final here = local.chapter;
+    final there = remote.chapter;
+    final from = local.progress;
+    final to = remote.progress;
+    if (conflict.kind != CloudEntity.book || here == null || there == null ||
+        from == null || to == null) return label;
+
+    // Compare the saved coordinates before rounding. A newer timestamp
+    // doesn't necessarily mean a later position in the book.
+    if (here == there && from == to) return label;
+    final earlier = there < here || (there == here && to < from);
+    return [
+      label,
+      earlier ? s.libraryCareServerBehind : s.libraryCareServerAhead,
+      if (here == there && (from * 100).round() == (to * 100).round())
+        s.libraryCarePeerRounded,
     ].join('\n');
   }
 
@@ -504,21 +527,28 @@ class _CloudPanelState extends State<_CloudPanel> {
     final valid = _queueSessionFor(state);
     if (_busy || !valid() || _queueStale ||
         !_canChoose(conflict, choice) || _choices[conflict] != choice) return;
+    final index = state.conflicts.indexOf(conflict);
+    if (index < 0) return;
+    final otherChoices = _choices.length <= 1
+        ? 0
+        : state.conflicts.where(_choices.containsKey).length - 1;
     final action = _choiceLabel(s, conflict, choice);
     final approved = await _confirm(
       context,
       s.libraryCareReviewDecision,
       [
         s.cloudLocalPosition(_position(s, conflict.local)),
-        s.cloudRemotePosition(_position(s, conflict.remote)),
+        _remotePosition(s, conflict),
         _effect(s, conflict, choice),
+        if (otherChoices > 0) s.libraryCareOtherConflictChoices(otherChoices),
       ].join('\n\n'),
       action,
       subject: _conflictTitle(s, conflict),
       onRoute: (route) => _reviewRoute = route,
     );
     _reviewRoute = null;
-    if (!approved || !valid() || _choices[conflict] != choice) return;
+    if (!approved || !valid() || _choices[conflict] != choice ||
+        index >= state.conflicts.length || state.conflicts[index] != conflict) return;
     await _runQueue(
       state,
       () => widget.store.resolve(state.revision, conflict.id, choice),
@@ -565,7 +595,7 @@ class _CloudPanelState extends State<_CloudPanel> {
                   title: Text(_choiceLabel(s, conflict, choice)),
                   subtitle: Text(choice == CloudChoice.local
                       ? s.cloudLocalPosition(_position(s, conflict.local))
-                      : s.cloudRemotePosition(_position(s, conflict.remote))),
+                      : _remotePosition(s, conflict)),
                 ),
             ],
           ),
