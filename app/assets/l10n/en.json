@@ -3216,6 +3216,11 @@
     "one": "{0} char",
     "other": "{0} chars"
   },
+  "savedTranslation.search": "Search by title, chapter number or language",
+  "savedTranslation.changed": "The saved translation changed. Review it again before deleting.",
+  "savedTranslation.upgrade": "Update the server to search saved translations and safely delete them.",
+  "savedTranslation.queryLength": "Use up to 256 characters.",
+  "savedTranslation.legacyList": "Show the full list",
   "securityExtra.adultSetup": "Set up App Lock first, then enable authentication for 18+ sources.",
   "securityExtra.guideTitle": "Security guide",
   "securityExtra.guideSummary": "Protect your library on a shared device",

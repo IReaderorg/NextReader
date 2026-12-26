@@ -44,6 +44,14 @@ pub(super) fn call(
         }
         "tracking_accounts" => only(&["inspectStored", "bookId"])?,
         "translation_page" => only(&["inspectStored", "bookId", "offset", "limit"])?,
+        "translation_search_page" => only(&[
+            "inspectStored",
+            "bookId",
+            "offset",
+            "limit",
+            "query",
+            "chapterNumber",
+        ])?,
         "translation_state" if inspect => {
             only(&["inspectStored", "bookId", "chapterIndex", "replaceExisting"])?
         }
@@ -71,7 +79,7 @@ pub(super) fn call(
                     opt_bool(args, "replaceExisting")?.unwrap_or(false),
                 )?);
             }
-            "translation_page" => (),
+            "translation_page" | "translation_search_page" => (),
             _ => return Err(REJECTED.into()),
         }
     }
@@ -100,6 +108,7 @@ pub(super) fn call(
         }
         "reading_preferences"
         | "translation_page"
+        | "translation_search_page"
         | "translation_state"
         | "speech_profiles_load"
         | "sync_config_load"

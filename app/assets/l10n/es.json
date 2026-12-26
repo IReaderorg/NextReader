@@ -3216,6 +3216,11 @@
     "one": "{0} carácter",
     "other": "{0} caracteres"
   },
+  "savedTranslation.search": "Buscar por título, número de capítulo o idioma",
+  "savedTranslation.changed": "La traducción guardada cambió. Revísala antes de eliminarla.",
+  "savedTranslation.upgrade": "Actualiza el servidor para buscar traducciones guardadas y eliminarlas con seguridad.",
+  "savedTranslation.queryLength": "Usa un máximo de 256 caracteres.",
+  "savedTranslation.legacyList": "Mostrar la lista completa",
   "securityExtra.adultSetup": "Configura el bloqueo de la aplicación antes de activar la autenticación para fuentes de adultos.",
   "securityExtra.guideTitle": "Guía de seguridad",
   "securityExtra.guideSummary": "Protege tu biblioteca en dispositivos compartidos",

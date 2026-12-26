@@ -199,5 +199,35 @@
       "many": "{0} حرفًا",
       "other": "{0} حرف"
     }
+  },
+  "savedTranslation.search": {
+    "en": "Search by title, chapter number or language",
+    "es": "Buscar por título, número de capítulo o idioma",
+    "fa": "جست‌وجو با عنوان، شمارهٔ فصل یا زبان",
+    "ar": "البحث بالعنوان أو رقم الفصل أو اللغة"
+  },
+  "savedTranslation.changed": {
+    "en": "The saved translation changed. Review it again before deleting.",
+    "es": "La traducción guardada cambió. Revísala antes de eliminarla.",
+    "fa": "ترجمهٔ ذخیره‌شده تغییر کرد. پیش از حذف، دوباره آن را بررسی کنید.",
+    "ar": "تغيّرت الترجمة المحفوظة. راجعها مجددًا قبل حذفها."
+  },
+  "savedTranslation.upgrade": {
+    "en": "Update the server to search saved translations and safely delete them.",
+    "es": "Actualiza el servidor para buscar traducciones guardadas y eliminarlas con seguridad.",
+    "fa": "برای جست‌وجو و حذف امن ترجمه‌های ذخیره‌شده، سرور را به‌روز کنید.",
+    "ar": "حدّث الخادم للبحث في الترجمات المحفوظة وحذفها بأمان."
+  },
+  "savedTranslation.queryLength": {
+    "en": "Use up to 256 characters.",
+    "es": "Usa un máximo de 256 caracteres.",
+    "fa": "حداکثر ۲۵۶ نویسه وارد کنید.",
+    "ar": "استخدم ما يصل إلى 256 حرفًا."
+  },
+  "savedTranslation.legacyList": {
+    "en": "Show the full list",
+    "es": "Mostrar la lista completa",
+    "fa": "نمایش فهرست کامل",
+    "ar": "عرض القائمة الكاملة"
   }
 }

@@ -3788,6 +3788,33 @@ Future<TranslationRecord?> translationGet({
   return result == null ? null : _one(result, TranslationRecord.fromJson);
 }
 
+Future<List<TranslationSummary>> translationSearchPage({
+  required String db,
+  int? bookId,
+  required String query,
+  int? chapterNumber,
+  required int offset,
+  required int limit,
+  required bool inspectStored,
+}) async {
+  try {
+    final rows = await httpApiClient.call('translation_search_page', {
+      'bookId': bookId,
+      'query': query,
+      'chapterNumber': chapterNumber,
+      'offset': offset,
+      'limit': limit,
+      'inspectStored': inspectStored,
+    });
+    return _many(rows, TranslationSummary.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'translation_search_page'") {
+      rethrow;
+    }
+    throw const RpcFailure('translation.upgrade');
+  }
+}
+
 Future<List<TranslationSummary>> translationPage({
   required String db,
   int? bookId,
@@ -3811,6 +3838,40 @@ Future<List<TranslationSummary>> translationList({
   await httpApiClient.call('translation_list', {'bookId': bookId}),
   TranslationSummary.fromJson,
 );
+
+Future<String> translationReviewDelete({
+  required String db,
+  required TranslationSummary expected,
+}) async {
+  try {
+    return await httpApiClient.call('translation_review_delete', {
+      'expected': expected.toJson(),
+    }) as String;
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'translation_review_delete'") {
+      rethrow;
+    }
+    throw const RpcFailure('translation.upgrade');
+  }
+}
+
+Future<void> translationDeleteReviewed({
+  required String db,
+  required TranslationSummary expected,
+  required String previewId,
+}) async {
+  try {
+    await httpApiClient.call('translation_delete_reviewed', {
+      'expected': expected.toJson(),
+      'previewId': previewId,
+    });
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'translation_delete_reviewed'") {
+      rethrow;
+    }
+    throw const RpcFailure('translation.upgrade');
+  }
+}
 
 Future<void> translationDelete({
   required String db,

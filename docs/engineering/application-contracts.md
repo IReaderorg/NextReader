@@ -15,6 +15,11 @@ The reader previews the number of entries affected by clearing History or Update
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.
 
+Saved translations use `translation_search_page` for metadata and
+`translation_review_delete` followed by `translation_delete_reviewed`
+for one chapter. The UI offers an explicit read-only listing on earlier
+servers. Only paged search is exposed to the terminal.
+
 The notebook uses `find_annotations` for filtered pages and `chapter_page`
 for book-specific bookmarks. The terminal uses `annotation_search_page`
 to omit private content by default. Older servers can still list unfiltered

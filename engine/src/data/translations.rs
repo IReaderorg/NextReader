@@ -1,15 +1,23 @@
 //! The reader and Windows server share a single saved chapter store.
-use super::sqlite::{SqliteLibrary, db_error};
+use super::{
+    collection_page,
+    sqlite::{SqliteLibrary, db_error},
+};
+use crate::domain::collection_page::{INVALID, LIMIT, validate_page};
+use crate::domain::hex_digest;
 use crate::domain::translations::{
     MAX_TEXT_BYTES, TranslationRecord, TranslationSummary, source_hash,
 };
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, Row, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 
 mod legacy;
 pub(super) use legacy::{migrate as migrate_in, protect_new_library};
 
 const MAX_ORIGINAL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_SUMMARIES: usize = 100_000;
+const CHANGED: &str = "translation.changed";
+const STORAGE: &str = "translation.storage";
 
 fn library(db: &str) -> Result<SqliteLibrary, String> {
     let mut library = SqliteLibrary::open(db)?;
@@ -172,14 +180,37 @@ pub fn page(
     limit: u32,
     inspect_stored: bool,
 ) -> Result<Vec<TranslationSummary>, String> {
-    crate::domain::collection_page::validate_page(offset, limit)?;
+    prepare_page(db, book_id, offset, limit, inspect_stored)?;
+    collection_page::read(db, |conn| list_in(conn, book_id, offset, limit))
+}
+
+fn prepare_page(
+    db: &str,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+    inspect_stored: bool,
+) -> Result<(), String> {
+    validate_page(offset, limit)?;
     if book_id == Some(0) {
-        return Err("collection.invalid".into());
+        return Err(INVALID.into());
     }
     if !inspect_stored {
-        migrate(db).map_err(|_| "translation.storage")?;
+        migrate(db).map_err(|_| STORAGE)?;
     }
-    super::collection_page::read(db, |conn| list_in(conn, book_id, offset, limit))
+    Ok(())
+}
+
+fn summary(row: &Row<'_>) -> rusqlite::Result<TranslationSummary> {
+    Ok(TranslationSummary {
+        book_id: row.get(0)?,
+        chapter_index: row.get(1)?,
+        title: row.get(2)?,
+        source_lang: row.get(3)?,
+        target_lang: row.get(4)?,
+        updated_at_ms: row.get(5)?,
+        char_count: row.get(6)?,
+    })
 }
 fn list_in(
     conn: &Connection,
@@ -201,17 +232,186 @@ fn list_in(
         if summaries.len() == MAX_SUMMARIES {
             return Err("Too many saved translations. Open one book at a time.".into());
         }
-        summaries.push(TranslationSummary {
-            book_id: row.get(0).map_err(db_error)?,
-            chapter_index: row.get(1).map_err(db_error)?,
-            title: row.get(2).map_err(db_error)?,
-            source_lang: row.get(3).map_err(db_error)?,
-            target_lang: row.get(4).map_err(db_error)?,
-            updated_at_ms: row.get(5).map_err(db_error)?,
-            char_count: row.get(6).map_err(db_error)?,
-        });
+        summaries.push(summary(row).map_err(db_error)?);
     }
     Ok(summaries)
+}
+
+fn bounded_text<'a>(row: &'a Row<'_>, column: usize, limit: usize) -> Option<&'a str> {
+    let value = row.get_ref(column).ok()?.as_str().ok()?;
+    (value.len() <= limit).then_some(value)
+}
+
+fn matches_metadata(row: &Row<'_>, literal: &regex::Regex) -> Result<bool, String> {
+    let title = bounded_text(row, 2, 2048).ok_or(collection_page::STORAGE)?;
+    if literal.is_match(title) {
+        return Ok(true);
+    }
+    for column in [3, 4] {
+        let language = bounded_text(row, column, 32).ok_or(collection_page::STORAGE)?;
+        if literal
+            .find(language)
+            .is_some_and(|hit| hit.start() == 0 && hit.end() == language.len())
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Match the title, an entire language code, or a separately normalized
+/// one-based chapter number. Both queries use covering metadata indexes.
+pub fn search_page(
+    db: &str,
+    book_id: Option<u32>,
+    query: String,
+    chapter_number: Option<u32>,
+    offset: u32,
+    limit: u32,
+    inspect_stored: bool,
+) -> Result<Vec<TranslationSummary>, String> {
+    if query.chars().nth(256).is_some() || query.contains('\0') || chapter_number == Some(0) {
+        return Err(INVALID.into());
+    }
+    let query = query.trim();
+    if query.is_empty() && chapter_number.is_none() {
+        return page(db, book_id, offset, limit, inspect_stored);
+    }
+    let ordinal = chapter_number.map(|number| number - 1);
+    let literal = if query.is_empty() {
+        None
+    } else {
+        Some(
+            regex::RegexBuilder::new(&regex::escape(query))
+                .case_insensitive(true)
+                .size_limit(1 << 20)
+                .build()
+                .map_err(|_| INVALID)?,
+        )
+    };
+    prepare_page(db, book_id, offset, limit, inspect_stored)?;
+    collection_page::read(db, |conn| {
+        let sql = if book_id.is_some() { BY_BOOK } else { ALL };
+        let mut stmt = conn.prepare(sql).map_err(collection_page::storage)?;
+        let mut rows = stmt
+            .query(rusqlite::params_from_iter(book_id))
+            .map_err(collection_page::storage)?;
+        let mut skip = offset;
+        let mut result = Vec::with_capacity(limit as usize);
+        for scanned in 0..=MAX_SUMMARIES {
+            let Some(row) = rows.next().map_err(collection_page::storage)? else {
+                break;
+            };
+            if scanned == MAX_SUMMARIES {
+                return Err(LIMIT.into());
+            }
+            let index: u32 = row.get(1).map_err(collection_page::storage)?;
+            if ordinal != Some(index) {
+                let Some(pattern) = literal.as_ref() else {
+                    continue;
+                };
+                if !matches_metadata(row, pattern)? {
+                    continue;
+                }
+            }
+            if skip > 0 {
+                skip -= 1;
+            } else {
+                result.push(summary(row).map_err(collection_page::storage)?);
+            }
+            if result.len() == limit as usize || (book_id.is_some() && literal.is_none()) {
+                break;
+            }
+        }
+        Ok(result)
+    })
+}
+
+/// Check the displayed summary and borrow only this record's private fields.
+/// A queue replacement can keep the same timestamp and UTF-16 length.
+fn deletion_id(conn: &Connection, expected: &TranslationSummary) -> Result<String, String> {
+    if expected.book_id == 0
+        || expected.title.len() > 2048
+        || expected.source_lang.len() > 32
+        || expected.target_lang.len() > 32
+        || !(1..=MAX_TEXT_BYTES as u32).contains(&expected.char_count)
+    {
+        return Err(CHANGED.into());
+    }
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT source_hash,text FROM saved_translations
+             WHERE book_id=?1 AND ordinal=?2 AND updated_at_ms=?3 AND char_count=?4
+             AND title=?5 AND source_lang=?6 AND target_lang=?7
+             AND octet_length(source_hash)<=128 AND octet_length(text) BETWEEN 1 AND ?8",
+        )
+        .map_err(|_| STORAGE)?;
+    let mut rows = statement
+        .query(params![
+            expected.book_id,
+            expected.chapter_index,
+            expected.updated_at_ms,
+            expected.char_count,
+            expected.title,
+            expected.source_lang,
+            expected.target_lang,
+            MAX_TEXT_BYTES as u32,
+        ])
+        .map_err(|_| STORAGE)?;
+    let row = rows.next().map_err(|_| STORAGE)?.ok_or(CHANGED)?;
+    let original = bounded_text(row, 0, 128).ok_or(CHANGED)?;
+    let text = bounded_text(row, 1, MAX_TEXT_BYTES).ok_or(CHANGED)?;
+    let mut digest = Sha256::new();
+    digest.update(b"translation.delete.v1\0");
+    digest.update(expected.book_id.to_be_bytes());
+    digest.update(expected.chapter_index.to_be_bytes());
+    digest.update(expected.updated_at_ms.to_be_bytes());
+    digest.update(expected.char_count.to_be_bytes());
+    for field in [
+        expected.title.as_str(),
+        expected.source_lang.as_str(),
+        expected.target_lang.as_str(),
+        original,
+        text,
+    ] {
+        digest.update((field.len() as u64).to_be_bytes());
+        digest.update(field.as_bytes());
+    }
+    Ok(hex_digest(&digest.finalize()))
+}
+
+pub fn review_delete(db: &str, expected: TranslationSummary) -> Result<String, String> {
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
+    deletion_id(library.connection(), &expected)
+}
+
+pub fn delete_reviewed(
+    db: &str,
+    expected: TranslationSummary,
+    preview_id: String,
+) -> Result<(), String> {
+    if preview_id.len() != 64 {
+        return Err(CHANGED.into());
+    }
+    // Neither review nor confirmation may create a library or migrate files.
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| STORAGE)?;
+    if deletion_id(&tx, &expected)? != preview_id {
+        return Err(CHANGED.into());
+    }
+    let removed = tx
+        .execute(
+            "DELETE FROM saved_translations WHERE book_id=?1 AND ordinal=?2",
+            params![expected.book_id, expected.chapter_index],
+        )
+        .map_err(|_| STORAGE)?;
+    if removed != 1 {
+        return Err(CHANGED.into());
+    }
+    tx.commit().map_err(|_| STORAGE.into())
 }
 
 pub fn delete(db: &str, book_id: u32, chapter_index: Option<u32>) -> Result<(), String> {

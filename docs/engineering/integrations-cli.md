@@ -12,11 +12,14 @@ nextreader glossary list --book 42
 nextreader translate --book 42 --chapter 10 --target fa --dry-run
 nextreader translate --book 42 --chapter 10 --target fa --consent
 nextreader translation list --book 42
+nextreader translation list --book 42 --search lighthouse
 nextreader translation queue
 nextreader translation retry --id "$JOB" --target fa --consent
 ```
 
 `rules list` includes all rule kinds. `glossary list` filters to glossary entries. The optional book filter includes global entries. Both commands omit terms, expressions, notes and replacements. Pass `--revision` to pin the settings revision. The requested target must match the saved target. Changing providers, source text or rules can invalidate a pending retry. Review the current settings and start a fresh job when needed.
+
+Saved translation search matches a chapter title, language code or one-based chapter number before paging. It returns summary metadata. Keep private terms out of shell arguments.
 
 Translation submits the original chapter to the saved endpoint. Add `--glossary` to include applicable entries. Each command waits for one durable job. It never joins an existing job for that chapter, resumes a paused queue or reveals foreground reader work. Use `--yes` only to replace an existing saved translation or explicitly recover an interrupted job after confirming its previous process has stopped. A retry preserves the job ID, glossary selection and valid checkpoints. It can incur another provider charge for an unfinished batch. The CLI reports success only after the result is saved. It omits original and translated text.
 

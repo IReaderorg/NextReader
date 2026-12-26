@@ -2120,6 +2120,21 @@ pub fn translation_list(
     translations::list(&db, book_id)
 }
 
+pub fn translation_review_delete(
+    db: String,
+    expected: TranslationSummary,
+) -> Result<String, String> {
+    translations::review_delete(&db, expected)
+}
+
+pub fn translation_delete_reviewed(
+    db: String,
+    expected: TranslationSummary,
+    preview_id: String,
+) -> Result<(), String> {
+    translations::delete_reviewed(&db, expected, preview_id)
+}
+
 pub fn translation_delete(
     db: String,
     book_id: u32,
@@ -3055,6 +3070,26 @@ pub fn translation_inspect(
 ) -> Result<TranslationState, String> {
     translation_service::inspect(&db, book_id, chapter_index, replace_existing)
 }
+pub fn translation_search_page(
+    db: String,
+    book_id: Option<u32>,
+    query: String,
+    chapter_number: Option<u32>,
+    offset: u32,
+    limit: u32,
+    inspect_stored: bool,
+) -> Result<Vec<TranslationSummary>, String> {
+    translations::search_page(
+        &db,
+        book_id,
+        query,
+        chapter_number,
+        offset,
+        limit,
+        inspect_stored,
+    )
+}
+
 pub fn translation_page(
     db: String,
     book_id: Option<u32>,

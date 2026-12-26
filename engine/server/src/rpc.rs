@@ -2448,6 +2448,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::cloud_status(db())?)
         }
+        "translation_search_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_search_page(
+                db(),
+                opt_u32(params, "bookId")?,
+                string(params, "query")?,
+                opt_u32(params, "chapterNumber")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+                opt_bool(params, "inspectStored")?.unwrap_or(false),
+            )?)
+        }
         "translation_page" => {
             let _guard = lock(&state.db_lock);
             encode(api::translation_page(
@@ -2531,6 +2543,21 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "translation_list" => {
             let _guard = lock(&state.db_lock);
             encode(api::translation_list(db(), opt_u32(params, "bookId")?)?)
+        }
+        "translation_review_delete" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_review_delete(
+                db(),
+                typed(params, "expected")?,
+            )?)
+        }
+        "translation_delete_reviewed" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_delete_reviewed(
+                db(),
+                typed(params, "expected")?,
+                string(params, "previewId")?,
+            )?)
         }
         "translation_delete" => {
             let _guard = lock(&state.db_lock);

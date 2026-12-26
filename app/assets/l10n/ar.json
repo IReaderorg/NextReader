@@ -3284,6 +3284,11 @@
     "many": "{0} حرفًا",
     "other": "{0} حرف"
   },
+  "savedTranslation.search": "البحث بالعنوان أو رقم الفصل أو اللغة",
+  "savedTranslation.changed": "تغيّرت الترجمة المحفوظة. راجعها مجددًا قبل حذفها.",
+  "savedTranslation.upgrade": "حدّث الخادم للبحث في الترجمات المحفوظة وحذفها بأمان.",
+  "savedTranslation.queryLength": "استخدم ما يصل إلى 256 حرفًا.",
+  "savedTranslation.legacyList": "عرض القائمة الكاملة",
   "securityExtra.adultSetup": "أعدّ قفل التطبيق أولاً ثم فعّل التحقق لمصادر البالغين.",
   "securityExtra.guideTitle": "دليل الأمان",
   "securityExtra.guideSummary": "حماية المكتبة على جهاز مشترك",

@@ -3170,6 +3170,11 @@
   "savedTranslation.characters": {
     "other": "{0} نویسه"
   },
+  "savedTranslation.search": "جست‌وجو با عنوان، شمارهٔ فصل یا زبان",
+  "savedTranslation.changed": "ترجمهٔ ذخیره‌شده تغییر کرد. پیش از حذف، دوباره آن را بررسی کنید.",
+  "savedTranslation.upgrade": "برای جست‌وجو و حذف امن ترجمه‌های ذخیره‌شده، سرور را به‌روز کنید.",
+  "savedTranslation.queryLength": "حداکثر ۲۵۶ نویسه وارد کنید.",
+  "savedTranslation.legacyList": "نمایش فهرست کامل",
   "securityExtra.adultSetup": "ابتدا قفل برنامه و سپس احراز هویت برای منابع بزرگسالان را فعال کنید.",
   "securityExtra.guideTitle": "راهنمای امنیت",
   "securityExtra.guideSummary": "محافظت از کتابخانه در دستگاه مشترک",

@@ -21,7 +21,13 @@ use zeroize::Zeroizing;
 #[derive(Subcommand)]
 pub(crate) enum TranslationCommand {
     /// List saved translations without returning private chapter text.
-    List(ListArgs),
+    List {
+        #[command(flatten)]
+        args: ListArgs,
+        /// Match a title, one-based chapter number or exact language code.
+        #[arg(long)]
+        search: Option<String>,
+    },
     /// List persistent jobs and their retry IDs. Foreground UI work stays private.
     Queue(ListArgs),
     /// Resume a failed or cancelled job under its original settings and glossary choice.
@@ -225,15 +231,31 @@ pub(crate) fn run(ctx: &Context, command: TranslationCommand) -> CliResult<Value
             queue["paused"] = json!(state.paused);
             Ok(queue)
         }
-        TranslationCommand::List(args) => {
-            let params = json!({
+        TranslationCommand::List { args, search } => {
+            let mut params = json!({
                 "bookId": args.book,
                 "offset": args.offset,
                 "limit": ctx.page_size,
                 "inspectStored": ctx.dry_run
             });
-            let rows: Vec<TranslationSummary> =
-                serde_json::from_value(ctx.rpc("translation_page", params)?)?;
+            let result = if let Some(term) = search {
+                let text = term.trim();
+                if text.is_empty() || text.chars().count() > 256 {
+                    return Err(CliError::new("invalid_input"));
+                }
+                let chapter = text
+                    .strip_prefix('#')
+                    .unwrap_or(text)
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|number| *number > 0);
+                params["query"] = json!(text);
+                params["chapterNumber"] = json!(chapter);
+                ctx.rpc("translation_search_page", params)?
+            } else {
+                ctx.rpc("translation_page", params)?
+            };
+            let rows: Vec<TranslationSummary> = serde_json::from_value(result)?;
             let end = args
                 .offset
                 .checked_add(ctx.page_size)

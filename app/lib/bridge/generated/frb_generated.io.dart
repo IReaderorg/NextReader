@@ -429,6 +429,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TranslationRequest dco_decode_box_autoadd_translation_request(dynamic raw);
 
   @protected
+  TranslationSummary dco_decode_box_autoadd_translation_summary(dynamic raw);
+
+  @protected
   TranslationTuning dco_decode_box_autoadd_translation_tuning(dynamic raw);
 
   @protected
@@ -2542,6 +2545,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranslationRequest sse_decode_box_autoadd_translation_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationSummary sse_decode_box_autoadd_translation_summary(
     SseDeserializer deserializer,
   );
 
@@ -5235,6 +5243,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_translation_request(
     TranslationRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_translation_summary(
+    TranslationSummary self,
     SseSerializer serializer,
   );
 

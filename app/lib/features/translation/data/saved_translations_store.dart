@@ -9,7 +9,7 @@ SavedTranslationRepository createSavedTranslationRepository() => useTestStores
 
 /// Native and web use the same library database and chapter matching policy.
 final class EngineSavedTranslationRepository
-    implements SavedTranslationRepository {
+    implements SavedTranslationRepository, SavedTranslationIndex {
   EngineSavedTranslationRepository({String? database})
     : _location = EngineDatabase(database);
   final EngineDatabase _location;
@@ -59,22 +59,83 @@ final class EngineSavedTranslationRepository
     original: original,
   );
 
-  @override
-  Future<List<SavedTranslationSummary>> list({int? bookId}) async {
-    final entries = await api.translationList(db: await _db, bookId: bookId);
-    return [
-      for (final entry in entries)
-        SavedTranslationSummary(
-          bookId: entry.bookId,
-          chapterIndex: entry.chapterIndex,
-          title: entry.title,
-          sourceLang: entry.sourceLang,
-          targetLang: entry.targetLang,
-          updatedAtMs: entry.updatedAtMs,
-          charCount: entry.charCount,
-        ),
-    ];
+  List<SavedTranslationSummary> _summaries(List<wire.TranslationSummary> entries) => [
+    for (final entry in entries)
+      SavedTranslationSummary(
+        bookId: entry.bookId,
+        chapterIndex: entry.chapterIndex,
+        title: entry.title,
+        sourceLang: entry.sourceLang,
+        targetLang: entry.targetLang,
+        updatedAtMs: entry.updatedAtMs,
+        charCount: entry.charCount,
+      ),
+  ];
+
+  wire.TranslationSummary _expected(SavedTranslationSummary entry) =>
+      wire.TranslationSummary(
+        bookId: entry.bookId,
+        chapterIndex: entry.chapterIndex,
+        title: entry.title,
+        sourceLang: entry.sourceLang,
+        targetLang: entry.targetLang,
+        updatedAtMs: entry.updatedAtMs,
+        charCount: entry.charCount,
+      );
+
+  Future<T> _indexed<T>(Future<T> Function(String db) call) async {
+    try {
+      return await call(await _db);
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'translation.changed' => SavedTranslationIndexIssue.changed,
+        'translation.upgrade' => SavedTranslationIndexIssue.upgrade,
+        _ => null,
+      };
+      if (issue == null) rethrow;
+      Error.throwWithStackTrace(issue, stack);
+    }
   }
+
+  @override
+  Future<List<SavedTranslationSummary>> list({int? bookId}) async =>
+      _summaries(await api.translationList(db: await _db, bookId: bookId));
+
+  @override
+  Future<List<SavedTranslationSummary>> searchSaved({
+    int? bookId,
+    required String query,
+    int? chapterNumber,
+    int offset = 0,
+    int limit = 50,
+  }) async => _summaries(
+    await _indexed(
+      (db) => api.translationSearchPage(
+        db: db,
+        bookId: bookId,
+        query: query,
+        chapterNumber: chapterNumber,
+        offset: offset,
+        limit: limit,
+        inspectStored: false,
+      ),
+    ),
+  );
+
+  @override
+  Future<String> reviewDelete(SavedTranslationSummary expected) => _indexed(
+    (db) => api.translationReviewDelete(db: db, expected: _expected(expected)),
+  );
+
+  @override
+  Future<void> deleteReviewed(SavedTranslationSummary expected, String previewId) =>
+      _indexed(
+        (db) => api.translationDeleteReviewed(
+          db: db,
+          expected: _expected(expected),
+          previewId: previewId,
+        ),
+      );
 
   @override
   Future<void> delete(int bookId, {int? chapterIndex}) async =>

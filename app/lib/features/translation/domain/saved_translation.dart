@@ -56,3 +56,22 @@ abstract interface class SavedTranslationRepository {
   Future<List<SavedTranslationSummary>> list({int? bookId});
   Future<void> delete(int bookId, {int? chapterIndex});
 }
+
+enum SavedTranslationIndexIssue { changed, upgrade }
+
+/// Optional engine-backed search and deletion of a reviewed chapter version.
+abstract interface class SavedTranslationIndex {
+  Future<List<SavedTranslationSummary>> searchSaved({
+    int? bookId,
+    required String query,
+    int? chapterNumber,
+    int offset = 0,
+    int limit = 50,
+  });
+
+  Future<String> reviewDelete(SavedTranslationSummary expected);
+
+  /// Use the same summary and opaque preview returned for the confirmation.
+  /// A changed entry must be reviewed again before it can be removed.
+  Future<void> deleteReviewed(SavedTranslationSummary expected, String previewId);
+}

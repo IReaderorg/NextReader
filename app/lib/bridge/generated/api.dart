@@ -2574,6 +2574,24 @@ Future<List<TranslationSummary>> translationList({
   int? bookId,
 }) => RustLib.instance.api.crateApiTranslationList(db: db, bookId: bookId);
 
+Future<String> translationReviewDelete({
+  required String db,
+  required TranslationSummary expected,
+}) => RustLib.instance.api.crateApiTranslationReviewDelete(
+  db: db,
+  expected: expected,
+);
+
+Future<void> translationDeleteReviewed({
+  required String db,
+  required TranslationSummary expected,
+  required String previewId,
+}) => RustLib.instance.api.crateApiTranslationDeleteReviewed(
+  db: db,
+  expected: expected,
+  previewId: previewId,
+);
+
 Future<void> translationDelete({
   required String db,
   required int bookId,
@@ -3679,6 +3697,24 @@ Future<TranslationState> translationInspect({
   bookId: bookId,
   chapterIndex: chapterIndex,
   replaceExisting: replaceExisting,
+);
+
+Future<List<TranslationSummary>> translationSearchPage({
+  required String db,
+  int? bookId,
+  required String query,
+  int? chapterNumber,
+  required int offset,
+  required int limit,
+  required bool inspectStored,
+}) => RustLib.instance.api.crateApiTranslationSearchPage(
+  db: db,
+  bookId: bookId,
+  query: query,
+  chapterNumber: chapterNumber,
+  offset: offset,
+  limit: limit,
+  inspectStored: inspectStored,
 );
 
 Future<List<TranslationSummary>> translationPage({

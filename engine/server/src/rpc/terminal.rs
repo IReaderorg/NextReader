@@ -90,6 +90,7 @@ fn dispatch_checked(
         | "terminal_backup_create_without_covers" => transfer::dispatch(state, method, params),
         "reading_preferences"
         | "translation_page"
+        | "translation_search_page"
         | "translation_start_exclusive"
         | "translation_state"
         | "translation_control"
