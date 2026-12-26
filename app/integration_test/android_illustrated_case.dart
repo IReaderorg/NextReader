@@ -70,7 +70,17 @@ void androidIllustratedCase() {
   testWidgets(
     'the RTL reader draws mixed pages and keeps the second image on reflow',
     (tester) async {
+      // The binding resets lifecycle state after the preceding platform view
+      // test. An inactive reader intentionally blocks turns and image reads.
+      if (tester.binding.lifecycleState == null) {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      }
+      expect(tester.binding.lifecycleState, AppLifecycleState.resumed);
       final library = _IllustratedBook();
+      final inset = ValueNotifier<double>(0);
+      addTearDown(inset.dispose);
       const chapters = <Chapter>[
         (title: 'الشاطئ', text: '$_lead$_tail'),
         (title: 'الصور', text: ''),
@@ -79,6 +89,8 @@ void androidIllustratedCase() {
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
       await settings.update(incognito: true);
+      // The image viewer has its own reading direction, independent of locale.
+      await settings.saveImageReadingMode('rtl');
       await settings.saveReaderOptions(
         const ReaderOptions(mode: ReadingMode.paged, transitions: false),
       );
@@ -87,6 +99,14 @@ void androidIllustratedCase() {
           preferences: settings,
           child: MaterialApp(
             locale: const Locale('ar'),
+            builder: (_, child) => ValueListenableBuilder<double>(
+              valueListenable: inset,
+              child: child,
+              builder: (_, value, navigator) => Padding(
+                padding: EdgeInsets.symmetric(horizontal: value),
+                child: navigator,
+              ),
+            ),
             localizationsDelegates: AppStrings.delegates,
             supportedLocales: AppStrings.supportedLocales,
             theme: ReaderDesign.theme(Palette.night, Brightness.dark),
@@ -144,10 +164,12 @@ void androidIllustratedCase() {
 
       Future<void> forward() async {
         final rect = tester.getRect(pages);
-        await tester.dragFrom(
+        await tester.timedDragFrom(
           rect.centerLeft + Offset(rect.width * .15, 0),
           Offset(rect.width * .7, 0),
+          const Duration(milliseconds: 300),
         );
+        await tester.pumpAndSettle();
       }
 
       Future<void> picture(int index, int sequence, String label) async {
@@ -178,12 +200,14 @@ void androidIllustratedCase() {
       await forward();
       await picture(1, 5, labels.chapterIllustration(2));
       final width = tester.getSize(pages).width;
-      await settings.saveReaderOptions(
-        settings.readerOptions.copyWith(margin: 36),
-      );
+      // Exercise actual viewport reflow. Text margins apply only to prose.
+      inset.value = 36;
       await picture(1, 5, labels.chapterIllustration(2));
       expect(tester.getSize(pages).width, lessThan(width));
-      expect(find.bySemanticsLabel(labels.setupPosition(2, 2)), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('reader-image-jump'))).value,
+        labels.imageReaderPage(2, 2),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     },
