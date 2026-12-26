@@ -10,11 +10,14 @@ import 'package:nextreader/features/speech/domain/narration_sequence.dart';
 import 'package:nextreader/features/speech/domain/change_narration_text.dart';
 import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:nextreader/features/speech/presentation/playback_bar.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'playback_test.dart' show TestSpeech;
+import 'sheet_test.dart' show expandedTransport;
 
 void main() {
   const first = (title: 'First', text: 'Morning\n\n  Noon 😊\nNight');
@@ -144,6 +147,7 @@ void main() {
   testWidgets(
     'tap selects a paragraph silently, Play starts there, paused seeks preserve the session',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final source = makeBook();
       final events = StreamController<SpeechState>.broadcast(sync: true);
       addTearDown(events.close);
@@ -168,7 +172,7 @@ void main() {
       body.onTapOffset!(first.text.indexOf('😊'));
       await tester.pumpAndSettle();
       expect(repository.starts, 0);
-      await tester.tap(find.byTooltip('Play'));
+      await tester.tap(expandedTransport('Play'));
       await tester.pumpAndSettle();
       expect(repository.lastOffset, first.text.indexOf('Noon'));
       events.add(
@@ -195,6 +199,7 @@ void main() {
   testWidgets(
     'closing a drawer keeps speech active, Back pauses once and supports a narrow screen',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(320, 700);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -243,12 +248,16 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(SpeechSheet)).l10n;
       for (final label in [
-        'Previous chapter',
+        labels.readerOptionValue(labels.previousChapter, 'Winter'),
         'Previous paragraph',
         'Pause',
         'Next paragraph',
-        'Next chapter',
+        labels.readerOptionValue(
+          labels.nextChapter,
+          labels.listeningUnavailableChapter('Unavailable'),
+        ),
         'TTS Settings',
       ]) {
         final size = tester.getSize(find.byTooltip(label));
@@ -272,6 +281,7 @@ void main() {
   testWidgets(
     'playing a translated version is a private guarded switch that keeps pause',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final source = makeBook(translation: 'Bonjour');
       final native = StreamController<SpeechState>.broadcast(sync: true);
       addTearDown(native.close);
@@ -301,11 +311,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byTooltip('Translate Chapter'), findsOneWidget);
-      expect(find.text('1/1'), findsOneWidget);
+      final labels = tester.element(find.byType(SpeechSheet)).l10n;
+      expect(find.text(labels.chapterRatio(1, 1)), findsOneWidget);
       await tester.tap(find.byTooltip('TTS Settings'));
       await tester.pumpAndSettle();
       final choose = find.text('Read Translated Text');
       await tester.ensureVisible(choose);
+      await tester.pumpAndSettle();
       await tester.tap(choose);
       await tester.pumpAndSettle();
       final replacement = speech.switches.single;
@@ -319,14 +331,15 @@ void main() {
       expect(speech.actions, isEmpty);
       final colors = find.text('Use Custom Colors');
       await tester.ensureVisible(colors);
+      await tester.pumpAndSettle();
       await tester.tap(colors);
       await tester.pumpAndSettle();
       expect(prefs.value.style.custom, isTrue);
       expect(settings.readerOptions.paper, isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('1/3'), findsOneWidget);
-      expect(find.byTooltip('Resume'), findsOneWidget);
+      expect(find.text(labels.chapterRatio(1, 3)), findsOneWidget);
+      expect(expandedTransport(labels.resume), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -334,6 +347,7 @@ void main() {
   testWidgets(
     'immersive player returns to controls on tap and chapter drawer skips unavailable rows',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       SharedPreferences.setMockInitialValues({});
       final prefs = ListeningPreferences(LocalListeningStore());
       await prefs.load();
@@ -355,9 +369,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byTooltip('Play'), findsNothing);
+      expect(find.byType(PlaybackBar), findsNothing);
       await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Play'), findsOneWidget);
+      expect(expandedTransport('Play'), findsOneWidget);
       await tester.tap(find.byTooltip('Content'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Reverse Chapter Order'));

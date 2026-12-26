@@ -147,6 +147,7 @@ void main() {
   testWidgets(
     'chapter buttons are lazy and preserve pause while moving backward',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(320, 720);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

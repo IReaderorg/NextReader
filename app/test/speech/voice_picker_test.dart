@@ -66,6 +66,9 @@ void main() {
         final events = StreamController<SpeechState>.broadcast(sync: true);
         addTearDown(events.close);
         final speech = TestSpeech(stream: events.stream);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pumpWidget(
           MaterialApp(
             locale: const Locale('es'),
@@ -88,7 +91,11 @@ void main() {
         await tester.ensureVisible(select);
         await tester.tap(select);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Cloud'));
+        expect(voices.inspected, ['a']);
+        final cloud = find.text('Cloud');
+        await tester.ensureVisible(cloud);
+        await tester.pumpAndSettle();
+        await tester.tap(cloud);
         await tester.pumpAndSettle();
         expect(voices.chosen, isEmpty);
         await tester.tap(find.text(labels.continueAction));

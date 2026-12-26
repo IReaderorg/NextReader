@@ -3,15 +3,30 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:nextreader/features/speech/presentation/playback_bar.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import 'playback_test.dart' show TestSpeech;
 
+// The wide transport excludes its duplicate tooltip from semantics.
+// Require the same visible label and tooltip on the playback control.
+Finder expandedTransport(String label) => find.descendant(
+  of: find.byType(PlaybackBar),
+  matching: find.descendant(
+    of: find.byWidgetPredicate(
+      (widget) => widget is Tooltip && widget.message == label,
+      description: 'playback tooltip "$label"',
+    ),
+    matching: find.text(label),
+  ),
+);
+
 void main() {
   testWidgets(
     'continuous playback follows the new chapter and keeps pause available',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       const first = Narration(title: 'First', text: 'Once');
       const second = Narration(title: 'Second', text: 'Then');
       final events = StreamController<SpeechState>.broadcast(sync: true);
@@ -43,8 +58,9 @@ void main() {
       expect(loads, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byTooltip('Play'));
-      await tester.tap(find.byTooltip('Play'));
+      final play = expandedTransport('Play');
+      await tester.ensureVisible(play);
+      await tester.tap(play);
       await tester.pumpAndSettle();
       expect(speech.queued, [(first.id, second)]);
       events.add(
@@ -57,7 +73,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(loads, [1, 2]);
       expect(find.text('Second'), findsOneWidget);
-      await tester.tap(find.byTooltip('Pause'));
+      await tester.tap(expandedTransport('Pause'));
       await tester.pumpAndSettle();
       expect(speech.actions, [SpeechAction.pause]);
       expect(speech.starts, 1);
@@ -67,6 +83,7 @@ void main() {
   testWidgets(
     'clearing saved narration requires confirmation and keeps playing',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       const chapter = Narration(title: 'Spring', text: 'Shadows');
       final speech = TestSpeech(
         stream: Stream.value(
@@ -131,6 +148,7 @@ void main() {
   testWidgets(
     'returning to an active chapter shows pause, including on narrow screens',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(320, 650);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

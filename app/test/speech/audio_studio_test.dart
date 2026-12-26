@@ -55,6 +55,7 @@ void main() {
   }
 
   Future<AppStrings> open(WidgetTester tester, {String language = 'en'}) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
       MaterialApp(
         locale: Locale(language),

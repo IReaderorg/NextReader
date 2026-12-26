@@ -15,6 +15,7 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import 'playback_test.dart' show TestSpeech;
+import 'sheet_test.dart' show expandedTransport;
 import 'speech_fixture.dart';
 
 class _Playback extends TestSpeech {
@@ -65,6 +66,7 @@ void main() {
   testWidgets(
     'a saved profile is selected when opening the player but never auto-starts',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       const profile = AudioEngineProfile(
         id: 'piper',
         name: 'Local',
@@ -120,7 +122,7 @@ void main() {
         same(profile.server),
       );
       expect(commands, isEmpty);
-      await tester.tap(find.byTooltip('Play'));
+      await tester.tap(expandedTransport('Play'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 320));
       expect(find.text(profile.server.address), findsOneWidget);
@@ -208,6 +210,7 @@ void main() {
   testWidgets('Full player waits for consent and binds it to this Play only', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final events = StreamController<SpeechState>.broadcast(sync: true);
     addTearDown(events.close);
     const first = Narration(title: 'Read', text: 'Local prose', bookId: 3);
@@ -230,7 +233,7 @@ void main() {
     events.add(const SpeechState());
     await tester.pumpAndSettle();
     for (final approve in [false, true]) {
-      await tester.tap(find.byTooltip('Play'));
+      await tester.tap(expandedTransport('Play'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 320));
       expect(find.textContaining('https://reader.example.org'), findsOneWidget);
@@ -242,7 +245,7 @@ void main() {
     expect(playback.destination, same(provider));
     events.add(SpeechState(chapterId: first.id, phase: SpeechPhase.speaking));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Pause'));
+    await tester.tap(expandedTransport('Pause'));
     await tester.pumpAndSettle();
     expect(playback.actions, [SpeechAction.pause]);
     expect(find.textContaining('https://reader.example.org'), findsNothing);

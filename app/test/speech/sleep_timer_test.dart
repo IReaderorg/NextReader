@@ -37,6 +37,7 @@ void main() {
   testWidgets(
     'shows the native countdown, supports custom limits and cancels the timer',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final choices = <int>[];
       var now = DateTime.utc(2026);
       await tester.pumpWidget(
@@ -73,6 +74,7 @@ void main() {
       await tester.tap(find.text('Off'));
       await tester.pumpAndSettle();
       expect(choices, [17, 0]);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 }

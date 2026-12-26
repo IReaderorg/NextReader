@@ -34,6 +34,7 @@ Future<void> _drawer(
   _Older player, {
   bool remember = true,
 }) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final book = repeatedBook(remember: remember);
   await tester.pumpWidget(
     MaterialApp(

@@ -9,11 +9,13 @@ import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'playback_test.dart' show TestSpeech;
+import 'sheet_test.dart' show expandedTransport;
 
 void main() {
   testWidgets('Back cancels an interrupted automatic resume for this player', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     SharedPreferences.setMockInitialValues({});
     final prefs = ListeningPreferences(LocalListeningStore());
     await prefs.load();
@@ -43,7 +45,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(expandedTransport('Pause'), findsOneWidget);
     expect(speech.actions, isEmpty);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -54,6 +56,7 @@ void main() {
   testWidgets('Back ignores a switch to another book before the next frame', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final events = StreamController<SpeechState>.broadcast(sync: true);
     addTearDown(events.close);
     final speech = TestSpeech(stream: events.stream);
@@ -75,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     events.add(SpeechState(chapterId: opened.id, phase: SpeechPhase.speaking));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(expandedTransport('Pause'), findsOneWidget);
     events.add(SpeechState(chapterId: other.id, phase: SpeechPhase.speaking));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -87,6 +90,9 @@ void main() {
     testWidgets(
       'Home and closing controls leave active speech playing when pause-on-exit is $enabled',
       (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         SharedPreferences.setMockInitialValues({});
         final preferences = ListeningPreferences(LocalListeningStore());
         await preferences.load();
@@ -115,7 +121,7 @@ void main() {
         native.add(const SpeechState());
         await tester.pumpAndSettle();
         expect(speech.queued, isEmpty);
-        await tester.tap(find.byTooltip('Play'));
+        await tester.tap(expandedTransport('Play'));
         await tester.pumpAndSettle();
         native.add(active);
         await tester.pumpAndSettle();

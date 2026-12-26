@@ -212,8 +212,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Temporizador de apagado · 5 min'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.bedtime_outlined));
+      final timer = find.byTooltip(
+        'Temporizador de apagado · Se detiene tras 5 min',
+      );
+      expect(timer, findsOneWidget);
+      expect(find.text('5 min'), findsOneWidget);
+      await tester.tap(timer);
       await tester.pumpAndSettle();
       final input = find.byType(TextField);
       for (final invalid in ['0', '121', '۱۲۱', '١٢١']) {

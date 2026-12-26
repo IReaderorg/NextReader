@@ -14,6 +14,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'narration_identity_test.dart' show repeatedBook;
+import 'sheet_test.dart' show expandedTransport;
 
 typedef _SpokenCall = ({
   String text,
@@ -487,6 +488,9 @@ void main() {
     testWidgets(
       'Back while voices load respects pause on exit ($pauseOnExit)',
       (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         SharedPreferences.setMockInitialValues({});
         final preferences = ListeningPreferences(LocalListeningStore());
         await preferences.load();
@@ -506,6 +510,7 @@ void main() {
         await tester.pumpAndSettle();
         final caller = tester.element(find.byType(Scaffold));
         final labels = caller.l10n;
+
         Future<void> open() async {
           unawaited(
             Navigator.of(caller).push<void>(
@@ -522,8 +527,10 @@ void main() {
         }
 
         await open();
-        await tester.tap(find.byTooltip(labels.play));
+        await tester.tap(expandedTransport(labels.play));
         // Back may arrive before the first preparing frame is drawn.
+        await tester.idle();
+        expect(controller.feed.latest?.phase, SpeechPhase.preparing);
         expect(driver.loads, 1);
         expect(driver.calls, isEmpty);
         await tester.binding.handlePopRoute();
@@ -534,7 +541,7 @@ void main() {
         if (pauseOnExit) {
           expect(driver.calls, isEmpty);
           await open();
-          await tester.tap(find.byTooltip(labels.resume));
+          await tester.tap(expandedTransport(labels.resume));
           await tester.pumpAndSettle();
         }
         expect(driver.calls.single.text, 'First paragraph.');
@@ -616,6 +623,7 @@ void main() {
   testWidgets('a blocked default offers the localized voice recovery', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final driver = _FakeDriver(voices: [online]);
     final controller = WebSpeechController(driver);
     addTearDown(controller.dispose);
@@ -631,6 +639,7 @@ void main() {
     await tester.pumpAndSettle();
     await controller.play(chapter1);
     await tester.pumpAndSettle();
+    expect(controller.feed.latest?.error, webVoiceUnavailable);
     final labels = tester.element(find.byType(SpeechSheet)).l10n;
     expect(find.text(labels.voiceChooseFailed), findsOneWidget);
     expect(find.text(webVoiceUnavailable), findsNothing);

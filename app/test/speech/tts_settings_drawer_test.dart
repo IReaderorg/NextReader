@@ -84,15 +84,30 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('TTS Settings'), findsOneWidget);
-      expect(find.text('Use Remote TTS'), findsOneWidget);
+      final engine = find.text('Current Engine');
+      expect(engine, findsOneWidget);
+      expect(find.textContaining('https://tts.example.org'), findsOneWidget);
+      expect(find.text('Select Voice'), findsNothing);
       expect(find.text('Audio Studio'), findsOneWidget);
       expect(find.text('1.0×'), findsWidgets);
-      expect(find.text('Play next chapter automatically'), findsOneWidget);
+      expect(find.text('Auto-next Chapter'), findsOneWidget);
       expect(find.text('Reading original'), findsOneWidget);
       expect(find.text('Scroll paragraphs'), findsOneWidget);
 
-      // Turning off Use Remote TTS returns to System TTS and reveals Voice button.
-      await tester.tap(find.text('Use Remote TTS'));
+      // Changing the draft engine should not switch voices until Save.
+      await tester.tap(engine);
+      await tester.pumpAndSettle();
+      final piper = find.widgetWithText(ChoiceChip, 'Piper');
+      expect(tester.widget<ChoiceChip>(piper).selected, isTrue);
+      final device = find.widgetWithText(ChoiceChip, 'Default').hitTestable();
+      await tester.tap(device);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(device).selected, isTrue);
+      expect(currentServer?.kind, ServerKind.piper);
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(currentServer, isNull);
       expect(find.text('Select Voice'), findsOneWidget);
@@ -100,6 +115,7 @@ void main() {
       // Toggle Page Mode updates dynamic subtitle.
       final pageMode = find.text('Page Mode');
       await tester.ensureVisible(pageMode);
+      await tester.pumpAndSettle();
       await tester.tap(pageMode);
       await tester.pumpAndSettle();
       expect(find.text('Page through paragraphs'), findsOneWidget);
@@ -109,18 +125,28 @@ void main() {
       await tester.ensureVisible(rules);
       expect(rules, findsOneWidget);
 
-      final timerToggle = find.text('Enable Timer');
-      await tester.ensureVisible(timerToggle);
-      await tester.tap(timerToggle);
+      final timer = find.text('Sleep Timer');
+      await tester.ensureVisible(timer);
+      await tester.pumpAndSettle();
+      await tester.tap(timer);
+      await tester.pumpAndSettle();
+      final off = find.widgetWithText(ChoiceChip, 'Off');
+      final preset = find.widgetWithText(ChoiceChip, '15 min');
+      expect(tester.widget<ChoiceChip>(off).selected, isTrue);
+      await tester.tap(preset);
       await tester.pumpAndSettle();
       expect(sleepUpdates, [15]);
 
-      // When active, toggling Enable Timer turns it off (0 minutes).
+      // Reflect the confirmed timer, then explicitly switch it off.
       await tester.pumpWidget(buildDrawer(minutes: 15));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Enable Timer'));
+      await tester.ensureVisible(timer);
+      await tester.pumpAndSettle();
       expect(find.text('Stops after 15 min'), findsOneWidget);
-      await tester.tap(find.text('Enable Timer'));
+      await tester.tap(timer);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(preset).selected, isTrue);
+      await tester.tap(off);
       await tester.pumpAndSettle();
       expect(sleepUpdates, [15, 0]);
       expect(tester.takeException(), isNull);
