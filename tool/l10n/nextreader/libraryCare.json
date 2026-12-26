@@ -1,4 +1,40 @@
 {
+  "libraryCare.libraryCareGlossaryAllTerms": {
+    "en": "All glossary terms",
+    "es": "Todos los términos del glosario",
+    "fa": "همهٔ واژه‌های واژه‌نامه",
+    "ar": "كل مصطلحات المسرد"
+  },
+  "libraryCare.libraryCareGlossaryGlobalTerms": {
+    "en": "Global terms",
+    "es": "Términos globales",
+    "fa": "واژه‌های سراسری",
+    "ar": "المصطلحات العامة"
+  },
+  "libraryCare.libraryCareGlossaryOrigin": {
+    "en": "Filter by book or global terms",
+    "es": "Filtrar por libro o términos globales",
+    "fa": "فیلتر بر اساس کتاب یا واژه‌های سراسری",
+    "ar": "تصفية حسب الكتاب أو المصطلحات العامة"
+  },
+  "libraryCare.libraryCareGlossaryTermCount": {
+    "en": "Total terms · {0}",
+    "es": "Total de términos · {0}",
+    "fa": "تعداد کل واژه‌ها · {0}",
+    "ar": "إجمالي المصطلحات · {0}"
+  },
+  "libraryCare.libraryCareGlossaryDeselectMatches": {
+    "en": "Deselect all matching terms ({0})",
+    "es": "Deseleccionar los términos coincidentes ({0})",
+    "fa": "لغو انتخاب همهٔ واژه‌های مطابق ({0})",
+    "ar": "إلغاء تحديد كل المصطلحات المطابقة ({0})"
+  },
+  "libraryCare.libraryCareGlossaryClearHidden": {
+    "en": "Deselect hidden terms",
+    "es": "Deseleccionar términos ocultos",
+    "fa": "لغو انتخاب واژه‌های پنهان",
+    "ar": "إلغاء تحديد المصطلحات المخفية"
+  },
   "libraryCare.libraryCareEarlierFavorites": {
     "en": "Scroll to earlier favorites on this page",
     "es": "Ver favoritos anteriores en esta página",

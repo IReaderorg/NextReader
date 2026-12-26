@@ -1,6 +1,38 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareGlossaryAllTerms => _text(
+    'libraryCare.libraryCareGlossaryAllTerms',
+    'All glossary terms',
+  );
+
+  String get libraryCareGlossaryGlobalTerms => _text(
+    'libraryCare.libraryCareGlossaryGlobalTerms',
+    'Global terms',
+  );
+
+  String get libraryCareGlossaryOrigin => _text(
+    'libraryCare.libraryCareGlossaryOrigin',
+    'Filter by book or global terms',
+  );
+
+  String libraryCareGlossaryTermCount(int count) => _text(
+    'libraryCare.libraryCareGlossaryTermCount',
+    'Total terms · {0}',
+    [formatNumber(count)],
+  );
+
+  String libraryCareGlossaryDeselectMatches(int count) => _text(
+    'libraryCare.libraryCareGlossaryDeselectMatches',
+    'Deselect all matching terms ({0})',
+    [formatNumber(count)],
+  );
+
+  String get libraryCareGlossaryClearHidden => _text(
+    'libraryCare.libraryCareGlossaryClearHidden',
+    'Deselect hidden terms',
+  );
+
   String get libraryCareEarlierFavorites => _text(
     'libraryCare.libraryCareEarlierFavorites',
     'Scroll to earlier favorites on this page',
