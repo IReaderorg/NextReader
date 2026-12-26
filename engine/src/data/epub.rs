@@ -16,6 +16,7 @@ pub(super) use pictures::Pictures;
 #[cfg(test)]
 mod illustrated_import;
 mod illustrations;
+mod navigation;
 pub(super) use illustrations::ImportedPages;
 use illustrations::{Reference, Resources};
 
@@ -353,6 +354,18 @@ pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), 
 pub(super) fn parse_import_with_details(
     bytes: &[u8],
 ) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
+    parse_import_with_navigation(bytes, None)
+}
+
+/// Only callers that can recognize the original import identity opt in to
+/// navigation labels. Retain each replaced title at its final chapter index.
+pub(super) fn parse_import_with_navigation(
+    bytes: &[u8],
+    mut legacy: Option<&mut Vec<(usize, String)>>,
+) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
+    if let Some(original) = legacy.as_deref_mut() {
+        original.clear();
+    }
     let mut archive = Archive::open(bytes)?;
     let container = archive.text("META-INF/container.xml", 64 * 1024)?;
     let root = xml(&container)?;
@@ -407,6 +420,7 @@ pub(super) fn parse_import_with_details(
         .get(cover_id.unwrap_or("cover"))
         .and_then(|href| resolve(&package, href).ok());
     let mut chapters = Vec::new();
+    let mut unnamed = Vec::new();
     let mut pages = ImportedPages::new();
     let mut resources = None;
     let mut linear_count = 0;
@@ -434,10 +448,8 @@ pub(super) fn parse_import_with_details(
         if index > MAX_CHAPTERS {
             return Err("Too many EPUB chapters".into());
         }
-        let href = item
-            .attribute("idref")
-            .and_then(|id| items.get(id))
-            .ok_or("Missing EPUB chapter reference")?;
+        let id = item.attribute("idref").ok_or("Missing EPUB chapter reference")?;
+        let href = items.get(id).ok_or("Missing EPUB chapter reference")?;
         let path = resolve(&package, href)?;
         // A non-linear table of contents is navigational, not a chapter.
         // Keep other supplemental chapters from older books.
@@ -450,7 +462,7 @@ pub(super) fn parse_import_with_details(
         }
         let source = archive.text(&path, MAX_CHAPTER)?;
         let mut refs = Vec::new();
-        let Some(chapter) = read_chapter(&source, chapters.len() + 1, &mut refs)? else {
+        let Some(mut chapter) = read_chapter(&source, &mut refs)? else {
             continue;
         };
         if !refs.is_empty() {
@@ -478,6 +490,12 @@ pub(super) fn parse_import_with_details(
         } else {
             rtl = false;
         }
+        if chapter.title.is_empty() {
+            if legacy.is_some() {
+                unnamed.push((chapters.len(), id));
+            }
+            chapter.title = format!("Chapter {}", chapters.len() + 1);
+        }
         chapters.push(chapter);
     }
     if chapters.is_empty() {
@@ -485,6 +503,21 @@ pub(super) fn parse_import_with_details(
     }
     // A missing thumbnail must not make the book unreadable.
     let cover = read_cover(&mut archive, &package, manifest, cover_path.as_deref());
+    // Optional navigation gets only the expansion budget left after the book.
+    if let Some(original) = legacy
+        && !unnamed.is_empty()
+        && !root.descendants().any(has_base)
+        && let Some(mut labels) =
+            navigation::read(&mut archive, &package, manifest, spine_node, &unnamed)
+    {
+        for (index, _) in unnamed {
+            if let Some(Some(label)) = labels.remove(&index)
+                && label != chapters[index].title
+            {
+                original.push((index, std::mem::replace(&mut chapters[index].title, label)));
+            }
+        }
+    }
     Ok((
         Manuscript {
             title,
@@ -496,6 +529,11 @@ pub(super) fn parse_import_with_details(
         rtl,
         opf_details(package_node, &opf),
     ))
+}
+
+fn has_base(node: roxmltree::Node<'_, '_>) -> bool {
+    node.attribute(("http://www.w3.org/XML/1998/namespace", "base"))
+        .is_some()
 }
 
 // Consult the EPUB 2 guide only after processing the spine. A guide reference
@@ -513,10 +551,6 @@ fn read_cover(
 
     let root = manifest.parent_element()?;
     let namespace = root.tag_name().namespace();
-    let has_base = |node: roxmltree::Node<'_, '_>| {
-        node.attribute(("http://www.w3.org/XML/1998/namespace", "base"))
-            .is_some()
-    };
     if root.parent_element().is_some()
         || !root.has_tag_name("package")
         || !matches!(namespace, None | Some("http://www.idpf.org/2007/opf"))
@@ -642,7 +676,6 @@ fn excessive_tags(source: &str) -> bool {
 
 fn read_chapter(
     source: &str,
-    index: usize,
     refs: &mut Vec<Reference>,
 ) -> Result<Option<Chapter>, String> {
     if excessive_tags(source) {
@@ -667,7 +700,7 @@ fn read_chapter(
             .filter(|tag| tag.attr("hidden").is_none())
             .map(|tag| normalized_title(&tag.text().collect::<String>()))
             .filter(|title| !title.is_empty() && title.len() <= MAX_HEADING)
-            .unwrap_or_else(|| format!("Chapter {index}"));
+            .unwrap_or_default();
     }
     let trimmed = out.trim_start();
     let leading = out.len() - trimmed.len();

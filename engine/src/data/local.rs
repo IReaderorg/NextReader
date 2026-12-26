@@ -29,6 +29,8 @@ pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
 pub struct Import {
     book: Manuscript,
     digest: [u8; 32],
+    // A prior importer used synthetic headings for these same EPUB chapters.
+    legacy_digest: Option<[u8; 32]>,
     pages: Vec<(u32, Vec<ChapterImage>)>,
     // Import hint only. Page order, book identity and portable data do not
     // change when an archive annotates the direction of its page turns.
@@ -53,8 +55,9 @@ pub fn load_named_import(path: &Path, name: &Path) -> Result<Import, String> {
 }
 
 pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
-    let (book, parsed, rtl, metadata) = read_parts(file, path)?;
-    let mut import = prepare_import(book, parsed)?;
+    let mut legacy = Vec::new();
+    let (book, parsed, rtl, metadata) = read_parts(file, path, Some(&mut legacy))?;
+    let mut import = prepare_with_headings(book, parsed, legacy)?;
     import.rtl = rtl && !import.pages.is_empty();
     import.details = details::normalize(metadata);
     Ok(import)
@@ -63,6 +66,14 @@ pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
 pub(in crate::data) fn prepare_import(
     book: Manuscript,
     parsed: epub::ImportedPages,
+) -> Result<Import, String> {
+    prepare_with_headings(book, parsed, Vec::new())
+}
+
+fn prepare_with_headings(
+    mut book: Manuscript,
+    parsed: epub::ImportedPages,
+    legacy: Vec<(usize, String)>,
 ) -> Result<Import, String> {
     let mut images = Illustrations::default();
     let mut pages = Vec::with_capacity(parsed.len());
@@ -80,17 +91,41 @@ pub(in crate::data) fn prepare_import(
         }
         pages.push((index, chapter));
     }
+    // Never re-decode or clone image bytes. Only the small running hashes
+    // are needed to recognize a book saved with the older synthesized titles.
+    let mut legacy_digest = if legacy.is_empty() {
+        None
+    } else {
+        let mut old = legacy.iter().peekable();
+        let chapters = book.chapters.iter().enumerate().map(|(index, chapter)| {
+            let title = old.next_if(|(slot, _)| *slot == index)
+                .map_or(chapter.title.as_str(), |(_, title)| title.as_str());
+            (title, chapter.text.as_str())
+        });
+        Some(digest_with_illustrations(&book.title, &book.author, chapters, images.clone())?)
+    };
     let digest = digest_with_illustrations(
         &book.title,
         &book.author,
-        book.chapters
-            .iter()
-            .map(|c| (c.title.as_str(), c.text.as_str())),
+        book.chapters.iter().map(|c| (c.title.as_str(), c.text.as_str())),
         images,
-    )?;
+    );
+    let digest = match digest {
+        Ok(value) => value,
+        Err(error) => {
+            // Optional navigation labels must not break an import at the
+            // expanded text limit. The earlier digest validated these titles.
+            let previous = legacy_digest.take().ok_or(error)?;
+            for (index, title) in legacy {
+                book.chapters.get_mut(index).ok_or("import.invalid")?.title = title;
+            }
+            previous
+        }
+    };
     Ok(Import {
         book,
         digest,
+        legacy_digest,
         pages,
         rtl: false,
         details: None,
@@ -106,7 +141,7 @@ pub(in crate::data) fn save_checked_import(
     db: &str, import: Import, checkpoint: impl Fn() -> Result<(), String>,
 ) -> Result<BookSummary, String> {
     SqliteLibrary::open(db)?.insert_with_images(
-        &import.digest,
+        (&import.digest, import.legacy_digest.as_ref()),
         &import.book,
         &import.pages,
         import.rtl,
@@ -204,13 +239,17 @@ pub fn import_limit(extension: &str) -> Result<u64, String> {
 
 /// The caller controls the handle. Only the extension and title come from the name.
 pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
-    let (book, pages, _, _) = read_parts(file, path)?;
+    let (book, pages, _, _) = read_parts(file, path, None)?;
     epub::plain((book, pages))
 }
 
 type ImportedParts = (Manuscript, epub::ImportedPages, bool, ImportedBookDetails);
 
-fn read_parts(file: File, path: &Path) -> Result<ImportedParts, String> {
+fn read_parts(
+    file: File,
+    path: &Path,
+    legacy: Option<&mut Vec<(usize, String)>>,
+) -> Result<ImportedParts, String> {
     let extension = path
         .extension()
         .and_then(|s| s.to_str())
@@ -228,7 +267,10 @@ fn read_parts(file: File, path: &Path) -> Result<ImportedParts, String> {
     let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
-        return epub::parse_import_with_details(&bytes);
+        return match legacy {
+            Some(originals) => epub::parse_import_with_navigation(&bytes, Some(originals)),
+            None => epub::parse_import_with_details(&bytes),
+        };
     }
     if extension == "cbz" {
         return super::cbz::parse_import_with_details(&bytes, title);

@@ -293,7 +293,7 @@ pub(crate) fn book_digest<'a>(
 
 /// Local identity depends on content, not database IDs, resource names,
 /// cover art or the particular PNG encoder. Keep only a hash per chapter.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Illustrations(std::collections::BTreeMap<u32, (u32, sha2::Sha256)>);
 
 impl Illustrations {

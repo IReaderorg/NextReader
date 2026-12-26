@@ -916,7 +916,7 @@ pub(super) fn check_epub(conn: &Connection, id: u32) -> Result<Vec<u32>, String>
 impl SqliteLibrary {
     pub(super) fn insert_with_images(
         &mut self,
-        digest: &[u8],
+        (digest, legacy): (&[u8], Option<&[u8; 32]>),
         book: &Manuscript,
         images: &[(u32, Vec<super::wasm_sources::parts::ChapterImage>)],
         rtl: bool,
@@ -925,8 +925,18 @@ impl SqliteLibrary {
     ) -> Result<BookSummary, String> {
         checkpoint()?;
         let txn = self.connection().transaction().map_err(db_error)?;
-        let created=txn.execute("INSERT INTO books(digest,title,author,chapter_count,cover) VALUES(?,?,?,?,?) ON CONFLICT(digest) DO NOTHING",
-            params![digest,book.title,book.author, book.chapters.len() as i64,book.cover]).map_err(db_error)?;
+        // Resolve prior EPUB identities inside the insert so concurrent
+        // imports cannot both observe an empty library before taking a write lock.
+        let created = txn.execute(
+            "INSERT INTO books(digest,title,author,chapter_count,cover)
+             SELECT ?1,?2,?3,?4,?5 WHERE ?6 IS NULL OR
+               NOT EXISTS (SELECT 1 FROM books WHERE digest=?6)
+             ON CONFLICT(digest) DO NOTHING",
+            params![
+                digest, book.title, book.author, book.chapters.len() as i64,
+                book.cover, legacy.map(|value| &value[..]),
+            ],
+        ).map_err(db_error)?;
         if created == 1 {
             let id = txn.last_insert_rowid();
             super::category_rules::file_on_add(&txn, id)?;
@@ -961,7 +971,11 @@ impl SqliteLibrary {
                 super::chapter_images::initial_rtl_layout(&txn, id)?;
             }
         }
-        let result = by_digest(&txn, digest).map_err(db_error)?;
+        let result = match (by_digest(&txn, digest), legacy) {
+            (Err(rusqlite::Error::QueryReturnedNoRows), Some(previous)) if created == 0 =>
+                by_digest(&txn, previous),
+            (current, _) => current,
+        }.map_err(db_error)?;
         checkpoint()?;
         txn.commit().map_err(db_error)?;
         Ok(result)
@@ -1048,7 +1062,7 @@ pub(super) fn chapter_heading<'a>(row: &'a Row<'_>) -> rusqlite::Result<ChapterH
 
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
-        self.insert_with_images(digest, book, &[], false, None, || Ok(()))
+        self.insert_with_images((digest, None), book, &[], false, None, || Ok(()))
     }
 
     fn list(&self) -> Result<Vec<BookSummary>, String> {
