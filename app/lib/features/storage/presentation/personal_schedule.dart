@@ -188,35 +188,43 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
     _timer = Timer(const Duration(seconds: 4), _tick);
   }
 
-  void _schedule({bool retry = false}) {
+  void _schedule({bool retry = false, PersonalSyncState? launch}) {
     _timer?.cancel();
     if (!_visible ||
         _status?.connected != true ||
-        _status?.content.changes != true) {
+        (_status?.content.changes != true && launch == null)) {
       return;
     }
-    _timer = Timer(Duration(minutes: retry ? 5 : 1), _tick);
+    _timer = Timer(Duration(minutes: retry ? 5 : 1), () => _tick(launch));
   }
 
-  Future<void> _tick() async {
+  Future<void> _tick([PersonalSyncState? launch]) async {
     final store = _store;
     final token = _epoch;
     bool current() =>
         _visible && _epoch == token && !personalSyncHidden(context);
     if (!current() || store == null) return;
     if (_inFlight) {
-      _timer = Timer(const Duration(seconds: 10), _tick);
+      _timer = Timer(const Duration(seconds: 10), () => _tick(launch));
       return;
     }
     _inFlight = true;
     var retry = false;
+    var launchRetry = launch;
     try {
       final status = await store.load();
       if (!current()) return;
       final previous = _status;
       if (previous != null && status.revision < previous.revision) return;
       _status = status;
-      final atLaunch = !_opened && status.content.launch;
+      // A retry belongs to this launch and its original consent. Never turn
+      // it into a transfer for a replacement account or changed selection.
+      if (launch != null &&
+          (launch.revision != status.revision ||
+              !samePersonalSyncScope(launch, status))) {
+        return;
+      }
+      final atLaunch = (!_opened || launch != null) && status.content.launch;
       _opened = true;
       if (!status.connected ||
           (kIsWeb && status.provider == PersonalProvider.webDav)) {
@@ -224,6 +232,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
       }
       if (!atLaunch && !status.content.changes) return;
       if (!atLaunch && !status.pending && !status.content.reader) return;
+      if (atLaunch) launchRetry = status;
       final after = await performPersonalSync(
         store,
         status,
@@ -262,7 +271,9 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
       }
     } finally {
       _inFlight = false;
-      if (current()) _schedule(retry: retry);
+      if (current()) {
+        _schedule(retry: retry, launch: retry ? launchRetry : null);
+      }
     }
   }
 
