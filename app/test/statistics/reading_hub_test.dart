@@ -84,16 +84,25 @@ void main() {
       await tester.enterText(daily, '1500');
       await tap(tester, find.text('Save'));
       expect(store.saves, 0);
+      expect(store.loads, 2);
       expect(find.textContaining('1,440'), findsWidgets);
       await tester.enterText(daily, '45');
       store.failSave = true;
       await tap(tester, find.text('Save'));
       expect(find.text('45'), findsOneWidget);
+      expect(
+        find.text('Could not save your goals. Try again.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('private'), findsNothing);
+      expect(store.saves, 0);
+      expect(store.loads, 3);
       store.failSave = false;
-      await tap(tester, find.text('Save'));
+      await tap(tester, find.text('Retry'));
       expect(store.goals.dailyMinutes, 45);
-      expect(store.loads, 2);
+      // One initial snapshot, one conflict check per attempt, and exactly
+      // one dashboard reload after the successful write.
+      expect(store.loads, 5);
       expect(store.saves, 1);
       expect(goal(tester, 'Daily').value, closeTo(2 / 3, 0.001));
     },
@@ -129,13 +138,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Reset statistics'));
+    expect(find.text('Reset'), findsOneWidget);
     final other = StatisticsFixture()..empty = true;
     active.value = other;
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Reset'));
+    expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+    expect(find.text('Reset', skipOffstage: false), findsNothing);
     expect(store.resets, 0);
     expect(other.resets, 0);
     expect(other.loads, 1);
+    expect(find.text('No sessions yet'), findsOneWidget);
     expect(find.text('120 WPM'), findsNothing);
   });
   testWidgets(
@@ -190,7 +202,7 @@ void main() {
     (tester) async {
       store.legacy = true;
       await open(tester);
-      expect(find.byTooltip('Share reading profile'), findsNothing);
+      expect(find.byTooltip('Copy reading profile'), findsNothing);
       await revealHub(tester, find.text('Reading goals'));
       expect(find.text('Reading goals'), findsOneWidget);
       await revealHub(tester, find.text('120 WPM'));
@@ -238,7 +250,7 @@ void main() {
         await tap(
           tester,
           find.byTooltip(
-            spanish ? 'Compartir perfil de lectura' : 'Share reading profile',
+            spanish ? 'Copiar perfil de lectura' : 'Copy reading profile',
           ),
         );
         expect(
@@ -253,8 +265,15 @@ void main() {
         );
         await revealHub(tester, firstChapter);
         expect(firstChapter, findsOneWidget);
+        final progress = spanish ? '28/100 cap.' : '28/100 ch';
+        final compact = find.text('28 / 100');
+        expect(tester.widget<Text>(compact).semanticsLabel, progress);
+        await tap(tester, compact);
         expect(
-          find.text(spanish ? '28/100 cap.' : '28/100 ch'),
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(progress),
+          ),
           findsOneWidget,
         );
         expect(store.loads, 1);

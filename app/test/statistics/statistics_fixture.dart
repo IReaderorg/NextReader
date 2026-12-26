@@ -3,19 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/statistics/domain/statistics.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 
-/// The outer list builds sections lazily. Its horizontal carousels must not
-/// become the scroll target when they enter the viewport.
+/// The narrow toolbar and badge strips scroll horizontally. Only the vertical
+/// dashboard can reveal another lazy section.
 Future<void> revealHub(
   WidgetTester tester,
   Finder target, {
   bool earlier = false,
 }) async {
-  final list = find
-      .descendant(
-        of: find.byType(ReadingHub),
-        matching: find.byType(Scrollable),
-      )
-      .first;
+  final list = find.descendant(
+    of: find.byType(ReadingHub),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    ),
+  );
   await tester.scrollUntilVisible(
     target,
     earlier ? -300 : 300,

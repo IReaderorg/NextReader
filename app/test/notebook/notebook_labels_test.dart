@@ -50,7 +50,10 @@ void main() {
         isTrue,
       );
       await tap(find.text('Morado'));
-      await tester.enterText(find.byType(TextField), 'Draft');
+      final draft = find.byKey(const ValueKey('notebook-draft'));
+      expect(tester.widget<TextField>(draft).controller!.text, 'Note');
+      await tester.enterText(draft, 'Draft');
+      await tester.pumpAndSettle();
       await tap(find.text(labels.save));
       expect(
         find.textContaining('Es posible que la nota haya cambiado'),
@@ -58,10 +61,17 @@ void main() {
       );
       expect(find.textContaining('private'), findsNothing);
       expect(find.text('Draft'), findsOneWidget);
+      expect(tester.widget<TextField>(draft).controller!.text, 'Draft');
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Morado'))
+            .selected,
+        isTrue,
+      );
       expect(store.entries.single.color, 1);
       expect(store.entries.single.note, 'Note');
       store.stale = false;
-      await tap(find.text(labels.save));
+      await tap(find.widgetWithText(FilledButton, labels.retry));
       expect(store.entries.single.color, 4);
       expect(store.entries.single.note, 'Draft');
       expect(find.bySemanticsLabel('Morado'), findsOneWidget);

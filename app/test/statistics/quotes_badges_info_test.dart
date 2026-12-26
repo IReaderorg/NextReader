@@ -330,8 +330,23 @@ void main() {
     expect(find.text('1/1 ch'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('28/100 ch'), findsOneWidget);
-    expect(find.text('4/7 d'), findsOneWidget);
+    for (final (amount, units) in const [
+      ('28 / 100', '28/100 ch'),
+      ('4 / 7', '4/7 d'),
+    ]) {
+      final compact = find.text(amount);
+      expect(tester.widget<Text>(compact).semanticsLabel, units);
+      await _tapQuote(tester, compact);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(units),
+        ),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
     expect(find.text(strings.insightBadgeCount(4, 5)), findsOneWidget);
     expect(find.text('25/25 ch'), findsNothing);
     await _tapQuote(tester, find.text(strings.statsExtra));

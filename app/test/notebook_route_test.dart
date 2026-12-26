@@ -10,6 +10,7 @@ void main() {
   testWidgets(
     'book search opens a verified passage and reader notes reopen the original selection',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(340, 740);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -33,14 +34,22 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       await tap(find.text('Shore').last);
+      expect(find.byType(NotebookBody), findsOneWidget);
       NotebookBody body() =>
           tester.widget<NotebookBody>(find.byType(NotebookBody));
       expect(body().index, 1);
       expect(body().target?.start, 16);
+      expect(body().target?.end, 21);
       expect(body().text, body().original);
       await openReaderOverflow(tester);
-      await tap(find.text('Notes'));
+      await tapReaderAction(tester, 'Notes');
       expect(find.text('This chapter'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'This chapter'))
+            .selected,
+        isTrue,
+      );
       await tap(find.text('A color'));
       expect(body().target?.start, 11);
       expect(body().target?.end, 15);

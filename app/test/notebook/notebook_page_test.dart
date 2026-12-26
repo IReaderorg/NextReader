@@ -2,10 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/domain/notebook.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'memory_notebook.dart';
 
 void main() {
+  final draft = find.byKey(const ValueKey('notebook-draft'));
   late MemoryNotebook store;
   NotebookTarget? selected;
   setUp(() {
@@ -88,7 +90,10 @@ void main() {
       await tester.enterText(find.byType(TextField), 'tide');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-      await tap(tester, 'Next');
+      final s = tester.element(find.byType(TextField)).l10n;
+      expect(find.text(s.readingFlowScanFrom(4)), findsOneWidget);
+      await tap(tester, s.readingFlowContinueSearch);
+      expect(store.searches.length, 2);
       expect(store.searches.last.from, cursor);
       expect(store.searches.every((s) => s.index == 3), isTrue);
     },
@@ -102,7 +107,8 @@ void main() {
       await tap(tester, 'Open');
       await tester.tap(find.byTooltip('Edit'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Updated');
+      expect(tester.widget<TextField>(draft).controller!.text, 'Note');
+      await tester.enterText(draft, 'Updated');
       await tap(tester, 'Save');
       expect(store.entries.single.revision, 2);
       expect(find.text('Updated'), findsOneWidget);
@@ -123,13 +129,18 @@ void main() {
       await tap(tester, 'Open');
       await tester.tap(find.byTooltip('Edit'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Draft');
+      final s = tester.element(draft).l10n;
+      await tester.enterText(draft, 'Draft');
       await tap(tester, 'Save');
       expect(find.textContaining('note may have changed'), findsOneWidget);
       expect(find.text('Draft'), findsOneWidget);
       expect(find.textContaining('private diagnostic'), findsNothing);
-      Navigator.of(tester.element(find.byType(TextField))).pop();
-      await tester.pumpAndSettle();
+      expect(store.entries.single.note, 'Note');
+      await tap(tester, s.cancel);
+      expect(find.text(s.providerDiscard), findsOneWidget);
+      await tap(tester, s.readerLeaveUnsaved);
+      expect(draft, findsNothing);
+      expect(store.entries.single.revision, 1);
       await tester.tap(find.byTooltip('Delete'));
       await tester.pumpAndSettle();
       await tap(tester, 'Delete');
@@ -156,8 +167,11 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(store.searches.length, 8);
-      expect(find.textContaining('remaining chapters'), findsOneWidget);
-      await tap(tester, 'Next');
+      final s = tester.element(find.byType(TextField)).l10n;
+      expect(find.text(s.readingFlowScanFrom(2049)), findsOneWidget);
+      await tap(tester, s.readingFlowContinueSearch);
+      expect(store.searches.length, 9);
+      expect(store.searches.every((request) => request.index == null), isTrue);
       expect(store.searches.last.from, (chapter: 2048, offset: 0));
       await tap(tester, 'Tide');
       expect(selected?.index, 2050);

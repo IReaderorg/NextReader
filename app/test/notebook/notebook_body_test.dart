@@ -156,7 +156,12 @@ void main() {
       await select(tester);
       expect(find.byType(ChoiceChip), findsNWidgets(6));
       await tester.tap(find.byType(ChoiceChip).at(4));
-      await tester.enterText(find.byType(TextField), 'My note');
+      await tester.enterText(
+        find.byKey(const ValueKey('notebook-draft')),
+        'My note',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
@@ -234,13 +239,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     await select(tester);
+    final highlight = find.widgetWithText(FilledButton, 'Highlight');
     await tester.dragUntilVisible(
-      find.text('Save'),
+      highlight,
       find.byType(ListView).last,
       const Offset(0, -200),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(highlight);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(store.entries.single.quote, '🌊');
