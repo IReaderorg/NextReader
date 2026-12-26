@@ -110,7 +110,8 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   late TrackerInfo _account = widget.info;
   TrackingLink get _link => _account.link!;
   bool _needsReview = false;
-  bool _statusEdited = false;
+  bool _reloadPending = false;
+  bool _invalidated = false;
   final _summary = GlobalKey();
   late final _chapter = TextEditingController(
     text: widget.book.chapter.toString(),
@@ -123,6 +124,32 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   int _rating = 0;
 
   @override
+  bool get expired => _invalidated || super.expired;
+
+  bool _sameLink(TrackerInfo info) =>
+      info.connected &&
+      info.tracker == _account.tracker &&
+      info.host == _account.host &&
+      info.name == _account.name &&
+      info.link?.title.id == _link.title.id &&
+      info.rereading == _account.rereading &&
+      info.scores == _account.scores;
+
+  @override
+  void didUpdateWidget(_EditTracking oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.service, oldWidget.service) ||
+        widget.book.id != oldWidget.book.id ||
+        widget.info.unreadable ||
+        !_sameLink(widget.info) ||
+        widget.info.revision != oldWidget.info.revision &&
+            widget.info.revision != _account.revision) {
+      _invalidated = true;
+      issue = TrackIssue.stale;
+    }
+  }
+
+  @override
   void dispose() {
     _chapter.dispose();
     super.dispose();
@@ -132,20 +159,27 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     TrackingAction action, {
     bool? enabled,
     Reading? reading,
-  }) => runAndClose(() async {
-    try {
-      await widget.service.change(
-        _account,
-        action,
-        bookId: widget.book.id,
-        enabled: enabled,
-        reading: reading,
-      );
-    } on TrackingFailure catch (failure) {
-      if (failure.issue == TrackIssue.conflict) _needsReview = true;
-      rethrow;
+  }) async {
+    if (!mounted || blocked || !active || _reloadPending) return;
+    if (_needsReview &&
+        (action == TrackingAction.send || enabled == true)) {
+      return;
     }
-  });
+    await runAndClose(() async {
+      try {
+        await widget.service.change(
+          _account,
+          action,
+          bookId: widget.book.id,
+          enabled: enabled,
+          reading: reading,
+        );
+      } on TrackingFailure catch (failure) {
+        if (failure.issue == TrackIssue.conflict) _needsReview = true;
+        rethrow;
+      }
+    });
+  }
 
   String _match(AppStrings strings) => [
     widget.book.title,
@@ -155,25 +189,47 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   ].join('\n');
 
   Future<void> _refreshEntry() => run(() async {
-    await widget.service.change(
-      _account,
-      TrackingAction.refresh,
-      bookId: widget.book.id,
-    );
-    if (!mounted || !active) return;
-    _needsReview = true;
-    final accounts = await widget.service.accounts(bookId: widget.book.id);
-    if (!mounted || !active) return;
+    final service = widget.service;
+    final bookId = widget.book.id;
+    if (!_reloadPending) {
+      try {
+        await service.change(
+          _account,
+          TrackingAction.refresh,
+          bookId: bookId,
+        );
+      } on TrackingFailure catch (failure) {
+        if (failure.issue == TrackIssue.conflict) _needsReview = true;
+        rethrow;
+      }
+      if (!mounted || expired) return;
+      // The remote step succeeded. A retry now reads the local snapshot only.
+      _reloadPending = true;
+      _needsReview = true;
+    }
+    if (!active) return;
+    final List<TrackerInfo> accounts;
+    try {
+      accounts = await service.accounts(bookId: bookId);
+    } on TrackingFailure {
+      rethrow;
+    } catch (error) {
+      throw TrackingFailure(TrackIssue.storage, 'accounts', error);
+    }
+    if (!mounted || expired || !active) return;
     final fresh = accounts.where((a) => a.tracker == _account.tracker).firstOrNull;
-    if (fresh == null || !fresh.connected || fresh.unreadable ||
-        fresh.name != _account.name || fresh.host != _account.host ||
-        fresh.link?.title.id != _link.title.id) {
+    if (fresh?.unreadable == true) {
+      throw const TrackingFailure(TrackIssue.storage, 'accounts');
+    }
+    if (fresh == null || !_sameLink(fresh)) {
       throw const TrackingFailure(TrackIssue.stale, 'refresh');
     }
     setState(() {
+      // The refreshed account is the comparison baseline. A rejected send's
+      // chapter, status and score remain exactly as reviewed.
       _account = fresh;
+      _reloadPending = false;
       _needsReview = false;
-      if (!_statusEdited && _link.last != null) _status = _link.last!.status;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _summary.currentContext;
@@ -279,7 +335,6 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         decoration: InputDecoration(labelText: strings.chapter),
       ),
       DropdownButtonFormField<ReadingStatus>(
-        key: ValueKey(_account.revision),
         initialValue: _status,
         isExpanded: true,
         decoration: InputDecoration(labelText: strings.status),
@@ -296,10 +351,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         ],
         onChanged: blocked
             ? null
-            : (value) => setState(() {
-                _statusEdited = true;
-                _status = value ?? _status;
-              }),
+            : (value) => setState(() => _status = value ?? _status),
       ),
       if (_account.scores)
         DropdownButtonFormField<int>(
@@ -330,14 +382,25 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
           contentPadding: EdgeInsets.zero,
           title: Text(strings.trackerAutomatic),
           value: _link.automatic,
-          onChanged: blocked || (_needsReview && !_link.automatic) ? null : _auto,
+          onChanged: blocked || _reloadPending || (_needsReview && !_link.automatic)
+              ? null
+              : _auto,
+        ),
+      if (_reloadPending && !busy)
+        Semantics(
+          liveRegion: true,
+          child: Text(strings.libraryCareTrackingRead),
         ),
       OutlinedButton(
         onPressed: blocked ? null : _refreshEntry,
-        child: Text(strings.trackerRefreshEntry),
+        child: Text(
+          _reloadPending
+              ? strings.libraryCareTrackingReload
+              : strings.trackerRefreshEntry,
+        ),
       ),
       TextButton(
-        onPressed: blocked ? null : _unlink,
+        onPressed: blocked || _reloadPending ? null : _unlink,
         child: Text(strings.trackerUnlinkBook),
       ),
     ]);

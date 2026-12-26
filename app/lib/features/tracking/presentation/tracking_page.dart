@@ -11,6 +11,7 @@ part 'account_sheet.dart';
 part 'book_sheet.dart';
 part 'tracking_controls.dart';
 part 'tracking_sync.dart';
+part 'tracked_books.dart';
 
 final class TrackingBook {
   const TrackingBook({

@@ -1,4 +1,52 @@
 {
+  "libraryCare.libraryCareTrackingRead": {
+    "en": "The entry was refreshed. Retry loading the saved details on this device. Your edits are still here.",
+    "es": "Se actualizó la entrada. Vuelve a cargar los datos guardados en este dispositivo. Tus cambios siguen aquí.",
+    "fa": "مدخل به‌روز شد. بارگیری اطلاعات ذخیره‌شده در این دستگاه را دوباره امتحان کنید. ویرایش‌هایتان حفظ شده‌اند.",
+    "ar": "تم تحديث السجل. حاول تحميل التفاصيل المحفوظة على هذا الجهاز مجددًا. ما زالت تعديلاتك محفوظة هنا."
+  },
+  "libraryCare.libraryCareTrackingReload": {
+    "en": "Reload saved details",
+    "es": "Volver a cargar los datos guardados",
+    "fa": "بارگیری دوبارهٔ اطلاعات ذخیره‌شده",
+    "ar": "إعادة تحميل التفاصيل المحفوظة"
+  },
+  "libraryCare.libraryCareTrackingSuccess": {
+    "en": "Update succeeded",
+    "es": "Actualización correcta",
+    "fa": "به‌روزرسانی موفق بود",
+    "ar": "نجح التحديث"
+  },
+  "libraryCare.libraryCareTrackingFailed": {
+    "en": "Update failed",
+    "es": "Error al actualizar",
+    "fa": "به‌روزرسانی ناموفق بود",
+    "ar": "تعذّر التحديث"
+  },
+  "libraryCare.libraryCareTrackingFailures": {
+    "en": "Failed attempts",
+    "es": "Intentos fallidos",
+    "fa": "تلاش‌های ناموفق",
+    "ar": "المحاولات غير الناجحة"
+  },
+  "libraryCare.libraryCareTrackingHistoryHint": {
+    "en": "The log does not identify individual books. To review a book, select its account under Manual sync.",
+    "es": "El registro no identifica los libros. Para revisar un libro, elige su cuenta en Sincronización manual.",
+    "fa": "در گزارش مشخص نیست هر به‌روزرسانی مربوط به کدام کتاب است. برای مرور یک کتاب، حسابش را در همگام‌سازی دستی انتخاب کنید.",
+    "ar": "لا يحدّد السجل الكتب المعنيّة. لمراجعة كتاب، اختر حسابه ضمن المزامنة اليدوية."
+  },
+  "libraryCare.libraryCareTrackingDraft": {
+    "en": "Unsaved sync settings",
+    "es": "Ajustes de sincronización sin guardar",
+    "fa": "تنظیمات ذخیره‌نشدهٔ همگام‌سازی",
+    "ar": "إعدادات مزامنة غير محفوظة"
+  },
+  "libraryCare.libraryCareTrackingDiscard": {
+    "en": "Discard changes",
+    "es": "Descartar cambios",
+    "fa": "لغو تغییرات",
+    "ar": "تجاهل التغييرات"
+  },
   "libraryCare.libraryCarePreviewEnabled": {
     "en": "Preview enabled rules",
     "es": "Vista previa de las reglas activas",

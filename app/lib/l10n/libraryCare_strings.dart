@@ -1,6 +1,46 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareTrackingRead => _text(
+    'libraryCare.libraryCareTrackingRead',
+    'The entry was refreshed. Retry loading the saved details on this device. Your edits are still here.',
+  );
+
+  String get libraryCareTrackingReload => _text(
+    'libraryCare.libraryCareTrackingReload',
+    'Reload saved details',
+  );
+
+  String get libraryCareTrackingSuccess => _text(
+    'libraryCare.libraryCareTrackingSuccess',
+    'Update succeeded',
+  );
+
+  String get libraryCareTrackingFailed => _text(
+    'libraryCare.libraryCareTrackingFailed',
+    'Update failed',
+  );
+
+  String get libraryCareTrackingFailures => _text(
+    'libraryCare.libraryCareTrackingFailures',
+    'Failed attempts',
+  );
+
+  String get libraryCareTrackingHistoryHint => _text(
+    'libraryCare.libraryCareTrackingHistoryHint',
+    'The log does not identify individual books. To review a book, select its account under Manual sync.',
+  );
+
+  String get libraryCareTrackingDraft => _text(
+    'libraryCare.libraryCareTrackingDraft',
+    'Unsaved sync settings',
+  );
+
+  String get libraryCareTrackingDiscard => _text(
+    'libraryCare.libraryCareTrackingDiscard',
+    'Discard changes',
+  );
+
   String get libraryCarePreviewEnabled => _text(
     'libraryCare.libraryCarePreviewEnabled',
     'Preview enabled rules',
