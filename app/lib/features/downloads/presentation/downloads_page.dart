@@ -15,7 +15,6 @@ import '../../library/domain/shelf/shelf_queries.dart';
 import '../../library/domain/shelf/shelf_selection.dart';
 import '../../library/presentation/book_cover.dart';
 import '../../library/presentation/book_lookup.dart';
-import '../../library/presentation/open_library_book.dart';
 import '../../library/presentation/selection_shortcut.dart';
 import '../../security/security_controller.dart';
 import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
@@ -867,6 +866,7 @@ class _DownloadRow extends StatelessWidget {
         !player &&
             !selecting &&
             job.failure != DownloadFailure.changed &&
+            context.dependOnInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook != null &&
             ReadingScope.maybeOf(context)?.incognito == false
         ? IconButton(
             tooltip: strings.bookFlowOpenDetails(job.title),

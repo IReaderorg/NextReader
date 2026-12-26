@@ -28,7 +28,8 @@ import '../../sources/presentation/source_recovery.dart';
 import '../display.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
-import 'image_viewer.dart';
+import 'image_page_jump.dart';
+import 'image_viewer.dart' hide ImagePageJump;
 import 'reader_navigation.dart' show ReaderTouchSurface;
 import 'volume_keys.dart';
 

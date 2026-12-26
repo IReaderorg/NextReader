@@ -11,7 +11,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../domain/bilingual.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
-import 'image_viewer.dart' show ImagePageJump;
+import 'image_page_jump.dart';
 import 'pagination.dart';
 
 part 'bilingual_paging.dart';

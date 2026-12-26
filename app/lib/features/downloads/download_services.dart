@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../bridge/native_library.dart';
+import '../library/domain/library.dart' show Book;
 import '../platform/platform_services.dart';
 import '../sources/data/engine_source_comparison.dart';
 import '../sources/data/wasm_backend_native.dart';
@@ -52,9 +53,11 @@ class DownloadScope extends InheritedWidget {
     super.key,
     required this.downloads,
     this.onLibraryCleared,
+    this.onOpenBook,
     required super.child,
   });
   final VoidCallback? onLibraryCleared;
+  final Future<void> Function(BuildContext, Book)? onOpenBook;
   static VoidCallback? libraryClearedOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<DownloadScope>()?.onLibraryCleared;
   final SourceLibrary downloads;
@@ -62,5 +65,5 @@ class DownloadScope extends InheritedWidget {
       context.getInheritedWidgetOfExactType<DownloadScope>()!.downloads;
   @override
   bool updateShouldNotify(DownloadScope oldWidget) =>
-      oldWidget.downloads != downloads;
+      oldWidget.downloads != downloads || oldWidget.onOpenBook != onOpenBook;
 }

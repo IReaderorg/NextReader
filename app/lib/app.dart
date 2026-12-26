@@ -294,6 +294,9 @@ class _NextReaderState extends State<NextReader> {
     );
   }
 
+  Future<void> _openDownloadedBook(BuildContext context, Book book) =>
+      openLibraryBook(context, book: book, library: downloads.library, settings: settings);
+
   void _libraryCleared() {
     if (!mounted) return;
     _revokeAccess();
@@ -340,6 +343,7 @@ class _NextReaderState extends State<NextReader> {
       child: DownloadScope(
         downloads: downloads,
         onLibraryCleared: _libraryCleared,
+        onOpenBook: _openDownloadedBook,
         child: StatisticsScope(
           activity: activity,
           child: ReadingScope(

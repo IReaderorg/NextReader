@@ -23,10 +23,12 @@ import '../../preferences/presentation/reader_controls.dart'
     show ReaderOptionSlider, savePreference;
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
+import 'image_page_jump.dart';
 import 'reader_appearance_controls.dart' show ReaderColorChoice;
 
+export 'image_page_jump.dart' show ImagePageJump;
+
 part 'image_display_sheet.dart';
-part 'image_page_jump.dart';
 part 'image_page_fit.dart';
 part 'image_spread_layout.dart';
 
