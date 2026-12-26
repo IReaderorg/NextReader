@@ -49,9 +49,25 @@ class _RecoverySelection extends StatefulWidget {
   State<_RecoverySelection> createState() => _RecoverySelectionState();
 }
 
+class _RecoveryFilters {
+  final search = TextEditingController();
+  final quantity = TextEditingController();
+  bool exact = false;
+
+  bool get active =>
+      search.text.trim().isNotEmpty || quantity.text.trim().isNotEmpty;
+
+  void dispose() {
+    search.dispose();
+    quantity.dispose();
+  }
+}
+
 class _RecoverySelectionState extends State<_RecoverySelection> {
-  final _search = TextEditingController();
-  final _quantity = TextEditingController();
+  // Inspecting the selected books must not replace the search used to find them.
+  final _resultsFilters = _RecoveryFilters();
+  final _selectedFilters = _RecoveryFilters();
+  _RecoveryFilters get _filters => _selectedOnly ? _selectedFilters : _resultsFilters;
   final _selected = <int>{};
   // Keep the original preview ordinals throughout search and review. Only
   // the approved slots from that immutable preview go back to the store.
@@ -60,13 +76,11 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   late List<int> _matches = _all;
   List<int>? _review;
   Timer? _debounce;
-  bool _exact = false, _selectedOnly = false, _invalid = false;
+  bool _selectedOnly = false, _invalid = false;
   bool _finished = false;
   int _pending = 0;
   int _hidden = 0;
 
-  bool get _filtered =>
-      _search.text.trim().isNotEmpty || _quantity.text.trim().isNotEmpty;
   bool get _allMatched => _selected.length - _hidden == _matches.length;
   bool get _active =>
       mounted &&
@@ -78,15 +92,15 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _quantity.dispose();
-    _search.dispose();
+    _resultsFilters.dispose();
+    _selectedFilters.dispose();
     super.dispose();
   }
 
   void _changed(String _) {
-    if (!_active || _review != null || _selectedOnly) return;
+    if (!_active || _review != null) return;
     _debounce?.cancel();
-    if (!_filtered) {
+    if (!_filters.active) {
       _filter();
       return;
     }
@@ -98,28 +112,26 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   void _filter() {
     if (!_active || _review != null) return;
     _debounce?.cancel();
-    final query = _search.text.trim().toLowerCase();
-    final amount = _quantity.text.trim();
+    final filters = _filters;
+    final query = filters.search.text.trim().toLowerCase();
+    final amount = filters.quantity.text.trim();
     final count = positiveInteger(amount, allowZero: true);
-    final invalid = !_selectedOnly && amount.isNotEmpty && count == null;
-    final all = !_selectedOnly && !_filtered;
+    final invalid = amount.isNotEmpty && count == null;
+    final all = !_selectedOnly && !filters.active;
     final matches = all ? _all : <int>[];
     var hidden = all ? 0 : _selected.length;
     if (!all && !invalid) {
       for (final index in _all) {
         final book = _books[index];
         final selected = _selected.contains(book.slot);
-        if (_selectedOnly) {
-          if (!selected) continue;
-        } else {
-          if (count != null && book.chapters != count) continue;
-          if (query.isNotEmpty) {
-            final title = book.title.trim().toLowerCase();
-            if (_exact
-                ? title != query
-                : !title.contains(query) && !book.author.toLowerCase().contains(query)) {
-              continue;
-            }
+        if (_selectedOnly && !selected) continue;
+        if (count != null && book.chapters != count) continue;
+        if (query.isNotEmpty) {
+          final title = book.title.trim().toLowerCase();
+          if (filters.exact
+              ? title != query
+              : !title.contains(query) && !book.author.toLowerCase().contains(query)) {
+            continue;
           }
         }
         matches.add(index);
@@ -128,7 +140,7 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
     }
     setState(() {
       _debounce = null;
-      if (query.isEmpty) _exact = false;
+      if (query.isEmpty) filters.exact = false;
       _invalid = invalid;
       _matches = matches;
       _hidden = hidden;
@@ -136,9 +148,17 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   }
 
   void _showSelected(bool selectedOnly) {
-    if (!_active || _review != null || _debounce != null) return;
+    if (!_active || _review != null || selectedOnly == _selectedOnly) return;
     FocusScope.of(context).unfocus();
+    _debounce?.cancel();
     _selectedOnly = selectedOnly;
+    _filter();
+  }
+
+  void _clearFilters() {
+    if (!_active || _review != null) return;
+    _filters.search.clear();
+    _filters.quantity.clear();
     _filter();
   }
 
@@ -206,6 +226,7 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
   Widget _heading(AppStrings s, TextTheme type) {
     final preview = widget.options.preview;
     final reviewing = _review != null;
+    final filters = _filters;
     final displayed = _matches;
     final clear = _allMatched;
     return Padding(
@@ -243,10 +264,11 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
               header: true,
               child: Text(s.libraryCareSelectedBooks, style: type.titleMedium),
             ),
-          ] else if (!reviewing && _books.length > 1) ...[
+          ],
+          if (!reviewing && _books.length > 1) ...[
             const SizedBox(height: Space.md),
             TextField(
-              controller: _search,
+              controller: filters.search,
               textInputAction: TextInputAction.search,
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,
@@ -254,14 +276,14 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
               onChanged: _changed,
               onSubmitted: (_) => _filter(),
               decoration: InputDecoration(
-                labelText: _exact ? s.libraryCareExactTitle : s.communitySearchStories,
+                labelText: filters.exact ? s.libraryCareExactTitle : s.communitySearchStories,
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _search.text.isEmpty
+                suffixIcon: filters.search.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: s.clearSearch,
                         onPressed: () {
-                          _search.clear();
+                          filters.search.clear();
                           _filter();
                         },
                         icon: const Icon(Icons.clear),
@@ -270,7 +292,7 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
             ),
             const SizedBox(height: Space.sm),
             TextField(
-              controller: _quantity,
+              controller: filters.quantity,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.search,
               enableSuggestions: false,
@@ -287,26 +309,22 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
                 errorMaxLines: 3,
               ),
             ),
-            if (_filtered)
+            if (filters.active)
               Wrap(
                 spacing: Space.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (_search.text.trim().isNotEmpty)
+                  if (filters.search.text.trim().isNotEmpty)
                     FilterChip(
                       label: Text(s.libraryCareExactTitle),
-                      selected: _exact,
+                      selected: filters.exact,
                       onSelected: (value) {
-                        _exact = value;
+                        filters.exact = value;
                         _filter();
                       },
                     ),
                   TextButton(
-                    onPressed: () {
-                      _search.clear();
-                      _quantity.clear();
-                      _filter();
-                    },
+                    onPressed: _clearFilters,
                     child: Text(s.clearFilters),
                   ),
                 ],
@@ -323,20 +341,21 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
                 liveRegion: true,
                 child: Text(s.libraryCareRuleMatches(
                   s.formatNumber(displayed.length),
-                  s.formatNumber(_books.length),
+                  s.formatNumber(_selectedOnly ? _selected.length : _books.length),
                 )),
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: () => _toggleMatches(displayed, clear),
-                  child: Text(
-                    clear
-                        ? s.libraryCareDeselectMatches(displayed.length)
-                        : s.libraryCareSelectMatches(displayed.length),
+              if (!_selectedOnly)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => _toggleMatches(displayed, clear),
+                    child: Text(
+                      clear
+                          ? s.libraryCareDeselectMatches(displayed.length)
+                          : s.libraryCareSelectMatches(displayed.length),
+                    ),
                   ),
                 ),
-              ),
             ],
           ],
         ],
@@ -396,9 +415,7 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
             if (review == null && _books.length > 1 &&
                 (_selectedOnly || _selected.isNotEmpty))
               TextButton(
-                onPressed: _debounce != null
-                    ? null
-                    : () => _showSelected(!_selectedOnly),
+                onPressed: () => _showSelected(!_selectedOnly),
                 child: Text(_selectedOnly
                     ? s.libraryCareReturnToMatches
                     : s.libraryCareSelectedBooks),
@@ -434,13 +451,16 @@ class _RecoverySelectionState extends State<_RecoverySelection> {
     }
     final rows = _review ?? _matches;
     return PopScope<List<int>>(
-      canPop: _review == null && !_selectedOnly,
+      canPop: _review == null && !_selectedOnly &&
+          (_selected.isEmpty || !_filters.active),
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
         if (_review != null) {
           _edit();
         } else if (_selectedOnly) {
           _showSelected(false);
+        } else if (_selected.isNotEmpty && _filters.active) {
+          _clearFilters();
         }
       },
       child: Scaffold(
