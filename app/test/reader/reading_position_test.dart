@@ -78,6 +78,7 @@ class _Prepared extends _Library implements PreparedChapterReader {
   final prepared = <int>[];
   Completer<void>? loading;
   int? failOnce;
+  Chapter? replacement;
 
   @override
   Future<PreparedReading> readPrepared(
@@ -95,7 +96,7 @@ class _Prepared extends _Library implements PreparedChapterReader {
       failOnce = null;
       throw StateError('private chapter detail');
     }
-    final chapter = await read(id, index);
+    final chapter = replacement ?? await read(id, index);
     return (
       original: chapter,
       prepared: chapter,
@@ -523,6 +524,29 @@ void main() {
     expect(library.snapshot, other);
     expect(library.attempts, ['start', 'step1']);
     expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('a stale heading cannot display or save a different chapter', (
+    tester,
+  ) async {
+    final library = _Opening();
+    await _open(tester, library);
+    final labels = _labels(tester);
+    final saved = library.snapshot;
+    library.replacement = (title: 'Otro capítulo', text: 'Replacement text');
+    await tapVisible(tester, find.byTooltip(labels.nextChapter));
+    expect(library.openings, [0, 1]);
+    expect(find.text(labels.downloadChanged), findsOneWidget);
+    expect(find.byType(ChapterBody), findsNothing);
+    expect(library.snapshot, saved);
+    expect(library.attempts, ['start']);
+
+    library.replacement = null;
+    await tapVisible(tester, find.text(labels.retry));
+    expect(library.openings, [0, 1, 1]);
+    expect(find.byType(ChapterBody), findsOneWidget);
+    expect(library.snapshot.chapter, 1);
+    await _back(tester);
   });
 
   testWidgets('a failed switch reviews only the last displayed position', (

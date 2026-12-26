@@ -2451,8 +2451,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         cached = null;
         translationUnavailable = true;
       }
-      if (_singleHeading != null &&
-          section.original.title != _currentHeading.title) {
+      // A catalog can outlive a provider refresh in another window.
+      if (section.original.title != _currentHeading.title) {
         if (focus != null) notify(context, context.l10n.noteChanged);
         throw const SourceFailure(SourceIssue.changed);
       }
@@ -2465,7 +2465,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           index: target,
         );
         if (range == null ||
-            raw.title != _currentHeading.title ||
             (focus.title != null && focus.title != raw.title)) {
           notify(context, context.l10n.noteChanged);
           throw const SourceFailure(SourceIssue.changed);

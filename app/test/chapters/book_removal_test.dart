@@ -262,6 +262,35 @@ void main() {
     });
   }
 
+  testWidgets('stale selection reloads before a new removal review', (
+    tester,
+  ) async {
+    final library = _Library();
+    final s = await library.open(tester);
+    final store = library.store;
+    final remove = find.byTooltip(s.deleteContent);
+    final row = find.ancestor(of: remove, matching: find.byType(ListTile));
+    await press(tester, row, hold: true);
+    await press(tester, remove);
+    expect(store.previews.single.$3, 'read-1');
+    library.readRevision = 'read-2';
+    store.stale = true;
+    await press(tester, find.widgetWithText(FilledButton, s.remove));
+    expect(find.text(s.downloadChanged), findsOneWidget);
+    expect(find.text(s.retry), findsNothing);
+    expect(store.evictions, hasLength(1));
+    await library.expectIntact('Original note');
+
+    store.stale = false;
+    await press(tester, remove);
+    expect(find.text(s.transferRetain(1)), findsOneWidget);
+    expect(store.previews, hasLength(2));
+    expect(store.previews.last.$3, 'read-2');
+    await press(tester, find.widgetWithText(TextButton, s.cancel));
+    expect(store.evictions, hasLength(1));
+    await library.expectIntact('Original note');
+  });
+
   testWidgets('chapter removal reviews one copy and rejects a stale job', (
     tester,
   ) async {

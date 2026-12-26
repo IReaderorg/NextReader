@@ -1116,6 +1116,14 @@ class _BookPageState extends State<BookPage> {
           _queueMessage(message, sameSession);
           return;
         }
+        if (action == ChapterAction.remove &&
+            error is DownloadException &&
+            error.issue == DownloadIssue.stale) {
+          // A retry with the old catalog can never approve a changed revision.
+          if (request == _refreshRequest) _refresh(chaptersOnly: true);
+          notify(context, message);
+          return;
+        }
         if (targets != null && !transfer || request != _refreshRequest) {
           notify(context, message);
           return;
