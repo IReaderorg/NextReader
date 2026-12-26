@@ -280,6 +280,135 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
                                         "old, RestoreMode::Legacy(true))\n}\npub(super) fn restore("))
         self.failure("contracts.missingDispatch")
 
+    def rust_routes(self, path=None, before=None, after=None):
+        """Mutate actual dispatch owners in memory, without generated or production writes."""
+        if not hasattr(self, "_dispatch_files"):
+            root = Path(__file__).resolve().parents[1]
+            modules = (root / RPC).with_suffix("").glob("*.rs")
+            paths = [API, RPC, *(file.relative_to(root).as_posix() for file in modules)]
+            self._dispatch_files = contracts.sources.read_files(root, paths)
+            self._signatures = contracts.rust.functions(self._dispatch_files[API], contracts.Findings())
+        files = self._dispatch_files.copy()
+        if path:
+            self.assertIn(before, files[path])
+            files[path] = files[path].replace(before, after, 1)
+        findings = contracts.Findings()
+        server, _, implemented = contracts.clients.routes(files, findings, self._signatures)
+        if not path:
+            self.assertEqual((server & self._signatures.keys()) - implemented, set())
+        return server, implemented, findings.issues
+
+    def test_upload_methods_require_bounded_handles_and_exact_engine_operations(self):
+        upload = "engine/server/src/rpc/upload.rs"
+        server, implemented, issues = self.rust_routes()
+        self.assertFalse(issues, issues)
+        self.assertTrue({"storage_clear_books_upload", "import_upload", "recover_legacy_preview_upload"} <= server)
+        self.assertTrue({"recover_legacy_options", "recover_portable_selected",
+                         "recover_portable_illustrated_options", "restore_backup_checked"} <= implemented)
+        for path, before, after, operation in (
+            (RPC, "return document.json(state, params)", "return Ok(Value::Null)", "import_upload"),
+            (upload, "stage(reader, limit, Some(length))", "stage(reader, limit, None)", "import_upload"),
+            (upload, "io::copy(&mut source, &mut file)", "io::copy(&mut source, &mut other)", "import_upload"),
+            (upload, '"previewId" => !permits_review', '"previewId" => false', "storage_clear_books_upload"),
+            (upload, "Self::Import => import(state, params, open)", "Self::Import => Ok(Value::Null)", "import_upload"),
+            (upload, "local::load_import_file(file, path)", "local::load_import(path)", "import_upload"),
+            (upload, "local::save_import(", "local::overwrite(", "import_upload"),
+            (upload, "open(backup::MAX_FILE as u64)", "open(u64::MAX)", "storage_clear_books_upload"),
+            (upload, "preview.as_deref()", "None", "storage_clear_books_upload"),
+            (upload, "Self::Restore(mode) => restore_upload(state, params, mode, open)",
+             "Self::Restore(mode) => Ok(Value::Null)", "restore_backup_checked"),
+            (upload, "PreparedRestore::read(file, old)", "PreparedRestore::read(other, old)", "restore_backup_checked"),
+            (upload, "open(limit as u64)", "open(0)", "restore_backup_checked"),
+            (upload, 'portable(params, "name", true)', 'portable(params, "name", false)', "recover_portable_selected"),
+            (RPC, 'illustrated(params, "path", false)', 'portable(params, "path", false)',
+             "recover_portable_illustrated_options"),
+            (upload, "Self::RecoveryOptions)", "Self::RecoveryPreview)", "recover_legacy_options"),
+            (upload, "Self::preview_id(params)?;", '"forged";', "recover_legacy_selected"),
+            (upload, "approved.apply().map_err(restore::checked_error)", "Ok(())", "recover_legacy_selected"),
+            (upload, "confirm_missing_selected(&db, id, slots)", "confirm_missing(&db, id)", "recover_legacy_selected"),
+            (API, "input.confirm_portable_missing_selected(", "input.confirm_missing_selected(", "recover_portable_selected"),
+        ):
+            with self.subTest(before=before):
+                server, implemented, _ = self.rust_routes(path, before, after)
+                self.assertNotIn(operation, server if operation.endswith("_upload") else implemented)
+
+    def test_http_overloads_and_profile_adapters_require_their_own_branch(self):
+        implemented = self.rust_routes()[1]
+        for before, after, operation in (
+            ('match opt_string(params, "operationId")?', 'match opt_string(params, "unrelated")?', "browse_opds_request"),
+            ("api::import_opds_request(db(), url, format, title, id)", "api::import_opds(db(), url, format, title)",
+             "import_opds_request"),
+            ('if params.contains_key("episode")', 'if params.contains_key("other")', "offline_media_start_episode"),
+            ("api::plugin_catalog_for_profile(", "api::unrelated(", "plugin_catalog"),
+            ("api::plugin_catalog_for_profile(", "api::plugin_catalog(", "plugin_catalog"),
+            ("api::wasm_fetch_repository_index_for_preview(dir(),", "api::wasm_fetch_repository_index_for_preview(other(),",
+             "wasm_fetch_repository_index"),
+        ):
+            with self.subTest(operation=operation):
+                self.assertIn(operation, implemented)
+                self.assertNotIn(operation, self.rust_routes(RPC, before, after)[1])
+
+    def test_denial_arms_and_keyless_subtitles_are_not_blanket_exemptions(self):
+        for before, after in (
+            ('"local_issue_counts" if state.lan_tls.is_some()', '"local_issue_counts" if other()'),
+            ('Err("source.permission".into())\n        }\n        "wasm_source_access"',
+             'Ok(Value::Null)\n        }\n        "wasm_source_access"'),
+            ('"close_video" =>', '"close_video" => other(), "close_video" =>'),
+        ):
+            with self.subTest(before=before):
+                issues = self.rust_routes(RPC, before, after)[2]
+                self.assertIn("contracts.duplicateRoute", {item["code"] for item in issues})
+        path = "engine/server/src/rpc/translation.rs"
+        for before, after in (('get("apiKey")', 'get("unrelated")'), ("String::new()", "secret()")):
+            _, implemented, issues = self.rust_routes(path, before, after)
+            self.assertTrue("translation_subtitle_approve" not in implemented or
+                            any(issue["code"] == "contracts.dispatchKeys" for issue in issues))
+        for path, before, after, operation in (
+            (RPC, "translation::dispatch(state, method, params)", 'translation::dispatch(state, "other", params)',
+             "translation_subtitle_approve"),
+            (RPC, "run(state, params)?", "other(state, params)?", "cover"),
+            ("engine/server/src/rpc/binary.rs", "Some(run)", "Some(other)", "cover"),
+            ("engine/server/src/rpc/downloads.rs", "snapshot(update(db, id, chapters)?)",
+             "snapshot(unrelated(db, id, chapters)?)", "downloads_add"),
+            ("engine/server/src/rpc/sources.rs", "query(dir, method, params, checked)",
+             'query(dir, "other", params, checked)', "wasm_source_catalog"),
+        ):
+            with self.subTest(operation=operation):
+                self.assertNotIn(operation, self.rust_routes(path, before, after)[1])
+
+    def test_request_approval_is_deserialize_only_and_must_not_escape_inside_a_response(self):
+        model = """
+#[derive(Deserialize)]
+pub struct WasmRequestApproval {
+    pub bearer: String,
+}
+"""
+        self.write(DOMAIN, MODELS + model)
+        self.write(API, FUNCTION + "pub fn approve(input: WasmRequestApproval) -> bool { accept(input) }\n")
+        self.assertTrue(self.result()["ok"])
+        self.write(DOMAIN, MODELS + model.replace("derive(Deserialize)", "derive(Serialize, Deserialize)"))
+        self.failure("contracts.serde")
+        self.write(DOMAIN, MODELS.replace("pub id: u32,", "pub id: u32, pub nested: Vec<WasmRequestApproval>,") + model)
+        self.failure("contracts.serde")
+
+    def test_native_client_requires_conditional_selection_and_no_public_route(self):
+        self.write(API, FUNCTION + "pub fn video_cast() -> bool { cast() }\n"
+                   "pub fn import_named_file() -> bool { pick() }\n")
+        self.write("app/lib/bridge/picker.dart", "import 'api_client_io.dart'\n"
+                   "    if (dart.library.js_interop) 'picked_file_web.dart' as device\n"
+                   "    show importNamedFile;\nrun() => device.importNamedFile();")
+        self.write("app/lib/device.dart", "import 'stub.dart' if (dart.library.io) 'cast_native.dart';")
+        self.write("app/lib/cast_native.dart", "import 'api_client.dart' as api;\nrun() => api.videoCast();")
+        result = self.result()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["counts"]["flutter"], 3)
+        self.assertEqual(result["counts"]["nativeOnly"], 2)
+        self.assertEqual(result["counts"]["http"], 1)
+        self.write("app/lib/shared.dart", "import 'cast_native.dart';")
+        self.failure("contracts.missingAdapter")
+        self.write(RPC, ROUTE.replace('_ => Err', '"video_cast" => api::video_cast(), _ => Err'))
+        self.failure("contracts.privateRoute")
+
     def test_terminal_uploads_must_have_a_matching_allowlist_entry(self):
         source = "engine/cli/src/transfer.rs"
         self.write(source, 'fn recover() { input.upload(ctx, "terminal_recover_legacy_checked", params) }')
@@ -317,6 +446,60 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
         self.failure("contracts.missingRoute")
         self.write(RPC, ROUTE + ROUTE)
         self.failure("contracts.duplicateRoute")
+
+    def test_device_only_stub_cannot_count_as_an_http_implementation(self):
+        stub = ADAPTER.split("async =>")[0] + "=> Future.error(UnsupportedError('import.deviceOnly'));"
+        self.write(DART, stub)
+        self.failure("contracts.missingAdapter")
+        self.write(DART, ADAPTER)
+        base = self.baseline()
+        self.write(DART, stub)
+        self.failure("contracts.breaking", operation="diff", base=base)
+
+    def test_nullable_web_fallback_requires_the_same_rpc_and_an_exact_success_decoder(self):
+        guarded = """
+Future<List<Book>?> listBooks({required String db, int? bookId}) async {
+  try {
+    return _many(await httpApiClient.call('list_books', {'bookId': bookId}), Book.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'list_books'") rethrow;
+    return null;
+  }
+}
+"""
+        self.write(DART, guarded)
+        self.assertTrue(self.result()["ok"])
+        for bad in (
+            guarded.replace("unknown RPC method 'list_books'", "unknown RPC method 'other'"),
+            guarded.replace("rethrow;", "return null;"),
+            guarded.replace("Book.fromJson", "Other.fromJson"),
+            guarded.replace("_many(", "_one("),
+            guarded.replace("try {", "try { if (bookId == null) return null;"),
+            guarded.replace("List<Book>?", "List<String>?"),
+        ):
+            self.write(DART, bad)
+            self.failure("contracts.response")
+
+    def test_legacy_recovery_options_require_a_positive_wire_discriminator(self):
+        bindings = contracts.bindings
+        method = """
+Future<Book> recoverLegacyOptions({required String db, required String path}) async =>
+  _one(await httpApiClient.call('recover_legacy_preview', {
+    'path': path, 'withChoices': true,
+  }), Book.fromJson);
+"""
+        for wire, valid in (
+            (method, True),
+            (method.replace("true", "false"), False),
+            (method.replace("recover_legacy_preview", "restore_backup_preview"), False),
+            (method.replace("'path': path,", ""), False),
+            (method.replace("'path': path,", "'path': path, 'extra': true,"), False),
+        ):
+            findings = contracts.Findings()
+            adapter = bindings.adapters(wire, findings)["recoverLegacyOptions"]
+            rust = contracts.rust.Signature(1, (("db", "String"), ("path", "String")), "Book")
+            bindings.compare("recover_legacy_options", rust, adapter, findings)
+            self.assertEqual(not findings.issues, valid, findings.issues)
 
     def test_terminal_requires_explicit_approval_even_for_existing_web_methods(self):
         self.write(TERMINAL, 'fn terminal() { if method == "list_books" { return dispatch(state, method, params); } }')

@@ -8,6 +8,14 @@ import re
 from . import APP, BRIDGE, DART, ENGINE, GENERATOR, STAMP
 from .rust import camel, clean, compact, dart_type, parts, reachable, Signature
 
+# These requests extend an established wire operation with explicit fields.
+# Both ends must agree on the discriminator and the selected Rust entry point.
+ROUTE_ALIASES = {
+    "browse_opds_request": "browse_opds",
+    "import_opds_request": "import_opds",
+    "recover_legacy_options": "recover_legacy_preview",
+    "offline_media_start_episode": "offline_media_start",
+}
 CLIENT_PRIVATE = {"db", "dir", "dbPath"}
 LOCAL_ARGUMENTS = {"backup_library_to_folder": {"directory", "stageForAndroid"}}
 _DART_FN = re.compile(r"^Future<([\w?<> ,]+)>\s+(\w+)\s*\(([^)]*)\)", re.M)
@@ -109,6 +117,45 @@ def _type(value):
     return re.sub(r"\b(?:Uint8|Uint32|Int32)List\b", "List<int>", compact(value))
 
 
+def _wire_return(returns, body, methods):
+    """Distinguish a missing method on an older server from a nullable payload."""
+    result = _type(returns)
+    if not result.endswith("?") or len(methods) != 1:
+        return result
+    method = next(iter(methods))
+    success, sep, handler = body.partition("on RpcFailure catch (error)")
+    if not sep or success.count("return ") != 1 or "return null" in success:
+        return result
+    # Match the exact missing-method error. Other transport failures must escape.
+    missing = f'"unknown RPC method \'{method}\'"'
+    if missing not in handler:
+        return result
+    guard = compact(handler.replace(missing, "MISSING"))
+    test = "error.message!=MISSING"
+    extra = ""
+    if method == "speech_cache_chapter":
+        test = "review!=null||" + test
+    if method == "speech_cache_reviewed_plan":
+        extra = "if(approval!=null)throwconstRpcFailure('speech.stale');"
+    if guard not in ("{if(" + test + ")" + fail + extra + "returnnull;}}"
+                     for fail in ("rethrow;", "{rethrow;}")):
+        return result
+    # Only a mandatory, typed success decoder may use that fallback.
+    value = compact(success)
+    payload = result[:-1]
+    if f"await httpApiClient.call('{method}'" not in success:
+        return result
+    if payload.startswith("List<"):
+        item = payload[5:-1]
+        if ("return_many(" in value and f",{item}.fromJson" in value
+                or item == "int" and "returnUint32List.fromList(values.cast<int>());" in value
+                or item == "String" and "returnList<String>.unmodifiable(values.cast<String>());" in value):
+            return payload
+    elif (f"return_one<{payload}>(" in value or "return_one(" in value) and f",{payload}.fromJson" in value:
+        return payload
+    return result
+
+
 def adapters(source, findings):
     text = clean(source)
     helpers = {m[1]: set(_KEY.findall(m[2])) for m in _HELPER.finditer(text)}
@@ -123,6 +170,10 @@ def adapters(source, findings):
             findings.issue("duplicateAdapter", DART, f"Keep a single HTTP adapter for {name}.", line)
         end = next((pos for pos in boundaries if pos >= match.end()), len(text))
         body = text[match.end():end]
+        # An unconditional device-only error is not an HTTP implementation.
+        # A caller sharing this stub on web must still fail missingAdapter.
+        if compact(body) == "=>Future.error(UnsupportedError('import.deviceOnly'));":
+            continue
         fields = []
         for field in parts(args.strip().strip("{}")):
             parameter = field.removeprefix("required ").rsplit(None, 1)
@@ -133,19 +184,25 @@ def adapters(source, findings):
         for helper, extra in helpers.items():
             if helper+"(" in body:
                 keys.update(extra)
-        result[name] = (Signature(line, tuple(fields), _type(returns)), set(_METHOD.findall(body)), keys)
+        methods = set(_METHOD.findall(body))
+        if name == "recoverLegacyOptions" and "'withChoices':true" not in compact(body):
+            findings.issue("requestKeys", DART, "Require a recovery preview with choices.", line)
+        result[name] = (Signature(line, tuple(fields), _wire_return(returns, body, methods)), methods, keys)
     return result
 
 
 def compare(name, rust, adapter, findings):
     dart, methods, keys = adapter
     args = {camel(key): dart_type(t) for key, t in rust.args}
-    if name not in methods:
+    route = ROUTE_ALIASES.get(name, name)
+    if route not in methods or (route != name and methods != {route}):
         findings.issue("method", DART, f"Route {camel(name)} to its named operation.", dart.line)
     if dart_type(rust.returns) != dart.returns:
         findings.issue("response", DART, f"Align the response type of {name} with Rust.", dart.line)
     if args != dict(dart.args):
         findings.issue("parameters", DART, f"Align the parameters of {name} with Rust.", dart.line)
     expected = args.keys() - CLIENT_PRIVATE - LOCAL_ARGUMENTS.get(name, set())
+    if name == "recover_legacy_options":
+        expected.add("withChoices")
     if expected != keys:
         findings.issue("requestKeys", DART, f"Check the named request fields and server-owned paths for {name}.", dart.line)
