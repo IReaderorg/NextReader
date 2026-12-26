@@ -1,21 +1,43 @@
 part of 'speech_sheet.dart';
 
-/// Keep only the visible page of excerpts. Each request is an explicit
-/// search or page action, including scans that return an empty page.
+/// Owned by one foreground narration. Keep only the last successful page,
+/// plus a short trail of offsets for explicit Back requests.
+class _SpokenFindMemory {
+  final pages = <({int from, int base})>[];
+  String query = '';
+  TextResults? page;
+  int? selected;
+  double scroll = 0;
+
+  void clear() {
+    pages.clear();
+    query = '';
+    page = null;
+    selected = null;
+    scroll = 0;
+  }
+}
+
 class _SpokenFind extends StatefulWidget {
-  const _SpokenFind(this.text, this.current);
+  const _SpokenFind(this.text, this.current, this.memory);
   final String text;
   final bool Function() current;
+  final _SpokenFindMemory memory;
 
   @override
   State<_SpokenFind> createState() => _SpokenFindState();
 }
 
 class _SpokenFindState extends State<_SpokenFind> {
-  final _query = TextEditingController();
-  final _scroll = ScrollController(keepScrollOffset: false);
-  final _pages = <({int from, int base})>[];
-  TextResults? _page;
+  late final _query = TextEditingController(text: widget.memory.query);
+  late final _scroll = ScrollController(
+    keepScrollOffset: false,
+    initialScrollOffset: widget.memory.scroll,
+  )..addListener(_rememberScroll);
+  bool _editing = false;
+  late bool _hasQuery = widget.memory.query.isNotEmpty;
+  TextResults? get _page => _editing ? null : widget.memory.page;
+  List<({int from, int base})> get _pages => widget.memory.pages;
   String Function(AppStrings)? _error;
   bool _loading = false;
   bool _picked = false;
@@ -31,12 +53,19 @@ class _SpokenFindState extends State<_SpokenFind> {
     super.dispose();
   }
 
-  void _edit(String _) {
+  void _rememberScroll() {
+    if (!_picked && !_loading && _page != null && _scroll.hasClients) {
+      widget.memory.scroll = _scroll.offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+    }
+  }
+
+  void _edit(String text) {
     _revision++;
-    if (_page == null && _error == null) return;
+    if (_editing && _error == null && _hasQuery == text.isNotEmpty) return;
     setState(() {
-      _pages.clear();
-      _page = null;
+      _editing = true;
+      _hasQuery = text.isNotEmpty;
+      if (text.isEmpty) widget.memory.clear();
       _error = null;
     });
   }
@@ -50,14 +79,14 @@ class _SpokenFindState extends State<_SpokenFind> {
       return;
     }
     final next = _page?.next;
-    if (direction > 0 && next == null || direction < 0 && _pages.length < 2) return;
+    if (direction > 0 && next == null ||
+        direction < 0 && (_page == null || _pages.length < 2)) return;
     final target = direction < 0
         ? _pages[_pages.length - 2]
         : direction > 0
         ? (from: next!.offset, base: _pages.last.base + _page!.hits.length)
         : (from: 0, base: 0);
     FocusScope.of(context).unfocus();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _error = null;
       _loading = true;
@@ -83,8 +112,15 @@ class _SpokenFindState extends State<_SpokenFind> {
         _pages.removeLast();
       } else {
         _pages.add(target);
+        if (_pages.length > 32) _pages.removeAt(0);
       }
-      _page = result;
+      widget.memory
+        ..query = query
+        ..page = result
+        ..selected = null
+        ..scroll = 0;
+      _editing = false;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     } catch (error) {
       if (!_current || revision != _revision) return;
       _error = switch (error) {
@@ -133,6 +169,14 @@ class _SpokenFindState extends State<_SpokenFind> {
                       onSubmitted: (_) => _search(),
                       decoration: InputDecoration(
                         labelText: s.listeningFindSpoken,
+                        prefixIcon: !_hasQuery ? null : IconButton(
+                          tooltip: s.clearSearch,
+                          icon: const Icon(Icons.clear_rounded),
+                          onPressed: () {
+                            _query.clear();
+                            _edit('');
+                          },
+                        ),
                         suffixIcon: IconButton(
                           tooltip: s.search,
                           icon: const Icon(Icons.search_rounded),
@@ -156,7 +200,7 @@ class _SpokenFindState extends State<_SpokenFind> {
           return Wrap(
             alignment: WrapAlignment.spaceBetween,
             children: [
-              if (_pages.length > 1)
+              if (page != null && _pages.length > 1)
                 TextButton(onPressed: _loading ? null : () => _search(-1), child: Text(s.back)),
               if (page?.next != null)
                 TextButton(
@@ -168,11 +212,14 @@ class _SpokenFindState extends State<_SpokenFind> {
         }
         final hit = hits[index - 1];
         return ListTile(
+          selected: widget.memory.selected == hit.start,
           leading: Text(s.formatNumber(base + index)),
           title: Text(hit.excerpt, maxLines: 4, overflow: TextOverflow.ellipsis),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: _loading ? null : () {
             if (!_current || _loading || _page != page) return;
+            _rememberScroll();
+            widget.memory.selected = hit.start;
             _picked = true;
             Navigator.pop(context, hit);
           },

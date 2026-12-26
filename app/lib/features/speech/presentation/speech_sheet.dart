@@ -259,6 +259,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         !identical(widget.repository, oldWidget.repository) ||
         !identical(widget.settings, oldWidget.settings) ||
         !identical(widget.activeServer, oldWidget.activeServer)) {
+      _forgetFind();
       _lastRate = null;
       _cancelledStart = true;
       _cacheRevision.value++;
@@ -267,6 +268,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   int _revealRequest = 0;
   TextRange? _findRange;
+  _SpokenFindMemory? _lastFind;
   bool _finding = false;
   int _resumeRequest = 0;
   late bool _private = _settings.incognito;
@@ -280,6 +282,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   void _syncWake() {
     if (_settings.incognito != _private) {
+      _forgetFind();
       _lastRate = null;
       _cancelledStart = true;
       _private = _settings.incognito;
@@ -312,6 +315,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ? null
         : (owner.coverSession, owner.artRevision);
     if (_privacy != session || owner?.sealed == true) {
+      _forgetFind();
       _lastRate = null;
       if (_privacy != null || owner?.sealed == true) _cancelledStart = true;
       _session++;
@@ -328,6 +332,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
     if (!identical(owner, _security)) {
+      _forgetFind();
       _lastRate = null;
       _cacheRevision.value++;
       _controls.revokeLocal();
@@ -344,6 +349,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _forgetFind();
       _lastRate = null;
       _cancelledStart = true;
       _session++;
@@ -461,7 +467,13 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         state.phase == SpeechPhase.paused) {
       _restored = null;
     }
-    if (changed) _selection++;
+    if (changed) {
+      _selection++;
+      if (!identical(selected, _controls.selected) ||
+          state.chapterId != null && state.chapterId != _controls.selected.id) {
+        _forgetFind();
+      }
+    }
     if (changed || previous?.phase != state.phase) _cacheRevision.value++;
     if (previous == null && !_fromReader && !_streamFailed &&
         widget.readerStartAllowed != null) {
@@ -619,6 +631,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   @override
   void dispose() {
     _leaving = true;
+    _forgetFind();
     _cacheRevision.value++;
     _cacheRevision.dispose();
     _finishStartWait();
@@ -944,6 +957,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     return unit < 0xdc00 || unit > 0xdfff;
   }
 
+  void _forgetFind() {
+    _lastFind?.clear();
+    _lastFind = null;
+    _findRange = null;
+  }
+
   bool get _canFind => !_fromReader && !_busy && !_streamFailed &&
       _latest != null && _controls.passages.first != null &&
       (_latest!.phase == SpeechPhase.idle ||
@@ -963,9 +982,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final opened = widget.chapter;
     final settings = widget.settings;
     final server = _server;
+    final memory = _lastFind ??= _SpokenFindMemory();
     // The modal covers the player. Keep its ownership checks independent
     // of playhead updates and recheck after the result route pops.
-    bool current() => permitted() && _canFind && selection == _selection &&
+    bool current() => permitted() && identical(memory, _lastFind) &&
+        _canFind && selection == _selection &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
         identical(opened, widget.chapter) && identical(settings, widget.settings) &&
         identical(repository, widget.repository) && identical(server, _server) &&
@@ -982,7 +1003,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ListenableBuilder(
           listenable: _cacheRevision,
           builder: (context, _) => current()
-              ? _SpokenFind(narration.text, current)
+              ? _SpokenFind(narration.text, current, memory)
               : ListTile(title: Text(context.l10n.speechMoved), trailing: const CloseButton()),
         ),
       );
@@ -1082,6 +1103,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   Future<void> _run(Future<void> Function() command) async {
     if (_busy || !mounted || _leaving) return;
     final session = _session;
+    final before = _controls.selected;
+    final translated = _controls.translated;
     setState(() {
       _busy = true;
       _cacheRevision.value++;
@@ -1115,6 +1138,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     } finally {
       if (mounted && !_leaving) {
         setState(() {
+          // Idle chapter jumps and text changes need not emit a speech event.
+          if (!identical(before, _controls.selected) || translated != _controls.translated) {
+            _forgetFind();
+          }
           _busy = false;
           if (session != _session) {
             _failure = null;
@@ -1142,7 +1169,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final options = prefs?.value ?? const ListeningOptions();
     final book = widget.book;
     final state = _latest ?? const SpeechState();
-    if (!_fromReader) _controls.update(state);
+    if (!_fromReader) {
+      final before = _controls.selected;
+      _controls.update(state);
+      if (!identical(before, _controls.selected)) _forgetFind();
+    }
     final continued = _controls.continued;
     final active = _controls.active;
     final action = _controls.action;
