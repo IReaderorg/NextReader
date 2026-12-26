@@ -33,10 +33,20 @@ class BookTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final list = layout == ShelfLayout.list;
-    final separateBadges = list &&
-        badges != null &&
+    const coverWidth = 54.0;
+    const gap = 12.0;
+    const listPadding = EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8);
+    final captionWidth = list && badges != null
+        ? MediaQuery.sizeOf(context).width - listPadding.horizontal -
+            coverWidth - gap - Space.target
+        : 0.0;
+    // Keep room for the cover, title and shortcut as badge labels grow.
+    // A scaled list can run out of caption space before the grid switches
+    // to its large-text layout.
+    final separateBadges = list && badges != null &&
         (MediaQuery.textScalerOf(context).scale(14) > 20 ||
-            MediaQuery.sizeOf(context).width < 360);
+            MediaQuery.sizeOf(context).width < 360 ||
+            captionWidth < MediaQuery.textScalerOf(context).scale(12) * 18);
     late final caption = BookCaption(
       title: title,
       author: author,
@@ -47,13 +57,16 @@ class BookTile extends StatelessWidget {
           ? Icon(Icons.check_circle_rounded, color: colors.primary)
           : trailing;
       final row = Row(
+        crossAxisAlignment: separateBadges
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           SizedBox(
-            width: 54,
-            height: 54 * Space.coverRatio,
+            width: coverWidth,
+            height: coverWidth * Space.coverRatio,
             child: ClipRRect(borderRadius: Space.book, child: cover),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: gap),
           Expanded(
             child: badges == null || separateBadges
                 ? caption
@@ -92,7 +105,7 @@ class BookTile extends StatelessWidget {
             ? ColoredBox(
                 color: selected ? colors.primaryContainer : Colors.transparent,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+                  padding: listPadding,
                   child: listContent(),
                 ),
               )

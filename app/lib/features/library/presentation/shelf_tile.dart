@@ -52,7 +52,7 @@ class ShelfTile extends StatelessWidget {
             : null,
       ),
       badges: _BookBadges(book, options, inline: list),
-      trailing: showShortcut ? _ResumeButton(resume) : null,
+      trailing: showShortcut ? _ResumeButton(book.title, resume) : null,
       selected: selected,
       onTap: open,
       onLongPress: onLongPress,
@@ -69,7 +69,8 @@ class ShelfTile extends StatelessWidget {
 /// The shortcut has a fixed icon and target. Keep the ink above the cover
 /// without an animated icon theme or a physical shape for every book.
 class _ResumeButton extends StatelessWidget {
-  const _ResumeButton(this.onPressed);
+  const _ResumeButton(this.title, this.onPressed);
+  final String title;
   final VoidCallback onPressed;
 
   @override
@@ -95,6 +96,7 @@ class _ResumeButton extends StatelessWidget {
       container: true,
       button: true,
       enabled: true,
+      label: title,
       child: Tooltip(
         message: context.l10n.shelfOpenLast,
         child: Material(
@@ -172,13 +174,17 @@ class _BookBadges extends StatelessWidget {
 
     Widget count(String name, int value, Color fill, Color foreground) {
       final label = strings.shelfBadge(name, value);
-      return badge(
+      final item = badge(
         inline ? label : strings.formatNumber(value),
         fill,
         foreground,
         label: label,
         tinted: inline,
       );
+      // A three-column phone can leave just 48 dp beside the shortcut.
+      // Preserve every digit, including locale-specific grouping separators.
+      if (inline || value < 1000) return item;
+      return FittedBox(fit: BoxFit.scaleDown, child: item);
     }
 
     final unread = book.unread ?? book.count;
@@ -202,8 +208,8 @@ class _BookBadges extends StatelessWidget {
           count(
             strings.totalChapters,
             book.count,
-            colors.primary,
-            colors.onPrimary,
+            inline ? colors.primary : colors.inverseSurface,
+            inline ? colors.onPrimary : colors.onInverseSurface,
           ),
         if (options.show(ShelfDisplay.unread) && unread > 0)
           count(strings.unread, unread, colors.primary, colors.onPrimary),
@@ -250,13 +256,15 @@ class _BookBadges extends StatelessWidget {
     );
     // Let ordinary rows wrap at their natural size. Only dense overlays need
     // a bounded fit to keep the caption clear on the smallest covers.
-    if (inline || items.length <= 3) return badges;
+    if (inline || items.length < 3) return badges;
+    final dense = items.length > 3;
+    if (!dense && MediaQuery.textScalerOf(context).scale(11) <= 14) return badges;
     return LayoutBuilder(
       builder: (context, box) => FittedBox(
         alignment: AlignmentDirectional.topStart,
         fit: BoxFit.scaleDown,
         child: SizedBox(
-          width: box.maxWidth < 80 ? 80 : box.maxWidth,
+          width: dense && box.maxWidth < 80 ? 80 : box.maxWidth,
           child: badges,
         ),
       ),
