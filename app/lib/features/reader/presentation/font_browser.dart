@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
@@ -59,6 +60,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   int _owner = 0, _savedRevision = 0;
   int? _fetching, _failedOffset, _visiblePage;
   bool _queued = false;
+  bool _incognito = false;
   (SecurityController?, int?, bool)? _session;
   ModalRoute<dynamic>? _childRoute;
   bool _loading = false, _failed = false, _favorites = false, _busy = false;
@@ -74,6 +76,12 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    if (_incognito != incognito) {
+      _incognito = incognito;
+      _previews.clear();
+      _closeChild();
+    }
     final security = SecurityScope.maybeOf(context);
     // A native font chooser also backgrounds an unprotected reader.
     final session = security?.ready == true && security?.profile.protected == true
@@ -144,6 +152,15 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (route.isActive) route.navigator?.removeRoute(route);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _previews.clear();
+    }
   }
 
   @override
@@ -847,7 +864,13 @@ typedef _PreviewKey = (String, String, String);
 class _PreviewWindow {
   static const _budget = 1024 * 1024;
   final _images = <_PreviewKey, Uint8List>{};
-  final _pending = <_PreviewKey, Future<Uint8List>>{};
+  ({
+    Object owner,
+    _PreviewKey key,
+    Future<Uint8List?> result,
+    Future<void> Function()? cancel,
+  })? _pending;
+  int generation = 0;
   int _bytes = 0;
 
   Uint8List? cached(_PreviewKey key) {
@@ -856,17 +879,26 @@ class _PreviewWindow {
     return image;
   }
 
-  Future<Uint8List> read(FontCatalog catalog, _PreviewKey key) {
+  Future<Uint8List?> read(FontCatalog catalog, _PreviewKey key, Object owner) {
     final image = cached(key);
     if (image != null) return Future.value(image);
-    final pending = _pending[key];
-    if (pending != null) return pending;
-    late final Future<Uint8List> request;
-    request = Future<Uint8List>.sync(
-      () => catalog.preview(key.$1, key.$2, key.$3),
+    final pending = _pending;
+    if (pending != null) {
+      if (pending.key == key && identical(pending.owner, owner)) {
+        return pending.result;
+      }
+      _cancel();
+    }
+    final transfer = catalog is CancellableFontPreviews
+        ? catalog.previewRequest(key.$1, key.$2, key.$3)
+        : null;
+    late final Future<Uint8List?> request;
+    request = Future<Uint8List?>.sync(
+      () => transfer?.result ?? catalog.preview(key.$1, key.$2, key.$3),
     ).then((bytes) {
+      if (bytes == null || !identical(_pending?.result, request)) return null;
       final size = bytes.buffer.lengthInBytes;
-      if (identical(_pending[key], request) && size <= _budget) {
+      if (size <= _budget) {
         while (_images.length >= 8 || _bytes + size > _budget) {
           _drop(_images.keys.first);
         }
@@ -875,9 +907,9 @@ class _PreviewWindow {
       }
       return bytes;
     }).whenComplete(() {
-      if (identical(_pending[key], request)) _pending.remove(key);
+      if (identical(_pending?.result, request)) _pending = null;
     });
-    _pending[key] = request;
+    _pending = (owner: owner, key: key, result: request, cancel: transfer?.cancel);
     return request;
   }
 
@@ -889,21 +921,33 @@ class _PreviewWindow {
   }
 
   void remove(String family, String variant) {
-    for (final key in {..._images.keys, ..._pending.keys}) {
+    final active = _pending?.key;
+    if (active != null && active.$1 == family && active.$2 == variant) {
+      _cancel();
+    }
+    for (final key in _images.keys.toList()) {
       if (key.$1 != family || key.$2 != variant) continue;
-      _pending.remove(key);
       _drop(key);
     }
   }
 
-  // The catalog cannot abort an in-flight sample. Detach it so a late
-  // response cannot populate the cache or replace a subsequent retry.
-  void detach(_PreviewKey key) {
-    _pending.remove(key);
+  // The previous sheet may finish closing after a new one has opened the
+  // exact same style. Only its own transfer should be stopped.
+  void detach(Object owner) {
+    if (identical(_pending?.owner, owner)) _cancel();
+  }
+
+  void _cancel() {
+    final stop = _pending?.cancel;
+    _pending = null;
+    // Drop ownership before contacting the engine. A late reply cannot
+    // refill the window, even on a legacy catalog or a lost cancellation.
+    if (stop != null) unawaited(stop().onError<ReaderFontFailure>((_, _) {}));
   }
 
   void clear() {
-    _pending.clear();
+    generation++;
+    _cancel();
     for (final key in _images.keys.toList()) {
       _drop(key);
     }
@@ -945,6 +989,7 @@ class _Specimen extends StatefulWidget {
 enum _Transfer { idle, downloading, stopping, cannotStop, cancelled, failed }
 
 class _SpecimenState extends State<_Specimen> {
+  final _previewOwner = Object();
   late String _variant;
   late Future<Uint8List?> _image;
   int _ticket = 0;
@@ -977,12 +1022,23 @@ class _SpecimenState extends State<_Specimen> {
 
   _PreviewKey get _key => (widget.family, _variant, widget.script);
 
+  void _detachPreview() {
+    _ticket++;
+    widget.previews.detach(_previewOwner);
+  }
+
+  @override
+  void dispose() {
+    _detachPreview();
+    super.dispose();
+  }
+
   void _stopPreview() {
     if (!widget.current() || _downloading) return;
-    widget.previews.detach(_key);
+    _detachPreview();
     setState(() {
-      _ticket++;
       _previewStopped = true;
+      _image = Future.value();
     });
   }
 
@@ -990,6 +1046,7 @@ class _SpecimenState extends State<_Specimen> {
     final ticket = ++_ticket;
     final key = _key;
     final cache = widget.previews;
+    final generation = cache.generation;
     final cached = cache.cached(key);
     if (cached != null) return cached;
     // Let rapid weight changes settle before requesting a network sample.
@@ -1002,9 +1059,17 @@ class _SpecimenState extends State<_Specimen> {
         (_downloading && _saved == null)) {
       return null;
     }
+    if (generation != cache.generation) {
+      _previewStopped = true;
+      return null;
+    }
     try {
-      final bytes = await cache.read(widget.catalog, key);
+      final bytes = await cache.read(widget.catalog, key, _previewOwner);
       if (!mounted || !widget.current() || ticket != _ticket) return null;
+      if (bytes == null || generation != cache.generation) {
+        _previewStopped = true;
+        return null;
+      }
       return bytes;
     } on ReaderFontFailure {
       return null;
@@ -1034,6 +1099,7 @@ class _SpecimenState extends State<_Specimen> {
     final onSaved = widget.onSaved;
     final onDownloading = widget.onDownloading;
     final current = widget.current;
+    _detachPreview();
     widget.onStyle(variant);
     onDownloading(variant);
     try {
@@ -1052,7 +1118,7 @@ class _SpecimenState extends State<_Specimen> {
       }
       // Dismissing a running download never applies the resulting face.
       onSaved((family: family, variant: variant, font: font));
-      if (!mounted) return;
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
       setState(() {
         _transfer = _Transfer.idle;
         _styles[variant] = font;
@@ -1090,7 +1156,14 @@ class _SpecimenState extends State<_Specimen> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<ReaderFont>(
+    onPopInvokedWithResult: (popped, _) {
+      if (popped) _detachPreview();
+    },
+    child: _specimen(context),
+  );
+
+  Widget _specimen(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final face = _saved;
@@ -1138,6 +1211,7 @@ class _SpecimenState extends State<_Specimen> {
                 : (v) {
                     if (!mounted || !widget.current() ||
                         v == null || v == _variant) return;
+                    _detachPreview();
                     widget.onStyle(v);
                     setState(() {
                       _variant = v;

@@ -2721,6 +2721,21 @@ pub fn reader_font_preview(
     reader_fonts::google::preview(&db, &family, &variant, &script)
 }
 
+/// Render a fixed specimen, or return None for a cancelled preview.
+pub fn reader_font_preview_request(
+    db: String,
+    family: String,
+    variant: String,
+    script: String,
+    operation_id: String,
+) -> Result<Option<Vec<u8>>, String> {
+    reader_fonts::google::preview_request(&db, &family, &variant, &script, &operation_id)
+}
+
+pub fn reader_font_preview_cancel(db: String, operation_id: String) -> Result<(), String> {
+    reader_fonts::google::preview_cancel(&db, &operation_id)
+}
+
 pub fn reader_font_download(
     db: String,
     family: String,

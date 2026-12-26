@@ -1309,6 +1309,50 @@ Future<Uint8List> readerFontPreview({
   }),
 );
 
+Future<Uint8List?> readerFontPreviewRequest({
+  required String db,
+  required String family,
+  required String variant,
+  required String script,
+  required String operationId,
+}) async {
+  try {
+    final result = await httpApiClient.call('reader_font_preview_request', {
+      'family': family,
+      'variant': variant,
+      'script': script,
+      'operationId': operationId,
+    });
+    return result == null ? null : _unb64(result);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'reader_font_preview_request'") {
+      rethrow;
+    }
+    return readerFontPreview(
+      db: db,
+      family: family,
+      variant: variant,
+      script: script,
+    );
+  }
+}
+
+Future<void> readerFontPreviewCancel({
+  required String db,
+  required String operationId,
+}) async {
+  try {
+    await httpApiClient.call('reader_font_preview_cancel', {
+      'operationId': operationId,
+    });
+  } on RpcFailure catch (error) {
+    // Older servers only support discarding an obsolete result in the client.
+    if (error.message != "unknown RPC method 'reader_font_preview_cancel'") {
+      rethrow;
+    }
+  }
+}
+
 Future<ReaderFontInfo?> readerFontDownloadRequest({
   required String db,
   required String family,

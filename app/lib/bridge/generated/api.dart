@@ -3270,6 +3270,29 @@ Future<Uint8List> readerFontPreview({
   script: script,
 );
 
+/// Render a fixed specimen, or return None for a cancelled preview.
+Future<Uint8List?> readerFontPreviewRequest({
+  required String db,
+  required String family,
+  required String variant,
+  required String script,
+  required String operationId,
+}) => RustLib.instance.api.crateApiReaderFontPreviewRequest(
+  db: db,
+  family: family,
+  variant: variant,
+  script: script,
+  operationId: operationId,
+);
+
+Future<void> readerFontPreviewCancel({
+  required String db,
+  required String operationId,
+}) => RustLib.instance.api.crateApiReaderFontPreviewCancel(
+  db: db,
+  operationId: operationId,
+);
+
 Future<ReaderFontInfo> readerFontDownload({
   required String db,
   required String family,

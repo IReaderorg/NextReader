@@ -103,3 +103,14 @@ typedef FontDownloadRequest = ({
 abstract interface class CancellableFontCatalog implements FontCatalog {
   FontDownloadRequest downloadRequest(String family, String variant);
 }
+
+/// A specimen is a short-lived image. Cancelling it never cancels a
+/// separately approved download or removes an installed face.
+typedef FontPreviewRequest = ({
+  Future<Uint8List?> result,
+  Future<void> Function() cancel,
+});
+
+abstract interface class CancellableFontPreviews implements FontCatalog {
+  FontPreviewRequest previewRequest(String family, String variant, String script);
+}

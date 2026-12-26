@@ -286,7 +286,7 @@ pub(crate) fn download(db: &str, name: &str, variant: &str) -> Result<ReaderFont
     publish(db, name, variant, &bytes)
 }
 
-fn request_key(db: &str, operation: &str) -> Result<String, String> {
+fn request_key(scope: &str, db: &str, operation: &str) -> Result<String, String> {
     if !(16..=96).contains(&operation.len())
         || !operation.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
     {
@@ -294,11 +294,30 @@ fn request_key(db: &str, operation: &str) -> Result<String, String> {
     }
     // A profile may have multiple windows showing the same style. Only the
     // caller holding this request's opaque ID can cancel its transfer.
-    Ok(super::sha256_hex(format!("font/download/{db}/{operation}").as_bytes()))
+    Ok(super::sha256_hex(format!("font/{scope}/{db}/{operation}").as_bytes()))
+}
+
+fn start_request(scope: &str, db: &str, operation: &str) -> Result<Option<Job>, String> {
+    match Job::start_scoped(request_key(scope, db, operation)?) {
+        Ok(job) => Ok(Some(job)),
+        Err(error) if error == "source.cancelled" => Ok(None),
+        Err(_) => Err("font.busy".into()),
+    }
+}
+
+fn finish_request<T>(job: Job, result: Result<T, String>) -> Result<Option<T>, String> {
+    // Unregister under the shared job lock before reading the final flag.
+    // A cancellation that won the race suppresses both stale bytes and errors.
+    let cancelled = Arc::clone(&job.0);
+    drop(job);
+    if cancelled.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    result.map(Some)
 }
 
 pub(crate) fn download_cancel(db: &str, operation: &str) -> Result<(), String> {
-    jobs::cancel_scoped(request_key(db, operation)?).map_err(|_| "font.busy".into())
+    jobs::cancel_scoped(request_key("download", db, operation)?).map_err(|_| "font.busy".into())
 }
 
 pub(crate) fn download_request(
@@ -308,21 +327,16 @@ pub(crate) fn download_request(
     operation: &str,
 ) -> Result<Option<ReaderFontInfo>, String> {
     let family = find(name, Some(variant))?;
-    let job = match Job::start_scoped(request_key(db, operation)?) {
-        Ok(job) => job,
-        Err(error) if error == "source.cancelled" => return Ok(None),
-        Err(_) => return Err("font.busy".into()),
+    let Some(job) = start_request("download", db, operation)? else {
+        return Ok(None);
     };
     let _slot = DOWNLOAD.try_lock().map_err(|_| "font.busy")?;
-    let cancelled = Arc::clone(&job.0);
-    let result = fetch(family, variant, None, Some(&cancelled));
-    // Unregister under the shared job lock before reading the final flag.
-    // Once publishing begins, a late Cancel must never orphan or delete a face.
-    drop(job);
-    if cancelled.load(Ordering::Acquire) {
+    let result = fetch(family, variant, None, Some(&job.0));
+    let Some(bytes) = finish_request(job, result)? else {
         return Ok(None);
-    }
-    publish(db, name, variant, &result?).map(Some)
+    };
+    // Once publishing begins, a late Cancel must never orphan or delete a face.
+    publish(db, name, variant, &bytes).map(Some)
 }
 
 fn publish(db: &str, name: &str, variant: &str, bytes: &[u8]) -> Result<ReaderFontInfo, String> {
@@ -347,9 +361,43 @@ pub(crate) fn preview(
     variant: &str,
     script: &str,
 ) -> Result<Vec<u8>, String> {
-    let family = find(name, Some(variant))?;
-    let state = shelf(SqliteLibrary::open(db)?.connection())?;
+    preview_with_job(db, name, variant, script, None)
+}
+
+pub(crate) fn preview_cancel(db: &str, operation: &str) -> Result<(), String> {
+    jobs::cancel_scoped(request_key("preview", db, operation)?).map_err(|_| "font.busy".into())
+}
+
+pub(crate) fn preview_request(
+    db: &str,
+    name: &str,
+    variant: &str,
+    script: &str,
+    operation: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(job) = start_request("preview", db, operation)? else {
+        return Ok(None);
+    };
+    let result = preview_with_job(db, name, variant, script, Some(&job));
+    finish_request(job, result)
+}
+
+fn preview_with_job(
+    db: &str,
+    name: &str,
+    variant: &str,
+    script: &str,
+    job: Option<&Job>,
+) -> Result<Vec<u8>, String> {
     let _slot = PREVIEW.try_lock().map_err(|_| "font.busy")?;
+    let family = find(name, Some(variant))?;
+    if let Some(job) = job {
+        job.current()?;
+    }
+    let state = shelf(SqliteLibrary::open(db)?.connection())?;
+    if let Some(job) = job {
+        job.current()?;
+    }
     let sample = specimen::sample(script, &family.scripts);
     let data = if let Some(row) = state
         .downloads
@@ -364,7 +412,10 @@ pub(crate) fn preview(
         )?
         .ok_or(INVALID)?
     } else {
-        fetch(family, variant, Some(sample), None)?
+        fetch(family, variant, Some(sample), job.map(|job| job.0.as_ref()))?
     };
+    if let Some(job) = job {
+        job.current()?;
+    }
     specimen::render(&data, sample)
 }

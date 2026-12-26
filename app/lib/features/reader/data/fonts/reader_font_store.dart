@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -23,7 +24,7 @@ Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
 /// Native and web use the same Rust library. Only picking a source and
 /// registering the verified face with the renderer depend on Flutter.
 final class ReaderFontStore
-    implements ReaderFontRepository, CancellableFontCatalog {
+    implements ReaderFontRepository, CancellableFontCatalog, CancellableFontPreviews {
   ReaderFontStore({
     String? database,
     this._pick = pickFontStream,
@@ -164,29 +165,41 @@ final class ReaderFontStore
     );
   });
 
-  // At most one preview in flight. Drop intervening style choices before
-  // they can start a request, without delaying explicit downloads.
+  // Keep the next style behind the previous transfer even when stopping
+  // it races completion. Explicit font downloads use a separate operation.
   Future<void> _previewTail = Future.value();
-  int _previewTicket = 0;
+  Future<void> Function()? _stopPreview;
 
   @override
-  Future<Uint8List> preview(String family, String variant, String script) {
-    final ticket = ++_previewTicket;
-    final result = _previewTail.then(
-      (_) => _run(ReaderFontOperation.read, () async {
-        if (ticket != _previewTicket) {
-          throw const ReaderFontFailure(ReaderFontOperation.read);
-        }
-        return api.readerFontPreview(
-          db: await _database.path,
-          family: family,
-          variant: variant,
-          script: script,
-        );
-      }),
+  Future<Uint8List> preview(String family, String variant, String script) async =>
+      await previewRequest(family, variant, script).result ??
+      (throw const ReaderFontFailure(ReaderFontOperation.read));
+
+  @override
+  FontPreviewRequest previewRequest(String family, String variant, String script) {
+    final previous = _stopPreview;
+    if (previous != null) {
+      unawaited(previous().onError<ReaderFontFailure>((_, _) {}));
+    }
+    final request = _request<Uint8List>(
+      ReaderFontOperation.read,
+      (db, id) => api.readerFontPreviewRequest(
+        db: db,
+        family: family,
+        variant: variant,
+        script: script,
+        operationId: id,
+      ),
+      (db, id) => api.readerFontPreviewCancel(db: db, operationId: id),
+      after: _previewTail,
     );
-    _previewTail = result.then<void>((_) {}, onError: (Object _) {});
-    return result;
+    _stopPreview = request.cancel;
+    _previewTail = request.result
+        .then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() {
+          if (identical(_stopPreview, request.cancel)) _stopPreview = null;
+        });
+    return request;
   }
 
   @override
@@ -204,13 +217,35 @@ final class ReaderFontStore
   static final _random = Random.secure();
 
   @override
-  FontDownloadRequest downloadRequest(String family, String variant) {
+  FontDownloadRequest downloadRequest(String family, String variant) =>
+      _request<ReaderFont>(
+        ReaderFontOperation.save,
+        (db, id) async {
+          final info = await api.readerFontDownloadRequest(
+            db: db,
+            family: family,
+            variant: variant,
+            operationId: id,
+          );
+          return info == null ? null : _saved(info);
+        },
+        (db, id) => api.readerFontDownloadCancel(db: db, operationId: id),
+      );
+
+  ({Future<T?> result, Future<void> Function() cancel}) _request<T>(
+    ReaderFontOperation operation,
+    Future<T?> Function(String db, String id) start,
+    Future<void> Function(String db, String id) stop, {
+    Future<void>? after,
+  }) {
     String? database;
     late final String id;
     var requested = false;
     var settled = false;
-    final result = _run<ReaderFont?>(ReaderFontOperation.save, () async {
+    final result = _run<T?>(operation, () async {
       try {
+        if (after != null) await after;
+        if (requested) return null;
         final db = await _database.path;
         if (requested) return null;
         id = List.generate(
@@ -218,13 +253,10 @@ final class ReaderFontStore
           (_) => _random.nextInt(0x7fffffff).toRadixString(16).padLeft(8, '0'),
         ).join();
         database = db;
-        final info = await api.readerFontDownloadRequest(
-          db: db,
-          family: family,
-          variant: variant,
-          operationId: id,
-        );
-        return info == null ? null : _saved(info);
+        final value = await start(db, id);
+        // A saved face remains authoritative even if cancellation was late.
+        if (requested && operation == ReaderFontOperation.read) return null;
+        return value;
       } finally {
         settled = true;
       }
@@ -235,10 +267,7 @@ final class ReaderFontStore
       requested = true;
       final db = database;
       if (db == null) return;
-      await _run(
-        ReaderFontOperation.cancel,
-        () => api.readerFontDownloadCancel(db: db, operationId: id),
-      );
+      await _run(ReaderFontOperation.cancel, () => stop(db, id));
     }
 
     return (result: result, cancel: cancel);

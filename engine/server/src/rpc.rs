@@ -2274,6 +2274,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "variant")?,
             string(params, "script")?,
         )?)),
+        "reader_font_preview_request" => encode(
+            api::reader_font_preview_request(
+                db(),
+                string(params, "family")?,
+                string(params, "variant")?,
+                string(params, "script")?,
+                string(params, "operationId")?,
+            )?
+            .map(b64),
+        ),
+        "reader_font_preview_cancel" => encode(api::reader_font_preview_cancel(
+            db(),
+            string(params, "operationId")?,
+        )?),
         "reader_font_download" => encode(api::reader_font_download(
             db(),
             string(params, "family")?,
