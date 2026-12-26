@@ -1,9 +1,13 @@
 part of 'subtitle_controls.dart';
 
 class _SubtitleAppearance extends StatefulWidget {
-  const _SubtitleAppearance({required this.view, required this.enabled});
-  final VideoControls view;
+  const _SubtitleAppearance({
+    required this.controls, required this.enabled, required this.canSave,
+  });
+  final SubtitleControls controls;
+  final bool Function(BuildContext)? canSave;
   final bool enabled;
+  VideoControls get view => controls._view;
 
   @override
   State<_SubtitleAppearance> createState() => _SubtitleAppearanceState();
@@ -11,22 +15,40 @@ class _SubtitleAppearance extends StatefulWidget {
 
 class _SubtitleAppearanceState extends State<_SubtitleAppearance> {
   bool _expanded = false;
-  bool _sending = false;
 
-  Future<void> _apply(CaptionAppearance next) async {
-    final view = widget.view;
-    if (!widget.enabled || _sending || !view.ready || view.appearance == next ||
-        ModalRoute.isCurrentOf(context) == false ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    setState(() => _sending = true);
+  bool _current(SubtitleControls state) =>
+      mounted && identical(widget.controls, state) && !state._disposed &&
+      state._view.ready && ModalRoute.isCurrentOf(context) == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
+  Future<void> _apply(CaptionAppearance next, {bool save = false}) async {
+    final state = widget.controls;
+    final view = state._view;
+    if (!widget.enabled || state._savingAppearance || view.styling.value ||
+        !_current(state)) return;
+    final reading = ReadingScope.maybeOf(context);
+    if (save && (reading == null || widget.canSave?.call(context) != true)) return;
+    if (save) state._setSavingAppearance(true);
+    var writing = false;
     try {
-      await view.styleCaptions(next);
+      if (view.appearance != next) await view.styleCaptions(next);
+      if (!save || reading == null || !_current(state) || view.appearance != next ||
+          view.styling.value || widget.canSave?.call(context) != true) return;
+      if (reading.captionSize == next.size.name &&
+          reading.captionContrast == next.contrast.name) return;
+      writing = true;
+      await reading.saveCaptionDefaults(size: next.size.name, contrast: next.contrast.name);
+      if (_current(state) && widget.canSave?.call(context) == true) {
+        notify(context, context.l10n.listeningCaptionDefaultsSaved);
+      }
     } catch (_) {
-      if (mounted && widget.enabled && ModalRoute.isCurrentOf(context) == true) {
-        notify(context, context.l10n.videoUnavailable);
+      if (_current(state) && (!save || widget.canSave?.call(context) == true)) {
+        final s = context.l10n;
+        notify(context, writing ? s.listeningCaptionDefaultsFailed : s.videoUnavailable);
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (save) state._setSavingAppearance(false);
     }
   }
 
@@ -43,7 +65,7 @@ class _SubtitleAppearanceState extends State<_SubtitleAppearance> {
                 ChoiceChip(
                   label: Text(option.value),
                   selected: current == option.key,
-                  onSelected: !widget.enabled || _sending ? null : (_) => apply(option.key),
+                  onSelected: widget.enabled ? (_) => apply(option.key) : null,
                 ),
             ],
           ),
@@ -55,6 +77,9 @@ class _SubtitleAppearanceState extends State<_SubtitleAppearance> {
     final s = context.l10n;
     final theme = Theme.of(context);
     final value = widget.view.appearance;
+    final reading = widget.canSave?.call(context) == true ? ReadingScope.maybeOf(context) : null;
+    bool saved(CaptionAppearance style) => reading?.captionSize == style.size.name &&
+        reading?.captionContrast == style.contrast.name;
     final sizes = {
       CaptionSize.standard: s.systemDefault,
       CaptionSize.compact: s.readerPresetCompact,
@@ -121,15 +146,28 @@ class _SubtitleAppearanceState extends State<_SubtitleAppearance> {
                 _choices(s.background, backgrounds, value.contrast,
                     (contrast) => _apply((size: value.size, contrast: contrast))),
                 const SizedBox(height: Space.sm),
-                Text(s.listeningCaptionScope, style: theme.textTheme.bodySmall),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: !widget.enabled || _sending || value == defaultCaptions
-                        ? null : () => _apply(defaultCaptions),
-                    icon: const Icon(Icons.restart_alt_rounded),
-                    label: Text(s.reset),
-                  ),
+                Text(
+                  reading == null ? s.listeningCaptionScope : s.listeningCaptionDefaultScope,
+                  style: theme.textTheme.bodySmall,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: Space.sm,
+                  children: [
+                    TextButton.icon(
+                      onPressed: !widget.enabled || value == defaultCaptions &&
+                          (reading == null || saved(defaultCaptions))
+                          ? null : () => _apply(defaultCaptions, save: reading != null),
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      label: Text(reading == null ? s.reset : s.listeningCaptionUseSystem),
+                    ),
+                    if (reading != null)
+                      FilledButton.tonal(
+                        onPressed: !widget.enabled || saved(value) || value == defaultCaptions
+                            ? null : () => _apply(value, save: true),
+                        child: Text(s.listeningCaptionSaveDefault),
+                      ),
+                  ],
                 ),
               ],
             ),

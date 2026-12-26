@@ -264,6 +264,26 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.alignmentFailed',
     'Could not change subtitle timing.',
   );
+  String get listeningCaptionSaveDefault => _text(
+    'listeningFlow.captionSaveDefault',
+    'Save as default',
+  );
+  String get listeningCaptionUseSystem => _text(
+    'listeningFlow.captionUseSystem',
+    'Use system defaults',
+  );
+  String get listeningCaptionDefaultsSaved => _text(
+    'listeningFlow.captionDefaultsSaved',
+    'Subtitle defaults saved.',
+  );
+  String get listeningCaptionDefaultsFailed => _text(
+    'listeningFlow.captionDefaultsFailed',
+    'Couldn’t save subtitle defaults.',
+  );
+  String get listeningCaptionDefaultScope => _text(
+    'listeningFlow.captionDefaultScope',
+    'Save the size and contrast for future videos. Using system defaults clears the saved style. Your device may use its own style in full screen.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

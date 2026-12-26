@@ -443,6 +443,36 @@
     "fa": "تغییر زمان‌بندی زیرنویس ممکن نشد.",
     "ar": "تعذّر تغيير توقيت الترجمة."
   },
+  "listeningFlow.captionSaveDefault": {
+    "en": "Save as default",
+    "es": "Guardar como predeterminado",
+    "fa": "ذخیره به‌عنوان پیش‌فرض",
+    "ar": "حفظ كإعداد افتراضي"
+  },
+  "listeningFlow.captionUseSystem": {
+    "en": "Use system defaults",
+    "es": "Usar los valores predeterminados del sistema",
+    "fa": "استفاده از پیش‌فرض‌های سیستم",
+    "ar": "استخدام إعدادات النظام الافتراضية"
+  },
+  "listeningFlow.captionDefaultsSaved": {
+    "en": "Subtitle defaults saved.",
+    "es": "Se guardaron los ajustes predeterminados de los subtítulos.",
+    "fa": "تنظیمات پیش‌فرض زیرنویس ذخیره شد.",
+    "ar": "تم حفظ إعدادات الترجمة الافتراضية."
+  },
+  "listeningFlow.captionDefaultsFailed": {
+    "en": "Couldn’t save subtitle defaults.",
+    "es": "No se pudieron guardar los ajustes predeterminados de los subtítulos.",
+    "fa": "ذخیرهٔ تنظیمات پیش‌فرض زیرنویس ممکن نشد.",
+    "ar": "تعذّر حفظ إعدادات الترجمة الافتراضية."
+  },
+  "listeningFlow.captionDefaultScope": {
+    "en": "Save the size and contrast for future videos. Using system defaults clears the saved style. Your device may use its own style in full screen.",
+    "es": "Guarda el tamaño y el contraste para futuros vídeos. Usar los valores predeterminados del sistema borra el estilo guardado. En pantalla completa, el dispositivo puede usar su propio estilo.",
+    "fa": "اندازه و کنتراست را برای ویدیوهای بعدی ذخیره کنید. با انتخاب پیش‌فرض‌های سیستم، سبک ذخیره‌شده پاک می‌شود. در حالت تمام‌صفحه ممکن است دستگاه از سبک خودش استفاده کند.",
+    "ar": "احفظ الحجم والتباين لمقاطع الفيديو القادمة. يؤدي استخدام إعدادات النظام الافتراضية إلى مسح النمط المحفوظ. قد يستخدم جهازك نمطه الخاص في وضع ملء الشاشة."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

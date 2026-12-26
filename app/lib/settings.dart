@@ -181,6 +181,7 @@ class ReadingPreferences extends ChangeNotifier {
     autoTranslateNext = parent.autoTranslateNext;
     bilingualLayout = parent.bilingualLayout;
     _imageReadingMode = parent.imageReadingMode;
+    _captionDefaults = parent._captionDefaults;
     showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
     thumbnailQuality = parent.thumbnailQuality;
@@ -511,6 +512,56 @@ class ReadingPreferences extends ChangeNotifier {
   double get verticalMargin =>
       readerOptions.verticalMargin?.toDouble() ??
       (size * .8).roundToDouble().clamp(8, 24);
+
+  // Keep the two caption choices together. Tracks and media identity are
+  // deliberately session-only, including when a style becomes the default.
+  static const _captionKey = 'captionAppearance.v1';
+  static const _captionSizes = {'standard', 'compact', 'large', 'extraLarge'};
+  static const _captionContrasts = {'standard', 'solid', 'yellow'};
+
+  static (String, String) _restoreCaptionStyle(Object? raw) {
+    if (raw is String && raw.length <= 32) {
+      final values = raw.split('/');
+      if (values.length == 2 &&
+          _captionSizes.contains(values.first) &&
+          _captionContrasts.contains(values.last)) {
+        return (values.first, values.last);
+      }
+    }
+    return ('standard', 'standard');
+  }
+
+  late (String, String) _captionDefaults = _restoreCaptionStyle(
+    _store?.get(_captionKey),
+  );
+  String get captionSize => _captionDefaults.$1;
+  String get captionContrast => _captionDefaults.$2;
+  bool _savingCaptionDefaults = false;
+
+  Future<void> saveCaptionDefaults({
+    required String size,
+    required String contrast,
+  }) async {
+    if (!_captionSizes.contains(size) || !_captionContrasts.contains(contrast)) {
+      throw ArgumentError('Invalid caption style.');
+    }
+    if (incognito || _savingCaptionDefaults) {
+      throw StateError('Cannot change the saved caption style right now.');
+    }
+    if (_captionDefaults == (size, contrast)) return;
+    _savingCaptionDefaults = true;
+    try {
+      final store = _store;
+      if (store != null &&
+          !await store.setString(_captionKey, '$size/$contrast')) {
+        throw StateError('Could not save caption style.');
+      }
+      _captionDefaults = (size, contrast);
+      notifyListeners();
+    } finally {
+      _savingCaptionDefaults = false;
+    }
+  }
 
   static const _imageModeKey = 'imageReadingMode.v1';
   late String _imageReadingMode = switch (_store?.get(_imageModeKey)) {

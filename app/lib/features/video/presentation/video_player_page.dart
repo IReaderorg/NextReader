@@ -255,10 +255,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sealed = SecurityScope.maybeOf(context)?.sealed == true;
-    _incognito = ReadingScope.maybeOf(context)?.incognito ?? true;
+    final reading = ReadingScope.maybeOf(context);
+    _incognito = reading?.incognito ?? true;
     if (_incognito || _sealed) _forgetSession();
     if (!_started) {
       _started = true;
+      if (!_sealed && reading != null) {
+        _controls.initialCaptionStyle(reading.captionSize, reading.captionContrast);
+      }
       final lease = _lease;
       if (lease != null && _canRemember) {
         _opening = true;
@@ -515,10 +519,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   Future<void> _subtitles() async {
     if (!_foreground) return;
+    final reading = ReadingScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final lease = _lease;
     await _panel<void>(
       SubtitlePanel(
         controls: _captions,
-        lease: _lease,
+        lease: lease,
+        canSaveAppearance: _incognito || security == null || reading == null
+            ? null
+            : (sheet) => _active && !_incognito && !_switching &&
+                identical(lease, _lease) && lease?.closing != true &&
+                !security.sealed && security.coverSession == session &&
+                identical(security, SecurityScope.maybeOf(sheet)) &&
+                !reading.incognito && identical(reading, ReadingScope.maybeOf(sheet)),
         offline: _offline,
         languages: _edition?.subtitles ?? widget.offlineTracks ?? [
           if (widget.offlineSubtitle case final language?) language,

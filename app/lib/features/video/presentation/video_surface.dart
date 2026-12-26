@@ -18,19 +18,38 @@ class VideoControls {
   bool get ready => _send != null;
   CaptionAppearance _appearance = defaultCaptions;
   CaptionAppearance get appearance => _appearance;
+  final _styling = ValueNotifier<bool>(false);
+  ValueListenable<bool> get styling => _styling;
   final _shortSide = ValueNotifier<double>(0);
   ValueListenable<double> get captionViewport => _shortSide;
   int _styleRevision = 0;
 
-  Future<void> _sendAppearance(CaptionAppearance style) =>
-      _command('captionStyle', [style.size.index, style.contrast.index]);
+  // Seed the first document only. Subsequent attachments reuse the last
+  // session choice, even if a preference notification rebuilds the player.
+  void initialCaptionStyle(String size, String contrast) {
+    if (ready || _styleRevision != 0) return;
+    _appearance = (
+      size: CaptionSize.values.asNameMap()[size] ?? CaptionSize.standard,
+      contrast: CaptionContrast.values.asNameMap()[contrast] ?? CaptionContrast.standard,
+    );
+  }
 
-  Future<void> styleCaptions(CaptionAppearance next) async {
+  Future<void> styleCaptions(CaptionAppearance next, {bool restoring = false}) async {
     final send = _send;
     if (send == null) return;
     final revision = ++_styleRevision;
-    await _sendAppearance(next);
-    if (revision == _styleRevision && identical(send, _send)) _appearance = next;
+    _styling.value = true;
+    try {
+      await _command('captionStyle', [next.size.index, next.contrast.index]);
+      if (revision == _styleRevision && identical(send, _send)) _appearance = next;
+    } catch (_) {
+      if (restoring && revision == _styleRevision && identical(send, _send)) {
+        _appearance = defaultCaptions;
+      }
+      rethrow;
+    } finally {
+      if (revision == _styleRevision) _styling.value = false;
+    }
   }
 
   Future<void> _command(String action, [Object? value]) async {
@@ -531,9 +550,15 @@ class _VideoSurfaceState extends State<VideoSurface>
       widget.controls._send = send;
       widget.controls._playingSequence = 0;
       widget.controls._flush = _flushProgress;
-      final appearance = widget.controls.appearance;
+      final controls = widget.controls;
+      final appearance = controls.appearance;
+      controls._styleRevision++;
       if (appearance != defaultCaptions) {
-        unawaited(widget.controls._sendAppearance(appearance).catchError((Object _) {}));
+        // A fresh document uses system styles until the command succeeds.
+        // Keep the preview disabled during that initial handoff.
+        unawaited(controls.styleCaptions(appearance, restoring: true).catchError((Object _) {}));
+      } else {
+        controls._styling.value = false;
       }
       _syncView();
       if (widget.address != null) widget.onItem();

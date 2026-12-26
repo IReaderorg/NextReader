@@ -123,6 +123,13 @@ class SubtitleControls extends ChangeNotifier {
   bool _showTranslation = false;
   bool _bilingual = false;
   bool _disposed = false;
+  // The preview tile can be recycled or reopened while preferences save.
+  bool _savingAppearance = false;
+
+  void _setSavingAppearance(bool saving) {
+    _savingAppearance = saving;
+    if (!_disposed) notifyListeners();
+  }
   int _delay = 0;
 
   bool get visible => _visible && _cues.isNotEmpty;
@@ -660,6 +667,7 @@ class SubtitlePanel extends StatefulWidget {
     this.embeddedNames,
     this.showAlternatives = false,
     this.offline = false,
+    this.canSaveAppearance,
     required this.transcript,
   });
 
@@ -670,6 +678,7 @@ class SubtitlePanel extends StatefulWidget {
   final Future<List<String>>? embeddedNames;
   final bool showAlternatives;
   final bool offline;
+  final bool Function(BuildContext)? canSaveAppearance;
   final List<SubtitleCue> transcript;
 
   @override
@@ -810,9 +819,14 @@ class SubtitlePanel extends StatefulWidget {
                 ],
               ),
               const SizedBox(height: Space.md),
-              _SubtitleAppearance(
-                view: state._view,
-                enabled: !busy && !state._disposed && state._view.ready,
+              ValueListenableBuilder<bool>(
+                valueListenable: state._view.styling,
+                builder: (context, styling, _) => _SubtitleAppearance(
+                  controls: state,
+                  canSave: canSaveAppearance,
+                  enabled: !busy && !styling && !state._savingAppearance &&
+                      !state._disposed && state._view.ready,
+                ),
               ),
               if (personal != null) ...[
                 const SizedBox(height: Space.md),
