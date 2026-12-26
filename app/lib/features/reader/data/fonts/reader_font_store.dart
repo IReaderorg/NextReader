@@ -34,7 +34,8 @@ final class ReaderFontStore
   final EngineDatabase _database;
   final Future<Stream<List<int>>?> Function() _pick;
   final Future<void> Function(ReaderFont, Uint8List) _register;
-  final _loaded = <String>{};
+  final _registrations = <String, Future<void>>{};
+  final _reading = <(String, String, int), Future<Uint8List?>>{};
   int _loadedBytes = 0;
 
   Future<T> _run<T>(
@@ -52,14 +53,23 @@ final class ReaderFontStore
 
   // Flutter keeps registrations until process exit, even when the user
   // deletes the saved copy. Bound this separate renderer resource.
-  Future<void> _load(ReaderFont font, Uint8List bytes) async {
-    if (_loaded.contains(font.digest)) return;
-    if (_loaded.length >= 32 || _loadedBytes + font.size > 64 * 1024 * 1024) {
-      throw const ReaderFontFailure(ReaderFontOperation.register);
+  Future<void> _load(ReaderFont font, Uint8List bytes) {
+    final active = _registrations[font.digest];
+    if (active != null) return active;
+    if (_registrations.length >= 32 ||
+        _loadedBytes + font.size > 64 * 1024 * 1024) {
+      return Future.error(const ReaderFontFailure(ReaderFontOperation.register));
     }
-    await _run(ReaderFontOperation.register, () => _register(font, bytes));
-    _loaded.add(font.digest);
+    // A specimen and the reader may activate the same face concurrently.
+    // Reserve its slot before yielding and release it if the renderer fails.
     _loadedBytes += font.size;
+    return _registrations[font.digest] =
+        _run(ReaderFontOperation.register, () => _register(font, bytes))
+            .onError<Object>((error, stack) {
+              _registrations.remove(font.digest);
+              _loadedBytes -= font.size;
+              Error.throwWithStackTrace(error, stack);
+            });
   }
 
   @override
@@ -96,12 +106,23 @@ final class ReaderFontStore
     final bytes = await _run(ReaderFontOperation.read, () async {
       final db = await _database.path;
       if (current?.call() == false) return null;
-      return api.readerFontRead(
+      // Only overlap shares a read. Later activations must still consult
+      // storage, even if Flutter already knows the font.
+      final key = (font.digest, font.name, font.size);
+      final pending = _reading[key];
+      if (pending != null) return pending;
+      final request = api.readerFontRead(
         db: db,
         digest: font.digest,
         name: font.name,
         size: font.size,
       );
+      _reading[key] = request;
+      try {
+        return await request;
+      } finally {
+        _reading.remove(key);
+      }
     });
     if (current?.call() == false) return;
     if (bytes == null) throw const ReaderFontFailure(ReaderFontOperation.read);

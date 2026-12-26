@@ -46,6 +46,28 @@ fn index() -> Result<&'static [Family], String> {
     .ok_or_else(|| INVALID.into())
 }
 
+// Only the embedded catalog is shared. Stable sorts keep its alphabetical
+// order for equal ranks or dates, including families without an added date.
+fn ordered_indices(data: &[Family], order: &str) -> Result<impl Iterator<Item = usize>, String> {
+    static POPULAR: OnceLock<Vec<usize>> = OnceLock::new();
+    static NEWEST: OnceLock<Vec<usize>> = OnceLock::new();
+    let order = match order {
+        "name" => None,
+        "popular" => Some(POPULAR.get_or_init(|| {
+            let mut ids: Vec<_> = (0..data.len()).collect();
+            ids.sort_by_key(|&i| data[i].rank);
+            ids
+        })),
+        "newest" => Some(NEWEST.get_or_init(|| {
+            let mut ids: Vec<_> = (0..data.len()).collect();
+            ids.sort_by(|&a, &b| data[b].added.cmp(&data[a].added));
+            ids
+        })),
+        _ => return Err(INVALID.into()),
+    };
+    Ok((0..data.len()).map(move |i| order.map_or(i, |ids| ids[i])))
+}
+
 fn find(name: &str, variant: Option<&str>) -> Result<&'static Family, String> {
     index()?
         .iter()
@@ -121,48 +143,62 @@ pub(crate) fn catalog(db: &str, query: ReaderFontQuery) -> Result<ReaderFontPage
         });
     }
     let data = index()?;
+    let ordered = ordered_indices(data, &query.order)?;
     let needle = query.search.trim().to_lowercase();
-    let mut matched: Vec<_> = data
-        .iter()
-        .filter(|f| {
-            (!query.favorites_only || state.favorites.contains(&f.name))
-                && (query.category.is_empty() || f.category == query.category)
-                && (query.script.is_empty() || f.scripts.contains(&query.script))
-                && (needle.is_empty() || f.name.to_lowercase().contains(&needle))
-        })
-        .collect();
-    match query.order.as_str() {
-        "popular" => matched.sort_by_key(|f| f.rank),
-        "newest" => matched.sort_by(|a, b| b.added.cmp(&a.added)),
-        "name" => {} // Snapshot is ordered by family name.
-        _ => return Err(INVALID.into()),
-    }
-    let total = matched.len() as u32;
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    let names = (!needle.is_empty()).then(|| {
+        NAMES.get_or_init(|| data.iter().map(|f| f.name.to_lowercase()).collect())
+    });
+    let describe = |i: usize| {
+        let family = &data[i];
+        ReaderFontFamily {
+            name: family.name.clone(),
+            category: family.category.clone(),
+            favorite: state.favorites.contains(&family.name),
+            variants: family.variants.clone(),
+        }
+    };
+    let (families, total) = if names.is_none()
+        && !query.favorites_only
+        && query.category.is_empty()
+        && query.script.is_empty()
+    {
+        let page = ordered.skip(query.offset as usize).take(PAGE).map(describe);
+        (page.collect(), data.len() as u32)
+    } else {
+        let mut families = Vec::with_capacity(PAGE);
+        let mut total = 0u32;
+        for i in ordered {
+            let f = &data[i];
+            if (query.favorites_only && !state.favorites.contains(&f.name))
+                || (!query.category.is_empty() && f.category != query.category)
+                || (!query.script.is_empty() && !f.scripts.contains(&query.script))
+                || names.is_some_and(|folded| !folded[i].contains(&needle))
+            {
+                continue;
+            }
+            if total >= query.offset && families.len() < PAGE {
+                families.push(describe(i));
+            }
+            total += 1;
+        }
+        (families, total)
+    };
     static SCRIPTS: OnceLock<Vec<String>> = OnceLock::new();
     let scripts = if query.offset == 0 {
         SCRIPTS
             .get_or_init(|| {
                 data.iter()
-                    .flat_map(|f| f.scripts.iter().cloned())
+                    .flat_map(|f| f.scripts.iter())
                     .collect::<BTreeSet<_>>()
                     .into_iter()
+                    .cloned()
                     .collect()
             })
             .clone()
     } else {
         Vec::new()
     };
-    let families = matched
-        .into_iter()
-        .skip(query.offset as usize)
-        .take(PAGE)
-        .map(|f| ReaderFontFamily {
-            name: f.name.clone(),
-            category: f.category.clone(),
-            favorite: state.favorites.contains(&f.name),
-            variants: f.variants.clone(),
-        })
-        .collect();
     Ok(ReaderFontPage {
         families,
         total,
