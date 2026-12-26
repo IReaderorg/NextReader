@@ -2,6 +2,10 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-26 · Omnira 1.0 verification
+
+See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for the current results and continuation order. The first locked Rust run with all ordinary tests passing includes `70a4da83`. `./tool/dev.ps1 check` passed at `0091262d` with 1,187 Rust and 1,385 Flutter cases passing. The guest repository is at `63f22b2` with 23 passing packaging cases. The previous application bridge signatures, Android illustrated reader case 2, other platform checks and acceptance gates remain open.
+
 ## 2026-12-26 · Coding in progress, unverified
 
 - Local coding checkpoints on `main` include `93f76a3` (Android background work and playback), `8db97cd` (speech and download UI), `5aa795c` (shared engine and native/web contracts), `b0ae7b9` (editing, settings and localization) and `5a436dc` (Library, reading and playback integration). These are unverified commits, not release evidence.
