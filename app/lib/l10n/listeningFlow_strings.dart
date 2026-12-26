@@ -318,6 +318,18 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.playerTimerFailed',
     'Couldn’t update the sleep timer. Check playback.',
   );
+  String get listeningProfileSearch =>
+      _text('listeningFlow.profileSearch', 'Search voice profiles');
+  String get listeningSavedProfiles =>
+      _text('listeningFlow.savedProfiles', 'Saved voice profiles');
+  String get listeningNoProfiles => _text(
+    'listeningFlow.noProfiles',
+    'No saved voice profiles yet. Add one in Audio Studio.',
+  );
+  String get listeningProfileSession => _text(
+    'listeningFlow.profileSession',
+    'Use this saved voice for this listening session? Your default voice will stay the same.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

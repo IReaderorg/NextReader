@@ -225,7 +225,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
           await confirmReaderAction(
             context,
             context.l10n.studioUseModel,
-            [added.name, added.server.address].join('\n'),
+            [added.name, Uri.parse(added.server.address).origin].join('\n'),
             action: context.l10n.select,
           ) &&
           mounted && current() && _profiles == result) {
@@ -238,7 +238,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     final server = profile.server;
     return [
       server.kind.label(labels),
-      '\u2066${server.address}\u2069',
+      '\u2066${Uri.parse(server.address).origin}\u2069',
       if (server.speaker.isNotEmpty) server.speaker,
     ].join(' · ');
   }
@@ -286,9 +286,14 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                   )
                 : profiles == null
                 ? const Center(child: CircularProgressIndicator())
-                : ListView(
-                    padding: Space.sheet,
-                    children: [
+                : CustomScrollView(
+                    key: ValueKey((_owner, _sessionId, _generation)),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverPadding(
+                        padding: Space.sheet,
+                        sliver: SliverMainAxisGroup(slivers: [
+                          SliverList.list(children: [
                       if (speechSupported)
                         StudioVoiceBench(
                           key: ObjectKey(profiles),
@@ -316,6 +321,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                       ),
                       if (_busy) const LinearProgressIndicator(),
                       const SizedBox(height: Space.md),
+                          ]),
                       if (_tab == 1)
                         _CloudModels(
                           profiles: profiles,
@@ -325,8 +331,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                           remove: _delete,
                         )
                       else if (_tab >= 2)
-                        _PlaybackDefaults(key: ValueKey(_tab), section: _tab)
+                        SliverToBoxAdapter(
+                          child: _PlaybackDefaults(key: ValueKey(_tab), section: _tab),
+                        )
                       else ...[
+                        SliverList.list(children: [
                         ActionTile(
                           icon: Icons.record_voice_over_outlined,
                           title: labels.listeningBench,
@@ -346,10 +355,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                           ),
                         const SizedBox(height: Space.lg),
                         SectionHeader(labels.speechEngines),
-                        SettingsGroup(
-                          children: [
-                            for (final profile in [null, ...profiles.items])
-                              ListTile(
+                        ]),
+                        VoiceProfileRows(
+                          choices: [null, ...profiles.items],
+                          active: active,
+                          row: (profile) => ListTile(
                                 selected: active == profile,
                                 enabled: editable,
                                 leading: Icon(
@@ -396,8 +406,8 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                                         ],
                                       ),
                               ),
-                          ],
                         ),
+                        SliverList.list(children: [
                         const SizedBox(height: Space.md),
                         Align(
                           alignment: AlignmentDirectional.centerStart,
@@ -419,7 +429,10 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                             enabled: editable,
                           ),
                         ],
+                        ]),
                       ],
+                        ]),
+                      ),
                     ],
                   ),
           ),

@@ -86,6 +86,165 @@ Future<bool> confirmSynthesis(
       owner?.coverSession == session;
 }
 
+/// A null entry is the device voice. Keep it and the reviewed selections
+/// reachable even while filtering a large set of saved profiles.
+class VoiceProfileRows extends StatefulWidget {
+  const VoiceProfileRows({
+    super.key,
+    required this.choices,
+    required this.active,
+    required this.row,
+    this.selected,
+  });
+  final List<AudioEngineProfile?> choices;
+  final AudioEngineProfile? active, selected;
+  final Widget Function(AudioEngineProfile?) row;
+
+  @override
+  State<VoiceProfileRows> createState() => _VoiceProfileRowsState();
+}
+
+class _VoiceProfileRowsState extends State<VoiceProfileRows> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final choices = widget.choices;
+    final searchable = choices.length > 6;
+    final term = searchable ? _search.text.trim().toLowerCase() : '';
+    bool matches(AudioEngineProfile profile) {
+      final server = profile.server;
+      return term.isEmpty || profile.name.toLowerCase().contains(term) ||
+          server.kind.label(s).toLowerCase().contains(term) ||
+          server.model.toLowerCase().contains(term) ||
+          server.language.toLowerCase().contains(term);
+    }
+
+    final pinned = <AudioEngineProfile?>{
+      if (choices.contains(null)) null,
+      if (choices.contains(widget.active)) widget.active,
+      if (choices.contains(widget.selected)) widget.selected,
+    };
+    final rows = !searchable ? choices : [
+      ...pinned,
+      for (final profile in choices)
+        if (profile != null && !pinned.contains(profile) && matches(profile)) profile,
+    ];
+    return SliverMainAxisGroup(slivers: [
+      if (searchable)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: TextField(
+              controller: _search,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: s.listeningProfileSearch,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _search.text.isEmpty ? null : IconButton(
+                  tooltip: s.clearSearch,
+                  icon: const Icon(Icons.clear_rounded),
+                  onPressed: () => setState(_search.clear),
+                ),
+              ),
+            ),
+          ),
+        ),
+      SliverSettingsGroup(
+        itemCount: rows.length,
+        itemBuilder: (_, index) {
+          final profile = rows[index];
+          return KeyedSubtree(key: ObjectKey(profile), child: widget.row(profile));
+        },
+      ),
+      if (term.isNotEmpty && rows.length == pinned.length &&
+          !pinned.whereType<AudioEngineProfile>().any(matches))
+        SliverToBoxAdapter(
+          child: ListTile(title: Semantics(liveRegion: true, child: Text(s.noMatchesFound))),
+        ),
+    ]);
+  }
+}
+
+Future<({AudioEngineProfile? profile})?> chooseVoiceProfile(
+  BuildContext context, {
+  required String title,
+  required List<AudioEngineProfile?> choices,
+  required AudioEngineProfile? active,
+  String? hint,
+  AudioEngineProfile? selected,
+  bool comparing = false,
+  String Function(AudioEngineProfile?)? label,
+}) {
+  final owner = SecurityScope.maybeOf(context);
+  final session = owner?.coverSession;
+  return sheet<({AudioEngineProfile? profile})>(context, Builder(builder: (sheet) {
+    final s = sheet.l10n;
+    if (!identical(owner, SecurityScope.maybeOf(sheet)) ||
+        owner?.sealed == true || session != owner?.coverSession) {
+      return ListTile(title: Text(s.speechStale), trailing: const CloseButton());
+    }
+    return CustomScrollView(
+      shrinkWrap: choices.length <= 6,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: Space.sheet,
+          sliver: SliverMainAxisGroup(slivers: [
+            SliverToBoxAdapter(
+              child: ListTile(
+                title: Text(title, style: Theme.of(sheet).textTheme.titleLarge),
+                subtitle: hint == null ? null : Text(hint),
+                trailing: const CloseButton(),
+              ),
+            ),
+            VoiceProfileRows(
+              choices: choices,
+              active: active,
+              selected: selected,
+              row: (profile) {
+                final server = profile?.server;
+                final chosen = identical(profile, comparing ? selected : active);
+                return ListTile(
+                  selected: chosen,
+                  trailing: chosen ? const Icon(Icons.check_rounded) : null,
+                  title: Text(label?.call(profile) ?? profile?.name ?? s.speechDefaultVoice),
+                  subtitle: Text([
+                    if (identical(active, profile)) s.currentEngine,
+                    if (server == null) s.speechSystemHint else ...[
+                      server.kind.label(s),
+                      '\u2066${Uri.parse(server.address).origin}\u2069',
+                      if (server.kind == ServerKind.gradio) server.apiName,
+                    ],
+                  ].join(' · ')),
+                  onTap: () {
+                    if (ModalRoute.of(sheet)?.isCurrent == true &&
+                        owner?.sealed != true && session == owner?.coverSession &&
+                        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+                      Navigator.pop(sheet, (profile: profile));
+                    }
+                  },
+                );
+              },
+            ),
+          ]),
+        ),
+      ],
+    );
+  }));
+}
+
 Future<void> showServerPicker(
   BuildContext context, {
   required SpeechServer? current,
@@ -99,14 +258,15 @@ Future<void> showServerPicker(
     context,
     SpeechServerEditor<({SpeechServer? server})>(
       current: current,
-      save: (server, _) async => (
-        server: server == null
-            ? null
-            : await createSpeechProbe().validate(server),
-      ),
+      save: (server, _) async {
+        if (server == null) return (server: null);
+        final validated = await createSpeechProbe().validate(server);
+        return (server: server.offline ? validated.withOffline(true) : validated);
+      },
     ),
   );
   if (result != null && context.mounted && route?.isCurrent == true &&
+      identical(owner, SecurityScope.maybeOf(context)) &&
       owner?.sealed != true && owner?.coverSession == session) {
     onChanged(result.server);
   }
@@ -297,35 +457,85 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     }
   }
 
-  Future<void> _save() async {
+  Future<({SpeechServer server, int revision})?> _chooseSaved(
+    bool Function() current,
+  ) async {
+    final profiles = await audioStudioStore.load();
+    if (!mounted || !current()) return null;
+    final s = context.l10n;
+    if (profiles.items.isEmpty) {
+      notify(context, s.listeningNoProfiles);
+      return null;
+    }
+    final choice = await chooseVoiceProfile(
+      context,
+      title: s.listeningSavedProfiles,
+      choices: profiles.items,
+      active: profiles.active,
+    );
+    final profile = choice?.profile;
+    if (!mounted || !current() || profile == null) return null;
+    final uri = Uri.tryParse(profile.server.address);
+    if (uri == null || !{'https', 'http'}.contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      throw const SynthesisFailure('profile', null, SpeechIssue.endpoint);
+    }
+    final offline = widget.current?.offline == true || profile.server.offline;
+    final approved = await confirmReaderAction(
+      context,
+      s.readerOptionValue(profile.name, '\u2066${uri.origin}\u2069'),
+      offline ? '${s.listeningProfileSession}\n\n${s.listeningOffline}'
+          : s.listeningProfileSession,
+      action: s.apply,
+    );
+    if (!approved || !current()) return null;
+    return (
+      server: offline ? profile.server.withOffline(true) : profile.server,
+      revision: profiles.revision,
+    );
+  }
+
+  Future<void> _save({bool savedProfile = false}) async {
     if (_saving) return;
     final owner = SecurityScope.maybeOf(context);
     final route = ModalRoute.of(context);
     final session = owner?.coverSession;
-    if (owner?.sealed == true || route?.isCurrent != true) return;
+    final original = widget.current;
+    bool current() => mounted && route?.isCurrent == true &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        owner?.sealed != true && owner?.coverSession == session &&
+        (!savedProfile || !widget.profile && identical(original, widget.current));
+    if (!current()) return;
     setState(() {
       _saving = true;
-      _issue = null;
+      if (!savedProfile) _issue = null;
     });
     try {
-      final result = await widget.save(_draft(), _name.text);
-      if (!mounted) return;
-      if (route?.isCurrent == true && owner?.sealed != true &&
-          owner?.coverSession == session) {
+      final selection = savedProfile ? await _chooseSaved(current) : null;
+      if (!current() || savedProfile && selection == null) return;
+      final result = await widget.save(selection?.server ?? _draft(), _name.text);
+      if (selection != null) {
+        if (!current()) return;
+        final latest = await audioStudioStore.load();
+        if (!mounted || !current()) return;
+        if (latest.revision != selection.revision) {
+          notify(context, context.l10n.speechStale);
+          return;
+        }
+      }
+      if (mounted && current()) {
         Navigator.of(context).pop(result);
-      } else {
-        setState(() {
-          _issue = SpeechIssue.stale;
-          _saving = false;
-        });
+      } else if (mounted && !savedProfile) {
+        _issue = SpeechIssue.stale;
       }
     } on SynthesisFailure catch (failure) {
-      if (mounted) {
-        setState(() {
-          _issue = failure.issue;
-          _saving = false;
-        });
+      if (mounted && savedProfile && current()) {
+        notify(context, failure.issue.profileMessage(context.l10n));
+      } else if (mounted && !savedProfile) {
+        _issue = failure.issue;
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -399,6 +609,12 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                 if (!_saving) const CloseButton(),
               ],
             ),
+            if (!widget.profile)
+              ActionTile(
+                icon: Icons.record_voice_over_outlined,
+                title: labels.listeningSavedProfiles,
+                onTap: _saving ? null : () => _save(savedProfile: true),
+              ),
             Wrap(
               spacing: Space.sm,
               runSpacing: Space.xs,

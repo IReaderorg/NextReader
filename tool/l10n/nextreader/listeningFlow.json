@@ -533,6 +533,30 @@
     "fa": "به‌روزرسانی تایمر خواب ممکن نشد. وضعیت پخش را بررسی کنید.",
     "ar": "تعذّر تحديث مؤقت النوم. تحقّق من حالة التشغيل."
   },
+  "listeningFlow.profileSearch": {
+    "en": "Search voice profiles",
+    "es": "Buscar perfiles de voz",
+    "fa": "جست‌وجو در پروفایل‌های صدا",
+    "ar": "البحث في ملفات تعريف الصوت"
+  },
+  "listeningFlow.savedProfiles": {
+    "en": "Saved voice profiles",
+    "es": "Perfiles de voz guardados",
+    "fa": "پروفایل‌های صدای ذخیره‌شده",
+    "ar": "ملفات تعريف الصوت المحفوظة"
+  },
+  "listeningFlow.noProfiles": {
+    "en": "No saved voice profiles yet. Add one in Audio Studio.",
+    "es": "Aún no hay perfiles de voz guardados. Añade uno en el estudio de audio.",
+    "fa": "هنوز پروفایل صدایی ذخیره نشده است. در استودیوی صدا یک پروفایل اضافه کنید.",
+    "ar": "لا توجد ملفات تعريف صوت محفوظة بعد. أضف ملفًا في استوديو الصوت."
+  },
+  "listeningFlow.profileSession": {
+    "en": "Use this saved voice for this listening session? Your default voice will stay the same.",
+    "es": "¿Usar esta voz guardada durante esta sesión de escucha? Tu voz predeterminada no cambiará.",
+    "fa": "از این صدای ذخیره‌شده برای این نوبت پخش استفاده شود؟ صدای پیش‌فرض شما تغییر نمی‌کند.",
+    "ar": "هل تريد استخدام هذا الصوت المحفوظ لجلسة الاستماع هذه؟ سيبقى صوتك الافتراضي كما هو."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

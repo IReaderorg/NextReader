@@ -329,40 +329,19 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final current = _guard();
     if (!current()) return;
     final s = context.l10n;
-    final choices = <AudioEngineProfile?>[null, ...profiles.items];
-    final result = await sheet<int>(context, ListView.builder(
-      shrinkWrap: true,
-      padding: Space.sheet,
-      itemCount: choices.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return ListTile(
-            title: Text(s.listeningFlowCompare),
-            subtitle: Text(s.listeningFlowPreviewHint),
-            trailing: const CloseButton(),
-          );
-        }
-        final profile = choices[index - 1];
-        final server = profile?.server;
-        final active = identical(profiles.active, profile);
-        return ListTile(
-          title: Text(_voiceLabel(s, profile)),
-          subtitle: Text([
-            if (active) s.currentEngine,
-            if (server != null) ...[
-              server.kind.label(s),
-              Uri.parse(server.address).origin,
-              if (server.kind == ServerKind.gradio) server.apiName,
-            ] else s.speechSystemHint,
-          ].join(' · ')),
-          selected: _draft.comparing ? identical(profile, _draft.alternative) : active,
-          onTap: () => Navigator.pop(context, index - 1),
-        );
-      },
-    ));
+    final result = await chooseVoiceProfile(
+      context,
+      title: s.listeningFlowCompare,
+      hint: s.listeningFlowPreviewHint,
+      choices: [null, ...profiles.items],
+      active: profiles.active,
+      comparing: _draft.comparing,
+      selected: _draft.comparing ? _draft.alternative : null,
+      label: (profile) => _voiceLabel(s, profile),
+    );
     if (result == null || !current() || !_idle || _busy ||
         ModalRoute.isCurrentOf(context) != true) return;
-    final choice = choices[result];
+    final choice = result.profile;
     setState(() {
       _draft.comparing = !identical(choice, profiles.active);
       if (_draft.comparing) {
