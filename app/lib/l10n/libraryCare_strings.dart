@@ -1,6 +1,23 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePeerOutsideFilters => _text(
+    'libraryCare.libraryCarePeerOutsideFilters',
+    'Hidden by the previous filters',
+  );
+
+  String libraryCarePeerHiddenEarlier(int count) => _text(
+    'libraryCare.libraryCarePeerHiddenEarlier',
+    'Hidden selections that move you back · {0}',
+    [formatNumber(count)],
+  );
+
+  String libraryCarePeerDeselectHidden(int count) => _text(
+    'libraryCare.libraryCarePeerDeselectHidden',
+    'Deselect hidden positions ({0})',
+    [formatNumber(count)],
+  );
+
   String libraryCareRestoreWarnings(int count) => _text(
     'libraryCare.libraryCareRestoreWarnings',
     'Restore warnings ({0})',

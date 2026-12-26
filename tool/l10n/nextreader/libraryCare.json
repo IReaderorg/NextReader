@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCarePeerOutsideFilters": {
+    "en": "Hidden by the previous filters",
+    "es": "Los filtros anteriores ocultaban este libro",
+    "fa": "فیلترهای قبلی این کتاب را پنهان کرده بودند",
+    "ar": "أخفت عوامل التصفية السابقة هذا الكتاب"
+  },
+  "libraryCare.libraryCarePeerHiddenEarlier": {
+    "en": "Hidden selections that move you back · {0}",
+    "es": "Selecciones ocultas que te harán retroceder · {0}",
+    "fa": "انتخاب‌های پنهانی که شما را به عقب می‌برند · {0}",
+    "ar": "التحديدات المخفية التي تعيدك إلى موضع سابق · {0}"
+  },
+  "libraryCare.libraryCarePeerDeselectHidden": {
+    "en": "Deselect hidden positions ({0})",
+    "es": "Deseleccionar posiciones ocultas ({0})",
+    "fa": "لغو انتخاب موقعیت‌های پنهان ({0})",
+    "ar": "إلغاء تحديد المواضع المخفية ({0})"
+  },
   "libraryCare.libraryCareRestoreWarnings": {
     "en": "Restore warnings ({0})",
     "es": "Advertencias de restauración ({0})",

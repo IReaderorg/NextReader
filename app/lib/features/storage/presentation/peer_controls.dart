@@ -60,7 +60,7 @@ class _PeerControlsState extends State<_PeerControls>
   @override
   void didUpdateWidget(_PeerControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.store != oldWidget.store || widget.port != oldWidget.port) {
+    if (!identical(widget.store, oldWidget.store) || widget.port != oldWidget.port) {
       _end(owner: oldWidget.store);
       _saved = const [];
       _address.clear();
@@ -450,11 +450,12 @@ class _PeerControlsState extends State<_PeerControls>
     }
   }
 
-  Future<void> _apply(LocalPreview preview, int hidden) async {
+  Future<void> _apply(LocalPreview preview, Set<String> hidden) async {
     final epoch = _epoch;
     if (!_canProceed(epoch) || !_reviewCurrent(preview) ||
         _filterTimer != null || _selected.isEmpty) return;
     final sender = _sender;
+    if (sender == null || sender.isEmpty) return;
     final store = widget.store;
     final page = ModalRoute.of(context);
     // Review the full selection in its original order, including hidden rows.
@@ -462,7 +463,7 @@ class _PeerControlsState extends State<_PeerControls>
       for (final (index, change) in preview.positions.indexed)
         if (_selected.contains(change.id)) (index, change),
     ];
-    final ids = [for (final (_, change) in rows) change.id];
+    final ids = List<String>.unmodifiable(rows.map((row) => row.$2.id));
     bool current() => _valid(epoch) &&
         page?.isActive == true &&
         identical(store, widget.store) && sender == _sender &&
@@ -637,6 +638,7 @@ class _PeerControlsState extends State<_PeerControls>
     int index,
     PeerChange p, {
     bool reviewing = false,
+    bool outsideFilters = false,
     ValueChanged<bool?>? onChanged,
   }) {
     final s = context.l10n;
@@ -656,6 +658,7 @@ class _PeerControlsState extends State<_PeerControls>
           s.libraryCarePreviewNumber(index + 1),
           sameChapter ? s.libraryCarePeerSameChapter : s.libraryCarePeerChapterChange,
         )),
+        if (outsideFilters) Text(s.libraryCarePeerOutsideFilters),
         const SizedBox(height: Space.xs),
         Text(
           s.cloudLocalPosition(s.cloudPosition(p.currentChapter + 1, local)),
@@ -701,8 +704,8 @@ class _PeerControlsState extends State<_PeerControls>
   Widget _positionApproval(
     BuildContext dialog,
     List<(int, PeerChange)> rows,
-    int hidden,
-    String? sender,
+    Set<String> hidden,
+    String sender,
     VoidCallback approve,
   ) {
     final s = dialog.l10n;
@@ -721,7 +724,13 @@ class _PeerControlsState extends State<_PeerControls>
                     itemBuilder: (context, index) {
                       if (index > 0) {
                         final (number, position) = rows[index - 1];
-                        return _position(context, number, position, reviewing: true);
+                        return _position(
+                          context,
+                          number,
+                          position,
+                          reviewing: true,
+                          outsideFilters: hidden.contains(position.id),
+                        );
                       }
                       return Padding(
                         padding: const EdgeInsets.all(Space.md),
@@ -735,13 +744,11 @@ class _PeerControlsState extends State<_PeerControls>
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ),
-                            if (sender != null)
-                              Text(sender, textDirection: TextDirection.ltr),
+                            Text(sender, textDirection: TextDirection.ltr),
                             const SizedBox(height: Space.md),
                             Text(s.peerApply(count)),
-                            if (hidden > 0) Text(s.libraryCarePeerHidden(hidden)),
-                            if (earlier > 0)
-                              Text(s.libraryCarePeerEarlierCount(earlier)),
+                            if (hidden.isNotEmpty)
+                              Text(s.libraryCarePeerHidden(hidden.length)),
                           ],
                         ),
                       );
@@ -757,6 +764,11 @@ class _PeerControlsState extends State<_PeerControls>
                     primary: false,
                     padding: const EdgeInsets.all(Space.sm),
                     child: _Actions([
+                      if (earlier > 0)
+                        Text(
+                          s.libraryCarePeerEarlierCount(earlier),
+                          style: TextStyle(color: Theme.of(dialog).colorScheme.error),
+                        ),
                       TextButton(
                         autofocus: true,
                         onPressed: () {
@@ -798,6 +810,11 @@ class _PeerControlsState extends State<_PeerControls>
   Widget _review(LocalPreview preview) {
     final s = context.l10n;
     final positions = preview.positions;
+    void cancel() {
+      if (!_busy && _reviewCurrent(preview) && ModalRoute.isCurrentOf(context) == true) {
+        setState(_end);
+      }
+    }
     // One checkbox must address exactly one row in the bounded peer preview.
     const maxPositions = 500;
     if (positions.length > maxPositions ||
@@ -806,7 +823,7 @@ class _PeerControlsState extends State<_PeerControls>
       return _Section(s.peerReview, [
         Text(positions.length > maxPositions ? s.peerLimit : s.peerStale),
         TextButton(
-          onPressed: _busy ? null : () => setState(_end),
+          onPressed: _busy ? null : cancel,
           child: Text(s.cancel),
         ),
       ]);
@@ -818,12 +835,14 @@ class _PeerControlsState extends State<_PeerControls>
     final rows = <int>[];
     final addLater = <String>[];
     final clearLater = <String>[];
-    final selectedCount = _selected.length;
+    // A replacement selection may have the same size. Bind row and bulk
+    // actions to the membership displayed with this exact preview.
+    final selection = Set<String>.of(_selected);
+    final hidden = Set<String>.of(selection);
     var chapterChanges = 0;
     var earlier = 0;
-    var hidden = selectedCount;
     for (final (index, p) in positions.indexed) {
-      final selected = _selected.contains(p.id);
+      final selected = selection.contains(p.id);
       if ((_selectedOnly && !selected) ||
           (_search.isNotEmpty && !p.title.toLowerCase().contains(_search))) {
         continue;
@@ -834,13 +853,17 @@ class _PeerControlsState extends State<_PeerControls>
       if (direction < 0 && (!_chapterOnly || chapter)) earlier++;
       if (waiting || (_earlierOnly && direction >= 0) || (_chapterOnly && !chapter)) continue;
       rows.add(index);
-      if (selected) hidden--;
+      if (selected) hidden.remove(p.id);
       if (direction > 0) (selected ? clearLater : addLater).add(p.id);
     }
+    final hiddenEarlier = waiting || hidden.isEmpty ? 0 : positions.where(
+      (p) => hidden.contains(p.id) && _direction(p) < 0,
+    ).length;
     final filter = _positionFilters;
     bool editable() => !_busy && _filterTimer == null && _reviewCurrent(preview) &&
         ModalRoute.isCurrentOf(context) == true &&
-        filter == _positionFilters && selectedCount == _selected.length &&
+        filter == _positionFilters && selection.length == _selected.length &&
+        _selected.containsAll(selection) &&
         _query.text.trim().toLowerCase() == _search;
     void resetFilters({bool selectedOnly = false}) {
       if (!editable()) return;
@@ -879,6 +902,8 @@ class _PeerControlsState extends State<_PeerControls>
                 tooltip: s.clearSearch,
                 icon: const Icon(Icons.clear),
                 onPressed: () {
+                  if (_busy || !_reviewCurrent(preview) ||
+                      ModalRoute.isCurrentOf(context) != true) return;
                   _query.clear();
                   _filterPositions(preview, immediate: true);
                 },
@@ -967,17 +992,25 @@ class _PeerControlsState extends State<_PeerControls>
             liveRegion: true,
             child: Text([
               s.bookFlowSelectionScope(_selected.length, rows.length),
-              if (hidden > 0) s.libraryCarePeerHidden(hidden),
+              if (hidden.isNotEmpty) s.libraryCarePeerHidden(hidden.length),
+              if (hiddenEarlier > 0) s.libraryCarePeerHiddenEarlier(hiddenEarlier),
             ].join('\n')),
           ),
         if (!waiting && positions.length > 1 &&
-            (hidden > 0 || addLater.isNotEmpty || clearLater.isNotEmpty))
+            (hidden.isNotEmpty || addLater.isNotEmpty || clearLater.isNotEmpty))
           _Actions([
-            if (hidden > 0)
+            if (hidden.isNotEmpty) ...[
               TextButton(
                 onPressed: _busy ? null : () => resetFilters(selectedOnly: true),
                 child: Text(s.libraryCarePeerRevealSelected),
               ),
+              TextButton(
+                onPressed: _busy ? null : () {
+                  if (editable()) setState(() => _selected.removeAll(hidden));
+                },
+                child: Text(s.libraryCarePeerDeselectHidden(hidden.length)),
+              ),
+            ],
             if (addLater.isNotEmpty)
               TextButton(
                 onPressed: _busy ? null : () {
@@ -996,7 +1029,7 @@ class _PeerControlsState extends State<_PeerControls>
       ],
       _Actions([
         TextButton(
-          onPressed: _busy ? null : () => setState(_end),
+          onPressed: _busy ? null : cancel,
           child: Text(s.cancel),
         ),
         if (preview.positions.isNotEmpty)
