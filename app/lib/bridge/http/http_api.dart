@@ -6421,6 +6421,47 @@ Future<PersonalRecovery> personalSyncRecoverSelected({
   PersonalRecovery.fromJson,
 );
 
+Future<PersonalBookmarkReview?> personalSyncReviewBookmarks({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  required int offset,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('personal_sync_review_bookmarks', {
+        'revision': revision,
+        'approvedUrl': approvedUrl,
+        'offset': offset,
+      }),
+      PersonalBookmarkReview.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message == "unknown RPC method 'personal_sync_review_bookmarks'") {
+      return null;
+    }
+    rethrow;
+  }
+}
+
+Future<PersonalStatus> personalSyncResolveBookmarks({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  required String previewId,
+  required Uint32List keep,
+  required Uint32List remove,
+}) async => _one(
+  await httpApiClient.call('personal_sync_resolve_bookmarks', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+    'previewId': previewId,
+    'keep': keep.toList(growable: false),
+    'remove': remove.toList(growable: false),
+  }),
+  PersonalStatus.fromJson,
+);
+
 Future<PersonalStatus> personalSyncRun({
   required String db,
   required int revision,

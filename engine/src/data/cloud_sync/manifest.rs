@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+pub(super) mod bookmarks;
 mod incoming;
 mod outgoing;
 mod recover;

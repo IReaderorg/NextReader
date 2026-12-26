@@ -1,4 +1,100 @@
 {
+  "personal.bookmarks": {
+    "en": "Review chapter bookmarks",
+    "es": "Revisar marcadores de capítulos",
+    "fa": "بررسی نشانک‌های فصل‌ها",
+    "ar": "مراجعة إشارات الفصول المرجعية"
+  },
+  "personal.bookmarksHeld": {
+    "en": "Bookmark changes held for review · {0}",
+    "es": "Cambios en marcadores pendientes de revisión · {0}",
+    "fa": "تغییرات نشانک‌ها در انتظار بررسی · {0}",
+    "ar": "تغييرات الإشارات المرجعية بانتظار المراجعة · {0}"
+  },
+  "personal.bookmarksHint": {
+    "en": "Compare bookmarks for matching chapters, even before your first sync.",
+    "es": "Compara los marcadores de los capítulos coincidentes, incluso antes de la primera sincronización.",
+    "fa": "حتی پیش از اولین همگام‌سازی می‌توانید نشانک‌های فصل‌های یکسان را مقایسه کنید.",
+    "ar": "قارن إشارات الفصول المتطابقة حتى قبل المزامنة الأولى."
+  },
+  "personal.bookmarksFetch": {
+    "en": "Read the sync file from this destination to compare bookmarks? Each page you request reads the file again. Previewing makes no changes.",
+    "es": "¿Leer el archivo de sincronización de este destino para comparar marcadores? Cada página que solicites volverá a leer el archivo. La vista previa no realiza cambios.",
+    "fa": "برای مقایسهٔ نشانک‌ها، فایل همگام‌سازی از این مقصد خوانده شود؟ با درخواست هر صفحه، فایل دوباره خوانده می‌شود. پیش‌نمایش چیزی را تغییر نمی‌دهد.",
+    "ar": "هل تريد قراءة ملف المزامنة من هذه الوجهة لمقارنة الإشارات المرجعية؟ يُقرأ الملف مجددًا لكل صفحة تطلبها. لا تُجري المعاينة أي تغييرات."
+  },
+  "personal.bookmarksUnavailable": {
+    "en": "Update Omnira or the reader server to review bookmark differences.",
+    "es": "Actualiza Omnira o el servidor de lectura para revisar las diferencias entre marcadores.",
+    "fa": "برای بررسی تفاوت نشانک‌ها، Omnira یا سرور کتاب‌خوان را به‌روز کنید.",
+    "ar": "حدّث Omnira أو خادم القارئ لمراجعة اختلافات الإشارات المرجعية."
+  },
+  "personal.bookmarksMatch": {
+    "en": "No bookmark differences found for matching chapters.",
+    "es": "No se encontraron diferencias entre los marcadores de los capítulos coincidentes.",
+    "fa": "تفاوتی در نشانک‌های فصل‌های یکسان پیدا نشد.",
+    "ar": "لا توجد اختلافات في إشارات الفصول المتطابقة."
+  },
+  "personal.bookmarksRange": {
+    "en": "Differences {0}–{1} of {2}",
+    "es": "Diferencias {0}–{1} de {2}",
+    "fa": "تفاوت‌های {0} تا {1} از {2}",
+    "ar": "الاختلافات من {0} إلى {1} من أصل {2}"
+  },
+  "personal.bookmarksChoose": {
+    "en": "Choose which bookmarks to change. Tap a choice again to clear it. Apply or clear your choices before changing pages.",
+    "es": "Elige qué marcadores cambiar. Pulsa de nuevo una opción para desmarcarla. Aplica o borra tus elecciones antes de cambiar de página.",
+    "fa": "نشانک‌هایی را که می‌خواهید تغییر دهید انتخاب کنید. برای لغو هر انتخاب دوباره روی آن بزنید. پیش از رفتن به صفحهٔ دیگر، انتخاب‌ها را اعمال یا لغو کنید.",
+    "ar": "اختر الإشارات المرجعية التي تريد تغييرها. اضغط على الخيار مجددًا لإلغاء تحديده. طبّق اختياراتك أو ألغها قبل تغيير الصفحة."
+  },
+  "personal.bookmarkHere": {
+    "en": "This device has a bookmark. The destination has none.",
+    "es": "Hay un marcador en este dispositivo y ninguno en el destino.",
+    "fa": "این فصل در این دستگاه نشانک دارد و در مقصد ندارد.",
+    "ar": "توجد إشارة مرجعية على هذا الجهاز ولا توجد في الوجهة."
+  },
+  "personal.bookmarkThere": {
+    "en": "The destination has a bookmark. This device has none.",
+    "es": "Hay un marcador en el destino y ninguno en este dispositivo.",
+    "fa": "این فصل در مقصد نشانک دارد و در این دستگاه ندارد.",
+    "ar": "توجد إشارة مرجعية في الوجهة ولا توجد على هذا الجهاز."
+  },
+  "personal.bookmarkKeep": {
+    "en": "Keep on both",
+    "es": "Conservar en ambos",
+    "fa": "نگه داشتن در هر دو",
+    "ar": "الاحتفاظ بها في كليهما"
+  },
+  "personal.bookmarkRemove": {
+    "en": "Remove from both",
+    "es": "Quitar de ambos",
+    "fa": "حذف از هر دو",
+    "ar": "إزالتها من كليهما"
+  },
+  "personal.bookmarksCounts": {
+    "en": "Keep {0} · Remove {1}",
+    "es": "Conservar {0} · Quitar {1}",
+    "fa": "نگه داشتن {0} · حذف {1}",
+    "ar": "الاحتفاظ بـ {0} · إزالة {1}"
+  },
+  "personal.bookmarksReview": {
+    "en": "Review changes",
+    "es": "Revisar cambios",
+    "fa": "بررسی تغییرات",
+    "ar": "مراجعة التغييرات"
+  },
+  "personal.bookmarksApplyHint": {
+    "en": "Only the bookmarks below will change. Omnira updates the destination’s sync file only if needed. No chapter text is uploaded.",
+    "es": "Solo cambiarán los marcadores indicados. Omnira actualizará el archivo de sincronización del destino solo si es necesario. No se subirá el texto de los capítulos.",
+    "fa": "فقط نشانک‌های زیر تغییر می‌کنند. Omnira فایل همگام‌سازی مقصد را تنها در صورت نیاز به‌روز می‌کند. متن فصل‌ها بارگذاری نمی‌شود.",
+    "ar": "ستتغير الإشارات المرجعية أدناه فقط. يحدّث Omnira ملف المزامنة في الوجهة عند الحاجة فقط. لن يُرفع نص أي فصل."
+  },
+  "personal.bookmarksApplied": {
+    "en": "Bookmark changes applied.",
+    "es": "Se aplicaron los cambios en los marcadores.",
+    "fa": "تغییرات نشانک‌ها اعمال شد.",
+    "ar": "طُبّقت تغييرات الإشارات المرجعية."
+  },
   "personal.community": {
     "en": "Community & leaderboard backend",
     "es": "Servidor de comunidad y clasificación",

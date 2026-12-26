@@ -192,6 +192,8 @@ Version 12 adds one optional record for your conflict preference. Preview report
 
 Accounts, tokens, pending sign-ins, trusted devices, sync queues, conflicts and remote activity stay on their original device. Restoring never contacts a provider or resumes pending work. See [Drive backup and restore](drive.md) for private file handling and approval.
 
+Schema 54 remembers fingerprints of agreed or disputed bookmarks on this device only. Personal sync keeps new bookmarks and asks you to resolve disputed removals when it knows a bookmark was previously present. Existing synced libraries also hold differences on the first sync after upgrade. Other devices can still change their copy. Review again after an interrupted save. Keep a separate copy of the pre-upgrade library for rollback because older builds cannot open the upgraded database.
+
 ## Pending downloads
 
 Version 11 adds pending chapter selections in queue order. Earlier versions leave the local queue unchanged. Preview reports the number of jobs in the archive. Restoring a job matches the linked book by source ID and book URL, then resolves each chapter by URL. Chapters already available, already queued or absent from the matching book are skipped.

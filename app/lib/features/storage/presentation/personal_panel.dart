@@ -22,6 +22,7 @@ import 'personal_schedule.dart';
 part 'personal_setup.dart';
 part 'personal_recovery.dart';
 part 'selected_recovery.dart';
+part 'personal_bookmarks.dart';
 
 String _error(AppStrings s, Object error) => switch (error) {
   PersonalFailure(:final issue) => switch (issue) {
@@ -80,6 +81,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   Object? _failure;
   ({SyncContent content, bool increases})? _selectionDraft;
   bool _recovering = false;
+  bool _bookmarkTransfer = false;
   bool _reviewingBooks = false;
   bool _retryRecovery = false;
   bool _retrySync = false;
@@ -101,7 +103,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       _selectionDraft = null;
       _cancel();
     }
-    if (_recovering && _transfer && !_reviewingBooks &&
+    if ((_recovering || _bookmarkTransfer) && _transfer && !_reviewingBooks &&
         ModalRoute.isCurrentOf(context) == false) {
       _cancel();
     }
@@ -189,7 +191,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       _retrySync = false;
     }
     if ((_reviewDialog != null || _recovering) &&
-        (!_reviewed(next) || previous?.pending != next.pending)) {
+        (!_reviewed(next) || previous?.pending != next.pending ||
+            previous?.bookmarkConflicts != next.bookmarkConflicts)) {
       _cancel();
     }
     if (previous == null ||
@@ -258,20 +261,23 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
               samePersonalSyncScope(initial, _state!) &&
               samePersonalSyncScope(initial, next)) &&
           next.revision >= (_state?.revision ?? -1)) {
-        if (transfer) {
+        if (transfer && !_bookmarkTransfer) {
           _warning = null;
           _retrySync = false;
         }
         _accept(next);
         if (transfer) {
-          if (next.applied > 0) widget.onChanged?.call();
+          if (_bookmarkTransfer || next.applied > 0) widget.onChanged?.call();
           if (mounted) {
             notify(
               context,
-              context.l10n.personalSummary(
-                context.l10n.formatNumber(next.applied),
-              ),
+              _bookmarkTransfer
+                  ? context.l10n.personalBookmarksApplied
+                  : context.l10n.personalSummary(
+                      context.l10n.formatNumber(next.applied),
+                    ),
             );
+            if (_bookmarkTransfer) await _load();
           }
         }
       }
@@ -281,8 +287,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
           !samePersonalSyncScope(initial, _state!))) {
         return;
       }
-      final manual = transfer && !_recovering;
-      if (error is PersonalFailure && error.issue == PersonalIssue.changed) {
+      final manual = transfer && !_recovering && !_bookmarkTransfer;
+      if (error is PersonalFailure && (error.issue == PersonalIssue.changed ||
+          _bookmarkTransfer && error.issue == PersonalIssue.conflict)) {
         await _load();
       }
       if (!mounted || epoch != _epoch) return;
@@ -322,6 +329,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
           _busy = false;
           _transfer = false;
           _recovering = false;
+          _bookmarkTransfer = false;
         });
       }
     }
@@ -713,6 +721,22 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ),
                   ),
                 ),
+              ),
+            if (connected && !_hidden && state.content.chapters)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bookmarks_outlined),
+                title: Text(s.personalBookmarks),
+                subtitle: Text(
+                  _store is! BookmarkReviewStore
+                      ? s.personalBookmarksUnavailable
+                      : state.bookmarkConflicts > 0
+                      ? s.personalBookmarksHeld(state.bookmarkConflicts)
+                      : s.personalBookmarksHint,
+                ),
+                onTap: _enabled && _selectionDraft == null && _store is BookmarkReviewStore
+                    ? () => _compareBookmarks(state)
+                    : null,
               ),
             if (connected &&
                 !_hidden &&

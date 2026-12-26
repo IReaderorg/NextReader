@@ -1,6 +1,64 @@
 part of 'app_strings.dart';
 
 extension PersonalStrings on AppStrings {
+  String get personalBookmarks =>
+      _text('personal.bookmarks', 'Review chapter bookmarks');
+  String personalBookmarksHeld(int count) => _text(
+    'personal.bookmarksHeld',
+    'Bookmark changes held for review · {0}',
+    [formatNumber(count)],
+  );
+  String get personalBookmarksHint => _text(
+    'personal.bookmarksHint',
+    'Compare bookmarks for matching chapters, even before your first sync.',
+  );
+  String get personalBookmarksFetch => _text(
+    'personal.bookmarksFetch',
+    'Read the sync file from this destination to compare bookmarks? Each page you request reads the file again. Previewing makes no changes.',
+  );
+  String get personalBookmarksUnavailable => _text(
+    'personal.bookmarksUnavailable',
+    'Update Omnira or the reader server to review bookmark differences.',
+  );
+  String get personalBookmarksMatch => _text(
+    'personal.bookmarksMatch',
+    'No bookmark differences found for matching chapters.',
+  );
+  String personalBookmarksRange(int first, int last, int total) => _text(
+    'personal.bookmarksRange',
+    'Differences {0}–{1} of {2}',
+    [formatNumber(first), formatNumber(last), formatNumber(total)],
+  );
+  String get personalBookmarksChoose => _text(
+    'personal.bookmarksChoose',
+    'Choose which bookmarks to change. Tap a choice again to clear it. Apply or clear your choices before changing pages.',
+  );
+  String get personalBookmarkHere => _text(
+    'personal.bookmarkHere',
+    'This device has a bookmark. The destination has none.',
+  );
+  String get personalBookmarkThere => _text(
+    'personal.bookmarkThere',
+    'The destination has a bookmark. This device has none.',
+  );
+  String get personalBookmarkKeep =>
+      _text('personal.bookmarkKeep', 'Keep on both');
+  String get personalBookmarkRemove =>
+      _text('personal.bookmarkRemove', 'Remove from both');
+  String personalBookmarksCounts(int keep, int remove) => _text(
+    'personal.bookmarksCounts',
+    'Keep {0} · Remove {1}',
+    [formatNumber(keep), formatNumber(remove)],
+  );
+  String get personalBookmarksReview =>
+      _text('personal.bookmarksReview', 'Review changes');
+  String get personalBookmarksApplyHint => _text(
+    'personal.bookmarksApplyHint',
+    'Only the bookmarks below will change. Omnira updates the destination’s sync file only if needed. No chapter text is uploaded.',
+  );
+  String get personalBookmarksApplied =>
+      _text('personal.bookmarksApplied', 'Bookmark changes applied.');
+
   String get personalCommunity =>
       _text('personal.community', 'Community & leaderboard backend');
   String get personalCommunityDescription => _text(

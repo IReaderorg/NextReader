@@ -7,6 +7,71 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Book and chapter labels are from the local library. Slot numbers are
+/// meaningful only for the corresponding account-bound snapshot.
+class PersonalBookmarkDifference {
+  final int slot;
+  final String book;
+  final String chapter;
+  final int number;
+  final bool local;
+  final bool remote;
+
+  const PersonalBookmarkDifference({
+    required this.slot,
+    required this.book,
+    required this.chapter,
+    required this.number,
+    required this.local,
+    required this.remote,
+  });
+
+  @override
+  int get hashCode =>
+      slot.hashCode ^
+      book.hashCode ^
+      chapter.hashCode ^
+      number.hashCode ^
+      local.hashCode ^
+      remote.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonalBookmarkDifference &&
+          runtimeType == other.runtimeType &&
+          slot == other.slot &&
+          book == other.book &&
+          chapter == other.chapter &&
+          number == other.number &&
+          local == other.local &&
+          remote == other.remote;
+}
+
+class PersonalBookmarkReview {
+  final String previewId;
+  final int total;
+  final List<PersonalBookmarkDifference> choices;
+
+  const PersonalBookmarkReview({
+    required this.previewId,
+    required this.total,
+    required this.choices,
+  });
+
+  @override
+  int get hashCode => previewId.hashCode ^ total.hashCode ^ choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonalBookmarkReview &&
+          runtimeType == other.runtimeType &&
+          previewId == other.previewId &&
+          total == other.total &&
+          choices == other.choices;
+}
+
 enum PersonalProvider { disabled, supabase, drive, webDav }
 
 /// IReader SyncReaderSettings uses integer sp for line height, not a multiplier.
@@ -204,6 +269,7 @@ class PersonalStatus {
   final PlatformInt64 lastSyncedMs;
   final int applied;
   final bool pending;
+  final int? bookmarkConflicts;
   final PersonalReader? reader;
 
   const PersonalStatus({
@@ -219,6 +285,7 @@ class PersonalStatus {
     required this.lastSyncedMs,
     required this.applied,
     required this.pending,
+    this.bookmarkConflicts,
     this.reader,
   });
 
@@ -236,6 +303,7 @@ class PersonalStatus {
       lastSyncedMs.hashCode ^
       applied.hashCode ^
       pending.hashCode ^
+      bookmarkConflicts.hashCode ^
       reader.hashCode;
 
   @override
@@ -255,6 +323,7 @@ class PersonalStatus {
           lastSyncedMs == other.lastSyncedMs &&
           applied == other.applied &&
           pending == other.pending &&
+          bookmarkConflicts == other.bookmarkConflicts &&
           reader == other.reader;
 }
 

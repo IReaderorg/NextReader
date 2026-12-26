@@ -82,6 +82,7 @@ final class PersonalSyncState {
     required this.content,
     required this.lastSynced,
     required this.applied,
+    this.bookmarkConflicts = 0,
     required this.pending,
     required this.reader,
   });
@@ -92,8 +93,38 @@ final class PersonalSyncState {
   final SyncContent content;
   final DateTime? lastSynced;
   final int applied;
+  final int bookmarkConflicts;
   final bool pending;
   final ReaderSnapshot? reader;
+}
+
+typedef BookmarkDifference = ({
+  int slot,
+  String book,
+  String chapter,
+  int number,
+  bool local,
+  bool remote,
+});
+
+typedef BookmarkReview = ({
+  String previewId,
+  int total,
+  List<BookmarkDifference> choices,
+});
+
+abstract interface class BookmarkReviewStore {
+  /// Older hosts can lack review support. Each slot belongs to one preview.
+  Future<BookmarkReview?> reviewBookmarks(
+    PersonalSyncState current, {
+    required int offset,
+  });
+  Future<PersonalSyncState> resolveBookmarks(
+    PersonalSyncState current, {
+    required String previewId,
+    required List<int> keep,
+    required List<int> remove,
+  });
 }
 
 typedef PersonalRecovery = ({

@@ -1,6 +1,8 @@
 //! A private IReader manifest has its own destination, consent and vault entry.
 //! Signing out here never signs the user out of community or deletes a book.
+mod bookmarks;
 mod merge;
+pub use bookmarks::{resolve_bookmarks, review_bookmarks};
 mod providers;
 mod transport;
 pub use providers::{activate, web_dav, web_dav_url};
@@ -45,14 +47,16 @@ struct Local {
 }
 
 fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
-    let (revision, url, key, sealed, shared, prefs, base, dirty, last_synced_ms, applied) =
+    let (revision, url, key, sealed, shared, prefs, base, dirty, last_synced_ms, applied, conflicts) =
         conn.query_row(
-            "SELECT revision,url,public_key,session,shared_scope,prefs,reader_base,dirty,last_sync,applied
+            "SELECT revision,url,public_key,session,shared_scope,prefs,reader_base,dirty,last_sync,applied,
+                    (SELECT conflicts FROM personal_bookmark_base WHERE singleton=1)
              FROM personal_sync WHERE singleton=1", [], |row| Ok((
                 row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
                 row.get::<_, Option<Vec<u8>>>(3)?, row.get::<_, Option<[u8; 32]>>(4)?,
                 row.get::<_, Option<String>>(5)?, row.get::<_, Option<String>>(6)?,
                 row.get::<_, bool>(7)?, row.get::<_, i64>(8)?, row.get::<_, u32>(9)?,
+                row.get::<_, Option<u32>>(10)?,
             )),
         ).map_err(|_| STORAGE)?;
     if expected.is_some_and(|target| target != revision) {
@@ -121,6 +125,7 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
         last_synced_ms,
         applied,
         pending: dirty,
+        bookmark_conflicts: conflicts.filter(|_| connected && selection.chapters),
         reader: None,
     };
     Ok(Local {
@@ -324,6 +329,9 @@ pub fn select(
         }
         if (selection.launch || selection.changes) && !current.connected {
             return Err(ACCOUNT.into());
+        }
+        if !selection.chapters {
+            conn.execute("DELETE FROM personal_bookmark_base", []).map_err(|_| STORAGE)?;
         }
         let prefs = serde_json::to_string(&selection).map_err(|_| INVALID)?;
         conn.execute(
@@ -584,6 +592,14 @@ fn selection_token(local: &Local, client: &providers::Client) -> Result<Sha256, 
     let token = Sha256::new()
         .chain_update(b"nextreader/recover-selected/v1")
         .chain_update(serde_json::to_vec(&local.status.selection).map_err(|_| INVALID)?);
+    account_token(local, client, token)
+}
+
+fn account_token(
+    local: &Local,
+    client: &providers::Client,
+    token: Sha256,
+) -> Result<Sha256, String> {
     // Bind to the account that fetched this manifest. Access-token refresh
     // alone does not change the Supabase subject or the Drive account.
     Ok(match client {
@@ -771,15 +787,21 @@ pub fn run(
         return Err(ACCOUNT.into());
     }
     let mut client = providers::Client::open(db, &local, &lease)?;
-    let outgoing = transaction(db, Deferred, |conn| {
+    let (outgoing, bookmarks) = transaction(db, Deferred, |conn| {
         guard(conn, &local, client.session(), &lease)?;
-        capture(conn, &prefs)
+        let base = prefs.chapters
+            .then(|| bookmarks::Baseline::load(conn, &local, &client))
+            .transpose()?;
+        Ok((capture(conn, &prefs)?, base))
     })?;
     lease.check()?;
-    let existing = client.fetch()?;
+    let mut existing = client.fetch()?;
     lease.check()?;
     let (mut combined, settings) =
         merge::combine(&existing.document, outgoing.clone(), reader, local.baseline)?;
+    let marks = bookmarks
+        .map(|base| base.plan(&outgoing, &existing.document, &mut combined))
+        .transpose()?;
     let input_still_current = |conn: &Connection| -> Result<(), String> {
         guard(conn, &local, client.session(), &lease)?;
         if capture(conn, &prefs)? != outgoing {
@@ -798,6 +820,9 @@ pub fn run(
     drop(combined);
     transaction(db, Immediate, |conn| {
         input_still_current(conn)?;
+        if let Some(plan) = marks {
+            plan.prepare_local(conn, &mut existing.document)?;
+        }
         let mut applied = manifest::apply(conn, &existing.document, &prefs)?;
         if prefs.tracking {
             applied = applied.saturating_add(import_links(conn, &existing.document)?);

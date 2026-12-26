@@ -4047,6 +4047,7 @@ pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
 }
 use crate::data::cloud_sync::personal as personal_sync;
 use crate::domain::personal_sync::{
+    PersonalBookmarkReview,
     PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus,
     PersonalRecoveryOptions,
     PersonalTrigger,
@@ -4148,6 +4149,27 @@ pub fn personal_sync_recover_selected(
     slots: Vec<u32>,
 ) -> Result<PersonalRecovery, String> {
     personal_sync::recover_selected(&db, revision, &approved_url, &preview_id, slots)
+}
+
+/// Read-only, bounded bookmark comparison. Older servers have no review operation.
+pub fn personal_sync_review_bookmarks(
+    db: String,
+    revision: i64,
+    approved_url: String,
+    offset: u32,
+) -> Result<Option<PersonalBookmarkReview>, String> {
+    personal_sync::review_bookmarks(&db, revision, &approved_url, offset).map(Some)
+}
+
+pub fn personal_sync_resolve_bookmarks(
+    db: String,
+    revision: i64,
+    approved_url: String,
+    preview_id: String,
+    keep: Vec<u32>,
+    remove: Vec<u32>,
+) -> Result<PersonalStatus, String> {
+    personal_sync::resolve_bookmarks(&db, revision, &approved_url, &preview_id, keep, remove)
 }
 
 pub fn personal_sync_run(

@@ -175,6 +175,13 @@ Only clients without selection support can offer the older whole-plan
 confirmation. A failed selection never retries as full recovery.
 There is no new background or terminal sync operation.
 
+Personal chapter sync holds disputed bookmark removals on this device.
+The optional `personal_sync_review_bookmarks` reads up to 100 differences
+per page. `personal_sync_resolve_bookmarks` requires a fresh account,
+revision and preview, and accepts only distinct choices within that page.
+It can update flags on either side. An uncertain save requires a new review.
+Older servers cannot make these decisions. No LAN or CLI operation is added.
+
 `export_notebook` writes no library data. Native and local server clients
 receive UTF-8 bytes for the active filters from one snapshot. The local
 CLI can write a new Markdown or text file. Exports stop at 10,000 entries

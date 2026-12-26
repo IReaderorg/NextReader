@@ -362,6 +362,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PeerReceiveProgress dco_decode_box_autoadd_peer_receive_progress(dynamic raw);
 
   @protected
+  PersonalBookmarkReview dco_decode_box_autoadd_personal_bookmark_review(
+    dynamic raw,
+  );
+
+  @protected
   PersonalCaptions dco_decode_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -1114,6 +1119,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PeerPosition> dco_decode_list_peer_position(dynamic raw);
 
   @protected
+  List<PersonalBookmarkDifference> dco_decode_list_personal_bookmark_difference(
+    dynamic raw,
+  );
+
+  @protected
   List<PersonalRecoveryBook> dco_decode_list_personal_recovery_book(
     dynamic raw,
   );
@@ -1584,6 +1594,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PersonalBookmarkReview? dco_decode_opt_box_autoadd_personal_bookmark_review(
+    dynamic raw,
+  );
+
+  @protected
   PersonalCaptions? dco_decode_opt_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -1740,6 +1755,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerReceiveProgress dco_decode_peer_receive_progress(dynamic raw);
+
+  @protected
+  PersonalBookmarkDifference dco_decode_personal_bookmark_difference(
+    dynamic raw,
+  );
+
+  @protected
+  PersonalBookmarkReview dco_decode_personal_bookmark_review(dynamic raw);
 
   @protected
   PersonalCaptions dco_decode_personal_captions(dynamic raw);
@@ -2726,6 +2749,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerReceiveProgress sse_decode_box_autoadd_peer_receive_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalBookmarkReview sse_decode_box_autoadd_personal_bookmark_review(
     SseDeserializer deserializer,
   );
 
@@ -3740,6 +3768,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PersonalBookmarkDifference> sse_decode_list_personal_bookmark_difference(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PersonalRecoveryBook> sse_decode_list_personal_recovery_book(
     SseDeserializer deserializer,
   );
@@ -4370,6 +4403,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PersonalBookmarkReview? sse_decode_opt_box_autoadd_personal_bookmark_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PersonalCaptions? sse_decode_opt_box_autoadd_personal_captions(
     SseDeserializer deserializer,
   );
@@ -4584,6 +4622,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerReceiveProgress sse_decode_peer_receive_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalBookmarkDifference sse_decode_personal_bookmark_difference(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalBookmarkReview sse_decode_personal_bookmark_review(
     SseDeserializer deserializer,
   );
 
@@ -5789,6 +5837,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_peer_receive_progress(
     PeerReceiveProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_personal_bookmark_review(
+    PersonalBookmarkReview self,
     SseSerializer serializer,
   );
 
@@ -7083,6 +7137,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_personal_bookmark_difference(
+    List<PersonalBookmarkDifference> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_personal_recovery_book(
     List<PersonalRecoveryBook> self,
     SseSerializer serializer,
@@ -7890,6 +7950,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_personal_bookmark_review(
+    PersonalBookmarkReview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_personal_captions(
     PersonalCaptions? self,
     SseSerializer serializer,
@@ -8156,6 +8222,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_peer_receive_progress(
     PeerReceiveProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_personal_bookmark_difference(
+    PersonalBookmarkDifference self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_personal_bookmark_review(
+    PersonalBookmarkReview self,
     SseSerializer serializer,
   );
 

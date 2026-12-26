@@ -140,7 +140,30 @@ pub struct PersonalStatus {
     pub last_synced_ms: i64,
     pub applied: u32,
     pub pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookmark_conflicts: Option<u32>,
     pub reader: Option<PersonalReader>,
+}
+
+/// Book and chapter labels are from the local library. Slot numbers are
+/// meaningful only for the corresponding account-bound snapshot.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalBookmarkDifference {
+    pub slot: u32,
+    pub book: String,
+    pub chapter: String,
+    pub number: u32,
+    pub local: bool,
+    pub remote: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalBookmarkReview {
+    pub preview_id: String,
+    pub total: u32,
+    pub choices: Vec<PersonalBookmarkDifference>,
 }
 
 /// Bounded preview for an explicit, download-only IReader recovery.

@@ -26,6 +26,8 @@ pub(super) fn dispatch(
                 method,
                 "personal_sync_recover"
                     | "personal_sync_recovery_options"
+                    | "personal_sync_review_bookmarks"
+                    | "personal_sync_resolve_bookmarks"
                     | "personal_sync_recover_selected"
                     | "personal_sync_run"
                     | "personal_sync_activate"
@@ -116,6 +118,27 @@ pub(super) fn dispatch(
                 string(params, "approvedUrl")?,
                 string(params, "previewId")?,
                 typed(params, "slots").map_err(|_| "personal.invalid")?,
+            )?)
+        }
+        "personal_sync_review_bookmarks" => encode(api::personal_sync_review_bookmarks(
+            db,
+            typed(params, "revision")?,
+            string(params, "approvedUrl")?,
+            typed(params, "offset").map_err(|_| "personal.invalid")?,
+        )?),
+        "personal_sync_resolve_bookmarks" => {
+            for key in ["keep", "remove"] {
+                if !params.get(key).and_then(Value::as_array).is_some_and(|rows| rows.len() <= 100) {
+                    return Err("personal.invalid".into());
+                }
+            }
+            encode(api::personal_sync_resolve_bookmarks(
+                db,
+                typed(params, "revision")?,
+                string(params, "approvedUrl")?,
+                string(params, "previewId")?,
+                typed(params, "keep").map_err(|_| "personal.invalid")?,
+                typed(params, "remove").map_err(|_| "personal.invalid")?,
             )?)
         }
         "personal_sync_run" => encode(api::personal_sync_run(

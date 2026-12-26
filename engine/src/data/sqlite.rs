@@ -257,7 +257,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 53;
+pub const SCHEMA_VERSION: u32 = 54;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -860,6 +860,25 @@ impl SqliteLibrary {
                     }
                 }
                 txn.pragma_update(None, "user_version", 53).map_err(db_error)?;
+            }
+            if current < 54 {
+                // Device-only evidence of a shared mark. No profile contents
+                // or remote keys are reinterpreted during the upgrade.
+                txn.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS personal_bookmark_base(
+                         singleton INTEGER PRIMARY KEY CHECK(singleton=1)
+                             REFERENCES personal_sync(singleton) ON DELETE CASCADE,
+                         scope BLOB NOT NULL CHECK(length(scope)=32),
+                         marks BLOB NOT NULL CHECK(length(marks)<=320000 AND length(marks)%32=0),
+                         conflicts INTEGER NOT NULL CHECK(conflicts BETWEEN 0 AND 10000)
+                     );
+                     CREATE TRIGGER IF NOT EXISTS personal_bookmark_reset
+                     AFTER UPDATE OF provider,url,public_key,shared_scope,drive_scope,dav_url,dav_session
+                     ON personal_sync BEGIN
+                         DELETE FROM personal_bookmark_base;
+                     END;",
+                ).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 54).map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }

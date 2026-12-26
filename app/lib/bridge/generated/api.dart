@@ -4921,6 +4921,35 @@ Future<PersonalRecovery> personalSyncRecoverSelected({
   slots: slots,
 );
 
+/// Read-only, bounded bookmark comparison. Older servers have no review operation.
+Future<PersonalBookmarkReview?> personalSyncReviewBookmarks({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  required int offset,
+}) => RustLib.instance.api.crateApiPersonalSyncReviewBookmarks(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  offset: offset,
+);
+
+Future<PersonalStatus> personalSyncResolveBookmarks({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  required String previewId,
+  required List<int> keep,
+  required List<int> remove,
+}) => RustLib.instance.api.crateApiPersonalSyncResolveBookmarks(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  previewId: previewId,
+  keep: keep,
+  remove: remove,
+);
+
 Future<PersonalStatus> personalSyncRun({
   required String db,
   required PlatformInt64 revision,

@@ -286,6 +286,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "personal_sync_select"
         | "personal_sync_recover"
         | "personal_sync_recovery_options"
+        | "personal_sync_review_bookmarks"
+        | "personal_sync_resolve_bookmarks"
         | "personal_sync_recover_selected"
         | "personal_sync_run"
         | "personal_sync_cancel"

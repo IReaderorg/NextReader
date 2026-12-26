@@ -3839,6 +3839,71 @@ class CloudSyncState {
   };
 }
 
+class PersonalBookmarkDifference {
+  final int slot;
+  final String book;
+  final String chapter;
+  final int number;
+  final bool local;
+  final bool remote;
+
+  const PersonalBookmarkDifference({
+    required this.slot,
+    required this.book,
+    required this.chapter,
+    required this.number,
+    required this.local,
+    required this.remote,
+  });
+
+  factory PersonalBookmarkDifference.fromJson(Map<String, dynamic> json) =>
+      PersonalBookmarkDifference(
+        slot: (json['slot'] as num).toInt(),
+        book: json['book'] as String,
+        chapter: json['chapter'] as String,
+        number: (json['number'] as num).toInt(),
+        local: json['local'] as bool,
+        remote: json['remote'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    'book': book,
+    'chapter': chapter,
+    'number': number,
+    'local': local,
+    'remote': remote,
+  };
+}
+
+class PersonalBookmarkReview {
+  final String previewId;
+  final int total;
+  final List<PersonalBookmarkDifference> choices;
+
+  const PersonalBookmarkReview({
+    required this.previewId,
+    required this.total,
+    required this.choices,
+  });
+
+  factory PersonalBookmarkReview.fromJson(Map<String, dynamic> json) =>
+      PersonalBookmarkReview(
+        previewId: json['previewId'] as String,
+        total: (json['total'] as num).toInt(),
+        choices: [
+          for (final e in json['choices'] as List)
+            PersonalBookmarkDifference.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'previewId': previewId,
+    'total': total,
+    'choices': [for (final e in choices) e.toJson()],
+  };
+}
+
 class PersonalReader {
   final int fontSize;
   final int lineHeight;
@@ -4026,6 +4091,7 @@ class PersonalStatus {
   final int lastSyncedMs;
   final int applied;
   final bool pending;
+  final int? bookmarkConflicts;
   final PersonalReader? reader;
 
   const PersonalStatus({
@@ -4041,6 +4107,7 @@ class PersonalStatus {
     required this.lastSyncedMs,
     required this.applied,
     required this.pending,
+    this.bookmarkConflicts,
     this.reader,
   });
 
@@ -4059,6 +4126,7 @@ class PersonalStatus {
     lastSyncedMs: (json['lastSyncedMs'] as num).toInt(),
     applied: (json['applied'] as num).toInt(),
     pending: json['pending'] as bool,
+    bookmarkConflicts: (json['bookmarkConflicts'] as num?)?.toInt(),
     reader: json['reader'] == null
         ? null
         : PersonalReader.fromJson(json['reader'] as Map<String, dynamic>),
@@ -4077,6 +4145,7 @@ class PersonalStatus {
     'lastSyncedMs': lastSyncedMs,
     'applied': applied,
     'pending': pending,
+    'bookmarkConflicts': bookmarkConflicts,
     'reader': reader?.toJson(),
   };
 }
