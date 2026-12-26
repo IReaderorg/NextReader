@@ -1,22 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Local credentials can only be decrypted with this installation's Keystore keys. -->
+<!-- Keep worker approvals and Keystore-bound credentials on the device that owns them. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="nextreader_downloads.xml"/>
+        <exclude domain="sharedpref" path="nextreader_library_refresh.xml"/>
         <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="nextreader.speech.keys.v1.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader.speech.keys.v1.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader.speech.keys.v1.xml"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="nextreader_downloads.xml"/>
+        <exclude domain="sharedpref" path="nextreader_library_refresh.xml"/>
         <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="nextreader.speech.keys.v1.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader.speech.keys.v1.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_tracking.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_lock.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_cloud.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader.speech.keys.v1.xml"/>
     </device-transfer>
 </data-extraction-rules>

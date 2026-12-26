@@ -21,7 +21,17 @@ class BackupRulesTest {
             .filter { it.getAttribute("domain") == "sharedpref" }
             .map { it.getAttribute("path") }
         assertTrue("Download consent must stay local in $tagName", "nextreader_downloads.xml" in exclusions)
-        for (namespace in listOf("nextreader_tracking","nextreader_lock")) {
+        assertTrue(
+            "Refresh consent must stay local in $tagName",
+            "nextreader_library_refresh.xml" in exclusions,
+        )
+        val namespaces = listOf(
+            "nextreader_tracking",
+            "nextreader_lock",
+            "nextreader_cloud",
+            "nextreader.speech.keys.v1",
+        )
+        for (namespace in namespaces) {
             for (prefix in listOf("", "FlutterSecureKeyStorage:", "FlutterSecureStorageConfiguration:")) {
                 val file = "$prefix$namespace.xml"
                 assertTrue("$file must stay local in $tagName", file in exclusions)
