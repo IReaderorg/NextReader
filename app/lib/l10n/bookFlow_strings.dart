@@ -830,6 +830,16 @@ extension BookFlowStrings on AppStrings {
     'Other books with this name in the title or author field',
   );
 
+  String get bookFlowExactAuthor => _text(
+    'bookFlow.exactAuthor',
+    'Matches the full author name, ignoring capitalization.',
+  );
+
+  String get bookFlowAuthorBroaden => _text(
+    'bookFlow.authorBroaden',
+    'Include titles and partial matches',
+  );
+
   String get bookFlowLibraryGenres => _text(
     'bookFlow.libraryGenres',
     'Similar titles in your library by genre',

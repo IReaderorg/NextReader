@@ -1185,6 +1185,8 @@
   "bookFlow.series": "مجموعه",
   "bookFlow.libraryGenres": "کتاب‌های هم‌ژانر در کتابخانهٔ شما",
   "bookFlow.authorSearch": "جست‌وجوی نام این نویسنده در کتابخانهٔ شما",
+  "bookFlow.exactAuthor": "نام کامل نویسنده بدون توجه به بزرگی و کوچکی حروف جست‌وجو می‌شود.",
+  "bookFlow.authorBroaden": "عنوان‌ها و موارد تطابق جزئی را هم نشان بده",
   "bookFlow.authorMatches": "کتاب‌های دیگری که این نام در عنوان یا بخش نویسندهٔ آن‌ها آمده است",
   "bookFlow.publisher": "ناشر",
   "bookFlow.perCategory": "مرتب‌سازی و فیلتر جداگانه برای هر دسته",

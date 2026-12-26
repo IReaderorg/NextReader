@@ -1211,6 +1211,8 @@
   "bookFlow.series": "Series",
   "bookFlow.libraryGenres": "Similar titles in your library by genre",
   "bookFlow.authorSearch": "Search your library for this author name",
+  "bookFlow.exactAuthor": "Matches the full author name, ignoring capitalization.",
+  "bookFlow.authorBroaden": "Include titles and partial matches",
   "bookFlow.authorMatches": "Other books with this name in the title or author field",
   "bookFlow.publisher": "Publisher",
   "bookFlow.perCategory": "Sort and filter by category",

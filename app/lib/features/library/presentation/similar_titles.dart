@@ -23,8 +23,8 @@ import 'shelf_pages.dart';
 
 part 'similar_source_search.dart';
 
-/// Opened only from a saved book's byline. This is the shelf's broad
-/// title/author search, with no catalog or source search capability.
+/// Local byline lookup. Only an unsupported host falls back automatically
+/// to the shelf's broader title/author search.
 class LibraryAuthorResults extends StatefulWidget {
   const LibraryAuthorResults({
     super.key,
@@ -45,28 +45,47 @@ class LibraryAuthorResults extends StatefulWidget {
 
 class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
   ShelfPages? _pages;
+  final _scroll = ScrollController(keepScrollOffset: false);
+  bool _hasExact = false;
+  late bool _broad = widget.library is! ShelfAuthorQueries;
   int _self = -1;
   bool _failed = false;
   int _request = 0;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_search());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_request == 0) unawaited(_search());
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
     _pages?.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    if (!mounted || (_request > 0 && !_failed)) return;
+  Future<void> _search({bool? broad}) async {
+    if (!mounted || !widget.current()) return;
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent != true) return;
+    if (broad == null ? _request > 0 && !_failed : !_hasExact || broad == _broad) return;
     final author = widget.original.author.trim();
-    if (author.isEmpty || !widget.current()) return;
+    if (author.isEmpty) return;
+    final library = widget.library;
     final request = ++_request;
-    bool current() => mounted && request == _request && widget.current();
+    bool current() => mounted && request == _request && route?.isActive == true &&
+        widget.current();
+    if (request > 1) {
+      _pages?.dispose();
+      setState(() {
+        _pages = null;
+        _self = -1;
+        _failed = false;
+        _broad = broad ?? _broad;
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
     void failed(Object _) {
       if (!current()) return;
       _pages?.dispose();
@@ -76,11 +95,25 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
       });
     }
 
-    if (_failed) setState(() => _failed = false);
     try {
-      final view = ShelfView();
-      final result = await widget.library.queryShelf(
-        widget.original.archived ? view.archive : view,
+      ShelfSnapshot? exact;
+      if (!_broad) {
+        exact = await (library as ShelfAuthorQueries).booksByAuthor(
+          widget.original,
+          limit: ShelfPages.size,
+        );
+        if (!current()) return;
+        if (exact == null) {
+          setState(() {
+            _hasExact = false;
+            _broad = true;
+          });
+        } else {
+          _hasExact = true;
+        }
+      }
+      final result = exact ?? await library.queryShelf(
+        widget.original.archived ? ShelfView().archive : ShelfView(),
         search: author,
         limit: ShelfPages.size,
       );
@@ -90,13 +123,14 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
       for (var i = 0; i < result.items.length; i++) {
         if (result.items[i].id != result.ids[i]) throw const StaleShelf();
       }
-      // Keep page boundaries intact when omitting the originating ID.
-      _self = result.ids.indexOf(widget.original.id);
+      // Exact snapshots already exclude this ID. Broad snapshots must
+      // retain their original page boundaries when skipping it.
+      _self = _broad ? result.ids.indexOf(widget.original.id) : -1;
       setState(() => _pages = ShelfPages(
         result,
         load: (ids) async {
           if (!current()) throw const StaleShelf();
-          return widget.library.shelfPage(ids);
+          return library.shelfPage(ids);
         },
         failed: failed,
       ));
@@ -140,15 +174,18 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
           return TextButton(onPressed: () => Navigator.pop(context), child: Text(s.close));
         }
         final pages = _pages;
+        final request = _request;
+        final self = _self;
         final count = pages == null ? 0 : pages.snapshot.ids.length - (_self < 0 ? 0 : 1);
         return ListView.builder(
+          controller: _scroll,
           padding: Space.sheet,
           shrinkWrap: count < 10,
           itemCount: count + 1,
           itemBuilder: (context, i) {
             if (i > 0) {
               final index = i - 1;
-              return _item(pages!, _self >= 0 && index >= _self ? index + 1 : index);
+              return _item(pages!, self >= 0 && index >= self ? index + 1 : index);
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,17 +208,36 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
                 ),
                 SelectableText(widget.original.author, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: Space.sm),
-                Text(s.bookFlowAuthorMatches),
+                if (_hasExact)
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.bookFlowAuthorBroaden),
+                    subtitle: Text(_broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor),
+                    value: _broad,
+                    onChanged: (value) {
+                      if (request == _request) unawaited(_search(broad: value));
+                    },
+                  )
+                else
+                  Text(_broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor),
                 const SizedBox(height: Space.md),
                 if (_failed)
                   ListTile(
                     title: Text(s.shelfLoadFailed),
-                    trailing: TextButton(onPressed: _search, child: Text(s.retry)),
+                    trailing: TextButton(
+                      onPressed: () {
+                        if (request == _request) unawaited(_search());
+                      },
+                      child: Text(s.retry),
+                    ),
                   )
                 else if (pages == null)
                   const LoadingBar()
                 else
-                  Text(count == 0 ? s.noMatchesFound : s.settingsResultCount(count)),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(count == 0 ? s.noMatchesFound : s.settingsResultCount(count)),
+                  ),
               ],
             );
           },

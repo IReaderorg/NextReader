@@ -1217,6 +1217,8 @@
   "bookFlow.series": "السلسلة",
   "bookFlow.libraryGenres": "كتب من مكتبتك تشترك في التصنيف الأدبي",
   "bookFlow.authorSearch": "البحث عن اسم المؤلف هذا في مكتبتك",
+  "bookFlow.exactAuthor": "يطابق اسم المؤلف كاملًا دون تمييز بين الأحرف الكبيرة والصغيرة.",
+  "bookFlow.authorBroaden": "تضمين العناوين والمطابقات الجزئية",
   "bookFlow.authorMatches": "كتب أخرى يظهر فيها هذا الاسم في العنوان أو حقل المؤلف",
   "bookFlow.publisher": "الناشر",
   "bookFlow.perCategory": "ترتيب وتصفية لكل فئة",

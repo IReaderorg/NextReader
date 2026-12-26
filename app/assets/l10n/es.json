@@ -1211,6 +1211,8 @@
   "bookFlow.series": "Serie",
   "bookFlow.libraryGenres": "Títulos de tu biblioteca con géneros en común",
   "bookFlow.authorSearch": "Buscar este nombre de autor en tu biblioteca",
+  "bookFlow.exactAuthor": "Busca el nombre completo del autor sin distinguir mayúsculas de minúsculas.",
+  "bookFlow.authorBroaden": "Incluir títulos y coincidencias parciales",
   "bookFlow.authorMatches": "Otros libros con este nombre en el título o en el campo de autor",
   "bookFlow.publisher": "Editorial",
   "bookFlow.perCategory": "Orden y filtros por categoría",

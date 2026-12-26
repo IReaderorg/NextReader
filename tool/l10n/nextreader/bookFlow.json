@@ -977,6 +977,18 @@
     "fa": "جست‌وجوی نام این نویسنده در کتابخانهٔ شما",
     "ar": "البحث عن اسم المؤلف هذا في مكتبتك"
   },
+  "bookFlow.exactAuthor": {
+    "en": "Matches the full author name, ignoring capitalization.",
+    "es": "Busca el nombre completo del autor sin distinguir mayúsculas de minúsculas.",
+    "fa": "نام کامل نویسنده بدون توجه به بزرگی و کوچکی حروف جست‌وجو می‌شود.",
+    "ar": "يطابق اسم المؤلف كاملًا دون تمييز بين الأحرف الكبيرة والصغيرة."
+  },
+  "bookFlow.authorBroaden": {
+    "en": "Include titles and partial matches",
+    "es": "Incluir títulos y coincidencias parciales",
+    "fa": "عنوان‌ها و موارد تطابق جزئی را هم نشان بده",
+    "ar": "تضمين العناوين والمطابقات الجزئية"
+  },
   "bookFlow.authorMatches": {
     "en": "Other books with this name in the title or author field",
     "es": "Otros libros con este nombre en el título o en el campo de autor",
