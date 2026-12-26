@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -7,6 +9,7 @@ import '../../downloads/domain/downloads.dart';
 import '../../downloads/download_actions.dart';
 import '../domain/chapter_health.dart';
 import '../domain/library.dart';
+import 'chapter_actions/chapter_view.dart';
 
 extension _HealthPresentation on AppStrings {
   String _label(ChapterIssueKind kind) => switch (kind) {
@@ -78,6 +81,86 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   int _done = 0;
   int _total = 0;
   ChapterHealthReport? _report;
+  final _query = TextEditingController();
+  Timer? _delay;
+  ChapterIssueKind? _kind;
+  List<ChapterHealthIssue> _visible = const [];
+  Map<int, ChapterHealthRepair> _eligible = const {};
+  List<ChapterHealthRepair> _scope = const [];
+  List<(int, int)> _spans = const [];
+  bool _pending = false;
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _filter() {
+    _delay?.cancel();
+    final report = _report;
+    if (report == null) return;
+    final search = ChapterSearch(_query.text);
+    final pattern = search.pattern;
+    final number = search.number;
+    final matches = _kind == null && search.term.isEmpty
+        ? report.issues
+        : [
+            for (final issue in report.issues)
+              if ((_kind == null || issue.kind == _kind) &&
+                  (search.term.isEmpty || issue.index + 1 == number ||
+                      pattern?.hasMatch(issue.title) == true))
+                issue,
+          ];
+    setState(() {
+      _pending = false;
+      _visible = matches;
+      _scope = [
+        for (final issue in matches)
+          if (_eligible[issue.index] case final repair?) repair,
+      ];
+      _spans = _ranges(_scope);
+    });
+  }
+
+  void _search(String value) {
+    _delay?.cancel();
+    if (!ChapterSearch.defer(_report?.issues.length ?? 0, value)) {
+      _filter();
+      return;
+    }
+    if (!_pending) setState(() => _pending = true);
+    _delay = Timer(ChapterSearch.delay, _filter);
+  }
+
+  // Only join consecutive, eligible ordinals. Never imply that a gap or
+  // an unavailable chapter between two affected rows will be replaced.
+  List<(int, int)> _ranges(List<ChapterHealthRepair> chapters) {
+    final spans = <(int, int)>[];
+    var i = 0;
+    while (i < chapters.length && spans.length < 8) {
+      final start = chapters[i++].index + 1;
+      var end = start;
+      while (i < chapters.length && chapters[i].index == end) {
+        end++;
+        i++;
+      }
+      spans.add((start, end));
+    }
+    if (i < chapters.length) spans.add((0, 0));
+    return spans;
+  }
+
+  String _rangeLabel(AppStrings s) => [
+    for (final (start, end) in _spans)
+      if (start == 0)
+        '…'
+      else if (start == end)
+        '#${s.formatNumber(start)}'
+      else
+        '#${s.formatNumber(start)}–${s.formatNumber(end)}',
+  ].join(' · ');
 
   @override
   void initState() {
@@ -90,15 +173,22 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId ||
         !identical(oldWidget.library, widget.library)) {
+      _query.clear();
+      _kind = null;
       _scan();
     }
   }
 
   Future<void> _scan() async {
+    _delay?.cancel();
     final request = ++_request;
     bool cancelled() => !mounted || request != _request;
     setState(() {
       _report = null;
+      _pending = false;
+      _scope = const [];
+      _visible = const [];
+      _eligible = const {};
       _failed = false;
       _repairing = false;
       _done = _total = 0;
@@ -115,7 +205,10 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
           });
         },
       );
-      if (!cancelled()) setState(() => _report = report);
+      if (cancelled()) return;
+      _report = report;
+      _eligible = {for (final item in report.repairs) item.index: item};
+      _filter();
     } catch (_) {
       if (!cancelled()) setState(() => _failed = true);
     }
@@ -123,11 +216,13 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
 
   Future<void> _repair(List<ChapterHealthRepair> chapters) async {
     final repair = widget.onRepair;
-    if (repair == null || chapters.isEmpty || _repairing) return;
+    if (!mounted || repair == null || chapters.isEmpty || _repairing ||
+        _pending || _report == null ||
+        chapters.any((item) => _eligible[item.index] != item)) return;
     final request = _request;
     final route = ModalRoute.of(context);
     final single = chapters.length == 1
-        ? _report!.issues.firstWhere(
+        ? _visible.firstWhere(
             (issue) => issue.index == chapters.single.index,
           )
         : null;
@@ -147,6 +242,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
               DownloadIssue.limit => strings.healthRepairLimit,
               final DownloadIssue reason => strings.queueIssue(reason),
             },
+          if (single == null) _rangeLabel(strings),
           strings.bookFlowRepairWarning,
         ].join('\n\n'),
         action: retry ? strings.retry : strings.healthRepair(chapters.length),
@@ -154,6 +250,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
       if (!mounted ||
           request != _request ||
           route?.isCurrent != true ||
+          widget.onRepair == null ||
           !confirmed ||
           _repairing) {
         return;
@@ -188,7 +285,9 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final report = _report;
-    final repairable = report?.repairs ?? const <ChapterHealthRepair>[];
+    final repairable = widget.onRepair == null
+        ? const <ChapterHealthRepair>[]
+        : _scope;
 
     return Padding(
       padding: Space.sheet,
@@ -202,7 +301,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
           children: [
             Flexible(
               child: CustomScrollView(
-                shrinkWrap: true,
+                shrinkWrap: (report?.issues.length ?? 0) < 20,
                 primary: false,
                 slivers: [
                   SliverToBoxAdapter(
@@ -227,7 +326,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                               IconButton(
                                 tooltip: strings.healthCopy,
                                 icon: const Icon(Icons.copy_rounded),
-                                onPressed: () => copyText(
+                                onPressed: _repairing ? null : () => copyText(
                                   context,
                                   strings._summary(report, widget.bookTitle),
                                 ),
@@ -255,12 +354,13 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                   if (report != null)
                     _ChapterResults(
                       report: report,
-                      onOpenChapter: _repairing ? null : widget.onOpenChapter,
-                      repairs: {
-                        if (widget.onRepair != null && repairable.length > 1)
-                          for (final item in repairable) item.index: item,
-                      },
-                      onRepair: _repairing ? null : _repair,
+                      visible: _visible,
+                      filters: _filters(context, report, repairable),
+                      onOpenChapter: _repairing || _pending
+                          ? null
+                          : widget.onOpenChapter,
+                      repairs: repairable.length > 1 ? _eligible : const {},
+                      onRepair: _repairing || _pending ? null : _repair,
                     ),
                 ],
               ),
@@ -306,7 +406,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                   ),
                   if (repairable.isNotEmpty && widget.onRepair != null)
                     FilledButton.icon(
-                      onPressed: _repairing
+                      onPressed: _repairing || _pending
                           ? null
                           : () => _repair(repairable),
                       icon: const Icon(Icons.download_outlined),
@@ -324,6 +424,79 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
       ),
     );
   }
+
+  Widget _filters(
+    BuildContext context,
+    ChapterHealthReport report,
+    List<ChapterHealthRepair> repairable,
+  ) {
+    final s = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (report.missingOffline > 0) ...[
+          Text(s.bookFlowHealthMissing),
+          const SizedBox(height: Space.md),
+        ],
+        if (report.issues.isNotEmpty) ...[
+          TextField(
+            controller: _query,
+            enabled: !_repairing,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            textInputAction: TextInputAction.search,
+            onChanged: _search,
+            onSubmitted: (_) => _filter(),
+            decoration: InputDecoration(
+              labelText: s.bookFlowHealthSearch,
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _query,
+                builder: (_, input, _) => input.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: s.clearSearch,
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: _repairing ? null : () {
+                          _query.clear();
+                          _filter();
+                        },
+                      ),
+              ),
+            ),
+          ),
+          if (report.issues.length > 1 || _kind != null)
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                for (final kind in ChapterIssueKind.values)
+                  ChoiceChip(
+                    label: Text(s._label(kind)),
+                    selected: _kind == kind,
+                    onSelected: _repairing ? null : (selected) {
+                      _kind = selected ? kind : null;
+                      _filter();
+                    },
+                  ),
+              ],
+            ),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _pending
+                  ? s.loading
+                  : _visible.isEmpty
+                  ? s.noMatchesFound
+                  : s.bookFlowHealthScope(_visible.length, repairable.length),
+            ),
+          ),
+          if (!_pending && repairable.isNotEmpty)
+            Text(_rangeLabel(s), textDirection: TextDirection.ltr),
+          const SizedBox(height: Space.sm),
+        ],
+      ],
+    );
+  }
 }
 
 /// The heading, badges and issues share one lazy viewport. Footer actions
@@ -331,12 +504,16 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
 class _ChapterResults extends StatelessWidget {
   const _ChapterResults({
     required this.report,
+    required this.visible,
+    required this.filters,
     required this.onOpenChapter,
     required this.repairs,
     required this.onRepair,
   });
 
   final ChapterHealthReport report;
+  final List<ChapterHealthIssue> visible;
+  final Widget filters;
   final ValueChanged<int>? onOpenChapter;
   final Map<int, ChapterHealthRepair> repairs;
   final ValueChanged<List<ChapterHealthRepair>>? onRepair;
@@ -379,6 +556,7 @@ class _ChapterResults extends StatelessWidget {
             ),
           ),
         ),
+        SliverToBoxAdapter(child: filters),
         if (report.scannedChapters == 0 || report.isHealthy)
           SliverToBoxAdapter(
             child: Padding(
@@ -404,12 +582,13 @@ class _ChapterResults extends StatelessWidget {
           )
         else
           SliverList.separated(
-            itemCount: report.issues.length,
+            itemCount: visible.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (context, i) {
-              final issue = report.issues[i];
+              final issue = visible[i];
               final repair = repairs[issue.index];
               return ListTile(
+                key: ValueKey(issue.index),
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.warning_amber_rounded, color: colors.error),
                 title: Text(
@@ -433,6 +612,7 @@ class _ChapterResults extends StatelessWidget {
                           onPressed: onOpenChapter == null
                               ? null
                               : () {
+                                  if (ModalRoute.isCurrentOf(context) != true) return;
                                   Navigator.pop(context);
                                   onOpenChapter!(issue.index);
                                 },

@@ -262,5 +262,77 @@
     "es": "Reintentar seleccionados ({0})",
     "fa": "تلاش دوباره برای موارد انتخاب‌شده ({0})",
     "ar": "إعادة المحاولة للمحدّد ({0})"
+  },
+  "bookFlow.healthSearch": {
+    "en": "Search issues by title or #chapter",
+    "es": "Buscar problemas por título o número de capítulo (#12)",
+    "fa": "جست‌وجوی مشکل با عنوان یا شمارهٔ فصل (#12)",
+    "ar": "البحث في المشكلات بالعنوان أو رقم الفصل (#12)"
+  },
+  "bookFlow.healthScope": {
+    "en": "Issues shown · {0}   Eligible for re-download · {1}",
+    "es": "Problemas visibles · {0}   Se pueden volver a descargar · {1}",
+    "fa": "مشکلات نمایش‌داده‌شده · {0}   قابل دانلود مجدد · {1}",
+    "ar": "المشكلات الظاهرة · {0}   المتاح لإعادة التنزيل · {1}"
+  },
+  "bookFlow.healthMissing": {
+    "en": "Chapters not downloaded are excluded from this scan and repair.",
+    "es": "Los capítulos sin descargar se excluyen de la revisión y la reparación.",
+    "fa": "فصل‌های دانلودنشده در این بررسی و تعمیر لحاظ نمی‌شوند.",
+    "ar": "لا يشمل هذا الفحص والإصلاح الفصول غير المنزّلة."
+  },
+  "bookFlow.recoveryEditions": {
+    "en": "Local recovery editions ({0})",
+    "es": "Ediciones locales para recuperar capítulos ({0})",
+    "fa": "نسخه‌های محلی برای بازیابی ({0})",
+    "ar": "إصدارات محلية للاستعادة ({0})"
+  },
+  "bookFlow.pickerSelected": {
+    "en": "Selected in this draft · {0}",
+    "es": "Selección del borrador · {0}",
+    "fa": "انتخاب در این پیش‌نویس · {0}",
+    "ar": "المحدّد في هذه المسودة · {0}"
+  },
+  "bookFlow.discardRecovery": {
+    "en": "Leaving discards unsaved chapter matches and selections on all pages. Chapters already copied will stay in your library.",
+    "es": "Al salir se descartarán las coincidencias y selecciones sin guardar de todas las páginas. Los capítulos ya copiados seguirán en tu biblioteca.",
+    "fa": "با خروج، تطبیق‌ها و انتخاب‌های ذخیره‌نشدهٔ همهٔ صفحه‌ها از دست می‌روند. فصل‌های کپی‌شده در کتابخانه می‌مانند.",
+    "ar": "سيؤدي الخروج إلى إلغاء المطابقات والاختيارات غير المحفوظة في كل الصفحات. ستبقى الفصول المنسوخة في مكتبتك."
+  },
+  "bookFlow.discardDraft": {
+    "en": "Discard changes",
+    "es": "Descartar cambios",
+    "fa": "کنار گذاشتن تغییرات",
+    "ar": "تجاهل التغييرات"
+  },
+  "bookFlow.uncheckedRecovery": {
+    "en": "Unchecked manual matches on this page will be discarded.",
+    "es": "Se descartarán las coincidencias manuales sin marcar de esta página.",
+    "fa": "تطبیق‌های دستی علامت‌نخوردهٔ این صفحه کنار گذاشته می‌شوند.",
+    "ar": "سيتم تجاهل المطابقات اليدوية غير المحدّدة في هذه الصفحة."
+  },
+  "bookFlow.recoveryRange": {
+    "en": "This batch · Chapters #{0}–#{1}",
+    "es": "Este lote · Capítulos n.º {0}–{1}",
+    "fa": "این دسته · فصل‌های {0} تا {1}",
+    "ar": "هذه الدفعة · الفصول من {0} إلى {1}"
+  },
+  "bookFlow.searchBatch": {
+    "en": "Search this batch",
+    "es": "Buscar en este lote",
+    "fa": "جست‌وجو در این دسته",
+    "ar": "البحث في هذه الدفعة"
+  },
+  "bookFlow.selectMatches": {
+    "en": "Select all visible matches ({0})",
+    "es": "Seleccionar todas las coincidencias visibles ({0})",
+    "fa": "انتخاب همهٔ تطبیق‌های نمایان ({0})",
+    "ar": "تحديد كل المطابقات الظاهرة ({0})"
+  },
+  "bookFlow.hiddenRecovery": {
+    "en": "Clear search to review hidden selections ({0})",
+    "es": "Borrar la búsqueda para revisar la selección oculta ({0})",
+    "fa": "برای مرور انتخاب‌های پنهان، جست‌وجو را پاک کنید ({0})",
+    "ar": "امسح البحث لمراجعة الاختيارات المخفية ({0})"
   }
 }

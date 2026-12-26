@@ -236,4 +236,70 @@ extension BookFlowStrings on AppStrings {
     'Retry selected ({0})',
     [formatNumber(count)],
   );
+
+  String get bookFlowHealthSearch => _text(
+    'bookFlow.healthSearch',
+    'Search issues by title or #chapter',
+  );
+
+  String bookFlowHealthScope(int visible, int repairable) => _text(
+    'bookFlow.healthScope',
+    'Issues shown · {0}   Eligible for re-download · {1}',
+    [formatNumber(visible), formatNumber(repairable)],
+  );
+
+  String get bookFlowHealthMissing => _text(
+    'bookFlow.healthMissing',
+    'Chapters not downloaded are excluded from this scan and repair.',
+  );
+
+  String bookFlowRecoveryEditions(int count) => _text(
+    'bookFlow.recoveryEditions',
+    'Local recovery editions ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowPickerSelected(String title) => _text(
+    'bookFlow.pickerSelected',
+    'Selected in this draft · {0}',
+    [title],
+  );
+
+  String get bookFlowDiscardRecovery => _text(
+    'bookFlow.discardRecovery',
+    'Leaving discards unsaved chapter matches and selections on all pages. Chapters already copied will stay in your library.',
+  );
+
+  String get bookFlowDiscardDraft => _text(
+    'bookFlow.discardDraft',
+    'Discard changes',
+  );
+
+  String get bookFlowUncheckedRecovery => _text(
+    'bookFlow.uncheckedRecovery',
+    'Unchecked manual matches on this page will be discarded.',
+  );
+
+  String bookFlowRecoveryRange(int first, int last) => _text(
+    'bookFlow.recoveryRange',
+    'This batch · Chapters #{0}–#{1}',
+    [formatNumber(first), formatNumber(last)],
+  );
+
+  String get bookFlowSearchBatch => _text(
+    'bookFlow.searchBatch',
+    'Search this batch',
+  );
+
+  String bookFlowSelectMatches(int count) => _text(
+    'bookFlow.selectMatches',
+    'Select all visible matches ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowHiddenRecovery(int count) => _text(
+    'bookFlow.hiddenRecovery',
+    'Clear search to review hidden selections ({0})',
+    [formatNumber(count)],
+  );
 }

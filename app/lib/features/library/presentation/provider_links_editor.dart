@@ -95,12 +95,18 @@ class _EditionEditorState extends State<_EditionEditor> {
     if (security?.sealed == true) return;
     final chosen = await sheet<Book>(
       context,
-      _BookPicker(library: widget.owner.library),
+      _BookPicker(
+        library: widget.owner.library,
+        selected: _books[_localId] ?? (_localId == _owner.id ? _owner : null),
+      ),
     );
     if (chosen == null || !mounted || !_local || _busy ||
         ModalRoute.isCurrentOf(context) != true ||
         !identical(security, SecurityScope.maybeOf(context)) ||
         security?.sealed == true || security?.coverSession != session) return;
+    if (chosen.id == _localId && (_books.containsKey(_localId) || _localId == _owner.id)) {
+      return;
+    }
     _edit(() {
       if (_title.text == _books[_localId]?.title || _title.text.isEmpty) {
         _title.text = chosen.title;
@@ -585,8 +591,9 @@ Future<ProviderIdentifier?> _askIdentifier(
 typedef _Window = ({List<int> ids, List<Book> rows, int offset});
 
 class _BookPicker extends StatefulWidget {
-  const _BookPicker({required this.library});
+  const _BookPicker({required this.library, required this.selected});
   final ShelfQueries library;
+  final Book? selected;
 
   @override
   State<_BookPicker> createState() => _BookPickerState();
@@ -596,10 +603,12 @@ class _BookPickerState extends State<_BookPicker> {
   static const _pageSize = 32;
   final _query = TextEditingController();
   final _scroll = ScrollController();
-  bool _archived = false;
+  late bool _archived = widget.selected?.archived ?? false;
   String _submitted = '';
   Timer? _typing;
   late Future<_Window> _window = _search();
+  List<int>? _pageIds;
+  int _offset = 0;
 
   Future<_Window> _search() async {
     final view = ShelfView();
@@ -608,19 +617,35 @@ class _BookPickerState extends State<_BookPicker> {
       search: _submitted,
       limit: _pageSize,
     );
+    final first = snapshot.ids.take(_pageSize);
+    if (!listEquals(first.toList(), snapshot.items.map((b) => b.id).toList())) {
+      throw const StaleShelf();
+    }
     return (ids: snapshot.ids, rows: snapshot.items, offset: 0);
   }
 
   Future<_Window> _page(List<int> ids, int start) async {
-    final page = ids.skip(start).take(_pageSize).toList();
+    final page = ids.sublist(start, (start + _pageSize).clamp(start, ids.length));
     final books = await widget.library.shelfPage(page);
+    if (!listEquals(page, books.map((b) => b.id).toList())) {
+      throw const StaleShelf();
+    }
     return (ids: ids, rows: books, offset: start);
   }
 
-  void _load([List<int>? ids, int start = 0]) {
+  bool _current(Future<_Window> window) =>
+      mounted &&
+      identical(window, _window) &&
+      _query.text.trim() == _submitted &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  void _load([List<int>? ids, int start = 0, bool typing = false]) {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
     _typing?.cancel();
     _submitted = _query.text.trim();
-    FocusScope.of(context).unfocus();
+    _pageIds = ids;
+    _offset = start;
+    if (!typing) FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _window = ids == null ? _search() : _page(ids, start));
   }
@@ -630,11 +655,32 @@ class _BookPickerState extends State<_BookPicker> {
     setState(() {});
     if (value.trim() == _submitted) return;
     _typing = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-      _submitted = _query.text.trim();
-      if (_scroll.hasClients) _scroll.jumpTo(0);
-      setState(() => _window = _search());
+      _load(null, 0, true);
     });
+  }
+
+  Future<void> _jump(Future<_Window> window, _Window data, int pages) async {
+    if (!_current(window)) return;
+    final s = context.l10n;
+    int? page;
+    final input = await showInputPrompt(
+      context,
+      title: s.imageReaderJump,
+      action: s.imageReaderJump,
+      hint: s.imageReaderRange(pages),
+      fields: [
+        PromptField('library-page', s.imageReaderNumber, keyboardType: TextInputType.number),
+      ],
+      submit: (values) async {
+        final number = positiveInteger(values.single);
+        if (number == null || number > pages) throw const FormatException();
+        page = number;
+      },
+      errorText: (strings, _) => strings.imageReaderRange(pages),
+    );
+    if (input == null || page == null || !_current(window)) return;
+    final offset = (page! - 1) * _pageSize;
+    if (offset != data.offset) _load(data.ids, offset);
   }
 
   @override
@@ -656,6 +702,11 @@ class _BookPickerState extends State<_BookPicker> {
           ? snapshot.data
           : null;
       final rows = data?.rows ?? const <Book>[];
+      final selected = widget.selected;
+      final failed = !pending &&
+          snapshot.connectionState == ConnectionState.done &&
+          snapshot.hasError;
+      final pages = ((data?.ids.length ?? 0) + _pageSize - 1) ~/ _pageSize;
       return ListView.builder(
         controller: _scroll,
         padding: Space.sheet,
@@ -665,6 +716,17 @@ class _BookPickerState extends State<_BookPicker> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (selected != null) ...[
+                  Text(
+                    s.bookFlowPickerSelected(
+                      s.bookFlowLibraryBook(selected.id, selected.title),
+                    ),
+                    style: Theme.of(context).textTheme.labelLarge,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: Space.sm),
+                ],
                 TextField(
                   controller: _query,
                   maxLength: 128,
@@ -674,11 +736,20 @@ class _BookPickerState extends State<_BookPicker> {
                   decoration: InputDecoration(
                     labelText: s.shelfSearch,
                     counterText: '',
-                    suffixIcon: IconButton(
-                      tooltip: s.search,
-                      icon: const Icon(Icons.search_rounded),
-                      onPressed: () => _load(),
-                    ),
+                    suffixIcon: _query.text.isEmpty
+                        ? IconButton(
+                            tooltip: s.search,
+                            icon: const Icon(Icons.search_rounded),
+                            onPressed: () => _load(),
+                          )
+                        : IconButton(
+                            tooltip: s.clearSearch,
+                            icon: const Icon(Icons.clear_rounded),
+                            onPressed: () {
+                              _query.clear();
+                              _load();
+                            },
+                          ),
                   ),
                 ),
                 FilterChip(
@@ -689,15 +760,31 @@ class _BookPickerState extends State<_BookPicker> {
                     _load();
                   },
                 ),
-                if (!pending && snapshot.hasError)
+                if (failed) ...[
+                  Semantics(liveRegion: true, child: Text(s.shelfLoadFailed)),
                   TextButton(
-                    onPressed: () => _load(),
+                    onPressed: () {
+                      if (!_current(window)) return;
+                      if (snapshot.error is StaleShelf) {
+                        _load();
+                      } else {
+                        _load(_pageIds, _offset);
+                      }
+                    },
                     child: Text(s.retry),
-                  )
-                else if (data == null)
+                  ),
+                ] else if (data == null)
                   const LinearProgressIndicator()
                 else if (rows.isEmpty)
-                  Text(s.noResultsFound),
+                  Text(s.noResultsFound)
+                else if (pages > 1)
+                  TextButton.icon(
+                    onPressed: () => _jump(window, data, pages),
+                    icon: const Icon(Icons.find_in_page_outlined),
+                    label: Text(
+                      s.imageReaderPage(data.offset ~/ _pageSize + 1, pages),
+                    ),
+                  ),
               ],
             );
           }
@@ -709,12 +796,16 @@ class _BookPickerState extends State<_BookPicker> {
               children: [
                 if (start > 0)
                   TextButton(
-                    onPressed: () => _load(data.ids, start - _pageSize),
+                    onPressed: () {
+                      if (_current(window)) _load(data.ids, start - _pageSize);
+                    },
                     child: Text(s.migrationPickerPrevious),
                   ),
                 if (start + _pageSize < data.ids.length)
                   TextButton(
-                    onPressed: () => _load(data.ids, start + _pageSize),
+                    onPressed: () {
+                      if (_current(window)) _load(data.ids, start + _pageSize);
+                    },
                     child: Text(s.nextPage),
                   ),
               ],
@@ -722,14 +813,22 @@ class _BookPickerState extends State<_BookPicker> {
           }
           final book = rows[index - 1];
           return ListTile(
+            key: ValueKey(book.id),
+            selected: selected?.id == book.id,
+            trailing: selected?.id == book.id
+                ? const Icon(Icons.check_circle_rounded)
+                : null,
             title: Text(book.title),
             subtitle: Text([
               if (book.author.isNotEmpty) book.author,
-              '#${book.id}',
+              '#${s.formatNumber(book.id)}',
+              if (book.sourceLanguage case final language? when language.isNotEmpty)
+                language,
+              if (book.downloaded case final downloaded?)
+                s.shelfBadge(s.downloadedChapters, downloaded),
             ].join(' · ')),
             onTap: () {
-              if (!identical(window, _window) || _query.text.trim() != _submitted ||
-                  ModalRoute.isCurrentOf(context) != true) return;
+              if (!_current(window)) return;
               Navigator.pop(context, book);
             },
           );

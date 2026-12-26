@@ -36,8 +36,21 @@ class _ProviderRecoveryPage extends StatefulWidget {
   State<_ProviderRecoveryPage> createState() => _ProviderRecoveryPageState();
 }
 
+// Keep only edited pairs when paging. A receipt is never reused on return.
+typedef _RecoveryDraft = ({
+  String edition,
+  Map<int, int?> choices,
+  Set<int> selected,
+  Map<int, (MigrationRow, String?)> pairs,
+  String query,
+});
+
 class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   int _start = 0;
+  final _previous = <int>[];
+  final _drafts = <int, _RecoveryDraft>{};
+  final _query = TextEditingController();
+  var _search = ChapterSearch('');
   Map<int, int?> _choices = const {};
   final _selected = <int>{};
   ProviderRecoveryPlan? _plan;
@@ -48,6 +61,76 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   SecurityController? _security;
   int? _session;
   bool _initialized = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  bool get _dirty => _choices.isNotEmpty || _selected.isNotEmpty;
+
+  void _remember() {
+    final plan = _plan;
+    if (plan == null || !_dirty) return;
+    _drafts[_start] = (
+      edition: plan.providerTitle,
+      choices: _choices,
+      selected: Set.of(_selected),
+      pairs: {
+        for (final row in plan.rows)
+          if (_selected.contains(row.index) || _choices.containsKey(row.index))
+            row.index: (row, row.targetIndex == null ? null : _chapters[row.targetIndex!].title),
+      },
+      query: _query.text,
+    );
+  }
+
+  Future<void> _visit(int start) async {
+    if (_busy || !_current || ModalRoute.isCurrentOf(context) != true) return;
+    _remember();
+    if (start > _start) {
+      _previous.add(_start);
+    } else {
+      _previous.removeWhere((value) => value >= start);
+    }
+    final draft = _drafts[start];
+    _query.text = draft?.query ?? '';
+    _search = ChapterSearch(_query.text);
+    await _preview(start, draft?.choices ?? const {});
+  }
+
+  Future<bool> _discard({bool leaving = false}) async {
+    final s = context.l10n;
+    return await confirmReaderAction(
+      context,
+      s.providerDiscard,
+      leaving ? s.bookFlowDiscardRecovery : s.providerRecoverStale,
+      action: s.bookFlowDiscardDraft,
+    ) && _current && !_committing && (leaving || !_busy) &&
+        ModalRoute.isCurrentOf(context) == true;
+  }
+
+  Future<void> _leave() async {
+    if (_committing || ModalRoute.isCurrentOf(context) != true) return;
+    if (_current && (_dirty || _drafts.isNotEmpty) &&
+        !await _discard(leaving: true)) return;
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _retry() async {
+    if (_busy || !_current) return;
+    _remember();
+    if ((_error == ProviderLinkIssue.stale || _error == ProviderLinkIssue.invalid) &&
+        _drafts.containsKey(_start)) {
+      if (!await _discard()) return;
+      _drafts.remove(_start);
+      _choices = const {};
+      _selected.clear();
+      _plan = null;
+    }
+    await _preview(_start, _drafts[_start]?.choices ?? _choices);
+  }
 
   @override
   void didChangeDependencies() {
@@ -73,10 +156,11 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       _security = security;
       _session = security?.coverSession;
       _error = null;
-      if (_start != start || _plan == null) {
+      if (_start != start) {
         _start = start;
         _plan = null;
         _choices = const {};
+        _selected.clear();
         _chapters = const [];
       }
     });
@@ -99,23 +183,50 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       if (!_current) return;
       for (final row in plan.rows) {
         final target = row.targetIndex;
-        if (target != null && (target < 0 || target >= chapters.length)) {
+        if (target != null &&
+            (target < 0 || target >= chapters.length || !chapters[target].available)) {
           throw const ProviderLinkFailure(ProviderLinkIssue.stale);
         }
       }
       // Changing one choice can move other automatic matches. Keep checks
       // only for unchanged pairs on the same page of the same edition.
       final previous = _plan;
-      if (previous == null || previous.providerTitle != plan.providerTitle) {
+      final draft = _drafts[start];
+      if (draft != null) {
+        final rows = {for (final row in plan.rows) row.index: row};
+        if (draft.edition != plan.providerTitle ||
+            draft.pairs.entries.any((entry) {
+              final (before, title) = entry.value;
+              final target = before.targetIndex;
+              return rows[entry.key] != before ||
+                  (target != null && title != chapters[target].title);
+            })) {
+          throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+        }
+        _selected
+          ..clear()
+          ..addAll(draft.selected);
+        _drafts.remove(start);
+      } else if (previous == null) {
         _selected.clear();
-      } else if (_selected.isNotEmpty) {
+      } else {
         final prior = {for (final row in previous.rows) row.index: row};
+        if (previous.providerTitle != plan.providerTitle ||
+            previous.nextStart != plan.nextStart ||
+            previous.rows.length != plan.rows.length ||
+            plan.rows.any((row) => prior[row.index]?.title != row.title ||
+                (row.targetIndex != null &&
+                    (row.targetIndex! >= _chapters.length ||
+                     _chapters[row.targetIndex!].title != chapters[row.targetIndex!].title)))) {
+          throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+        }
+        final count = _selected.length;
         _selected.retainAll({
           for (final row in plan.rows)
-            if (row == prior[row.index] && row.targetIndex != null &&
-                _chapters[row.targetIndex!].title == chapters[row.targetIndex!].title)
+            if (row == prior[row.index] && row.targetIndex != null)
               row.index,
         });
+        if (count != _selected.length) notify(context, context.l10n.bookFlowListChanged);
       }
       _plan = plan;
       _choices = choices;
@@ -123,11 +234,10 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     } catch (error) {
       if (!mounted || !_current) return;
       final issue = ProviderLinkFailure.reason(error);
-      if (_plan != null && issue == ProviderLinkIssue.limit) {
+      if (_plan != null && _drafts[start] == null && issue != ProviderLinkIssue.stale) {
         notify(context, _recoveryIssue(context.l10n, issue));
       } else {
         _error = issue;
-        _plan = null;
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -135,7 +245,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   }
 
   Future<void> _choose(MigrationRow row) async {
-    if (_busy || !_current || row.reason == 'protected') return;
+    if (_busy || !_current || row.reason == 'protected' ||
+        ModalRoute.isCurrentOf(context) != true) return;
     final plan = _plan;
     final selected = await sheet<int>(
       context,
@@ -152,9 +263,12 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         ModalRoute.isCurrentOf(context) != true) return;
     final choices = Map.of(_choices);
     if (selected == _ProviderChapterPicker.automatic) {
+      if (!choices.containsKey(row.index)) return;
       choices.remove(row.index);
     } else {
-      choices[row.index] = selected == _ProviderChapterPicker.skip ? null : selected;
+      final value = selected == _ProviderChapterPicker.skip ? null : selected;
+      if (choices.containsKey(row.index) && choices[row.index] == value) return;
+      choices[row.index] = value;
     }
     await _preview(_start, choices);
   }
@@ -190,8 +304,34 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         )) {
       throw const ProviderLinkFailure(ProviderLinkIssue.stale);
     }
+    // A fresh subset receipt can refer to a different edition at the same
+    // indices. MigrationRow contains only the original chapter title.
+    if (!_current || ModalRoute.isCurrentOf(context) != true) {
+      throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+    }
+    final chapters = await widget.owner.library.contents(subset.providerBookId);
+    for (final row in selected) {
+      final index = row.targetIndex!;
+      if (index >= chapters.length || !chapters[index].available ||
+          chapters[index].title != _chapters[index].title) {
+        throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+      }
+    }
     return subset;
   }
+
+  bool _visible(MigrationRow row) {
+    if (_search.term.isEmpty || row.index + 1 == _search.number) return true;
+    final pattern = _search.pattern;
+    return pattern != null &&
+        (pattern.hasMatch(row.title) ||
+            (row.targetIndex != null && pattern.hasMatch(_chapters[row.targetIndex!].title)));
+  }
+
+  void _clearSearch() => setState(() {
+    _query.clear();
+    _search = ChapterSearch('');
+  });
 
   Future<void> _advance(ProviderRecoveryPlan plan, {required bool apply}) async {
     if (_busy || !_current || plan != _plan ||
@@ -199,7 +339,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     if (apply) {
       final selected = [
         for (final row in plan.rows)
-          if (row.targetIndex != null && _selected.contains(row.index)) row,
+          if (row.targetIndex != null && row.reason != 'protected' &&
+              _selected.contains(row.index) && _visible(row)) row,
       ];
       if (selected.isEmpty || selected.length != _selected.length) return;
       final ProviderRecoveryPlan reviewed;
@@ -214,7 +355,6 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         } else {
           setState(() {
             _error = issue;
-            _plan = null;
           });
         }
         return;
@@ -231,6 +371,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
           s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
           s.bookFlowCopyFrom(s.bookFlowLibraryBook(plan.providerBookId, plan.providerTitle)),
           s.providerRecoverCount(selected.length, plan.rows.length - selected.length),
+          if (_choices.entries.any((e) => e.value != null && !_selected.contains(e.key)))
+            s.bookFlowUncheckedRecovery,
           for (final row in selected)
             s.bookFlowChapterPair(
               row.index + 1, row.title,
@@ -247,7 +389,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
           _busy ||
           _plan != plan ||
           selected.length != _selected.length ||
-          !selected.every((row) => _selected.contains(row.index)) ||
+          !selected.every((row) => _selected.contains(row.index) && _visible(row)) ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -262,7 +404,6 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         if (mounted) {
           setState(() {
             _error = ProviderLinkFailure.reason(error);
-            _plan = null;
           });
         }
         return;
@@ -276,21 +417,20 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       }
       refresh?.call();
       if (!mounted || !_current) return;
+      _choices = const {};
+      _selected.clear();
       notify(context, context.l10n.providerRecoverDone(selected.length));
     }
     if (!mounted || !_current) return;
     final next = plan.nextStart;
-    if (next == null) {
-      if (ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context);
-      } else {
-        setState(() {
-          _plan = null;
-          _error = ProviderLinkIssue.stale;
-        });
-      }
+    if (ModalRoute.isCurrentOf(context) != true) {
+      if (apply) setState(() => _error = ProviderLinkIssue.stale);
+    } else if (next != null) {
+      await _visit(next);
+    } else if (_drafts.isNotEmpty) {
+      await _visit(_drafts.keys.first);
     } else {
-      await _preview(next, const {});
+      await _leave();
     }
   }
 
@@ -299,10 +439,29 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     final s = context.l10n;
     final plan = _plan;
     final issue = _current ? _error : ProviderLinkIssue.stale;
-    return PopScope(
-      canPop: !_committing,
+    return PopScope<void>(
+      canPop: !_committing && (!_current || (!_dirty && _drafts.isEmpty)),
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
       child: Scaffold(
-        appBar: AppBar(title: Text(s.providerRecover)),
+        appBar: AppBar(
+          title: Text(s.providerRecover),
+          actions: [
+            if (_current && _previous.isNotEmpty)
+              IconButton(
+                tooltip: s.migrationPickerPrevious,
+                icon: const Icon(Icons.chevron_left),
+                onPressed: _busy ? null : () => _visit(_previous.last),
+              ),
+            if (issue == null && plan?.nextStart != null)
+              IconButton(
+                tooltip: s.nextPage,
+                icon: const Icon(Icons.chevron_right),
+                onPressed: _busy ? null : () => _visit(plan!.nextStart!),
+              ),
+          ],
+        ),
         body: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -318,8 +477,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                           s.providerRecoverUnavailable,
                       ].join('\n\n'),
                       action: FilledButton(
-                        onPressed: _busy ? null : () => _preview(_start, const {}),
-                        child: Text(s.refresh),
+                        onPressed: _busy ? null : _current ? _retry : _leave,
+                        child: Text(_current ? s.refresh : s.close),
                       ),
                     )
                   : plan == null
@@ -335,6 +494,12 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   Widget _review(BuildContext context, ProviderRecoveryPlan plan) {
     final s = context.l10n;
     final type = Theme.of(context).textTheme;
+    final rows = _search.term.isEmpty ? plan.rows : plan.rows.where(_visible).toList();
+    final eligible = {
+      for (final row in rows)
+        if (row.targetIndex != null && row.reason != 'protected') row.index,
+    };
+    final hidden = _selected.where((index) => !eligible.contains(index)).length;
     return Column(
       children: [
         if (_busy) const LinearProgressIndicator(),
@@ -342,7 +507,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
           child: ListView.builder(
             key: ValueKey(_start),
             padding: Space.sheet,
-            itemCount: plan.rows.length + 2,
+            itemCount: rows.length + 2,
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Column(
@@ -367,29 +532,49 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                     if (plan.rows.isNotEmpty) ...[
                       const SizedBox(height: Space.sm),
                       Text(s.providerRecoverMixed, style: type.bodySmall),
+                      const SizedBox(height: Space.md),
+                      Text(
+                        s.bookFlowRecoveryRange(plan.rows.first.index + 1, plan.rows.last.index + 1),
+                        style: type.titleMedium,
+                      ),
+                      TextField(
+                        controller: _query,
+                        enabled: !_busy,
+                        decoration: InputDecoration(
+                          labelText: s.bookFlowSearchBatch,
+                          hintText: s.bookFlowChapterSearchHint,
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _query.text.isEmpty ? null : IconButton(
+                            tooltip: s.clearSearch,
+                            icon: const Icon(Icons.clear),
+                            onPressed: _busy ? null : _clearSearch,
+                          ),
+                        ),
+                        onChanged: (value) => setState(() => _search = ChapterSearch(value)),
+                      ),
+                      Text(rows.isEmpty
+                          ? s.noMatchesFound
+                          : s.bookFlowVisibleCount(rows.length, plan.rows.length)),
                     ],
                     const SizedBox(height: Space.md),
-                    if (plan.matched > 0)
+                    if (eligible.isNotEmpty)
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(s.selectAll),
-                        value: _selected.length == plan.matched,
+                        title: Text(s.bookFlowSelectMatches(eligible.length)),
+                        value: _selected.containsAll(eligible),
                         onChanged: _busy ? null : (value) => setState(() {
-                          _selected.clear();
                           if (value == true) {
-                            for (final row in plan.rows) {
-                              if (row.targetIndex != null && row.reason != 'protected') {
-                                _selected.add(row.index);
-                              }
-                            }
+                            _selected.addAll(eligible);
+                          } else {
+                            _selected.removeAll(eligible);
                           }
                         }),
                       ),
                   ],
                 );
               }
-              if (index > plan.rows.length) {
+              if (index > rows.length) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -401,30 +586,37 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                       ),
                       const SizedBox(height: Space.md),
                     ],
-                    if (plan.matched > 0)
+                    if (hidden > 0)
+                      TextButton(
+                        onPressed: _busy ? null : _clearSearch,
+                        child: Text(s.bookFlowHiddenRecovery(hidden)),
+                      )
+                    else if (plan.matched > 0)
                       FilledButton(
                         onPressed: _busy || _selected.isEmpty
                             ? null
                             : () => _advance(plan, apply: true),
                         child: Text(s.providerRecover),
                       ),
-                    TextButton(
-                      onPressed: _busy ? null : () => _advance(plan, apply: false),
-                      child: Text(
-                        plan.nextStart != null
-                            ? s.providerRecoverSkip
-                            : plan.matched > 0
-                            ? s.cancel
-                            : s.done,
+                    if (plan.nextStart == null)
+                      TextButton(
+                        onPressed: _busy ? null : () => _advance(plan, apply: false),
+                        child: Text(
+                          _drafts.isNotEmpty
+                              ? s.bookFlowRestoreChoice
+                              : _dirty || plan.matched > 0
+                              ? s.cancel
+                              : s.done,
+                        ),
                       ),
-                    ),
                   ],
                 );
               }
-              final row = plan.rows[index - 1];
+              final row = rows[index - 1];
               final target = row.targetIndex;
               final protected = row.reason == 'protected';
               return ListTile(
+                key: ValueKey(row.index),
                 contentPadding: EdgeInsets.zero,
                 leading: target == null || protected
                     ? null
@@ -488,11 +680,28 @@ class _ProviderChapterPicker extends StatefulWidget {
 
 class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
   final _query = TextEditingController();
-  late final _indices = List.generate(widget.chapters.length, (i) => i);
+  late final _indices = List<int>.generate(widget.chapters.length, (i) => i, growable: false);
+  late final _downloaded = _indices.where((i) => widget.chapters[i].available).toList();
+  bool _onlyDownloaded = false;
+  Timer? _timer;
   var _search = ChapterSearch('');
+
+  void _filter(String value) {
+    _timer?.cancel();
+    void update() => setState(() {
+      _timer = null;
+      _search = ChapterSearch(value);
+    });
+    if (ChapterSearch.defer(widget.chapters.length, value)) {
+      setState(() => _timer = Timer(ChapterSearch.delay, update));
+    } else {
+      update();
+    }
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _query.dispose();
     super.dispose();
   }
@@ -500,20 +709,57 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final indices = _search.results(widget.chapters, _indices);
+    final pool = _onlyDownloaded ? _downloaded : _indices;
+    final indices = _search.results(widget.chapters, pool);
+    final row = widget.row;
+    final target = row.targetIndex;
     return ListView.builder(
       padding: Space.sheet,
       itemCount: indices.length + 3,
       itemBuilder: (context, index) {
         if (index == 0) {
-          return TextField(
-            controller: _query,
-            decoration: InputDecoration(
-              labelText: s.searchChapters,
-              helperText: widget.row.title,
-              prefixIcon: const Icon(Icons.search),
-            ),
-            onChanged: (value) => setState(() => _search = ChapterSearch(value)),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                target == null
+                    ? s.healthChapterTitle(row.index + 1, row.title)
+                    : s.bookFlowChapterPair(
+                        row.index + 1, row.title, target + 1, widget.chapters[target].title,
+                      ),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: Space.md),
+              TextField(
+                controller: _query,
+                decoration: InputDecoration(
+                  labelText: s.searchChapters,
+                  hintText: s.bookFlowChapterSearchHint,
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.text.isEmpty ? null : IconButton(
+                    tooltip: s.clearSearch,
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _query.clear();
+                      _filter('');
+                    },
+                  ),
+                ),
+                onChanged: _filter,
+              ),
+              if (_downloaded.length < _indices.length)
+                FilterChip(
+                  label: Text(s.downloadedChapters),
+                  selected: _onlyDownloaded,
+                  onSelected: (value) => setState(() => _onlyDownloaded = value),
+                ),
+              if (_timer != null)
+                const LinearProgressIndicator()
+              else
+                Text(indices.isEmpty
+                    ? s.noMatchesFound
+                    : s.bookFlowVisibleCount(indices.length, _indices.length)),
+            ],
           );
         }
         if (index == 1) {
@@ -542,7 +788,7 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
               : chapter.available
               ? null
               : Text(s.providerRecoverMissing),
-          enabled: chapter.available && !assigned,
+          enabled: _timer == null && chapter.available && !assigned,
           onTap: () => Navigator.pop(context, ordinal),
         );
       },

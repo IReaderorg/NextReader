@@ -9,6 +9,7 @@ import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart' show DownloadScope;
@@ -111,6 +112,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
   ProviderLinkIssue? _error;
   bool _busy = false;
   bool _sourcesFailed = false;
+  bool _localOnly = false;
+  bool _resolving = false;
+  int _recoveryRequest = 0;
 
   @override
   void initState() {
@@ -143,6 +147,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     try {
       final state = saved ?? await widget.repository.load(widget.book.id);
       if (!mounted) return;
+      if (state.bookId != widget.book.id) {
+        throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+      }
       final active = await widget.library.linkedBook(widget.book.id);
       if (!mounted) return;
       var ordered = state.editions;
@@ -195,6 +202,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         _ordered = ordered;
         _targetsFailed = targetsFailed;
         _books = {for (final book in books) book.id: book};
+        if (_localOnly && (!_ordered.any(_localRecovery) || _ordered.every(_localRecovery))) {
+          _localOnly = false;
+        }
       });
     } catch (error) {
       if (mounted) setState(() => _error = ProviderLinkFailure.reason(error));
@@ -219,18 +229,49 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     return url != item.bookUrl && !item.aliases.contains(url);
   }
 
+  bool _localRecovery(ProviderEdition item) =>
+      (_links[item.key]?.localBookId ?? item.localBookId) != null &&
+      _canRecover(item);
+
+  void _cancelResolution() {
+    if (!_resolving) return;
+    setState(() {
+      _recoveryRequest++;
+      _resolving = false;
+      _busy = false;
+    });
+  }
+
   Future<void> _recover(ProviderEdition item) async {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool current() => mounted && security?.sealed != true && security?.coverSession == session &&
+    final request = _recoveryRequest;
+    final state = _state;
+    final owner = widget;
+    bool current() => mounted && request == _recoveryRequest &&
+        identical(state, _state) && owner.book.id == widget.book.id &&
+        identical(owner.library, widget.library) &&
+        identical(owner.repository, widget.repository) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true && security?.coverSession == session &&
         ModalRoute.of(context)?.isCurrent == true;
-    if (!current()) return;
+    if (!current() || state == null) return;
     final id = item.sourceId;
     final target = _links[item.key];
-    final state = _state;
-    if (target != null && state != null) {
+    if (target != null) {
       await _requireTarget(widget, state, item, target, current);
       if (!mounted || !current()) return;
+    } else {
+      final latest = await owner.repository.load(state.bookId);
+      if (!mounted || !current()) return;
+      final edition = latest.editions.where((e) => e.key == item.key).singleOrNull;
+      if (latest.bookId != state.bookId || latest.workKey != state.workKey ||
+          latest.revision != state.revision || edition == null ||
+          edition.localBookId != item.localBookId || edition.sourceId != item.sourceId ||
+          edition.bookUrl != item.bookUrl || edition.kind != item.kind ||
+          !listEquals(edition.aliases, item.aliases)) {
+        throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+      }
     }
     var localId = target?.localBookId ?? item.localBookId;
     if (target == null && localId == null && id != null) {
@@ -247,6 +288,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       }
     }
     if (!mounted || !current()) return;
+    setState(() => _resolving = false);
     final repository = widget.repository;
     final providerBookId = localId;
     if (providerBookId != null) {
@@ -292,9 +334,15 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
 
   Future<void> _change(_Action action, [ProviderEdition? item]) async {
     final state = _state;
-    if (_busy || state == null) return;
+    if (_busy || state == null || ModalRoute.of(context)?.isCurrent != true ||
+        state.bookId != widget.book.id ||
+        (item != null && !state.editions.any((e) => identical(e, item)))) return;
+    final request = _recoveryRequest;
     ProviderState? saved;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _resolving = action == _Action.recover;
+    });
     try {
       if (action == _Action.open || action == _Action.switchProvider) {
         final target = _links[item?.key];
@@ -335,14 +383,19 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         );
       }
     } catch (error) {
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      if (mounted && request == _recoveryRequest && ModalRoute.of(context)?.isCurrent == true) {
         final s = context.l10n;
         notify(context, error is SourceFailure ? error.issue.label(s) : _issue(s, error));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && request == _recoveryRequest) {
+        setState(() {
+          _resolving = false;
+          _busy = false;
+        });
+      }
     }
-    if (!mounted) return;
+    if (!mounted || request != _recoveryRequest || ModalRoute.of(context)?.isCurrent != true) return;
     if (saved != null) notify(context, context.l10n.providerSaved);
     if (saved != null || action == _Action.edit || action == _Action.recover ||
         action == _Action.open || action == _Action.switchProvider) {
@@ -424,6 +477,13 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       appBar: AppBar(
         title: Text(s.providerLinks),
         actions: [
+          if (_resolving)
+            IconButton(
+              tooltip: s.cancel,
+              onPressed: _cancelResolution,
+              icon: const Icon(Icons.close_rounded),
+            )
+          else ...[
           IconButton(
             tooltip: s.providerLookup,
             onPressed: _busy ? null : _lookup,
@@ -434,6 +494,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
             onPressed: _busy ? null : () => _load(),
             icon: const Icon(Icons.refresh_rounded),
           ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -473,15 +534,23 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     final active = activeId == null ? null : widget.registry.find(activeId);
     final online = !_sourcesFailed && !widget.settings.incognito &&
         _providerService(context, widget) != null;
+    final localEditions = _ordered.where(_localRecovery).toList(growable: false);
+    final editions = _localOnly ? localEditions : _ordered;
     return ListView.builder(
       padding: Space.sheet,
-      itemCount: _ordered.length + 1,
+      itemCount: editions.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(book.title, style: theme.textTheme.titleLarge),
+              Semantics(
+                header: true,
+                child: Text(
+                  s.bookFlowLibraryBook(book.id, book.title),
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
               const SizedBox(height: Space.sm),
               Text(s.providerLinksHint),
               if (_sourcesFailed) Text(s.sourceHubLoadFailed),
@@ -514,6 +583,12 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                       icon: const Icon(Icons.swap_horiz_rounded),
                       label: Text(s.migrate),
                     ),
+                  if (localEditions.isNotEmpty && localEditions.length < _ordered.length)
+                    FilterChip(
+                      label: Text(s.bookFlowRecoveryEditions(localEditions.length)),
+                      selected: _localOnly,
+                      onSelected: _busy ? null : (value) => setState(() => _localOnly = value),
+                    ),
                 ],
               ),
               const SizedBox(height: Space.lg),
@@ -524,9 +599,10 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
             ],
           );
         }
-        final item = _ordered[index - 1];
+        final item = editions[index - 1];
         final target = _links[item.key];
         final local = target?.localBookId ?? item.localBookId;
+        final recoverLocal = _localRecovery(item);
         final source = widget.registry.find(item.sourceId ?? '');
         final remote = online && _providerMatch(item, source) != null;
         final open = target != null && !target.ambiguous && !target.active &&
@@ -557,6 +633,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                   s.providerAmbiguous
                 else if (target != null && target.active && !target.canSwitch)
                   s.providerCurrent
+                else if (recoverLocal && local != null)
+                  s.bookFlowCopyFrom(s.bookFlowLibraryBook(local, _books[local]!.title))
                 else if (local != null)
                   [s.providerLocalBook, _books[local]?.title ?? s.shelfBookMissing(local)]
                       .join(' · ')
@@ -567,10 +645,16 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                 if (item.externalIds.isNotEmpty)
                   item.externalIds.map((id) => _identifier(s, id)).join('  ·  '),
               ].join('\n')),
-              if (open || move)
+              if (open || move || recoverLocal)
                 Wrap(
                   spacing: Space.sm,
                   children: [
+                    if (recoverLocal)
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _change(_Action.recover, item),
+                        icon: const Icon(Icons.restore_page_outlined),
+                        label: Text(s.providerRecover),
+                      ),
                     if (open)
                       TextButton.icon(
                         onPressed: _busy ? null : () => _change(_Action.open, item),
@@ -587,7 +671,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                 ),
             ],
           ),
-          onTap: _busy || open || move ? null : () => _change(_Action.edit, item),
+          onTap: _busy || open || move || recoverLocal
+              ? null
+              : () => _change(_Action.edit, item),
           trailing: PopupMenuButton<_Action>(
             enabled: !_busy,
             onSelected: (action) => _change(action, item),
@@ -598,7 +684,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                 checked: item.preferred,
                 child: Text(s.providerPreferred),
               ),
-              if (_canRecover(item))
+              if (!recoverLocal && _canRecover(item))
                 PopupMenuItem(
                   value: _Action.recover,
                   child: Text(s.providerRecover),
