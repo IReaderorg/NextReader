@@ -94,6 +94,29 @@ pub fn validate_passage(passage: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Search the exact spoken edition. It can contain unsaved text, so never
+// resolve through a stored chapter or send this to a voice provider.
+pub(crate) fn find_text(
+    text: &str,
+    query: &str,
+    from_utf16: u32,
+    limit: u32,
+) -> Result<super::annotations::SearchPage, String> {
+    use super::annotations::{PassageSearch, SearchPage};
+    if text.len() > 2 * 1024 * 1024 || query.len() > 256 {
+        return Err(TOO_LARGE.into());
+    }
+    if text.contains('\0') {
+        return Err(REJECTED.into());
+    }
+    let search = PassageSearch::new(query, limit).map_err(|_| REJECTED)?;
+    let mut page = SearchPage::default();
+    search
+        .scan(&mut page, 0, "", text, from_utf16)
+        .map_err(|_| REJECTED)?;
+    Ok(page)
+}
+
 /// Exclusive offsets into Dart's UTF-16 string. Prefer a word boundary in
 /// the second half of a passage. Even a forced split preserves graphemes.
 pub(crate) fn passage_ends(text: &str) -> Result<Vec<u32>, String> {

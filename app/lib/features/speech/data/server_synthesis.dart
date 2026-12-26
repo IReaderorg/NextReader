@@ -6,12 +6,31 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
+import '../../../bridge/text_results.dart';
+import '../../library/domain/notebook.dart' show TextResults;
 import '../../../bridge/wire.dart'
     show SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview;
 import '../domain/server_session.dart';
 import '../domain/speech_server.dart';
 import 'speech_bridge.dart';
 import 'speech_keys.dart';
+
+/// Return offsets for this exact in-memory edition. No profile, saved
+/// chapter or server-synthesis request is involved in this operation.
+Future<TextResults> findSpokenText(
+  String text,
+  String query, {
+  int from = 0,
+  int limit = 50,
+}) => speechCall('find', () async {
+  await ensureEngine();
+  return textResults(await api.speechFindText(
+    text: text,
+    query: query,
+    fromUtf16: from,
+    limit: limit,
+  ));
+});
 
 /// Split an oversized paragraph once. Offsets from the engine are exclusive
 /// UTF-16 ends, shared by every subsequent play of that paragraph.

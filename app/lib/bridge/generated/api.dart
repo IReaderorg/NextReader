@@ -4365,6 +4365,18 @@ Future<int> speechLegacyMatches({
   title: title,
 );
 
+Future<SearchPage> speechFindText({
+  required String text,
+  required String query,
+  required int fromUtf16,
+  required int limit,
+}) => RustLib.instance.api.crateApiSpeechFindText(
+  text: text,
+  query: query,
+  fromUtf16: fromUtf16,
+  limit: limit,
+);
+
 Future<Uint32List> speechPassageEnds({required String text}) =>
     RustLib.instance.api.crateApiSpeechPassageEnds(text: text);
 

@@ -3706,6 +3706,15 @@ pub fn speech_legacy_matches(
     collection_page::speech_legacy_matches(&db, book_id, index, &title)
 }
 
+pub fn speech_find_text(
+    text: String,
+    query: String,
+    from_utf16: u32,
+    limit: u32,
+) -> Result<SearchPage, String> {
+    crate::domain::speech_service::find_text(&text, &query, from_utf16, limit)
+}
+
 pub fn speech_passage_ends(text: String) -> Result<Vec<u32>, String> {
     crate::domain::speech_service::passage_ends(&text)
 }

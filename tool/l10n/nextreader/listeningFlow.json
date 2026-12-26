@@ -473,6 +473,30 @@
     "fa": "اندازه و کنتراست را برای ویدیوهای بعدی ذخیره کنید. با انتخاب پیش‌فرض‌های سیستم، سبک ذخیره‌شده پاک می‌شود. در حالت تمام‌صفحه ممکن است دستگاه از سبک خودش استفاده کند.",
     "ar": "احفظ الحجم والتباين لمقاطع الفيديو القادمة. يؤدي استخدام إعدادات النظام الافتراضية إلى مسح النمط المحفوظ. قد يستخدم جهازك نمطه الخاص في وضع ملء الشاشة."
   },
+  "listeningFlow.findSpoken": {
+    "en": "Find in spoken text",
+    "es": "Buscar en el texto leído en voz alta",
+    "fa": "جست‌وجو در متن در حال پخش",
+    "ar": "البحث في النص المقروء بصوت عالٍ"
+  },
+  "listeningFlow.findHint": {
+    "en": "Select a match to move the listening position.",
+    "es": "Selecciona un resultado para mover la reproducción a ese punto.",
+    "fa": "برای رفتن به بخش موردنظر، یکی از نتایج جست‌وجو را انتخاب کنید.",
+    "ar": "اختر نتيجة لنقل موضع التشغيل إليها."
+  },
+  "listeningFlow.findUnavailable": {
+    "en": "Search is unavailable here. Update the app or server and try again.",
+    "es": "La búsqueda no está disponible aquí. Actualiza la aplicación o el servidor y vuelve a intentarlo.",
+    "fa": "جست‌وجو در اینجا در دسترس نیست. برنامه یا سرور را به‌روز کنید و دوباره تلاش کنید.",
+    "ar": "البحث غير متاح هنا. حدّث التطبيق أو الخادم وحاول مرة أخرى."
+  },
+  "listeningFlow.findFailed": {
+    "en": "Couldn’t search this text. Try again.",
+    "es": "No se pudo buscar en este texto. Vuelve a intentarlo.",
+    "fa": "جست‌وجو در این متن ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر البحث في هذا النص. حاول مرة أخرى."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

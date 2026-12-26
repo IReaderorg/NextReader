@@ -2633,6 +2633,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_profile_delete"
         | "speech_profile_select"
         | "speech_legacy_matches"
+        | "speech_find_text"
         | "speech_passage_ends"
         | "speech_validate"
         | "speech_cache"

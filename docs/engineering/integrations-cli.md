@@ -46,6 +46,20 @@ Translation submits the original chapter to the saved endpoint. Add `--glossary`
 
 For a provider requiring a key, pipe one line from your secret manager into `nextreader --mode local translate ... --key-stdin --consent`. The key must fit in 4,096 UTF-8 bytes. The local process sends it directly to the Rust job, keeps it transient and requires another pipe on retry. Interactive terminal entry and server-mode key input are unavailable. Never type a key in command arguments. Keyless jobs can run against the registered loopback reader server.
 
+## Find speech offsets in a file
+
+```sh
+nextreader --json speech find --input prepared.txt --query-stdin < query.txt
+```
+
+Use the exact prepared or translated text as UTF-8 without NUL bytes
+(up to 2 MiB). Pipe one nonblank query line of up to 256 UTF-8 bytes.
+The search runs locally even in server mode, without loading a profile
+or contacting a service. Version 1 JSON returns only `hits` with
+`startUtf16` (inclusive) and `endUtf16` (exclusive), plus `nextUtf16`.
+When the cursor is non-null, repeat the same query on the unchanged file
+with `--from-utf16 OFFSET`. Use `--limit` for 1 to 100 matches (default 50).
+
 ## Save a speech passage
 
 ```sh

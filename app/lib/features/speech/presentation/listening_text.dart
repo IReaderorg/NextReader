@@ -29,6 +29,7 @@ class ListeningText extends StatefulWidget {
     required this.highlight,
     this.followSpeech = true,
     this.revealRequest = 0,
+    this.findRange,
     required this.style,
     required this.settings,
     required this.paged,
@@ -48,6 +49,7 @@ class ListeningText extends StatefulWidget {
   final ListeningStyle style;
   final bool followSpeech;
   final int revealRequest;
+  final TextRange? findRange;
   final bool highlight, paged, translated, fullscreen;
   final ValueChanged<int> onSeek;
   final ValueChanged<ReadingAction> onBoundary;
@@ -63,9 +65,10 @@ class _ListeningTextState extends State<ListeningText> {
   bool _browsing = false;
   bool _stopped = false;
   int? _returnAt;
+  TextRange? _match;
 
   bool get _following => !_stopped && !_browsing &&
-      (widget.followSpeech || _returnAt != null);
+      (widget.followSpeech || _returnAt != null || _match != null);
 
   @override
   void didChangeDependencies() {
@@ -78,6 +81,15 @@ class _ListeningTextState extends State<ListeningText> {
     super.didUpdateWidget(oldWidget);
     final changedText = widget.passages.text != oldWidget.passages.text ||
         widget.translated != oldWidget.translated;
+    // Reveal the exact match once, even when continuous follow is off.
+    // Subsequent speech ranges and manual browsing resume normal behavior.
+    if (widget.revealRequest != oldWidget.revealRequest && !changedText) {
+      _match = widget.findRange;
+    } else if (_match != null && (changedText || widget.focus != oldWidget.focus ||
+        widget.speechActive != oldWidget.speechActive)) {
+      _match = null;
+      _body = null;
+    }
     if (changedText ||
         widget.revealRequest != oldWidget.revealRequest ||
         widget.followSpeech != oldWidget.followSpeech ||
@@ -127,6 +139,7 @@ class _ListeningTextState extends State<ListeningText> {
     if (manual) {
       setState(() {
         _browsing = true;
+        _match = null;
         _returnAt = null;
         _body = null;
       });
@@ -151,8 +164,9 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   void _seek(int offset) {
-    if (_browsing || _stopped || _returnAt != null) {
+    if (_browsing || _stopped || _returnAt != null || _match != null) {
       setState(() {
+        _match = null;
         _stopped = false;
         _returnAt = null;
         _browsing = false;
@@ -177,9 +191,9 @@ class _ListeningTextState extends State<ListeningText> {
     final mark = listeningMark(widget.style, colors);
     return ChapterBody(
       text: text,
-      focus: range == null
+      focus: _match ?? (range == null
           ? null
-          : TextRange(start: _returnAt ?? range.start, end: range.end),
+          : TextRange(start: _returnAt ?? range.start, end: range.end)),
       followFocus: _following,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: _seekParagraph,
@@ -194,7 +208,7 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.passages.first == null) {
       return Center(child: Text(labels.noContentAvailable));
     }
-    final cursor = _returnAt ?? widget.position?.value ?? widget.offset;
+    final cursor = _match?.start ?? _returnAt ?? widget.position?.value ?? widget.offset;
     final fraction = (cursor / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail

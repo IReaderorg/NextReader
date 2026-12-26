@@ -24,7 +24,7 @@ pub(crate) enum IntegrationsCommand {
     /// Inspect reading rule metadata or preview display cleanup locally.
     #[command(subcommand)]
     Rules(RulesCommand),
-    /// Inspect saved voices or synthesize one passage to a new WAV file.
+    /// Find speech offsets in a file, inspect voices or synthesize a passage.
     #[command(subcommand)]
     Speech(speech::SpeechCommand),
     /// Inspect or synchronize the configured account.
@@ -35,8 +35,17 @@ pub(crate) enum IntegrationsCommand {
     Tracking(tracking::TrackingCommand),
 }
 
+impl IntegrationsCommand {
+    pub(crate) fn file_only(&self) -> bool {
+        matches!(self, Self::Speech(speech::SpeechCommand::Find { .. }))
+    }
+}
+
 pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Value> {
     use IntegrationsCommand::*;
+    if let Speech(args @ speech::SpeechCommand::Find { .. }) = command {
+        return speech::run(ctx, args);
+    }
     let local_preview = matches!(
         &command,
         Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
@@ -71,6 +80,18 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
         Sync(command) => sync::run(ctx, command),
         Tracking(command) => tracking::run(ctx, command),
     }
+}
+
+// Reader search pages may include private titles and excerpts. Project only
+// the offsets needed to reproduce a hit on the same text.
+fn search_offsets(page: nextreader_engine::domain::annotations::SearchPage) -> Value {
+    let next = page.next_index.map(|_| page.next_utf16);
+    let hits = page
+        .hits
+        .into_iter()
+        .map(|hit| json!({"startUtf16":hit.start_utf16,"endUtf16":hit.end_utf16}))
+        .collect::<Vec<_>>();
+    json!({"hits":hits,"nextUtf16":next})
 }
 
 #[derive(Subcommand)]

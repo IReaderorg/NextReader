@@ -15,6 +15,12 @@ pub(super) fn dispatch(
     let approved = || bool_of(params, "approved").map_err(|_| REJECTED);
     match method {
         "speech_validate" => encode(api::speech_validate(server()?)?),
+        "speech_find_text" => encode(api::speech_find_text(
+            get("text")?,
+            get("query")?,
+            super::u32_of(params, "fromUtf16").map_err(|_| REJECTED)?,
+            super::u32_of(params, "limit").map_err(|_| REJECTED)?,
+        )?),
         "speech_passage_ends" => encode(api::speech_passage_ends(get("text")?)?),
         "speech_cache" => encode(b64(api::speech_cache(
             state.db_path(),

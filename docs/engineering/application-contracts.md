@@ -65,6 +65,14 @@ Glossary mode includes display cleanup before the terminology pass. Older
 servers offer single-rule preview only. The local terminal previews saved
 rules and keeps the text out of its report.
 
+Spoken passage search (`speech_find_text`) receives the exact active text,
+including an unsaved translation when selected. The native or web app
+engine searches up to 2 MiB of text for a literal query of 1–256 UTF-8 bytes.
+It returns 1–100 requested hits per page at most, with UTF-16 offsets,
+short excerpts and a continuation offset. It opens no speech service and
+stores neither the query nor the text. An older host cannot search this
+edition. Never substitute a search of the saved original.
+
 Speech downloads request one range per missing clip from
 `speech_cache_download_plan`. Earlier servers plan the whole chapter
 and check each clip before synthesis. `tracking_sync_reviewed` compares

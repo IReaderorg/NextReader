@@ -10,6 +10,7 @@ import '../../../design/theme.dart' show Space;
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
+import '../../library/domain/notebook.dart' show TextHit, TextResults;
 import '../../library/presentation/chapter_drawer.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/display.dart';
@@ -38,6 +39,8 @@ import 'sleep_timer.dart';
 export '../domain/speech.dart' show Narration, NarrationLoader;
 export '../speech_services.dart' show speechSupported;
 export 'spoken_paragraph.dart' show spokenParagraphs;
+
+part 'spoken_find.dart';
 
 typedef _ReadPoint = ({Narration narration, int offset});
 
@@ -226,6 +229,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   }
 
   int _revealRequest = 0;
+  TextRange? _findRange;
+  bool _finding = false;
   int _resumeRequest = 0;
   late bool _private = _settings.incognito;
   late final _display = DisplayRequest(
@@ -830,6 +835,64 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     return unit < 0xdc00 || unit > 0xdfff;
   }
 
+  bool get _canFind => !_fromReader && !_busy && !_streamFailed &&
+      _latest != null && _controls.passages.first != null &&
+      (_latest!.phase == SpeechPhase.idle ||
+          _controls.active && _latest!.chapterId == _controls.selected.id);
+
+  Future<void> _findSpoken() async {
+    final scaffold = _scaffold.currentState;
+    if (_finding || !_present || !_canFind || scaffold?.isDrawerOpen == true ||
+        scaffold?.isEndDrawerOpen == true || ModalRoute.isCurrentOf(context) != true) return;
+    final permitted = _permission();
+    final narration = _controls.selected;
+    final selection = _selection;
+    final offset = _controls.offset;
+    final book = widget.book;
+    final active = _controls.active;
+    final repository = widget.repository;
+    final opened = widget.chapter;
+    final settings = widget.settings;
+    final server = _server;
+    // The modal covers the player. Keep its ownership checks independent
+    // of playhead updates and recheck after the result route pops.
+    bool current() => permitted() && _canFind && selection == _selection &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        identical(opened, widget.chapter) && identical(settings, widget.settings) &&
+        identical(repository, widget.repository) && identical(server, _server) &&
+        identical(book, widget.book) && identical(narration, _controls.selected) &&
+        active == _controls.active && offset == _controls.offset &&
+        (book == null || narration.bookId == book.book.id &&
+            narration.chapterIndex == book.index + offset &&
+            narration.remember == book.remember && narration.translated == book.isTranslated);
+    if (!current()) return;
+    _finding = true;
+    try {
+      final hit = await sheet<TextHit>(
+        context,
+        ListenableBuilder(
+          listenable: _cacheRevision,
+          builder: (context, _) => current()
+              ? _SpokenFind(narration.text, current)
+              : ListTile(title: Text(context.l10n.speechMoved), trailing: const CloseButton()),
+        ),
+      );
+      if (hit == null || !current() || ModalRoute.of(context)?.isCurrent != true ||
+          hit.index != 0 || !_validOffset(narration, hit.start) ||
+          hit.end <= hit.start || hit.end != narration.text.length &&
+              !_validOffset(narration, hit.end)) return;
+      await _run(() async {
+        await _controls.seek(hit.start);
+        if (permitted() && selection == _selection && identical(narration, _controls.selected)) {
+          _findRange = TextRange(start: hit.start, end: hit.end);
+          _revealRequest++;
+        }
+      });
+    } finally {
+      _finding = false;
+    }
+  }
+
   _ReadPoint? _readPoint() {
     final book = widget.book;
     final state = _latest;
@@ -1131,7 +1194,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         if (adjacent == null) return;
         unawaited(_run(() async {
           await adjacent();
-          if (samePlayback()) _revealRequest++;
+          if (samePlayback()) {
+            _findRange = null;
+            _revealRequest++;
+          }
         }));
       };
     }
@@ -1144,8 +1210,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
     final titleWidth = MediaQuery.textScalerOf(context).scale(16) * 10;
     final canRead = _readPoint() != null;
-    final compact = book != null &&
-        availableWidth < 56 + (canRead ? 5 : 4) * 48 + titleWidth;
+    final compact = availableWidth <
+        56 + (3 + (book == null ? 0 : 2) + (canRead ? 1 : 0)) * 48 + titleWidth;
+    final find = _canFind ? _findSpoken : null;
     void readFromHere() {
       if (samePlayback()) unawaited(_run(_readFromHere));
     }
@@ -1156,7 +1223,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     void translate() =>
         unawaited(_run(() => _textVersion(translated: true, request: true)));
 
-    return PopScope<Object?>(
+    final player = PopScope<Object?>(
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
         _leaving = true;
@@ -1289,6 +1356,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   if (compact)
                     MenuAnchor(
                       menuChildren: [
+                        MenuItemButton(
+                          leadingIcon: const Icon(Icons.search_rounded),
+                          onPressed: find,
+                          child: Text(labels.listeningFindSpoken),
+                        ),
                         if (canRead)
                           MenuItemButton(
                             leadingIcon: const Icon(Icons.menu_book_rounded),
@@ -1300,11 +1372,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                           onPressed: toggleControls,
                           child: Text(labels.fullscreen),
                         ),
-                        MenuItemButton(
-                          leadingIcon: translateIcon,
-                          onPressed: awaiting ? null : translate,
-                          child: Text(labels.translateChapter),
-                        ),
+                        if (book != null)
+                          MenuItemButton(
+                            leadingIcon: translateIcon,
+                            onPressed: awaiting ? null : translate,
+                            child: Text(labels.translateChapter),
+                          ),
                       ],
                       builder: (context, controller, _) => IconButton(
                         tooltip: labels.more,
@@ -1319,6 +1392,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                       icon: const Icon(Icons.fullscreen_rounded),
                       tooltip: labels.fullscreen,
                       onPressed: toggleControls,
+                    ),
+                  if (!compact)
+                    IconButton(
+                      icon: const Icon(Icons.search_rounded),
+                      tooltip: labels.listeningFindSpoken,
+                      onPressed: find,
                     ),
                   if (canRead && !compact)
                     IconButton(
@@ -1430,6 +1509,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   highlight: options.highlight,
                   followSpeech: _fromReader || options.followSpeech,
                   revealRequest: _revealRequest,
+                  findRange: _findRange,
                   settings: _paper,
                   style: options.style,
                   paged: prefs?.value.paged ?? _paged,
@@ -1483,6 +1563,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 settings: () => _scaffold.currentState?.openEndDrawer(),
               ),
       ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        if (find != null) ...{
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true, includeRepeats: false): find,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true, includeRepeats: false): find,
+        },
+      },
+      child: Focus(autofocus: true, child: player),
     );
   }
 

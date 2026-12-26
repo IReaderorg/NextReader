@@ -21,6 +21,21 @@ use std::{
 
 #[derive(Subcommand)]
 pub(crate) enum SpeechCommand {
+    /// Find UTF-16 offsets in a local speech file without accessing a profile or server.
+    Find {
+        /// Exact prepared or translated UTF-8 text, up to 2 MiB.
+        #[arg(long)]
+        input: PathBuf,
+        /// Read one private line of up to 256 UTF-8 bytes from a pipe.
+        #[arg(long)]
+        query_stdin: bool,
+        /// Resume at nextUtf16 on the same text.
+        #[arg(long, default_value_t = 0)]
+        from_utf16: u32,
+        /// Maximum hits to return.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+    },
     /// List voice numbers and provider kinds. Names and addresses stay private.
     Profiles {
         #[arg(long, default_value_t = 0)]
@@ -55,11 +70,30 @@ pub(crate) struct SynthesizeArgs {
 }
 
 pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
-    let profiles: SpeechProfiles = serde_json::from_value(
-        ctx.rpc("speech_profiles_load", json!({"inspectStored":ctx.dry_run}))?,
-    )?;
+    let profiles = || -> CliResult<SpeechProfiles> {
+        Ok(serde_json::from_value(
+            ctx.rpc("speech_profiles_load", json!({"inspectStored":ctx.dry_run}))?,
+        )?)
+    };
     match command {
+        SpeechCommand::Find { input, query_stdin, from_utf16, limit } => {
+            if !query_stdin {
+                return Err(CliError::new("invalid_input"));
+            }
+            let text = String::from_utf8(files::read(&input, 2 * 1024 * 1024)?)
+                .map_err(|_| CliError::new("invalid_input"))?;
+            if text.contains('\0') {
+                return Err(CliError::new("invalid_input"));
+            }
+            ctx.check()?;
+            let query = super::translation::private_line(ctx, 256)?;
+            let result = api::speech_find_text(text, query, from_utf16, limit)
+                .map_err(|_| CliError::new("invalid_input"))?;
+            ctx.check()?;
+            Ok(super::search_offsets(result))
+        }
         SpeechCommand::Profiles { offset } => {
+            let profiles = profiles()?;
             let rows = profiles.items.iter().enumerate().map(|(index, profile)| {
                 json!({
                     "voice": index + 1,
@@ -71,7 +105,7 @@ pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
             list["revision"] = json!(profiles.revision);
             Ok(list)
         }
-        SpeechCommand::Synthesize(args) => synthesize(ctx, profiles, args),
+        SpeechCommand::Synthesize(args) => synthesize(ctx, profiles()?, args),
     }
 }
 

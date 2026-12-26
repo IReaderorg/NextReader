@@ -103,7 +103,7 @@ fn start() -> u8 {
         current = nested;
     }
     let command = names.join(" ");
-    let Ok(cli) = Cli::from_arg_matches(&matches) else {
+    let Ok(mut cli) = Cli::from_arg_matches(&matches) else {
         return output.finish("parse", Err(CliError::new("invalid_input")));
     };
     output.quiet = cli.globals.quiet;
@@ -122,7 +122,14 @@ fn start() -> u8 {
             Err(e) => CliError::io(e).exit(),
         };
     }
-    let isolated = matches!(cli.command, Action::Dev(_) | Action::Benchmark(_));
+    let file_only = matches!(&cli.command, Action::Integrations(cmd) if cmd.file_only());
+    if file_only {
+        // Keep private file searches independent of profile and server discovery.
+        cli.globals.mode = args::Mode::Local;
+        cli.globals.profile = None;
+        cli.globals.data_dir = None;
+    }
+    let isolated = file_only || matches!(cli.command, Action::Dev(_) | Action::Benchmark(_));
     if matches!(cli.command, Action::Benchmark(_)) && cli.globals.profile.is_some() {
         return output.finish(&command, Err(CliError::new("invalid_input")));
     }

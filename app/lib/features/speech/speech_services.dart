@@ -15,6 +15,8 @@ import 'domain/speech.dart';
 import 'domain/speech_server.dart';
 import 'domain/voices.dart';
 
+export 'data/server_synthesis.dart' show findSpokenText;
+
 export 'domain/audio_studio.dart';
 
 bool get speechSupported =>

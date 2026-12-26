@@ -284,6 +284,22 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.captionDefaultScope',
     'Save the size and contrast for future videos. Using system defaults clears the saved style. Your device may use its own style in full screen.',
   );
+  String get listeningFindSpoken => _text(
+    'listeningFlow.findSpoken',
+    'Find in spoken text',
+  );
+  String get listeningFindHint => _text(
+    'listeningFlow.findHint',
+    'Select a match to move the listening position.',
+  );
+  String get listeningFindUnavailable => _text(
+    'listeningFlow.findUnavailable',
+    'Search is unavailable here. Update the app or server and try again.',
+  );
+  String get listeningFindFailed => _text(
+    'listeningFlow.findFailed',
+    'Couldn’t search this text. Try again.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

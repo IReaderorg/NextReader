@@ -107,7 +107,7 @@ impl ProviderArgs {
 
 /// Keep a stalled pipe subject to the same interrupt and deadline as the job.
 /// The process can exit without joining a blocked stdin read.
-fn private_line(ctx: &Context, max_bytes: usize) -> CliResult<String> {
+pub(super) fn private_line(ctx: &Context, max_bytes: usize) -> CliResult<String> {
     if std::io::stdin().is_terminal() {
         return Err(CliError::new("permission"));
     }
@@ -271,14 +271,10 @@ fn find(
         _ => CliError::engine(error),
     })?;
     ctx.check()?;
-    let next = page.next_index.map(|_| page.next_utf16);
-    // The engine also returns titles and excerpts for the reader. Keep them private.
-    let hits = page
-        .hits
-        .into_iter()
-        .map(|hit| json!({"startUtf16":hit.start_utf16,"endUtf16":hit.end_utf16}))
-        .collect::<Vec<_>>();
-    Ok(json!({"index":index,"hits":hits,"nextUtf16":next,"revision":revision}))
+    let mut result = super::search_offsets(page);
+    result["index"] = index.into();
+    result["revision"] = revision.into();
+    Ok(result)
 }
 
 pub(crate) fn run(ctx: &Context, command: TranslationCommand) -> CliResult<Value> {

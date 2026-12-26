@@ -5655,6 +5655,21 @@ Future<int> speechLegacyMatches({
   'title': title,
 }) as int;
 
+Future<SearchPage> speechFindText({
+  required String text,
+  required String query,
+  required int fromUtf16,
+  required int limit,
+}) async => _one(
+  await httpApiClient.call('speech_find_text', {
+    'text': text,
+    'query': query,
+    'fromUtf16': fromUtf16,
+    'limit': limit,
+  }),
+  SearchPage.fromJson,
+);
+
 Future<Uint32List> speechPassageEnds({required String text}) async =>
     Uint32List.fromList([
       for (final offset in await httpApiClient.call('speech_passage_ends', {
