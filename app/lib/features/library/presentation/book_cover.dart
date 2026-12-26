@@ -3,7 +3,8 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
-import 'package:flutter/rendering.dart' show MatrixUtils, RenderAbstractViewport;
+import 'package:flutter/rendering.dart'
+    show MatrixUtils, RenderAbstractViewport, RenderOffstage;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -40,6 +41,8 @@ typedef _CoverKey = ({
   int? generation,
 });
 
+enum _CoverReach { hidden, nearby, visible }
+
 final class _CoverRead {
   _CoverRead(this.key);
   final _CoverKey key;
@@ -57,20 +60,37 @@ final class _CoverRead {
 
   bool get needed => viewers.any(_matches);
 
-  // Only inspect geometry after layout, when choosing among queued reads.
-  // A shared read gets priority if any copy intersects its nearest viewport.
-  bool get visible => viewers.any((view) {
-    if (!_matches(view)) return false;
-    final render = view.findRenderObject();
-    if (render == null || !render.attached) return false;
-    final viewport = RenderAbstractViewport.maybeOf(render);
-    if (viewport == null) return true;
-    final bounds = MatrixUtils.transformRect(
-      render.getTransformTo(viewport),
-      render.paintBounds,
-    );
-    return bounds.overlaps(viewport.paintBounds);
-  });
+  // A tile can intersect its grid while the whole tab is outside the pager.
+  // A visible duplicate (such as Resume) still wins the shared read.
+  _CoverReach get reach {
+    var best = _CoverReach.hidden;
+    for (final view in viewers) {
+      if (!_matches(view)) continue;
+      final render = view.findRenderObject();
+      if (render == null || !render.attached) continue;
+      var first = true;
+      var reach = _CoverReach.visible;
+      for (var node = render.parent; node != null; node = node.parent) {
+        if (node is RenderOffstage && node.offstage) {
+          reach = _CoverReach.hidden;
+          break;
+        }
+        if (node is! RenderAbstractViewport) continue;
+        final bounds = MatrixUtils.transformRect(
+          render.getTransformTo(node),
+          render.paintBounds,
+        );
+        if (!bounds.overlaps(node.paintBounds)) {
+          reach = first ? _CoverReach.nearby : _CoverReach.hidden;
+          if (!first) break;
+        }
+        first = false;
+      }
+      if (reach == _CoverReach.visible) return reach;
+      if (reach == _CoverReach.nearby) best = reach;
+    }
+    return best;
+  }
 }
 
 class _BookCoverWindowState extends State<BookCoverWindow>
@@ -82,10 +102,13 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   ReadingPreferences get settings => widget.settings;
   int _bytes = 0;
   int _reading = 0;
+  int _ready = 0;
   bool _scheduled = false;
   Duration? _orderedAt;
   int _generation = 0;
-  int _pressure = 0;
+  bool _trimmed = false;
+  bool _visible = false;
+  late bool _foreground;
   late bool _incognito;
   late ThumbnailQuality _quality;
   ({
@@ -96,10 +119,20 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     bool sealed,
   })? _session;
 
+  bool get _active {
+    final session = _session;
+    final owner = session?.owner;
+    return _foreground && _visible && session?.sealed != true &&
+        owner?.sealed != true && owner?.coverSession == session?.session &&
+        owner?.artRevision == session?.artwork;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
     _incognito = widget.settings.incognito;
     _quality = widget.settings.effectiveThumbnailQuality;
     widget.settings.addListener(_settingsChanged);
@@ -131,6 +164,15 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     );
     if (_session != next) _invalidate();
     _session = next;
+    _visible = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (_active) _schedule();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_active) _schedule();
   }
 
   @override
@@ -144,6 +186,8 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       _invalidate();
     } else if (old.revision != widget.revision) {
       _invalidate();
+    } else if (_active) {
+      _schedule();
     }
   }
 
@@ -153,14 +197,19 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       item.result.complete();
     }
     _waiting.clear();
+    _ready = 0;
+    _trimmed = false;
     _pending.clear();
     _releaseBytes();
   }
 
   @override
   void didHaveMemoryPressure() {
-    _pressure++;
+    // Keep this revision visible-only. Refilling the byte cache from the
+    // backlog would immediately undo the memory-pressure notification.
+    _trimmed = true;
     _releaseBytes();
+    _schedule();
   }
 
   void _releaseBytes() {
@@ -184,7 +233,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     if (!mounted || key.generation != _generation || _session?.sealed == true) {
       return SynchronousFuture<Uint8List?>(null);
     }
-    final bytes = _recent.remove(key);
+    final bytes = _active ? _recent.remove(key) : null;
     if (bytes != null) {
       _recent[key] = bytes;
       return SynchronousFuture<Uint8List?>(bytes);
@@ -193,12 +242,18 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     if (existing != null) {
       existing.viewers.removeWhere((view) => !existing._matches(view));
       existing.viewers.add(viewer);
-      _orderedAt = null;
+      _schedule();
       return existing.result.future;
     }
     final request = _CoverRead(key)..viewers.add(viewer);
     _pending[key] = request;
     _waiting.add(request);
+    _schedule();
+    return request.result.future;
+  }
+
+  void _schedule() {
+    if (_waiting.isEmpty) return;
     _orderedAt = null;
     // Coalesce the tiles built in this frame. A microtask runs after the
     // synchronous build/layout pass without requesting another frame.
@@ -209,7 +264,6 @@ class _BookCoverWindowState extends State<BookCoverWindow>
         if (mounted) _drain();
       });
     }
-    return request.result.future;
   }
 
   void _discard(_CoverRead item) {
@@ -218,33 +272,59 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   }
 
   void _drain() {
+    if (_waiting.isEmpty) return;
+    if (!_active) {
+      _ready = 0;
+      _orderedAt = null;
+      _waiting.removeWhere((item) {
+        if (item.needed) return false;
+        _discard(item);
+        return true;
+      });
+      return;
+    }
     // Keep room for opening books and loading the next shelf page. Drop
     // transient rows from a fling before they reach the native bridge.
-    final limit = widget.settings.maxPerformanceMode ? 2 : 3;
+    final limit = _trimmed ? 1 : widget.settings.maxPerformanceMode ? 2 : 3;
     final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
-    if (_waiting.length > 1 && _orderedAt != frame &&
+    if (_orderedAt != frame &&
         (_reading < limit || _waiting.length > 32)) {
       // Stable partition once per layout, even when many reads finish
       // together. Retain mounted prefetch rows behind visible copies.
       _orderedAt = frame;
+      final nearby = <_CoverRead>[];
       final deferred = <_CoverRead>[];
       final count = _waiting.length;
       for (var i = 0; i < count; i++) {
         final item = _waiting.removeFirst();
         if (!item.needed) {
           _discard(item);
-        } else if (item.visible) {
-          _waiting.addLast(item);
         } else {
-          deferred.add(item);
+          switch (item.reach) {
+            case _CoverReach.visible:
+              _waiting.addLast(item);
+            case _CoverReach.nearby:
+              (_trimmed ? deferred : nearby).add(item);
+            case _CoverReach.hidden:
+              deferred.add(item);
+          }
         }
       }
+      _waiting.addAll(nearby);
+      _ready = _waiting.length;
       _waiting.addAll(deferred);
     }
-    while (_reading < limit && _waiting.isNotEmpty) {
+    while (_reading < limit && _ready > 0) {
+      _ready--;
       final item = _waiting.removeFirst();
       if (!item.needed) {
         _discard(item);
+        continue;
+      }
+      final retained = _recent[item.key];
+      if (retained != null) {
+        _pending.remove(item.key);
+        item.result.complete(retained);
         continue;
       }
       _reading++;
@@ -254,7 +334,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
 
   Future<void> _fetch(_CoverRead request) async {
     final key = request.key;
-    final pressure = _pressure;
+    var deferred = false;
     bool current() => mounted && key.generation == _generation &&
         identical(_pending[key], request) && request.needed;
     try {
@@ -263,8 +343,18 @@ class _BookCoverWindowState extends State<BookCoverWindow>
         request.result.complete();
         return;
       }
+      // The bridge read itself cannot be cancelled. Avoid retaining or
+      // decoding late bytes in a hidden tile, but keep its Future alive.
+      final reach = _active ? request.reach : _CoverReach.hidden;
+      if (value != null && (reach == _CoverReach.hidden ||
+          _trimmed && reach != _CoverReach.visible)) {
+        deferred = true;
+        _waiting.addLast(request);
+        _orderedAt = null;
+        return;
+      }
       if (value != null &&
-          pressure == _pressure &&
+          !_trimmed &&
           !widget.settings.incognito &&
           _session?.hidden != true &&
           value.buffer.lengthInBytes <= _budget) {
@@ -284,14 +374,23 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       }
     } finally {
       _reading--;
-      if (identical(_pending[key], request)) _pending.remove(key);
+      if (!deferred && identical(_pending[key], request)) _pending.remove(key);
       if (mounted) _drain();
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _LocalCovers(this, _generation, _quality, child: widget.child);
+  Widget build(BuildContext context) => NotificationListener<Notification>(
+    onNotification: (event) {
+      // Cached rows can enter the viewport without rebuilding. Wake only
+      // on settled scrolling or layout changes, including horizontal tabs.
+      if (event is ScrollEndNotification || event is ScrollMetricsNotification) {
+        _schedule();
+      }
+      return false;
+    },
+    child: _LocalCovers(this, _generation, _quality, child: widget.child),
+  );
 }
 
 class _LocalCovers extends InheritedWidget {
@@ -460,6 +559,10 @@ class _CoverImageState extends State<_CoverImage> {
         }
       }
       _bytes = widget.load();
+    } else if (_decoded == null && TickerMode.valuesOf(context).enabled) {
+      // A retained tab can become active without scrolling or replacing
+      // this tile's pending future.
+      context.getInheritedWidgetOfExactType<_LocalCovers>()?.window._schedule();
     }
     _listen(null);
     if (w == null) return LayoutBuilder(builder: (_, box) => _image(box.maxWidth));
