@@ -31,14 +31,18 @@ internal object NativeBackup {
 internal class BackupWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private var deadline = 0L
     private var nextPrivacyCheck = 0L
+    private var sessionPaused = false
     @Volatile private var withdrawn = false
     private lateinit var plan: BackupPlan
 
     fun withdraw() { withdrawn = true }
 
     @Keep
-    fun proceed() = !isStopped && !withdrawn && SystemClock.elapsedRealtime() < deadline &&
-        BackupSchedule.allowed(applicationContext)
+    fun proceed(): Boolean {
+        if (isStopped || withdrawn || SystemClock.elapsedRealtime() >= deadline) return false
+        if (!BackupSchedule.allowed(applicationContext)) sessionPaused = true
+        return !sessionPaused
+    }
 
     // Keep cancellation cheap on every buffer. Publication and retirement
     // always use proceed() directly, regardless of the streaming cadence.
@@ -98,15 +102,18 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     override fun doWork(): Result {
         // A locked screen or temporary private session is not an interrupted
         // publication. Retry later without opening the library or journal.
-        if (!BackupSchedule.allowed(applicationContext)) return Result.retry()
+        if (isStopped || !BackupSchedule.allowed(applicationContext)) return Result.retry()
         deadline = SystemClock.elapsedRealtime() + 180_000L
         val completed = runCatching {
-            plan = requireNotNull(BackupSchedule.begin(this))
+            plan = BackupSchedule.begin(this) ?: return Result.success()
             check(NativeBackup.available && proceed())
             NativeBackup.create(applicationContext.filesDir.canonicalPath, plan.covers, this)
         }.getOrDefault(false)
         if (!completed) {
-            runCatching { BackupSchedule.finish(this) }
+            val retryPlan = if (::plan.isInitialized && (isStopped || sessionPaused)) plan else null
+            if (runCatching { BackupSchedule.finish(this, retryPlan) }.getOrDefault(false)) {
+                return Result.retry()
+            }
             // Cancelling by the worker ID cannot affect a newer approval.
             WorkManager.getInstance(applicationContext).cancelWorkById(id)
         }

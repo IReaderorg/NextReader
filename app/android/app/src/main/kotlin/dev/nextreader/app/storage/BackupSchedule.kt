@@ -123,9 +123,16 @@ internal object BackupSchedule {
 
     @Synchronized
     fun begin(worker: BackupWorker): BackupPlan? {
+        // Two invocations of the same periodic request share its ID. A late
+        // invocation must not cancel the owner still publishing or cleaning up.
+        if (active?.id == worker.id) return null
         val context = worker.applicationContext
-        val plan = BackupJournal(context).read() ?: return null
-        if (plan.job != worker.id || plan.status != "active" || active != null) return null
+        val plan = BackupJournal(context).read()
+        if (plan == null || plan.job != worker.id || plan.status != "active") {
+            WorkManager.getInstance(context).cancelWorkById(worker.id)
+            return null
+        }
+        if (active != null) return null
         if (!runCatching { plan.accepts(worker.id, library(context)) }.getOrDefault(false)) {
             interrupt(context, plan)
             return null
@@ -197,11 +204,16 @@ internal object BackupSchedule {
     }
 
     @Synchronized
-    fun finish(worker: BackupWorker) {
-        if (active !== worker) return
+    fun finish(worker: BackupWorker, retryPlan: BackupPlan?): Boolean {
+        if (active !== worker) return false
         active = null
         val context = worker.applicationContext
-        val plan = BackupJournal(context).read() ?: return
-        if (plan.job == worker.id && plan.status == "active") interrupt(context, plan)
+        val plan = BackupJournal(context).read() ?: return false
+        if (plan.job != worker.id || plan.status != "active") return false
+        // Only the anonymous Rust snapshot can be abandoned and retried.
+        // Even a zero-ID reservation can mean the provider received a write.
+        if (plan.pending == null && plan == retryPlan) return true
+        interrupt(context, plan)
+        return false
     }
 }
