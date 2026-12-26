@@ -1,4 +1,16 @@
 {
+  "libraryCare.libraryCarePeerEarlier": {
+    "en": "Applying this position would move you back.",
+    "es": "Aplicar esta posición te haría retroceder.",
+    "fa": "با اعمال این موقعیت، به عقب برمی‌گردید.",
+    "ar": "تطبيق هذا الموضع سيعيدك إلى موضع سابق."
+  },
+  "libraryCare.libraryCarePeerEarlierCount": {
+    "en": "Moves to an earlier position ({0})",
+    "es": "Retrocesos en la lectura ({0})",
+    "fa": "بازگشت به موقعیت قبلی ({0})",
+    "ar": "نقل إلى موضع سابق ({0})"
+  },
   "libraryCare.libraryCareCopyRule": {
     "en": "Make a copy",
     "es": "Crear una copia",

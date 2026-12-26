@@ -2087,6 +2087,8 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCarePeerEarlier": "Applying this position would move you back.",
+  "libraryCare.libraryCarePeerEarlierCount": "Moves to an earlier position ({0})",
   "libraryCare.libraryCareCopyRule": "Make a copy",
   "libraryCare.libraryCareCopyRuleHint": "Change what the rule matches or where it applies. Save adds a new rule and keeps the original.",
   "libraryCare.libraryCareRuleCopySaved": "Copy saved in the selected scope.",

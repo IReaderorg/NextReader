@@ -2118,6 +2118,8 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCarePeerEarlier": "تطبيق هذا الموضع سيعيدك إلى موضع سابق.",
+  "libraryCare.libraryCarePeerEarlierCount": "نقل إلى موضع سابق ({0})",
   "libraryCare.libraryCareCopyRule": "إنشاء نسخة",
   "libraryCare.libraryCareCopyRuleHint": "غيّر ما تطابقه القاعدة أو نطاق تطبيقها. عند الحفظ تُضاف قاعدة جديدة وتبقى القاعدة الأصلية.",
   "libraryCare.libraryCareRuleCopySaved": "حُفظت النسخة في النطاق المحدد.",

@@ -2048,6 +2048,8 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.libraryCarePeerEarlier": "با اعمال این موقعیت، به عقب برمی‌گردید.",
+  "libraryCare.libraryCarePeerEarlierCount": "بازگشت به موقعیت قبلی ({0})",
   "libraryCare.libraryCareCopyRule": "ایجاد نسخهٔ تازه",
   "libraryCare.libraryCareCopyRuleHint": "متن مورد جست‌وجو یا محدودهٔ اعمال قاعده را تغییر دهید. با ذخیره، قاعده‌ای جدید اضافه می‌شود و قاعدهٔ اصلی باقی می‌ماند.",
   "libraryCare.libraryCareRuleCopySaved": "نسخهٔ جدید در محدودهٔ انتخابی ذخیره شد.",

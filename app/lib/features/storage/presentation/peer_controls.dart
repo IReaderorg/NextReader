@@ -20,6 +20,12 @@ class _PeerControlsState extends State<_PeerControls>
   final _address = TextEditingController();
   final _code = TextEditingController();
   final _selected = <String>{};
+  final _query = TextEditingController();
+  Timer? _filterTimer;
+  String _search = '';
+  bool _earlierOnly = false, _selectedOnly = false;
+  Object? _reviewScope;
+  ModalRoute<bool>? _approval;
   List<String> _saved = const [];
   List<String> _nearby = const [];
   LocalOffer? _offer;
@@ -77,6 +83,8 @@ class _PeerControlsState extends State<_PeerControls>
       _end();
       _address.clear();
       _saved = const [];
+    } else if (_preview != null && _reviewScope != _session()) {
+      _end();
     } else if (_receiving && !_cancelling && !visible) {
       _end();
     }
@@ -100,6 +108,7 @@ class _PeerControlsState extends State<_PeerControls>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _end();
+    _query.dispose();
     _progress.dispose();
     _code.dispose();
     _address.dispose();
@@ -107,6 +116,39 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   bool _valid(int epoch) => mounted && epoch == _epoch && !_hidden;
+
+  Object _session() {
+    final security = SecurityScope.maybeOf(context);
+    return (security, security?.coverSession, ReadingScope.maybeOf(context));
+  }
+
+  bool _reviewCurrent(LocalPreview preview) {
+    if (!mounted || _hidden || _preview?.id != preview.id ||
+        !identical(_preview?.positions, preview.positions) ||
+        _reviewScope != _session()) return false;
+    final security = SecurityScope.maybeOf(context);
+    return security?.sealed != true &&
+        security?.session.adultLocked != true &&
+        ReadingScope.maybeOf(context)?.incognito != true;
+  }
+
+  void _clearReview() {
+    final dialog = _approval;
+    _approval = null;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+    _filterTimer?.cancel();
+    _filterTimer = null;
+    _query.clear();
+    _search = '';
+    _earlierOnly = _selectedOnly = false;
+    _reviewScope = null;
+    _preview = null;
+    _selected.clear();
+  }
 
   Future<void> _release(PeerStore store, String? offer, String? preview) async {
     try {
@@ -134,8 +176,7 @@ class _PeerControlsState extends State<_PeerControls>
     // Keep the slot occupied until the operation has settled.
     _busy = _receiving;
     _offer = null;
-    _preview = null;
-    _selected.clear();
+    _clearReview();
     _code.clear();
     _ended = false;
   }
@@ -333,13 +374,15 @@ class _PeerControlsState extends State<_PeerControls>
     final epoch = _epoch;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
     bool current() =>
         _valid(epoch) &&
         security?.coverSession == session &&
         security?.sealed != true &&
         security?.session.adultLocked != true &&
         identical(security, SecurityScope.maybeOf(context)) &&
-        ReadingScope.maybeOf(context)?.incognito != true &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        reading?.incognito != true &&
         ModalRoute.isCurrentOf(context) == true;
     final s = context.l10n;
     final peer = _address.text.trim();
@@ -383,7 +426,12 @@ class _PeerControlsState extends State<_PeerControls>
         return;
       }
       setState(() {
-        _preview = preview;
+        _preview = (
+          id: preview.id,
+          positions: List<PeerChange>.unmodifiable(preview.positions),
+          skipped: preview.skipped,
+        );
+        _reviewScope = _session();
         _selected.clear();
       });
     } catch (error) {
@@ -403,38 +451,68 @@ class _PeerControlsState extends State<_PeerControls>
 
   Future<void> _apply(LocalPreview preview) async {
     final epoch = _epoch;
-    final s = context.l10n;
-    final ids = _selected.toList(growable: false);
-    if (_busy ||
-        ids.isEmpty ||
-        !await _confirm(
-          context,
-          s.peerReview,
-          '${_sender ?? ''}\n\n${s.peerApply(s.formatNumber(ids.length))}',
-          s.apply,
-        ) ||
-        !_canProceed(epoch) || _preview?.id != preview.id ||
-        ids.length != _selected.length || !_selected.containsAll(ids)) {
+    if (!_canProceed(epoch) || !_reviewCurrent(preview) ||
+        _filterTimer != null || _selected.isEmpty) return;
+    final sender = _sender;
+    final store = widget.store;
+    final page = ModalRoute.of(context);
+    // Review the full selection in its original order, including hidden rows.
+    final rows = [
+      for (final (index, change) in preview.positions.indexed)
+        if (_selected.contains(change.id)) (index, change),
+    ];
+    final ids = [for (final (_, change) in rows) change.id];
+    bool current() => _valid(epoch) &&
+        page?.isActive == true &&
+        identical(store, widget.store) && sender == _sender &&
+        _reviewCurrent(preview) &&
+        ids.length == _selected.length && _selected.containsAll(ids);
+    if (ids.isEmpty || ids.toSet().length != ids.length || !current()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final route = ModalRoute.of<bool>(dialog)!;
+        final security = SecurityScope.maybeOf(dialog);
+        if (!current() || security?.sealed == true ||
+            security?.session.adultLocked == true ||
+            ReadingScope.maybeOf(dialog)?.incognito == true) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (route.isActive) route.navigator?.removeRoute(route);
+          });
+          return const SizedBox.shrink();
+        }
+        _approval = route;
+        return _positionApproval(dialog, rows, sender, () {
+          if (route.isCurrent && identical(_approval, route) && current()) {
+            Navigator.pop(dialog, true);
+          }
+        });
+      },
+    );
+    if (!_valid(epoch)) return;
+    _approval = null;
+    if (approved != true || !current() || page?.isCurrent != true) {
+      setState(() => _busy = false);
       return;
     }
     setState(() {
-      _busy = true;
       _applying = true;
     });
     try {
-      await widget.store.finish(preview.id, ids);
-      if (!_valid(epoch)) return;
+      await store.finish(preview.id, ids);
+      if (!current()) return;
       widget.onChanged?.call();
-      if (mounted) notify(context, s.peerSaved);
+      if (mounted && page?.isCurrent == true) notify(context, context.l10n.peerSaved);
     } catch (error) {
       if (_valid(epoch)) _error(error);
     } finally {
       if (_valid(epoch)) {
         setState(() {
-          _preview = null;
+          _clearReview();
           _sender = null;
           _applying = false;
-          _selected.clear();
           _busy = false;
         });
       }
@@ -530,7 +608,7 @@ class _PeerControlsState extends State<_PeerControls>
     );
   }
 
-  String _when(int ms) {
+  String _when(BuildContext context, int ms) {
     if (ms == 0) return context.l10n.peerUnread;
     final date = DateTime.fromMillisecondsSinceEpoch(ms);
     final labels = MaterialLocalizations.of(context);
@@ -543,62 +621,285 @@ class _PeerControlsState extends State<_PeerControls>
     );
   }
 
+  // Compare the displayed coordinates, never infer a winner from timestamps.
+  bool _earlier(PeerChange p) =>
+      p.incomingChapter < p.currentChapter ||
+      p.incomingChapter == p.currentChapter && p.incomingProgress < p.currentProgress;
+
+  Widget _position(
+    BuildContext context,
+    int index,
+    PeerChange p, {
+    bool reviewing = false,
+    ValueChanged<bool?>? onChanged,
+  }) {
+    final s = context.l10n;
+    final detail = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(s.libraryCarePreviewNumber(index + 1)),
+        Text(s.peerCompare(
+          s.cloudPosition(p.currentChapter + 1, (p.currentProgress * 100).round()),
+          _when(context, p.currentTime),
+          s.cloudPosition(p.incomingChapter + 1, (p.incomingProgress * 100).round()),
+          _when(context, p.incomingTime),
+        )),
+        if (_earlier(p))
+          Text(
+            s.libraryCarePeerEarlier,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+      ],
+    );
+    if (reviewing) {
+      return ListTile(
+        title: Text(p.title),
+        subtitle: detail,
+      );
+    }
+    return CheckboxListTile(
+      key: ValueKey(index),
+      contentPadding: EdgeInsets.zero,
+      title: Text(p.title),
+      subtitle: detail,
+      value: _selected.contains(p.id),
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _positionApproval(
+    BuildContext dialog,
+    List<(int, PeerChange)> rows,
+    String? sender,
+    VoidCallback approve,
+  ) {
+    final s = dialog.l10n;
+    final count = s.formatNumber(rows.length);
+    final earlier = rows.where((row) => _earlier(row.$2)).length;
+    return Dialog.fullscreen(
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: rows.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index > 0) {
+                        final (number, position) = rows[index - 1];
+                        return _position(context, number, position, reviewing: true);
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.all(Space.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                s.peerReview,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            if (sender != null)
+                              Text(sender, textDirection: TextDirection.ltr),
+                            const SizedBox(height: Space.md),
+                            Text(s.peerApply(count)),
+                            if (earlier > 0)
+                              Text(s.libraryCarePeerEarlierCount(earlier)),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const Divider(height: 1),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(dialog).height * .4,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.all(Space.sm),
+                    child: _Actions([
+                      TextButton(
+                        autofocus: true,
+                        onPressed: () {
+                          if (ModalRoute.isCurrentOf(dialog) == true) {
+                            Navigator.pop(dialog, false);
+                          }
+                        },
+                        child: Text(s.cancel),
+                      ),
+                      FilledButton(onPressed: approve, child: Text(s.peerSelected(count))),
+                    ]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _filterPositions(LocalPreview preview, {bool immediate = false}) {
+    if (_busy || !_reviewCurrent(preview) || _selectedOnly) return;
+    _filterTimer?.cancel();
+    void filter() {
+      if (!_reviewCurrent(preview)) return;
+      setState(() {
+        _filterTimer = null;
+        _search = _query.text.trim().toLowerCase();
+      });
+    }
+    if (immediate || _query.text.trim().isEmpty || preview.positions.length < 80) {
+      filter();
+    } else {
+      setState(() => _filterTimer = Timer(const Duration(milliseconds: 200), filter));
+    }
+  }
+
   Widget _review(LocalPreview preview) {
     final s = context.l10n;
+    final positions = preview.positions;
+    final waiting = _filterTimer != null;
+    final listHeight = (MediaQuery.sizeOf(context).height * .5)
+        .clamp(180.0, 460.0)
+        .toDouble();
+    final rows = <int>[];
+    var earlier = 0;
+    var hidden = _selected.length;
+    for (final (index, p) in positions.indexed) {
+      final selected = _selected.contains(p.id);
+      final behind = _earlier(p);
+      if (behind) earlier++;
+      if (waiting) continue;
+      if (_selectedOnly
+          ? !selected
+          : (_earlierOnly && !behind) ||
+              (_search.isNotEmpty && !p.title.toLowerCase().contains(_search))) {
+        continue;
+      }
+      rows.add(index);
+      if (selected) hidden--;
+    }
+    final filter = (_search, _earlierOnly, _selectedOnly);
+    bool editable() => !_busy && _filterTimer == null && _reviewCurrent(preview) &&
+        ModalRoute.isCurrentOf(context) == true &&
+        filter == (_search, _earlierOnly, _selectedOnly);
     return _Section(s.peerReview, [
       Text(s.peerReceive, style: Theme.of(context).textTheme.titleMedium),
       if (_sender case final sender?)
         Text(sender, textDirection: TextDirection.ltr),
       Text(s.peerSkipped(s.formatNumber(preview.skipped))),
       if (_applying) LinearProgressIndicator(semanticsLabel: s.apply),
-      if (preview.positions.isEmpty)
+      if (positions.isEmpty)
         Text(s.peerNoMatch)
       else ...[
-        SizedBox(
-          height: (MediaQuery.sizeOf(context).height * .5)
-              .clamp(180.0, 460.0)
-              .toDouble(),
-          child: ListView.builder(
-            primary: false,
-            itemCount: preview.positions.length,
-            itemBuilder: (_, i) {
-              final p = preview.positions[i];
-              return CheckboxListTile(
-                key: ValueKey(p.id),
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  p.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  s.peerCompare(
-                    s.cloudPosition(
-                      p.currentChapter + 1,
-                      (p.currentProgress * 100).round(),
-                    ),
-                    _when(p.currentTime),
-                    s.cloudPosition(
-                      p.incomingChapter + 1,
-                      (p.incomingProgress * 100).round(),
-                    ),
-                    _when(p.incomingTime),
-                  ),
-                ),
-                value: _selected.contains(p.id),
-                onChanged: _busy
-                    ? null
-                    : (checked) => setState(() {
-                        if (checked == true) {
-                          _selected.add(p.id);
-                        } else {
-                          _selected.remove(p.id);
-                        }
-                      }),
-              );
-            },
+        if (positions.length > 1 && !_selectedOnly) ...[
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _query,
+            enabled: !_busy,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => _filterPositions(preview),
+            onSubmitted: (_) => _filterPositions(preview, immediate: true),
+            decoration: InputDecoration(
+              labelText: s.comparisonQuery,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _query.text.isEmpty ? null : IconButton(
+                tooltip: s.clearSearch,
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  _query.clear();
+                  _filterPositions(preview, immediate: true);
+                },
+              ),
+            ),
           ),
-        ),
+        ],
+        if (positions.length > 1)
+          _Actions([
+            if (_selectedOnly)
+              Semantics(
+                header: true,
+                child: Text(s.libraryCareSelectedBooks),
+              ),
+            if (earlier > 0 && !_selectedOnly)
+              FilterChip(
+                label: Text(s.libraryCarePeerEarlierCount(earlier)),
+                selected: _earlierOnly,
+                onSelected: _busy || waiting ? null : (value) {
+                  if (editable()) setState(() => _earlierOnly = value);
+                },
+              ),
+            if (_selectedOnly || _selected.isNotEmpty)
+              TextButton(
+                onPressed: _busy || waiting ? null : () {
+                  if (!editable()) return;
+                  FocusScope.of(context).unfocus();
+                  setState(() => _selectedOnly = !_selectedOnly);
+                },
+                child: Text(_selectedOnly
+                    ? s.libraryCareReturnToMatches
+                    : s.libraryCareSelectedBooks),
+              ),
+          ]),
+        if (waiting)
+          SizedBox(
+            height: listHeight,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: LinearProgressIndicator(semanticsLabel: s.comparisonQuery),
+            ),
+          )
+        else if (rows.isEmpty)
+          Semantics(liveRegion: true, child: Text(s.noMatchesFound))
+        else
+          SizedBox(
+            height: listHeight,
+            child: ListView.builder(
+              key: ValueKey(filter),
+              primary: false,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              itemCount: rows.length,
+              itemBuilder: (context, i) {
+                final index = rows[i];
+                final p = positions[index];
+                return _position(
+                  context,
+                  index,
+                  p,
+                  onChanged: _busy ? null : (checked) {
+                    if (!editable()) return;
+                    setState(() {
+                      if (checked == true) {
+                        _selected.add(p.id);
+                      } else {
+                        _selected.remove(p.id);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+        if (!waiting)
+          Semantics(
+            liveRegion: true,
+            child: Text([
+              s.bookFlowSelectionScope(_selected.length, rows.length),
+              if (hidden > 0) s.recoveryHiddenSelected(hidden),
+            ].join('\n')),
+          ),
       ],
       _Actions([
         TextButton(
@@ -607,10 +908,12 @@ class _PeerControlsState extends State<_PeerControls>
         ),
         if (preview.positions.isNotEmpty)
           FilledButton(
-            onPressed: _busy || _selected.isEmpty
+            onPressed: _busy || waiting || _selected.isEmpty
                 ? null
-                : () => _apply(preview),
-            child: Text(s.peerSelected(s.formatNumber(_selected.length))),
+                : () {
+                    if (editable()) _apply(preview);
+                  },
+            child: Text(s.recoveryReviewSelection),
           ),
       ]),
     ]);

@@ -2087,6 +2087,8 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCarePeerEarlier": "Aplicar esta posición te haría retroceder.",
+  "libraryCare.libraryCarePeerEarlierCount": "Retrocesos en la lectura ({0})",
   "libraryCare.libraryCareCopyRule": "Crear una copia",
   "libraryCare.libraryCareCopyRuleHint": "Cambia lo que busca la regla o dónde se aplica. Al guardar se añade una regla nueva y se conserva la original.",
   "libraryCare.libraryCareRuleCopySaved": "Copia guardada en el ámbito seleccionado.",

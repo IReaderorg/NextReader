@@ -1,6 +1,17 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePeerEarlier => _text(
+    'libraryCare.libraryCarePeerEarlier',
+    'Applying this position would move you back.',
+  );
+
+  String libraryCarePeerEarlierCount(int count) => _text(
+    'libraryCare.libraryCarePeerEarlierCount',
+    'Moves to an earlier position ({0})',
+    [formatNumber(count)],
+  );
+
   String get libraryCareCopyRule => _text(
     'libraryCare.libraryCareCopyRule',
     'Make a copy',
