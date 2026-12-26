@@ -6,7 +6,7 @@ import '../../sources/domain/source_video.dart';
 import '../domain/offline_media.dart';
 import 'engine_subtitles.dart' show EngineSubtitles;
 
-class EngineMediaDownloads implements MediaDownloads {
+class EngineMediaDownloads implements EpisodeDownloads {
   final _db = EngineDatabase();
   String? _profile;
   int _revision = 0;
@@ -49,24 +49,59 @@ class EngineMediaDownloads implements MediaDownloads {
   }
 
   @override
-  Future<List<MediaFile>> list({bool includePositions = false}) => _run((dir) async {
-    if (includePositions) {
-      try {
-        final rows = await api.offlineMediaLibrary(
-          db: await _db.path, dir: dir, incognito: false,
-        );
-        return [
-          for (final row in rows)
-            _file(row.media, resumeMs: row.resumeMs, durationMs: row.durationMs),
-        ];
-      } catch (error) {
-        // A missing progress database must not block local playback. The
-        // player reopens history on selection and reports any write failure.
-        if (error.toString() != 'video.storage') rethrow;
-      }
-    }
-    return [for (final item in await api.offlineMediaList(dir: dir)) _file(item)];
-  });
+  Future<List<MediaFile>> list({bool includePositions = false}) async {
+    if (includePositions) return (await library(includePositions: true)).files;
+    return _run((dir) async => [
+      for (final item in await api.offlineMediaList(dir: dir)) _file(item),
+    ]);
+  }
+
+  @override
+  Future<MediaLibrary> library({required bool includePositions}) =>
+      _run<MediaLibrary>((dir) async {
+        try {
+          final rows = await api.offlineMediaLibrary(
+            db: await _db.path,
+            dir: dir,
+            incognito: !includePositions,
+          );
+          return (
+            files: [
+              for (final row in rows)
+                _file(
+                  row.media,
+                  resumeMs: row.resumeMs,
+                  durationMs: row.durationMs,
+                ),
+            ],
+            details: {
+              for (final row in rows)
+                if (row.details case final info?)
+                  row.media.id: (
+                    episode: (
+                      workTitle: info.episode.workTitle,
+                      season: info.episode.season,
+                      episode: info.episode.episode,
+                    ),
+                    language: info.language,
+                    edition: info.edition,
+                    codec: info.codec,
+                    resolution: info.resolution,
+                  ),
+            },
+          );
+        } catch (error) {
+          // A missing progress database must not block local playback. The
+          // player reopens history on selection and reports any write failure.
+          if (error.toString() != 'video.storage') rethrow;
+          return (
+            files: [
+              for (final item in await api.offlineMediaList(dir: dir)) _file(item),
+            ],
+            details: const <String, OfflineEdition>{},
+          );
+        }
+      });
 
   @override
   Future<MediaFile?> matching(PlaybackLease current) => _run((dir) async {
@@ -75,32 +110,64 @@ class EngineMediaDownloads implements MediaDownloads {
   });
 
   @override
+  Future<MediaFile> saveEpisode({
+    required PlaybackLease current,
+    required String title,
+    required OfflineEpisode episode,
+    required bool Function() approved,
+  }) => _save(current, title, approved, episode: episode);
+
+  @override
   Future<MediaFile> save({
     required PlaybackLease current,
     required String title,
     required String? resumeId,
     required bool Function() approved,
+  }) => _save(current, title, approved, resumeId: resumeId);
+
+  Future<MediaFile> _save(
+    PlaybackLease current,
+    String title,
+    bool Function() approved, {
+    OfflineEpisode? episode,
+    String? resumeId,
   }) {
     final request = _revision;
+    bool authorized() => request == _revision && !current.closing && approved();
     return _run((dir) async {
-      final allowed = request == _revision && approved();
-      if (!allowed) throw 'video.permission';
-      final row = resumeId == null
-          ? await api.offlineMediaStart(
-              dir: dir,
-              ticket: current.address,
-              title: title,
-              approved: allowed,
-              incognito: !allowed,
-            )
-          : await api.offlineMediaResume(
-              dir: dir,
-              id: resumeId,
-              ticket: current.address,
-              approved: allowed,
-              incognito: !allowed,
-            );
-      if (request != _revision || !approved()) {
+      if (!authorized()) throw 'video.permission';
+      final wire.OfflineMedia row;
+      if (resumeId != null) {
+        row = await api.offlineMediaResume(
+          dir: dir,
+          id: resumeId,
+          ticket: current.address,
+          approved: true,
+          incognito: false,
+        );
+      } else if (episode != null) {
+        row = await api.offlineMediaStartEpisode(
+          dir: dir,
+          ticket: current.address,
+          title: title,
+          approved: true,
+          incognito: false,
+          episode: wire.OfflineEpisode(
+            workTitle: episode.workTitle,
+            season: episode.season,
+            episode: episode.episode,
+          ),
+        );
+      } else {
+        row = await api.offlineMediaStart(
+          dir: dir,
+          ticket: current.address,
+          title: title,
+          approved: true,
+          incognito: false,
+        );
+      }
+      if (!authorized()) {
         await api.offlineMediaPause(dir: dir, id: row.id);
         throw 'video.permission';
       }

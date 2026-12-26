@@ -7406,6 +7406,58 @@ class BookUpdatePolicy {
   };
 }
 
+class OfflineEdition {
+  final OfflineEpisode episode;
+  final String? language;
+  final String? edition;
+  final String? codec;
+  final int? resolution;
+
+  const OfflineEdition({
+    required this.episode,
+    this.language,
+    this.edition,
+    this.codec,
+    this.resolution,
+  });
+
+  factory OfflineEdition.fromJson(Map<String, dynamic> json) => OfflineEdition(
+    episode: OfflineEpisode.fromJson(json['episode'] as Map<String, dynamic>),
+    language: json['language'] as String?,
+    edition: json['edition'] as String?,
+    codec: json['codec'] as String?,
+    resolution: (json['resolution'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'episode': episode.toJson(),
+    'language': language,
+    'edition': edition,
+    'codec': codec,
+    'resolution': resolution,
+  };
+}
+
+class OfflineEpisode {
+  final String workTitle;
+  final int? season;
+  final int? episode;
+
+  const OfflineEpisode({required this.workTitle, this.season, this.episode});
+
+  factory OfflineEpisode.fromJson(Map<String, dynamic> json) => OfflineEpisode(
+    workTitle: json['workTitle'] as String,
+    season: (json['season'] as num?)?.toInt(),
+    episode: (json['episode'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'workTitle': workTitle,
+    'season': season,
+    'episode': episode,
+  };
+}
+
 class OfflineMedia {
   final String id;
   final String title;
@@ -7466,11 +7518,13 @@ class OfflineMediaStatus {
   final OfflineMedia media;
   final int resumeMs;
   final int durationMs;
+  final OfflineEdition? details;
 
   const OfflineMediaStatus({
     required this.media,
     required this.resumeMs,
     required this.durationMs,
+    this.details,
   });
 
   factory OfflineMediaStatus.fromJson(Map<String, dynamic> json) =>
@@ -7478,12 +7532,16 @@ class OfflineMediaStatus {
         media: OfflineMedia.fromJson(json['media'] as Map<String, dynamic>),
         resumeMs: (json['resumeMs'] as num).toInt(),
         durationMs: (json['durationMs'] as num).toInt(),
+        details: json['details'] == null
+            ? null
+            : OfflineEdition.fromJson(json['details'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
     'media': media.toJson(),
     'resumeMs': resumeMs,
     'durationMs': durationMs,
+    'details': details?.toJson(),
   };
 }
 

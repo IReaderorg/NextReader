@@ -3,7 +3,7 @@
 //! completed copies belong to the local profile independent of the source.
 use super::{Asset, VideoAsset, current, register};
 use crate::data::{ownership, wasm_sources::video::VideoStream};
-use crate::domain::offline_media::OfflineMedia;
+use crate::domain::offline_media::{OfflineEdition, OfflineEpisode, OfflineMedia};
 use crate::domain::video::{VideoCue, VideoTimeline};
 use nextreader_source_host::runtime::sha256_hex;
 use std::{
@@ -49,6 +49,56 @@ fn label(value: &str, max: usize) -> bool {
         && !(value.contains('=') && value.contains(['?', '&']))
 }
 
+// Supplemental labels are optional. Drop suspicious display data without
+// changing whether the original, approved media itself can be saved.
+fn display_label(value: &str, max: usize) -> bool {
+    if value.len() > max || !label(value, max) || value.contains(['\\', '@', '='])
+        || value.chars().any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+    {
+        return false;
+    }
+    let lower = value.trim().to_ascii_lowercase();
+    if lower.trim_matches(['[', ']']).parse::<std::net::Ipv6Addr>().is_ok()
+        || lower.contains("::") || lower.starts_with('/')
+    {
+        return false;
+    }
+    if [
+        "http:", "https:", "file:", "data:", "blob:", "javascript:", "bearer ",
+        "authorization:", "password:", "cookie:", "secret:", "token:", "%2f", "%5c", "%3a",
+    ].iter().any(|part| lower.contains(*part)) {
+        return false;
+    }
+    !lower.split(|c: char| !c.is_alphanumeric() && !matches!(c, '.' | '-' | '_')).any(|part| {
+        let word = part.trim_matches('.');
+        word == "localhost" || word.parse::<std::net::Ipv4Addr>().is_ok()
+            || (word.len() >= 32 && word.bytes().all(|b| b.is_ascii_hexdigit()))
+            || word.rsplit_once('.').is_some_and(|(host, suffix)| {
+                !host.is_empty() && suffix.len() >= 2 && suffix.bytes().all(|b| b.is_ascii_alphabetic())
+            })
+    })
+}
+
+fn display_edition(mut details: OfflineEdition, audio_only: bool) -> Option<OfflineEdition> {
+    if !display_label(&details.episode.work_title, 512) {
+        return None;
+    }
+    details.episode.work_title = details.episode.work_title.trim().to_owned();
+    details.language = details.language.filter(|value| {
+        value.len() <= 64 && value.split(['-', '_']).all(|part| {
+            (1..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+    });
+    details.edition = details.edition.filter(|value| display_label(value, 256));
+    details.codec = details.codec.filter(|value| {
+        display_label(value, 64) && value.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || b" .,_-+()".contains(&b)
+        })
+    });
+    details.resolution = details.resolution.filter(|n| !audio_only && (1..=65536).contains(n));
+    Some(details)
+}
+
 fn selected(dir: &str, ticket: &str) -> Result<(Arc<VideoAsset>, String), String> {
     let player = current(ticket)?;
     let Asset::Remote(asset) = &player.asset else { return Err(PERMISSION.into()) };
@@ -88,18 +138,18 @@ pub fn library(
             } else {
                 None
             };
-            (item.clone(), key)
+            (item.clone(), row.entry.details.clone(), key)
         }).collect::<Vec<_>>()
     };
-    let keys = items.iter().filter_map(|(_, key)| key.as_deref()).collect::<Vec<_>>();
+    let keys = items.iter().filter_map(|(_, _, key)| key.as_deref()).collect::<Vec<_>>();
     let positions = super::progress::saved_positions(db, &keys)?;
-    Ok(items.into_iter().map(|(media, key)| {
+    Ok(items.into_iter().map(|(media, details, key)| {
         let (resume_ms, duration_ms) = key
             .as_ref()
             .and_then(|key| positions.get(key))
             .copied()
             .unwrap_or_default();
-        OfflineMediaStatus { media, resume_ms, duration_ms }
+        OfflineMediaStatus { media, resume_ms, duration_ms, details }
     }).collect())
 }
 
@@ -113,6 +163,20 @@ pub fn matching(dir: &str, ticket: &str) -> Result<Option<OfflineMedia>, String>
 
 pub fn start(
     dir: &str, ticket: &str, title: &str, approved: bool, incognito: bool,
+) -> Result<OfflineMedia, String> {
+    start_with(dir, ticket, title, approved, incognito, None)
+}
+
+pub fn start_episode(
+    dir: &str, ticket: &str, title: &str, approved: bool, incognito: bool,
+    episode: OfflineEpisode,
+) -> Result<OfflineMedia, String> {
+    start_with(dir, ticket, title, approved, incognito, Some(episode))
+}
+
+fn start_with(
+    dir: &str, ticket: &str, title: &str, approved: bool, incognito: bool,
+    episode: Option<OfflineEpisode>,
 ) -> Result<OfflineMedia, String> {
     if !approved || incognito {
         return Err(PERMISSION.into());
@@ -146,12 +210,34 @@ pub fn start(
         return Ok(row.entry.item.clone());
     }
     let slot = worker::Slot::reserve()?;
+    let public = |value: &str| {
+        let value = value.trim();
+        value != quality.id.as_str() && !value.eq_ignore_ascii_case(&quality.host)
+    };
+    let field = |value: &Option<String>| value.as_ref().filter(|s| public(s)).cloned();
+    let details = episode.filter(|e| e.work_title.len() <= 512 && public(&e.work_title))
+        .and_then(|episode| display_edition(OfflineEdition {
+            episode,
+            language: field(&quality.language),
+            edition: field(&quality.edition),
+            codec: field(&quality.codec),
+            resolution: quality.resolution,
+        }, quality.audio_only));
     let entry = Entry {
         item, progress_key: asset.progress_key(), timeline_file: None, subtitle_file: None,
-        personal_file: None,
+        personal_file: None, details,
     };
-    let row = Record { entry, identity, validator: None, checksum: None, removed: false };
-    state.edit(|rows| rows.push(row.clone()))?;
+    let mut row = Record { entry, identity, validator: None, checksum: None, removed: false };
+    let active = || current(ticket).is_ok_and(|player| {
+        matches!(&player.asset, Asset::Remote(live) if Arc::ptr_eq(live, &asset))
+    });
+    if let Err(error) = state.edit_while(|rows| rows.push(row.clone()), active) {
+        // Optional context must not displace a media row near the index cap.
+        if error != LIMIT || row.entry.details.take().is_none() {
+            return Err(error);
+        }
+        state.edit_while(|rows| rows.push(row.clone()), active)?;
+    }
     slot.launch(&store, &mut state, asset, row)
 }
 

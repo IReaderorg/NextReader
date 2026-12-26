@@ -880,7 +880,7 @@ use crate::domain::illustrated::{IllustratedOwner, IllustratedRead, IllustratedI
 use crate::domain::source_preferences::SourcePreferences;
 use crate::domain::source_health::SourceHealth;
 use crate::domain::update_policy::BookUpdatePolicy;
-use crate::domain::offline_media::{OfflineMedia, OfflineMediaStatus, PersonalCaptions};
+use crate::domain::offline_media::{OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions};
 use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
 use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
 use crate::domain::attachments::AttachmentCatalog;
@@ -1346,6 +1346,19 @@ pub fn offline_media_start(
     incognito: bool,
 ) -> Result<OfflineMedia, String> {
     crate::data::video_playback::offline::start(&dir, &ticket, &title, approved, incognito)
+}
+
+pub fn offline_media_start_episode(
+    dir: String,
+    ticket: String,
+    title: String,
+    approved: bool,
+    incognito: bool,
+    episode: OfflineEpisode,
+) -> Result<OfflineMedia, String> {
+    crate::data::video_playback::offline::start_episode(
+        &dir, &ticket, &title, approved, incognito, episode,
+    )
 }
 
 pub fn offline_media_resume(

@@ -308,6 +308,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation dco_decode_box_autoadd_next_translation(dynamic raw);
 
   @protected
+  OfflineEdition dco_decode_box_autoadd_offline_edition(dynamic raw);
+
+  @protected
+  OfflineEpisode dco_decode_box_autoadd_offline_episode(dynamic raw);
+
+  @protected
   OfflineMedia dco_decode_box_autoadd_offline_media(dynamic raw);
 
   @protected
@@ -1252,6 +1258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation dco_decode_next_translation(dynamic raw);
 
   @protected
+  OfflineEdition dco_decode_offline_edition(dynamic raw);
+
+  @protected
+  OfflineEpisode dco_decode_offline_episode(dynamic raw);
+
+  @protected
   OfflineMedia dco_decode_offline_media(dynamic raw);
 
   @protected
@@ -1371,6 +1383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NextTranslation? dco_decode_opt_box_autoadd_next_translation(dynamic raw);
+
+  @protected
+  OfflineEdition? dco_decode_opt_box_autoadd_offline_edition(dynamic raw);
 
   @protected
   OfflineMedia? dco_decode_opt_box_autoadd_offline_media(dynamic raw);
@@ -2388,6 +2403,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NextTranslation sse_decode_box_autoadd_next_translation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OfflineEdition sse_decode_box_autoadd_offline_edition(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OfflineEpisode sse_decode_box_autoadd_offline_episode(
     SseDeserializer deserializer,
   );
 
@@ -3658,6 +3683,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation sse_decode_next_translation(SseDeserializer deserializer);
 
   @protected
+  OfflineEdition sse_decode_offline_edition(SseDeserializer deserializer);
+
+  @protected
+  OfflineEpisode sse_decode_offline_episode(SseDeserializer deserializer);
+
+  @protected
   OfflineMedia sse_decode_offline_media(SseDeserializer deserializer);
 
   @protected
@@ -3815,6 +3846,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NextTranslation? sse_decode_opt_box_autoadd_next_translation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OfflineEdition? sse_decode_opt_box_autoadd_offline_edition(
     SseDeserializer deserializer,
   );
 
@@ -5072,6 +5108,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_next_translation(
     NextTranslation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_offline_edition(
+    OfflineEdition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_offline_episode(
+    OfflineEpisode self,
     SseSerializer serializer,
   );
 
@@ -6711,6 +6759,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_offline_edition(
+    OfflineEdition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_offline_episode(
+    OfflineEpisode self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_offline_media(OfflineMedia self, SseSerializer serializer);
 
   @protected
@@ -6896,6 +6956,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_next_translation(
     NextTranslation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_offline_edition(
+    OfflineEdition? self,
     SseSerializer serializer,
   );
 

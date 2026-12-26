@@ -2802,6 +2802,26 @@ Future<OfflineMedia> offlineMediaStart({
   return _one(value, OfflineMedia.fromJson);
 }
 
+// Episode context is optional on the existing start operation. A previous
+// server can ignore this display metadata without retrying the download.
+Future<OfflineMedia> offlineMediaStartEpisode({
+  required String dir,
+  required String ticket,
+  required String title,
+  required bool approved,
+  required bool incognito,
+  required OfflineEpisode episode,
+}) async => _one(
+  await httpApiClient.call('offline_media_start', {
+    'ticket': ticket,
+    'title': title,
+    'approved': approved,
+    'incognito': incognito,
+    'episode': episode.toJson(),
+  }),
+  OfflineMedia.fromJson,
+);
+
 Future<OfflineMedia> offlineMediaResume({
   required String dir,
   required String id,

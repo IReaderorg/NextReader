@@ -9,6 +9,63 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'video.dart';
 
+/// The engine supplies the edition fields from the selected playback ticket.
+class OfflineEdition {
+  final OfflineEpisode episode;
+  final String? language;
+  final String? edition;
+  final String? codec;
+  final int? resolution;
+
+  const OfflineEdition({
+    required this.episode,
+    this.language,
+    this.edition,
+    this.codec,
+    this.resolution,
+  });
+
+  @override
+  int get hashCode =>
+      episode.hashCode ^
+      language.hashCode ^
+      edition.hashCode ^
+      codec.hashCode ^
+      resolution.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OfflineEdition &&
+          runtimeType == other.runtimeType &&
+          episode == other.episode &&
+          language == other.language &&
+          edition == other.edition &&
+          codec == other.codec &&
+          resolution == other.resolution;
+}
+
+/// Optional display context. No source key or fetch address is required.
+class OfflineEpisode {
+  final String workTitle;
+  final int? season;
+  final int? episode;
+
+  const OfflineEpisode({required this.workTitle, this.season, this.episode});
+
+  @override
+  int get hashCode => workTitle.hashCode ^ season.hashCode ^ episode.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OfflineEpisode &&
+          runtimeType == other.runtimeType &&
+          workTitle == other.workTitle &&
+          season == other.season &&
+          episode == other.episode;
+}
+
 class OfflineMedia {
   final String id;
   final String title;
@@ -72,21 +129,27 @@ class OfflineMedia {
           hasTimeline == other.hasTimeline;
 }
 
-/// Read-only shelf information. Stored offline records remain unchanged and
-/// neither the stable episode identity nor a writable revision leaves Rust.
+/// Read-only shelf information. Neither the stable episode identity nor a
+/// writable revision leaves Rust.
 class OfflineMediaStatus {
   final OfflineMedia media;
   final int resumeMs;
   final int durationMs;
+  final OfflineEdition? details;
 
   const OfflineMediaStatus({
     required this.media,
     required this.resumeMs,
     required this.durationMs,
+    this.details,
   });
 
   @override
-  int get hashCode => media.hashCode ^ resumeMs.hashCode ^ durationMs.hashCode;
+  int get hashCode =>
+      media.hashCode ^
+      resumeMs.hashCode ^
+      durationMs.hashCode ^
+      details.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -95,7 +158,8 @@ class OfflineMediaStatus {
           runtimeType == other.runtimeType &&
           media == other.media &&
           resumeMs == other.resumeMs &&
-          durationMs == other.durationMs;
+          durationMs == other.durationMs &&
+          details == other.details;
 }
 
 /// Plain text and timing explicitly saved beside a local media download.

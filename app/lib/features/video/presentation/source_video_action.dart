@@ -509,6 +509,13 @@ class _VideoChoicesState extends State<_VideoChoices> {
         MaterialPageRoute(
           builder: (_) => VideoPlayerPage.source(
             title: episode.title.isEmpty ? selection.book.title : episode.title,
+            episode: selection.book.title.trim().isEmpty
+                ? null
+                : (
+                    workTitle: selection.book.title,
+                    season: episode.season,
+                    episode: episode.episode,
+                  ),
             edition: choice,
             editions: episode.choices,
             lease: current,
@@ -558,15 +565,6 @@ class _VideoChoicesState extends State<_VideoChoices> {
       }
     }
   }
-
-  String? _number(AppStrings s, PlaybackEpisode row) =>
-      switch ((row.season, row.episode)) {
-        (final int season, final int episode) =>
-          s.videoSeasonEpisode(s.formatNumber(season), s.formatNumber(episode)),
-        (final int season, null) => s.videoSeason(s.formatNumber(season)),
-        (null, final int episode) => s.videoEpisode(s.formatNumber(episode)),
-        _ => null,
-      };
 
   Widget _pickerHeader(BuildContext context) {
     final s = context.l10n;
@@ -761,7 +759,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                         if (index == 0) return _pickerHeader(context);
                         final original = _matches?[index - 1] ?? index - 1;
                         final row = _episodeAt(original);
-                        final number = _number(s, row);
+                        final number = videoEpisodeNumber(s, row.season, row.episode);
                         return Padding(
                           key: ValueKey(row.key),
                           padding: const EdgeInsets.only(bottom: Space.sm),

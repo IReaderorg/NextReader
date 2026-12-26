@@ -34,6 +34,31 @@ typedef MediaFile = ({
   int durationMs,
 });
 
+/// Display-only information. The approved playback lease still identifies
+/// the exact file and the engine decides which streams may be saved.
+typedef OfflineEpisode = ({String workTitle, int? season, int? episode});
+typedef OfflineEdition = ({
+  OfflineEpisode episode,
+  String? language,
+  String? edition,
+  String? codec,
+  int? resolution,
+});
+typedef MediaLibrary = ({
+  List<MediaFile> files,
+  Map<String, OfflineEdition> details,
+});
+
+abstract interface class EpisodeDownloads implements MediaDownloads {
+  Future<MediaLibrary> library({required bool includePositions});
+  Future<MediaFile> saveEpisode({
+    required PlaybackLease current,
+    required String title,
+    required OfflineEpisode episode,
+    required bool Function() approved,
+  });
+}
+
 abstract interface class MediaDownloads {
   Future<List<MediaFile>> list({bool includePositions = false});
   Future<MediaFile?> matching(PlaybackLease current);

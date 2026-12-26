@@ -1732,13 +1732,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "offline_media_start" => {
-            encode(api::offline_media_start(
-                dir(),
-                string(params, "ticket")?,
-                string(params, "title")?,
-                bool_of(params, "approved")?,
-                bool_of(params, "incognito")?,
-            )?)
+            let ticket = string(params, "ticket")?;
+            let title = string(params, "title")?;
+            let approved = bool_of(params, "approved")?;
+            let incognito = bool_of(params, "incognito")?;
+            if params.contains_key("episode") {
+                let episode = typed(params, "episode").map_err(|_| "video.invalid")?;
+                encode(api::offline_media_start_episode(
+                    dir(), ticket, title, approved, incognito, episode,
+                )?)
+            } else {
+                encode(api::offline_media_start(dir(), ticket, title, approved, incognito)?)
+            }
         }
         "offline_media_resume" => {
             encode(api::offline_media_resume(

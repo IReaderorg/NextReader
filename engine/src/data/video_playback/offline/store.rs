@@ -1,5 +1,6 @@
 use super::{
-    BUSY, LIMIT, OfflineMedia, STALE, STORAGE, VideoStream, issue, label, ownership, sidecar,
+    BUSY, LIMIT, OfflineEdition, OfflineMedia, STALE, STORAGE, VideoStream, display_edition,
+    issue, label, ownership, sidecar,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -40,6 +41,8 @@ pub(super) struct Entry {
     pub subtitle_file: Option<sidecar::FileRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub personal_file: Option<sidecar::FileRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<OfflineEdition>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -116,6 +119,10 @@ impl Index {
         index.validate()?;
         // A restart never sends a network request or reuses stale credentials.
         for row in &mut index.rows {
+            // Legacy files lack display context. Only restore safe labels.
+            let audio_only = row.entry.item.audio_only;
+            row.entry.details = row.entry.details.take()
+                .and_then(|details| display_edition(details, audio_only));
             if row.entry.item.state == "downloading" {
                 row.entry.item.state = "paused".into();
             }

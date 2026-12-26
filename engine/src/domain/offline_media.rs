@@ -31,12 +31,35 @@ pub struct PersonalCaptions {
     pub target: Option<String>,
 }
 
-/// Read-only shelf information. Stored offline records remain unchanged and
-/// neither the stable episode identity nor a writable revision leaves Rust.
+/// Optional display context. No source key or fetch address is required.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineEpisode {
+    #[serde(default)]
+    pub work_title: String,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+}
+
+/// The engine supplies the edition fields from the selected playback ticket.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineEdition {
+    pub episode: OfflineEpisode,
+    pub language: Option<String>,
+    pub edition: Option<String>,
+    pub codec: Option<String>,
+    pub resolution: Option<u32>,
+}
+
+/// Read-only shelf information. Neither the stable episode identity nor a
+/// writable revision leaves Rust.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfflineMediaStatus {
     pub media: OfflineMedia,
     pub resume_ms: u32,
     pub duration_ms: u32,
+    #[serde(default)]
+    pub details: Option<OfflineEdition>,
 }

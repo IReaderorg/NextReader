@@ -1561,6 +1561,22 @@ Future<OfflineMedia> offlineMediaStart({
   incognito: incognito,
 );
 
+Future<OfflineMedia> offlineMediaStartEpisode({
+  required String dir,
+  required String ticket,
+  required String title,
+  required bool approved,
+  required bool incognito,
+  required OfflineEpisode episode,
+}) => RustLib.instance.api.crateApiOfflineMediaStartEpisode(
+  dir: dir,
+  ticket: ticket,
+  title: title,
+  approved: approved,
+  incognito: incognito,
+  episode: episode,
+);
+
 Future<OfflineMedia> offlineMediaResume({
   required String dir,
   required String id,

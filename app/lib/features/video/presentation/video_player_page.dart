@@ -10,6 +10,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
+import '../domain/offline_media.dart' show OfflineEpisode;
 import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
@@ -21,6 +22,7 @@ import 'video_surface.dart';
 import 'video_player_options.dart';
 import 'video_destinations.dart';
 
+export 'offline_media_page.dart' show videoEpisodeNumber;
 export 'video_player_options.dart' show EditionInfo;
 
 /// Downloads and the player use the same local-only route. Browsing the
@@ -29,6 +31,7 @@ Future<void> showOfflineMedia(
   BuildContext context, {
   PlaybackLease? current,
   String? title,
+  OfflineEpisode? episode,
   String? host,
   Map<int, String> subtitleDownloads = const {},
   bool hasTimeline = false,
@@ -46,6 +49,7 @@ Future<void> showOfflineMedia(
       builder: (shelf) => OfflineMediaPage(
         current: current,
         title: title,
+        episode: episode,
         host: host,
         hasTimeline: hasTimeline,
         subtitleDownloads: subtitleDownloads,
@@ -69,6 +73,7 @@ Future<void> showOfflineMedia(
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
+      episode = null,
       offlineSubtitle = null,
       edition = null,
       editions = const [],
@@ -83,6 +88,7 @@ class VideoPlayerPage extends StatefulWidget {
     required String title,
     required PlaybackLease lease,
   }) : title = title,
+       episode = null,
        edition = null,
        editions = const [],
        switchEdition = null,
@@ -93,6 +99,7 @@ class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.source({
     super.key,
     required String title,
+    this.episode,
     required PlaybackEdition edition,
     required this.editions,
     required this.switchEdition,
@@ -105,6 +112,7 @@ class VideoPlayerPage extends StatefulWidget {
        lease = lease;
 
   final String? title;
+  final OfflineEpisode? episode;
   final String? offlineSubtitle;
   final PlaybackEdition? edition;
   final List<PlaybackEdition> editions;
@@ -414,9 +422,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   Future<void> _downloads({bool save = false}) async {
     if (_sealed || _retired || _switching || _offline) return;
-    if (save && (_lease == null || _edition?.downloadAllowed != true ||
-        _edition?.adaptive == true || _edition?.live == true ||
-        _edition?.replay == true)) return;
+    final lease = _lease;
+    final edition = _edition;
+    if (save && (lease?.closing != false || edition?.downloadAllowed != true ||
+        edition?.adaptive == true || edition?.live == true ||
+        edition?.replay == true)) return;
     try {
       await _controls.pause();
       if (_progress != null) {
@@ -429,15 +439,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       return;
     }
     if (!mounted || _leaving || _sealed || _retired || _switching ||
+        (save && (!identical(lease, _lease) || lease?.closing != false ||
+            edition != _edition)) ||
         ModalRoute.isCurrentOf(context) == false) return;
     await showOfflineMedia(
       context,
-      current: save ? _lease : null,
+      current: save ? lease : null,
       title: widget.title,
-      host: save ? _edition?.host : null,
+      episode: save ? widget.episode : null,
+      host: save ? edition?.host : null,
       hasTimeline: save && (!_timelineKnown ||
           _timeline.transcript.isNotEmpty || _timeline.markers.isNotEmpty),
-      subtitleDownloads: save ? _edition?.subtitleDownloads ?? const {} : const {},
+      subtitleDownloads: save ? edition?.subtitleDownloads ?? const {} : const {},
       active: () => mounted && !_sealed && !_incognito && !_retired && !_leaving,
     );
     if (mounted && _renewPending) _resumeRenewal();
