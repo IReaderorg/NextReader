@@ -110,6 +110,38 @@ class ReadingGoals {
           monthlyMinutes == other.monthlyMinutes;
 }
 
+class ReadingHour {
+  /// Older sessions retain an unknown start hour.
+  final int? localHour;
+  final int sessions;
+  final int readingMs;
+  final int listeningMs;
+
+  const ReadingHour({
+    this.localHour,
+    required this.sessions,
+    required this.readingMs,
+    required this.listeningMs,
+  });
+
+  @override
+  int get hashCode =>
+      localHour.hashCode ^
+      sessions.hashCode ^
+      readingMs.hashCode ^
+      listeningMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingHour &&
+          runtimeType == other.runtimeType &&
+          localHour == other.localHour &&
+          sessions == other.sessions &&
+          readingMs == other.readingMs &&
+          listeningMs == other.listeningMs;
+}
+
 class ReadingInsights {
   final int level;
   final ReadingRank rank;
@@ -209,6 +241,40 @@ enum ReadingRank {
   chapterScholar,
   libraryArchivist,
   grandChronicler,
+}
+
+/// Complete scope of a reset, including sessions outside the displayed period.
+class ReadingResetPlan {
+  final int sessions;
+  final int activeDays;
+
+  /// A valid archive can span more than u32::MAX seconds.
+  final PlatformInt64 seconds;
+  final String revision;
+
+  const ReadingResetPlan({
+    required this.sessions,
+    required this.activeDays,
+    required this.seconds,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode =>
+      sessions.hashCode ^
+      activeDays.hashCode ^
+      seconds.hashCode ^
+      revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingResetPlan &&
+          runtimeType == other.runtimeType &&
+          sessions == other.sessions &&
+          activeDays == other.activeDays &&
+          seconds == other.seconds &&
+          revision == other.revision;
 }
 
 class ReadingSession {

@@ -6,6 +6,7 @@ use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterQuery,
 };
+use nextreader_engine::domain::statistics::ReadingHour;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -62,6 +63,9 @@ pub(crate) struct StatsArgs {
     /// Override today's UTC date as days since 1970-01-01.
     #[arg(long,value_parser=clap::value_parser!(u32).range(0..=2_932_896))]
     day: Option<u32>,
+    /// Include reading and listening totals by local start hour for that day.
+    #[arg(long)]
+    hours: bool,
 }
 
 #[derive(Subcommand)]
@@ -162,6 +166,17 @@ pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
     // Labels come from individual books, whereas CLI stats are aggregate only.
     if let Some(insights) = result.get_mut("insights").and_then(Value::as_object_mut) {
         insights.remove("favoriteGenres");
+    }
+    if args.hours {
+        let rows = ctx.rpc("reading_hours", json!({"day": today}))?;
+        if rows.as_array().is_none_or(|rows| rows.len() > 25) {
+            return Err(super::contract());
+        }
+        let hours: Vec<ReadingHour> = serde_json::from_value(rows)?;
+        result
+            .as_object_mut()
+            .ok_or_else(super::contract)?
+            .insert("hours".into(), serde_json::to_value(hours)?);
     }
     Ok(result)
 }

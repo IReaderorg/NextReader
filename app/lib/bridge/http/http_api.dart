@@ -2223,6 +2223,41 @@ Future<ReadingStatistics> readingStatistics({
   ReadingStatistics.fromJson,
 );
 
+Future<List<ReadingHour>?> readingHours({
+  required String db,
+  required int day,
+}) async {
+  try {
+    return _many(
+      await httpApiClient.call('reading_hours', {'day': day}),
+      ReadingHour.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'reading_hours'") rethrow;
+    return null;
+  }
+}
+
+Future<ReadingResetPlan?> reviewReadingReset({required String db}) async {
+  try {
+    return _one(
+      await httpApiClient.call('review_reading_reset'),
+      ReadingResetPlan.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'review_reading_reset'") rethrow;
+    return null;
+  }
+}
+
+Future<bool> applyReadingReset({
+  required String db,
+  required String revision,
+}) async => await httpApiClient.call(
+  'apply_reading_reset',
+  {'revision': revision},
+) as bool;
+
 Future<void> setReadingGoals({
   required String db,
   required ReadingGoals goals,

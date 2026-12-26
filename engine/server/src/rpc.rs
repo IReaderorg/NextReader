@@ -1167,6 +1167,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::reading_statistics(db(), u32_of(params, "today")?)?)
         }
+        "reading_hours" => {
+            drop(collection_lock(state)?);
+            encode(api::reading_hours(db(), u32_of(params, "day")?)?)
+        }
+        "review_reading_reset" => {
+            drop(collection_lock(state)?);
+            encode(api::review_reading_reset(db())?)
+        }
+        "apply_reading_reset" => {
+            let _guard = collection_lock(state)?;
+            encode(api::apply_reading_reset(db(), string(params, "revision")?)?)
+        }
         "set_reading_goals" => {
             let _guard = lock(&state.db_lock);
             encode(api::set_reading_goals(

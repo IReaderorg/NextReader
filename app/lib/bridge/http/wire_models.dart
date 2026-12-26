@@ -3963,6 +3963,34 @@ class ReadingGoals {
   };
 }
 
+class ReadingHour {
+  final int? localHour;
+  final int sessions;
+  final int readingMs;
+  final int listeningMs;
+
+  const ReadingHour({
+    this.localHour,
+    required this.sessions,
+    required this.readingMs,
+    required this.listeningMs,
+  });
+
+  factory ReadingHour.fromJson(Map<String, dynamic> json) => ReadingHour(
+    localHour: (json['localHour'] as num?)?.toInt(),
+    sessions: (json['sessions'] as num).toInt(),
+    readingMs: (json['readingMs'] as num).toInt(),
+    listeningMs: (json['listeningMs'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'localHour': localHour,
+    'sessions': sessions,
+    'readingMs': readingMs,
+    'listeningMs': listeningMs,
+  };
+}
+
 class ReadingInsights {
   final int level;
   final ReadingRank rank;
@@ -4046,6 +4074,35 @@ class ReadingInsights {
     'badges': [for (final e in badges) e.toJson()],
     'favoriteGenres': favoriteGenres?.toList(),
     'currentlyReading': currentlyReading,
+  };
+}
+
+class ReadingResetPlan {
+  final int sessions;
+  final int activeDays;
+  final int seconds;
+  final String revision;
+
+  const ReadingResetPlan({
+    required this.sessions,
+    required this.activeDays,
+    required this.seconds,
+    required this.revision,
+  });
+
+  factory ReadingResetPlan.fromJson(Map<String, dynamic> json) =>
+      ReadingResetPlan(
+        sessions: (json['sessions'] as num).toInt(),
+        activeDays: (json['activeDays'] as num).toInt(),
+        seconds: (json['seconds'] as num).toInt(),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sessions': sessions,
+    'activeDays': activeDays,
+    'seconds': seconds,
+    'revision': revision,
   };
 }
 

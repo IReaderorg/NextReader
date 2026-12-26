@@ -44,6 +44,27 @@ pub struct ReadingDay {
     pub sessions: u32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingHour {
+    /// Older sessions retain an unknown start hour.
+    pub local_hour: Option<u32>,
+    pub sessions: u32,
+    pub reading_ms: u32,
+    pub listening_ms: u32,
+}
+
+/// Complete scope of a reset, including sessions outside the displayed period.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingResetPlan {
+    pub sessions: u32,
+    pub active_days: u32,
+    /// A valid archive can span more than u32::MAX seconds.
+    pub seconds: i64,
+    pub revision: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadingStatistics {

@@ -884,7 +884,9 @@ pub fn save_linked_cover(
     )
 }
 
-use crate::domain::statistics::{self, ReadingGoals, ReadingSession, ReadingStatistics};
+use crate::domain::statistics::{
+    self, ReadingGoals, ReadingHour, ReadingResetPlan, ReadingSession, ReadingStatistics,
+};
 
 pub fn record_reading(db: String, session: ReadingSession) -> Result<bool, String> {
     statistics::record_reading(&mut crate::data::statistics::open(&db)?, session)
@@ -892,6 +894,18 @@ pub fn record_reading(db: String, session: ReadingSession) -> Result<bool, Strin
 
 pub fn reading_statistics(db: String, today: u32) -> Result<ReadingStatistics, String> {
     statistics::reading_statistics(&mut crate::data::statistics::open(&db)?, today)
+}
+
+pub fn reading_hours(db: String, day: u32) -> Result<Vec<ReadingHour>, String> {
+    crate::data::statistics::reading_hours(&db, day)
+}
+
+pub fn review_reading_reset(db: String) -> Result<ReadingResetPlan, String> {
+    crate::data::statistics::review_reset(&db)
+}
+
+pub fn apply_reading_reset(db: String, revision: String) -> Result<bool, String> {
+    crate::data::statistics::apply_reset(&db, &revision)
 }
 
 pub fn set_reading_goals(db: String, goals: ReadingGoals) -> Result<(), String> {

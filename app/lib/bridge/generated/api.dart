@@ -1012,6 +1012,20 @@ Future<ReadingStatistics> readingStatistics({
   required int today,
 }) => RustLib.instance.api.crateApiReadingStatistics(db: db, today: today);
 
+Future<List<ReadingHour>> readingHours({
+  required String db,
+  required int day,
+}) => RustLib.instance.api.crateApiReadingHours(db: db, day: day);
+
+Future<ReadingResetPlan> reviewReadingReset({required String db}) =>
+    RustLib.instance.api.crateApiReviewReadingReset(db: db);
+
+Future<bool> applyReadingReset({
+  required String db,
+  required String revision,
+}) =>
+    RustLib.instance.api.crateApiApplyReadingReset(db: db, revision: revision);
+
 Future<void> setReadingGoals({
   required String db,
   required ReadingGoals goals,

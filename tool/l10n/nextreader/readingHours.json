@@ -1,0 +1,77 @@
+{
+  "readingHours.title": {
+    "en": "Activity by start hour",
+    "es": "Actividad por hora de inicio",
+    "fa": "فعالیت بر اساس ساعت شروع",
+    "ar": "النشاط حسب ساعة البدء"
+  },
+  "readingHours.hint": {
+    "en": "Each session counts in full under the local hour it started, even if it continued into later hours.",
+    "es": "Cada sesión se cuenta íntegramente en la hora local en que comenzó, aunque haya continuado en horas posteriores.",
+    "fa": "تمام مدت هر جلسه در ساعت محلی شروع آن محاسبه می‌شود، حتی اگر در ساعت‌های بعد هم ادامه یافته باشد.",
+    "ar": "تُحتسب مدة كل جلسة كاملة ضمن ساعة بدئها بالتوقيت المحلي، حتى لو استمرت لساعات لاحقة."
+  },
+  "readingHours.unavailable": {
+    "en": "This version of the library can’t show activity by hour.",
+    "es": "Esta versión de la biblioteca no permite ver la actividad por hora.",
+    "fa": "این نسخه از کتابخانه نمی‌تواند فعالیت ساعتی را نشان دهد.",
+    "ar": "لا يتيح هذا الإصدار من المكتبة عرض النشاط حسب الساعة."
+  },
+  "readingHours.unknown": {
+    "en": "Start hour unknown",
+    "es": "Hora de inicio desconocida",
+    "fa": "ساعت شروع نامشخص",
+    "ar": "ساعة البدء غير معروفة"
+  },
+  "readingHours.sessions": {
+    "en": {
+      "one": "{0} session",
+      "other": "{0} sessions"
+    },
+    "es": {
+      "one": "{0} sesión",
+      "other": "{0} sesiones"
+    },
+    "fa": {
+      "one": "{0} جلسه",
+      "other": "{0} جلسه"
+    },
+    "ar": {
+      "one": "جلسة واحدة ({0})",
+      "two": "جلستان ({0})",
+      "few": "{0} جلسات",
+      "many": "{0} جلسة",
+      "other": "{0} جلسة"
+    }
+  },
+  "readingHours.duration": {
+    "en": "{0} {1}",
+    "es": "{0} {1}",
+    "fa": "{0} و {1}",
+    "ar": "{0} و{1}"
+  },
+  "readingHours.brief": {
+    "en": "under a second",
+    "es": "menos de un segundo",
+    "fa": "کمتر از یک ثانیه",
+    "ar": "أقل من ثانية"
+  },
+  "readingHours.times": {
+    "en": "Reading {0} · Listening {1}",
+    "es": "Lectura {0} · Escucha {1}",
+    "fa": "مطالعه {0} · شنیدن {1}",
+    "ar": "قراءة {0} · استماع {1}"
+  },
+  "readingHours.resetReview": {
+    "en": "Sessions · {0}\nActive days · {1}\nTotal time · {2}\n\n{3}",
+    "es": "Sesiones · {0}\nDías activos · {1}\nTiempo total · {2}\n\n{3}",
+    "fa": "جلسه‌ها · {0}\nروزهای فعال · {1}\nزمان کل · {2}\n\n{3}",
+    "ar": "الجلسات · {0}\nالأيام النشطة · {1}\nالوقت الإجمالي · {2}\n\n{3}"
+  },
+  "readingHours.resetChanged": {
+    "en": "Your activity changed. Nothing was cleared. Review the latest totals before resetting.",
+    "es": "Tu actividad ha cambiado. No se ha borrado nada. Revisa los totales actuales antes de restablecer las estadísticas.",
+    "fa": "فعالیت شما تغییر کرده است. چیزی پاک نشد. پیش از بازنشانی، آمار جدید را مرور کنید.",
+    "ar": "تغيّر نشاطك. لم يُحذف شيء. راجع أحدث الإجماليات قبل إعادة الضبط."
+  }
+}

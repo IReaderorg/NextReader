@@ -1102,6 +1102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
 
   @protected
+  List<ReadingHour> dco_decode_list_reading_hour(dynamic raw);
+
+  @protected
   List<RefreshTarget> dco_decode_list_refresh_target(dynamic raw);
 
   @protected
@@ -1764,6 +1767,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingGoals dco_decode_reading_goals(dynamic raw);
 
   @protected
+  ReadingHour dco_decode_reading_hour(dynamic raw);
+
+  @protected
   ReadingInsights dco_decode_reading_insights(dynamic raw);
 
   @protected
@@ -1774,6 +1780,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingRank dco_decode_reading_rank(dynamic raw);
+
+  @protected
+  ReadingResetPlan dco_decode_reading_reset_plan(dynamic raw);
 
   @protected
   ReadingServer dco_decode_reading_server(dynamic raw);
@@ -3553,6 +3562,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
 
   @protected
+  List<ReadingHour> sse_decode_list_reading_hour(SseDeserializer deserializer);
+
+  @protected
   List<RefreshTarget> sse_decode_list_refresh_target(
     SseDeserializer deserializer,
   );
@@ -4409,6 +4421,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingGoals sse_decode_reading_goals(SseDeserializer deserializer);
 
   @protected
+  ReadingHour sse_decode_reading_hour(SseDeserializer deserializer);
+
+  @protected
   ReadingInsights sse_decode_reading_insights(SseDeserializer deserializer);
 
   @protected
@@ -4421,6 +4436,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingRank sse_decode_reading_rank(SseDeserializer deserializer);
+
+  @protected
+  ReadingResetPlan sse_decode_reading_reset_plan(SseDeserializer deserializer);
 
   @protected
   ReadingServer sse_decode_reading_server(SseDeserializer deserializer);
@@ -6669,6 +6687,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reading_hour(
+    List<ReadingHour> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_refresh_target(
     List<RefreshTarget> self,
     SseSerializer serializer,
@@ -7788,6 +7812,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_reading_goals(ReadingGoals self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reading_hour(ReadingHour self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reading_insights(
     ReadingInsights self,
     SseSerializer serializer,
@@ -7804,6 +7831,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reading_rank(ReadingRank self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_reset_plan(
+    ReadingResetPlan self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_reading_server(ReadingServer self, SseSerializer serializer);

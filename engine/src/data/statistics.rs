@@ -1,5 +1,9 @@
 //! The latest cumulative checkpoint for a session is its single source of truth.
+mod hours;
 pub(super) mod pending;
+mod reset;
+pub use hours::reading_hours;
+pub use reset::{apply_reset, review_reset};
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::statistics::{
     COMPLETION_THRESHOLD, DayTotals, MAX_SESSION_MS, ReadingGoals, ReadingSession, ReadingSnapshot,
@@ -148,6 +152,10 @@ pub(super) fn reading_key(conn: &Connection, id: u32) -> rusqlite::Result<Option
     )?
     .query_row([id], |r| r.get(0))
     .optional()
+}
+
+fn delete_sessions(conn: &Connection) -> rusqlite::Result<usize> {
+    conn.execute("DELETE FROM reading_sessions", [])
 }
 
 impl StatisticsRepository for SqliteLibrary {
@@ -322,9 +330,7 @@ impl StatisticsRepository for SqliteLibrary {
     }
 
     fn reset_sessions(&mut self) -> Result<(), String> {
-        self.connection()
-            .execute("DELETE FROM reading_sessions", [])
-            .map_err(db_error)?;
+        delete_sessions(self.connection()).map_err(db_error)?;
         Ok(())
     }
 }

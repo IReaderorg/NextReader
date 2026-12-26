@@ -166,6 +166,7 @@ fn dispatch_checked(
         | "apply_category_rules_reviewed"
         | "apply_category_rules"
         | "reading_statistics"
+        | "reading_hours"
         | "library_activity"
         | "library_activity_query"
         | "library_activity_window"

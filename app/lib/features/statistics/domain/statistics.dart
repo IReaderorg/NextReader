@@ -53,6 +53,28 @@ typedef ReadingStatistics = ({
   ReadingInsights? insights,
 });
 
+/// Durations for sessions that began in this local hour. An unknown
+/// start time is kept separate from midnight for older imported sessions.
+typedef ReadingHour = ({
+  int? localHour,
+  int sessions,
+  int readingMs,
+  int listeningMs,
+});
+
+typedef ReadingResetPlan = ({
+  int sessions,
+  int activeDays,
+  int seconds,
+  String revision,
+});
+
+abstract interface class DetailedReadingStats {
+  Future<List<ReadingHour>?> readingHours(int day);
+  Future<ReadingResetPlan?> reviewReset();
+  Future<bool> applyReset(String revision);
+}
+
 abstract interface class StatisticsRepository {
   Future<ReadingStatistics> readingStatistics(int today);
   Future<bool> recordReading(ReadingSession session);

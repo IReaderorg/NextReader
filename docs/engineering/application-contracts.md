@@ -116,6 +116,14 @@ corresponding `_upload` operations. The terminal has only the confirmed
 selected write. Old servers reject these requests. A rejected request
 never falls back to normal restore or all-books recovery.
 
+`reading_hours` groups one civil day's sessions by their recorded local
+start hour. The app and `stats --hours` separate reading from listening and
+keep a group for unknown times. `review_reading_reset` covers the full
+session log, including older entries outside the displayed year.
+`apply_reading_reset` returns false on a changed log. A server without
+review support retains the original confirmation. The terminal has no
+statistics reset operation.
+
 `drive_backup_choices` includes the file, available time and size, and
 an opaque account-bound revision. `drive_preview_choice` and
 `drive_delete_choice` require that revision. Deletion checks metadata before

@@ -18,6 +18,7 @@ import 'draft_guard.dart';
 import 'quotes_page.dart';
 
 part 'activity.dart';
+part 'day_hours.dart';
 part 'goals.dart';
 part 'reading_insights.dart';
 part 'summary.dart';
@@ -49,7 +50,46 @@ class _ReadingHubState extends State<ReadingHub> {
   int? _quoteCount;
   bool _quoteFailed = false;
   bool _failed = false;
-  bool _resetting = false;
+  Object? _resetRequest;
+  bool get _resetting => _resetRequest != null;
+  Object? _privacy;
+  int _session = 0;
+  ModalRoute<dynamic>? _confirmation;
+
+  DetailedReadingStats? get _details => switch (widget.repository) {
+    final DetailedReadingStats repository => repository,
+    _ => null,
+  };
+
+  void _dismissReview(ModalRoute<dynamic> route) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  void _invalidateReview() {
+    ++_session;
+    if (_confirmation case final route?) _dismissReview(route);
+    _confirmation = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final preferences = ReadingScope.maybeOf(context);
+    final scope = (
+      security,
+      security?.coverSession,
+      security?.sealed,
+      preferences,
+      preferences?.incognito,
+    );
+    if (_privacy != scope) {
+      _privacy = scope;
+      _invalidateReview();
+    }
+  }
 
   @override
   void initState() {
@@ -66,6 +106,7 @@ class _ReadingHubState extends State<ReadingHub> {
 
   @override
   void dispose() {
+    _invalidateReview();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -74,9 +115,10 @@ class _ReadingHubState extends State<ReadingHub> {
   void didUpdateWidget(ReadingHub oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.repository, widget.repository)) {
+      _invalidateReview();
       _value = null;
       _failed = false;
-      _resetting = false;
+      _resetRequest = null;
       _quoteCount = null;
       _quoteFailed = false;
       unawaited(_load());
@@ -169,41 +211,80 @@ class _ReadingHubState extends State<ReadingHub> {
   }
 
   Future<void> _reset() async {
-    if (_resetting || _value == null) return;
+    if (_resetting || _failed || _value == null) return;
     final repository = widget.repository;
+    final details = _details;
+    final generation = _session;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final incognito = ReadingScope.maybeOf(context)?.incognito;
     bool current() =>
         mounted &&
+        generation == _session &&
         identical(widget.repository, repository) &&
         identical(SecurityScope.maybeOf(context), security) &&
         security?.sealed != true &&
         security?.coverSession == session &&
+        ReadingScope.maybeOf(context)?.incognito == incognito &&
         ModalRoute.isCurrentOf(context) == true;
     if (!current()) return;
-    final labels = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      labels.resetStatisticsPrompt,
-      labels.insightResetDetail,
-      action: labels.reset,
-    );
-    if (!current() || !approved || _resetting) return;
-    ++_revision;
-    setState(() => _resetting = true);
+    final request = Object();
+    setState(() => _resetRequest = request);
     try {
-      await repository.clearReadingStatistics();
-      if (mounted && identical(widget.repository, repository)) {
+      final plan = await details?.reviewReset();
+      if (!mounted || !current()) return;
+      final labels = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        labels.resetStatisticsPrompt,
+        plan == null
+            ? labels.insightResetDetail
+            : labels.readingHoursResetReview(
+                plan.sessions,
+                plan.activeDays,
+                plan.seconds,
+              ),
+        action: labels.reset,
+        onRoute: (route) {
+          if (mounted && generation == _session) {
+            _confirmation = route;
+          } else {
+            _dismissReview(route);
+          }
+        },
+      );
+      if (!approved || !current() || _failed) return;
+      ++_revision;
+      // Only a missing capability at review permits the original reset.
+      // A stale or rejected reviewed write must never retry unconditionally.
+      if (plan == null) {
+        await repository.clearReadingStatistics();
+      } else if (!await details!.applyReset(plan.revision)) {
+        if (mounted && current()) {
+          notify(context, context.l10n.readingHoursResetChanged);
+          await _load();
+        }
+        return;
+      }
+      if (current()) {
         setState(() => _value = null);
         await _load();
+      } else if (mounted && identical(_resetRequest, request)) {
+        // A lock or navigation raced the write. Do not retain cleared totals
+        // or request history under the new session.
+        setState(() {
+          _value = null;
+          _failed = true;
+        });
       }
     } catch (_) {
-      if (mounted && identical(widget.repository, repository)) {
+      if (mounted && current()) {
         notify(context, context.l10n.insightResetFailed);
       }
     } finally {
-      if (mounted && identical(widget.repository, repository)) {
-        setState(() => _resetting = false);
+      if (mounted && identical(_resetRequest, request)) {
+        if (generation == _session) _confirmation = null;
+        setState(() => _resetRequest = null);
       }
     }
   }
@@ -259,7 +340,15 @@ class _ReadingHubState extends State<ReadingHub> {
               _Goals(value: data, onEdit: _goals),
               const SizedBox(height: Space.lg),
               if (data.days.isNotEmpty) ...[
-                _Activity(key: ValueKey(data.today), days: data.days),
+                _Activity(
+                  key: ValueKey(data.today),
+                  days: data.days,
+                  details: _failed ||
+                          ReadingScope.maybeOf(context)?.incognito == true ||
+                          SecurityScope.maybeOf(context)?.sealed == true
+                      ? null
+                      : _details,
+                ),
                 const SizedBox(height: Space.lg),
               ],
               if (data.insights case final profile?) ...[

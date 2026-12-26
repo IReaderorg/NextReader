@@ -1,8 +1,9 @@
 part of 'reading_hub.dart';
 
 class _Activity extends StatefulWidget {
-  const _Activity({super.key, required this.days});
+  const _Activity({super.key, required this.days, this.details});
   final List<ReadingDay> days;
+  final DetailedReadingStats? details;
   @override
   State<_Activity> createState() => _ActivityState();
 }
@@ -164,7 +165,7 @@ class _ActivityState extends State<_Activity> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  selected.seconds == 0
+                  selected.seconds == 0 && selected.sessions == 0
                       ? context.l10n.insightNoActivity
                       : context.l10n.insightActivityTotal(
                           context.l10n.insightDuration(selected.seconds),
@@ -177,6 +178,17 @@ class _ActivityState extends State<_Activity> {
                   textAlign: TextAlign.center,
                 ),
               ),
+              if (widget.details case final details?)
+                _DayHours(
+                  key: ValueKey((
+                    widget.days,
+                    selected.day,
+                    details,
+                    SecurityScope.maybeOf(context)?.coverSession,
+                  )),
+                  day: selected.day,
+                  repository: details,
+                ),
             ],
           );
         },

@@ -35,6 +35,7 @@ nextreader --profile demo book progress 2 --chapter 2 --progress 0.5
 nextreader --profile demo book flags 2 --chapter 1,2 --bookmarked true
 nextreader --profile demo history list
 nextreader --profile demo stats
+nextreader --profile demo --json stats --day 20000 --hours
 ```
 
 Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`. Sorting or filtering never renumbers chapters. Sort by `source`, `title`, `bookmarked` or `read` with optional `--descending`. Chapter filters support `read`, `unread`, `downloaded`, `bookmarked`, `locked` and `duplicate`. Duplicate headings are detected across the entire book before other filters and search.
@@ -43,7 +44,9 @@ Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`.
 
 For an illustrated chapter, add `--images` to list sequence numbers, UTF-16 text offsets, dimensions and byte counts. Pages use an item offset and `--page-size`. Save one picture with `book read ID --chapter N --image-sequence SEQUENCE --if-images REVISION -o page.png` using the exact sequence and revision from the listing. Sequences can start at zero and skip numbers. Use a new destination. Exit 5 means the image set changed or the destination already exists. Neither command changes progress.
 
-Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default comes from the CLI calendar. `library stats` shows inventory counts and `stats` shows reading activity and goals.
+Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default is today's UTC date. `library stats` shows inventory counts and `stats` shows reading activity and goals.
+
+Add `--hours` to include an `hours` array for the selected day. Each session counts in full toward its recorded local start hour. Rows report `sessions`, visual reading time in `readingMs` and listening time in `listeningMs`, both in raw milliseconds. Only populated hours appear, in ascending order from 0 through 23. Older sessions without a recorded hour appear together in a final row with `localHour` set to `null`.
 
 ### Review a chapter edit
 

@@ -17,7 +17,7 @@ extension ReadingGoalEdits on StatisticsRepository {
 
 /// One monotonic stopwatch, shared by reading and narration. A checkpoint
 /// always carries the cumulative duration for one chapter, mode and civil day.
-class ReadingClock implements StatisticsRepository {
+class ReadingClock implements StatisticsRepository, DetailedReadingStats {
   ReadingClock(
     this.repository, {
     int Function()? milliseconds,
@@ -131,10 +131,9 @@ class ReadingClock implements StatisticsRepository {
     _enqueue(active, current - _start);
   }
 
-  void _enqueue(_Activity active, int elapsed) {
-    if (elapsed < 5000) return;
-    final epoch = _generation;
-    final session = (
+  ReadingSession? _sample(_Activity active, int elapsed) {
+    if (elapsed < 5000) return null;
+    return (
       sessionId: _id,
       localHour: _localHour,
       bookId: active.place.bookId,
@@ -144,14 +143,22 @@ class ReadingClock implements StatisticsRepository {
       progress: _value.clamp(0.0, 1.0),
       listening: active.listening,
     );
-    _writes = _writes.then((_) async {
-      if (epoch != _generation || !_enabled) return;
-      try {
-        await repository.recordReading(session);
-      } catch (_) {
-        onError?.call();
-      }
-    });
+  }
+
+  void _enqueue(_Activity active, int elapsed) {
+    final session = _sample(active, elapsed);
+    if (session == null) return;
+    final epoch = _generation;
+    _writes = _writes.then((_) => _record(session, epoch));
+  }
+
+  Future<void> _record(ReadingSession session, int epoch) async {
+    if (epoch != _generation || !_enabled) return;
+    try {
+      await repository.recordReading(session);
+    } catch (_) {
+      onError?.call();
+    }
   }
 
   Future<void> checkpoint() {
@@ -169,6 +176,50 @@ class ReadingClock implements StatisticsRepository {
   Future<ReadingStatistics> readingStatistics(int today) async {
     await checkpoint();
     return repository.readingStatistics(today);
+  }
+
+  @override
+  Future<List<ReadingHour>?> readingHours(int day) async {
+    final owner = repository;
+    if (owner is! DetailedReadingStats) return null;
+    await checkpoint();
+    return (owner as DetailedReadingStats).readingHours(day);
+  }
+
+  @override
+  Future<ReadingResetPlan?> reviewReset() async {
+    final owner = repository;
+    if (owner is! DetailedReadingStats) return null;
+    await checkpoint();
+    return (owner as DetailedReadingStats).reviewReset();
+  }
+
+  @override
+  Future<bool> applyReset(String revision) {
+    final owner = repository;
+    if (_closed || owner is! DetailedReadingStats) return Future.value(false);
+    final epoch = _generation;
+    // Keep playback running. A checkpoint made during the reset must start
+    // a fresh interval so it cannot put pre-reset listening time back.
+    final active = _active;
+    ReadingSession? tail;
+    if (active != null) {
+      final now = _now();
+      if (readingDay(now) != _day) _snapshot();
+      final boundary = _elapsed();
+      tail = _sample(active, boundary - _start);
+      _begin(boundary, now);
+    }
+    final reset = _writes.then((_) async {
+      if (_closed || epoch != _generation) return false;
+      final applied = await (owner as DetailedReadingStats).applyReset(revision);
+      // A stale review made no change. Keep the unflushed interval too.
+      // An uncertain transport failure must never replay cleared activity.
+      if (!applied && tail != null) await _record(tail, epoch);
+      return applied;
+    });
+    _writes = reset.then<void>((_) {}, onError: (Object _) {});
+    return reset;
   }
 
   @override
