@@ -54,177 +54,415 @@ class _EditionComparison extends StatelessWidget {
   }
 }
 
-class _ReviewChapters extends StatelessWidget {
+enum _ReviewFilter {
+  all, ambiguous, unmatched, retained, manual, automatic, current,
+  offline, read, bookmarked, notes, appended;
+
+  String label(AppStrings s) => switch (this) {
+    all => s.all,
+    ambiguous => s.providerRecoverAmbiguous,
+    unmatched => s.migrationUnmatched,
+    retained => s.bookFlowMigrationRetained,
+    manual => s.bookFlowManualMatch,
+    automatic => s.migrationAutomatic,
+    current => s.currentChapter,
+    offline => s.offline,
+    read => s.read,
+    bookmarked => s.bookmarked,
+    notes => s.bookNotes,
+    appended => s.bookFlowMigrationAppended,
+  };
+}
+
+class _ReviewChapters extends StatefulWidget {
   const _ReviewChapters({
+    super.key,
     required this.review,
     required this.book,
     required this.origin,
     required this.onChoose,
+    required this.busy,
+    required this.onFiltered,
   });
   final MigrationReview review;
   final Book book;
   final MigrationOrigin origin;
   final ValueChanged<MigrationRow> onChoose;
+  final bool busy;
+  final ValueChanged<bool> onFiltered;
 
   @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
+  State<_ReviewChapters> createState() => _ReviewChaptersState();
+}
+
+class _ReviewChaptersState extends State<_ReviewChapters> {
+  static const _size = 50;
+  final _query = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _controls = GlobalKey();
+  Timer? _timer;
+  int _request = 0;
+  _ReviewFilter _filter = _ReviewFilter.all;
+  int _first = 0;
+  int _total = 0;
+  List<int> _page = const [];
+  bool _pending = false;
+  bool _filtered = false;
+
+  void clearFilters() {
+    if (!mounted || widget.busy || !_filtered) return;
+    final anchor = !_pending && _filter != _ReviewFilter.appended && _page.isNotEmpty
+        ? _page.first
+        : 0;
+    _query.clear();
+    _filter = _ReviewFilter.all;
+    _change(first: (anchor ~/ _size) * _size, navigate: true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _initialPage();
+  }
+
+  @override
+  void didUpdateWidget(_ReviewChapters old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.review.plan.rows, widget.review.plan.rows) ||
+        old.review.plan.token != widget.review.plan.token ||
+        old.book.chapter != widget.book.chapter) {
+      _timer?.cancel();
+      if (!_filtered) {
+        _initialPage();
+      } else {
+        _pending = true;
+        final request = ++_request;
+        final pixels = _scroll.hasClients ? _scroll.offset : 0.0;
+        scheduleMicrotask(() {
+          if (mounted && request == _request) {
+            unawaited(_find(request, restore: pixels));
+          }
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _initialPage() {
+    _total = widget.review.plan.rows.length;
+    if (_first >= _total) _first = _total == 0 ? 0 : ((_total - 1) ~/ _size) * _size;
+    _page = List.generate((_total - _first).clamp(0, _size).toInt(), (i) => _first + i);
+    _pending = false;
+  }
+
+  _ReviewFilter _status(MigrationRow row) {
+    if (widget.review.choices.containsKey(row.index)) {
+      return row.targetIndex == null ? _ReviewFilter.retained : _ReviewFilter.manual;
+    }
+    if (row.targetIndex != null) return _ReviewFilter.automatic;
+    return row.reason == 'ambiguous'
+        ? _ReviewFilter.ambiguous
+        : _ReviewFilter.unmatched;
+  }
+
+  bool _accept(MigrationRow row) => switch (_filter) {
+    _ReviewFilter.all => true,
+    _ReviewFilter.offline => row.available,
+    _ReviewFilter.read => row.wasRead,
+    _ReviewFilter.bookmarked => row.bookmarked,
+    _ReviewFilter.notes => row.notes > 0,
+    _ReviewFilter.current => row.index == widget.book.chapter,
+    _ => _status(row) == _filter,
+  };
+
+  void _change({int first = 0, bool typing = false, bool navigate = false}) {
+    if (widget.busy) return;
+    _timer?.cancel();
+    final request = ++_request;
+    final filtered = _filter != _ReviewFilter.all || _query.text.trim().isNotEmpty;
+    if (_filtered != filtered) {
+      _filtered = filtered;
+      widget.onFiltered(filtered);
+    }
+    setState(() {
+      _first = first;
+      if (_filtered) {
+        _pending = true;
+      } else {
+        _initialPage();
+      }
+    });
+    if (!_filtered) {
+      if (navigate) _position(request);
+      return;
+    }
+    final length = _filter == _ReviewFilter.appended
+        ? widget.review.plan.append.length
+        : widget.review.plan.rows.length;
+    if (typing && ChapterSearch.defer(length, _query.text)) {
+      _timer = Timer(ChapterSearch.delay, () => _find(request));
+    } else {
+      unawaited(_find(request, navigate: navigate));
+    }
+  }
+
+  void _position(int request, [double? restore]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || request != _request || !_scroll.hasClients) return;
+      if (restore != null) {
+        _scroll.jumpTo(restore.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+      } else if (_controls.currentContext case final controls?) {
+        unawaited(Scrollable.ensureVisible(controls));
+      } else {
+        _scroll.jumpTo(0);
+      }
+    });
+  }
+
+  // Keep only this page and the last page, so an edit removing the final
+  // match can fall back one page without retaining the entire result set.
+  Future<void> _find(int request, {double? restore, bool navigate = false}) async {
+    final plan = widget.review.plan;
+    final chapters = widget.review.details.chapters;
+    final append = _filter == _ReviewFilter.appended;
+    final count = append ? plan.append.length : plan.rows.length;
+    final search = ChapterSearch(_query.text);
+    final pattern = search.pattern;
+    final number = search.number;
+    final page = <int>[];
+    final last = <int>[];
+    var total = 0;
+    final budget = Stopwatch()..start();
+    for (var i = 0; i < count; i++) {
+      if (i % 128 == 0 && budget.elapsedMicroseconds >= 2500) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || request != _request) return;
+        budget.reset();
+      }
+      final row = append ? null : plan.rows[i];
+      if (row != null && !_accept(row)) continue;
+      final target = append ? plan.append[i] : row?.targetIndex;
+      final ordinal = row?.index ?? target!;
+      if (search.term.isNotEmpty && number != ordinal + 1 &&
+          !(row != null && pattern?.hasMatch(row.title) == true) &&
+          !(target != null && pattern?.hasMatch(chapters[target].title) == true)) {
+        continue;
+      }
+      if (total % _size == 0) last.clear();
+      last.add(i);
+      if (total >= _first && page.length < _size) page.add(i);
+      total++;
+    }
+    if (!mounted || request != _request) return;
+    setState(() {
+      _total = total;
+      _page = page.isEmpty ? last : page;
+      if (page.isEmpty) _first = total - last.length;
+      _pending = false;
+    });
+    if (restore != null || navigate) _position(request, restore);
+  }
+
+  Widget _overview(AppStrings s, TextTheme type) {
+    final review = widget.review;
     final plan = review.plan;
-    final type = Theme.of(context).textTheme;
-    return ListView.builder(
-      itemCount: plan.rows.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.all(Space.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _EditionComparison(
-                  book: book,
-                  origin: origin,
-                  target: (source: review.source, book: review.details.book),
-                ),
-                const SizedBox(height: Space.md),
-                Text(
-                  s.migrationSummary(
-                    plan.matched,
-                    plan.unmatched,
-                    plan.append.length,
-                  ),
-                  style: type.labelLarge,
-                ),
-                const SizedBox(height: Space.sm),
-                Text(s.migrationDetails, style: type.bodySmall),
-                if (plan.matched == 0) ...[
-                  const SizedBox(height: Space.sm),
-                  Text(
-                    SourceIssue.migrationMatch.label(s),
-                    style: type.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        }
-        final row = plan.rows[i - 1];
-        final target = row.targetIndex;
-        final details = [
-          if (row.available) s.offline,
-          if (row.wasRead) s.read,
-          if (row.bookmarked) s.bookmarked,
-          if (row.notes > 0) s.migrationNotes(row.notes),
-        ];
-        final match = target == null
-            ? s.migrationUnmatched
-            : s.migrationMatched(
-                s.healthChapterTitle(target + 1, review.details.chapters[target].title),
-              );
-        return ListTile(
-          key: ValueKey(row.index),
-          title: Text(s.healthChapterTitle(row.index + 1, row.title)),
-          subtitle: Text(
-            [match, if (details.isNotEmpty) details.join(' · ')].join('\n'),
+    return Padding(
+      padding: const EdgeInsets.all(Space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _EditionComparison(
+            book: widget.book,
+            origin: widget.origin,
+            target: (source: review.source, book: review.details.book),
           ),
-          trailing: Icon(target == null ? Icons.link_off : Icons.link),
-          onTap: () => onChoose(row),
-        );
+          const SizedBox(height: Space.md),
+          Text(
+            s.migrationSummary(plan.matched, plan.unmatched, plan.append.length),
+            style: type.labelLarge,
+          ),
+          const SizedBox(height: Space.sm),
+          Text(s.migrationDetails, style: type.bodySmall),
+          const SizedBox(height: Space.sm),
+          Text(s.migrationUndo, style: type.labelLarge),
+          Text(s.migrationUndoDetail, style: type.bodySmall),
+          if (plan.matched == 0) ...[
+            const SizedBox(height: Space.sm),
+            Text(
+              SourceIssue.migrationMatch.label(s),
+              style: type.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pager(AppStrings s) {
+    final enabled = !widget.busy && !_pending;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: s.migrationPickerPrevious,
+          onPressed: enabled && _first > 0
+              ? () => _change(first: _first - _size, navigate: true)
+              : null,
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _pending
+                  ? s.loading
+                  : _total == 0
+                  ? s.noMatchesFound
+                  : s.bookFlowMigrationRange(_first + 1, _first + _page.length, _total),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: s.nextPage,
+          onPressed: enabled && _first + _page.length < _total
+              ? () => _change(first: _first + _size, navigate: true)
+              : null,
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+      ],
+    );
+  }
+
+  Widget _tools(AppStrings s) => Padding(
+    key: _controls,
+    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+    child: Column(
+      children: [
+        TextField(
+          enabled: !widget.busy,
+          controller: _query,
+          textInputAction: TextInputAction.search,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          onChanged: (_) => _change(typing: true),
+          onSubmitted: (_) => _change(),
+          decoration: InputDecoration(
+            labelText: _filter == _ReviewFilter.appended
+                ? s.searchChapters
+                : s.bookFlowMigrationSearch,
+            suffixIcon: _query.text.isEmpty ? null : IconButton(
+              tooltip: s.clearSearch,
+              onPressed: () {
+                _query.clear();
+                _change();
+              },
+              icon: const Icon(Icons.clear_rounded),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: PopupMenuButton<_ReviewFilter>(
+                enabled: !widget.busy,
+                tooltip: s.filter,
+                initialValue: _filter,
+                onSelected: (filter) {
+                  if (!mounted || widget.busy || filter == _filter) return;
+                  _filter = filter;
+                  _change();
+                },
+                itemBuilder: (_) => [
+                  for (final option in _ReviewFilter.values)
+                    PopupMenuItem(
+                      value: option,
+                      child: Text(option.label(s)),
+                    ),
+                ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: Space.target),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.filter_list_rounded),
+                      const SizedBox(width: Space.sm),
+                      Expanded(child: Text(_filter.label(s))),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_filtered)
+              IconButton(
+                tooltip: s.clearFilters,
+                onPressed: widget.busy ? null : clearFilters,
+                icon: const Icon(Icons.filter_alt_off_rounded),
+              ),
+          ],
+        ),
+        _pager(s),
+      ],
+    ),
+  );
+
+  Widget _row(AppStrings s, int position) {
+    final review = widget.review;
+    if (_filter == _ReviewFilter.appended) {
+      final index = review.plan.append[position];
+      return ListTile(
+        key: ValueKey(('append', index)),
+        leading: const Icon(Icons.playlist_add_rounded),
+        title: Text(s.healthChapterTitle(index + 1, review.details.chapters[index].title)),
+        subtitle: Text(s.bookFlowMigrationAppended),
+      );
+    }
+    final row = review.plan.rows[position];
+    final target = row.targetIndex;
+    final details = [
+      if (row.index == widget.book.chapter) s.currentChapter,
+      if (row.available) s.offline,
+      if (row.wasRead) s.read,
+      if (row.bookmarked) s.bookmarked,
+      if (row.notes > 0) s.migrationNotes(row.notes),
+    ];
+    return ListTile(
+      key: ValueKey(row.index),
+      title: Text(s.healthChapterTitle(row.index + 1, row.title)),
+      subtitle: Text([
+        _status(row).label(s),
+        if (target != null)
+          s.migrationMatched(s.healthChapterTitle(target + 1, review.details.chapters[target].title)),
+        if (details.isNotEmpty) details.join(' · '),
+      ].join('\n')),
+      trailing: Icon(target == null ? Icons.link_off : Icons.link),
+      onTap: widget.busy ? null : () {
+        if (!_pending && !widget.busy && identical(review.plan.rows, widget.review.plan.rows)) {
+          widget.onChoose(row);
+        }
       },
     );
   }
-}
 
-class _MatchPicker extends StatefulWidget {
-  const _MatchPicker(this.review, this.row);
-  final MigrationReview review;
-  final MigrationRow row;
-
-  @override
-  State<_MatchPicker> createState() => _MatchPickerState();
-}
-
-class _MatchPickerState extends State<_MatchPicker> {
-  String filter = '';
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final manual = widget.review.choices.containsKey(widget.row.index);
-    final assigned = {
-      for (final entry in widget.review.choices.entries)
-        if (entry.key != widget.row.index && entry.value != null) entry.value!,
-    };
-    final rows = widget.review.details.chapters.indexed
-        .where((e) => e.$2.title.toLowerCase().contains(filter))
-        .toList();
+    final count = _pending ? 0 : _page.length;
+    final footer = _total > _size && !_pending;
     return ListView.builder(
-      shrinkWrap: true,
-      itemCount: rows.length + 3,
+      controller: _scroll,
+      itemCount: 2 + count + (footer ? 1 : 0),
       itemBuilder: (context, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.all(Space.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.bookFlowCurrentEdition),
-                Text(
-                  s.healthChapterTitle(widget.row.index + 1, widget.row.title),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: Space.md),
-                Text(s.bookFlowTargetEdition),
-                Text(widget.review.source.name),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  decoration: InputDecoration(
-                    labelText: s.searchChapters,
-                    prefixIcon: const Icon(Icons.search),
-                  ),
-                  onChanged: (text) =>
-                      setState(() => filter = text.trim().toLowerCase()),
-                ),
-              ],
-            ),
-          );
-        }
-        if (i == 1) {
-          return ListTile(
-            leading: const Icon(Icons.auto_fix_high),
-            selected: !manual,
-            title: Text(s.migrationAutomatic),
-            subtitle: widget.row.targetIndex == null || manual
-                ? null
-                : Text(
-                    s.healthChapterTitle(
-                      widget.row.targetIndex! + 1,
-                      widget.review.details.chapters[widget.row.targetIndex!].title,
-                    ),
-                  ),
-            onTap: () => Navigator.pop(context, -2),
-          );
-        }
-        if (i == 2) {
-          return ListTile(
-            leading: const Icon(Icons.link_off),
-            selected: manual && widget.row.targetIndex == null,
-            title: Text(s.migrationKeep),
-            onTap: () => Navigator.pop(context, -1),
-          );
-        }
-        final (index, chapter) = rows[i - 3];
-        return ListTile(
-          selected: manual && index == widget.row.targetIndex,
-          trailing: index == widget.row.targetIndex
-              ? const Icon(Icons.link_rounded)
-              : null,
-          title: Text(chapter.title),
-          leading: Text(s.formatNumber(index + 1)),
-          enabled: !assigned.contains(index),
-          subtitle: assigned.contains(index) ? Text(s.migrationAssigned) : null,
-          onTap: () => Navigator.pop(context, index),
-        );
+        if (i == 0) return _overview(s, Theme.of(context).textTheme);
+        if (i == 1) return _tools(s);
+        if (i == count + 2) return _pager(s);
+        return _row(s, _page[i - 2]);
       },
     );
   }

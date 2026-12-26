@@ -334,5 +334,59 @@
     "es": "Borrar la búsqueda para revisar la selección oculta ({0})",
     "fa": "برای مرور انتخاب‌های پنهان، جست‌وجو را پاک کنید ({0})",
     "ar": "امسح البحث لمراجعة الاختيارات المخفية ({0})"
+  },
+  "bookFlow.manualMatch": {
+    "en": "Manual match",
+    "es": "Coincidencia manual",
+    "fa": "تطبیق دستی",
+    "ar": "مطابقة يدوية"
+  },
+  "bookFlow.automaticTarget": {
+    "en": "Automatically matched to chapter #{0}. Choosing this target may change that match.",
+    "es": "Coincide automáticamente con el capítulo n.º {0}. Elegir este destino puede cambiar esa coincidencia.",
+    "fa": "به‌صورت خودکار با فصل {0} تطبیق داده شده است. انتخاب این فصل ممکن است آن تطبیق را تغییر دهد.",
+    "ar": "تمت المطابقة تلقائيًا مع الفصل رقم {0}. قد يغيّر اختيار هذا الفصل تلك المطابقة."
+  },
+  "bookFlow.manualTarget": {
+    "en": "Assigned to chapter #{0}. Change that match first.",
+    "es": "Asignado al capítulo n.º {0}. Cambia primero esa coincidencia.",
+    "fa": "به فصل {0} اختصاص داده شده است. ابتدا آن تطبیق را تغییر دهید.",
+    "ar": "مخصّص للفصل رقم {0}. غيّر تلك المطابقة أولًا."
+  },
+  "bookFlow.migrationRetained": {
+    "en": "Kept unmatched by choice",
+    "es": "Sin vincular por elección",
+    "fa": "با انتخاب شما بدون تطبیق می‌ماند",
+    "ar": "تُرك بلا مطابقة باختيارك"
+  },
+  "bookFlow.migrationRange": {
+    "en": "Rows {0}–{1} of {2}",
+    "es": "Filas {0}–{1} de {2}",
+    "fa": "ردیف‌های {0} تا {1} از {2}",
+    "ar": "الصفوف من {0} إلى {1} من أصل {2}"
+  },
+  "bookFlow.migrationSearch": {
+    "en": "Search both titles or an original chapter number (#12)",
+    "es": "Buscar en ambos títulos o por número original (#12)",
+    "fa": "جست‌وجو در هر دو عنوان یا با شمارهٔ فصل اصلی (#12)",
+    "ar": "البحث في العنوانين أو برقم الفصل الأصلي (#12)"
+  },
+  "bookFlow.migrationAppended": {
+    "en": "New chapters to append",
+    "es": "Capítulos nuevos que se añadirán al final",
+    "fa": "فصل‌های جدیدی که به انتها اضافه می‌شوند",
+    "ar": "فصول جديدة ستُضاف في النهاية"
+  },
+  "bookFlow.discardMigration": {
+    "en": "Your chapter matches and choices to keep chapters unmatched will be lost. The book will stay unchanged.",
+    "es": "Se perderán las coincidencias manuales y las decisiones de dejar capítulos sin vincular. El libro no cambiará.",
+    "fa": "تطبیق‌های دستی و انتخاب‌های شما برای بدون تطبیق ماندن فصل‌ها از دست می‌روند. کتاب تغییری نمی‌کند.",
+    "ar": "ستفقد المطابقات اليدوية واختيارات ترك الفصول بلا مطابقة. سيبقى الكتاب كما هو."
+  },
+  "bookFlow.migrationClear": {
+    "en": "Clear filters to review the whole book",
+    "es": "Quitar filtros para revisar todo el libro",
+    "fa": "برای مرور کل کتاب فیلترها را پاک کنید",
+    "ar": "امسح عوامل التصفية لمراجعة الكتاب بالكامل"
   }
 }

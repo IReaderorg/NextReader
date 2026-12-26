@@ -110,7 +110,8 @@ Future<void> _visitProvider(
   final entry = owner.registry.find(item.sourceId ?? '');
   final match = _providerMatch(item, entry);
   if (service == null || entry == null || match == null ||
-      (switchProvider && (!owner.canMigrate || !target.canSwitch))) {
+      (switchProvider && (!owner.canMigrate || !target.canSwitch ||
+          book.id != owner.book.id || state.bookId != owner.book.id))) {
     throw const ProviderLinkFailure(ProviderLinkIssue.stale);
   }
   final origins = List<String>.of(entry.source.effectiveOrigins);
@@ -121,6 +122,7 @@ Future<void> _visitProvider(
     // The owner remains active while a confirmation, details page, or
     // migration review covers it. An authorization loss ends this visit.
     if (!revoked && (!visible() || owner.settings.incognito ||
+        (switchProvider && security?.busy == true) ||
         !identical(_providerService(context, owner), service) ||
         !identical(owner.registry.find(entry.source.id), entry) ||
         !listEquals(entry.source.effectiveOrigins, origins) ||
@@ -215,6 +217,9 @@ Future<void> _visitProvider(
     owner.settings.removeListener(guard);
     security?.removeListener(guard);
     await changes.cancel();
-    if (changed && visible()) owner.onRecovered?.call();
+    if (changed && visible() &&
+        (!switchProvider || identical(_providerService(context, owner), service))) {
+      owner.onRecovered?.call();
+    }
   }
 }

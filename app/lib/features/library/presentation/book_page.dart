@@ -1022,8 +1022,26 @@ class _BookPageState extends State<BookPage> {
           _refresh();
         case 'providers':
         case 'migrate':
-          var current = await data;
-          if (!mounted) return;
+          if (_selection.active || !_canTransfer) return;
+          final route = ModalRoute.of(context);
+          final security = SecurityScope.maybeOf(context);
+          final session = security?.coverSession;
+          final settings = widget.settings;
+          final library = widget.library;
+          final id = book.id;
+          // A provider page or the migration dialog can cover this route.
+          // Only navigation and feedback require it to be topmost.
+          bool attached() => mounted && route?.isActive == true &&
+              book.id == id && identical(widget.library, library) &&
+              identical(widget.settings, settings) &&
+              identical(context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads, service) &&
+              identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
+              security?.coverSession == session && security?.sealed != true;
+          bool ready() => attached() && route?.isCurrent == true &&
+              security?.busy != true && !_selection.active;
+          var snapshot = data;
+          var current = await snapshot;
+          if (!mounted || !ready() || !identical(snapshot, data)) return;
           if (action == 'providers') {
             final repository = _providers;
             if (repository == null) return;
@@ -1040,22 +1058,33 @@ class _BookPageState extends State<BookPage> {
                 ),
               ),
             );
-            if (!mounted || migrate != true) return;
+            if (!mounted || migrate != true || !ready()) return;
             // A reviewed recovery may have changed the active link revision.
-            current = await data;
-            if (!mounted) return;
+            snapshot = data;
+            current = await snapshot;
+            if (!mounted || !ready() || !identical(snapshot, data)) return;
           }
           if (current.origin == null) return;
+          if (settings.incognito) {
+            notify(context, context.l10n.sourceAccessPrivate);
+            return;
+          }
+          final edition = _edition;
+          bool active() => attached() && !settings.incognito &&
+              security?.busy != true && _edition == edition;
           final changed = await showMigration(
             context,
             book: book,
             service: service,
             origin: current.origin!,
             revision: current.link?.revision,
+            active: active,
           );
-          if (mounted && changed) {
+          if (mounted && changed && attached()) {
             _refresh();
-            if (mounted) notify(context, context.l10n.bookLinksUpdated);
+            if (ready() && !settings.incognito) {
+              notify(context, context.l10n.bookLinksUpdated);
+            }
           }
         case 'queue':
           await showDownloads(context);

@@ -302,4 +302,52 @@ extension BookFlowStrings on AppStrings {
     'Clear search to review hidden selections ({0})',
     [formatNumber(count)],
   );
+
+  String get bookFlowManualMatch => _text(
+    'bookFlow.manualMatch',
+    'Manual match',
+  );
+
+  String bookFlowAutomaticTarget(int chapter) => _text(
+    'bookFlow.automaticTarget',
+    'Automatically matched to chapter #{0}. Choosing this target may change that match.',
+    [formatNumber(chapter)],
+  );
+
+  String bookFlowManualTarget(int chapter) => _text(
+    'bookFlow.manualTarget',
+    'Assigned to chapter #{0}. Change that match first.',
+    [formatNumber(chapter)],
+  );
+
+  String get bookFlowMigrationRetained => _text(
+    'bookFlow.migrationRetained',
+    'Kept unmatched by choice',
+  );
+
+  String bookFlowMigrationRange(int first, int last, int total) => _text(
+    'bookFlow.migrationRange',
+    'Rows {0}–{1} of {2}',
+    [formatNumber(first), formatNumber(last), formatNumber(total)],
+  );
+
+  String get bookFlowMigrationSearch => _text(
+    'bookFlow.migrationSearch',
+    'Search both titles or an original chapter number (#12)',
+  );
+
+  String get bookFlowMigrationAppended => _text(
+    'bookFlow.migrationAppended',
+    'New chapters to append',
+  );
+
+  String get bookFlowDiscardMigration => _text(
+    'bookFlow.discardMigration',
+    'Your chapter matches and choices to keep chapters unmatched will be lost. The book will stay unchanged.',
+  );
+
+  String get bookFlowMigrationClear => _text(
+    'bookFlow.migrationClear',
+    'Clear filters to review the whole book',
+  );
 }
