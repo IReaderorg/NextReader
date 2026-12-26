@@ -54,6 +54,31 @@ class VideoBroadcast {
           state == other.state;
 }
 
+/// A local projection or a pending decision. Never serializes media URLs.
+class VideoCatalog {
+  final List<VideoEpisode> episodes;
+  final VideoResolutionReview? review;
+  final bool audioOnly;
+
+  const VideoCatalog({
+    required this.episodes,
+    this.review,
+    required this.audioOnly,
+  });
+
+  @override
+  int get hashCode => episodes.hashCode ^ review.hashCode ^ audioOnly.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoCatalog &&
+          runtimeType == other.runtimeType &&
+          episodes == other.episodes &&
+          review == other.review &&
+          audioOnly == other.audioOnly;
+}
+
 class VideoCue {
   final int startMs;
   final int endMs;

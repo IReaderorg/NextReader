@@ -1557,6 +1557,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "video_source_subtitles" | "video_local_subtitles"
         | "wasm_source_video_preview" | "video_timeline"
         | "video_storyboard_frame" | "video_embedded_subtitles"
+        | "wasm_video_catalog" | "wasm_video_resolve_catalog"
         | "wasm_video_resolution_plan" | "wasm_video_resolve" | "wasm_video_resolve_cancel"
         | "offline_media_list" | "offline_media_library" | "offline_media_play" | "offline_media_matching"
         | "offline_personal_revision" | "offline_personal_load" | "offline_personal_save"
@@ -2211,6 +2212,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "operationId")?,
             )?)
         }
+        "wasm_video_catalog" => encode(api::wasm_video_catalog(
+            dir(),
+            typed(params, "selection")?,
+            string(params, "bookUrl")?,
+        )?),
+        "wasm_video_resolve_catalog" => encode(api::wasm_video_resolve_catalog(
+            dir(),
+            typed(params, "selection")?,
+            string(params, "bookUrl")?,
+            string(params, "token")?,
+            string(params, "operationId")?,
+            bool_of(params, "consent")?,
+        )?),
         "wasm_video_resolution_plan" => {
             encode(api::wasm_video_resolution_plan(
                 dir(),

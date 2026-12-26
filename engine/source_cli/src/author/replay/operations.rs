@@ -12,10 +12,17 @@ const BAD: &str = "invalid case request. Use ABI 1 fields or a supported version
 pub(super) const CATALOG_BUDGET: &str =
     "reader catalog replay exceeded 256 guest calls. Isolate a case with --case NAME";
 
+// Both routes share the anonymous resolve fixture and its origin restrictions.
+// The role selects the host entry point and is never sent to the guest.
+pub(super) enum Resolution {
+    Automatic(content::Request),
+    PlaybackIndex(content::Request),
+}
+
 pub(super) enum Command {
     Basic(SourceRequest),
     Content(content::Request),
-    Resolve(content::Request),
+    Resolve(Resolution),
     Media(Value),
     Page(Value),
     Discovery(Option<discovery::Query>),
@@ -45,11 +52,24 @@ impl Command {
                     .filter(|s| !s.trim().is_empty() && s.len() <= 4096).ok_or(BAD)?;
                 Ok(Self::ReaderChapter(key.to_owned()))
             }
+            "resolve" if value.get("role").is_some() => {
+                if version != Some(1) || value["role"] != "playback_index"
+                    || !fields(value, &["op", "version", "role", "work_key", "cursor"])
+                {
+                    return Err("use resolve v1 with role playback_index, work_key and optional cursor only");
+                }
+                let request = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
+                Ok(Self::Resolve(Resolution::PlaybackIndex(request)))
+            }
             "content" | "resolve" if version == Some(1) && fields(value, &[
                 "op", "version", "work_key", "cursor", "part_key", "asset_key",
             ]) => {
                 let request = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
-                Ok(if value["op"] == "resolve" { Self::Resolve(request) } else { Self::Content(request) })
+                Ok(if value["op"] == "resolve" {
+                    Self::Resolve(Resolution::Automatic(request))
+                } else {
+                    Self::Content(request)
+                })
             }
             "media" if version == Some(1)
                 && fields(value, &["op", "version", "work_key", "media_kind"])
@@ -151,7 +171,10 @@ impl Command {
                 json!({"kind":"reader_chapter", "version":1, "text":text, "images":images})
             }
             Self::Content(request) => json!(host.content(wasm, request, ctx)?),
-            Self::Resolve(request) => json!(host.resolve_content(wasm, request, ctx)?),
+            Self::Resolve(Resolution::Automatic(request)) => json!(host.resolve_content(wasm, request, ctx)?),
+            Self::Resolve(Resolution::PlaybackIndex(request)) => {
+                json!(host.resolve_playback_index(wasm, request, ctx)?)
+            }
             Self::Updates(request) => {
                 let changes = host.updates(wasm, request, ctx)?;
                 json!({

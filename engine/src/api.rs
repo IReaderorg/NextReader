@@ -1214,7 +1214,7 @@ use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema}
 use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
 use crate::domain::attachments::AttachmentCatalog;
 use crate::domain::source_accounts::{SourceAccountPrompt, SourceAccountResult};
-use crate::domain::video::{VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoResolutionReview, VideoTimeline, VideoPosition};
+use crate::domain::video::{VideoCatalog, VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoResolutionReview, VideoTimeline, VideoPosition};
 
 pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
     plugins::list(&dir)
@@ -2019,6 +2019,29 @@ pub fn wasm_attachment_cancel(
     operation_id: String,
 ) -> Result<(), String> {
     wasm_sources::attachments::cancel(&dir, &selection, &operation_id)
+}
+
+/// Read static episodes or obtain the review for an online catalog without IO to a source.
+pub fn wasm_video_catalog(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+) -> Result<Option<VideoCatalog>, String> {
+    wasm_sources::video::resolver::catalog(&dir, &selection, &book_url).map(Some)
+}
+
+/// Fetch an approved index only. Asset resolution and playback have separate grants.
+pub fn wasm_video_resolve_catalog(
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    token: String,
+    operation_id: String,
+    consent: bool,
+) -> Result<Vec<VideoEpisode>, String> {
+    wasm_sources::video::resolver::fetch_catalog(
+        &dir, &selection, &book_url, &token, &operation_id, consent,
+    )
 }
 
 pub fn wasm_video_resolution_plan(

@@ -4346,6 +4346,41 @@ Future<void> wasmAttachmentCancel({
   });
 }
 
+Future<VideoCatalog?> wasmVideoCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) async {
+  try {
+    final value = await httpApiClient.call('wasm_video_catalog', {
+      'selection': selection.toJson(),
+      'bookUrl': bookUrl,
+    });
+    return value == null ? null : _one(value, VideoCatalog.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message == "unknown RPC method 'wasm_video_catalog'") return null;
+    rethrow;
+  }
+}
+
+Future<List<VideoEpisode>> wasmVideoResolveCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String token,
+  required String operationId,
+  required bool consent,
+}) async => _many(
+  await httpApiClient.call('wasm_video_resolve_catalog', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'token': token,
+    'operationId': operationId,
+    'consent': consent,
+  }),
+  VideoEpisode.fromJson,
+);
+
 Future<VideoResolutionReview?> wasmVideoResolutionPlan({
   required String dir,
   required WasmSourceSelection selection,

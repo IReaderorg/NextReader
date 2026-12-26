@@ -292,8 +292,28 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<(Pi
     let mut count = 0;
     let mut picked = None;
     let mut progress = None;
+    let first = runtime.content(wasm, &query, ctx)?;
+    let (mut local, mut online) = if nextreader_source_host::content::playback_index(&first.work) {
+        if selected.is_none() && matches!(lookup, super::Lookup::Passive) {
+            // The old videos operation cannot approve a catalog request.
+            return Ok((episodes, None));
+        }
+        let Some(pages) = lookup.catalog_pages(grant, wasm, &first.work)? else {
+            return Ok((episodes, None));
+        };
+        (None, Some(pages))
+    } else {
+        if matches!(lookup, super::Lookup::CatalogFetch { .. }) { return Err(STALE.into()); }
+        (Some(first), None)
+    };
     for _ in 0..4 {
-        let response = runtime.content(wasm, &query, ctx)?;
+        let response = match &mut online {
+            Some(index) => index.pages.next().ok_or(INVALID)?,
+            None => match local.take() {
+                Some(first) => first,
+                None => runtime.content(wasm, &query, ctx)?,
+            },
+        };
         let work = response.work;
         for part in &work.parts {
             if !seen_parts.insert(part.key.as_str().to_owned()) {
@@ -325,6 +345,11 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<(Pi
                         &track.label, &track.language, &track.edition, &track.server,
                     );
                     let id = broadcast::selection(&binding, guide.as_ref(), track)?;
+                    // Old choices cannot silently select a replacement catalog.
+                    // Progress is still keyed by the original work and episode.
+                    let id = if let Some(index) = &online {
+                        super::sha256_hex(format!("{}{id}", index.fingerprint).as_bytes())
+                    } else { id };
                     let captions = url.as_ref().map(|u| subtitles(segment, u, None)).unwrap_or_default();
                     let entry = describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
                     if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
@@ -370,6 +395,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<(Pi
                             } else {
                                 runtime.content(wasm, &request, ctx)?
                             };
+                            if resolved.work.kind != work.kind || resolved.work.language != work.language {
+                                return Err(STALE.into());
+                            }
                             let resolved_part = resolved.work.parts.iter()
                                 .find(|it| it.key == part.key).ok_or(STALE)?;
                             let resolved_guide = Guide::read(&resolved.work, resolved_part)?;

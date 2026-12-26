@@ -113,6 +113,22 @@ extension VideoStrings on AppStrings {
       _text('video.audioTrack', 'Audio track');
   String get videoServers =>
       _text('video.servers', 'Playback options');
+  String get videoLoadEpisodes =>
+      _text('video.loadEpisodes', 'Load episodes');
+  String get videoEpisodeLookup => _text(
+    'video.episodeLookup',
+    'Review the sites this source will contact to load the episode list.',
+  );
+  String get videoEpisodeEmpty =>
+      _text('video.episodeEmpty', 'No episodes are available for this title.');
+  String videoEpisodeSites(String provider, List<String> origins) => _text(
+    'video.episodeSites',
+    'Allow {0} to load the episode list for this title? These sites can see your IP address and request.\n\n{1}\n\nYou’ll approve any later stream lookup and playback separately.',
+    [
+      '\u2066$provider\u2069',
+      origins.map((site) => '\u2066$site\u2069').join('\n'),
+    ],
+  );
   String get videoPartial =>
       _text('video.partial', 'Some playback options aren’t available.');
   String get videoDevice =>

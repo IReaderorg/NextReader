@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1688964679;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1490902681;
 
 // Section: executor
 
@@ -23312,6 +23312,43 @@ fn wire__crate__api__wasm_uninstall_source_impl(
         },
     )
 }
+fn wire__crate__api__wasm_video_catalog_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_video_catalog",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_selection =
+                <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
+            let api_book_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::wasm_video_catalog(api_dir, api_selection, api_book_url)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__wasm_video_resolution_plan_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -23437,6 +23474,52 @@ fn wire__crate__api__wasm_video_resolve_cancel_impl(
                         api_dir,
                         api_selection,
                         api_operation_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__wasm_video_resolve_catalog_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_video_resolve_catalog",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_selection =
+                <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
+            let api_book_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            let api_consent = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::wasm_video_resolve_catalog(
+                        api_dir,
+                        api_selection,
+                        api_book_url,
+                        api_token,
+                        api_operation_id,
+                        api_consent,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -29559,6 +29642,19 @@ impl SseDecode for Option<crate::domain::video::VideoBroadcast> {
     }
 }
 
+impl SseDecode for Option<crate::domain::video::VideoCatalog> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::video::VideoCatalog>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::domain::video::VideoPosition> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -33172,6 +33268,21 @@ impl SseDecode for crate::domain::video::VideoBroadcast {
     }
 }
 
+impl SseDecode for crate::domain::video::VideoCatalog {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_episodes = <Vec<crate::domain::video::VideoEpisode>>::sse_decode(deserializer);
+        let mut var_review =
+            <Option<crate::domain::video::VideoResolutionReview>>::sse_decode(deserializer);
+        let mut var_audioOnly = <bool>::sse_decode(deserializer);
+        return crate::domain::video::VideoCatalog {
+            episodes: var_episodes,
+            review: var_review,
+            audio_only: var_audioOnly,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::video::VideoCue {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -34629,14 +34740,16 @@ fn pde_ffi_dispatcher_primary_impl(
         618 => wire__crate__api__wasm_source_video_preview_impl(port, ptr, rust_vec_len, data_len),
         619 => wire__crate__api__wasm_source_videos_impl(port, ptr, rust_vec_len, data_len),
         620 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
-        621 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
-        622 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
-        623 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
-        624 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
-        625 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
-        626 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
-        627 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
-        628 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
+        621 => wire__crate__api__wasm_video_catalog_impl(port, ptr, rust_vec_len, data_len),
+        622 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
+        623 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
+        624 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
+        625 => wire__crate__api__wasm_video_resolve_catalog_impl(port, ptr, rust_vec_len, data_len),
+        626 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
+        627 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
+        628 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
+        629 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
+        630 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -42869,6 +42982,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::video::VideoBroadcast>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::video::VideoCatalog {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.episodes.into_into_dart().into_dart(),
+            self.review.into_into_dart().into_dart(),
+            self.audio_only.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::video::VideoCatalog
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::video::VideoCatalog>
+    for crate::domain::video::VideoCatalog
+{
+    fn into_into_dart(self) -> crate::domain::video::VideoCatalog {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::video::VideoCue {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -47935,6 +48070,16 @@ impl SseEncode for Option<crate::domain::video::VideoBroadcast> {
     }
 }
 
+impl SseEncode for Option<crate::domain::video::VideoCatalog> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::video::VideoCatalog>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::domain::video::VideoPosition> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -50403,6 +50548,15 @@ impl SseEncode for crate::domain::video::VideoBroadcast {
         <bool>::sse_encode(self.live_allowed, serializer);
         <bool>::sse_encode(self.seek_allowed, serializer);
         <String>::sse_encode(self.state, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::video::VideoCatalog {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::domain::video::VideoEpisode>>::sse_encode(self.episodes, serializer);
+        <Option<crate::domain::video::VideoResolutionReview>>::sse_encode(self.review, serializer);
+        <bool>::sse_encode(self.audio_only, serializer);
     }
 }
 

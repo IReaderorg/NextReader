@@ -161,6 +161,15 @@ operations use native and authenticated app HTTP transports. There is no
 scheduled retry or implicit terminal batch. Older hosts retain single-book
 controls and cannot substitute an unconditional write for a reviewed one.
 
+The optional local `wasm_video_catalog` operation returns episodes or a
+review for an online playback index. Only an unsupported older server may
+fall back to the existing offline operation. `wasm_video_resolve_catalog`
+requires the approved token, consent and a cancellable operation ID. It
+shares `wasm_video_resolve_cancel` with asset requests. Entries live in
+the bounded resolver cache for at most ten minutes. Expiry requires a
+fresh decision. A list grants no access to a player or independent
+extractor. HTTP denies these operations to LAN clients.
+
 The optional fields on `reading_statistics` add favorite-book genre counts,
 reading-time levels and local Reading Buddy rewards. Existing badge IDs,
 their wire order, rank and session-based genre labels remain available.

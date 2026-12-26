@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub const ID: &str = "source.content";
 pub const RESOLVE_ID: &str = "source.resolve";
 pub const ILLUSTRATED_ID: &str = "source.illustrated";
+pub const PLAYBACK_INDEX_ID: &str = "source.playback_index";
 pub const EXTRACTOR_ONLY_ID: &str = "source.extractor_only";
 pub const VERSION: u32 = 1;
 pub(crate) const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
@@ -171,14 +172,31 @@ fn illustrated_kind(work: &Work) -> bool {
     matches!(work.kind.as_str(), "manga" | "manhwa" | "manhua" | "comic" | "mixed" | "cbz")
 }
 
+fn playback_kind(work: &Work) -> bool {
+    matches!(work.kind.as_str(), "movie" | "series" | "anime" | "serial" | "audiobook" | "podcast" | "mixed")
+}
+
+const ILLUSTRATED: &str = "nextreader.illustrated";
+const PLAYBACK: &str = "nextreader.playback";
+
+fn online(metadata: &Metadata, name: &str) -> bool {
+    metadata.get(name).is_some_and(|entry| {
+        entry.version == VERSION
+            && entry.values.get("catalog").is_some_and(|value| value == "online")
+    })
+}
+
 /// An offline advertisement only. The caller still needs a reviewed
 /// installation and explicit permission before resolving the catalog.
 pub fn illustrated_index(work: &Work) -> bool {
     work.parts.is_empty() && illustrated_kind(work)
-        && work.metadata.get("nextreader.illustrated").is_some_and(|entry| {
-            entry.version == VERSION
-                && entry.values.get("catalog").is_some_and(|value| value == "online")
-        })
+        && online(&work.metadata, ILLUSTRATED) && !online(&work.metadata, PLAYBACK)
+}
+
+/// A work may request one catalog review. Its marker never approves a stream.
+pub fn playback_index(work: &Work) -> bool {
+    work.parts.is_empty() && playback_kind(work)
+        && online(&work.metadata, PLAYBACK) && !online(&work.metadata, ILLUSTRATED)
 }
 
 /// Chosen by the host after negotiation. Never accept a lookup mode from a
@@ -186,8 +204,9 @@ pub fn illustrated_index(work: &Work) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lookup {
     Standard,
-    OfflineIllustrated,
+    Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
+    ResolvePlayback,
 }
 
 pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {

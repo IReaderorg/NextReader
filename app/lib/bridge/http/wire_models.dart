@@ -9898,6 +9898,37 @@ class VideoBroadcast {
   };
 }
 
+class VideoCatalog {
+  final List<VideoEpisode> episodes;
+  final VideoResolutionReview? review;
+  final bool audioOnly;
+
+  const VideoCatalog({
+    required this.episodes,
+    this.review,
+    required this.audioOnly,
+  });
+
+  factory VideoCatalog.fromJson(Map<String, dynamic> json) => VideoCatalog(
+    episodes: [
+      for (final e in json['episodes'] as List)
+        VideoEpisode.fromJson(e as Map<String, dynamic>),
+    ],
+    review: json['review'] == null
+        ? null
+        : VideoResolutionReview.fromJson(
+            json['review'] as Map<String, dynamic>,
+          ),
+    audioOnly: json['audioOnly'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'episodes': [for (final e in episodes) e.toJson()],
+    'review': review?.toJson(),
+    'audioOnly': audioOnly,
+  };
+}
+
 class VideoCue {
   final int startMs;
   final int endMs;

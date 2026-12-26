@@ -694,12 +694,12 @@ impl WasmSourceHost {
                 error
             }
         })?;
-        let lookup = if contract.enabled.iter().any(|entry| {
-            entry.id == content::ILLUSTRATED_ID && entry.version == content::VERSION
-        }) {
-            content::Lookup::OfflineIllustrated
-        } else {
-            content::Lookup::Standard
+        let enabled = |name: &str| contract.enabled.iter().any(|entry| {
+            entry.id == name && entry.version == content::VERSION
+        });
+        let lookup = content::Lookup::Offline {
+            illustrated: enabled(content::ILLUSTRATED_ID),
+            playback: enabled(content::PLAYBACK_INDEX_ID),
         };
         let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
         crate::broadcast::require(&response.work, contract.enabled.iter().any(|entry| {
@@ -715,6 +715,24 @@ impl WasmSourceHost {
     /// its own policy. Listing, inspection and ordinary content stay offline.
     pub fn resolve_content(
         &self, wasm: &[u8], request: &content::Request, ctx: &mut SourceContext,
+    ) -> Result<content::Response, String> {
+        self.resolve_selected(wasm, request, ctx, false)
+    }
+
+    /// Resolve one page of the explicitly reviewed playback catalog. The caller
+    /// binds the offline marker, work and grant across pages. A mixed-role guest
+    /// cannot substitute an extractor or illustrated operation for this request.
+    pub fn resolve_playback_index(
+        &self, wasm: &[u8], request: &content::Request, ctx: &mut SourceContext,
+    ) -> Result<content::Response, String> {
+        if request.part_key.is_some() || request.asset_key.is_some() {
+            return Err("source.permission".into());
+        }
+        self.resolve_selected(wasm, request, ctx, true)
+    }
+
+    fn resolve_selected(
+        &self, wasm: &[u8], request: &content::Request, ctx: &SourceContext, playback: bool,
     ) -> Result<content::Response, String> {
         let command = content::resolve_command(request)?;
         let id = self.source_id.as_deref().ok_or("source.selection_required")?;
@@ -735,10 +753,19 @@ impl WasmSourceHost {
         if !enabled(content::ID) || !enabled(content::RESOLVE_ID) {
             return Err("source.unsupported".into());
         }
-        let lookup = if request.asset_key.is_some() || enabled("source.extractor") {
+        let lookup = if playback {
+            if !enabled(content::PLAYBACK_INDEX_ID) || features.extractor_only() {
+                return Err("source.unsupported".into());
+            }
+            content::Lookup::ResolvePlayback
+        } else if request.asset_key.is_some() || enabled("source.extractor") {
             content::Lookup::Standard
         } else if enabled(content::ILLUSTRATED_ID) {
             content::Lookup::ResolveIllustrated
+        } else if request.part_key.is_none() && enabled(content::PLAYBACK_INDEX_ID) {
+            // The generic author command can infer playback only when it is
+            // the sole supported work-level role, before invoking the guest.
+            content::Lookup::ResolvePlayback
         } else {
             return Err("source.permission".into());
         };

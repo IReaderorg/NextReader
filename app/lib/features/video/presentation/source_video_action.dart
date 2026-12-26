@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -53,7 +54,31 @@ typedef _Selection = ({
   VideoSource backend,
   RemoteBook book,
   List<PlaybackEpisode> episodes,
+  PlaybackCatalogReview? review,
 });
+
+Future<PlaybackCatalog> _catalog(VideoSource backend, Source source, Uri book) async {
+  final Object provider = backend;
+  if (provider is! PlaybackCatalogSource) {
+    return (episodes: await backend.videos(source, book), review: null);
+  }
+  final result = await provider.videoCatalog(source, book);
+  final review = result.review;
+  if (review == null) return result;
+  if (result.episodes.isNotEmpty || review.token.isEmpty ||
+      review.sourceId.isEmpty || review.origins.isEmpty) {
+    throw const SourceFailure(SourceIssue.invalidResponse);
+  }
+  return (
+    episodes: const <PlaybackEpisode>[],
+    review: (
+      token: review.token,
+      sourceId: review.sourceId,
+      origins: List<String>.unmodifiable(review.origins),
+      audioOnly: review.audioOnly,
+    ),
+  );
+}
 
 bool _audioOnly(List<PlaybackEpisode> episodes) =>
     episodes.isNotEmpty &&
@@ -115,14 +140,16 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         book.url.origin != entry.source.base.origin) {
       return null;
     }
-    final episodes = await backend.videos(entry.source, book.url);
-    if (episodes.isEmpty || !identical(registry.find(id), entry)) return null;
+    final catalog = await _catalog(backend, entry.source, book.url);
+    if ((catalog.episodes.isEmpty && catalog.review == null) ||
+        !identical(registry.find(id), entry)) return null;
     return (
       registry: registry,
       source: entry.source,
       backend: backend,
       book: book,
-      episodes: episodes,
+      episodes: catalog.episodes,
+      review: catalog.review,
     );
   }
 
@@ -162,11 +189,13 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       }
       final selection = snapshot.data;
       if (selection == null) return const SizedBox.shrink();
-      final audio = _audioOnly(selection.episodes);
+      final audio = selection.review?.audioOnly ?? _audioOnly(selection.episodes);
       final label = selection.episodes.any((item) => item.broadcast != null)
           ? s.videoGuide
           : audio
           ? s.bookListen
+          : selection.review != null
+          ? s.videoServers
           : selection.episodes.length == 1
           ? s.videoWatch
           : s.videoEpisodes;
@@ -247,7 +276,7 @@ class _VideoChoices extends StatefulWidget {
   State<_VideoChoices> createState() => _VideoChoicesState();
 }
 
-class _VideoChoicesState extends State<_VideoChoices> {
+class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserver {
   final _episodeScroll = ScrollController(keepScrollOffset: false);
   final _episodeFocus = FocusNode();
   final _headerKey = GlobalKey();
@@ -301,6 +330,15 @@ class _VideoChoicesState extends State<_VideoChoices> {
   bool get _searchable => _episodes.length >= 6;
   bool _busy = false;
   PlaybackIssue? _issue;
+  late PlaybackCatalogReview? _initialReview = widget.selection.review;
+  late bool _online = widget.selection.review != null;
+  late bool _needsLookup = widget.selection.review != null;
+  bool _loadingCatalog = false;
+  bool _asking = false;
+  ModalRoute<dynamic>? _approval;
+  StreamIterator<List<PlaybackEpisode>>? _catalogRows;
+  StreamSubscription<void>? _changes;
+  ({SecurityController? security, int? session, bool? incognito})? _privacy;
   StreamSubscription<List<PlaybackEdition>>? _pending;
   String? _resolving;
   int _revision = 0;
@@ -310,6 +348,10 @@ class _VideoChoicesState extends State<_VideoChoices> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _changes = widget.selection.registry.changes.listen((_) {
+      if (mounted && !_authorized) setState(_invalidate);
+    });
     _updatePicker();
     _scheduleBoundary();
   }
@@ -382,6 +424,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
   void _scheduleBoundary() {
     _schedule?.cancel();
     _scheduleChanged = false;
+    if (_online) return;
     DateTime? next;
     final now = DateTime.now();
     for (final item in _episodes) {
@@ -409,19 +452,73 @@ class _VideoChoicesState extends State<_VideoChoices> {
     unawaited(_pending?.cancel());
     _pending = null;
     _resolving = null;
+    if (!_loadingCatalog) return;
+    _loadingCatalog = _busy = _asking = false;
+    final rows = _catalogRows;
+    _catalogRows = null;
+    if (rows != null) unawaited(rows.cancel().catchError((Object _) {}));
+    final prompt = _approval;
+    _approval = null;
+    if (prompt != null) _dismiss(prompt);
+  }
+
+  void _dismiss(ModalRoute<dynamic> prompt) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (prompt.isActive) prompt.navigator?.removeRoute(prompt);
+    });
+  }
+
+  void _invalidate() {
+    _cancelResolution();
+    _initialReview = null;
+    _resolved.clear();
+    if (!_online && _authorized) return;
+    _schedule?.cancel();
+    _scheduleChanged = false;
+    _needsLookup = _online;
+    _issue = _authorized ? null : PlaybackIssue.permission;
+    _episodes = const [];
+    _search.clear();
+    _matches = null;
+    _anchor = null;
+    _revealedKey = null;
+    _updatePicker();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted && _loadingCatalog && state != AppLifecycleState.resumed) {
+      setState(_cancelResolution);
+    }
+  }
+
+  ({SecurityController? security, int? session, bool? incognito}) _scope() {
+    final security = SecurityScope.maybeOf(context);
+    return (
+      security: security,
+      session: security?.coverSession,
+      incognito: ReadingScope.maybeOf(context)?.incognito,
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_matches != null) _filter();
-    if (SecurityScope.maybeOf(context)?.sealed == true) {
+    final privacy = _scope();
+    final route = ModalRoute.of(context);
+    if ((_privacy != null && privacy != _privacy) || privacy.security?.sealed == true) {
+      _invalidate();
+    } else if (_loadingCatalog && !_asking && route?.isCurrent != true) {
       _cancelResolution();
     }
+    _privacy = privacy;
+    if (_matches != null) _filter();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _changes?.cancel();
     _episodeScroll.dispose();
     _episodeFocus.dispose();
     _search.dispose();
@@ -526,41 +623,92 @@ class _VideoChoicesState extends State<_VideoChoices> {
   }
 
   void _refreshIfDue() {
-    if (_scheduleChanged && !_busy && _resolving == null && _canOpen && _authorized) {
-      unawaited(_refresh());
+    if (!_online && _scheduleChanged && !_busy && _resolving == null && _canOpen && _authorized) {
+      unawaited(_refresh(automatic: true));
     }
   }
 
-  Future<void> _refresh() async {
-    if (_busy) return;
+  Future<void> _refresh({bool automatic = false, bool initialLoad = false}) async {
+    if (_busy || !_canOpen || (automatic && _online)) return;
     _cancelResolution();
     if (!_authorized) {
       setState(() => _issue = PlaybackIssue.permission);
       return;
     }
-    setState(() => _busy = true);
+    final request = _revision;
+    bool current() => mounted && request == _revision && _authorized &&
+        _canOpen && _privacy == _scope() &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    setState(() {
+      _busy = _loadingCatalog = true;
+      _issue = null;
+    });
     try {
       final selection = widget.selection;
-      final episodes = await selection.backend.videos(
-        selection.source,
-        selection.book.url,
-      );
-      if (!mounted) return;
-      if (!_authorized) {
-        setState(() => _issue = PlaybackIssue.permission);
-        return;
+      final initial = initialLoad ? _initialReview : null;
+      _initialReview = null;
+      final catalog = initial == null
+          ? await _catalog(selection.backend, selection.source, selection.book.url)
+          : (episodes: const <PlaybackEpisode>[], review: initial);
+      if (!current()) return;
+      var episodes = catalog.episodes;
+      final review = catalog.review;
+      if (review != null) {
+        _online = true;
+        if (automatic) {
+          setState(_invalidate);
+          return;
+        }
+        final provider = selection.backend as PlaybackCatalogSource;
+        var approved = false;
+        final rows = _catalogRows = StreamIterator(provider.resolveVideoCatalog(
+          selection.source, selection.book.url, review,
+          approve: (source, origins) async {
+            if (!current() || source != review.sourceId ||
+                !listEquals(origins, review.origins)) return false;
+            final s = context.l10n;
+            _asking = true;
+            try {
+              final consent = await confirmReaderAction(
+                context, s.videoLoadEpisodes,
+                s.videoEpisodeSites(source, review.origins),
+                action: s.videoLoadEpisodes,
+                onRoute: (route) {
+                  if (mounted && request == _revision) {
+                    _approval = route;
+                  } else {
+                    _dismiss(route);
+                  }
+                },
+              );
+              approved = consent && current();
+              return approved;
+            } finally {
+              if (request == _revision) {
+                _approval = null;
+                _asking = false;
+              }
+            }
+          },
+        ));
+        if (!await rows.moveNext() || !current() || !approved) return;
+        episodes = rows.current;
       }
       setState(() {
+        _online = review != null;
+        _needsLookup = false;
+        if (_online) _resolved.clear();
         _issue = null;
         _episodes = episodes;
+        _revealedKey = null;
         _updatePicker();
-        _filter();
+        _refilterPicker();
       });
       _scheduleBoundary();
     } catch (error) {
-      _failed(error);
+      if (current()) _failed(error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && request == _revision) setState(_cancelResolution);
     }
   }
 
@@ -612,11 +760,8 @@ class _VideoChoicesState extends State<_VideoChoices> {
     }
     final selection = widget.selection;
     final backend = selection.backend;
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
-    bool currentSession() => _canOpen &&
-        identical(security, SecurityScope.maybeOf(context)) &&
-        session == security?.coverSession;
+    final session = _scope();
+    bool currentSession() => _canOpen && session == _scope();
     if (choice.deferred && backend is VideoOptionSource) {
       _expand(backend, choice);
       return;
@@ -869,13 +1014,14 @@ class _VideoChoicesState extends State<_VideoChoices> {
     final s = context.l10n;
     final theme = Theme.of(context);
     final issue = _issue;
+    final review = _needsLookup && issue == null;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.selection.book.title),
         actions: [
           IconButton(
             tooltip: s.refresh,
-            onPressed: _busy ? null : _refresh,
+            onPressed: _busy || !_authorized ? null : _refresh,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -907,7 +1053,9 @@ class _VideoChoicesState extends State<_VideoChoices> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.video_file_outlined,
+                              widget.selection.review?.audioOnly == true
+                                  ? Icons.headphones_rounded
+                                  : Icons.video_file_outlined,
                               color: theme.colorScheme.onSurfaceVariant,
                               size: 44,
                             ),
@@ -915,19 +1063,24 @@ class _VideoChoicesState extends State<_VideoChoices> {
                             Text(
                               switch (issue) {
                                 PlaybackIssue.expired => s.videoExpired,
-                                PlaybackIssue.permission => s.videoPermission,
-                                PlaybackIssue.unsupported => s.videoUnsupported,
-                                PlaybackIssue.busy => s.videoBusy,
-                                PlaybackIssue.unavailable => s.videoUnavailable,
-                                null => s.videoNoEpisodes,
+                                PlaybackIssue.permission => _online ? s.sourcePermissionDenied : s.videoPermission,
+                                PlaybackIssue.unsupported => _online ? s.sourceUnsupportedFormat : s.videoUnsupported,
+                                PlaybackIssue.busy => _online ? s.safeSourceBusy : s.videoBusy,
+                                PlaybackIssue.unavailable => _online ? s.safeSourceFailed : s.videoUnavailable,
+                                null => review
+                                    ? s.videoEpisodeLookup
+                                    : _online ? s.videoEpisodeEmpty : s.videoNoEpisodes,
                               },
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: Space.lg),
-                            FilledButton.tonal(
-                              onPressed: _busy ? null : _refresh,
-                              child: Text(s.retry),
-                            ),
+                            if (_authorized)
+                              FilledButton.tonal(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _refresh(initialLoad: review),
+                                child: Text(review ? s.videoLoadEpisodes : s.retry),
+                              ),
                           ],
                         ),
                       ),

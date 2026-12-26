@@ -329,6 +329,30 @@
     "fa": "مسیر صدا",
     "ar": "المسار الصوتي"
   },
+  "video.loadEpisodes": {
+    "en": "Load episodes",
+    "es": "Cargar episodios",
+    "fa": "بارگیری قسمت‌ها",
+    "ar": "تحميل الحلقات"
+  },
+  "video.episodeLookup": {
+    "en": "Review the sites this source will contact to load the episode list.",
+    "es": "Revisa los sitios a los que se conectará esta fuente para cargar la lista de episodios.",
+    "fa": "سایت‌هایی را که این منبع برای بارگیری فهرست قسمت‌ها به آن‌ها متصل می‌شود، بررسی کنید.",
+    "ar": "راجع المواقع التي سيتصل بها هذا المصدر لتحميل قائمة الحلقات."
+  },
+  "video.episodeEmpty": {
+    "en": "No episodes are available for this title.",
+    "es": "No hay episodios disponibles para este título.",
+    "fa": "هیچ قسمتی برای این عنوان در دسترس نیست.",
+    "ar": "لا توجد حلقات متاحة لهذا العنوان."
+  },
+  "video.episodeSites": {
+    "en": "Allow {0} to load the episode list for this title? These sites can see your IP address and request.\n\n{1}\n\nYou’ll approve any later stream lookup and playback separately.",
+    "es": "¿Permitir que {0} cargue la lista de episodios de este título? Estos sitios pueden ver tu dirección IP y tu solicitud.\n\n{1}\n\nSi luego buscas opciones de reproducción o inicias la reproducción, se te pedirá permiso para cada acción.",
+    "fa": "به {0} اجازه می‌دهید فهرست قسمت‌های این عنوان را بارگیری کند؟ این سایت‌ها می‌توانند نشانی IP و درخواست شما را ببینند.\n\n{1}\n\nبرای یافتن پیوند پخش و شروع پخش، هر بار جداگانه از شما اجازه گرفته می‌شود.",
+    "ar": "هل تسمح لـ {0} بتحميل قائمة حلقات هذا العنوان؟ يمكن لهذه المواقع رؤية عنوان IP الخاص بك وطلبك.\n\n{1}\n\nسيُطلب منك إذن منفصل عند البحث عن روابط البث وعند بدء التشغيل."
+  },
   "video.servers": {
     "en": "Playback options",
     "es": "Opciones de reproducción",

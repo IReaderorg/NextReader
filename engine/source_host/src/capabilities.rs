@@ -30,6 +30,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::content::ID, crate::content::VERSION),
     (crate::content::RESOLVE_ID, crate::content::VERSION),
     (crate::content::ILLUSTRATED_ID, crate::content::VERSION),
+    (crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
@@ -67,7 +68,9 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         ("host.http.write" | "host.http.cookies" | "host.http.bearer" |
             "host.http.sse" | "host.http.websocket", 1) => &[("host.http", 2)],
         (crate::accounts::ID, 1) => &[("host.http", 2), ("host.http.bearer", 1)],
-        (crate::content::ILLUSTRATED_ID, 1) => &[(crate::content::RESOLVE_ID, 1)],
+        (crate::content::ILLUSTRATED_ID | crate::content::PLAYBACK_INDEX_ID, 1) => {
+            &[(crate::content::RESOLVE_ID, 1)]
+        }
         (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
         ("source.extractor" | "source.metadata" | crate::broadcast::ID
             | crate::content::RESOLVE_ID | crate::storyboard::ID, 1) => &[(crate::content::ID, 1)],
@@ -152,7 +155,8 @@ pub fn negotiate(
     }) || report.extractor_only() && report.enabled.iter().any(|entry| matches!(
         entry.id.as_str(),
         "source.filters" | "source.page" | "source.media" | "source.metadata"
-            | crate::content::ILLUSTRATED_ID | crate::discovery::ID | crate::updates::ID
+            | crate::content::ILLUSTRATED_ID | crate::content::PLAYBACK_INDEX_ID
+            | crate::discovery::ID | crate::updates::ID
     )) {
         return Err(INCOMPATIBLE.into());
     }

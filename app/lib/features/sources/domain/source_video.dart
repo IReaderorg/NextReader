@@ -45,6 +45,29 @@ typedef PlaybackEpisode = ({
   List<PlaybackEdition> choices,
 });
 
+typedef PlaybackCatalogReview = ({
+  String token,
+  String sourceId,
+  List<String> origins,
+  bool audioOnly,
+});
+
+typedef PlaybackCatalog = ({
+  List<PlaybackEpisode> episodes,
+  PlaybackCatalogReview? review,
+});
+
+/// Offline inspection returns either the episodes or an offer to load them.
+/// Approval covers only this provider's catalog. Tracks keep their own review.
+abstract interface class PlaybackCatalogSource {
+  Future<PlaybackCatalog> videoCatalog(Source source, Uri book);
+
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source, Uri book, PlaybackCatalogReview review, {
+    required Future<bool> Function(String sourceId, List<String> origins) approve,
+  });
+}
+
 enum PlaybackIssue { expired, permission, unsupported, busy, unavailable }
 
 class PlaybackFailure implements Exception {

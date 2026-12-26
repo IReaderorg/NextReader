@@ -118,7 +118,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1688964679;
+  int get rustContentHash => 1490902681;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3751,6 +3751,12 @@ abstract class RustLibApi extends BaseApi {
     required String sourceId,
   });
 
+  Future<VideoCatalog?> crateApiWasmVideoCatalog({
+    required String dir,
+    required WasmSourceSelection selection,
+    required String bookUrl,
+  });
+
   Future<VideoResolutionReview?> crateApiWasmVideoResolutionPlan({
     required String dir,
     required WasmSourceSelection selection,
@@ -3773,6 +3779,15 @@ abstract class RustLibApi extends BaseApi {
     required String dir,
     required WasmSourceSelection selection,
     required String operationId,
+  });
+
+  Future<List<VideoEpisode>> crateApiWasmVideoResolveCatalog({
+    required String dir,
+    required WasmSourceSelection selection,
+    required String bookUrl,
+    required String token,
+    required String operationId,
+    required bool consent,
   });
 
   Future<void> crateApiWebdavFinish({
@@ -26653,6 +26668,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<VideoCatalog?> crateApiWasmVideoCatalog({
+    required String dir,
+    required WasmSourceSelection selection,
+    required String bookUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_box_autoadd_wasm_source_selection(selection, serializer);
+          sse_encode_String(bookUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 621,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_video_catalog,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmVideoCatalogConstMeta,
+        argValues: [dir, selection, bookUrl],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmVideoCatalogConstMeta => const TaskConstMeta(
+    debugName: "wasm_video_catalog",
+    argNames: ["dir", "selection", "bookUrl"],
+  );
+
+  @override
   Future<VideoResolutionReview?> crateApiWasmVideoResolutionPlan({
     required String dir,
     required WasmSourceSelection selection,
@@ -26670,7 +26721,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 621,
+            funcId: 622,
             port: port_,
           );
         },
@@ -26717,7 +26768,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 622,
+            funcId: 623,
             port: port_,
           );
         },
@@ -26771,7 +26822,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 623,
+            funcId: 624,
             port: port_,
           );
         },
@@ -26793,6 +26844,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<VideoEpisode>> crateApiWasmVideoResolveCatalog({
+    required String dir,
+    required WasmSourceSelection selection,
+    required String bookUrl,
+    required String token,
+    required String operationId,
+    required bool consent,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_box_autoadd_wasm_source_selection(selection, serializer);
+          sse_encode_String(bookUrl, serializer);
+          sse_encode_String(token, serializer);
+          sse_encode_String(operationId, serializer);
+          sse_encode_bool(consent, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 625,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_video_episode,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmVideoResolveCatalogConstMeta,
+        argValues: [dir, selection, bookUrl, token, operationId, consent],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmVideoResolveCatalogConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_video_resolve_catalog",
+        argNames: [
+          "dir",
+          "selection",
+          "bookUrl",
+          "token",
+          "operationId",
+          "consent",
+        ],
+      );
+
+  @override
   Future<void> crateApiWebdavFinish({
     required String db,
     required String previewId,
@@ -26808,7 +26909,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 624,
+            funcId: 626,
             port: port_,
           );
         },
@@ -26848,7 +26949,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 625,
+            funcId: 627,
             port: port_,
           );
         },
@@ -26878,7 +26979,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 626,
+            funcId: 628,
             port: port_,
           );
         },
@@ -26906,7 +27007,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 627,
+            funcId: 629,
             port: port_,
           );
         },
@@ -26944,7 +27045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 628,
+            funcId: 630,
             port: port_,
           );
         },
@@ -28005,6 +28106,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   VideoBroadcast dco_decode_box_autoadd_video_broadcast(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_video_broadcast(raw);
+  }
+
+  @protected
+  VideoCatalog dco_decode_box_autoadd_video_catalog(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_video_catalog(raw);
   }
 
   @protected
@@ -31612,6 +31719,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoCatalog? dco_decode_opt_box_autoadd_video_catalog(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_video_catalog(raw);
+  }
+
+  @protected
   VideoPosition? dco_decode_opt_box_autoadd_video_position(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_video_position(raw);
@@ -34242,6 +34355,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoCatalog dco_decode_video_catalog(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return VideoCatalog(
+      episodes: dco_decode_list_video_episode(arr[0]),
+      review: dco_decode_opt_box_autoadd_video_resolution_review(arr[1]),
+      audioOnly: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
   VideoCue dco_decode_video_cue(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -36065,6 +36191,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_video_broadcast(deserializer));
+  }
+
+  @protected
+  VideoCatalog sse_decode_box_autoadd_video_catalog(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_video_catalog(deserializer));
   }
 
   @protected
@@ -41409,6 +41543,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoCatalog? sse_decode_opt_box_autoadd_video_catalog(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_video_catalog(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   VideoPosition? sse_decode_opt_box_autoadd_video_position(
     SseDeserializer deserializer,
   ) {
@@ -44633,6 +44780,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoCatalog sse_decode_video_catalog(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_episodes = sse_decode_list_video_episode(deserializer);
+    var var_review = sse_decode_opt_box_autoadd_video_resolution_review(
+      deserializer,
+    );
+    var var_audioOnly = sse_decode_bool(deserializer);
+    return VideoCatalog(
+      episodes: var_episodes,
+      review: var_review,
+      audioOnly: var_audioOnly,
+    );
+  }
+
+  @protected
   VideoCue sse_decode_video_cue(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_startMs = sse_decode_u_32(deserializer);
@@ -46547,6 +46709,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_video_broadcast(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_video_catalog(
+    VideoCatalog self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_video_catalog(self, serializer);
   }
 
   @protected
@@ -50969,6 +51140,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_video_catalog(
+    VideoCatalog? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_video_catalog(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_video_position(
     VideoPosition? self,
     SseSerializer serializer,
@@ -53267,6 +53451,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.liveAllowed, serializer);
     sse_encode_bool(self.seekAllowed, serializer);
     sse_encode_String(self.state, serializer);
+  }
+
+  @protected
+  void sse_encode_video_catalog(VideoCatalog self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_video_episode(self.episodes, serializer);
+    sse_encode_opt_box_autoadd_video_resolution_review(self.review, serializer);
+    sse_encode_bool(self.audioOnly, serializer);
   }
 
   @protected

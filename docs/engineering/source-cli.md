@@ -97,6 +97,15 @@ Replay accepts isolated synthetic per-origin decisions, non-secret preference ed
 
 Offline cases can use `reader_catalog`, `reader_filters` and `reader_chapter` for the reader’s own pagination, publication, filter and chapter projections. Page references are checked without downloading images. `build PACKAGE --watch` follows the selected package, its local dependencies, workspace inputs and any selected cases in the source checkout. Data read by a custom build script outside these trees requires an explicit rebuild.
 
+For a mixed-role module, a synthetic replay case can use
+`{"op":"resolve","version":1,"role":"playback_index","work_key":"series-1"}`
+and an optional cursor. Omit part and asset selectors. Run
+`nextreader-source run <module.wasm> --cases <cases.json> --case episodes`.
+The role selects the host validator and is not sent to the guest. Keep
+fixture origins explicit. The resolver is anonymous and excludes browser
+state, credentials and supplied preferences. Individual CLI responses do
+not demonstrate app review, cancellation, multi-page limits or playback.
+
 ### Maintainer distribution gate
 
 No standalone release or reviewed artifact digests exist yet. After verification resumes, a **maintainer** builds the command for each supported OS and architecture on a clean worker. From the app checkout, use `cargo build --manifest-path engine/Cargo.toml --release --locked -p nextreader_source_cli --bin nextreader-source`. Keep the tool out of reader packages. Record the exact revision and SHA-256 of the resulting executable, including the Windows extension where applicable. Hash the extracted executable that users will run.

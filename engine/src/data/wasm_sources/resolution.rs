@@ -73,6 +73,19 @@ impl Grant {
     pub fn selected_page(
         &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
+        self.resolve_page(wasm, request, cancelled, false)
+    }
+
+    pub fn playback_index_page(
+        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+    ) -> Result<content::Response, String> {
+        self.resolve_page(wasm, request, cancelled, true)
+    }
+
+    fn resolve_page(
+        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+        playback_index: bool,
+    ) -> Result<content::Response, String> {
         self.current()?;
         let runtime = host().for_source(&self.source_id)?;
         let mut ctx = SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
@@ -84,7 +97,9 @@ impl Grant {
             entry.id == content::RESOLVE_ID && entry.version == content::VERSION
         });
         let started = std::time::Instant::now();
-        let result = if online {
+        let result = if playback_index {
+            runtime.resolve_playback_index(wasm, request, &mut ctx)
+        } else if online {
             runtime.resolve_content(wasm, request, &mut ctx)
         } else {
             runtime.content(wasm, request, &ctx)

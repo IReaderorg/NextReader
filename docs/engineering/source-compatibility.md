@@ -12,6 +12,19 @@ Keep existing compiled guests runnable and existing Rust sources buildable witho
 
 Add features through optional, versioned capabilities. Omission retains legacy behavior. A breaking change requires a separate major contract, migration guidance and continued ABI 1 support. Before accepting changes, exercise direct SDK builds and both compiled reference guests against old and new hosts, including offline reopen and rollback. Defer bulk migrations using provisional features until their compatibility checks pass.
 
+## Omnira 1.0 media freeze
+
+The 1.0 interface shape is frozen for stabilization. Automated, interoperability and device acceptance are pending. Keep the public SDK in `nextreader-sources/sdk`, with its direct API independent of `simple` and `templates`. Do not change the novel contract, WASM imports or permission meanings. Internal draft implementations may be simplified. Add future features under separately negotiated versions.
+
+| Content v1 | Parts and selection | Rights and recovery |
+| --- | --- | --- |
+| Manga, manhwa, manhua | Stable chapter keys in optional volumes. Ordered image and text segments. Explicit LTR, RTL or vertical direction. Static content or reviewed `source.illustrated` headers followed by a selected chapter. | Bind individual page requests to the reviewed chapter, installation and origins. Keep image access separate from permission to save. |
+| Movies, series, anime, serials | Movie, episode, special or track keys. Optional seasons. Direct or deferred renditions, languages, servers, captions and adaptive manifests. | A list is not stream consent. A changed catalog invalidates previous choices. Preserve progress by work, part, segment and media kind across renewed URLs. |
+| Audiobooks and podcasts | Audio chapters or episodes. Stable IDs identify editions. Return a manifest or container for synchronized alternate audio. | A separate audio URL is a standalone playback choice. Seek, save and casting require explicit rights. |
+| Provider and extractor | A provider uses an opaque `extract/<id>/<key>` locator. A separately enabled extractor receives the key and its cursor. Dedicated services also require `source.extractor_only`. | Never forward credentials or accept a second hop. Enforce both grants and intersect rights. An illustrated page or document must have one unambiguous result. |
+
+The SDK crate release and CLI distribution remain separate approval decisions. Keep publication disabled. Use offline synthetic fixtures and the existing two compiled guests to demonstrate interoperability before calling the frozen surface supported in production.
+
 ## Extension lifecycle
 
 The [standalone author workflow](source-cli.md#standalone-source-authoring) and the expanded host are unverified. The ABI 1 envelope and imports stay fixed. Preserve existing Rust literals, source and item keys, installed versions and grants. Legacy guests omit the new declaration. Typed `extensions.capabilities` accepts up to 32 unique IDs with a positive exact version and an optional required flag. Unknown optional declarations are skipped and unsupported requirements block activation. A host compatibility probe on the existing import is offline and discloses no profile state. Updated extended exports refuse to advertise mandatory features to a pre-negotiation host.
@@ -30,6 +43,7 @@ The [standalone author workflow](source-cli.md#standalone-source-authoring) and 
 | Content, metadata, extractors and broadcast | 1 | The last three depend on content v1. Keep fetch URLs out of durable keys. Enforce both grants and the strictest applicable playback rights. A broadcast cannot fall back to an unrestricted movie. |
 | `source.resolve` | 1 | Requires content v1. Plain content requests stay offline. Explicit selection permits a limited anonymous lookup with the reviewed provider and origins. Repeat the approval after a grant or package change. Keep keys stable across renewed links. |
 | `source.illustrated` | 1 | Requires resolve and content v1. A marked offline index requests explicit, anonymous access to the chapter list and each selected chapter’s page list. A session is scoped to the current installation, book and origins. Keep image access and offline copying separate. Older hosts need static chapter descriptors or a required capability that blocks activation. |
+| `source.playback_index` | 1 | Requires content and resolve v1. The offline marker `nextreader.playback` v1 with `catalog=online` has no parts. Fetch only after a review bound to the installed digest, profile, grants, work, kind, title and language. Up to four pages, 512 unique parts, 1,024 choices, 4 MiB normalized and 24 seconds total. Keep per-call limits. A static response or a mandatory capability is required for older hosts. |
 | `source.storyboard` | 1 | Requires content v1. Ignore unavailable preview metadata. Only an authorized same-origin image can supply an on-demand frame. |
 | Legacy media and supplied pages | 1 | Existing advertisements remain authoritative. Unsupported optional actions are hidden. User-approved page parsing has no network or session. |
 | Bundle routing and repository index | 1 | Each variant must be selected by ID. Old clients cannot silently select a variant. Keep one stable head per source and put other channels in optional release rows. |

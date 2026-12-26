@@ -97,6 +97,15 @@ pub struct VideoResolutionReview {
     pub token: String,
 }
 
+/// A local projection or a pending decision. Never serializes media URLs.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCatalog {
+    pub episodes: Vec<VideoEpisode>,
+    pub review: Option<VideoResolutionReview>,
+    pub audio_only: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoPosition {

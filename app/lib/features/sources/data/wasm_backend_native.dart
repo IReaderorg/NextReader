@@ -63,6 +63,7 @@ final class NativeWasmBackend
         IllustratedSource,
         IllustratedProgressStore,
         VideoSource,
+        PlaybackCatalogSource,
         VideoOptionSource,
         CatalogFilterFields,
         QuietChapterCatalog,
@@ -1323,6 +1324,10 @@ final class NativeWasmBackend
   }
 
   Never _videoFailure(Object error, StackTrace stack) {
+    Error.throwWithStackTrace(_playbackError(error), stack);
+  }
+
+  PlaybackFailure _playbackError(Object error) {
     final issue = switch (error.toString()) {
       'video.expired' || 'video.stale' || 'source.expired' || 'source.stale' => PlaybackIssue.expired,
       'video.permission' || 'source.permission' => PlaybackIssue.permission,
@@ -1330,40 +1335,158 @@ final class NativeWasmBackend
       'video.limit' => PlaybackIssue.busy,
       _ => PlaybackIssue.unavailable,
     };
-    Error.throwWithStackTrace(PlaybackFailure(issue, error), stack);
+    return PlaybackFailure(issue, error);
   }
+
+  Object _catalogError(Object error) {
+    if (error is SourceFailure || error is PlaybackFailure) return error;
+    // A malformed catalog needs recovery. A provider with no media
+    // capability should simply omit the optional action.
+    final code = error.toString();
+    if (code == 'video.invalid' || code.startsWith('source.') ||
+        code.startsWith('media.')) {
+      return sourceAdapterFailure(SourceOperation.catalog, error);
+    }
+    return _playbackError(error);
+  }
+
+  List<PlaybackEpisode> _episodes(List<wire.VideoEpisode> rows) => [
+    for (final row in rows)
+      (
+        key: row.key,
+        title: row.title,
+        season: row.season,
+        broadcast: _programme(row.broadcast),
+        episode: row.episode,
+        choices: [for (final choice in row.choices) _edition(choice)],
+      ),
+  ];
 
   @override
   Future<List<PlaybackEpisode>> videos(Source source, Uri book) async {
     if (!source.mayHavePlayback) return const [];
     try {
-      final rows = await api.wasmSourceVideos(
+      return _episodes(await api.wasmSourceVideos(
         dir: await _dir(),
         selection: wasmSelection(source),
         bookUrl: book.toString(),
-      );
-      return [
-        for (final row in rows)
-          (
-            key: row.key,
-            title: row.title,
-            season: row.season,
-            broadcast: _programme(row.broadcast),
-            episode: row.episode,
-            choices: [
-              for (final choice in row.choices) _edition(choice),
-            ],
-          ),
-      ];
+      ));
     } catch (error, stack) {
-      // A malformed catalog needs recovery. A provider with no media
-      // capability should simply omit the optional action.
-      final code = error.toString();
-      if (code == 'video.invalid' || code.startsWith('source.') ||
-          code.startsWith('media.')) {
-        _fail(SourceOperation.catalog, error, stack);
+      Error.throwWithStackTrace(_catalogError(error), stack);
+    }
+  }
+
+  static final _catalogToken = RegExp(r'^[0-9a-f]{64}$');
+  static const _invalidCatalog = SourceFailure(
+    SourceIssue.invalidResponse,
+    operation: SourceOperation.catalog,
+  );
+
+  void _requireCatalogReview(Source source, PlaybackCatalogReview review) {
+    final origins = review.origins;
+    if (!source.mayHavePlayback || review.sourceId.isEmpty || review.sourceId != source.id ||
+        !_catalogToken.hasMatch(review.token) || origins.isEmpty ||
+        !listEquals(origins, source.effectiveOrigins) ||
+        origins.any((origin) => origin.trim().isEmpty) || origins.toSet().length != origins.length) {
+      throw _invalidCatalog;
+    }
+  }
+
+  @override
+  Future<PlaybackCatalog> videoCatalog(Source source, Uri book) async {
+    if (!source.mayHavePlayback) return (episodes: const <PlaybackEpisode>[], review: null);
+    final generation = _accessGeneration;
+    void current() {
+      if (generation != _accessGeneration) {
+        throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.catalog);
       }
-      _videoFailure(error, stack);
+    }
+    try {
+      final dir = await _dir();
+      current();
+      final catalog = await api.wasmVideoCatalog(
+        dir: dir, selection: wasmSelection(source), bookUrl: book.toString(),
+      );
+      current();
+      if (catalog == null) {
+        final episodes = await videos(source, book);
+        current();
+        return (episodes: episodes, review: null);
+      }
+      final offer = catalog.review;
+      if (offer == null) return (episodes: _episodes(catalog.episodes), review: null);
+      if (catalog.episodes.isNotEmpty) throw _invalidCatalog;
+      final review = (
+        token: offer.token,
+        sourceId: offer.sourceId,
+        origins: List<String>.unmodifiable(offer.origins),
+        audioOnly: catalog.audioOnly,
+      );
+      _requireCatalogReview(source, review);
+      return (episodes: const <PlaybackEpisode>[], review: review);
+    } catch (error, stack) {
+      Error.throwWithStackTrace(_catalogError(error), stack);
+    }
+  }
+
+  @override
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source, Uri book, PlaybackCatalogReview review, {
+    required Future<bool> Function(String sourceId, List<String> origins) approve,
+  }) {
+    late final StreamController<List<PlaybackEpisode>> batches;
+    final generation = _accessGeneration;
+    final selected = wasmSelection(source);
+    final id = 'video.$_discoverySession.${++_discoverySequence}';
+    var stopped = false;
+    String? pending;
+    bool current() => !stopped && generation == _accessGeneration;
+
+    Future<void> read() async {
+      try {
+        if (!current()) return;
+        _requireCatalogReview(source, review);
+        final origins = List<String>.unmodifiable(review.origins);
+        if (!await approve(review.sourceId, origins) || !current()) return;
+        final dir = await _dir();
+        if (!current()) return;
+        if (!listEquals(origins, source.effectiveOrigins)) throw _invalidCatalog;
+        pending = dir;
+        final rows = await api.wasmVideoResolveCatalog(
+          dir: dir, selection: selected, bookUrl: book.toString(),
+          token: review.token, operationId: id, consent: true,
+        );
+        if (!current()) return;
+        if (review.audioOnly && rows.any((row) => row.choices.any((choice) => !choice.audioOnly))) {
+          throw _invalidCatalog;
+        }
+        batches.add(_episodes(rows));
+      } catch (error, stack) {
+        if (current()) batches.addError(_catalogError(error), stack);
+      } finally {
+        pending = null;
+        unawaited(batches.close());
+      }
+    }
+
+    batches = StreamController(
+      onListen: () => unawaited(read()),
+      onCancel: () async {
+        stopped = true;
+        final dir = pending;
+        if (dir != null) await _cancelVideoResolution(dir, selected, id);
+      },
+    );
+    return batches.stream;
+  }
+
+  Future<void> _cancelVideoResolution(
+    String dir, wire.WasmSourceSelection selected, String id,
+  ) async {
+    try {
+      await api.wasmVideoResolveCancel(dir: dir, selection: selected, operationId: id);
+    } catch (_) {
+      // Local delivery is already stopped. The host enforces its own deadline.
     }
   }
 
@@ -1478,11 +1601,7 @@ final class NativeWasmBackend
         final dir = directory;
         final id = pending;
         if (dir == null || id == null) return;
-        try {
-          await api.wasmVideoResolveCancel(dir: dir, selection: selected, operationId: id);
-        } catch (_) {
-          // Local delivery is already stopped. The host enforces its own deadline.
-        }
+        await _cancelVideoResolution(dir, selected, id);
       },
     );
     return batches.stream;

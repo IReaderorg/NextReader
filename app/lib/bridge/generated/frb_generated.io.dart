@@ -518,6 +518,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoBroadcast dco_decode_box_autoadd_video_broadcast(dynamic raw);
 
   @protected
+  VideoCatalog dco_decode_box_autoadd_video_catalog(dynamic raw);
+
+  @protected
   VideoPosition dco_decode_box_autoadd_video_position(dynamic raw);
 
   @protected
@@ -1700,6 +1703,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoBroadcast? dco_decode_opt_box_autoadd_video_broadcast(dynamic raw);
 
   @protected
+  VideoCatalog? dco_decode_opt_box_autoadd_video_catalog(dynamic raw);
+
+  @protected
   VideoPosition? dco_decode_opt_box_autoadd_video_position(dynamic raw);
 
   @protected
@@ -2274,6 +2280,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoBroadcast dco_decode_video_broadcast(dynamic raw);
+
+  @protected
+  VideoCatalog dco_decode_video_catalog(dynamic raw);
 
   @protected
   VideoCue dco_decode_video_cue(dynamic raw);
@@ -2997,6 +3006,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoBroadcast sse_decode_box_autoadd_video_broadcast(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoCatalog sse_decode_box_autoadd_video_catalog(
     SseDeserializer deserializer,
   );
 
@@ -4575,6 +4589,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  VideoCatalog? sse_decode_opt_box_autoadd_video_catalog(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   VideoPosition? sse_decode_opt_box_autoadd_video_position(
     SseDeserializer deserializer,
   );
@@ -5247,6 +5266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoBroadcast sse_decode_video_broadcast(SseDeserializer deserializer);
+
+  @protected
+  VideoCatalog sse_decode_video_catalog(SseDeserializer deserializer);
 
   @protected
   VideoCue sse_decode_video_cue(SseDeserializer deserializer);
@@ -6167,6 +6189,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_video_broadcast(
     VideoBroadcast self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_video_catalog(
+    VideoCatalog self,
     SseSerializer serializer,
   );
 
@@ -8184,6 +8212,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_video_catalog(
+    VideoCatalog? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_video_position(
     VideoPosition? self,
     SseSerializer serializer,
@@ -9112,6 +9146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     VideoBroadcast self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_video_catalog(VideoCatalog self, SseSerializer serializer);
 
   @protected
   void sse_encode_video_cue(VideoCue self, SseSerializer serializer);

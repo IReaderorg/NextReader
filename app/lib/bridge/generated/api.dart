@@ -2340,6 +2340,34 @@ Future<void> wasmAttachmentCancel({
   operationId: operationId,
 );
 
+/// Read static episodes or obtain the review for an online catalog without IO to a source.
+Future<VideoCatalog?> wasmVideoCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmVideoCatalog(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+/// Fetch an approved index only. Asset resolution and playback have separate grants.
+Future<List<VideoEpisode>> wasmVideoResolveCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String token,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmVideoResolveCatalog(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  token: token,
+  operationId: operationId,
+  consent: consent,
+);
+
 Future<VideoResolutionReview?> wasmVideoResolutionPlan({
   required String dir,
   required WasmSourceSelection selection,

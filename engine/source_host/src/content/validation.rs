@@ -120,10 +120,14 @@ pub(super) fn response(
     reply: &Response, req: &Request, policy: &NetworkPolicy, lookup: super::Lookup,
 ) -> Result<(), String> {
     let work = &reply.work;
-    let advertised = lookup == super::Lookup::OfflineIllustrated
-        && req.cursor.is_none() && req.part_key.is_none() && req.asset_key.is_none()
-        && reply.next_cursor.is_none() && super::illustrated_index(work);
+    let advertised = req.cursor.is_none() && req.part_key.is_none() && req.asset_key.is_none()
+        && reply.next_cursor.is_none()
+        && matches!(lookup, super::Lookup::Offline { illustrated, playback }
+            if illustrated && super::illustrated_index(work) || playback && super::playback_index(work));
     let illustrated = lookup == super::Lookup::ResolveIllustrated;
+    let playback = lookup == super::Lookup::ResolvePlayback;
+    let nested_catalog = |values: &Metadata| super::online(values, super::PLAYBACK)
+        || playback && super::online(values, super::ILLUSTRATED);
     if reply.kind != "content" || reply.version != VERSION
         || reply.next_cursor.as_deref().is_some_and(|s| !cursor(s) || Some(s) == req.cursor.as_deref())
         || work.key != req.work_key || !WORK_KINDS.contains(&work.kind.as_str())
@@ -132,7 +136,9 @@ pub(super) fn response(
         || !unique(&work.titles, &work.title, |s| label(s, 512))
         || !work.external_ids.iter().all(|(id, value)| name(id) && key(value))
         || !metadata(&work.metadata) || work.parts.is_empty() && !advertised
+        || !advertised && nested_catalog(&work.metadata)
         || illustrated && !super::illustrated_kind(work)
+        || playback && (!super::playback_kind(work) || req.part_key.is_some() || req.asset_key.is_some())
         || req.part_key.is_some() && work.parts.len() != 1
     {
         return Err(INVALID.into());
@@ -158,6 +164,13 @@ pub(super) fn response(
         {
             return Err(INVALID.into());
         }
+        // valid_segment also requires a primary track of the matching kind.
+        if playback && (!matches!(part.kind.as_str(),
+            "chapter" | "episode" | "special" | "volume" | "track" | "movie")
+            || !part.segments.iter().any(|s| matches!(s.kind.as_str(), "audio" | "video")))
+        {
+            return Err(INVALID.into());
+        }
         if !key(&part.key) || !parts.insert(&part.key) || !PART_KINDS.contains(&part.kind.as_str())
             || req.part_key.as_ref().is_some_and(|id| id != &part.key || part.segments.is_empty())
             || part.collection_key.as_deref().is_some_and(|id| !groups.contains(id))
@@ -166,7 +179,7 @@ pub(super) fn response(
             || [&part.scanlator, &part.publisher, &part.uploader]
                 .into_iter().flatten().any(|s| !label(s, 256))
             || !matches!(part.direction.as_deref(), None | Some("ltr" | "rtl" | "vertical"))
-            || !metadata(&part.metadata)
+            || !metadata(&part.metadata) || nested_catalog(&part.metadata)
         {
             return Err(INVALID.into());
         }
@@ -182,6 +195,8 @@ pub(super) fn response(
             }
             if !keys.insert(&segment.key) || !valid_segment(segment)
                 || illustrated && !matches!(segment.kind.as_str(), "text" | "image")
+                || playback && !matches!(segment.kind.as_str(), "audio" | "video" | "subtitle")
+                || nested_catalog(&segment.metadata)
             {
                 return Err(INVALID.into());
             }

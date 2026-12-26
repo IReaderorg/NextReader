@@ -283,13 +283,19 @@ fn resolve(
             Err(error) if broadcast || error != "source.unsupported" => return Err(error),
             _ => {}
         }
-        if !matches!(lookup, Lookup::Passive) { return Err(STALE.into()); }
+        if matches!(lookup, Lookup::CatalogPlan(Some(_))) {
+            grant.current()?;
+            return Ok((Vec::new(), None));
+        }
+        if !matches!(lookup, Lookup::Passive | Lookup::CatalogPlan(None)) { return Err(STALE.into()); }
         // A non-video work never marks the whole module as video-free.
         if review.media.is_none() || metadata_only || broadcast {
             return Ok((Vec::new(), None));
         }
     }
-    if matches!(lookup, Lookup::Approved { .. }) { return Err(STALE.into()); }
+    if matches!(lookup, Lookup::Approved { .. } | Lookup::CatalogFetch { .. }) {
+        return Err(STALE.into());
+    }
     let Some(ad) = review.media.filter(|ad| supports(ad, "movie") || supports(ad, "serial")) else {
         return Ok((Vec::new(), None));
     };
