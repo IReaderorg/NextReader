@@ -41,6 +41,7 @@ import 'features/library/presentation/activity_page.dart';
 import 'features/library/presentation/book_cover.dart' show BookCoverWindow;
 import 'features/more/presentation/more_page.dart';
 import 'features/storage/presentation/personal_schedule.dart';
+import 'features/more/presentation/local_issue_monitor.dart';
 import 'features/more/presentation/info_pages.dart' show AppUpdateNotice;
 import 'features/library/domain/library.dart';
 import 'features/library/domain/shelf/shelf_view.dart' show ShelfView;
@@ -457,6 +458,11 @@ class _HomeState extends State<_Home> {
   SecurityController? _refreshOwner;
   int? _refreshSession;
   RefreshReview? _lastReview;
+  late final _localIssues = LocalIssueMonitor(() =>
+      mounted &&
+      !widget.settings.incognito &&
+      _refreshOwner?.sealed != true &&
+      _refreshSession == _refreshOwner?.coverSession);
   List<RefreshProblem> _problems = const [];
   int _refreshFailures = 0;
 
@@ -477,10 +483,12 @@ class _HomeState extends State<_Home> {
         _refreshSession != security?.coverSession ||
         security?.sealed == true) {
       _forgetProblems();
+      _localIssues.resetSession();
       _refreshOwner = security;
       _refreshSession = security?.coverSession;
       if (updating) _stopUpdate = true;
     }
+    _localIssues.bind(widget.library);
     final fonts = widget.settings.fonts;
     if (_fontRequested || fonts == null || fonts.selected == null) return;
     if (SecurityScope.maybeOf(context)?.sealed == true) return;
@@ -525,6 +533,7 @@ class _HomeState extends State<_Home> {
   Record? _lastPreferences;
 
   void _preferencesChanged() {
+    _localIssues.bind(widget.library);
     if (widget.settings.incognito) _forgetProblems();
     final next = _shellPreferences;
     if (_lastPreferences == next) return;
@@ -544,6 +553,7 @@ class _HomeState extends State<_Home> {
       widget.settings.addListener(_preferencesChanged);
       _fontRequested = false;
     }
+    _localIssues.bind(widget.library);
   }
 
   @override
@@ -577,6 +587,7 @@ class _HomeState extends State<_Home> {
   @override
   void dispose() {
     widget.settings.removeListener(_preferencesChanged);
+    _localIssues.dispose();
     _shelfReturn.dispose();
     _updateProgress.dispose();
     unawaited(_deepLinkSub?.cancel());

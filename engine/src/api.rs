@@ -4236,6 +4236,21 @@ pub fn library_diagnostics(
     crate::data::diagnostics::library_diagnostics(&db, check_integrity)
 }
 
+/// Opt-in local aggregates only. The client never submits an exception,
+/// stack, identifier or user-authored text to this operation.
+pub fn local_issue_counts(
+    db: String,
+    action: String,
+    expected: Option<String>,
+    framework: u32,
+    asynchronous: u32,
+    memory: u32,
+) -> Result<crate::domain::diagnostics::LocalIssueCounts, String> {
+    crate::data::diagnostics::issue_counts(
+        &db, &action, expected, framework, asynchronous, memory,
+    )
+}
+
 /// Read-only, bounded runtime counters. No application content or identifiers.
 pub fn runtime_diagnostics(
     db: String,

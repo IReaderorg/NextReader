@@ -9377,6 +9377,39 @@ class LibraryDiagnostics {
   };
 }
 
+class LocalIssueCounts {
+  final bool enabled;
+  final String revision;
+  final int framework;
+  final int asynchronous;
+  final int memory;
+
+  const LocalIssueCounts({
+    required this.enabled,
+    required this.revision,
+    required this.framework,
+    required this.asynchronous,
+    required this.memory,
+  });
+
+  factory LocalIssueCounts.fromJson(Map<String, dynamic> json) =>
+      LocalIssueCounts(
+        enabled: json['enabled'] as bool,
+        revision: json['revision'] as String,
+        framework: (json['framework'] as num).toInt(),
+        asynchronous: (json['asynchronous'] as num).toInt(),
+        memory: (json['memory'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'revision': revision,
+    'framework': framework,
+    'asynchronous': asynchronous,
+    'memory': memory,
+  };
+}
+
 class RuntimeDiagnostics {
   final int databaseBytes;
   final int walBytes;

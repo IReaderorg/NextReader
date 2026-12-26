@@ -5084,6 +5084,24 @@ Future<LibraryDiagnostics> libraryDiagnostics({
   checkIntegrity: checkIntegrity,
 );
 
+/// Opt-in local aggregates only. The client never submits an exception,
+/// stack, identifier or user-authored text to this operation.
+Future<LocalIssueCounts> localIssueCounts({
+  required String db,
+  required String action,
+  String? expected,
+  required int framework,
+  required int asynchronous,
+  required int memory,
+}) => RustLib.instance.api.crateApiLocalIssueCounts(
+  db: db,
+  action: action,
+  expected: expected,
+  framework: framework,
+  asynchronous: asynchronous,
+  memory: memory,
+);
+
 /// Read-only, bounded runtime counters. No application content or identifiers.
 Future<RuntimeDiagnostics> runtimeDiagnostics({required String db}) =>
     RustLib.instance.api.crateApiRuntimeDiagnostics(db: db);

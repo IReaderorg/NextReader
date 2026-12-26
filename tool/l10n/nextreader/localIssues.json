@@ -1,0 +1,80 @@
+{
+  "localIssues.title": {
+    "en": "Local issue counts",
+    "es": "Recuento local de problemas",
+    "fa": "شمارش محلی مشکلات",
+    "ar": "عدد المشكلات محليًا"
+  },
+  "localIssues.hint": {
+    "en": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",
+    "es": "Cuenta los errores de la aplicación y los avisos de memoria en este perfil. Algunos fallos pasan inadvertidos. No se incluyen los cierres causados por el sistema operativo.",
+    "fa": "خطاهای برنامه و هشدارهای حافظه را در این نمایه بشمارید. برخی از خرابی‌ها شناسایی نمی‌شوند. بسته‌شدن برنامه توسط سیستم‌عامل شمارش نمی‌شود.",
+    "ar": "احسب أخطاء التطبيق وتحذيرات الذاكرة في هذا الملف الشخصي. قد لا تُرصد بعض الأعطال. لا يشمل العدّ حالات إغلاق التطبيق بواسطة نظام التشغيل."
+  },
+  "localIssues.privacy": {
+    "en": "Only totals are stored in this profile. No messages, stack traces, times, identifiers or site addresses are recorded. Nothing is uploaded.",
+    "es": "En este perfil solo se guardan los totales. No se registran mensajes, trazas de pila, horas, identificadores ni direcciones de sitios. No se sube ningún dato.",
+    "fa": "فقط مجموع تعداد موارد در این نمایه ذخیره می‌شود. هیچ پیام، رد پشته، زمان، شناسه یا نشانی سایتی ثبت نمی‌شود. هیچ داده‌ای بارگذاری نمی‌شود.",
+    "ar": "لا يُحفظ في هذا الملف الشخصي سوى الأعداد الإجمالية. لا تُسجّل الرسائل أو تتبّعات المكدس أو الأوقات أو المعرّفات أو عناوين المواقع. لا تُرفع أي بيانات."
+  },
+  "localIssues.framework": {
+    "en": "UI framework errors",
+    "es": "Errores del entorno de interfaz",
+    "fa": "خطاهای چارچوب رابط کاربری",
+    "ar": "أخطاء إطار واجهة المستخدم"
+  },
+  "localIssues.async": {
+    "en": "Uncaught asynchronous errors",
+    "es": "Errores asíncronos no controlados",
+    "fa": "خطاهای ناهمگام مدیریت‌نشده",
+    "ar": "أخطاء غير متزامنة لم تُعالج"
+  },
+  "localIssues.memory": {
+    "en": "Memory warnings",
+    "es": "Avisos de memoria",
+    "fa": "هشدارهای حافظه",
+    "ar": "تحذيرات الذاكرة"
+  },
+  "localIssues.enable": {
+    "en": "Enable local issue counts?",
+    "es": "¿Activar el recuento local de problemas?",
+    "fa": "شمارش محلی مشکلات فعال شود؟",
+    "ar": "هل تريد تفعيل عدّ المشكلات محليًا؟"
+  },
+  "localIssues.disable": {
+    "en": "Stop counting and clear all issue counts?",
+    "es": "¿Dejar de contar y borrar todos los recuentos de problemas?",
+    "fa": "شمارش متوقف و همهٔ شمارنده‌های مشکلات پاک شوند؟",
+    "ar": "هل تريد إيقاف العدّ ومسح جميع أعداد المشكلات؟"
+  },
+  "localIssues.clear": {
+    "en": "Reset issue counts",
+    "es": "Restablecer el recuento de problemas",
+    "fa": "بازنشانی شمارنده‌های مشکلات",
+    "ar": "تصفير عدّادات المشكلات"
+  },
+  "localIssues.clearHint": {
+    "en": "Reset all three counts to zero? Counting will stay on.",
+    "es": "¿Poner los tres recuentos a cero? El recuento seguirá activo.",
+    "fa": "هر سه شمارنده صفر شوند؟ شمارش فعال می‌ماند.",
+    "ar": "هل تريد تصفير العدّادات الثلاثة؟ سيبقى العدّ مفعّلًا."
+  },
+  "localIssues.include": {
+    "en": "Include issue counts in this report",
+    "es": "Incluir el recuento de problemas en este informe",
+    "fa": "تعداد مشکلات در این گزارش گنجانده شود",
+    "ar": "تضمين أعداد المشكلات في هذا التقرير"
+  },
+  "localIssues.unavailable": {
+    "en": "Local issue counts are unavailable. Refresh to try again.",
+    "es": "El recuento local de problemas no está disponible. Actualiza para volver a intentarlo.",
+    "fa": "تعداد مشکلات محلی در دسترس نیست. برای تلاش دوباره، صفحه را تازه‌سازی کنید.",
+    "ar": "أعداد المشكلات المحلية غير متاحة. حدّث الصفحة لإعادة المحاولة."
+  },
+  "localIssues.stale": {
+    "en": "The counts or settings changed. Review the latest values and try again.",
+    "es": "Los recuentos o los ajustes han cambiado. Revisa los valores actuales y vuelve a intentarlo.",
+    "fa": "تعدادها یا تنظیمات تغییر کرده‌اند. آخرین مقادیر را بررسی و دوباره تلاش کنید.",
+    "ar": "تغيّرت الأعداد أو الإعدادات. راجع أحدث القيم وحاول مجددًا."
+  }
+}

@@ -1,3 +1,4 @@
+import 'dart:async' show StreamController;
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
@@ -70,6 +71,7 @@ class NativeLibrary
         BookUpdatePolicyStore,
         CancellableOpdsCatalog,
         LibraryDiagnosticsReader,
+        LocalIssueStore,
         ChapterImageReader,
         PreparedChapterReader,
         ReaderPreloader,
@@ -137,6 +139,49 @@ class NativeLibrary
           ),
         ),
       );
+
+  final _issueChanges = StreamController<LocalIssueCounts>.broadcast(sync: true);
+
+  @override
+  Stream<LocalIssueCounts> get issueChanges => _issueChanges.stream;
+
+  @override
+  Future<LocalIssueCounts> issueCounts({
+    String action = 'load',
+    LocalIssueCounts? expected,
+    int framework = 0,
+    int asynchronous = 0,
+    int memory = 0,
+  }) async {
+    try {
+      final result = await api.localIssueCounts(
+        db: await _db,
+        action: action,
+        expected: expected?.revision,
+        framework: framework,
+        asynchronous: asynchronous,
+        memory: memory,
+      );
+      final LocalIssueCounts counts = (
+        enabled: result.enabled,
+        revision: result.revision,
+        framework: result.framework,
+        asynchronous: result.asynchronous,
+        memory: result.memory,
+      );
+      if (action == 'enable' || action == 'disable' || action == 'clear') {
+        _issueChanges.add(counts);
+      }
+      return counts;
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        error.toString() == 'diagnostics.stale'
+            ? LocalIssueProblem.stale
+            : LocalIssueProblem.unavailable,
+        stack,
+      );
+    }
+  }
 
   @override
   Future<LibraryDiagnostics> libraryDiagnostics({

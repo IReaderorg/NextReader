@@ -59,6 +59,13 @@ the displayed schedule before saving or the visible history before
 clearing. Older servers require an upgrade for these writes. Existing
 account and CLI actions keep their previous permissions.
 
+The optional `local_issue_counts` operation accepts only counters and
+an opaque revision. Collection starts disabled. Clearing or disabling
+rejects pending writes from an older review. Disable also clears the
+stored counts. Portable backups, preference exports and sync exclude
+the private key. A raw database copy can contain it. The operation has
+no LAN or terminal endpoint. An older server cannot record counts.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

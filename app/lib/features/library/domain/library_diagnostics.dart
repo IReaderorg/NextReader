@@ -59,6 +59,29 @@ final class LibraryDiagnostics {
   final LibraryRuntime? runtime;
 }
 
+/// Counts are confined to the current library. The revision is used to
+/// reject delayed increments after an explicit clear or opt-out.
+typedef LocalIssueCounts = ({
+  bool enabled,
+  String revision,
+  int framework,
+  int asynchronous,
+  int memory,
+});
+
+enum LocalIssueProblem implements Exception { stale, unavailable }
+
+abstract interface class LocalIssueStore {
+  Stream<LocalIssueCounts> get issueChanges;
+  Future<LocalIssueCounts> issueCounts({
+    String action = 'load',
+    LocalIssueCounts? expected,
+    int framework = 0,
+    int asynchronous = 0,
+    int memory = 0,
+  });
+}
+
 abstract interface class LibraryDiagnosticsReader {
   Future<LibraryDiagnostics> libraryDiagnostics({required bool checkIntegrity});
 }

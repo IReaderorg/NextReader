@@ -1057,6 +1057,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         // Do not open or migrate the collection before a read-only check.
+        "local_issue_counts" if state.lan_tls.is_some() => Err("diagnostics.unavailable".into()),
+        "local_issue_counts" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::local_issue_counts(
+                db(),
+                string(params, "action")?,
+                opt_string(params, "expected")?,
+                u32_of(params, "framework")?,
+                u32_of(params, "asynchronous")?,
+                u32_of(params, "memory")?,
+            )?)
+        }
         "runtime_diagnostics" => encode(api::runtime_diagnostics(db())?),
         "library_diagnostics" => encode(api::library_diagnostics(
             db(),

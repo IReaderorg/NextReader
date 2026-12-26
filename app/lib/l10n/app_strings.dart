@@ -21,6 +21,7 @@ part 'note_index_strings.dart';
 part 'bookFlow_strings.dart';
 part 'readingFlow_strings.dart';
 part 'offline_track_strings.dart';
+part 'localIssues_strings.dart';
 part 'video_strings.dart';
 part 'player_transport_strings.dart';
 part 'offline_caption_strings.dart';

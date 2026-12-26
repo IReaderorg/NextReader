@@ -92,6 +92,42 @@ enum LibraryHealth {
   inconsistent,
 }
 
+/// Device-local totals and an opaque token for consent and counter changes.
+class LocalIssueCounts {
+  final bool enabled;
+  final String revision;
+  final int framework;
+  final int asynchronous;
+  final int memory;
+
+  const LocalIssueCounts({
+    required this.enabled,
+    required this.revision,
+    required this.framework,
+    required this.asynchronous,
+    required this.memory,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      revision.hashCode ^
+      framework.hashCode ^
+      asynchronous.hashCode ^
+      memory.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalIssueCounts &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          revision == other.revision &&
+          framework == other.framework &&
+          asynchronous == other.asynchronous &&
+          memory == other.memory;
+}
+
 /// One read-only snapshot of persisted queue states. A stored running task
 /// need not have an active worker in the current process.
 class RuntimeDiagnostics {

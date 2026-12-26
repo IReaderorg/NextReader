@@ -2,6 +2,17 @@
 //! local file paths, book details, cookies, settings or arbitrary metadata.
 use serde::{Deserialize, Serialize};
 
+/// Device-local totals and an opaque token for consent and counter changes.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalIssueCounts {
+    pub enabled: bool,
+    pub revision: String,
+    pub framework: u32,
+    pub asynchronous: u32,
+    pub memory: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LibraryHealth {

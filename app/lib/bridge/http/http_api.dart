@@ -6066,6 +6066,24 @@ Future<int> communitySyncReadingGlossary({
   'approvedUrl': approvedUrl,
 }) as num).toInt();
 
+Future<LocalIssueCounts> localIssueCounts({
+  required String db,
+  required String action,
+  String? expected,
+  required int framework,
+  required int asynchronous,
+  required int memory,
+}) async => _one(
+  await httpApiClient.call('local_issue_counts', {
+    'action': action,
+    'expected': expected,
+    'framework': framework,
+    'asynchronous': asynchronous,
+    'memory': memory,
+  }),
+  LocalIssueCounts.fromJson,
+);
+
 Future<RuntimeDiagnostics> runtimeDiagnostics({required String db}) async =>
     _one(
       await httpApiClient.call('runtime_diagnostics', {}),

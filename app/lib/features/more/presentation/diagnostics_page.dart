@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
@@ -15,6 +16,8 @@ import '../../sources/domain/registry.dart';
 import '../../sources/source_services.dart';
 import '../../storage/storage_scope.dart';
 import 'info_pages.dart';
+
+part 'local_issue_section.dart';
 
 class DiagnosticsPage extends StatefulWidget {
   const DiagnosticsPage({super.key, required this.library, this.registry});
@@ -148,19 +151,32 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final request = _loading;
-    Future<void> copy() async {
+    final Object library = widget.library;
+    final reading = library is LocalIssueStore ? ReadingScope.maybeOf(context) : null;
+    bool canInspect() => context.mounted && mounted &&
+        identical(library, widget.library) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true && security?.coverSession == session &&
+        identical(reading, ReadingScope.maybeOf(context)) && reading?.incognito == false;
+    final canCopy = !busy && _sourcesReady != null && security?.sealed != true;
+    Future<void> copy(LocalIssueCounts? issues) async {
       // The lock and source visibility can change before the next frame.
-      if (!context.mounted ||
+      if (!context.mounted || !mounted || !canCopy ||
+          ModalRoute.isCurrentOf(context) != true ||
           !identical(security, SecurityScope.maybeOf(context)) ||
           security?.sealed == true ||
           security?.coverSession != session ||
           request != _loading ||
+          issues != null && (!issues.enabled || !canInspect()) ||
           _sourcesReady == null) {
         return;
       }
       await copyText(
         context,
-        _report(s, data).text,
+        [
+          _report(s, data).text,
+          if (issues != null) _issueTotals(s, issues),
+        ].join('\n'),
         success: s.diagnosticsCopied,
       );
     }
@@ -320,19 +336,16 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
               ],
             ),
             const SizedBox(height: Space.lg),
-            Text(
-              s.diagnosticsCopyHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: Space.sm),
-            FilledButton.tonalIcon(
-              onPressed:
-                  busy || _sourcesReady == null || security?.sealed == true
-                  ? null
-                  : copy,
-              icon: const Icon(Icons.copy_rounded),
-              label: Text(s.diagnosticsCopy),
-            ),
+            if (library is LocalIssueStore && canInspect())
+              _LocalIssueSection(
+                key: ValueKey((library, reading, security, session)),
+                store: library,
+                allowed: canInspect,
+                refresh: request,
+                copy: canCopy ? copy : null,
+              )
+            else
+              _reportActions(context, canCopy ? () => copy(null) : null),
           ],
         ),
       ),

@@ -1237,6 +1237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmSourceRecovery> dco_decode_list_wasm_source_recovery(dynamic raw);
 
   @protected
+  LocalIssueCounts dco_decode_local_issue_counts(dynamic raw);
+
+  @protected
   MigrationCandidates dco_decode_migration_candidates(dynamic raw);
 
   @protected
@@ -3679,6 +3682,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmSourceRecovery> sse_decode_list_wasm_source_recovery(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LocalIssueCounts sse_decode_local_issue_counts(SseDeserializer deserializer);
 
   @protected
   MigrationCandidates sse_decode_migration_candidates(
@@ -6759,6 +6765,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_wasm_source_recovery(
     List<WasmSourceRecovery> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_issue_counts(
+    LocalIssueCounts self,
     SseSerializer serializer,
   );
 
