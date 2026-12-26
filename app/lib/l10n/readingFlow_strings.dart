@@ -329,6 +329,17 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.stripDoubleTap',
     'Double-tap to zoom in strip mode',
   );
+  String get readingFlowDoubleTapDuration =>
+      _text('readingFlow.doubleTapDuration', 'Double-tap zoom duration');
+  String get readingFlowInstantZoom =>
+      _text('readingFlow.instantZoom', 'Instant');
+  String get readingFlowZoomNoMotion =>
+      _text('readingFlow.zoomNoMotion', 'Zoom is instant while animations are off.');
+  String readingFlowRestoreZoomDuration(String duration) => _text(
+    'readingFlow.restoreZoomDuration',
+    'Restore default ({0})',
+    [duration],
+  );
   String readingFlowStripPadding(int percent) => _text(
     'readingFlow.stripPadding',
     'Strip margin on each side · {0}%',

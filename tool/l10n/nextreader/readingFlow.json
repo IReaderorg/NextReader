@@ -647,6 +647,30 @@
     "fa": "برای بزرگ‌نمایی در حالت نواری دو بار ضربه بزنید",
     "ar": "النقر مرتين للتكبير في وضع الشريط"
   },
+  "readingFlow.doubleTapDuration": {
+    "en": "Double-tap zoom duration",
+    "es": "Duración del zoom con doble toque",
+    "fa": "مدت بزرگ‌نمایی با دو ضربه",
+    "ar": "مدة التكبير بالنقر مرتين"
+  },
+  "readingFlow.instantZoom": {
+    "en": "Instant",
+    "es": "Instantáneo",
+    "fa": "آنی",
+    "ar": "فوري"
+  },
+  "readingFlow.zoomNoMotion": {
+    "en": "Zoom is instant while animations are off.",
+    "es": "El zoom es instantáneo cuando las animaciones están desactivadas.",
+    "fa": "وقتی پویانمایی‌ها غیرفعال‌اند، بزرگ‌نمایی آنی است.",
+    "ar": "يكون التكبير فوريًا عند تعطيل الرسوم المتحركة."
+  },
+  "readingFlow.restoreZoomDuration": {
+    "en": "Restore default ({0})",
+    "es": "Restablecer el valor predeterminado ({0})",
+    "fa": "بازگردانی مقدار پیش‌فرض ({0})",
+    "ar": "استعادة القيمة الافتراضية ({0})"
+  },
   "readingFlow.stripPadding": {
     "en": "Strip margin on each side · {0}%",
     "es": "Margen a cada lado de la tira · {0} %",

@@ -46,6 +46,7 @@ final class ReaderOptions {
     this.splitWideStrip = false,
     this.splitWideStripReversed = false,
     this.stripDoubleTapZoom = true,
+    this.doubleTapZoomMs = 170,
     this.stripSidePadding = 0,
     this.textShadow = false,
     this.transitions = true,
@@ -92,6 +93,7 @@ final class ReaderOptions {
       : defaultBreakInterval;
 
   final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
+  final int doubleTapZoomMs;
   final bool trimPageBorders, trimStripBorders;
   /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
   final int imageQuarterTurn;
@@ -179,6 +181,7 @@ final class ReaderOptions {
     bool? splitWideStrip,
     bool? splitWideStripReversed,
     bool? stripDoubleTapZoom,
+    int? doubleTapZoomMs,
     int? stripSidePadding,
     bool? textShadow,
     bool? transitions,
@@ -262,6 +265,7 @@ final class ReaderOptions {
     splitWideStrip: splitWideStrip ?? this.splitWideStrip,
     splitWideStripReversed: splitWideStripReversed ?? this.splitWideStripReversed,
     stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
+    doubleTapZoomMs: (doubleTapZoomMs ?? this.doubleTapZoomMs).clamp(0, 500),
     stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
     textShadow: textShadow ?? this.textShadow,
     transitions: transitions ?? this.transitions,
@@ -379,6 +383,7 @@ final class ReaderOptions {
     if (splitWideStrip) 'splitWideStrip': true,
     if (splitWideStripReversed) 'splitWideStripReversed': true,
     if (!stripDoubleTapZoom) 'stripDoubleTapZoom': false,
+    if (doubleTapZoomMs != 170) 'doubleTapZoomMs': doubleTapZoomMs,
     if (stripSidePadding != 0) 'stripSidePadding': stripSidePadding,
     'textShadow': textShadow,
     'transitions': transitions,
@@ -441,6 +446,7 @@ final class ReaderOptions {
         splitWideStrip: data['splitWideStrip'] == true,
         splitWideStripReversed: data['splitWideStripReversed'] == true,
         stripDoubleTapZoom: data['stripDoubleTapZoom'] != false,
+        doubleTapZoomMs: bounded('doubleTapZoomMs', 0, 500) ?? 170,
         stripSidePadding: bounded('stripSidePadding', 0, 25) ?? 0,
         textShadow: data['textShadow'] == true,
         weight: bounded('weight', 1, 900) ?? 400,

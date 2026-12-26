@@ -16,6 +16,7 @@ typedef _ImageDisplay = ({
   bool invertPageTaps,
   bool invertStripTaps,
   bool doubleTap,
+  int doubleTapZoomMs,
   int padding,
 });
 
@@ -65,6 +66,7 @@ class ImageDisplaySession {
     invertPageTaps: options.invertPageTaps,
     invertStripTaps: options.invertStripTaps,
     doubleTap: options.stripDoubleTapZoom,
+    doubleTapZoomMs: options.doubleTapZoomMs,
     padding: options.stripSidePadding,
   );
 
@@ -84,6 +86,7 @@ class ImageDisplaySession {
     invertPageTaps: choice.invertPageTaps,
     invertStripTaps: choice.invertStripTaps,
     stripDoubleTapZoom: choice.doubleTap,
+    doubleTapZoomMs: choice.doubleTapZoomMs,
     stripSidePadding: choice.padding,
   );
 
@@ -158,6 +161,8 @@ Future<_ImageDisplay?> _showImageDisplay(
   var invertPageTaps = initial.invertPageTaps;
   var invertStripTaps = initial.invertStripTaps;
   var doubleTap = initial.doubleTap;
+  final defaultZoomMs = const ReaderOptions().doubleTapZoomMs;
+  var zoomMs = initial.doubleTapZoomMs.clamp(0, 500);
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
     context,
@@ -343,6 +348,36 @@ Future<_ImageDisplay?> _showImageDisplay(
                 value: inverted,
                 onChanged: (value) => update(() => inverted = value),
               ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ReaderOptionSlider(
+                      label: s.readingFlowDoubleTapDuration,
+                      value: zoomMs.toDouble(),
+                      max: 500,
+                      divisions: 50,
+                      format: (ms) => ms == 0 ? s.readingFlowInstantZoom : s.optionsMsValue(ms),
+                      onCommit: (value) => update(() => zoomMs = value.round()),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: s.readingFlowRestoreZoomDuration(s.optionsMsValue(defaultZoomMs)),
+                    icon: const Icon(Icons.restore_rounded),
+                    onPressed: zoomMs == defaultZoomMs
+                        ? null
+                        : () => update(() => zoomMs = defaultZoomMs),
+                  ),
+                ],
+              ),
+              if (!options.animate ||
+                  MediaQuery.disableAnimationsOf(context) ||
+                  !activeMotion(context))
+                Text(
+                  s.readingFlowZoomNoMotion,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               if (canTrim)
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
@@ -404,6 +439,7 @@ Future<_ImageDisplay?> _showImageDisplay(
                       invertPageTaps: invertPageTaps,
                       invertStripTaps: invertStripTaps,
                       doubleTap: doubleTap,
+                      doubleTapZoomMs: zoomMs,
                       padding: padding,
                     )),
                     child: Text(s.apply),

@@ -8,6 +8,7 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' show sheet;
+import 'package:nextreader/design/motion.dart' show activeMotion;
 import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -378,6 +379,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   final _zoom = TransformationController();
   late final AnimationController _zoomMotion;
   Matrix4Tween? _zoomPath;
+  bool _tapMotion = false;
   final _pointers = <int>{};
   Offset? _doubleTap;
   bool get _doubleTapEnabled => _strip == null || widget.options.stripDoubleTapZoom;
@@ -457,7 +459,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _zoom.value = path.transform(Curves.easeOutCubic.transform(_zoomMotion.value));
     });
     _zoomMotion.addStatusListener((status) {
-      if (status == AnimationStatus.completed) _queueLayout();
+      if (status == AnimationStatus.completed) {
+        _tapMotion = false;
+        _zoomPath = null;
+        _queueLayout();
+      }
     });
     _configure(widget.initialFraction);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -473,6 +479,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_tapMotion && !activeMotion(context)) _cancelDoubleTap();
     // Webtoon mode has no horizontal page direction. Follow the same
     // direction as the strip's navigation controls, independent of paged RTL.
     _stripRtl = Directionality.of(context) == TextDirection.rtl;
@@ -489,6 +496,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final trimChanged = oldWidget.trimBorders != widget.trimBorders;
     final switched =
         (oldWidget.mode == 'webtoon') != (widget.mode == 'webtoon');
+    if (changed || trimChanged || oldWidget.mode != widget.mode ||
+        oldWidget.size != widget.size || !_doubleTapEnabled ||
+        oldWidget.options.doubleTapZoomMs != widget.options.doubleTapZoomMs ||
+        oldWidget.options.animate != widget.options.animate) {
+      _cancelDoubleTap();
+    }
     final orderChanged = oldWidget.options.splitWidePage != widget.options.splitWidePage ||
         widget.options.splitWidePage &&
             (oldWidget.options.splitWideReversed != widget.options.splitWideReversed ||
@@ -523,7 +536,6 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final stripChanged = _strip != null &&
         (oldWidget.options.stripSidePadding != widget.options.stripSidePadding ||
             _strip!.rightFirst != _stripOrder || _strip!.turn != _stripTurn);
-    if (!_doubleTapEnabled) _doubleTap = null;
     if (before == after && oldWidget.mode == widget.mode &&
         !stripChanged && !turnChanged && !reframeSplit &&
         (_strip != null || pairing == null && !fitChanged)) return;
@@ -1022,6 +1034,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _recordPage(int page) {
+    if (_location.value.page != page) _cancelDoubleTap();
     if (_stripPlace?.page != page) _stripPlace = null;
     _location.value = _pagedLocation(page);
     if (_count > 1) _record(page / (_count - 1));
@@ -1077,8 +1090,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
-  void _setFit(_PageFit fit) {
-    if (_strip != null || _pointers.isNotEmpty) return;
+  void _setFit(_PageFit fit, {bool doubleTap = false}) {
+    if (_strip != null || _pointers.length > (doubleTap ? 1 : 0)) return;
     final controller = _scroll as PageController;
     if (controller.hasClients && controller.position.isScrollingNotifier.value) {
       _turnTarget = null;
@@ -1086,7 +1099,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     setState(() {
       _fit = fit;
-      if (_split) {
+      if (doubleTap) {
+        _manualZoom = false;
+        _fitPending = false;
+        _moveZoom(this._fitTransform(fit), doubleTap: true);
+      } else if (_split) {
         // An explicit fit command can inspect the whole page between
         // stops, without changing their order or the wide-page preference.
         _zoomMotion.stop();
@@ -1152,16 +1169,44 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (!active) _queueLayout();
   }
 
+  void _cancelDoubleTap() {
+    _doubleTap = null;
+    if (!_tapMotion) return;
+    // Keep the current transform. An interrupted tween must never resume
+    // against a different page, gesture or viewport.
+    _zoomMotion.stop();
+    _tapMotion = false;
+    _zoomPath = null;
+    _queueLayout();
+  }
+
+  void _finishDoubleTap() {
+    final point = _doubleTap;
+    _doubleTap = null;
+    if (point == null || !_doubleTapEnabled || _jumpDialog.active ||
+        _fitPending || _turnTarget != null || ModalRoute.isCurrentOf(context) != true) return;
+    _toggleZoom(point);
+  }
+
   void _toggleZoom([Offset? point]) {
     final size = widget.size;
     if (size.isEmpty || _pointers.length > 1) return;
+    final doubleTap = point != null;
     if (_split && !_zoomed) {
-      _applyFit();
+      if (doubleTap) {
+        _manualZoom = false;
+        _moveZoom(this._halfTransform(_secondHalf), doubleTap: true);
+      } else {
+        _applyFit();
+      }
       return;
     }
     if (_zoomed) {
-      if (_strip != null) {
-        _moveZoom(Matrix4.identity());
+      if (_strip != null || doubleTap && _split) {
+        _manualZoom = false;
+        _moveZoom(Matrix4.identity(), doubleTap: doubleTap);
+      } else if (doubleTap) {
+        _setFit(_PageFit.contain, doubleTap: true);
       } else {
         _resetView();
       }
@@ -1169,8 +1214,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     _manualZoom = true;
     final center = point ?? size.center(Offset.zero);
-    _moveZoom(Matrix4.diagonal3Values(2, 2, 1)
-      ..setTranslationRaw(-center.dx, -center.dy, 0));
+    _moveZoom(
+      Matrix4.diagonal3Values(2, 2, 1)..setTranslationRaw(-center.dx, -center.dy, 0),
+      doubleTap: doubleTap,
+    );
   }
 
   void _adjustZoom(double factor) {
@@ -1194,22 +1241,37 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       ));
   }
 
-  void _moveZoom(Matrix4 target) {
+  void _moveZoom(Matrix4 target, {bool doubleTap = false}) {
     _zoomMotion.stop();
-    if (!_animate) {
+    _tapMotion = false;
+    final ms = widget.options.doubleTapZoomMs.clamp(0, 500);
+    if (!_animate || doubleTap && (ms == 0 || !activeMotion(context))) {
+      _zoomPath = null;
       _zoom.value = target;
       return;
     }
     _zoomPath = Matrix4Tween(begin: Matrix4.copy(_zoom.value), end: target);
-    _zoomMotion.forward(from: 0);
+    if (doubleTap) {
+      // Use a one-shot duration. Toolbar zoom, keyboard zoom and panning
+      // keep the controller's original timing.
+      _tapMotion = true;
+      _zoomMotion.value = 0;
+      _zoomMotion.animateTo(1, duration: Duration(milliseconds: ms));
+    } else {
+      _zoomMotion.forward(from: 0);
+    }
   }
 
   void _pointer(int id, bool down) {
     final locked = _locked;
     if (down) {
       _zoomMotion.stop();
+      _tapMotion = false;
       _pointers.add(id);
-      if (_pointers.length > 1) _manualZoom = true;
+      if (_pointers.length > 1) {
+        _doubleTap = null;
+        _manualZoom = true;
+      }
     } else {
       _pointers.remove(id);
       if (_pointers.isEmpty) _queueLayout();
@@ -2096,6 +2158,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         },
         onPointerCancel: (event) {
           _halfSwipe = null;
+          _cancelDoubleTap();
           _pointer(event.pointer, false);
         },
         onPointerUp: _release,
@@ -2104,7 +2167,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           onTapUp: _tap,
           onDoubleTapDown: _doubleTapEnabled
               ? (details) => _doubleTap = details.localPosition : null,
-          onDoubleTap: _doubleTapEnabled ? () => _toggleZoom(_doubleTap) : null,
+          onDoubleTap: _doubleTapEnabled ? _finishDoubleTap : null,
+          onDoubleTapCancel: _doubleTapEnabled ? _cancelDoubleTap : null,
           child: InteractiveViewer(
             transformationController: _zoom,
             minScale: 1,
