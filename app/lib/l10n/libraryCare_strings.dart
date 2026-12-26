@@ -1,6 +1,22 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareSavedAt(String date, String time) => _text(
+    'libraryCare.libraryCareSavedAt',
+    'Saved {0} · {1}',
+    [date, time],
+  );
+
+  String get libraryCareOpenSavedCopy => _text(
+    'libraryCare.libraryCareOpenSavedCopy',
+    'Open current saved translation',
+  );
+
+  String get libraryCareSavedUnavailable => _text(
+    'libraryCare.libraryCareSavedUnavailable',
+    'This copy changed, was removed or no longer matches the original chapter. Return to the updated list of saved chapters.',
+  );
+
   String get libraryCarePackNotListed => _text(
     'libraryCare.libraryCarePackNotListed',
     'No installed pack listed for this code',

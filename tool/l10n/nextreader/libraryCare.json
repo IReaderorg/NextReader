@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCareSavedAt": {
+    "en": "Saved {0} · {1}",
+    "es": "Guardado el {0} · {1}",
+    "fa": "ذخیره‌شده در {0} · {1}",
+    "ar": "حُفظ في {0} · {1}"
+  },
+  "libraryCare.libraryCareOpenSavedCopy": {
+    "en": "Open current saved translation",
+    "es": "Abrir la traducción guardada actual",
+    "fa": "باز کردن ترجمهٔ ذخیره‌شدهٔ فعلی",
+    "ar": "فتح الترجمة المحفوظة حاليًا"
+  },
+  "libraryCare.libraryCareSavedUnavailable": {
+    "en": "This copy changed, was removed or no longer matches the original chapter. Return to the updated list of saved chapters.",
+    "es": "Esta copia cambió, se eliminó o ya no coincide con el capítulo original. Vuelve a la lista actualizada de capítulos guardados.",
+    "fa": "این نسخه تغییر کرده، حذف شده یا دیگر با فصل اصلی مطابقت ندارد. به فهرست به‌روزشدهٔ فصل‌های ذخیره‌شده برگردید.",
+    "ar": "تغيّرت هذه النسخة أو حُذفت أو لم تعد تطابق الفصل الأصلي. ارجع إلى قائمة الفصول المحفوظة المحدّثة."
+  },
   "libraryCare.libraryCarePackNotListed": {
     "en": "No installed pack listed for this code",
     "es": "No figura ningún paquete instalado para este código",

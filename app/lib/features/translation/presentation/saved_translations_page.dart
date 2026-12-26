@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/chapter_body.dart' show ReadingScope;
+import '../../../design/chapter_body.dart' show ChapterBody, ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../shared/domain/numbers.dart';
+import '../../reader/presentation/paged_chapter.dart';
 import '../../security/security_controller.dart';
 import '../domain/saved_translation.dart';
 import '../domain/shared_translation.dart';
@@ -17,6 +18,8 @@ import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'translation_messages.dart';
 import 'translation_sheet.dart';
+
+part 'saved_chapter_view.dart';
 
 /// Displays active/queued background translation jobs and saved chapter
 /// translations with pause/resume/cancel/retry and delete controls.
@@ -103,6 +106,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   SecurityController? _security;
   bool _bound = false, _locked = false;
   ModalRoute<dynamic>? _review;
+  MaterialPageRoute<void>? _chapterRoute;
   TranslationSnapshot? _queue;
   List<TranslationTask> _tasks = const [];
   Map<_JobGroup, int> _counts = const {};
@@ -177,6 +181,13 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
 
   void _bind() {
     _scope++;
+    final chapter = _chapterRoute;
+    _chapterRoute = null;
+    if (chapter != null) {
+      scheduleMicrotask(() {
+        if (chapter.isActive) chapter.navigator?.removeRoute(chapter);
+      });
+    }
     _revision++;
     _readRevision++;
     _timer?.cancel();
@@ -501,10 +512,6 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     });
   }
 
-  String _title(SavedTranslationSummary item) => item.title.isEmpty
-      ? context.l10n.savedTranslationChapter(item.chapterIndex + 1)
-      : item.title;
-
   Future<void> _delete(SavedTranslationSummary item) async {
     final scope = _scope;
     final owner = widget.savedRepository;
@@ -540,7 +547,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       final approved = await confirmReaderAction(
         context,
         labels.savedTranslationDelete,
-        _title(item),
+        [
+          _savedTitle(labels, item.chapterIndex, item.title),
+          _savedSummary(labels, item.sourceLang, item.targetLang, item.charCount),
+          if (_savedTime(context, item.updatedAtMs) case final stamp?) stamp,
+        ].join('\n\n'),
         action: labels.delete,
         onRoute: (route) {
           if (scope == _scope && !revoked) {
@@ -598,9 +609,16 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     }
   }
 
-  Future<void> _open(SavedTranslationSummary item) async {
+  Future<void> _open(int bookId, int chapterIndex, {
+    SavedTranslationSummary? item,
+    TranslationTask? job,
+  }) async {
     final scope = _scope;
-    if (_loading || _deleting || _saved?.contains(item) != true) return;
+    if (!_foreground || _deleting || _editing || _chapterRoute != null ||
+        widget.bookId != null && widget.bookId != bookId ||
+        item != null && (_loading || _saved?.contains(item) != true) ||
+        job != null && (!_tasks.contains(job) || !job.saved ||
+            job.status != TranslationTaskStatus.completed)) return;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     bool available() =>
@@ -609,11 +627,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         security?.sealed != true &&
         security?.session.adultLocked != true &&
         security?.coverSession == session;
-    if (!available()) return;
+    if (!_current(scope, session) || !available()) return;
     final repository = widget.savedRepository;
-    final title = _title(item);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    var changed = false;
+    final route = MaterialPageRoute<void>(
         builder: (context) {
           final current = SecurityScope.maybeOf(context);
           if (current != security || !available()) {
@@ -630,12 +647,20 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           }
           return _SavedChapterView(
             repository: repository,
+            bookId: bookId,
+            chapterIndex: chapterIndex,
             item: item,
-            title: title,
+            onChanged: () => changed = true,
           );
         },
-      ),
     );
+    _chapterRoute = route;
+    try {
+      await Navigator.of(context).push<void>(route);
+    } finally {
+      if (identical(_chapterRoute, route)) _chapterRoute = null;
+      if (changed && available() && _current(scope, session)) _reload();
+    }
   }
 
   Widget? _pager() {
@@ -994,17 +1019,15 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         return ListTile(
           key: ValueKey((item.bookId, item.chapterIndex)),
           leading: const Icon(Icons.translate_rounded),
-          title: MetadataLabel(_title(item), maxLines: 2),
+          title: MetadataLabel(_savedTitle(context.l10n, item.chapterIndex, item.title), maxLines: 2),
           subtitle: Text(
-            context.l10n.savedTranslationSummary(
-              item.sourceLang,
-              item.targetLang,
-              item.charCount,
-            ),
+            _savedSummary(context.l10n, item.sourceLang, item.targetLang, item.charCount),
           ),
           onTap: enabled
               ? () {
-                  if (_current(scope, session)) unawaited(_open(item));
+                  if (_current(scope, session)) {
+                    unawaited(_open(item.bookId, item.chapterIndex, item: item));
+                  }
                 }
               : null,
           trailing: _readOnly
@@ -1104,6 +1127,15 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(subtitle),
+          if (task.saved && task.status == TranslationTaskStatus.completed &&
+              task.chapterIndex != null)
+            TextButton.icon(
+              onPressed: _editing || _deleting
+                  ? null
+                  : () => _open(task.bookId, task.chapterIndex!, job: task),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: Text(strings.libraryCareOpenSavedCopy),
+            ),
           if (previous)
             Text(strings.libraryCarePriorProgress(
               strings.formatNumber(task.done),
@@ -1151,66 +1183,3 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
 }
 
 enum _SavedAction { community, delete }
-
-class _SavedChapterView extends StatefulWidget {
-  const _SavedChapterView({
-    required this.repository,
-    required this.item,
-    required this.title,
-  });
-
-  final SavedTranslationRepository repository;
-  final SavedTranslationSummary item;
-  final String title;
-
-  @override
-  State<_SavedChapterView> createState() => _SavedChapterViewState();
-}
-
-class _SavedChapterViewState extends State<_SavedChapterView> {
-  late Future<SavedTranslation?> _chapter = _load();
-
-  Future<SavedTranslation?> _load() async =>
-      widget.repository.load(widget.item.bookId, widget.item.chapterIndex);
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
-    body: SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: FutureBuilder<SavedTranslation?>(
-            future: _chapter,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const LinearProgressIndicator();
-              }
-              final saved = snapshot.data;
-              if (saved == null) {
-                return SingleChildScrollView(
-                  child: EmptyPanel(
-                    title: context.l10n.savedTranslationLoadFailed,
-                    message: context.l10n.savedTranslationStorageHint,
-                    action: TextButton(
-                      onPressed: () => setState(() => _chapter = _load()),
-                      child: Text(context.l10n.retry),
-                    ),
-                  ),
-                );
-              }
-              return SingleChildScrollView(
-                padding: Space.gutter,
-                child: SelectableText(
-                  saved.text,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    ),
-  );
-}
