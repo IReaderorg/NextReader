@@ -3,6 +3,33 @@ use std::time::Instant;
 use nextreader_engine::{api::*, domain::Chapter};
 
 #[test]
+fn retained_provider_indexes_must_match_before_a_recovery_upgrade_can_commit() {
+    let temp = tempfile::tempdir().expect("temporary profile");
+    let db = temp.path().join("recover.db").display().to_string();
+    let book = save_book(db.clone(), "Crossing".into(), "Vale".into(), vec![Chapter {
+        title: "First".into(),
+        text: "Still local".into(),
+    }]).expect("seed");
+    let conn = rusqlite::Connection::open(&db).expect("open");
+    let index: String = conn.query_row(
+        "SELECT sql FROM sqlite_schema WHERE name='provider_lookup'", [], |row| row.get(0)
+    ).expect("original index");
+    conn.execute_batch("DROP INDEX provider_lookup;
+        CREATE INDEX provider_lookup ON provider_identifiers(book_id);
+        PRAGMA user_version=41;").expect("conflicting recovery shape");
+    assert!(list_books(db.clone()).is_err());
+    let version = || conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0)).unwrap();
+    assert_eq!(version(), 41);
+    assert_eq!(conn.query_row("SELECT body FROM chapters WHERE book_id=?", [book.id],
+        |row| row.get::<_, String>(0)).unwrap(), "Still local");
+    conn.execute_batch("DROP INDEX provider_lookup").unwrap();
+    conn.execute_batch(&index).unwrap();
+    assert_eq!(list_books(db.clone()).expect("retry")[0].id, book.id);
+    assert!(version() > 41);
+    assert_eq!(list_books(db).expect("reopen")[0].id, book.id);
+}
+
+#[test]
 fn upgrading_keeps_availability_counts_off_the_chapter_body_pages() {
     let dir = tempfile::tempdir().expect("directory");
     let db = dir.path().join("scan.db").display().to_string();

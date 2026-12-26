@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     data::{credentials, sqlite::SqliteLibrary},
-    domain::tracking::{TrackerProgressState, TrackingLinkedBook, TrackingProgressItem},
+    domain::tracking::{TrackingLinkedBook, TrackingProgressItem, TrackingProgressState},
 };
 
 fn review(account: &Snapshot, book: TrackingLinkedBook) -> Result<TrackingProgressItem> {
@@ -65,7 +65,7 @@ pub fn send_progress(
     let mut attempted = false;
     let result = (|| -> Result<String> {
         let id = item.book.book_id;
-        if id == 0 || item.state != TrackerProgressState::Ready {
+        if id == 0 || item.state != TrackingProgressState::Ready {
             return Err(Rejected);
         }
         let (operation, row) = Operation::begin(db, tracker, Some(revision))?;

@@ -1,7 +1,7 @@
 //! A reviewed catalog stores chapter headers only. A single chapter's page
 //! descriptors live in the regular reader session, with separate image grants.
 use super::{
-    binding, cache, check_selection, content, describe, id, IllustratedChapter, IllustratedPlan,
+    binding, cache, check_selection, content, describe, id, IllustratedPlan,
     Part, Request, Source, WasmSourceSelection, DENIED, EXPIRED, INVALID, LIMIT, MAX_CHAPTERS,
     MAX_ORIGINS, STALE, UNSUPPORTED,
 };

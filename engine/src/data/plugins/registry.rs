@@ -71,8 +71,8 @@ fn groups(conn: &Connection, revision: u32) -> Result<BTreeMap<String, u32>, Str
     let mut counts = BTreeMap::new();
     while let Some(row) = rows.next().map_err(storage)? {
         let set: u32 = row.get(1).map_err(storage)?;
-        let size: usize = row.get(2).map_err(storage)?;
-        let (expected, actual) = counts.entry(set).or_insert((size, 0usize));
+        let size: u32 = row.get(2).map_err(storage)?;
+        let (expected, actual) = counts.entry(set).or_insert((size, 0u32));
         if set == 0 || set > revision || *expected != size || result.len() >= MAX_ITEMS
             || !row.get::<_, bool>(3).map_err(storage)?
         {

@@ -113,7 +113,7 @@ fn offers<'a>(
         // The random index nonce scopes the exact reviewed row, policy and
         // browser session. Bind installation and dependency state as well.
         let token = sha256_hex(&serde_json::to_vec(&(
-            &index.nonce, number, current, rollback, dependencies,
+            &index.nonce, number, current, rollback, &dependencies,
         )).map_err(|_| INVALID)?);
         let plan = if legacy || held || older {
             Vec::new()

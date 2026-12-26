@@ -116,10 +116,11 @@ pub(super) fn headings(
     same_source: bool,
     budget: &mut usize,
 ) -> Result<(String, Vec<Heading>), String> {
-    let (title, count): (String, usize) = conn.query_row(
+    let (title, stored_count): (String, i64) = conn.query_row(
         "SELECT CASE WHEN octet_length(title)<=4096 THEN title END,chapter_count
          FROM books WHERE id=?", [id], |r| Ok((r.get(0)?, r.get(1)?)),
     ).map_err(db_error)?;
+    let count = usize::try_from(stored_count).map_err(|_| DAMAGED)?;
     if !(1..=MAX_CHAPTERS).contains(&count) {
         return Err(LIMIT.into());
     }
@@ -129,10 +130,11 @@ pub(super) fn headings(
          FROM chapters c LEFT JOIN linked_chapters l USING(book_id,ordinal)
          WHERE c.book_id=?1 ORDER BY c.ordinal LIMIT ?3",
     ).map_err(db_error)?;
-    let mut rows = query.query(params![id, same_source, count + 1]).map_err(db_error)?;
+    let mut rows = query.query(params![id, same_source, stored_count + 1]).map_err(db_error)?;
     let mut headings = Vec::with_capacity(count);
     while let Some(row) = rows.next().map_err(db_error)? {
-        if row.get::<_, usize>(0).map_err(db_error)? != headings.len() {
+        let ordinal: i64 = row.get(0).map_err(db_error)?;
+        if usize::try_from(ordinal).map_err(|_| DAMAGED)? != headings.len() {
             return Err(DAMAGED.into());
         }
         let title: String = row.get::<_, Option<_>>(1).map_err(db_error)?.ok_or(LIMIT)?;

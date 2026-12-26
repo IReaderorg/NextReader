@@ -417,7 +417,9 @@ pub fn by_author(
                 continue;
             }
             let id: u32 = row.get(0).map_err(storage)?;
-            let pin = row.get::<_, Option<u64>>(2).map_err(storage)?.unwrap_or(u64::MAX);
+            let pin = row.get::<_, Option<i64>>(2).map_err(storage)?
+                .map(u64::try_from).transpose().map_err(|_| super::collection_page::STORAGE)?
+                .unwrap_or(u64::MAX);
             let title = row.get::<_, Option<String>>(3).map_err(storage)?.ok_or(LIMIT)?;
             matches.push((pin, title.to_lowercase().encode_utf16().collect::<Vec<_>>(), id));
         }

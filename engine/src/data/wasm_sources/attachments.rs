@@ -9,7 +9,7 @@ mod player;
 mod render;
 pub(in crate::data) use render::paragraph;
 
-pub(crate) use player::{CaptionScope, caption_cues, captions};
+pub(in crate::data) use player::{CaptionScope, caption_cues, captions};
 
 use super::{
     NetworkPolicy, SourceContext, WasmSourceSelection, host, jobs::{self, Job},

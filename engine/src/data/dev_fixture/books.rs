@@ -124,7 +124,8 @@ pub(super) fn insert(
                 !body.is_empty(),
                 false,
                 added,
-                0
+                0,
+                None::<i64>,
             ])?;
             if linked {
                 chapter_link.execute(params![

@@ -419,7 +419,7 @@ fn assign(
     for (i, index) in review.append.iter().enumerate() {
         let ordinal = (review.rows.len() + i) as u32;
         let chapter = &target.chapters[*index as usize];
-        add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0])?;
+        add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0, None::<i64>])?;
         link.execute(params![id, ordinal, chapter.url, chapter.uploaded_at_ms])?;
     }
     super::statistics::pending::attach(conn, id)?;

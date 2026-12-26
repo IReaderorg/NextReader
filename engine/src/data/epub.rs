@@ -1326,6 +1326,8 @@ mod export_tests {
                 &book,
                 Some(pictures),
                 EpubOptions::default(),
+                None,
+                None,
                 Cursor::new(Vec::new()),
             );
             assert_eq!(result.expect_err("cannot publish"), STORAGE);

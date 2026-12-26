@@ -501,7 +501,6 @@ pub(super) fn restore(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::Engine as _;
 
     #[test]
     fn checked_backup_uploads_distinguish_malformed_data_from_oversize() {

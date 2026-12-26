@@ -96,7 +96,7 @@ pub(super) fn search_in(
         }
         let quote = row.map_err(db_error)?;
         if query.is_empty()
-            || [&quote.text, &quote.book_title, &quote.author, &quote.chapter_title]
+            || [&quote.text, &quote.book_title, &quote.author]
                 .into_iter()
                 .any(|field| field.to_lowercase().contains(&query))
         {

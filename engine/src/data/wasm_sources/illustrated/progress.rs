@@ -122,7 +122,8 @@ pub(in crate::data) fn positions_in(
         book_id, revision: 0, resume: None, bookmarks: Vec::new(),
     };
     let mut stmt = conn.prepare_cached(ledger.positions).map_err(|_| STORAGE)?;
-    let rows = stmt.query_map(params![book_id, &work[..], MAX_CHAPTERS + 2], |row| {
+    let limit = i64::try_from(MAX_CHAPTERS + 2).map_err(|_| LIMIT)?;
+    let rows = stmt.query_map(params![book_id, &work[..], limit], |row| {
         let position = IllustratedPosition {
             chapter_key: row.get(1)?, page_key: row.get(2)?, page: row.get(3)?, offset: row.get(4)?,
         };
@@ -246,11 +247,11 @@ fn save_position(
     match edit.action.as_str() {
         "bookmark" => {
             store(&edit.chapter_key)?;
-            let count: usize = tx.query_row(
+            let count: i64 = tx.query_row(
                 ledger.count,
                 params![book_id, &work[..]], |row| row.get(0),
             ).map_err(|_| STORAGE)?;
-            if count > MAX_CHAPTERS + 1 {
+            if count > i64::try_from(MAX_CHAPTERS + 1).map_err(|_| LIMIT)? {
                 return Err(LIMIT.into());
             }
         }

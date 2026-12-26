@@ -72,7 +72,9 @@ fn changes(
         )).map_err(db_error)?;
         let mut rows = query.query(args.as_slice()).map_err(db_error)?;
         while let Some(row) = rows.next().map_err(db_error)? {
-            let position: usize = row.get(0).map_err(db_error)?;
+            let position: i64 = row.get(0).map_err(db_error)?;
+            let position = usize::try_from(position)
+                .map_err(|_| db_error(rusqlite::Error::IntegralValueOutOfRange(0, position)))?;
             matches[page * MAX_PAGE + position] = Some(ExistingChapter {
                 ordinal: row.get(1).map_err(db_error)?,
                 title_changed: row.get(2).map_err(db_error)?,
@@ -128,7 +130,7 @@ pub(super) fn append_chapters(
             }
         } else {
             insert
-                .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0])
+                .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0, None::<i64>])
                 .map_err(db_error)?;
             link.execute(params![id, next, chapter.url, uploaded])
                 .map_err(db_error)?;

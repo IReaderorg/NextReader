@@ -145,7 +145,8 @@ pub(super) fn collect(conn: &Connection) -> Result<Archive, String> {
         let mut query = conn.prepare(
             "SELECT id,source_id,book_url,title,kind FROM saved_media ORDER BY id LIMIT ?",
         ).map_err(db_error)?;
-        let mut rows = query.query([saved::MAX_SAVED + 1]).map_err(db_error)?;
+        let limit = i64::try_from(saved::MAX_SAVED + 1).map_err(|_| LIMIT)?;
+        let mut rows = query.query([limit]).map_err(db_error)?;
         let mut count = 0;
         while let Some(row) = rows.next().map_err(db_error)? {
             count += 1;
@@ -259,8 +260,10 @@ impl Archive {
         let has_links = table_exists(conn, "linked_books").map_err(db_error)?;
         let has_marks = table_exists(conn, "illustrated_positions").map_err(db_error)?;
         let has_media_marks = table_exists(conn, "media_illustrated_positions").map_err(db_error)?;
-        let mut total: usize = if has_media {
-            conn.query_row("SELECT count(*) FROM saved_media", [], |row| row.get(0)).map_err(db_error)?
+        let mut total = if has_media {
+            let count: i64 = conn.query_row("SELECT count(*) FROM saved_media", [], |row| row.get(0))
+                .map_err(db_error)?;
+            usize::try_from(count).map_err(|_| INVALID)?
         } else { 0 };
         let (mut titles, mut kept, mut resumes, mut marks) = (0, 0, 0, 0);
         for work in self.works {

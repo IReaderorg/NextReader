@@ -148,7 +148,8 @@ pub fn list(db: &str, query: &str, before: Option<u32>) -> Result<WasmSavedMedia
     ).map_err(|_| STORAGE)?;
     let before = before.map(i64::from).unwrap_or(i64::MAX);
     let mut items = Vec::new();
-    let rows = stmt.query_map(params![before, query.trim().to_lowercase(), PAGE + 1], |row| {
+    let limit = i64::try_from(PAGE + 1).map_err(|_| LIMIT)?;
+    let rows = stmt.query_map(params![before, query.trim().to_lowercase(), limit], |row| {
         Ok(WasmSavedMedia {
             id: row.get(0)?, source_id: row.get(1)?, book_url: row.get(2)?, title: row.get(3)?,
             kind: row.get(4)?, position_revision: row.get(5)?,

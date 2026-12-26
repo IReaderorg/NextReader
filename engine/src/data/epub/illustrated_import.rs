@@ -105,6 +105,8 @@ fn illustrated_export_reimports_mixed_and_visual_chapters_in_order() {
             include_toc: true,
             ..Default::default()
         },
+        None,
+        None,
         Cursor::new(Vec::new()),
     )
     .expect("write")

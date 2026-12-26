@@ -97,13 +97,13 @@ pub(super) fn timed_segment(segment: &Segment) -> bool {
 
 /// The catalog reads offline descriptors only. No extractor job or caption
 /// request runs until the reader chooses one of these exact destinations.
-pub(crate) fn captions(
+pub(in crate::data) fn captions(
     dir: &str, scope: &CaptionScope, job: &Job,
 ) -> Result<AttachmentCatalog, String> {
     scope.source(dir)?.attachments(job, Purpose::Playback(scope))
 }
 
-pub(crate) fn caption_cues(
+pub(in crate::data) fn caption_cues(
     dir: &str, scope: &CaptionScope, id: &str, approved_origins: Vec<String>,
     job: &Job, consent: bool,
 ) -> Result<Vec<VideoCue>, String> {

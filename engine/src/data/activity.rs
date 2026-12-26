@@ -513,7 +513,7 @@ fn activity_clear_scope(
         hash.update(time.to_bits().to_le_bytes());
         count = count.checked_add(1).ok_or("collection.invalid")?;
     }
-    Ok(ActivityClearPreview { history, count, revision: format!("{:x}", hash.finalize()) })
+    Ok(ActivityClearPreview { history, count, revision: crate::domain::hex_digest(&hash.finalize()) })
 }
 
 impl SqliteLibrary {

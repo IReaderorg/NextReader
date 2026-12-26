@@ -1,6 +1,6 @@
 //! Bound reads before materializing bodies or images and retain only the
 //! selected content during apply. Both paths use the same source snapshot.
-use super::{DAMAGED, STALE, db_error};
+use super::{DAMAGED, LIMIT, STALE, db_error};
 use crate::{
     data::{
         chapter_images, translations,
@@ -117,13 +117,15 @@ pub(super) fn load(
     remaining: &mut usize,
     text_only: bool,
 ) -> Result<Candidate, String> {
-    let (text, pages): (usize, usize) = conn.prepare_cached(
+    let (text, pages): (i64, i64) = conn.prepare_cached(
         "SELECT octet_length(body),(
             SELECT coalesce(sum(octet_length(png)+coalesce(octet_length(alt),0)),0)
             FROM chapter_images WHERE book_id=?1 AND ordinal=?2
          ) FROM chapters WHERE book_id=?1 AND ordinal=?2 AND available=1",
     ).map_err(db_error)?.query_row(params![provider, index], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(db_error)?;
+    let text = usize::try_from(text).map_err(|_| DAMAGED)?;
+    let pages = usize::try_from(pages).map_err(|_| DAMAGED)?;
     let size = text.saturating_add(pages);
     if text > MAX_DOWNLOAD_BYTES || size > BUDGET || (text_only && pages > 0) {
         return Ok(Candidate::Protected);
@@ -132,10 +134,11 @@ pub(super) fn load(
         return Ok(Candidate::PageFull);
     }
     *remaining -= size;
+    let limit = i64::try_from(MAX_DOWNLOAD_BYTES).map_err(|_| LIMIT)?;
     let body: String = conn.prepare_cached(
         "SELECT body FROM chapters WHERE book_id=? AND ordinal=? AND available=1
          AND octet_length(body)<=?",
-    ).map_err(db_error)?.query_row(params![provider, index, MAX_DOWNLOAD_BYTES], |r| r.get(0))
+    ).map_err(db_error)?.query_row(params![provider, index, limit], |r| r.get(0))
         .map_err(db_error)?;
     if !(body.is_empty() && pages > 0) && validate_text(&body).is_err() {
         return Ok(Candidate::Protected);

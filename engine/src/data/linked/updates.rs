@@ -34,6 +34,7 @@ const MAX_PAGES: usize = 4;
 
 pub(crate) enum Mode<'a> {
     Manual(&'a str),
+    #[cfg(target_os = "android")]
     Scheduled(&'a Connection),
 }
 
@@ -152,14 +153,14 @@ fn checkpoint(
     target: &Target<'_>,
     session: &CatalogSession,
 ) -> Result<Option<Checkpoint>, String> {
-    let background = matches!(target.mode, Mode::Scheduled(_));
     let library;
-    let conn = match &target.mode {
+    let (conn, background) = match &target.mode {
         Mode::Manual(db) => {
             library = preview_library(db).map_err(|_| STORAGE)?;
-            &library
+            (&library, false)
         }
-        Mode::Scheduled(reader) => *reader,
+        #[cfg(target_os = "android")]
+        Mode::Scheduled(reader) => (*reader, true),
     };
     // A read against an older library must never upgrade it as a side effect.
     if !table_exists(conn, "linked_update_cursors").map_err(|_| STORAGE)? {

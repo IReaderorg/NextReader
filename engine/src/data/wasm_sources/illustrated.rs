@@ -7,7 +7,7 @@ pub mod index;
 mod prose;
 pub mod progress;
 
-pub(in crate::data) use download::{SavePlan, approved_download};
+pub(in crate::data) use download::approved_download;
 
 use super::{
     NetworkPolicy, SourceContext, WasmSourceSelection, host, resolution::{Extraction, Grant, book::BookSource as Source},

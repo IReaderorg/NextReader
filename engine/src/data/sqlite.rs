@@ -265,6 +265,32 @@ pub(super) fn write_position(
 
 pub const SCHEMA_VERSION: u32 = 54;
 
+// A recovery database can have a lower version while retaining later objects.
+// Run the original DDL on ordinary upgrades. On a collision, require the entire
+// retained group (including indexes and triggers) to match the original SQL.
+// A partial or differently shaped group must still roll back the transaction.
+fn install_group(conn: &Connection, schema: &str) -> Result<(), String> {
+    let Err(failure) = conn.execute_batch(schema) else { return Ok(()) };
+    let mut matched = conn.prepare(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE replace(sql,char(13),'')=?1)",
+    ).map_err(db_error)?;
+    // These static migration blocks put each CREATE on its own line. Keep
+    // trigger bodies intact, including their internal semicolons.
+    let statements = schema.lines()
+        .filter(|line| !line.trim_start().starts_with("--"))
+        .collect::<Vec<_>>().join("\n");
+    let Some(body) = statements.trim().strip_prefix("CREATE ") else {
+        return Err(db_error(failure));
+    };
+    for definition in body.split("\nCREATE ") {
+        let sql = format!("CREATE {}", definition.trim_end().trim_end_matches(';'));
+        if !matched.query_row([sql], |row| row.get::<_, bool>(0)).map_err(db_error)? {
+            return Err(db_error(failure));
+        }
+    }
+    Ok(())
+}
+
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
     // Only the canonical, empty defaults are compatible with an upgrade.
@@ -768,8 +794,7 @@ impl SqliteLibrary {
                     .map_err(db_error)?;
             }
             if current < 42 {
-                txn.execute_batch(include_str!("migration/provider_links.sql"))
-                    .map_err(db_error)?;
+                install_group(&txn, include_str!("migration/provider_links.sql"))?;
                 txn.pragma_update(None, "user_version", 42)
                     .map_err(db_error)?;
             }
@@ -778,21 +803,20 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 43).map_err(db_error)?;
             }
             if current < 44 {
-                txn.execute_batch(super::linked::updates::SCHEMA).map_err(db_error)?;
+                install_group(&txn, super::linked::updates::SCHEMA)?;
                 txn.pragma_update(None, "user_version", 44).map_err(db_error)?;
             }
             if current < 45 {
-                txn.execute_batch(super::wasm_sources::illustrated::progress::SCHEMA).map_err(db_error)?;
+                install_group(&txn, super::wasm_sources::illustrated::progress::SCHEMA)?;
                 txn.pragma_update(None, "user_version", 45).map_err(db_error)?;
             }
             if current < 46 {
-                txn.execute_batch(super::video_playback::progress::SCHEMA).map_err(db_error)?;
+                install_group(&txn, super::video_playback::progress::SCHEMA)?;
                 txn.pragma_update(None, "user_version", 46).map_err(db_error)?;
             }
             if current < 47 {
-                txn.execute_batch(super::wasm_sources::saved::SCHEMA).map_err(db_error)?;
-                txn.execute_batch(super::wasm_sources::illustrated::progress::MEDIA_SCHEMA)
-                    .map_err(db_error)?;
+                install_group(&txn, super::wasm_sources::saved::SCHEMA)?;
+                install_group(&txn, super::wasm_sources::illustrated::progress::MEDIA_SCHEMA)?;
                 txn.pragma_update(None, "user_version", 47).map_err(db_error)?;
             }
             if current < 48 {

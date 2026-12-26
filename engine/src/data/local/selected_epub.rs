@@ -57,6 +57,11 @@ struct Plan {
     images: u32,
 }
 
+fn quantity(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<u64> {
+    let value: i64 = row.get(column)?;
+    u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
+}
+
 // Charge original source text and output independently. The matching
 // translation lookup also has to inspect each original source body.
 fn budget(
@@ -71,7 +76,7 @@ fn budget(
             "SELECT chapter_count,octet_length(title)+octet_length(author),
                     coalesce(octet_length(cover),0) FROM books WHERE id=?",
             [id],
-            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u64>(1)?, r.get::<_, u64>(2)?)),
+            |r| Ok((r.get::<_, u32>(0)?, quantity(r, 1)?, quantity(r, 2)?)),
         )
         .optional()
         .map_err(storage)?
@@ -109,8 +114,8 @@ fn budget(
         {
             return Err(MISSING.into());
         }
-        let title: u64 = row.get(2).map_err(storage)?;
-        let source: u64 = row.get(3).map_err(storage)?;
+        let title = quantity(row, 2).map_err(storage)?;
+        let source = quantity(row, 3).map_err(storage)?;
         if title > epub::MAX_HEADING as u64 || source > epub::MAX_CHAPTER as u64 {
             return Err(epub::EXPORT_LIMIT.into());
         }
@@ -141,7 +146,8 @@ fn budget(
             }
         }
         let text = if selection.translated {
-            let bytes = row.get::<_, Option<u64>>(6).map_err(storage)?.ok_or(TRANSLATION)?;
+            let bytes = row.get::<_, Option<i64>>(6).map_err(storage)?.ok_or(TRANSLATION)?;
+            let bytes = u64::try_from(bytes).map_err(storage)?;
             if !(1..=MAX_TEXT_BYTES as u64).contains(&bytes) {
                 return Err(TRANSLATION.into());
             }
@@ -160,7 +166,7 @@ fn budget(
                 AND ordinal IN (SELECT value FROM json_each(?2)) LIMIT ?3
              )",
             params![id, indices, plan.images + 1],
-            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u64>(1)?, r.get::<_, u64>(2)?)),
+            |r| Ok((r.get::<_, u32>(0)?, quantity(r, 1)?, quantity(r, 2)?)),
         ).map_err(storage)?;
         if actual != plan.images {
             return Err(STORAGE.into());

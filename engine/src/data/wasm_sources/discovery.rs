@@ -22,7 +22,6 @@ use std::{sync::{Arc, atomic::AtomicBool}, time::{Duration, Instant}};
 
 const INVALID: &str = "source.invalid";
 const STALE: &str = "source.stale";
-const CANCELLED: &str = "source.cancelled";
 const INVALID_REPLY: &str = "source.invalid_response";
 const OPERATION: &str = "source_discovery";
 
