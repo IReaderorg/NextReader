@@ -96,8 +96,7 @@ Future<void> openChapter(
         book.isLocal && book.sourceId == null &&
         book.count > 2048 && book.count <= 100000 &&
         index >= 0 && index < book.count &&
-        !settings.preloadNextChapter &&
-        settings.readerOptions.mode != ReadingMode.infinite &&
+        !_needsReaderCatalog(library, settings) &&
         library is ReviewedChapters && library is ReaderChapterOpener &&
         library is ChapterHeadingReader) {
       final read = library.headingAt(book.id, index);
@@ -643,8 +642,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else if (_singleHeading != null && !_catalogFailed && !marking) {
       if (_drawerOpen && _drawerWindow == null) {
         unawaited(_requireCatalog(drawerOnly: true));
-      } else if (active && (widget.settings.preloadNextChapter ||
-          widget.settings.readerOptions.mode == ReadingMode.infinite)) {
+      } else if (active && _needsReaderCatalog(widget.library, widget.settings)) {
         unawaited(_requireCatalog());
       }
     }
@@ -1848,6 +1846,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _headingRequest = null;
     ChapterInfo? nextHeading;
     if (_singleHeading != null && target != index) {
+      // Prioritize the explicit heading lookup over a pending speculative read.
+      if (target != index + 1 || _preparedNext == null) _clearOfflinePreload();
       final request = Object();
       _headingRequest = request;
       nextHeading = await _nextHeading(target, expectedHeading, request);
@@ -1873,6 +1873,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         nextChapter &&
         focus == null &&
         !_needsReview &&
+        !_cachePressure &&
+        !widget.settings.readerOptions.filteredSteps &&
         widget.settings.preloadNextChapter &&
         !widget.settings.incognito &&
         _security?.sealed != true &&
@@ -1954,6 +1956,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (staged != null &&
             staged.index == target &&
             staged.bookId == widget.book.id &&
+            staged.reading.original.title == _currentHeading.title &&
             reader is ReaderPreloader) {
           try {
             validated = await reader.openPreloaded(staged);
