@@ -28,6 +28,7 @@ final class ReaderOptions {
     this.imageInverted = false,
     this.trimPageBorders = false,
     this.trimStripBorders = false,
+    this.imageQuarterTurn = 0,
     this.stripDoubleTapZoom = true,
     this.stripSidePadding = 0,
     this.textShadow = false,
@@ -75,6 +76,8 @@ final class ReaderOptions {
 
   final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
   final bool trimPageBorders, trimStripBorders;
+  /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
+  final int imageQuarterTurn;
   final int stripSidePadding;
 
   final bool textShadow;
@@ -135,6 +138,7 @@ final class ReaderOptions {
     bool? imageInverted,
     bool? trimPageBorders,
     bool? trimStripBorders,
+    int? imageQuarterTurn,
     bool? stripDoubleTapZoom,
     int? stripSidePadding,
     bool? textShadow,
@@ -204,6 +208,7 @@ final class ReaderOptions {
     imageInverted: imageInverted ?? this.imageInverted,
     trimPageBorders: trimPageBorders ?? this.trimPageBorders,
     trimStripBorders: trimStripBorders ?? this.trimStripBorders,
+    imageQuarterTurn: (imageQuarterTurn ?? this.imageQuarterTurn).clamp(-1, 1),
     stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
     stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
     textShadow: textShadow ?? this.textShadow,
@@ -283,6 +288,7 @@ final class ReaderOptions {
     if (imageInverted) 'imageInverted': true,
     if (trimPageBorders) 'trimPageBorders': true,
     if (trimStripBorders) 'trimStripBorders': true,
+    if (imageQuarterTurn != 0) 'imageQuarterTurn': imageQuarterTurn,
     if (!stripDoubleTapZoom) 'stripDoubleTapZoom': false,
     if (stripSidePadding != 0) 'stripSidePadding': stripSidePadding,
     'textShadow': textShadow,
@@ -332,6 +338,7 @@ final class ReaderOptions {
         imageInverted: data['imageInverted'] == true,
         trimPageBorders: data['trimPageBorders'] == true,
         trimStripBorders: data['trimStripBorders'] == true,
+        imageQuarterTurn: bounded('imageQuarterTurn', -1, 1) ?? 0,
         stripDoubleTapZoom: data['stripDoubleTapZoom'] != false,
         stripSidePadding: bounded('stripSidePadding', 0, 25) ?? 0,
         textShadow: data['textShadow'] == true,

@@ -455,6 +455,36 @@
     "fa": "برش حاشیه‌ها در حالت نواری",
     "ar": "اقتصاص الحواف في وضع الشريط"
   },
+  "readingFlow.rotateWide": {
+    "en": "Rotate wide pages to fit",
+    "es": "Girar las páginas anchas para ajustarlas a la pantalla",
+    "fa": "چرخاندن صفحه‌های عریض برای جا گرفتن در نمایشگر",
+    "ar": "تدوير الصفحات العريضة لتناسب الشاشة"
+  },
+  "readingFlow.rotateNormal": {
+    "en": "Normal",
+    "es": "Normal",
+    "fa": "عادی",
+    "ar": "عادي"
+  },
+  "readingFlow.rotateClockwise": {
+    "en": "Clockwise",
+    "es": "En sentido horario",
+    "fa": "در جهت عقربه‌های ساعت",
+    "ar": "مع عقارب الساعة"
+  },
+  "readingFlow.rotateCounterclockwise": {
+    "en": "Counterclockwise",
+    "es": "En sentido antihorario",
+    "fa": "خلاف جهت عقربه‌های ساعت",
+    "ar": "عكس عقارب الساعة"
+  },
+  "readingFlow.rotateHint": {
+    "en": "Only single landscape pages on a portrait screen can rotate.",
+    "es": "Solo se pueden girar las páginas horizontales que se muestran de una en una con la pantalla en vertical.",
+    "fa": "فقط صفحه‌های افقی که به‌تنهایی روی نمایشگر عمودی نشان داده می‌شوند، قابل چرخاندن هستند.",
+    "ar": "لا يمكن تدوير الصفحات الأفقية إلا عند عرضها منفردة على شاشة عمودية."
+  },
   "readingFlow.trimUnavailable": {
     "en": "This version cannot crop borders. Showing original images.",
     "es": "Esta versión no permite recortar los bordes. Se muestran las imágenes originales.",

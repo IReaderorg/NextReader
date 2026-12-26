@@ -248,6 +248,18 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.trimPages', 'Crop borders in paged mode');
   String get readingFlowTrimStrip =>
       _text('readingFlow.trimStrip', 'Crop borders in strip mode');
+  String get readingFlowRotateWide =>
+      _text('readingFlow.rotateWide', 'Rotate wide pages to fit');
+  String get readingFlowRotateNormal =>
+      _text('readingFlow.rotateNormal', 'Normal');
+  String get readingFlowRotateClockwise =>
+      _text('readingFlow.rotateClockwise', 'Clockwise');
+  String get readingFlowRotateCounterclockwise =>
+      _text('readingFlow.rotateCounterclockwise', 'Counterclockwise');
+  String get readingFlowRotateHint => _text(
+    'readingFlow.rotateHint',
+    'Only single landscape pages on a portrait screen can rotate.',
+  );
   String get readingFlowTrimUnavailable => _text(
     'readingFlow.trimUnavailable',
     'This version cannot crop borders. Showing original images.',

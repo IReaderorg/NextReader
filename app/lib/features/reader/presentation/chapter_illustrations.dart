@@ -43,10 +43,11 @@ extension IllustratedContent on ChapterIllustrations {
     ValueListenable<({int first, int last})>? visibleWindow,
     Listenable? transform,
     ColorFilter? filter,
+    int Function()? quarterTurn,
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
     this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
-    filter, trim && reader is ChapterImagePreviewReader,
+    filter, trim && reader is ChapterImagePreviewReader, quarterTurn,
   );
 
   Widget flow(ChapterBody content) {
@@ -134,7 +135,8 @@ final class ChapterImageRequests {
 
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow, this.transform, this.filter, this.trim)
+      this.alignment, this.visibleWindow, this.transform, this.filter, this.trim,
+      this.quarterTurn)
     : super(key: ValueKey((section, ordinal, trim)));
 
   final ChapterIllustrations section;
@@ -146,6 +148,7 @@ class _Illustration extends StatefulWidget {
   final ValueListenable<({int first, int last})>? visibleWindow;
   final Listenable? transform;
   final ColorFilter? filter;
+  final int Function()? quarterTurn;
   final void Function(int page, double heightOverWidth)? onAspect;
   ChapterImage get item => section.images.items[ordinal];
 
@@ -403,7 +406,11 @@ class _IllustrationState extends State<_Illustration>
     });
   }
 
-  ResizeImage _decode(ImageProvider<Object> provider, Size size, double ratio) {
+  ResizeImage _decode(ImageProvider<Object> provider, Size viewport, double ratio) {
+    // Only the decode target changes axes. Resize tracking uses the outer
+    // viewport so a rotation preference alone never requests another decode.
+    final turn = widget.quarterTurn?.call();
+    final size = turn == 1 || turn == -1 ? viewport.flipped : viewport;
     // Leave detail for zoom, without decoding again during the gesture.
     final lean = widget.section.requests._lowMemory;
     final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
@@ -520,11 +527,12 @@ class _IllustrationState extends State<_Illustration>
       }
     }
     // A gapless replacement can still paint its previous image before frame 0.
+    if (child is! RawImage || child.image == null) return child;
     final filter = widget.filter;
-    if (filter != null && child is RawImage && child.image != null) {
-      return ColorFiltered(colorFilter: filter, child: child);
-    }
-    return child;
+    final artwork = filter == null ? child : ColorFiltered(colorFilter: filter, child: child);
+    final turn = widget.quarterTurn?.call();
+    if (turn == null || (turn != 1 && turn != -1)) return artwork;
+    return RotatedBox(quarterTurns: turn, child: artwork);
   }
 
   void _report(bool ready) {
@@ -688,7 +696,8 @@ class _IllustrationState extends State<_Illustration>
               filterQuality: widget.section.requests._lowMemory
                   ? FilterQuality.low : FilterQuality.medium,
               excludeFromSemantics: true,
-              frameBuilder: widget.filter == null && widget.onAspect == null &&
+              frameBuilder: widget.filter == null && widget.quarterTurn == null &&
+                      widget.onAspect == null &&
                       widget.section.requests.onPageStatus == null
                   ? null : _frame,
               errorBuilder: (context, _, _) => _decodeError(context, image),

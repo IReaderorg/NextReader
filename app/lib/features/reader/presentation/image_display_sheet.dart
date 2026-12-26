@@ -5,6 +5,7 @@ typedef _ImageDisplay = ({
   bool inverted,
   bool trimPageBorders,
   bool trimStripBorders,
+  int quarterTurn,
   bool doubleTap,
   int padding,
 });
@@ -44,6 +45,7 @@ class ImageDisplaySession {
     inverted: options.imageInverted,
     trimPageBorders: options.trimPageBorders,
     trimStripBorders: options.trimStripBorders,
+    quarterTurn: options.imageQuarterTurn,
     doubleTap: options.stripDoubleTapZoom,
     padding: options.stripSidePadding,
   );
@@ -53,6 +55,7 @@ class ImageDisplaySession {
     imageInverted: choice.inverted,
     trimPageBorders: choice.trimPageBorders,
     trimStripBorders: choice.trimStripBorders,
+    imageQuarterTurn: choice.quarterTurn,
     stripDoubleTapZoom: choice.doubleTap,
     stripSidePadding: choice.padding,
   );
@@ -113,6 +116,7 @@ Future<_ImageDisplay?> _showImageDisplay(
   var inverted = initial.inverted;
   var trimPageBorders = initial.trimPageBorders;
   var trimStripBorders = initial.trimStripBorders;
+  var quarterTurn = initial.quarterTurn;
   var doubleTap = initial.doubleTap;
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
@@ -163,6 +167,36 @@ Future<_ImageDisplay?> _showImageDisplay(
                   value: trimPageBorders,
                   onChanged: (value) => update(() => trimPageBorders = value),
                 ),
+              const SizedBox(height: Space.sm),
+              Semantics(
+                header: true,
+                child: Text(s.readingFlowRotateWide, style: theme.textTheme.titleSmall),
+              ),
+              Text(
+                s.readingFlowRotateHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.xs,
+                children: [
+                  for (final (turn, label) in [
+                    (0, s.readingFlowRotateNormal),
+                    (1, s.readingFlowRotateClockwise),
+                    (-1, s.readingFlowRotateCounterclockwise),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: quarterTurn == turn,
+                      onSelected: (selected) {
+                        if (selected) update(() => quarterTurn = turn);
+                      },
+                    ),
+                ],
+              ),
               const Divider(),
               if (canTrim)
                 SwitchListTile.adaptive(
@@ -198,6 +232,7 @@ Future<_ImageDisplay?> _showImageDisplay(
                       inverted: inverted,
                       trimPageBorders: trimPageBorders,
                       trimStripBorders: trimStripBorders,
+                      quarterTurn: quarterTurn,
                       doubleTap: doubleTap,
                       padding: padding,
                     )),

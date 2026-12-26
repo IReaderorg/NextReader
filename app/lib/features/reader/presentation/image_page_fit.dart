@@ -3,6 +3,23 @@ part of 'image_viewer.dart';
 enum _PageFit { contain, width, height }
 
 extension _PageGeometry on ImageChapterViewerState {
+  double? _pageRatio(int page) {
+    if (_unknownSize(page)) return _learned[page];
+    final item = widget.pictures.images.items[page];
+    return item.height / item.width;
+  }
+
+  int _pageTurn(int page, Size viewport, {int? preference}) {
+    final turn = preference ?? widget.options.imageQuarterTurn;
+    if ((turn != 1 && turn != -1) || viewport.isEmpty ||
+        viewport.width >= viewport.height || _strip != null) return 0;
+    final ratio = _pageRatio(page);
+    if (ratio == null || ratio <= 0 || ratio >= 1) return 0;
+    // Compare the long edge under BoxFit.contain in both orientations.
+    final rotated = math.min(viewport.height, viewport.width / ratio);
+    return rotated > viewport.width ? turn : 0;
+  }
+
   // Match the centered row and gutter-facing image alignments in _pagedContent.
   Rect _artBounds(int page) {
     final size = widget.size;
@@ -23,7 +40,7 @@ extension _PageGeometry on ImageChapterViewerState {
     return art.expandToInclude(_panelArt(last, size, first, last, _rtl));
   }
 
-  Rect _panelArt(int page, Size viewport, int first, int last, bool rtl) {
+  Rect _panelArt(int page, Size viewport, int first, int last, bool rtl, {int? turn}) {
     var slot = Offset.zero & viewport;
     if (viewport.isEmpty || page < 0 || page >= _count) return slot;
     var alignment = Alignment.center;
@@ -36,9 +53,11 @@ extension _PageGeometry on ImageChapterViewerState {
       slot = Rect.fromLTWH(x, 0, width, viewport.height);
       alignment = left ? Alignment.centerRight : Alignment.centerLeft;
     }
-    final item = widget.pictures.images.items[page];
-    final ratio = _unknownSize(page) ? _learned[page] : item.height / item.width;
+    var ratio = _pageRatio(page);
     if (ratio == null || !ratio.isFinite || ratio <= 0) return slot;
+    if (first == last && (turn ?? _pageTurn(page, viewport)) != 0) {
+      ratio = 1 / ratio;
+    }
     final width = math.min(slot.width, slot.height / ratio);
     return alignment.inscribe(Size(width, width * ratio), slot);
   }

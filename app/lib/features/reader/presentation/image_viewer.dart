@@ -418,17 +418,22 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     final before = oldWidget.size;
     final after = widget.size;
+    final previousTurn = oldWidget.options.imageQuarterTurn;
+    final turnChanged = previousTurn != widget.options.imageQuarterTurn &&
+        this._pageTurn(_location.value.page, before, preference: previousTurn) !=
+            this._pageTurn(_location.value.page, after);
     final paddingChanged = _strip != null &&
         oldWidget.options.stripSidePadding != widget.options.stripSidePadding;
     if (!_doubleTapEnabled) _doubleTap = null;
     if (before == after && oldWidget.mode == widget.mode &&
-        !paddingChanged && (_strip != null || pairing == null && !fitChanged)) return;
+        !paddingChanged && !turnChanged &&
+        (_strip != null || pairing == null && !fitChanged)) return;
     _zoomMotion.stop();
     if (_strip != null) {
       _reflow(before: before);
       return;
     }
-    _reframe(before, oldWidget.mode == 'rtl', pairing: pairing);
+    _reframe(before, oldWidget.mode == 'rtl', pairing: pairing, previousTurn: previousTurn);
   }
 
   void _setSpread(bool paired, bool cover, {bool? widePages}) {
@@ -447,7 +452,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
   // Map the visible point through the selected panel's actual drawing, not
   // through the padding around it. Pairing never changes a bookmark's page.
-  void _reframe(Size before, bool wasRtl, {(bool, bool, bool)? pairing}) {
+  void _reframe(Size before, bool wasRtl, {(bool, bool, bool)? pairing, int? previousTurn}) {
     _zoomMotion.stop();
     final page = _location.value.page;
     final paired = _pairedAt(before);
@@ -455,7 +460,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final oldFirst = _first(oldSpread, paired);
     final oldLast = _last(oldSpread, paired);
     var anchor = page;
-    var oldArt = this._panelArt(page, before, oldFirst, oldLast, wasRtl);
+    final oldTurn = oldFirst == oldLast
+        ? this._pageTurn(page, before, preference: previousTurn)
+        : 0;
+    var oldArt = this._panelArt(page, before, oldFirst, oldLast, wasRtl, turn: oldTurn);
     final scale = _zoom.value.getMaxScaleOnAxis();
     final manual = _manualZoom;
     Offset? focal;
@@ -488,8 +496,18 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       return;
     }
     final spread = _spread(page);
-    final art = this._panelArt(anchor, widget.size, _first(spread), _last(spread), _rtl);
-    final point = Offset(art.left + focal.dx * art.width, art.top + focal.dy * art.height);
+    final first = _first(spread), last = _last(spread);
+    final turn = first == last ? this._pageTurn(anchor, widget.size) : 0;
+    final art = this._panelArt(anchor, widget.size, first, last, _rtl, turn: turn);
+    // Keep the same point in the source artwork under the viewport center,
+    // including a direct clockwise-to-counterclockwise change.
+    final mapped = switch ((turn - oldTurn) % 4) {
+      1 => Offset(1 - focal.dy, focal.dx),
+      2 => Offset(1 - focal.dx, 1 - focal.dy),
+      3 => Offset(focal.dy, 1 - focal.dx),
+      _ => focal,
+    };
+    final point = Offset(art.left + mapped.dx * art.width, art.top + mapped.dy * art.height);
     final bounds = this._artBounds(page);
     if (bounds.isEmpty) return;
     _zoom.value = this._fitTransform(
@@ -544,8 +562,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (widget.mode == 'webtoon' && scale == null) _resetZoom();
     _configure(
       changed ? widget.initialFraction : _fraction,
-      page: handoff || (trimChanged && !changed && widget.mode != 'webtoon')
-          ? page : null,
+      page: !changed && (handoff || widget.mode != 'webtoon') ? page : null,
     );
     if (scale != null) _restoreModeZoom(page, scale);
     final active = _scroll;
@@ -1236,10 +1253,16 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final first = _first(spread);
     final last = _last(spread);
     if (first == last) {
+      final active = _scroll;
       return widget.pictures.page(
         first,
         trim: widget.trimBorders,
         filter: _filter,
+        // The frame reports its unrotated aspect before asking how to
+        // display it, so cropped and unknown-size pages need no extra read.
+        quarterTurn: widget.options.imageQuarterTurn == 0 ? null
+            : () => mounted && active == _scroll
+                ? this._pageTurn(first, widget.size) : 0,
         zoomable: true,
         transform: _zoom,
         visibleWindow: _visible,
