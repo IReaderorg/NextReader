@@ -6,6 +6,37 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('unreadable Windows vault stays distinct from a missing key', () async {
+    const channel = MethodChannel(FlutterSecureStorageWindows.channelName);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var readable = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (!readable) throw PlatformException(code: 'vault_io');
+      return switch (call.method) {
+        'read' => null,
+        'containsKey' => false,
+        'readAll' => <String, String>{},
+        _ => throw MissingPluginException(),
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final storage = FlutterSecureStorageWindows();
+    const options = {'storageNamespace': 'nextreader_lock'};
+    const key = 'nextreader.privacy.v1';
+    final refused = throwsA(
+      isA<PlatformException>().having((e) => e.code, 'code', 'vault_io'),
+    );
+    await expectLater(storage.read(key: key, options: options), refused);
+    await expectLater(storage.containsKey(key: key, options: options), refused);
+    await expectLater(storage.readAll(options: options), refused);
+    readable = true;
+    expect(await storage.read(key: key, options: options), isNull);
+    expect(await storage.containsKey(key: key, options: options), isFalse);
+    expect(await storage.readAll(options: options), isEmpty);
+  });
+
   test('FlutterSecureStorageWindows dispatches all operations to dev.nextreader.app/vault', () async {
     final calls = <MethodCall>[];
     final backing = <String, String>{};

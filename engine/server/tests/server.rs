@@ -1444,6 +1444,42 @@ fn cloud_credentials_stay_private_on_an_unsupported_server() {
 }
 
 #[test]
+fn damaged_vault_cannot_open_an_unlocked_session_or_be_replaced() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let path = server.data_dir().join("vault.json");
+    let selection = json!({"namespace":"nextreader_lock","key":"nextreader.privacy.v1"});
+    let set =
+        json!({"namespace":"nextreader_lock","key":"nextreader.privacy.v1","value":"synthetic"});
+    assert!(rpc_ok(addr, "vault_read", selection.clone()).is_null());
+    rpc_ok(addr, "vault_replace", set.clone());
+    let saved = std::fs::read(&path).expect("working protected file");
+
+    for invalid in [
+        &b""[..],
+        b" \t\r\n",
+        b"NRDPAPI1invalid",
+        br#"{"nextreader_lock":{"nextreader.privacy.v1":"private"},"nextreader_lock":{}}"#,
+        br#"{"nextreader_lock":{"nextreader.privacy.v1":"private","nextreader.privacy.v1":"second"}}"#,
+        br#"{"private": 3}"#,
+    ] {
+        std::fs::write(&path, invalid).expect("damaged fixture");
+        for (method, args) in [
+            ("vault_read", selection.clone()),
+            ("vault_replace", set.clone()),
+            ("vault_replace", selection.clone()),
+        ] {
+            let error = rpc_err(addr, method, args);
+            assert!(!error.is_empty() && !error.contains("private"));
+            assert_eq!(std::fs::read(&path).expect("untouched"), invalid);
+        }
+    }
+
+    std::fs::write(&path, saved).expect("restore working protected file");
+    assert_eq!(rpc_ok(addr, "vault_read", selection), "synthetic");
+}
+
+#[test]
 fn vault_storage_and_fonts_work_across_rpc() {
     let server = TestServer::start();
     let addr = server.addr();

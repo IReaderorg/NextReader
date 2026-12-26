@@ -43,20 +43,23 @@ int main() {
   assert(!ec);
 
   const fs::path vault_file = temp_dir / L"vault.dpapi";
+  std::optional<std::string> value;
+  bool present = true;
+  std::map<std::string, std::string> entries;
 
   {
     nextreader::VaultStore store(vault_file);
-    assert(!store.Read("missing").has_value());
-    assert(!store.ContainsKey("missing"));
-    assert(store.ReadAll().empty());
+    assert(store.Read("missing", &value) && !value);
+    assert(store.ContainsKey("missing", &present) && !present);
+    assert(store.ReadAll(&entries) && entries.empty());
 
     const std::string secret = "argon2id$v=19$super-secret-pin-hash";
     const std::string utf8_val = "رمز-عبور-فارسی-🔑";
     assert(store.Write("nextreader_lock:pin", secret));
     assert(store.Write("nextreader_tracking:anilist", utf8_val));
-    assert(store.ContainsKey("nextreader_lock:pin"));
-    assert(store.Read("nextreader_lock:pin") == secret);
-    assert(store.Read("nextreader_tracking:anilist") == utf8_val);
+    assert(store.ContainsKey("nextreader_lock:pin", &present) && present);
+    assert(store.Read("nextreader_lock:pin", &value) && value == secret);
+    assert(store.Read("nextreader_tracking:anilist", &value) && value == utf8_val);
 
     // Verify ciphertext opacity on disk (DPAPI encrypted, no plaintext leaks).
     const auto raw = ReadRawFile(vault_file);
@@ -69,31 +72,36 @@ int main() {
   // Reopen fresh instance to verify persistence across restarts.
   {
     nextreader::VaultStore reopened(vault_file);
-    assert(reopened.Read("nextreader_lock:pin") ==
-           "argon2id$v=19$super-secret-pin-hash");
-    const auto all = reopened.ReadAll();
-    assert(all.size() == 2);
+    assert(reopened.Read("nextreader_lock:pin", &value) &&
+           value == "argon2id$v=19$super-secret-pin-hash");
+    assert(reopened.ReadAll(&entries) && entries.size() == 2);
 
     // Overwrite and delete.
     assert(reopened.Write("nextreader_lock:pin", "updated-secret"));
-    assert(reopened.Read("nextreader_lock:pin") == "updated-secret");
+    assert(reopened.Read("nextreader_lock:pin", &value) && value == "updated-secret");
     assert(reopened.Delete("nextreader_lock:pin"));
-    assert(!reopened.Read("nextreader_lock:pin").has_value());
-    assert(reopened.ReadAll().size() == 1);
+    assert(reopened.Read("nextreader_lock:pin", &value) && !value);
+    assert(reopened.ContainsKey("nextreader_lock:pin", &present) && !present);
+    assert(reopened.ReadAll(&entries) && entries.size() == 1);
 
     // Clear removes file on disk.
     assert(reopened.DeleteAll());
     assert(!fs::exists(vault_file));
   }
 
-  // Corrupted file must be rejected cleanly (never silently expose garbage).
-  {
+  // An unreadable vault must not look like a new profile with no lock.
+  for (const char* contents : {"", "NRVAULT1not-valid-dpapi-ciphertext"}) {
     std::ofstream corrupt(vault_file, std::ios::binary);
-    corrupt << "NRVAULT1not-valid-dpapi-ciphertext";
+    corrupt << contents;
     corrupt.close();
+    const auto before = ReadRawFile(vault_file);
     nextreader::VaultStore store(vault_file);
-    assert(!store.Read("any").has_value());
+    assert(!store.Read("nextreader_lock:pin", &value));
+    assert(!store.ContainsKey("nextreader_lock:pin", &present));
+    assert(!store.ReadAll(&entries));
+    assert(entries.empty());
     assert(!store.Write("any", "value"));
+    assert(ReadRawFile(vault_file) == before);
   }
 
   fs::remove_all(temp_dir, ec);

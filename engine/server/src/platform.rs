@@ -6,7 +6,7 @@
 use crate::ServerState;
 use nextreader_engine::data::credentials as cloud;
 use nextreader_engine::data::kv::{self, KvEntry, LegacySource};
-use nextreader_engine::data::reader_fonts;
+use nextreader_engine::data::{library_access, reader_fonts};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -61,19 +61,43 @@ fn write_atomic_replace(path: &Path, bytes: &[u8], nonce: u64) -> Result<(), Str
 }
 
 fn read_vault(path: &Path) -> Result<VaultMap, String> {
-    if !path.exists() {
-        return Ok(BTreeMap::new());
+    let Some(bytes) = library_access::open_server_vault(path)? else {
+        return Ok(VaultMap::new());
+    };
+    // A duplicate namespace or key must never hide a saved lock or cause
+    // credentials to disappear the next time we replace the file.
+    let entries: UniqueEntries<UniqueEntries<String>> =
+        serde_json::from_slice(&bytes).map_err(|_| "profile.locked")?;
+    Ok(entries
+        .0
+        .into_iter()
+        .map(|(name, values)| (name, values.0))
+        .collect())
+}
+
+struct UniqueEntries<T>(BTreeMap<String, T>);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for UniqueEntries<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        decoder.deserialize_map(Self(BTreeMap::new()))
     }
-    let raw = fs::read(path).map_err(|e| format!("cannot read vault: {e}"))?;
-    if raw.is_empty() {
-        return Ok(BTreeMap::new());
+}
+
+impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for UniqueEntries<T> {
+    type Value = Self;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a vault map with unique keys")
     }
-    let decrypted = crate::dpapi::unprotect_vault_bytes(&raw)?;
-    let text = String::from_utf8(decrypted).map_err(|e| format!("corrupt vault utf8: {e}"))?;
-    if text.trim().is_empty() {
-        return Ok(BTreeMap::new());
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(mut self, mut entries: A) -> Result<Self, A::Error> {
+        while let Some((key, value)) = entries.next_entry()? {
+            if self.0.insert(key, value).is_some() {
+                return Err(serde::de::Error::custom("duplicate vault entry"));
+            }
+        }
+        Ok(self)
     }
-    serde_json::from_str(&text).map_err(|e| format!("corrupt vault: {e}"))
 }
 
 // Old web bundles may still ask for raw account values. Reject those
@@ -145,7 +169,13 @@ fn validate_vault_value(value: &str) -> Result<(), String> {
 fn write_vault(state: &ServerState, map: &VaultMap) -> Result<(), String> {
     let encoded =
         serde_json::to_vec_pretty(map).map_err(|e| format!("cannot encode vault: {e}"))?;
+    if encoded.len() as u64 > library_access::MAX_VAULT {
+        return Err("vault.capacity".into());
+    }
     let sealed = crate::dpapi::protect_vault_bytes(&encoded)?;
+    if sealed.len() as u64 > library_access::MAX_VAULT {
+        return Err("vault.capacity".into());
+    }
     write_atomic_replace(&state.vault_path(), &sealed, state.next_upload_id())
 }
 

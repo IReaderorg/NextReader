@@ -9,6 +9,7 @@ namespace nextreader {
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
+constexpr char kReadError[] = "Failed to read Windows DPAPI vault.";
 
 const std::string* FindString(const Map& map, const char* key) {
   const auto it = map.find(Value(key));
@@ -43,7 +44,7 @@ VaultPlugin::~VaultPlugin() {
 
 void VaultPlugin::HandleCall(
     const flutter::MethodCall<Value>& call,
-    std::unique_ptr<flutter::MethodResult<Value>> result) {
+    std::unique_ptr<flutter::MethodResult<Value>> result) try {
   const auto& method = call.method_name();
   const auto* args = call.arguments() ? std::get_if<Map>(call.arguments())
                                       : nullptr;
@@ -54,8 +55,10 @@ void VaultPlugin::HandleCall(
       result->Error("argument", "Missing vault key.");
       return;
     }
-    const auto value = store_.Read(ScopedKey(*args, *key));
-    if (value.has_value()) {
+    std::optional<std::string> value;
+    if (!store_.Read(ScopedKey(*args, *key), &value)) {
+      result->Error("vault_io", kReadError);
+    } else if (value.has_value()) {
       result->Success(Value(*value));
     } else {
       result->Success();
@@ -99,15 +102,25 @@ void VaultPlugin::HandleCall(
       result->Error("argument", "Missing vault key.");
       return;
     }
-    result->Success(Value(store_.ContainsKey(ScopedKey(*args, *key))));
+    bool present = false;
+    if (!store_.ContainsKey(ScopedKey(*args, *key), &present)) {
+      result->Error("vault_io", kReadError);
+      return;
+    }
+    result->Success(Value(present));
     return;
   }
 
   if (method == "readAll") {
     const auto* ns = args ? FindString(*args, "namespace") : nullptr;
     const std::string prefix = (ns && !ns->empty()) ? (*ns + ":") : "";
+    std::map<std::string, std::string> entries;
+    if (!store_.ReadAll(&entries)) {
+      result->Error("vault_io", kReadError);
+      return;
+    }
     Map out;
-    for (const auto& [k, v] : store_.ReadAll()) {
+    for (const auto& [k, v] : entries) {
       if (prefix.empty()) {
         out.emplace(Value(k), Value(v));
       } else if (k.size() > prefix.size() &&
@@ -130,7 +143,12 @@ void VaultPlugin::HandleCall(
       return;
     }
     const std::string prefix = *ns + ":";
-    for (const auto& [k, _] : store_.ReadAll()) {
+    std::map<std::string, std::string> entries;
+    if (!store_.ReadAll(&entries)) {
+      result->Error("vault_io", kReadError);
+      return;
+    }
+    for (const auto& [k, _] : entries) {
       if (k.size() > prefix.size() &&
           k.compare(0, prefix.size(), prefix) == 0) {
         if (!store_.Delete(k)) {
@@ -144,6 +162,8 @@ void VaultPlugin::HandleCall(
   }
 
   result->NotImplemented();
+} catch (...) {
+  result->Error("vault_io", "Failed to access Windows DPAPI vault.");
 }
 
 }  // namespace nextreader

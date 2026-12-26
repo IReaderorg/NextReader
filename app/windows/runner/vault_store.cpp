@@ -243,14 +243,28 @@ bool VaultStore::SaveLocked(
   return WriteAtomicFile(file_, payload);
 }
 
-std::optional<std::string> VaultStore::Read(const std::string& key) {
-  if (!ValidKey(key)) return std::nullopt;
-  std::lock_guard lock(mutex_);
+bool VaultStore::Read(const std::string& key,
+                      std::optional<std::string>* value) {
+  value->reset();
   std::map<std::string, std::string> entries;
-  if (!LoadLocked(&entries)) return std::nullopt;
+  if (!ValidKey(key) || !ReadAll(&entries)) return false;
   const auto it = entries.find(key);
-  if (it == entries.end()) return std::nullopt;
-  return it->second;
+  if (it != entries.end()) *value = std::move(it->second);
+  return true;
+}
+
+bool VaultStore::ContainsKey(const std::string& key, bool* present) {
+  std::optional<std::string> value;
+  if (!Read(key, &value)) return false;
+  *present = value.has_value();
+  return true;
+}
+
+bool VaultStore::ReadAll(std::map<std::string, std::string>* entries) {
+  std::lock_guard lock(mutex_);
+  if (LoadLocked(entries)) return true;
+  entries->clear();
+  return false;
 }
 
 bool VaultStore::Write(const std::string& key, const std::string& value) {
@@ -269,17 +283,6 @@ bool VaultStore::Delete(const std::string& key) {
   if (!LoadLocked(&entries)) return false;
   if (entries.erase(key) == 0) return true;
   return SaveLocked(entries);
-}
-
-bool VaultStore::ContainsKey(const std::string& key) {
-  return Read(key).has_value();
-}
-
-std::map<std::string, std::string> VaultStore::ReadAll() {
-  std::lock_guard lock(mutex_);
-  std::map<std::string, std::string> entries;
-  if (!LoadLocked(&entries)) return {};
-  return entries;
 }
 
 bool VaultStore::DeleteAll() {

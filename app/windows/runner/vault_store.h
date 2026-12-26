@@ -17,11 +17,13 @@ class VaultStore {
 
   explicit VaultStore(std::filesystem::path file = DefaultFile());
 
-  std::optional<std::string> Read(const std::string& key);
+  // A missing file or key is a successful empty read. Failed reads must
+  // reach the caller as errors so a damaged vault never disables a lock.
+  bool Read(const std::string& key, std::optional<std::string>* value);
+  bool ContainsKey(const std::string& key, bool* present);
+  bool ReadAll(std::map<std::string, std::string>* entries);
   bool Write(const std::string& key, const std::string& value);
   bool Delete(const std::string& key);
-  bool ContainsKey(const std::string& key);
-  std::map<std::string, std::string> ReadAll();
   bool DeleteAll();
 
  private:

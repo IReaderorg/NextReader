@@ -10,7 +10,7 @@ use std::{
 use zeroize::Zeroizing;
 
 const LOCKED: &str = "profile.locked";
-const MAX_VAULT: u64 = 4 * 1024 * 1024;
+pub const MAX_VAULT: u64 = 4 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -86,13 +86,22 @@ struct Vault {
     nextreader_lock: LockNamespace,
 }
 
+/// The server and CLI must distinguish a new profile from a damaged lock.
+/// Read a single bounded regular file, then open the legacy or DPAPI envelope.
+pub fn open_server_vault(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+    let Some(raw) = file(path)? else {
+        return Ok(None);
+    };
+    let bytes = Zeroizing::new(dpapi::unprotect_vault_bytes(&raw).map_err(|_| LOCKED)?);
+    if bytes.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(LOCKED.into());
+    }
+    Ok(Some(bytes))
+}
+
 /// Check each operation, so a lock enabled by the app applies to the next call.
 pub fn require_terminal_access(root: &Path) -> Result<(), String> {
-    if let Some(raw) = file(&root.join("vault.json"))? {
-        let bytes = Zeroizing::new(dpapi::unprotect_vault_bytes(&raw).map_err(|_| LOCKED)?);
-        if bytes.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
-            return Err(LOCKED.into());
-        }
+    if let Some(bytes) = open_server_vault(&root.join("vault.json"))? {
         let vault = serde_json::from_slice::<Vault>(&bytes).map_err(|_| LOCKED)?;
         if let Some(value) = vault.nextreader_lock.value
             && !disabled(&Zeroizing::new(value))
