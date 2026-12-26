@@ -307,16 +307,22 @@ fn frame(data: &[u8], width: u32, height: u32, components: u8) -> Result<(), Str
     Err(LIMIT.into())
 }
 
-// Only one Flate image filter may declare prediction. Compare PDF defaults
-// as well as explicit values against the validated image, never allocate
-// from an independently supplied column or component count.
-fn png_predictor(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Predictor {
+    Identity,
+    Tiff,
+    Png,
+}
+
+// Only one Flate image filter may declare prediction. Never allocate from
+// an independently supplied column or component count.
+fn flate_predictor(
     doc: &Document,
     dict: &Dictionary,
     width: u32,
     components: u8,
     bits: u8,
-) -> Result<(), String> {
+) -> Result<Predictor, String> {
     let params = get(doc, dict, b"DecodeParms")?;
     if matches!(params, Object::Array(_)) != matches!(get(doc, dict, b"Filter")?, Object::Array(_)) {
         return Err(UNSUPPORTED_SCAN.into());
@@ -330,14 +336,27 @@ fn png_predictor(
     };
     if params.iter().any(|(k, _)| {
         !matches!(k.as_slice(), b"Predictor" | b"Colors" | b"BitsPerComponent" | b"Columns")
-    }) || !(10..=15).contains(&value(b"Predictor", 1)?)
-        || value(b"Colors", 1)? != i64::from(components)
-        || value(b"BitsPerComponent", 8)? != i64::from(bits)
-        || value(b"Columns", 1)? != i64::from(width)
-    {
+    }) {
         return Err(UNSUPPORTED_SCAN.into());
     }
-    Ok(())
+    let predictor = match value(b"Predictor", 1)? {
+        1 => Predictor::Identity,
+        2 => Predictor::Tiff,
+        10..=15 => Predictor::Png,
+        _ => return Err(UNSUPPORTED_SCAN.into()),
+    };
+    // Identity needs no row parameters. Any supplied values must still
+    // match, and actual predictors must also agree with omitted PDF defaults.
+    for (key, default, expected) in [
+        (b"Colors".as_slice(), 1, i64::from(components)),
+        (b"BitsPerComponent".as_slice(), 8, i64::from(bits)),
+        (b"Columns".as_slice(), 1, i64::from(width)),
+    ] {
+        if (predictor != Predictor::Identity || params.has(key)) && value(key, default)? != expected {
+            return Err(UNSUPPORTED_SCAN.into());
+        }
+    }
+    Ok(predictor)
 }
 
 fn paeth(left: u8, up: u8, diagonal: u8) -> u8 {
@@ -412,7 +431,7 @@ fn inverted_gray(doc: &Document, dict: &Dictionary, components: u8) -> Result<bo
 fn samples(
     input: &[u8],
     compressed: bool,
-    predicted: bool,
+    predictor: Predictor,
     width: u32,
     height: u32,
     components: u8,
@@ -425,7 +444,7 @@ fn samples(
     }
     let stride = (width as usize * usize::from(components) * usize::from(bits)).div_ceil(8);
     let expected = stride * height as usize;
-    let encoded = (stride + usize::from(predicted))
+    let encoded = (stride + usize::from(predictor == Predictor::Png))
         .checked_mul(height as usize)
         .filter(|&bytes| bytes <= MAX_STREAM)
         .ok_or(LIMIT)?;
@@ -443,7 +462,7 @@ fn samples(
     if pixels.len() != encoded {
         return Err(INVALID.into());
     }
-    if predicted {
+    if predictor == Predictor::Png {
         // RGB is always 8-bit. For packed grayscale the left neighbor is
         // the previous complete byte, including any padding in the row above.
         png_rows(&mut pixels, stride, usize::from(components))?;
@@ -454,6 +473,7 @@ fn samples(
         // at the most significant bits, ignoring its low padding bits.
         let mask = (1u8 << bits) - 1;
         let scale = 255 / mask;
+        let multiplier = if predictor == Predictor::Tiff { 1 } else { scale };
         let bits = usize::from(bits);
         let cols = width as usize;
         pixels.try_reserve_exact(size as usize - expected).map_err(|_| LIMIT)?;
@@ -463,7 +483,23 @@ fn samples(
                 let bit = x * bits;
                 let byte = pixels[y * stride + bit / 8];
                 let sample = (byte >> (8 - bits - bit % 8)) & mask;
-                pixels[y * cols + x] = sample * scale;
+                pixels[y * cols + x] = sample * multiplier;
+            }
+            if predictor == Predictor::Tiff {
+                // TIFF differences wrap at the original sample depth,
+                // before scaling. The unpacked row excludes padding bits.
+                let mut left = 0u8;
+                for sample in &mut pixels[y * cols..(y + 1) * cols] {
+                    left = (left + *sample) & mask;
+                    *sample = left * scale;
+                }
+            }
+        }
+    } else if predictor == Predictor::Tiff {
+        let step = usize::from(components);
+        for row in pixels.chunks_exact_mut(stride) {
+            for i in step..row.len() {
+                row[i] = row[i].wrapping_add(row[i - step]);
             }
         }
     }
@@ -536,13 +572,14 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     if height > 4096 || !cover::page_dimensions(width, height) {
         return Err(LIMIT.into());
     }
-    let predicted = dict.has(b"DecodeParms");
-    if predicted {
+    let predictor = if dict.has(b"DecodeParms") {
         if !matches!(encoding, Some(b"FlateDecode")) {
             return Err(UNSUPPORTED_SCAN.into());
         }
-        png_predictor(doc, dict, width, components, bits)?;
-    }
+        flate_predictor(doc, dict, width, components, bits)?
+    } else {
+        Predictor::Identity
+    };
     let raster = match encoding {
         Some(b"DCTDecode") => {
             frame(&image.content, width, height, components)?;
@@ -552,7 +589,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
             let mut pixels = samples(
                 &image.content,
                 encoding.is_some(),
-                predicted,
+                predictor,
                 width,
                 height,
                 components,
