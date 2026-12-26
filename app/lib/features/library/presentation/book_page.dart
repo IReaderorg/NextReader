@@ -78,7 +78,7 @@ extension on _BookData {
     readCount: readCount,
     availableCount: availableCount,
     lastReadOrdinal: lastReadOrdinal,
-    firstUnread: order == null || identical(order, prepared)
+    firstUnread: order == null || identical(order, prepared) || readCount == rows.length
         ? firstUnread
         : order.firstWhere((i) => !rows[i].wasRead, orElse: () => -1),
     firstReadable: firstReadable,
@@ -400,10 +400,11 @@ class _BookPageState extends State<BookPage> {
       } else if (firstUnread < 0 || _view.descending) {
         firstUnread = i;
       }
-      final linked = mapped.contains(i);
       if (row.available) {
         available++;
-      } else if (linked) {
+      } else if (!canDownload && mapped.isNotEmpty && mapped.contains(i)) {
+        // The first missing mapped chapter also establishes a readable
+        // starting point. Later rows only contribute to the counts.
         canDownload = true;
       } else {
         continue;
@@ -1569,8 +1570,10 @@ class _BookPageState extends State<BookPage> {
       return;
     }
     _pendingSearch = next;
-    final exact = next.term.startsWith('#') && next.number != null;
-    if (!exact && ChapterSearch.defer(current.prepared.length, next.term)) {
+    // Only the direct source order can resolve an ordinal in constant time.
+    // Other views use the same cancellable slices as a title search.
+    final direct = _view.directOrder && next.term.startsWith('#') && next.number != null;
+    if (!direct && ChapterSearch.defer(current.prepared.length, next.term)) {
       _filtering.value = true;
       _searchDelay = Timer(ChapterSearch.delay, () => _finishSearch(current));
       return;

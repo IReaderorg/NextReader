@@ -172,9 +172,11 @@ final class ChapterView {
         if (!seen.add(title)) duplicates.add(title);
       }
     }
+    final criteria = filters.entries.toList(growable: false);
     bool visible(int index) {
+      if (criteria.isEmpty) return true;
       final row = rows[index];
-      for (final filter in filters.entries) {
+      for (final filter in criteria) {
         final match = switch (filter.key) {
           ChapterFilter.read => row.wasRead,
           ChapterFilter.unread => !row.wasRead,
@@ -188,13 +190,33 @@ final class ChapterView {
       return true;
     }
 
+    if (order == ChapterOrder.source) {
+      final start = descending ? rows.length - 1 : 0;
+      final stop = descending ? -1 : rows.length;
+      final step = descending ? -1 : 1;
+      return [
+        for (var i = start; i != stop; i += step)
+          if (visible(i)) i,
+      ];
+    }
+    // Both flag orders have just two groups. Keep ties in source order
+    // while filtering, including when the group order is reversed.
+    if (order == ChapterOrder.read || order == ChapterOrder.bookmarked) {
+      final leading = <int>[], trailing = <int>[];
+      for (var i = 0; i < rows.length; i++) {
+        if (!visible(i)) continue;
+        final flagged = order == ChapterOrder.read
+            ? rows[i].wasRead
+            : rows[i].bookmarked;
+        (flagged == descending ? trailing : leading).add(i);
+      }
+      if (leading.isEmpty) return trailing;
+      return leading..addAll(trailing);
+    }
     final indices = [
       for (var i = 0; i < rows.length; i++)
         if (visible(i)) i,
     ];
-    if (order == ChapterOrder.source) {
-      return descending ? indices.reversed.toList(growable: false) : indices;
-    }
     int first(bool a, bool b) => a == b
         ? 0
         : a
@@ -211,9 +233,8 @@ final class ChapterView {
         ChapterOrder.uploaded => knownFirst(rows[a].uploadedAtMs, rows[b].uploadedAtMs),
         ChapterOrder.number || ChapterOrder.fetched => knownFirst(values[a], values[b]),
         ChapterOrder.title => directed(titles[a].compareTo(titles[b])),
-        ChapterOrder.read => directed(first(rows[a].wasRead, rows[b].wasRead)),
-        ChapterOrder.bookmarked => directed(first(rows[a].bookmarked, rows[b].bookmarked)),
-        ChapterOrder.source => a.compareTo(b),
+        ChapterOrder.read || ChapterOrder.bookmarked || ChapterOrder.source =>
+          a.compareTo(b),
       };
       return result == 0 ? a.compareTo(b) : result;
     });
