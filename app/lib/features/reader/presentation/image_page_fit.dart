@@ -10,6 +10,7 @@ extension _PageGeometry on ImageChapterViewerState {
   }
 
   int _pageTurn(int page, Size viewport, {int? preference}) {
+    if (preference == null && widget.options.splitWidePage) return 0;
     final turn = preference ?? widget.options.imageQuarterTurn;
     if ((turn != 1 && turn != -1) || viewport.isEmpty ||
         viewport.width >= viewport.height || _strip != null) return 0;
@@ -18,6 +19,30 @@ extension _PageGeometry on ImageChapterViewerState {
     // Compare the long edge under BoxFit.contain in both orientations.
     final rotated = math.min(viewport.height, viewport.width / ratio);
     return rotated > viewport.width ? turn : 0;
+  }
+
+  bool _splitPage(int page, Size viewport) {
+    if (!widget.options.splitWidePage || _strip != null || viewport.isEmpty ||
+        viewport.width >= viewport.height || page < 0 || page >= _count) {
+      return false;
+    }
+    final ratio = _pageRatio(page);
+    return ratio != null && ratio > 0 && ratio < 1;
+  }
+
+  Matrix4 _halfTransform(bool second) {
+    final size = widget.size;
+    final page = _location.value.page;
+    if (!_splitPage(page, size)) return Matrix4.identity();
+    final art = _artBounds(page);
+    if (art.isEmpty) return Matrix4.identity();
+    final rightFirst = _rtl != widget.options.splitWideReversed;
+    final scale = math.min(2 * size.width / art.width, size.height / art.height);
+    return _fitTransform(
+      _PageFit.contain,
+      manualScale: scale.clamp(1.0, 2.0),
+      focal: Offset(rightFirst != second ? .75 : .25, .5),
+    );
   }
 
   // Match the centered row and gutter-facing image alignments in _pagedContent.

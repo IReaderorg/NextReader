@@ -6,6 +6,8 @@ typedef _ImageDisplay = ({
   bool trimPageBorders,
   bool trimStripBorders,
   int quarterTurn,
+  bool splitWidePage,
+  bool splitWideReversed,
   bool doubleTap,
   int padding,
 });
@@ -45,7 +47,9 @@ class ImageDisplaySession {
     inverted: options.imageInverted,
     trimPageBorders: options.trimPageBorders,
     trimStripBorders: options.trimStripBorders,
-    quarterTurn: options.imageQuarterTurn,
+    quarterTurn: options.splitWidePage ? 0 : options.imageQuarterTurn,
+    splitWidePage: options.splitWidePage,
+    splitWideReversed: options.splitWideReversed,
     doubleTap: options.stripDoubleTapZoom,
     padding: options.stripSidePadding,
   );
@@ -55,7 +59,9 @@ class ImageDisplaySession {
     imageInverted: choice.inverted,
     trimPageBorders: choice.trimPageBorders,
     trimStripBorders: choice.trimStripBorders,
-    imageQuarterTurn: choice.quarterTurn,
+    imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
+    splitWidePage: choice.splitWidePage,
+    splitWideReversed: choice.splitWideReversed,
     stripDoubleTapZoom: choice.doubleTap,
     stripSidePadding: choice.padding,
   );
@@ -116,7 +122,10 @@ Future<_ImageDisplay?> _showImageDisplay(
   var inverted = initial.inverted;
   var trimPageBorders = initial.trimPageBorders;
   var trimStripBorders = initial.trimStripBorders;
-  var quarterTurn = initial.quarterTurn;
+  var wide = (
+    initial.quarterTurn,
+    initial.splitWidePage ? initial.splitWideReversed : null,
+  );
   var doubleTap = initial.doubleTap;
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
@@ -170,10 +179,10 @@ Future<_ImageDisplay?> _showImageDisplay(
               const SizedBox(height: Space.sm),
               Semantics(
                 header: true,
-                child: Text(s.readingFlowRotateWide, style: theme.textTheme.titleSmall),
+                child: Text(s.readingFlowWideDisplay, style: theme.textTheme.titleSmall),
               ),
               Text(
-                s.readingFlowRotateHint,
+                s.readingFlowWideHint,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -183,16 +192,18 @@ Future<_ImageDisplay?> _showImageDisplay(
                 spacing: Space.sm,
                 runSpacing: Space.xs,
                 children: [
-                  for (final (turn, label) in [
-                    (0, s.readingFlowRotateNormal),
-                    (1, s.readingFlowRotateClockwise),
-                    (-1, s.readingFlowRotateCounterclockwise),
+                  for (final (choice, label) in [
+                    ((0, null), s.readingFlowWideFit),
+                    ((1, null), s.readingFlowRotateClockwise),
+                    ((-1, null), s.readingFlowRotateCounterclockwise),
+                    ((0, false), s.readingFlowSplitOrder),
+                    ((0, true), s.readingFlowSplitReverse),
                   ])
                     ChoiceChip(
                       label: Text(label),
-                      selected: quarterTurn == turn,
+                      selected: wide == choice,
                       onSelected: (selected) {
-                        if (selected) update(() => quarterTurn = turn);
+                        if (selected) update(() => wide = choice);
                       },
                     ),
                 ],
@@ -232,7 +243,9 @@ Future<_ImageDisplay?> _showImageDisplay(
                       inverted: inverted,
                       trimPageBorders: trimPageBorders,
                       trimStripBorders: trimStripBorders,
-                      quarterTurn: quarterTurn,
+                      quarterTurn: wide.$1,
+                      splitWidePage: wide.$2 != null,
+                      splitWideReversed: wide.$2 ?? initial.splitWideReversed,
                       doubleTap: doubleTap,
                       padding: padding,
                     )),

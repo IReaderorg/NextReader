@@ -461,6 +461,48 @@
     "fa": "چرخاندن صفحه‌های عریض برای جا گرفتن در نمایشگر",
     "ar": "تدوير الصفحات العريضة لتناسب الشاشة"
   },
+  "readingFlow.wideDisplay": {
+    "en": "Wide pages",
+    "es": "Páginas anchas",
+    "fa": "صفحه‌های عریض",
+    "ar": "الصفحات العريضة"
+  },
+  "readingFlow.wideHint": {
+    "en": "Choose how single landscape pages appear on a portrait screen.",
+    "es": "Elige cómo mostrar las páginas horizontales de una en una con la pantalla en vertical.",
+    "fa": "نحوهٔ نمایش تک‌صفحه‌های افقی را روی نمایشگر عمودی انتخاب کنید.",
+    "ar": "اختر كيفية عرض الصفحات الأفقية منفردة على شاشة عمودية."
+  },
+  "readingFlow.wideFit": {
+    "en": "Use page fit",
+    "es": "Usar el ajuste de página",
+    "fa": "استفاده از تنظیم اندازهٔ صفحه",
+    "ar": "استخدام ملاءمة الصفحة"
+  },
+  "readingFlow.splitOrder": {
+    "en": "Split in reading order",
+    "es": "Dividir en el orden de lectura",
+    "fa": "تقسیم به ترتیب خواندن",
+    "ar": "التقسيم بترتيب القراءة"
+  },
+  "readingFlow.splitReverse": {
+    "en": "Split in reverse order",
+    "es": "Dividir en orden inverso",
+    "fa": "تقسیم به ترتیب معکوس",
+    "ar": "التقسيم بترتيب عكسي"
+  },
+  "readingFlow.firstHalf": {
+    "en": "First half",
+    "es": "Primera mitad",
+    "fa": "نیمهٔ اول",
+    "ar": "النصف الأول"
+  },
+  "readingFlow.secondHalf": {
+    "en": "Second half",
+    "es": "Segunda mitad",
+    "fa": "نیمهٔ دوم",
+    "ar": "النصف الثاني"
+  },
   "readingFlow.rotateNormal": {
     "en": "Normal",
     "es": "Normal",

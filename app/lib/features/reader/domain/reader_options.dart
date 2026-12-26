@@ -32,6 +32,8 @@ final class ReaderOptions {
     this.trimPageBorders = false,
     this.trimStripBorders = false,
     this.imageQuarterTurn = 0,
+    this.splitWidePage = false,
+    this.splitWideReversed = false,
     this.stripDoubleTapZoom = true,
     this.stripSidePadding = 0,
     this.textShadow = false,
@@ -81,6 +83,7 @@ final class ReaderOptions {
   final bool trimPageBorders, trimStripBorders;
   /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
   final int imageQuarterTurn;
+  final bool splitWidePage, splitWideReversed;
   final int stripSidePadding;
 
   final bool skipReadChapters, offlineChapterSteps, skipRepeatedTitles;
@@ -149,6 +152,8 @@ final class ReaderOptions {
     bool? trimPageBorders,
     bool? trimStripBorders,
     int? imageQuarterTurn,
+    bool? splitWidePage,
+    bool? splitWideReversed,
     bool? stripDoubleTapZoom,
     int? stripSidePadding,
     bool? textShadow,
@@ -222,6 +227,8 @@ final class ReaderOptions {
     trimPageBorders: trimPageBorders ?? this.trimPageBorders,
     trimStripBorders: trimStripBorders ?? this.trimStripBorders,
     imageQuarterTurn: (imageQuarterTurn ?? this.imageQuarterTurn).clamp(-1, 1),
+    splitWidePage: splitWidePage ?? this.splitWidePage,
+    splitWideReversed: splitWideReversed ?? this.splitWideReversed,
     stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
     stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
     textShadow: textShadow ?? this.textShadow,
@@ -305,6 +312,8 @@ final class ReaderOptions {
     if (trimPageBorders) 'trimPageBorders': true,
     if (trimStripBorders) 'trimStripBorders': true,
     if (imageQuarterTurn != 0) 'imageQuarterTurn': imageQuarterTurn,
+    if (splitWidePage) 'splitWidePage': true,
+    if (splitWideReversed) 'splitWideReversed': true,
     if (!stripDoubleTapZoom) 'stripDoubleTapZoom': false,
     if (stripSidePadding != 0) 'stripSidePadding': stripSidePadding,
     'textShadow': textShadow,
@@ -355,6 +364,8 @@ final class ReaderOptions {
         trimPageBorders: data['trimPageBorders'] == true,
         trimStripBorders: data['trimStripBorders'] == true,
         imageQuarterTurn: bounded('imageQuarterTurn', -1, 1) ?? 0,
+        splitWidePage: data['splitWidePage'] == true,
+        splitWideReversed: data['splitWideReversed'] == true,
         stripDoubleTapZoom: data['stripDoubleTapZoom'] != false,
         stripSidePadding: bounded('stripSidePadding', 0, 25) ?? 0,
         textShadow: data['textShadow'] == true,

@@ -250,6 +250,22 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.trimStrip', 'Crop borders in strip mode');
   String get readingFlowRotateWide =>
       _text('readingFlow.rotateWide', 'Rotate wide pages to fit');
+  String get readingFlowWideDisplay =>
+      _text('readingFlow.wideDisplay', 'Wide pages');
+  String get readingFlowWideHint => _text(
+    'readingFlow.wideHint',
+    'Choose how single landscape pages appear on a portrait screen.',
+  );
+  String get readingFlowWideFit =>
+      _text('readingFlow.wideFit', 'Use page fit');
+  String get readingFlowSplitOrder =>
+      _text('readingFlow.splitOrder', 'Split in reading order');
+  String get readingFlowSplitReverse =>
+      _text('readingFlow.splitReverse', 'Split in reverse order');
+  String get readingFlowFirstHalf =>
+      _text('readingFlow.firstHalf', 'First half');
+  String get readingFlowSecondHalf =>
+      _text('readingFlow.secondHalf', 'Second half');
   String get readingFlowRotateNormal =>
       _text('readingFlow.rotateNormal', 'Normal');
   String get readingFlowRotateClockwise =>
