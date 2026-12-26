@@ -460,6 +460,25 @@ final class _QueueWindow {
     if (!_disposed && progress.value?.finished == true) progress.value = null;
   }
 
+  // Both cancellation dialogs suspend observation. Even legacy clear-all
+  // checks the in-memory revision, so refresh it before issuing the command.
+  Future<bool> _currentAfterReview(
+    _QueuePresentation snapshot,
+    Future<void>? before,
+  ) async {
+    if (_disposed || !current() || snapshot.session != _session) return false;
+    final allowed = _permission();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!allowed() || !watching) return false;
+    await (identical(before, _watchRead) ? _load() : _watchRead);
+    if (!allowed()) return false;
+    if (_loadIssue case final issue?) throw DownloadException(issue);
+    if (snapshot != presented || snapshot.revision != service.queue.revision) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    return true;
+  }
+
   Future<void> transfer(
     _Transfer action,
     _QueueActions shown,
@@ -505,16 +524,8 @@ final class _QueueWindow {
               identical(frozen[job.bookId], _selectedControls[job.bookId]) && _matches(job));
       if (!unchanged()) throw const DownloadException(DownloadIssue.stale);
       final before = _watchRead;
-      if (!await confirmCancel(targets) || _disposed || !current() ||
-          snapshot.session != _session) return;
-      // The modal pauses polling. Wait for the returning route's passive
-      // read before trusting its revision, without restarting the worker.
-      final allowed = _permission();
-      await WidgetsBinding.instance.endOfFrame;
-      if (!allowed() || !watching) return;
-      await (identical(before, _watchRead) ? _load() : _watchRead);
-      if (!allowed()) return;
-      if (_loadIssue case final issue?) throw DownloadException(issue);
+      if (!await confirmCancel(targets) ||
+          !await _currentAfterReview(snapshot, before) || _disposed || !current()) return;
       if (!unchanged()) throw const DownloadException(DownloadIssue.stale);
       reviewed = frozen;
     }

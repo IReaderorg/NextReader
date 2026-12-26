@@ -209,13 +209,15 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     }
     final strings = context.l10n;
     final displayed = owner._jobs;
+    final before = owner._watchRead;
     final ok = await confirmReaderAction(
       context,
       strings.downloadClearTitle,
       strings.downloadClearHint,
       action: strings.downloadClearAll,
     );
-    if (!ok || !_current(owner) || owner._session != snapshot.session) return;
+    if (!ok || !await owner._currentAfterReview(snapshot, before) ||
+        !_current(owner) || owner._session != snapshot.session) return;
     if (!wholeQueue() || owner.view.changed(displayed, owner.service.queue.jobs)) {
       throw const DownloadException(DownloadIssue.stale);
     }

@@ -79,7 +79,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
         val manager = network ?: return false
         if (isStopped || stopped.get() || !DownloadSchedule.active.accepts(run) ||
             DownloadSchedule.policy(applicationContext) != policy ||
-            !chargingAllowed() ||
+            !chargingAllowed() || !batteryAllowed() ||
             manager.activeNetwork != selected ||
             !accepts(manager.getNetworkCapabilities(selected)) ||
             (policy.wifi && manager.getLinkProperties(selected)?.interfaceName != device)
@@ -87,7 +87,8 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
         // Reconcile progress at the existing bounded native checkpoints.
         // Quiet hours and OS permission can change during a single slice.
         if (policy.progress) runCatching { alerts.progress(policy, run) }
-        true
+        // A pause or constraint callback can arrive during notification IPC.
+        !isStopped && !stopped.get() && DownloadSchedule.active.accepts(run)
     }.getOrDefault(false)
 
     override fun doWork(): Result {
