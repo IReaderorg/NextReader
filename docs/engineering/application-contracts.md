@@ -38,6 +38,20 @@ the reviewed revision. The original source track stays separate. This local
 data is excluded from portable backups and the terminal. Older servers serve
 the normal downloads list without resume times or personal captions.
 
+The optional provider caption library uses `offline_media_captions` to
+read the saved languages in playback order. With an offline ticket, it
+returns that player's snapshot. Add, replace and remove require the
+reviewed revision. Add and replace also require an approved online lease.
+Earlier servers retain their single provider track. Upgrade the server
+and app together before saving additional tracks. The provider tracks,
+personal subtitles and playback tickets stay out of terminal exports.
+
+`reading_rule_set_preview` runs the enabled transformations on a supplied
+sample at a given revision. An optional edit affects only that preview.
+Glossary mode includes display cleanup before the terminology pass. Older
+servers offer single-rule preview only. The local terminal previews saved
+rules and keeps the text out of its report.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

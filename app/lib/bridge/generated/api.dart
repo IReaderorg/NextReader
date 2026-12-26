@@ -1609,6 +1609,58 @@ Future<OfflineMedia> offlineMediaSaveSubtitle({
   incognito: incognito,
 );
 
+/// Read labels only. A playback ticket selects the snapshot held by that
+/// player, so later downloads cannot change local track indices under it.
+Future<OfflineCaptionList?> offlineMediaCaptions({
+  required String dir,
+  required String id,
+  String? ticket,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaCaptions(
+  dir: dir,
+  id: id,
+  ticket: ticket,
+  incognito: incognito,
+);
+
+Future<OfflineCaptionList> offlineMediaSaveCaption({
+  required String dir,
+  required String id,
+  required String ticket,
+  required int index,
+  required String language,
+  required String revision,
+  int? replace,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaSaveCaption(
+  dir: dir,
+  id: id,
+  ticket: ticket,
+  index: index,
+  language: language,
+  revision: revision,
+  replace: replace,
+  approved: approved,
+  incognito: incognito,
+);
+
+Future<OfflineCaptionList> offlineMediaRemoveCaption({
+  required String dir,
+  required String id,
+  required int index,
+  required String revision,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaRemoveCaption(
+  dir: dir,
+  id: id,
+  index: index,
+  revision: revision,
+  approved: approved,
+  incognito: incognito,
+);
+
 Future<String?> offlinePersonalRevision({
   required String dir,
   required String ticket,
@@ -3027,6 +3079,24 @@ Future<String> readingRulePreview({
   required TextRule entry,
   required String text,
 }) => RustLib.instance.api.crateApiReadingRulePreview(entry: entry, text: text);
+
+/// The same ordered transforms used by reading and translation, with an
+/// optional unsaved edit and a small sample. No provider is contacted.
+Future<String> readingRuleSetPreview({
+  required String db,
+  required String text,
+  int? bookId,
+  required bool glossary,
+  TextRule? draft,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingRuleSetPreview(
+  db: db,
+  text: text,
+  bookId: bookId,
+  glossary: glossary,
+  draft: draft,
+  revision: revision,
+);
 
 Future<List<TextRule>> readingCleanupPresets() =>
     RustLib.instance.api.crateApiReadingCleanupPresets();

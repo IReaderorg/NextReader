@@ -30,7 +30,7 @@ fn check_parent(path: &Path) -> CliResult<()> {
     Ok(())
 }
 
-pub(super) fn output_path(path: &Path, format: &str) -> CliResult<()> {
+pub(crate) fn output_path(path: &Path, format: &str) -> CliResult<()> {
     if extension(path) != format {
         return Err(CliError::new("invalid_input"));
     }

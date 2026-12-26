@@ -79,6 +79,18 @@ typedef PrepareText = Future<String> Function(
 
 typedef RuleBook = ({int id, String title, String author, int count});
 
+/// Runs saved rules and an optional unsaved edit on a local sample, using
+/// the order and revision shown in the editor. No chapter data is loaded.
+abstract interface class RuleSetPreview {
+  Future<String> previewRuleSet(
+    String text, {
+    required int? bookId,
+    required bool glossary,
+    TextRule? draft,
+    required int revision,
+  });
+}
+
 abstract interface class RuleTools {
   Future<List<RuleBook>> booksForRules(
     RuleKind kind, {

@@ -1,4 +1,7 @@
+import 'dart:convert' show utf8;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -585,6 +588,8 @@ class RuleEditor extends StatefulWidget {
     required this.onConflict,
     this.entry,
     this.bookTitle,
+    this.sample = '',
+    this.onSample,
   });
   final TranslationRepository repository;
   final RuleKind kind;
@@ -593,13 +598,15 @@ class RuleEditor extends StatefulWidget {
   final Future<void> Function() onConflict;
   final TextRule? entry;
   final String? bookTitle;
+  final String sample;
+  final ValueChanged<String>? onSample;
 
   @override
   State<RuleEditor> createState() => _RuleEditorState();
 }
 
 class _RuleEditorState extends State<RuleEditor> {
-  String _sample = '';
+  late String _sample = widget.sample;
   late final source = TextEditingController(text: widget.entry?.source);
   late final target = TextEditingController(text: widget.entry?.target);
   late final note = TextEditingController(text: widget.entry?.note);
@@ -803,8 +810,13 @@ class _RuleEditorState extends State<RuleEditor> {
               context,
               tools,
               _draft(),
+              revision: widget.revision,
+              bookTitle: widget.bookTitle,
               sample: _sample,
-              onSample: (text) => _sample = text,
+              onSample: (text) {
+                _sample = text;
+                widget.onSample?.call(text);
+              },
             ),
           ),
         TextField(

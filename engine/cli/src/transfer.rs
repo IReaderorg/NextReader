@@ -5,7 +5,8 @@ mod health;
 
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand, ValueEnum};
-use handoff::{Input, download, output_path};
+pub(crate) use handoff::output_path;
+use handoff::{Input, download};
 use nextreader_engine::{
     data::{
         backup as portable, epub, legacy, local,

@@ -7406,6 +7406,24 @@ class BookUpdatePolicy {
   };
 }
 
+class OfflineCaptionList {
+  final List<String> languages;
+  final String revision;
+
+  const OfflineCaptionList({required this.languages, required this.revision});
+
+  factory OfflineCaptionList.fromJson(Map<String, dynamic> json) =>
+      OfflineCaptionList(
+        languages: List<String>.from(json['languages'] as List),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'languages': List<String>.from(languages),
+    'revision': revision,
+  };
+}
+
 class OfflineEdition {
   final OfflineEpisode episode;
   final String? language;

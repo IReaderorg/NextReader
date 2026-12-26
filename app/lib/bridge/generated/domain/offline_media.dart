@@ -9,6 +9,26 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'video.dart';
 
+/// Ordered local track labels for one download. The revision is opaque and
+/// must accompany a reviewed edit. Provider indices are never local indices.
+class OfflineCaptionList {
+  final List<String> languages;
+  final String revision;
+
+  const OfflineCaptionList({required this.languages, required this.revision});
+
+  @override
+  int get hashCode => languages.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OfflineCaptionList &&
+          runtimeType == other.runtimeType &&
+          languages == other.languages &&
+          revision == other.revision;
+}
+
 /// The engine supplies the edition fields from the selected playback ticket.
 class OfflineEdition {
   final OfflineEpisode episode;
@@ -77,7 +97,7 @@ class OfflineMedia {
   final PlatformInt64 total;
   final String? issue;
 
-  /// One explicitly saved source track. It is always local track zero.
+  /// The primary explicitly saved provider track, always local track zero.
   final String? subtitle;
 
   /// Local markers and/or a timed transcript, independent of the subtitle.

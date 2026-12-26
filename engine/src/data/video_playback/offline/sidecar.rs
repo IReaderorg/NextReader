@@ -20,7 +20,26 @@ pub(super) const MAX_CUES: usize = 6000;
 pub(super) enum Kind {
     Guide,
     Caption,
+    Extra(ExtraSlot),
     Personal,
+}
+
+// Physical slots stay fixed as the ordered list changes. No path or suffix
+// from a provider, a client or the on-disk index is passed to the filesystem.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum ExtraSlot { A, B, C }
+
+impl ExtraSlot {
+    pub const ALL: [Self; 3] = [Self::A, Self::B, Self::C];
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ExtraCaption {
+    pub language: String,
+    pub slot: ExtraSlot,
+    pub file: FileRef,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -62,6 +81,12 @@ fn path(media: &Path, kind: Kind, second: bool) -> PathBuf {
     media.with_extension(match (kind, second) {
         (Kind::Caption, false) => "caption0",
         (Kind::Caption, true) => "caption1",
+        (Kind::Extra(ExtraSlot::A), false) => "caption-a0",
+        (Kind::Extra(ExtraSlot::A), true) => "caption-a1",
+        (Kind::Extra(ExtraSlot::B), false) => "caption-b0",
+        (Kind::Extra(ExtraSlot::B), true) => "caption-b1",
+        (Kind::Extra(ExtraSlot::C), false) => "caption-c0",
+        (Kind::Extra(ExtraSlot::C), true) => "caption-c1",
         (Kind::Guide, false) => "guide0",
         (Kind::Guide, true) => "guide1",
         (Kind::Personal, false) => "personal0",
@@ -71,9 +96,17 @@ fn path(media: &Path, kind: Kind, second: bool) -> PathBuf {
 
 pub(super) fn retire(media: &Path) -> Result<(), String> {
     for kind in [Kind::Guide, Kind::Caption, Kind::Personal] {
-        for second in [false, true] {
-            store::remove_single(&path(media, kind, second))?;
-        }
+        retire_pair(media, kind)?;
+    }
+    for slot in ExtraSlot::ALL {
+        retire_pair(media, Kind::Extra(slot))?;
+    }
+    Ok(())
+}
+
+pub(super) fn retire_pair(media: &Path, kind: Kind) -> Result<(), String> {
+    for second in [false, true] {
+        store::remove_single(&path(media, kind, second))?;
     }
     Ok(())
 }
@@ -155,27 +188,21 @@ pub(super) fn caption(cues: &[VideoCue]) -> Result<Vec<u8>, String> {
     serialize(cues)
 }
 
-pub(super) fn subtitles(media: &Path, info: &FileRef) -> Result<Vec<VideoCue>, String> {
-    let cues: Vec<VideoCue> = serde_json::from_slice(&info.read(media, Kind::Caption)?)
+pub(super) fn subtitles(media: &Path, kind: Kind, info: &FileRef) -> Result<Vec<VideoCue>, String> {
+    let cues: Vec<VideoCue> = serde_json::from_slice(&info.read(media, kind)?)
         .map_err(|_| STORAGE)?;
     if !valid_caption(&cues) { return Err(STORAGE.into()); }
     Ok(cues)
 }
 
-pub(super) fn publish(
-    state: &mut State, at: usize, language: Option<&str>, payload: Vec<u8>,
+pub(super) fn publish_guide(
+    state: &mut State, at: usize, payload: Vec<u8>,
 ) -> Result<(), String> {
-    let kind = if language.is_some() { Kind::Caption } else { Kind::Guide };
-    publish_to(state, at, kind, payload, |state, info| {
+    publish_to(state, at, Kind::Guide, payload, |state, info| {
         state.edit(|rows| {
             let entry = &mut rows[at].entry;
-            if let Some(language) = language {
-                entry.subtitle_file = Some(info);
-                entry.item.subtitle = Some(language.to_owned());
-            } else {
-                entry.timeline_file = Some(info);
-                entry.item.has_timeline = true;
-            }
+            entry.timeline_file = Some(info);
+            entry.item.has_timeline = true;
         })
     })
 }
@@ -204,7 +231,7 @@ pub(super) fn publish_personal(
 /// The index is the single publication point. Never truncate a referenced
 /// file. A crash before the atomic index swap leaves the previous slot valid;
 /// the next replacement or removal reclaims either unreferenced slot.
-fn publish_to(
+pub(super) fn publish_to(
     state: &mut State,
     at: usize,
     kind: Kind,
@@ -214,11 +241,13 @@ fn publish_to(
     let entry = &state.rows[at].entry;
     let media = state.path(&entry.item.id);
     let previous = match kind {
-        Kind::Caption => &entry.subtitle_file,
-        Kind::Guide => &entry.timeline_file,
-        Kind::Personal => &entry.personal_file,
+        Kind::Caption => entry.subtitle_file.as_ref(),
+        Kind::Extra(slot) => entry.extra_subtitles.iter()
+            .find(|track| track.slot == slot).map(|track| &track.file),
+        Kind::Guide => entry.timeline_file.as_ref(),
+        Kind::Personal => entry.personal_file.as_ref(),
     };
-    let old_slot = previous.as_ref().map(|old| old.second);
+    let old_slot = previous.map(|old| old.second);
     let second = old_slot == Some(false);
     let target = path(&media, kind, second);
     let info = FileRef {

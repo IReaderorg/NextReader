@@ -39,6 +39,10 @@ pub(super) struct Entry {
     pub timeline_file: Option<sidecar::FileRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle_file: Option<sidecar::FileRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_subtitles: Vec<sidecar::ExtraCaption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption_nonce: Option<[u8; 16]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub personal_file: Option<sidecar::FileRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +100,23 @@ impl Index {
                 &row.entry.personal_file,
             ].into_iter().flatten() {
                 reserved += file.size()?;
+            }
+            let extra = &row.entry.extra_subtitles;
+            if extra.len() > sidecar::ExtraSlot::ALL.len()
+                || (!extra.is_empty() && row.entry.subtitle_file.is_none())
+            {
+                return Err(STORAGE.into());
+            }
+            for (i, track) in extra.iter().enumerate() {
+                if !label(&track.language, 256)
+                    || row.entry.subtitle_file.as_ref()
+                        .is_some_and(|file| file.revision() == track.file.revision())
+                    || extra[..i].iter().any(|other| other.slot == track.slot
+                        || other.file.revision() == track.file.revision())
+                {
+                    return Err(STORAGE.into());
+                }
+                reserved += track.file.size()?;
             }
             if reserved > MAX_TOTAL {
                 return Err(LIMIT.into());

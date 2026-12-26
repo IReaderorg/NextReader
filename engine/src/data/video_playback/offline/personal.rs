@@ -1,15 +1,14 @@
 //! Personal captions belong to a specific completed local copy. No client
 //! path, source selection or provider track number can address this slot.
-use super::super::{Asset, Player, UNAVAILABLE, current};
+use super::super::UNAVAILABLE;
 use super::{
-    INVALID, LIMIT, PERMISSION, STALE, STORAGE, Saved, Store,
+    INVALID, LIMIT, PERMISSION, STALE, STORAGE, local, ready,
     sidecar::{self, FileRef, Kind},
     store::State,
     worker,
 };
 use crate::domain::{offline_media::PersonalCaptions, video::subtitles::MAX_CUE_BYTES};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Weak};
 
 const MAX_TRANSLATED_BYTES: usize = 4096;
 
@@ -21,36 +20,6 @@ struct Track {
     // and re-import of identical text a distinct review token.
     nonce: [u8; 16],
     captions: PersonalCaptions,
-}
-
-fn local<T>(
-    dir: &str,
-    ticket: &str,
-    incognito: bool,
-    run: impl FnOnce(&Player, &Saved) -> Result<T, String>,
-) -> Result<T, String> {
-    if incognito {
-        return Err(PERMISSION.into());
-    }
-    let player = current(ticket)?;
-    let Asset::Local(saved) = &player.asset else { return Err(PERMISSION.into()) };
-    if player.destination.is_some() || !Arc::ptr_eq(&saved.store, &Store::existing(dir)?) {
-        return Err(PERMISSION.into());
-    }
-    run(&player, saved)
-}
-
-fn ready(state: &State, player: &Player, saved: &Saved) -> Result<usize, String> {
-    let at = state.position(&saved.id)?;
-    let item = &state.rows[at].entry.item;
-    let lease = state.readers.get(&saved.id).and_then(Weak::upgrade).ok_or(STALE)?;
-    if !player.active() || !Arc::ptr_eq(&lease, &saved.revoked)
-        || item.state != "ready" || item.total as u64 != saved.total
-        || state.path(&item.id) != saved.file
-    {
-        return Err(STALE.into());
-    }
-    Ok(at)
 }
 
 fn reviewed<'a>(

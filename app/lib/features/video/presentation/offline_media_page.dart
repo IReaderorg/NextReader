@@ -15,6 +15,8 @@ import '../domain/offline_media.dart';
 import '../video_services.dart';
 import 'video_timeline.dart' show playbackTime;
 
+part 'offline_caption_review.dart';
+
 enum _MediaFilter { all, video, audio, resume, unfinished }
 enum _MediaAction { play, pause, resume, subtitle, remove }
 
@@ -55,6 +57,8 @@ class OfflineMediaPage extends StatefulWidget {
 class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBindingObserver {
   Timer? _timer;
   ModalRoute<dynamic>? _review;
+  int? _captionFlow;
+  bool _legacyCaptions = false;
   final _search = TextEditingController();
   final _scroll = ScrollController(keepScrollOffset: false);
   String _query = '';
@@ -88,6 +92,10 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     final active = state == AppLifecycleState.resumed;
     if (_foreground == active) return;
     _foreground = active;
+    if (!active && _captionFlow != null) {
+      _captionFlow = null;
+      _dismissReview();
+    }
     _visibilityChanged();
   }
 
@@ -135,14 +143,20 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _matching = null;
     _working = _listing = false;
     _issue = null;
-    final review = _review;
-    _review = null;
+    _captionFlow = null;
+    _legacyCaptions = false;
+    _dismissReview();
+    if (_visible) unawaited(_refresh());
+  }
+
+  void _dismissReview([ModalRoute<dynamic>? stale]) {
+    final review = stale ?? _review;
+    if (identical(_review, review)) _review = null;
     if (review != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (review.isActive) review.navigator?.removeRoute(review);
       });
     }
-    if (_visible) unawaited(_refresh());
   }
 
   void _visibilityChanged() {
@@ -156,6 +170,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _captionFlow = null;
+    _dismissReview();
     _timer?.cancel();
     _search.dispose();
     _scroll.dispose();
@@ -263,6 +279,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     } finally {
       if (_active(revision)) {
         _review = null;
+        _captionFlow = null;
         setState(() => _working = false);
         if (refresh) unawaited(_refresh());
       }
@@ -289,6 +306,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   bool _captionEligible(MediaFile item) => _selected(item) &&
       (item.state == FileState.downloading || item.state == FileState.ready) &&
       widget.subtitleDownloads.isNotEmpty;
+
+  bool _hasSavedTracks(MediaFile item) =>
+      item.subtitle != null && !_legacyCaptions && mediaDownloads is CaptionDownloads;
+
+  bool _captionAction(MediaFile item) => _hasSavedTracks(item) || _captionEligible(item);
 
   Future<void> _save([MediaFile? resume]) => _act((revision) async {
     final s = context.l10n;
@@ -340,82 +362,165 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   });
 
   Future<void> _saveSubtitle(MediaFile item) => _act((revision) async {
+    if (!_captionAction(item)) return;
+    _captionFlow = revision;
+    try {
+      await _reviewSubtitle(item, revision);
+    } on OfflineMediaError catch (error) {
+      if (!mounted || _captionFlow != revision || !_current(revision)) return;
+      final s = context.l10n;
+      notify(context, switch (error.issue) {
+        FileIssue.changed => s.offlineTrackChanged,
+        FileIssue.unsupported => s.offlineCaptionFailed,
+        _ => _error(s, error.issue),
+      });
+    }
+  });
+
+  Future<void> _reviewSubtitle(MediaFile item, int revision) async {
     final lease = widget.current;
     final host = widget.host;
-    if (lease == null || host == null || !_captionEligible(item)) {
+    final options = Map<int, String>.of(widget.subtitleDownloads);
+    final downloads = mediaDownloads;
+    final tracks = !_legacyCaptions && downloads is CaptionDownloads ? downloads : null;
+    bool local() => _captionFlow == revision && _current(revision) &&
+        _items?.contains(item) == true;
+    bool provider() => lease != null && !lease.closing && identical(widget.current, lease) &&
+        host != null && widget.host == host && _captionEligible(item) &&
+        mapEquals(options, widget.subtitleDownloads);
+    void observe(ModalRoute<dynamic> route) {
+      if (_captionFlow == revision && _active(revision) && _foreground) {
+        _review = route;
+      } else {
+        _dismissReview(route);
+      }
+    }
+
+    // Only the selected file is inspected. A local review needs no remote
+    // ticket and remains usable if the provider is unavailable.
+    final saved = await tracks?.captionList(item.id);
+    if (!mounted || !local()) return;
+    if (tracks != null && saved == null) _legacyCaptions = true;
+    int? replace;
+    if (saved != null && tracks != null) {
+      final languages = saved.languages;
+      if (saved.revision.isEmpty || languages.length > _maxSavedTracks ||
+          languages.firstOrNull != item.subtitle) {
+        notify(context, context.l10n.offlineTrackChanged);
+        return;
+      }
+      if (languages.isNotEmpty) {
+        final choice = await _reviewSavedTracks(
+          context,
+          media: _identity(context.l10n, item),
+          languages: languages,
+          canSave: provider(),
+          onRoute: observe,
+        );
+        if (choice == null || !mounted || !local()) return;
+        replace = choice.index;
+        if (choice.remove && replace != null) {
+          final s = context.l10n;
+          final label = _trackLabel(s, replace, languages[replace]);
+          final approved = await confirmReaderAction(
+            context, s.offlineTrackRemove,
+            s.offlineTrackRemoveConsent(label, _identity(s, item)),
+            action: s.remove,
+            onRoute: observe,
+          );
+          if (!approved || !local()) return;
+          await tracks.removeCaption(
+            id: item.id,
+            index: replace,
+            revision: saved.revision,
+            approved: local,
+          );
+          if (mounted && local()) notify(context, context.l10n.offlineTrackRemoved(label));
+          return;
+        }
+      }
+    }
+    if (!mounted || !local()) return;
+    if (lease == null || host == null || !provider()) {
+      notify(context, _legacyCaptions
+          ? context.l10n.offlineTrackLegacy : context.l10n.offlineTrackChanged);
       return;
     }
-    final options = widget.subtitleDownloads.entries.toList(growable: false);
-    if (options.isEmpty) return;
-    final previous = item.subtitle;
+    final previous = saved == null ? item.subtitle
+        : replace == null ? null : _trackLabel(context.l10n, replace, saved.languages[replace]);
     final selection = options.length == 1
-        ? options.single
-        : await sheet<MapEntry<int, String>>(
+        ? options.entries.single
+        : await _chooseProviderTrack(
             context,
-            Builder(builder: (context) {
-              _review = ModalRoute.of(context);
-              final s = context.l10n;
-              return ListView.builder(
-                padding: Space.sheet,
-                shrinkWrap: true,
-                itemCount: options.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: Space.md),
-                      child: Text(
-                        previous == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    );
-                  }
-                  final option = options[index - 1];
-                  return ListTile(
-                    leading: const Icon(Icons.subtitles_outlined),
-                    title: MetadataLabel(option.value, maxLines: 2),
-                    subtitle: Text(s.offlineCaptionTrack(s.formatNumber(option.key + 1))),
-                    onTap: () => Navigator.pop(context, option),
-                  );
-                },
-              );
-            }),
+            options: options.entries.toList(growable: false),
+            replacing: previous != null,
+            onRoute: observe,
           );
-    if (selection == null || !mounted || !_active(revision)) return;
-    bool unchanged() => _current(revision) && !lease.closing &&
-        identical(widget.current, lease) && widget.host == host &&
-        _matching?.id == item.id &&
-        widget.subtitleDownloads[selection.key] == selection.value;
-    if (!unchanged()) return;
+    if (selection == null || !mounted || !local()) return;
+    bool unchanged() => local() && provider();
+    if (!unchanged()) {
+      notify(context, context.l10n.offlineTrackChanged);
+      return;
+    }
     final s = context.l10n;
+    final label = _trackLabel(s, selection.key, selection.value);
+    final media = _identity(s, item);
     final approved = await confirmReaderAction(
       context,
       previous == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
       previous == null
-          ? s.offlineCaptionConsent(selection.value, host, item.title)
-          : s.offlineCaptionReplaceConsent(previous, selection.value, host, item.title),
+          ? s.offlineCaptionConsent(label, host, media)
+          : saved == null
+              ? s.offlineCaptionReplaceConsent(previous, label, host, media)
+              : s.offlineTrackReplaceConsent(previous, label, host, media),
       action: previous == null ? s.download : s.offlineCaptionReplace,
-      onRoute: (route) => _review = route,
+      onRoute: observe,
     );
-    if (!approved || !unchanged()) return;
+    if (!approved || !mounted || !local()) return;
+    if (!provider()) {
+      notify(context, context.l10n.offlineTrackChanged);
+      return;
+    }
     try {
-      final saved = await mediaDownloads.saveSubtitle(
-        current: lease,
-        id: item.id,
-        index: selection.key,
-        language: selection.value,
-        approved: unchanged,
-      );
-      if (mounted && unchanged() && saved.subtitle == selection.value) {
-        notify(context, context.l10n.offlineCaptionSaved(selection.value));
+      final int slot;
+      if (saved != null && tracks != null) {
+        slot = replace ?? saved.languages.length;
+        final updated = await tracks.saveCaption(
+          current: lease,
+          id: item.id,
+          index: selection.key,
+          language: selection.value,
+          revision: saved.revision,
+          replace: replace,
+          approved: unchanged,
+        );
+        if (slot >= updated.languages.length || updated.languages[slot] != selection.value) {
+          if (mounted && unchanged()) notify(context, context.l10n.offlineTrackChanged);
+          return;
+        }
+      } else {
+        slot = 0;
+        final file = await downloads.saveSubtitle(
+          current: lease,
+          id: item.id,
+          index: selection.key,
+          language: selection.value,
+          approved: unchanged,
+        );
+        if (file.subtitle != selection.value) return;
+      }
+      if (mounted && unchanged()) {
+        final strings = context.l10n;
+        notify(context, strings.offlineCaptionSaved(_trackLabel(strings, slot, selection.value)));
       }
     } on OfflineMediaError catch (error) {
-      if (error.issue == FileIssue.permission || error.issue == FileIssue.expired ||
-          error.issue == FileIssue.changed) {
+      if (error.issue != FileIssue.network && error.issue != FileIssue.storage &&
+          error.issue != FileIssue.unavailable) {
         rethrow;
       }
       if (mounted && unchanged()) notify(context, context.l10n.offlineCaptionFailed);
     }
-  });
+  }
 
   Future<void> _clearPositions() => _act((revision) async {
     final s = context.l10n;
@@ -510,6 +615,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   ].join(' · ');
 
   String _error(AppStrings s, FileIssue issue) => switch (issue) {
+    FileIssue.duplicateCaption => s.offlineTrackDuplicate,
     FileIssue.expired => s.videoExpired,
     FileIssue.permission => s.videoPermission,
     FileIssue.changed => s.videoOfflineChanged,
@@ -557,7 +663,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
             : (Icons.download_rounded, s.resume),
         _MediaAction.subtitle => (
           Icons.subtitles_outlined,
-          item.subtitle == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
+          _hasSavedTracks(item) ? s.offlineTrackManage
+              : item.subtitle == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
         ),
         _MediaAction.remove => (Icons.delete_outline_rounded, s.remove),
       };
@@ -685,7 +792,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                   children: [
                     for (final action in [
                       ?primary,
-                      if (_captionEligible(item)) _MediaAction.subtitle,
+                      if (_captionAction(item)) _MediaAction.subtitle,
                       _MediaAction.remove,
                     ])
                       ActionTile(
@@ -714,7 +821,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     final s = context.l10n;
     final primary = _primary(item);
     final button = primary == null ? null : _control(s, item, primary);
-    final caption = _captionEligible(item) ? _control(s, item, _MediaAction.subtitle) : null;
+    final caption = _captionAction(item) ? _control(s, item, _MediaAction.subtitle) : null;
     return Card.filled(
       key: ValueKey(item.id),
       margin: const EdgeInsets.only(bottom: Space.sm),

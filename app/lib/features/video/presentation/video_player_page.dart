@@ -10,7 +10,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
-import '../domain/offline_media.dart' show OfflineEpisode;
+import '../domain/offline_media.dart' show CaptionDownloads, OfflineEpisode, OfflineMediaError;
 import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
@@ -55,11 +55,26 @@ Future<void> showOfflineMedia(
         subtitleDownloads: subtitleDownloads,
         open: (item, lease) async {
           if (!allowed(shelf) || lease.closing) return;
+          List<String>? tracks;
+          final downloads = mediaDownloads;
+          if (downloads is CaptionDownloads) {
+            try {
+              tracks = (await downloads.captionList(item.id, ticket: lease))?.languages;
+            } on OfflineMediaError {
+              // A missing catalog must not stop a playable local file. Avoid
+              // guessing the language from a potentially older shelf row.
+              if (!allowed(shelf) || lease.closing) return;
+              tracks = const [];
+              notify(shelf, shelf.l10n.videoCaptionError);
+            }
+          }
+          if (!allowed(shelf) || lease.closing) return;
           await Navigator.of(shelf).push<void>(
             MaterialPageRoute(
               builder: (_) => VideoPlayerPage.offline(
                 title: item.title,
                 offlineSubtitle: item.subtitle,
+                offlineTracks: tracks,
                 lease: lease,
               ),
             ),
@@ -82,6 +97,7 @@ class VideoPlayerPage extends StatefulWidget {
       episode = null,
       episodeLinks = null,
       offlineSubtitle = null,
+      offlineTracks = null,
       edition = null,
       editions = const [],
       switchEdition = null,
@@ -92,6 +108,7 @@ class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.offline({
     super.key,
     this.offlineSubtitle,
+    this.offlineTracks,
     required String title,
     required PlaybackLease lease,
   }) : title = title,
@@ -117,6 +134,7 @@ class VideoPlayerPage extends StatefulWidget {
     required PlaybackLease lease,
   }) : title = title,
        offlineSubtitle = null,
+       offlineTracks = null,
        edition = edition,
        lease = lease;
 
@@ -124,6 +142,7 @@ class VideoPlayerPage extends StatefulWidget {
   final OfflineEpisode? episode;
   final VideoEpisodeLinks? episodeLinks;
   final String? offlineSubtitle;
+  final List<String>? offlineTracks;
   final PlaybackEdition? edition;
   final List<PlaybackEdition> editions;
   final Future<PlaybackLease> Function(PlaybackEdition)? switchEdition;
@@ -471,7 +490,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         controls: _captions,
         lease: _lease,
         offline: _offline,
-        languages: _edition?.subtitles ?? [
+        languages: _edition?.subtitles ?? widget.offlineTracks ?? [
           if (widget.offlineSubtitle case final language?) language,
         ],
         embeddedNames: _controls.trackNames(),

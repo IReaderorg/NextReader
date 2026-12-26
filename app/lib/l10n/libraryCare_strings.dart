@@ -1,6 +1,56 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePreviewEnabled => _text(
+    'libraryCare.libraryCarePreviewEnabled',
+    'Preview enabled rules',
+  );
+
+  String get libraryCareRuleOnly => _text(
+    'libraryCare.libraryCareRuleOnly',
+    'This rule only',
+  );
+
+  String get libraryCareRuleSet => _text(
+    'libraryCare.libraryCareRuleSet',
+    'Enabled rules',
+  );
+
+  String get libraryCareGlossaryPass => _text(
+    'libraryCare.libraryCareGlossaryPass',
+    'Preview the input to translation after enabled filters, replacements and glossary terms run in order. Nothing is saved or sent.',
+  );
+
+  String get libraryCareCleanupPass => _text(
+    'libraryCare.libraryCareCleanupPass',
+    'Apply enabled replacements and filters in order. This local preview saves and sends nothing.',
+  );
+
+  String get libraryCareGlobalRules => _text(
+    'libraryCare.libraryCareGlobalRules',
+    'Global rules only',
+  );
+
+  String get libraryCareBookRules => _text(
+    'libraryCare.libraryCareBookRules',
+    'Global and selected book rules',
+  );
+
+  String get libraryCareDraftIncluded => _text(
+    'libraryCare.libraryCareDraftIncluded',
+    'Includes your unsaved edits.',
+  );
+
+  String get libraryCareDraftSkipped => _text(
+    'libraryCare.libraryCareDraftSkipped',
+    'This rule is disabled and will be skipped.',
+  );
+
+  String get libraryCareSampleLimit => _text(
+    'libraryCare.libraryCareSampleLimit',
+    'Edit rejected. The sample must fit within 8,192 UTF-8 bytes.',
+  );
+
   String get mlKitPackGone => _text(
     'libraryCare.mlKitPackGone',
     'This language pack is no longer listed. No removal was requested.',

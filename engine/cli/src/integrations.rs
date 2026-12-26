@@ -1,5 +1,6 @@
 //! Profile-bound integrations. Only explicit outbound operations take consent.
 //! Results are allowlists because the shared DTOs can include private content.
+mod preview;
 mod speech;
 mod sync;
 mod tracking;
@@ -17,10 +18,10 @@ pub(crate) enum IntegrationsCommand {
     /// Inspect saved results or retry an individual translation.
     #[command(subcommand)]
     Translation(translation::TranslationCommand),
-    /// Inspect local glossary metadata without exposing terms or notes.
+    /// Inspect glossary metadata or preview the input to translation locally.
     #[command(subcommand)]
     Glossary(RulesCommand),
-    /// Inspect reading rule metadata without exposing expressions.
+    /// Inspect reading rule metadata or preview display cleanup locally.
     #[command(subcommand)]
     Rules(RulesCommand),
     /// Inspect saved voices or synthesize one passage to a new WAV file.
@@ -36,7 +37,14 @@ pub(crate) enum IntegrationsCommand {
 
 pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Value> {
     use IntegrationsCommand::*;
-    if ctx.dry_run {
+    let local_preview = matches!(
+        &command,
+        Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
+    );
+    if local_preview && ctx.is_server() {
+        return Err(CliError::new("unavailable"));
+    }
+    if ctx.dry_run || local_preview {
         ctx.read_only()?;
     } else {
         if matches!(
@@ -56,6 +64,8 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
         Translation(command) => translation::run(ctx, command),
         Glossary(RulesCommand::List(args)) => rules(ctx, args, true),
         Rules(RulesCommand::List(args)) => rules(ctx, args, false),
+        Glossary(RulesCommand::Preview(args)) => preview::run(ctx, args, true),
+        Rules(RulesCommand::Preview(args)) => preview::run(ctx, args, false),
         Speech(command) => speech::run(ctx, command),
         Sync(command) => sync::run(ctx, command),
         Tracking(command) => tracking::run(ctx, command),
@@ -66,6 +76,8 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
 pub(crate) enum RulesCommand {
     /// List metadata in editor order. Use --book to include global and book rules.
     List(ListArgs),
+    /// Apply saved rules to a local UTF-8 sample. The report omits all text.
+    Preview(preview::PreviewArgs),
 }
 
 #[derive(Args)]

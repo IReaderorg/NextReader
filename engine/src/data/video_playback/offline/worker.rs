@@ -144,7 +144,7 @@ impl Job {
         if !state.jobs.get(id).is_some_and(|job| Arc::ptr_eq(job, &self.cancel)) {
             return Err(STALE.into());
         }
-        sidecar::publish(&mut state, index, None, payload)
+        sidecar::publish_guide(&mut state, index, payload)
     }
 
     fn partial(&self, hash: &mut Sha256, buf: &mut [u8]) -> Result<File, String> {

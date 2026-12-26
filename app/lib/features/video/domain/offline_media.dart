@@ -10,7 +10,10 @@ typedef PersonalCaptions = ({
 
 enum FileState { downloading, paused, ready, failed }
 
-enum FileIssue { permission, expired, changed, unsupported, limit, network, busy, unavailable, storage }
+enum FileIssue {
+  permission, expired, changed, unsupported, limit, network, busy, unavailable, storage,
+  duplicateCaption,
+}
 
 class OfflineMediaError implements Exception {
   const OfflineMediaError(this.issue, this.cause);
@@ -55,6 +58,34 @@ abstract interface class EpisodeDownloads implements MediaDownloads {
     required PlaybackLease current,
     required String title,
     required OfflineEpisode episode,
+    required bool Function() approved,
+  });
+}
+
+/// Index in this snapshot is a local player track. A provider's index
+/// is meaningful only on the approved online lease supplied when saving.
+typedef SavedCaptionList = ({List<String> languages, String revision});
+
+abstract interface class CaptionDownloads implements MediaDownloads {
+  /// With no ticket, reads the current management view. With a saved
+  /// playback ticket, reads exactly the tracks in that player session.
+  /// Returns null if the server only supports the single-track protocol.
+  Future<SavedCaptionList?> captionList(String id, {PlaybackLease? ticket});
+
+  Future<SavedCaptionList> saveCaption({
+    required PlaybackLease current,
+    required String id,
+    required int index,
+    required String language,
+    required String revision,
+    required int? replace,
+    required bool Function() approved,
+  });
+
+  Future<SavedCaptionList> removeCaption({
+    required String id,
+    required int index,
+    required String revision,
     required bool Function() approved,
   });
 }

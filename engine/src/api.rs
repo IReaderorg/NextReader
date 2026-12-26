@@ -880,7 +880,7 @@ use crate::domain::illustrated::{IllustratedOwner, IllustratedRead, IllustratedI
 use crate::domain::source_preferences::SourcePreferences;
 use crate::domain::source_health::SourceHealth;
 use crate::domain::update_policy::BookUpdatePolicy;
-use crate::domain::offline_media::{OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions};
+use crate::domain::offline_media::{OfflineCaptionList, OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions};
 use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
 use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
 use crate::domain::attachments::AttachmentCatalog;
@@ -1377,6 +1377,50 @@ pub fn offline_media_save_subtitle(
 ) -> Result<OfflineMedia, String> {
     crate::data::video_playback::offline::save_subtitle(
         &dir, &id, &ticket, index as usize, &language, approved, incognito,
+    )
+}
+
+/// Read labels only. A playback ticket selects the snapshot held by that
+/// player, so later downloads cannot change local track indices under it.
+pub fn offline_media_captions(
+    dir: String,
+    id: String,
+    ticket: Option<String>,
+    incognito: bool,
+) -> Result<Option<OfflineCaptionList>, String> {
+    if incognito {
+        return Err("video.permission".into());
+    }
+    crate::data::video_playback::offline::caption_list(&dir, &id, ticket.as_deref()).map(Some)
+}
+
+pub fn offline_media_save_caption(
+    dir: String,
+    id: String,
+    ticket: String,
+    index: u32,
+    language: String,
+    revision: String,
+    replace: Option<u32>,
+    approved: bool,
+    incognito: bool,
+) -> Result<OfflineCaptionList, String> {
+    crate::data::video_playback::offline::save_caption(
+        &dir, &id, &ticket, index as usize, &language, &revision,
+        replace.map(|i| i as usize), approved, incognito,
+    )
+}
+
+pub fn offline_media_remove_caption(
+    dir: String,
+    id: String,
+    index: u32,
+    revision: String,
+    approved: bool,
+    incognito: bool,
+) -> Result<OfflineCaptionList, String> {
+    crate::data::video_playback::offline::remove_caption(
+        &dir, &id, index as usize, &revision, approved, incognito,
     )
 }
 
@@ -2513,6 +2557,19 @@ pub fn reading_rule_books(
 
 pub fn reading_rule_preview(entry: TextRule, text: String) -> Result<String, String> {
     crate::domain::reading_rules::preview(entry, &text)
+}
+
+/// The same ordered transforms used by reading and translation, with an
+/// optional unsaved edit and a small sample. No provider is contacted.
+pub fn reading_rule_set_preview(
+    db: String,
+    text: String,
+    book_id: Option<u32>,
+    glossary: bool,
+    draft: Option<TextRule>,
+    revision: i64,
+) -> Result<String, String> {
+    reading_rules::preview_set(&db, &text, book_id, glossary, draft, revision)
 }
 
 pub fn reading_cleanup_presets() -> Vec<TextRule> {

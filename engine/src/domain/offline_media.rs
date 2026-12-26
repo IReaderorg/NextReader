@@ -12,12 +12,21 @@ pub struct OfflineMedia {
     pub received: i64,
     pub total: i64,
     pub issue: Option<String>,
-    /// One explicitly saved source track. It is always local track zero.
+    /// The primary explicitly saved provider track, always local track zero.
     #[serde(default)]
     pub subtitle: Option<String>,
     /// Local markers and/or a timed transcript, independent of the subtitle.
     #[serde(default)]
     pub has_timeline: bool,
+}
+
+/// Ordered local track labels for one download. The revision is opaque and
+/// must accompany a reviewed edit. Provider indices are never local indices.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineCaptionList {
+    pub languages: Vec<String>,
+    pub revision: String,
 }
 
 /// Plain text and timing explicitly saved beside a local media download.

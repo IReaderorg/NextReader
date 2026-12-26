@@ -195,6 +195,14 @@ pub fn revision(db: &str) -> Result<i64, String> {
     revision_in(library.connection())
 }
 
+fn public_error(error: String) -> String {
+    if error.starts_with("rules.") {
+        error
+    } else {
+        STORAGE.into()
+    }
+}
+
 /// A read snapshot must agree with its revision. Writers acquire the lock
 /// before comparing revisions, and return the snapshot of their own commit.
 fn preferences(
@@ -202,13 +210,6 @@ fn preferences(
     expected: Option<i64>,
     change: impl FnOnce(&Connection) -> Result<(), String>,
 ) -> Result<ReadingPreferences, String> {
-    fn public_error(error: String) -> String {
-        if error.starts_with("rules.") {
-            error
-        } else {
-            STORAGE.into()
-        }
-    }
     let mut library = SqliteLibrary::open(db).map_err(public_error)?;
     let behavior = if expected.is_some() {
         TransactionBehavior::Immediate
@@ -275,33 +276,87 @@ pub fn load(db: &str) -> Result<ReadingPreferences, String> {
     preferences(db, None, |_| Ok(()))
 }
 
-pub fn put(db: &str, mut entry: TextRule, revision: i64) -> Result<ReadingPreferences, String> {
+/// Stage exactly the same ordered edit for a preview and a save. Generating
+/// an ID is a local random SELECT; only put persists the resulting rule.
+fn stage_edit(
+    conn: &Connection,
+    rows: &mut Vec<TextRule>,
+    mut entry: TextRule,
+) -> Result<usize, String> {
+    let index = if entry.id.is_empty() {
+        entry.id = next_id(conn)?;
+        reading_rules::validate_edit(&entry)?;
+        rows.push(entry);
+        rows.len() - 1
+    } else {
+        let index = rows.iter().position(|v| v.id == entry.id).ok_or(STALE)?;
+        let old = &rows[index];
+        // A disabled, unsupported legacy pattern can still be renamed
+        // or annotated without first converting its syntax.
+        if !old.is_regex
+            || old.enabled
+            || entry.enabled
+            || old.source != entry.source
+            || old.match_case != entry.match_case
+        {
+            reading_rules::validate_edit(&entry)?;
+        }
+        rows[index] = entry;
+        index
+    };
+    reading_rules::validate(rows)?;
+    Ok(index)
+}
+
+pub fn put(db: &str, entry: TextRule, revision: i64) -> Result<ReadingPreferences, String> {
     preferences(db, Some(revision), |conn| {
         let mut rows = rules_in(conn, None)?;
         if !book_exists(conn, entry.book_id)? {
             return Err(STALE.into());
         }
-        if entry.id.is_empty() {
-            entry.id = next_id(conn)?;
-            reading_rules::validate_edit(&entry)?;
-            rows.push(entry.clone());
-        } else {
-            let old = rows.iter_mut().find(|v| v.id == entry.id).ok_or(STALE)?;
-            // A disabled, unsupported legacy pattern can still be renamed
-            // or annotated without first converting its syntax.
-            if !old.is_regex
-                || old.enabled
-                || entry.enabled
-                || old.source != entry.source
-                || old.match_case != entry.match_case
-            {
-                reading_rules::validate_edit(&entry)?;
-            }
-            *old = entry.clone();
-        }
-        reading_rules::validate(&rows)?;
-        save(conn, &entry)
+        let index = stage_edit(conn, &mut rows, entry)?;
+        save(conn, &rows[index])
     })
+}
+
+/// Preview an explicit local sample without reading chapter text, translation
+/// credentials or provider settings. A draft never changes the saved revision.
+pub fn preview_set(
+    db: &str,
+    text: &str,
+    book_id: Option<u32>,
+    glossary: bool,
+    draft: Option<TextRule>,
+    revision: i64,
+) -> Result<String, String> {
+    if text.len() > 8192 {
+        return Err("rules.tooLong".into());
+    }
+    if book_id == Some(0)
+        || draft
+            .as_ref()
+            .is_some_and(|rule| rule.book_id.is_some() && rule.book_id != book_id)
+    {
+        return Err("rules.invalid".into());
+    }
+    let mut rows = {
+        let mut library = SqliteLibrary::open_existing(db).map_err(public_error)?;
+        let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+        if revision_in(&tx)? != revision || !book_exists(&tx, book_id).map_err(public_error)? {
+            return Err(STALE.into());
+        }
+        // Editing needs the full list for ID, duplicate and expression limits.
+        // Without a draft, read only the globals and the chosen book.
+        let scope = draft.is_none().then_some(book_id.unwrap_or(0));
+        let mut rows = rules_in(&tx, scope).map_err(public_error)?;
+        tx.commit().map_err(|_| STORAGE)?;
+        if let Some(entry) = draft {
+            stage_edit(library.connection(), &mut rows, entry).map_err(public_error)?;
+        }
+        rows
+    };
+    rows.retain(|rule| rule.book_id.is_none() || rule.book_id == book_id);
+    reading_rules::preview_rules(&rows, book_id, text, glossary)
 }
 
 pub fn remove(db: &str, id: String, revision: i64) -> Result<ReadingPreferences, String> {

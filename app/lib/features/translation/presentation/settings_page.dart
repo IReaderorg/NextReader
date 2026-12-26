@@ -531,7 +531,15 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   @override
   void didUpdateWidget(ReadingRuleList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.rules.revision > rules.revision) {
+    final changedOwner = !identical(widget.repository, oldWidget.repository);
+    if (changedOwner ||
+        widget.kind != oldWidget.kind ||
+        widget.bookId != oldWidget.bookId) {
+      _resetSample();
+      _scope = widget.bookId;
+      scopeTitle = widget.bookTitle;
+    }
+    if (changedOwner || widget.rules.revision > rules.revision) {
       rules = widget.rules;
       _reloadFailed = false;
     }
@@ -552,7 +560,30 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     await _reload();
   }
 
-  late int? scope = widget.bookId;
+  late int? _scope = widget.bookId;
+  int? get scope => _scope;
+  set scope(int? value) {
+    if (_scope != value) _resetSample();
+    _scope = value;
+  }
+
+  // Keep pasted text out of PageStorage. An older editor may still have a
+  // callback after a book, rule kind or repository change.
+  String _sample = '';
+  int _sampleGeneration = 0;
+
+  void _resetSample() {
+    _sampleGeneration++;
+    _sample = '';
+  }
+
+  ValueChanged<String> get _onSample {
+    final generation = _sampleGeneration;
+    return (value) {
+      if (mounted && generation == _sampleGeneration) _sample = value;
+    };
+  }
+
   late String? scopeTitle = widget.bookTitle;
 
   Future<void> _chooseBook(RuleTools tools) async {
@@ -607,6 +638,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         bookId: scope,
         bookTitle: scopeTitle,
         entry: entry,
+        sample: _sample,
+        onSample: _onSample,
         revision: rules.revision,
         onConflict: _reload,
       ),
@@ -869,7 +902,13 @@ class _ReadingRuleListState extends State<ReadingRuleList>
               label: Text(s.cleanupPreview),
               onPressed: _busy || _reloadFailed
                   ? null
-                  : () => showRulePreview(context, tools, rule),
+                  : () => showRulePreview(
+                      context,
+                      tools,
+                      rule,
+                      sample: _sample,
+                      onSample: _onSample,
+                    ),
             ),
           ),
       ],
@@ -938,6 +977,25 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           ),
           if (scope != null && scopeTitle != null)
             MetadataLabel(scopeTitle!, maxLines: 2),
+          const SizedBox(height: Space.md),
+        ],
+        if (widget.repository case final RuleSetPreview preview) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.preview_outlined),
+            label: Text(s.libraryCarePreviewEnabled),
+            onPressed: _busy || _reloadFailed
+                ? null
+                : () => showRuleSetPreview(
+                    context,
+                    preview,
+                    bookId: scope,
+                    bookTitle: scopeTitle,
+                    glossary: glossary,
+                    revision: rules.revision,
+                    sample: _sample,
+                    onSample: _onSample,
+                  ),
+          ),
           const SizedBox(height: Space.md),
         ],
         if (_presets case final presets?) _presetGroup(presets),

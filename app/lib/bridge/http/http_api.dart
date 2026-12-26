@@ -523,6 +523,21 @@ Future<String> readingRulePreview({
   'text': text,
 }) as String;
 
+Future<String> readingRuleSetPreview({
+  required String db,
+  required String text,
+  int? bookId,
+  required bool glossary,
+  TextRule? draft,
+  required int revision,
+}) async => await httpApiClient.call('reading_rule_set_preview', {
+  'text': text,
+  'bookId': bookId,
+  'glossary': glossary,
+  'draft': draft?.toJson(),
+  'revision': revision,
+}) as String;
+
 Future<List<TextRule>> readingCleanupPresets() async => _many(
   await httpApiClient.call('reading_cleanup_presets'),
   TextRule.fromJson,
@@ -2856,6 +2871,68 @@ Future<OfflineMedia> offlineMediaSaveSubtitle({
     'incognito': incognito,
   });
   return _one(value, OfflineMedia.fromJson);
+}
+
+Future<OfflineCaptionList?> offlineMediaCaptions({
+  required String dir,
+  required String id,
+  String? ticket,
+  required bool incognito,
+}) async {
+  try {
+    final value = await httpApiClient.call('offline_media_captions', {
+      'id': id,
+      'ticket': ticket,
+      'incognito': incognito,
+    });
+    return _one(value, OfflineCaptionList.fromJson);
+  } on RpcFailure catch (error) {
+    // Only the original one-track action is safe on an older server.
+    if (error.message == "unknown RPC method 'offline_media_captions'") return null;
+    rethrow;
+  }
+}
+
+Future<OfflineCaptionList> offlineMediaSaveCaption({
+  required String dir,
+  required String id,
+  required String ticket,
+  required int index,
+  required String language,
+  required String revision,
+  int? replace,
+  required bool approved,
+  required bool incognito,
+}) async {
+  final value = await httpApiClient.call('offline_media_save_caption', {
+    'id': id,
+    'ticket': ticket,
+    'index': index,
+    'language': language,
+    'revision': revision,
+    'replace': replace,
+    'approved': approved,
+    'incognito': incognito,
+  });
+  return _one(value, OfflineCaptionList.fromJson);
+}
+
+Future<OfflineCaptionList> offlineMediaRemoveCaption({
+  required String dir,
+  required String id,
+  required int index,
+  required String revision,
+  required bool approved,
+  required bool incognito,
+}) async {
+  final value = await httpApiClient.call('offline_media_remove_caption', {
+    'id': id,
+    'index': index,
+    'revision': revision,
+    'approved': approved,
+    'incognito': incognito,
+  });
+  return _one(value, OfflineCaptionList.fromJson);
 }
 
 Future<String?> offlinePersonalRevision({

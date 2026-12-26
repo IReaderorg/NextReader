@@ -540,12 +540,23 @@ pub fn preview(mut entry: TextRule, text: &str) -> Result<String, String> {
     entry.id = "preview".into();
     entry.enabled = true;
     validate_edit(&entry)?;
-    let result = apply(
+    preview_rules(
         std::slice::from_ref(&entry),
-        entry.book_id.unwrap_or(0),
+        entry.book_id,
         text,
         true,
-    )?;
+    )
+}
+
+/// Use the actual display or translation pipeline, with the smaller output
+/// bound shared by both local preview operations. Book IDs start at one.
+pub(crate) fn preview_rules(
+    rules: &[TextRule],
+    book_id: Option<u32>,
+    text: &str,
+    glossary: bool,
+) -> Result<String, String> {
+    let result = apply(rules, book_id.unwrap_or(0), text, glossary)?;
     if !fits(&result, 16384) {
         return Err("rules.expansion".into());
     }

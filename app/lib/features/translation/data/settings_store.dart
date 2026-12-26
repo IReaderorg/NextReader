@@ -20,7 +20,7 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
 final class SettingsStore
-    implements TranslationRepository, RuleTools, TranslationModelCatalog {
+    implements TranslationRepository, RuleTools, RuleSetPreview, TranslationModelCatalog {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
@@ -164,6 +164,22 @@ final class SettingsStore
   @override
   Future<String> previewRule(TextRule entry, String text) =>
       _run((_) => api.readingRulePreview(entry: _wireRule(entry), text: text));
+
+  @override
+  Future<String> previewRuleSet(
+    String text, {
+    required int? bookId,
+    required bool glossary,
+    TextRule? draft,
+    required int revision,
+  }) => _run((db) => api.readingRuleSetPreview(
+    db: db,
+    text: text,
+    bookId: bookId,
+    glossary: glossary,
+    draft: draft == null ? null : _wireRule(draft),
+    revision: revision,
+  ));
 
   Future<void> _edit(
     Future<wire.ReadingPreferences> Function(String) write,

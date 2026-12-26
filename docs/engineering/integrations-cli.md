@@ -9,6 +9,8 @@ Use `--dry-run` to inspect the local plan. It skips legacy imports, key input, d
 ```sh
 nextreader rules list --book 42
 nextreader glossary list --book 42
+nextreader --mode local rules preview --input sample.txt --book 42
+nextreader --mode local glossary preview --stdin --output preview.txt
 nextreader translate --book 42 --chapter 10 --target fa --dry-run
 nextreader translate --book 42 --chapter 10 --target fa --consent
 nextreader translation list --book 42
@@ -16,6 +18,12 @@ nextreader translation list --book 42 --search lighthouse
 nextreader translation queue
 nextreader translation retry --id "$JOB" --target fa --consent
 ```
+
+Rule previews accept up to 8,192 bytes of UTF-8 from a file or pipe. The
+default report gives byte counts and whether the text changed. Use
+`--output` to write a new text file. Omit `--book` for global rules.
+`glossary preview` includes cleanup and glossary terms. Both commands
+work locally without a provider and accept an optional `--revision`.
 
 `rules list` includes all rule kinds. `glossary list` filters to glossary entries. The optional book filter includes global entries. Both commands omit terms, expressions, notes and replacements. Pass `--revision` to pin the settings revision. The requested target must match the saved target. Changing providers, source text or rules can invalidate a pending retry. Review the current settings and start a fresh job when needed.
 

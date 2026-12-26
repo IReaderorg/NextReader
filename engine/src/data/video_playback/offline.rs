@@ -1,7 +1,7 @@
 //! Explicitly approved progressive saves. A save holds the selected source's
 //! revocable grant while running. Only a fresh ticket can resume one, and
 //! completed copies belong to the local profile independent of the source.
-use super::{Asset, VideoAsset, current, register};
+use super::{Asset, Player, VideoAsset, current, register};
 use crate::data::{ownership, wasm_sources::video::VideoStream};
 use crate::domain::offline_media::{OfflineEdition, OfflineEpisode, OfflineMedia};
 use crate::domain::video::{VideoCue, VideoTimeline};
@@ -12,12 +12,14 @@ use std::{
     sync::{Arc, Weak, atomic::{AtomicBool, Ordering}},
 };
 
+mod captions;
 mod personal;
 mod sidecar;
 mod store;
 mod worker;
 pub use personal::{personal_load, personal_revision, personal_save};
-use store::{Entry, Record, Store};
+pub use captions::{caption_list, remove_caption, save_caption, save_subtitle};
+use store::{Entry, Record, State, Store};
 
 const STORAGE: &str = "video.storage";
 const INVALID: &str = "video.invalid";
@@ -225,6 +227,7 @@ fn start_with(
         }, quality.audio_only));
     let entry = Entry {
         item, progress_key: asset.progress_key(), timeline_file: None, subtitle_file: None,
+        extra_subtitles: Vec::new(), caption_nonce: None,
         personal_file: None, details,
     };
     let mut row = Record { entry, identity, validator: None, checksum: None, removed: false };
@@ -324,62 +327,34 @@ pub fn remove(dir: &str, id: &str) -> Result<(), String> {
     state.retire(id)
 }
 
-/// Saving a caption requires its own live source grant and reader selection.
-/// A fresh ticket may add or replace the caption on a previously saved copy.
-pub fn save_subtitle(
-    dir: &str, id: &str, ticket: &str, index: usize, reviewed_language: &str,
-    approved: bool, incognito: bool,
-) -> Result<OfflineMedia, String> {
-    if !approved || incognito {
+fn local<T>(
+    dir: &str,
+    ticket: &str,
+    incognito: bool,
+    run: impl FnOnce(&Player, &Saved) -> Result<T, String>,
+) -> Result<T, String> {
+    if incognito {
         return Err(PERMISSION.into());
     }
-    let (asset, identity) = selected(dir, ticket)?;
-    if !asset.downloadable_subtitle(index) {
+    let player = current(ticket)?;
+    let Asset::Local(saved) = &player.asset else { return Err(PERMISSION.into()) };
+    if player.destination.is_some() || !Arc::ptr_eq(&saved.store, &Store::existing(dir)?) {
         return Err(PERMISSION.into());
     }
-    let language = asset.quality().subtitles.get(index)
-        .filter(|s| label(s, 256)).ok_or(INVALID)?;
-    if language != reviewed_language { return Err(STALE.into()); }
-    let _slot = worker::Slot::subtitle()?;
-    let store = Store::existing(dir)?;
-    let cancelled = Arc::new(AtomicBool::new(false));
-    {
-        let mut state = store.lock()?;
-        let at = state.position(id)?;
-        let row = &state.rows[at];
-        if row.identity != identity {
-            return Err(STALE.into());
-        }
-        state.subtitle_jobs.retain(|_, job| job.strong_count() > 0);
-        if !matches!(state.rows[at].entry.item.state.as_str(), "ready" | "downloading")
-            || state.subtitle_jobs.contains_key(id)
-        {
-            return Err(BUSY.into());
-        }
-        state.subtitle_jobs.insert(id.into(), Arc::downgrade(&cancelled));
-    }
-    // Never hold the profile mutex across a network request. Reuse playback's
-    // constrained fetcher and plain-text parser. Never persist the raw file.
-    if cancelled.load(Ordering::Acquire) {
-        return Err(STALE.into());
-    }
-    let cues = super::subtitles(ticket, index).map_err(|e| issue(&e))?;
-    let payload = sidecar::caption(&cues)?;
-    if cancelled.load(Ordering::Acquire) || !asset.still_allowed()
-        || !asset.downloadable_subtitle(index)
+    run(&player, saved)
+}
+
+fn ready(state: &State, player: &Player, saved: &Saved) -> Result<usize, String> {
+    let at = state.position(&saved.id)?;
+    let item = &state.rows[at].entry.item;
+    let lease = state.readers.get(&saved.id).and_then(Weak::upgrade).ok_or(STALE)?;
+    if !player.active() || !Arc::ptr_eq(&lease, &saved.revoked)
+        || item.state != "ready" || item.total as u64 != saved.total
+        || state.path(&item.id) != saved.file
     {
         return Err(STALE.into());
     }
-    let mut state = store.lock()?;
-    let at = state.position(id)?;
-    if cancelled.load(Ordering::Acquire) || !current(ticket)?.active()
-        || state.rows[at].identity != identity
-        || !matches!(state.rows[at].entry.item.state.as_str(), "ready" | "downloading")
-    {
-        return Err(STALE.into());
-    }
-    sidecar::publish(&mut state, at, Some(language), payload)?;
-    Ok(state.rows[at].entry.item.clone())
+    Ok(at)
 }
 
 pub(super) struct Saved {
@@ -391,7 +366,7 @@ pub(super) struct Saved {
     total: u64,
     revoked: Arc<AtomicBool>,
     timeline_file: Option<sidecar::FileRef>,
-    subtitle_file: Option<sidecar::FileRef>,
+    captions: captions::Snapshot,
 }
 
 impl Saved {
@@ -414,8 +389,8 @@ impl Saved {
     }
 
     pub(super) fn subtitles(&self, index: usize) -> Result<Vec<VideoCue>, String> {
-        let info = self.subtitle_file.as_ref().filter(|_| index == 0).ok_or("video.caption")?;
-        let cues = sidecar::subtitles(&self.file, info)?;
+        if !self.active() { return Err(STALE.into()); }
+        let cues = self.captions.subtitles(&self.file, index)?;
         if !self.active() { return Err(STALE.into()); }
         Ok(cues)
     }
@@ -443,13 +418,13 @@ pub fn play(dir: &str, id: &str) -> Result<String, String> {
     let total = item.total as u64;
     let progress = entry.progress_key.clone();
     let timeline_file = entry.timeline_file.clone();
-    let subtitle_file = entry.subtitle_file.clone();
+    let captions = captions::Snapshot::new(entry)?;
     let revoked = state.readers.get(id).and_then(Weak::upgrade).unwrap_or_default();
     state.readers.insert(id.into(), Arc::downgrade(&revoked));
     let saved = Saved {
         store: Arc::clone(&store), id: id.to_owned(), progress, file: state.path(id),
         total, mime, revoked,
-        timeline_file, subtitle_file,
+        timeline_file, captions,
     };
     // Detect a missing or truncated copy before issuing a playback ticket.
     saved.open(None)?;

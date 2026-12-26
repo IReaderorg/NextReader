@@ -1,4 +1,64 @@
 {
+  "libraryCare.libraryCarePreviewEnabled": {
+    "en": "Preview enabled rules",
+    "es": "Vista previa de las reglas activas",
+    "fa": "پیش‌نمایش قوانین فعال",
+    "ar": "معاينة القواعد المفعّلة"
+  },
+  "libraryCare.libraryCareRuleOnly": {
+    "en": "This rule only",
+    "es": "Solo esta regla",
+    "fa": "فقط این قانون",
+    "ar": "هذه القاعدة فقط"
+  },
+  "libraryCare.libraryCareRuleSet": {
+    "en": "Enabled rules",
+    "es": "Reglas activas",
+    "fa": "قوانین فعال",
+    "ar": "القواعد المفعّلة"
+  },
+  "libraryCare.libraryCareGlossaryPass": {
+    "en": "Preview the input to translation after enabled filters, replacements and glossary terms run in order. Nothing is saved or sent.",
+    "es": "Vista previa del texto que se traduciría tras aplicar en orden los filtros, reemplazos y términos del glosario activos. No se guarda ni se envía nada.",
+    "fa": "پیش‌نمایش متن ورودی ترجمه پس از اعمال فیلترها، جایگزینی‌ها و اصطلاحات فعال واژه‌نامه به‌ترتیب اجرا. چیزی ذخیره یا ارسال نمی‌شود.",
+    "ar": "عاين النص قبل الترجمة بعد تطبيق الفلاتر والاستبدالات ومصطلحات المسرد المفعّلة بالترتيب. لن يُحفظ أو يُرسل أي شيء."
+  },
+  "libraryCare.libraryCareCleanupPass": {
+    "en": "Apply enabled replacements and filters in order. This local preview saves and sends nothing.",
+    "es": "Aplica los reemplazos y filtros activos en orden. Esta vista previa local no guarda ni envía nada.",
+    "fa": "جایگزینی‌ها و فیلترهای فعال به‌ترتیب اعمال می‌شوند. در این پیش‌نمایش محلی چیزی ذخیره یا ارسال نمی‌شود.",
+    "ar": "تُطبَّق الاستبدالات والفلاتر المفعّلة بالترتيب. لا تحفظ هذه المعاينة المحلية أي شيء ولا ترسله."
+  },
+  "libraryCare.libraryCareGlobalRules": {
+    "en": "Global rules only",
+    "es": "Solo reglas globales",
+    "fa": "فقط قوانین سراسری",
+    "ar": "القواعد العامة فقط"
+  },
+  "libraryCare.libraryCareBookRules": {
+    "en": "Global and selected book rules",
+    "es": "Reglas globales y del libro seleccionado",
+    "fa": "قوانین سراسری و قوانین کتاب انتخاب‌شده",
+    "ar": "القواعد العامة وقواعد الكتاب المحدّد"
+  },
+  "libraryCare.libraryCareDraftIncluded": {
+    "en": "Includes your unsaved edits.",
+    "es": "Incluye los cambios sin guardar.",
+    "fa": "ویرایش‌های ذخیره‌نشدهٔ شما نیز اعمال می‌شوند.",
+    "ar": "تشمل المعاينة تعديلاتك غير المحفوظة."
+  },
+  "libraryCare.libraryCareDraftSkipped": {
+    "en": "This rule is disabled and will be skipped.",
+    "es": "Esta regla está desactivada y se omitirá.",
+    "fa": "این قانون غیرفعال است و نادیده گرفته می‌شود.",
+    "ar": "هذه القاعدة معطّلة وسيتم تخطّيها."
+  },
+  "libraryCare.libraryCareSampleLimit": {
+    "en": "Edit rejected. The sample must fit within 8,192 UTF-8 bytes.",
+    "es": "No se aplicó el cambio. La muestra no puede superar los 8192 bytes en UTF-8.",
+    "fa": "ویرایش پذیرفته نشد. حجم نمونه در UTF-8 نباید بیشتر از ۸۱۹۲ بایت باشد.",
+    "ar": "لم يُقبل التعديل. يجب ألّا يتجاوز حجم العيّنة ٨١٩٢ بايت بترميز UTF-8."
+  },
   "libraryCare.mlKitPackGone": {
     "en": "This language pack is no longer listed. No removal was requested.",
     "es": "Este paquete de idioma ya no aparece en la lista. No se solicitó su eliminación.",

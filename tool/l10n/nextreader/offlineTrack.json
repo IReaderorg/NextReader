@@ -1,0 +1,86 @@
+{
+  "offlineTrack.manage": {
+    "en": "Manage saved subtitles",
+    "es": "Gestionar subtítulos guardados",
+    "fa": "مدیریت زیرنویس‌های ذخیره‌شده",
+    "ar": "إدارة الترجمات المحفوظة"
+  },
+  "offlineTrack.add": {
+    "en": "Add subtitle track",
+    "es": "Añadir pista de subtítulos",
+    "fa": "افزودن ترک زیرنویس",
+    "ar": "إضافة مسار ترجمة"
+  },
+  "offlineTrack.label": {
+    "en": "Track {0} · {1}",
+    "es": "Pista {0} · {1}",
+    "fa": "ترک {0} · {1}",
+    "ar": "المسار {0} · {1}"
+  },
+  "offlineTrack.primary": {
+    "en": "Track {0} · Primary",
+    "es": "Pista {0} · Principal",
+    "fa": "ترک {0} · اصلی",
+    "ar": "المسار {0} · الأساسي"
+  },
+  "offlineTrack.hint": {
+    "en": "{0} of {1} tracks saved. Manage personal subtitle files separately in the player.",
+    "es": "Se han guardado {0} de {1} pistas. Los archivos de subtítulos personales se gestionan por separado en el reproductor.",
+    "fa": "{0} از {1} ترک ذخیره شده است. فایل‌های زیرنویس شخصی را جداگانه در پخش‌کننده مدیریت کنید.",
+    "ar": "تم حفظ {0} من {1} مسارات. يمكنك إدارة ملفات الترجمة الشخصية بشكل منفصل في المشغّل."
+  },
+  "offlineTrack.replaceLabel": {
+    "en": "Replace {0}",
+    "es": "Sustituir {0}",
+    "fa": "جایگزینی {0}",
+    "ar": "استبدال {0}"
+  },
+  "offlineTrack.removeLabel": {
+    "en": "Remove {0}",
+    "es": "Quitar {0}",
+    "fa": "حذف {0}",
+    "ar": "إزالة {0}"
+  },
+  "offlineTrack.remove": {
+    "en": "Remove subtitle track?",
+    "es": "¿Quitar la pista de subtítulos?",
+    "fa": "ترک زیرنویس حذف شود؟",
+    "ar": "هل تريد إزالة مسار الترجمة؟"
+  },
+  "offlineTrack.removeConsent": {
+    "en": "Remove “{0}” from “{1}”? The media file and other subtitles will stay on this device.",
+    "es": "¿Quitar «{0}» de «{1}»? El archivo multimedia y los demás subtítulos se conservarán en este dispositivo.",
+    "fa": "«{0}» از «{1}» حذف شود؟ فایل رسانه و سایر زیرنویس‌ها در این دستگاه باقی می‌مانند.",
+    "ar": "هل تريد إزالة «{0}» من «{1}»؟ سيبقى ملف الوسائط وباقي الترجمات على هذا الجهاز."
+  },
+  "offlineTrack.replaceConsent": {
+    "en": "Replace “{0}” with “{1}” from {2} for “{3}”? The site will receive your IP address. Other tracks will stay on this device.",
+    "es": "¿Sustituir «{0}» por «{1}» de {2} para «{3}»? El sitio recibirá tu dirección IP. Las demás pistas se conservarán en este dispositivo.",
+    "fa": "برای «{3}»، «{1}» از {2} جایگزین «{0}» شود؟ این سایت نشانی IP شما را دریافت می‌کند. سایر ترک‌ها در این دستگاه باقی می‌مانند.",
+    "ar": "هل تريد استبدال «{0}» بالمسار «{1}» من {2} في «{3}»؟ سيحصل الموقع على عنوان IP الخاص بك. ستبقى المسارات الأخرى على هذا الجهاز."
+  },
+  "offlineTrack.removed": {
+    "en": "Removed “{0}” from this download.",
+    "es": "Se ha quitado «{0}» de esta descarga.",
+    "fa": "«{0}» از این دانلود حذف شد.",
+    "ar": "تمت إزالة «{0}» من هذا التنزيل."
+  },
+  "offlineTrack.duplicate": {
+    "en": "These subtitles are already saved for this download.",
+    "es": "Estos subtítulos ya están guardados para esta descarga.",
+    "fa": "این زیرنویس قبلاً برای این دانلود ذخیره شده است.",
+    "ar": "هذه الترجمة محفوظة مسبقًا لهذا التنزيل."
+  },
+  "offlineTrack.changed": {
+    "en": "The selection changed. Open the saved subtitles again to review the current tracks.",
+    "es": "La selección ha cambiado. Vuelve a abrir los subtítulos guardados para revisar las pistas actuales.",
+    "fa": "انتخاب تغییر کرده است. برای بررسی ترک‌های فعلی، زیرنویس‌های ذخیره‌شده را دوباره باز کنید.",
+    "ar": "تغيّر الاختيار. افتح الترجمات المحفوظة مجددًا لمراجعة المسارات الحالية."
+  },
+  "offlineTrack.legacy": {
+    "en": "Update the reader server to manage saved subtitle tracks.",
+    "es": "Actualiza el servidor del lector para gestionar las pistas de subtítulos guardadas.",
+    "fa": "برای مدیریت ترک‌های زیرنویس ذخیره‌شده، سرور کتاب‌خوان را به‌روز کنید.",
+    "ar": "حدّث خادم القارئ لإدارة مسارات الترجمة المحفوظة."
+  }
+}

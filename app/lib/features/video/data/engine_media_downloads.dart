@@ -6,7 +6,7 @@ import '../../sources/domain/source_video.dart';
 import '../domain/offline_media.dart';
 import 'engine_subtitles.dart' show EngineSubtitles;
 
-class EngineMediaDownloads implements EpisodeDownloads {
+class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
   final _db = EngineDatabase();
   String? _profile;
   int _revision = 0;
@@ -20,6 +20,7 @@ class EngineMediaDownloads implements EpisodeDownloads {
     'video.network' => FileIssue.network,
     'video.unavailable' => FileIssue.unavailable,
     'video.busy' => FileIssue.busy,
+    'video.duplicateCaption' => FileIssue.duplicateCaption,
     _ => FileIssue.storage,
   };
 
@@ -201,13 +202,13 @@ class EngineMediaDownloads implements EpisodeDownloads {
     });
   }
 
-  Future<T> _personal<T>(
-    PlaybackLease lease,
+  Future<T> _withAccess<T>(
+    PlaybackLease? lease,
     bool Function() allowed,
     Future<T> Function(String) action,
   ) {
     final request = _revision;
-    bool active() => request == _revision && !lease.closing && allowed();
+    bool active() => request == _revision && lease?.closing != true && allowed();
     return _run((dir) async {
       if (!active()) throw 'video.permission';
       final result = await action(dir);
@@ -216,11 +217,68 @@ class EngineMediaDownloads implements EpisodeDownloads {
     });
   }
 
+  SavedCaptionList _captionList(wire.OfflineCaptionList list) => (
+    languages: List.unmodifiable(list.languages),
+    revision: list.revision,
+  );
+
+  @override
+  Future<SavedCaptionList?> captionList(String id, {PlaybackLease? ticket}) =>
+      _withAccess(ticket, () => true, (dir) async {
+        final list = await api.offlineMediaCaptions(
+          dir: dir,
+          id: id,
+          ticket: ticket?.address,
+          incognito: false,
+        );
+        return list == null ? null : _captionList(list);
+      });
+
+  @override
+  Future<SavedCaptionList> saveCaption({
+    required PlaybackLease current,
+    required String id,
+    required int index,
+    required String language,
+    required String revision,
+    required int? replace,
+    required bool Function() approved,
+  }) => _withAccess(current, approved, (dir) async {
+    return _captionList(await api.offlineMediaSaveCaption(
+      dir: dir,
+      id: id,
+      ticket: current.address,
+      index: index,
+      language: language,
+      revision: revision,
+      replace: replace,
+      approved: true,
+      incognito: false,
+    ));
+  });
+
+  @override
+  Future<SavedCaptionList> removeCaption({
+    required String id,
+    required int index,
+    required String revision,
+    required bool Function() approved,
+  }) => _withAccess(null, approved, (dir) async {
+    return _captionList(await api.offlineMediaRemoveCaption(
+      dir: dir,
+      id: id,
+      index: index,
+      revision: revision,
+      approved: true,
+      incognito: false,
+    ));
+  });
+
   @override
   Future<String?> personalRevision(
     PlaybackLease current, {
     required bool Function() allowed,
-  }) => _personal(current, allowed, (dir) => api.offlinePersonalRevision(
+  }) => _withAccess(current, allowed, (dir) => api.offlinePersonalRevision(
     dir: dir, ticket: current.address, incognito: false,
   ));
 
@@ -229,7 +287,7 @@ class EngineMediaDownloads implements EpisodeDownloads {
     PlaybackLease current,
     String revision, {
     required bool Function() allowed,
-  }) => _personal(current, allowed, (dir) async {
+  }) => _withAccess(current, allowed, (dir) async {
     final saved = await api.offlinePersonalLoad(
       dir: dir, ticket: current.address, revision: revision, incognito: false,
     );
@@ -247,7 +305,7 @@ class EngineMediaDownloads implements EpisodeDownloads {
     required String? revision,
     required PersonalCaptions? captions,
     required bool Function() approved,
-  }) => _personal(current, approved, (dir) => api.offlinePersonalSave(
+  }) => _withAccess(current, approved, (dir) => api.offlinePersonalSave(
     dir: dir,
     ticket: current.address,
     revision: revision,

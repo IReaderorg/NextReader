@@ -359,6 +359,17 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             typed(params, "entry")?,
             string(params, "text")?,
         )?),
+        "reading_rule_set_preview" => {
+            drop(collection_lock(state)?);
+            encode(api::reading_rule_set_preview(
+                db(),
+                string(params, "text")?,
+                opt_u32(params, "bookId")?,
+                bool_of(params, "glossary")?,
+                typed(params, "draft").map_err(|_| "rules.invalid")?,
+                typed(params, "revision")?,
+            )?)
+        }
         "reading_rule_books" => {
             drop(collection_lock(state)?);
             encode(api::reading_rule_books(
@@ -1312,6 +1323,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "offline_media_list" | "offline_media_library" | "offline_media_play" | "offline_media_matching"
         | "offline_personal_revision" | "offline_personal_load" | "offline_personal_save"
         | "offline_media_start" | "offline_media_resume" | "offline_media_save_subtitle"
+        | "offline_media_captions" | "offline_media_save_caption" | "offline_media_remove_caption"
         | "offline_media_pause" | "offline_media_suspend" | "offline_media_remove"
         | "video_caption_tracks" | "video_read_caption" | "video_cancel_caption"
         | "video_position" | "video_save_position" | "video_clear_positions"
@@ -1757,6 +1769,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "offline_media_save_subtitle" => encode(api::offline_media_save_subtitle(
             dir(), string(params, "id")?, string(params, "ticket")?, u32_of(params, "index")?,
             string(params, "language")?, bool_of(params, "approved")?, bool_of(params, "incognito")?,
+        )?),
+        "offline_media_captions" => encode(api::offline_media_captions(
+            dir(), string(params, "id")?, opt_string(params, "ticket")?, bool_of(params, "incognito")?,
+        )?),
+        "offline_media_save_caption" => encode(api::offline_media_save_caption(
+            dir(), string(params, "id")?, string(params, "ticket")?, u32_of(params, "index")?,
+            string(params, "language")?, string(params, "revision")?, opt_u32(params, "replace")?,
+            bool_of(params, "approved")?, bool_of(params, "incognito")?,
+        )?),
+        "offline_media_remove_caption" => encode(api::offline_media_remove_caption(
+            dir(), string(params, "id")?, u32_of(params, "index")?, string(params, "revision")?,
+            bool_of(params, "approved")?, bool_of(params, "incognito")?,
         )?),
         "video_caption_tracks" => encode(api::video_caption_tracks(
             string(params, "ticket")?, string(params, "operationId")?,
