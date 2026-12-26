@@ -1906,6 +1906,8 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.optional": "Secciones opcionales seleccionadas: {0} de {1}",
+  "libraryCare.notices": "Detalles de la restauración ({0})",
   "libraryClear.title": "Borrar todos los libros",
   "libraryClear.danger": "Estas acciones pueden eliminar datos permanentemente. Revisa cada una antes de confirmar.",
   "libraryClear.hint": "Requiere una copia completa que coincida, incluidas las portadas y los libros archivados.",

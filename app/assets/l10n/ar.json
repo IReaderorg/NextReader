@@ -1937,6 +1937,8 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.optional": "الأقسام الاختيارية المحددة: {0} من {1}",
+  "libraryCare.notices": "تفاصيل الاستعادة ({0})",
   "libraryClear.title": "مسح كل الكتب",
   "libraryClear.danger": "قد تؤدي هذه الإجراءات إلى حذف البيانات نهائيًا. راجع كل إجراء قبل التأكيد.",
   "libraryClear.hint": "يتطلب نسخة احتياطية كاملة مطابقة تشمل الأغلفة والكتب المؤرشفة.",

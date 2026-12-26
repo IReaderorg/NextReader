@@ -1,0 +1,14 @@
+{
+  "libraryCare.optional": {
+    "en": "Optional sections selected: {0} of {1}",
+    "es": "Secciones opcionales seleccionadas: {0} de {1}",
+    "fa": "بخش‌های اختیاری انتخاب‌شده: {0} از {1}",
+    "ar": "الأقسام الاختيارية المحددة: {0} من {1}"
+  },
+  "libraryCare.notices": {
+    "en": "Restore details ({0})",
+    "es": "Detalles de la restauración ({0})",
+    "fa": "جزئیات بازیابی ({0})",
+    "ar": "تفاصيل الاستعادة ({0})"
+  }
+}

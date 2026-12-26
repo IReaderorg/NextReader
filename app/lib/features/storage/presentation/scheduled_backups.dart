@@ -67,6 +67,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         );
         if (!mounted || plan == null) return;
         if (revision != _revision ||
+            config.revision != widget.config?.revision ||
+            ModalRoute.isCurrentOf(context) != true ||
             owner != widget.security ||
             owner.sealed ||
             ReadingScope.maybeOf(context)?.incognito == true) {
@@ -86,8 +88,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
       if (mounted) notify(context, context.l10n.cloudScheduleError);
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
         await _refresh();
+        if (mounted) setState(() => _busy = false);
       }
     }
   }
@@ -123,19 +125,20 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           key: const ValueKey('backup-schedule'),
           contentPadding: EdgeInsets.zero,
           title: Text(s.cloudSchedule),
-          subtitle: Text(
-            private
-                ? s.backupPrivate
-                : locked
-                ? s.cloudScheduleLocked
-                : status.retention != null
-                ? s.backupRollingHint
-                : s.cloudScheduleHint,
-          ),
           value: active,
           onChanged: _busy || (!active && !canEnable) ? null : _change,
         ),
+        Text(
+          private
+              ? s.backupPrivate
+              : locked
+              ? s.cloudScheduleLocked
+              : status.retention != null
+              ? s.backupRollingHint
+              : s.cloudScheduleHint,
+        ),
         if (status.plan case final current?) ...[
+          const SizedBox(height: Space.sm),
           Text(s.backupUnlockedOnly),
           Text(
             s.cloudScheduleProgress(
@@ -156,7 +159,7 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(s.backupRollingCount),
-              trailing: Text(s.formatNumber(current.maximum)),
+              subtitle: Text(s.formatNumber(current.maximum)),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -222,10 +225,12 @@ Future<_ScheduleApproval?> _approval(
   var consent = false;
   return showDialog<_ScheduleApproval>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, update) {
         final s = context.l10n;
         return AlertDialog(
+          insetPadding: const EdgeInsets.all(Space.md),
           title: Text(s.cloudSchedule),
           scrollable: true,
           content: Column(
@@ -258,17 +263,19 @@ Future<_ScheduleApproval?> _approval(
                   ),
               ]),
               const SizedBox(height: Space.sm),
-              if (retentionSupported)
+              if (retentionSupported) ...[
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(s.backupRetention),
-                  subtitle: Text(s.backupRollingOption),
                   value: rolling,
                   onChanged: (v) => update(() {
                     rolling = v;
                     consent = false;
                   }),
                 ),
+                Text(s.backupRollingOption),
+                const SizedBox(height: Space.md),
+              ],
               Text(rolling ? s.backupRollingCount : s.cloudScheduleMaximum),
               _Actions([
                 for (final count in {
@@ -291,6 +298,7 @@ Future<_ScheduleApproval?> _approval(
                   ),
               ]),
               if (rolling) ...[
+                const SizedBox(height: Space.sm),
                 Text(s.backupRollingAgeLabel),
                 _Actions([
                   for (final age in const [0, 7, 30, 90, 180, 365])
@@ -305,6 +313,7 @@ Future<_ScheduleApproval?> _approval(
                       }),
                     ),
                 ]),
+                const SizedBox(height: Space.sm),
                 Text(s.backupRollingSizeLabel),
                 _Actions([
                   for (final budget in const [0, 128, 256, 512, 1024, 2048])
@@ -319,13 +328,6 @@ Future<_ScheduleApproval?> _approval(
                       }),
                     ),
                 ]),
-                Text(s.backupRollingScope),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.backupRollingConsent),
-                  value: consent,
-                  onChanged: (v) => update(() => consent = v == true),
-                ),
               ],
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -336,6 +338,17 @@ Future<_ScheduleApproval?> _approval(
                   consent = false;
                 }),
               ),
+              if (rolling) ...[
+                const Divider(),
+                Text(s.backupRollingScope),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(s.backupRollingConsent),
+                  value: consent,
+                  onChanged: (v) => update(() => consent = v == true),
+                ),
+              ],
             ],
           ),
           actions: [

@@ -347,12 +347,10 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
-  Future<void> _customBackup(
-    CustomBackupRepository archive, {
-    Set<BackupSection> initial = const {},
-  }) async {
+  Future<void> _customBackup(CustomBackupRepository archive) async {
     if (busy || !identical(widget.library, archive)) return;
     final reading = ReadingScope.maybeOf(context);
+    final draft = _retrySections ?? const <BackupSection>{};
     final session = _begin(reviewing: true, reading: reading);
     if (session == null) return;
     void watch() {
@@ -376,7 +374,7 @@ class _BackupPageState extends State<_BackupView> {
       }
       selection = await chooseBackupSections(
         context,
-        initial: initial,
+        initial: draft,
         onRoute: session.watch,
       );
       if (selection == null || !active()) return;
@@ -385,7 +383,15 @@ class _BackupPageState extends State<_BackupView> {
         session.approved = true;
       });
       final saved = await archive.backupCustom(selection, active);
-      if (saved && active()) notify(context, context.l10n.backupSaved);
+      if (!active()) return;
+      if (saved) {
+        notify(context, context.l10n.backupSaved);
+      } else {
+        // A dismissed destination picker keeps only the choices. Reopening
+        // Customize still requires fresh approval and a new destination.
+        _retrySections = selection;
+        _reading = reading;
+      }
     } catch (error) {
       if (!active()) return;
       if (error is BackupWriteUnconfirmed) {
@@ -440,8 +446,8 @@ class _BackupPageState extends State<_BackupView> {
   Widget _feedback(AppStrings strings, _BackupProblem problem) {
     final state = (problem, widget.library, _retrySections);
     final VoidCallback? retry = switch (state) {
-      (_, final CustomBackupRepository library, final Set<BackupSection> initial) =>
-        () => _customBackup(library, initial: initial),
+      (_, final CustomBackupRepository library, Set<BackupSection>()) =>
+        () => _customBackup(library),
       (
         _BackupProblem.changed || _BackupProblem.limit || _BackupProblem.restore,
         _,

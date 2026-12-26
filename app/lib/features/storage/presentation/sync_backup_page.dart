@@ -142,7 +142,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       final config = await _store.load();
       if (!mounted) return;
       _editorRevision++;
-      _port.text = config.wifiSyncPort.toString();
+      if (_config == null || _port.text == _config!.wifiSyncPort.toString()) {
+        _port.text = config.wifiSyncPort.toString();
+      }
       setState(() => _config = config);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -176,6 +178,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     bool port = false,
   }) async {
     if (_saving) return;
+    final submittedPort = _port.text;
     setState(() => _saving = true);
     try {
       final next = await operation();
@@ -184,7 +187,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         _editorRevision++;
         AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
       }
-      if (port) _port.text = next.wifiSyncPort.toString();
+      if (port && _port.text == submittedPort) {
+        _port.text = next.wifiSyncPort.toString();
+      }
       setState(() => _config = next);
       if (updateProject || port) {
         notify(context, context.l10n.cloudSettingsSaved);
@@ -196,8 +201,22 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     }
   }
 
+  bool Function() _projectSession(SyncConfig config) {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    return () =>
+        mounted &&
+        _config == config &&
+        !_failed &&
+        ModalRoute.isCurrentOf(context) == true &&
+        SecurityScope.maybeOf(context) == security &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+  }
+
   Future<void> _import(SyncConfig config) async {
     final s = context.l10n;
+    final current = _projectSession(config);
     final values = await showInputPrompt(
       context,
       title: s.cloudImportConfig,
@@ -209,7 +228,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         PromptField('supabase-import-input', s.cloudConfigInput, lines: 6),
       ],
     );
-    if (values == null || !mounted) return;
+    if (values == null || !current()) return;
     await _save(
       () => _store.importConfig(config.revision, values.first),
       updateProject: true,
@@ -218,20 +237,21 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   Future<void> _export(SyncConfig config) async {
     final s = context.l10n;
+    final current = _projectSession(config);
     if (!await _confirm(
           context,
           s.cloudExportConfig,
           s.syncConfigCopy,
           s.cloudExportConfig,
         ) ||
-        !mounted ||
+        !current() ||
         _saving) {
       return;
     }
     setState(() => _saving = true);
     try {
       final text = await _store.exportConfig(config.revision);
-      if (mounted) await copyText(context, text);
+      if (mounted && current()) await copyText(context, text);
     } catch (error) {
       if (mounted) await _failure(error);
     } finally {
@@ -241,13 +261,14 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   Future<void> _clear(SyncConfig config) async {
     final s = context.l10n;
+    final current = _projectSession(config);
     if (!await _confirm(
           context,
           s.supabaseConfiguration,
           s.cloudClearProject,
           s.clear,
         ) ||
-        !mounted) {
+        !current()) {
       return;
     }
     await _save(() => _store.clear(config.revision), updateProject: true);
@@ -481,9 +502,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             _ProviderCards(
                               drive: _drive,
                               personal: _personal,
-                              webDav: widget.library == null
-                                  ? _personal
-                                  : _webDav,
+                              webDav: widget.library == null ? null : _webDav,
                               wifi: _wifi,
                               wifiEnabled: config.wifiSyncEnabled,
                               disable: _saving || _disabling
@@ -510,7 +529,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             else
                               _Section(s.peerTitle, [Text(s.peerNative)]),
                           if (!widget.focusWifi) ...[
-                            _project(config),
+                            KeyedSubtree(
+                              key: const ValueKey('community-project'),
+                              child: _project(config),
+                            ),
                             KeyedSubtree(
                               key: _drive,
                               child: _CloudPanel(
@@ -524,7 +546,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                           ],
                         ],
                         if (!widget.focusWifi) ...[
-                          _backup(),
+                          KeyedSubtree(
+                            key: const ValueKey('local-backup-settings'),
+                            child: _backup(),
+                          ),
                           if (widget.library != null)
                             KeyedSubtree(
                               key: _webDav,
@@ -606,6 +631,7 @@ Future<bool> _confirm(
   String title,
   String detail,
   String action, {
+  String? subject,
   String? option,
   ValueChanged<bool>? onOption,
 }) async {
@@ -618,6 +644,10 @@ Future<bool> _confirm(
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (subject != null) ...[
+                MetadataLabel(subject),
+                const SizedBox(height: Space.sm),
+              ],
               Text(detail),
               if (option != null)
                 StatefulBuilder(

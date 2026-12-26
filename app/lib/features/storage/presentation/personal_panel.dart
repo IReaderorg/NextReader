@@ -70,7 +70,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   StreamSubscription<PersonalSyncState>? _events;
   bool _busy = false, _transfer = false, _hidden = false, _foreground = true;
   int _epoch = 0;
-  ModalRoute<dynamic>? _recoveryDialog;
+  int _loadId = 0;
+  ModalRoute<dynamic>? _reviewDialog;
+  PersonalFailure? _warning;
   Object? _failure;
   bool get _enabled => !_busy && !_hidden && _foreground;
 
@@ -92,7 +94,11 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     unawaited(_events?.cancel());
     _store = store;
     _state = null;
-    _events = store?.changes.listen(_accept);
+    _warning = null;
+    _failure = null;
+    _events = store?.changes.listen((next) {
+      if (identical(store, _store)) _accept(next);
+    });
     if (store != null) unawaited(_load());
   }
 
@@ -100,7 +106,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   void didUpdateWidget(PersonalSyncPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.config.revision != widget.config.revision && _store != null) {
-      if (_recoveryDialog != null) _cancel();
+      _cancel();
       unawaited(_load());
     }
   }
@@ -115,8 +121,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   void _cancel() {
     _epoch++;
     if (_transfer) unawaited(_store?.cancel());
-    final dialog = _recoveryDialog;
-    _recoveryDialog = null;
+    final dialog = _reviewDialog;
+    _reviewDialog = null;
     if (dialog != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
@@ -132,15 +138,38 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     super.dispose();
   }
 
+  // Compare the reviewed fields too. Connection and account status can
+  // change independently of a content selection.
+  Record _scope(PersonalSyncState state) => (
+    state.revision,
+    state.provider,
+    state.destination,
+    state.connected,
+    state.sharedSignIn,
+    state.content.books,
+    state.content.chapters,
+    state.content.content,
+    state.content.progress,
+    state.content.tracking,
+    state.content.reader,
+    state.content.launch,
+    state.content.changes,
+    state.content.wifi,
+  );
+
   void _accept(PersonalSyncState next) {
     if (!mounted || next.revision < (_state?.revision ?? -1)) return;
-    if (_recoveryDialog != null &&
-        (next.revision != _state?.revision ||
-            next.provider != _state?.provider ||
-            next.destination != _state?.destination ||
-            !next.connected ||
-            !next.content.books)) {
+    _loadId++;
+    final previous = _state;
+    if (_reviewDialog != null &&
+        previous != null &&
+        _scope(next) != _scope(previous)) {
       _cancel();
+    }
+    if (previous?.provider != next.provider ||
+        previous?.destination != next.destination ||
+        !next.connected) {
+      _warning = null;
     }
     setState(() {
       _state = next;
@@ -151,11 +180,14 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   Future<void> _load() async {
     final store = _store;
     if (store == null) return;
+    final request = ++_loadId;
     try {
       final next = await store.load();
-      if (store == _store) _accept(next);
+      if (request == _loadId && identical(store, _store)) _accept(next);
     } catch (error) {
-      if (mounted && store == _store) setState(() => _failure = error);
+      if (mounted && request == _loadId && identical(store, _store)) {
+        setState(() => _failure = error);
+      }
     }
   }
 
@@ -166,6 +198,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final store = _store;
     if (!_enabled || store == null) return;
     final epoch = _epoch;
+    final initial = _state;
+    _loadId++;
     setState(() {
       _busy = true;
       _failure = null;
@@ -173,24 +207,46 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     });
     try {
       final next = await action(store);
-      if (next != null && mounted && epoch == _epoch) {
+      if (next != null &&
+          mounted &&
+          epoch == _epoch &&
+          next.revision >= (_state?.revision ?? -1)) {
+        if (transfer) _warning = null;
         _accept(next);
         if (transfer) {
           if (next.applied > 0) widget.onChanged?.call();
           if (mounted) {
             notify(
               context,
-              context.l10n.personalSummary(next.applied.toString()),
+              context.l10n.personalSummary(
+                context.l10n.formatNumber(next.applied),
+              ),
             );
           }
         }
       }
     } catch (error) {
       if (!mounted || epoch != _epoch) return;
+      if (transfer &&
+          (initial?.destination != _state?.destination ||
+              initial?.provider != _state?.provider ||
+              initial?.connected != _state?.connected)) {
+        return;
+      }
       if (error is PersonalFailure && error.issue == PersonalIssue.changed) {
         await _load();
       }
-      if (mounted) setState(() => _failure = error);
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        if (transfer &&
+            error is PersonalFailure &&
+            (error.issue == PersonalIssue.conflict ||
+                error.issue == PersonalIssue.uncertain)) {
+          _warning = error;
+        } else {
+          _failure = error;
+        }
+      });
     } finally {
       if (mounted) {
         setState(() {
@@ -208,6 +264,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     PersonalProvider.webDav => s.providersDav,
   };
 
+  List<String> _triggers(AppStrings s, SyncContent content) => [
+    if (content.launch) s.personalLaunch,
+    if (content.changes) s.personalChanges,
+    if (content.wifi && content.automatic) s.personalWifi,
+  ];
+
   String _selection(AppStrings s, SyncContent content) => [
     if (content.books) s.personalBooks,
     if (content.chapters) s.personalChapters,
@@ -215,31 +277,44 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (content.progress) s.personalProgress,
     if (content.tracking) s.personalTracking,
     if (content.reader) s.readerSettings,
-    if (content.launch) s.personalLaunch,
-    if (content.changes) s.personalChanges,
-    if (content.wifi && content.automatic) s.personalWifi,
+    ..._triggers(s, content),
   ].map((label) => '• $label').join('\n');
 
   Future<bool> _consent(
     PersonalSyncState state,
     SyncContent value,
     bool automatic,
-  ) {
+  ) async {
+    if (!_enabled || _reviewDialog != null) return false;
+    final epoch = _epoch;
+    final revision = widget.config.revision;
     final s = context.l10n;
     final destination = state.provider == PersonalProvider.drive
         ? s.providersDrive
         : state.destination;
-    return confirmReaderAction(
+    final approved = await confirmReaderAction(
       context,
       automatic ? s.personalAutomatic : s.syncNow,
       [
+        if (_warning case final warning?) _error(s, warning),
         s.personalConsent(destination),
         _selection(s, value),
         if (state.provider == PersonalProvider.supabase) s.personalRls,
         if (value.reader) s.personalReaderHint,
       ].join('\n\n'),
       action: automatic ? s.save : s.syncNow,
+      onRoute: (route) => _reviewDialog = route,
     );
+    _reviewDialog = null;
+    return approved &&
+        mounted &&
+        _enabled &&
+        epoch == _epoch &&
+        revision == widget.config.revision &&
+        _state != null &&
+        _scope(_state!) == _scope(state) &&
+        !personalSyncHidden(context) &&
+        ModalRoute.of(context)?.isCurrent == true;
   }
 
   Future<void> _recover(PersonalSyncState state) async {
@@ -255,9 +330,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         !_hidden &&
         ModalRoute.of(context)?.isCurrent == true &&
         !personalSyncHidden(context) &&
-        _state?.revision == state.revision &&
-        _state?.provider == state.provider &&
-        _state?.destination == state.destination &&
+        _state != null &&
+        _scope(_state!) == _scope(state) &&
         _state?.connected == true &&
         _state?.content.books == true;
     if (!_enabled ||
@@ -287,9 +361,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         s.personalRecoveryPendingHint,
       ].join('\n\n'),
       action: s.personalRecoveryPreview,
-      onRoute: (route) => _recoveryDialog = route,
+      onRoute: (route) => _reviewDialog = route,
     );
-    _recoveryDialog = null;
+    _reviewDialog = null;
     if (!approved || !mounted || !current() || !_enabled) return;
     await _act((_) async {
       final preview = await store.recoverMissing(state);
@@ -298,9 +372,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         context,
         preview,
         destination,
-        (route) => _recoveryDialog = route,
+        _selection(context.l10n, scope),
+        (route) => _reviewDialog = route,
       );
-      _recoveryDialog = null;
+      _reviewDialog = null;
       if (!mounted ||
           !apply ||
           !current() ||
@@ -374,12 +449,16 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
               s.personalStatus(_title(s, state.provider)),
               style: theme.textTheme.titleMedium,
             ),
-            if (state.destination.startsWith('https://'))
+            if (!_hidden && state.destination.startsWith('https://'))
               Text(
                 state.destination,
                 textDirection: TextDirection.ltr,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              ),
+            if (connected && !_hidden)
+              Text(
+                state.content.automatic
+                    ? _triggers(s, state.content).join('\n')
+                    : s.optionsManual,
               ),
             if (last != null)
               Text(
@@ -393,8 +472,27 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? s.davNative
                     : s.personalConnect,
               ),
-            if (connected && state.pending) Text(s.personalPending),
+            if (connected && state.pending)
+              Semantics(
+                liveRegion: true,
+                child: Text(s.personalPending, style: theme.textTheme.titleSmall),
+              ),
             if (_hidden) Text(s.personalPaused),
+            if (!_hidden && _warning != null)
+              Semantics(
+                liveRegion: true,
+                child: Card(
+                  color: theme.colorScheme.errorContainer,
+                  margin: const EdgeInsets.symmetric(vertical: Space.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: Text(
+                      _error(s, _warning!),
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                    ),
+                  ),
+                ),
+              ),
             if (connected &&
                 !_hidden &&
                 state.provider != PersonalProvider.disabled &&
@@ -412,7 +510,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? () => _recover(state)
                     : null,
               ),
-            if (connected)
+            if (connected && !_hidden)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: FilledButton.icon(
@@ -545,7 +643,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             title: Text(_error(s, failure)),
             trailing: IconButton(
               tooltip: s.refresh,
-              onPressed: _load,
+              onPressed: _enabled ? _load : null,
               icon: const Icon(Icons.refresh),
             ),
           ),

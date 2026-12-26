@@ -20,12 +20,22 @@ class WebDavControls extends StatefulWidget {
 class _WebDavControlsState extends State<WebDavControls> {
   bool _busy = false;
 
+  String _issue(AppStrings strings, Object issue) => switch (issue) {
+    WebDavIssue.invalid => strings.davInvalid,
+    WebDavIssue.uncertain => strings.davUncertain,
+    WebDavIssue.busy => strings.davBusy,
+    WebDavIssue.expired => strings.davExpired,
+    _ => strings.davFailed,
+  };
+
   Future<void> _transfer(bool upload) async {
     if (_busy) return;
     setState(() => _busy = true);
     final s = context.l10n;
     final action = upload ? s.davUpload : s.davPreview;
     try {
+      final store = widget.store;
+      late String url;
       final input = await showInputPrompt(
         context,
         title: action,
@@ -38,13 +48,15 @@ class _WebDavControlsState extends State<WebDavControls> {
           ),
         ],
         action: s.continueAction,
+        submit: (values) async {
+          url = await store.destination(values.single.trim(), upload: upload);
+        },
+        errorText: _issue,
       );
-      if (!mounted || input == null) return;
-      final url = await widget.store.destination(
-        input.single.trim(),
-        upload: upload,
-      );
-      if (!mounted) return;
+      if (!mounted || input == null || widget.store != store ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
       final credentials = await showInputPrompt(
         context,
         title: action,
@@ -55,9 +67,14 @@ class _WebDavControlsState extends State<WebDavControls> {
         ],
         action: action,
       );
-      if (!mounted || credentials == null) return;
+      if (credentials == null) return;
+      if (!mounted || widget.store != store ||
+          ModalRoute.isCurrentOf(context) != true) {
+        credentials.clear();
+        return;
+      }
       final onChanged = widget.onChanged;
-      final transfer = widget.store.transfer(
+      final transfer = store.transfer(
         url: url,
         username: credentials.first,
         password: credentials.last,
@@ -68,7 +85,8 @@ class _WebDavControlsState extends State<WebDavControls> {
             return false;
           }
           final approved = await showBackupPreview(context, report);
-          return mounted && approved;
+          return mounted && widget.store == store && approved &&
+              ModalRoute.isCurrentOf(context) == true;
         },
         restored: () {
           if (mounted) notify(context, context.l10n.backupRestoredSuccessfully);
@@ -94,14 +112,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       );
     } on WebDavIssue catch (issue) {
       if (!mounted) return;
-      final strings = context.l10n;
-      notify(context, switch (issue) {
-        WebDavIssue.invalid => strings.davInvalid,
-        WebDavIssue.uncertain => strings.davUncertain,
-        WebDavIssue.busy => strings.davBusy,
-        WebDavIssue.expired => strings.davExpired,
-        WebDavIssue.failed => strings.davFailed,
-      });
+      notify(context, _issue(context.l10n, issue));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,16 +125,19 @@ class _WebDavControlsState extends State<WebDavControls> {
       return ListTile(title: Text(s.davTitle), subtitle: Text(s.davNative));
     }
     return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
       title: Text(s.davTitle),
-      subtitle: Text(s.davHelp),
       children: [
+        Text(s.davHelp),
         if (_busy) const LinearProgressIndicator(),
         ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_upload_outlined),
           title: Text(s.davUpload),
           onTap: _busy ? null : () => _transfer(true),
         ),
         ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_download_outlined),
           title: Text(s.davPreview),
           onTap: _busy ? null : () => _transfer(false),

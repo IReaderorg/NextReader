@@ -45,18 +45,32 @@ Future<Set<BackupSection>?> chooseBackupSections(
             if (index == 0) return summary;
             if (index == 1) {
               final all = chosen.length == options.length;
-              return Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: () => update(() {
-                    if (all) {
-                      chosen.clear();
-                    } else {
-                      chosen.addAll(options);
-                    }
-                  }),
-                  child: Text(all ? s.deselectAll : s.selectAll),
-                ),
+              return Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.sm,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      s.libraryCareOptional(
+                        s.formatNumber(chosen.length),
+                        s.formatNumber(options.length),
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => update(() {
+                      if (all) {
+                        chosen.clear();
+                      } else {
+                        chosen.addAll(options);
+                      }
+                    }),
+                    child: Text(all ? s.deselectAll : s.selectAll),
+                  ),
+                ],
               );
             }
             final section = options[index - 2];

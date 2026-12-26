@@ -37,12 +37,23 @@ class _DriveControlsState extends State<_DriveControls> {
   void didUpdateWidget(_DriveControls oldWidget) {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.state.drive;
-    if (before.clientId != _drive.clientId) _client.text = _drive.clientId;
-    if (!_drive.pending) _authorization = null;
-    if (!_drive.hasAccessToken || before.accountLabel != _drive.accountLabel) {
+    final changedAccount = oldWidget.store != widget.store ||
+        before.accountLabel != _drive.accountLabel;
+    final changedClient = before.clientId != _drive.clientId;
+    if (changedAccount ||
+        (changedClient && (_client.text == before.clientId ||
+            _client.text.trim() == _drive.clientId || _drive.pending))) {
+      _client.text = _drive.clientId;
+    }
+    if (!_drive.pending || changedAccount) _authorization = null;
+    if (!_drive.hasAccessToken || changedAccount || changedClient) {
       _files = null;
     }
   }
+
+  bool _current(CloudSyncStore store, int revision) =>
+      mounted && widget.store == store && _revision == revision &&
+      ModalRoute.isCurrentOf(context) == true;
 
   @override
   void dispose() {
@@ -167,25 +178,29 @@ class _DriveControlsState extends State<_DriveControls> {
   }
 
   Future<void> _list() => widget.submit(() async {
-    final files = await widget.store.listBackups();
-    if (mounted) setState(() => _files = files);
+    final revision = _revision;
+    final store = widget.store;
+    final files = await store.listBackups();
+    if (_current(store, revision)) setState(() => _files = files);
     return null;
   });
 
   Future<void> _delete(DriveFile file) async {
     final s = context.l10n;
+    final revision = _revision;
+    final store = widget.store;
     if (!await _confirm(
           context,
           s.backupDeleteDrive,
           s.cloudDeleteBackup(file.name),
           s.delete,
         ) ||
-        !mounted) {
+        !_current(store, revision)) {
       return;
     }
     await widget.submit(() async {
-      await widget.store.deleteBackup(file);
-      if (mounted) {
+      await store.deleteBackup(file);
+      if (_current(store, revision)) {
         setState(() => _files = _files?.where((f) => f.id != file.id).toList());
       }
       return null;
@@ -254,18 +269,20 @@ class _DriveControlsState extends State<_DriveControls> {
 
   Future<void> _upload() async {
     final s = context.l10n;
+    final revision = _revision;
+    final store = widget.store;
     if (!await _confirm(
           context,
           s.cloudUploadBackup,
           s.cloudUploadConsent,
           s.cloudUpload,
         ) ||
-        !mounted) {
+        !_current(store, revision)) {
       return;
     }
     await _runTransfer((id) async {
-      final file = await widget.store.upload(id);
-      if (!mounted) return null;
+      final file = await store.upload(id);
+      if (!_current(store, revision)) return null;
       if (_files case final listed?) {
         setState(
           () => _files = [file, ...listed.where((f) => f.id != file.id)],
@@ -277,15 +294,19 @@ class _DriveControlsState extends State<_DriveControls> {
   }
 
   Future<void> _restore(DriveFile file) => _runTransfer((id) async {
-    final result = await widget.store.restore(file, id, (report) async {
-      if (!mounted || _cancelling || id != _transfer) return false;
+    final revision = _revision;
+    final store = widget.store;
+    final result = await store.restore(file, id, (report) async {
+      if (!_current(store, revision) || _cancelling || id != _transfer) {
+        return false;
+      }
       _endTransfer();
       final approved = await showBackupPreview(
         context,
         report,
         fromDrive: true,
       );
-      return mounted && approved;
+      return approved && _current(store, revision);
     });
     if (result == null || !mounted) return null;
     notify(

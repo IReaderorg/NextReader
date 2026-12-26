@@ -12,7 +12,8 @@ class _ProviderCards extends StatelessWidget {
     required this.disable,
   });
 
-  final GlobalKey drive, personal, webDav, wifi;
+  final GlobalKey drive, personal, wifi;
+  final GlobalKey? webDav;
   final bool wifiEnabled;
   final VoidCallback? disable;
 
@@ -40,35 +41,34 @@ class _ProviderCards extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(icon, size: 32),
-                const SizedBox(width: Space.lg),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(title, style: theme.textTheme.titleMedium),
-                      ),
-                      Text(detail, style: theme.textTheme.bodyMedium),
-                      if (status != null)
-                        Text(
-                          status,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                    ],
-                  ),
+                Icon(icon, size: 24),
+                Semantics(
+                  header: true,
+                  child: Text(title, style: theme.textTheme.titleMedium),
                 ),
+                if (status != null)
+                  Text(
+                    status,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
               ],
             ),
+            const SizedBox(height: Space.xs),
+            Text(detail, style: theme.textTheme.bodyMedium),
             const SizedBox(height: Space.sm),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: OutlinedButton(onPressed: onTap, child: Text(action)),
+              child: OutlinedButton(
+                onPressed: onTap,
+                child: Text(action, textAlign: TextAlign.center),
+              ),
             ),
           ],
         ),
@@ -91,13 +91,14 @@ class _ProviderCards extends StatelessWidget {
           s.providersOpenPersonal,
           () => _open(personal),
         ),
-        provider(
-          Icons.dns_outlined,
-          s.providersDav,
-          s.providersDavHint,
-          s.providersOpenDav,
-          () => _open(webDav),
-        ),
+        if (webDav case final target?)
+          provider(
+            Icons.dns_outlined,
+            s.providersDav,
+            s.providersDavHint,
+            s.providersOpenDav,
+            () => _open(target),
+          ),
         provider(
           Icons.wifi_rounded,
           s.providersWifi,

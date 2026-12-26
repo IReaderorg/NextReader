@@ -4,6 +4,7 @@ Future<bool> _reviewRecovery(
   BuildContext context,
   PersonalRecovery preview,
   String destination,
+  String selection,
   ValueChanged<ModalRoute<dynamic>> onRoute,
 ) async {
   final changes = preview.added > 0 || preview.pending > 0;
@@ -16,11 +17,19 @@ Future<bool> _reviewRecovery(
           if (personalSyncHidden(context)) return const SizedBox.shrink();
           return AlertDialog(
             scrollable: true,
+            insetPadding: MediaQuery.sizeOf(context).width < 360
+                ? const EdgeInsets.all(Space.lg)
+                : null,
             title: Text(s.personalRecoveryPreview),
             content: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(destination, textDirection: TextDirection.ltr),
+                Text(
+                  destination,
+                  textDirection: destination.startsWith('https://')
+                      ? TextDirection.ltr
+                      : null,
+                ),
                 const SizedBox(height: Space.md),
                 Text(
                   s.personalRecoveryCounts(
@@ -30,15 +39,6 @@ Future<bool> _reviewRecovery(
                     preview.unavailable,
                   ),
                 ),
-                if (preview.titles.isNotEmpty) ...[
-                  const SizedBox(height: Space.md),
-                  Text(
-                    s.personalRecoverySample,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  for (final title in preview.titles.take(8))
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ],
                 const SizedBox(height: Space.md),
                 if (!changes)
                   Text(s.personalRecoveryEmpty)
@@ -46,7 +46,31 @@ Future<bool> _reviewRecovery(
                   Text(s.cloudStale)
                 else ...[
                   Text(s.personalRecoveryScope),
-                  if (preview.pending > 0) Text(s.personalRecoveryPendingHint),
+                  if (preview.pending > 0) ...[
+                    const SizedBox(height: Space.sm),
+                    Text(
+                      s.personalRecoveryPendingHint,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ],
+                ],
+                const Divider(),
+                Text(
+                  s.personalContent,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(selection),
+                if (preview.titles.isNotEmpty) ...[
+                  const Divider(),
+                  Text(
+                    s.personalRecoverySample,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  for (final title in preview.titles.take(8))
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: Text(title, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
               ],
             ),

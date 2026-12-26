@@ -1867,6 +1867,8 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.optional": "بخش‌های اختیاری انتخاب‌شده: {0} از {1}",
+  "libraryCare.notices": "جزئیات بازیابی ({0})",
   "libraryClear.title": "پاک کردن همهٔ کتاب‌ها",
   "libraryClear.danger": "این کارها ممکن است داده‌ها را برای همیشه حذف کنند. پیش از تأیید هر مورد را مرور کنید.",
   "libraryClear.hint": "به نسخهٔ پشتیبان کامل و منطبق، شامل جلدها و کتاب‌های بایگانی‌شده نیاز است.",

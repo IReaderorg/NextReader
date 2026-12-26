@@ -135,15 +135,38 @@ class _CloudPanelState extends State<_CloudPanel> {
     }
   }
 
+  // A dialog can outlive a restore, a provider change or a vault lock.
+  bool Function() _reviewSession() {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final snapshot = _snapshot;
+    final config = widget.config;
+    final restores = widget.localRestores;
+    final store = widget.store;
+    return () =>
+        mounted &&
+        !_busy &&
+        ModalRoute.isCurrentOf(context) == true &&
+        SecurityScope.maybeOf(context) == security &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        widget.store == store &&
+        widget.localRestores == restores &&
+        widget.config == config &&
+        identical(_snapshot, snapshot);
+  }
+
   Future<void> _reset(int revision) async {
     final s = context.l10n;
+    final current = _reviewSession();
     if (await _confirm(
           context,
           s.cloudReset,
           s.cloudResetConsent,
           s.cloudReset,
         ) &&
-        mounted) {
+        current() &&
+        _recoveryRevision == revision) {
       await _run(() => widget.store.reset(revision));
     }
   }
@@ -164,6 +187,7 @@ class _CloudPanelState extends State<_CloudPanel> {
     }
     var manifest = false;
     final action = library ? s.cloudSyncLibrary : s.syncNow;
+    final valid = _reviewSession();
     final consent = await _confirm(
       context,
       action,
@@ -172,7 +196,7 @@ class _CloudPanelState extends State<_CloudPanel> {
       option: library ? s.cloudManifest : null,
       onOption: (value) => manifest = value,
     );
-    if (!consent || !mounted) return;
+    if (!consent || !valid()) return;
     await _run(() async {
       final next = library
           ? await widget.store.syncLibrary(
@@ -262,6 +286,52 @@ class _CloudPanelState extends State<_CloudPanel> {
     );
   }
 
+  Future<void> _resolve(
+    CloudSyncState state,
+    CloudConflict conflict,
+    CloudChoice choice,
+  ) async {
+    final s = context.l10n;
+    final valid = _reviewSession();
+    final action = choice == CloudChoice.local
+        ? s.cloudLocal
+        : s.cloudRemoteChoice;
+    final approved = await _confirm(
+      context,
+      action,
+      [
+        s.cloudLocalPosition(_position(s, conflict.local)),
+        s.cloudRemotePosition(_position(s, conflict.remote)),
+        conflict.remote.chapter == null
+            ? s.cloudLegacyConflict
+            : s.cloudConflictNote,
+      ].join('\n\n'),
+      action,
+      subject: _conflictTitle(s, conflict),
+    );
+    if (!approved || !valid()) return;
+    await _run(() async {
+      final next = await widget.store.resolve(
+        state.revision,
+        conflict.id,
+        choice,
+      );
+      if (mounted &&
+          choice == CloudChoice.remote &&
+          conflict.remote.chapter != null) {
+        widget.onChanged?.call();
+      }
+      return next;
+    });
+  }
+
+  String _conflictTitle(AppStrings s, CloudConflict conflict) =>
+      conflict.kind == CloudEntity.librarySnapshot
+          ? s.cloudSnapshot
+          : conflict.title.isEmpty
+          ? s.cloudLegacyBook
+          : conflict.title;
+
   Widget _conflict(CloudSyncState state, CloudConflict conflict) {
     final s = context.l10n;
     return Column(
@@ -269,11 +339,7 @@ class _CloudPanelState extends State<_CloudPanel> {
       children: [
         const Divider(height: Space.xl),
         MetadataLabel(
-          conflict.kind == CloudEntity.librarySnapshot
-              ? s.cloudSnapshot
-              : conflict.title.isEmpty
-              ? s.cloudLegacyBook
-              : conflict.title,
+          _conflictTitle(s, conflict),
           style: Theme.of(context).textTheme.titleSmall,
         ),
         Text(s.cloudLocalPosition(_position(s, conflict.local))),
@@ -289,19 +355,7 @@ class _CloudPanelState extends State<_CloudPanel> {
             TextButton(
               onPressed: _busy
                   ? null
-                  : () => _run(() async {
-                      final next = await widget.store.resolve(
-                        state.revision,
-                        conflict.id,
-                        choice,
-                      );
-                      if (mounted &&
-                          choice == CloudChoice.remote &&
-                          conflict.remote.chapter != null) {
-                        widget.onChanged?.call();
-                      }
-                      return next;
-                    }),
+                  : () => _resolve(state, conflict, choice),
               child: Text(
                 choice == CloudChoice.local
                     ? s.cloudLocal
@@ -382,6 +436,7 @@ class _CloudPanelState extends State<_CloudPanel> {
 
   Future<void> _editDevice(CloudSyncState state, [CloudDevice? device]) async {
     final s = context.l10n;
+    final valid = _reviewSession();
     final values = await showInputPrompt(
       context,
       title: device == null ? s.cloudAddDevice : s.cloudRename,
@@ -396,7 +451,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           PromptField('device-platform-input', s.cloudPlatform),
       ],
     );
-    if (values == null || !mounted) return;
+    if (values == null || !valid()) return;
     await _run(
       () => device == null
           ? widget.store.registerDevice(
@@ -447,13 +502,14 @@ class _CloudPanelState extends State<_CloudPanel> {
                   onPressed: _busy
                       ? null
                       : () async {
+                          final valid = _reviewSession();
                           if (await _confirm(
                                 context,
                                 s.revoke,
                                 s.cloudRevoke(name),
                                 s.revoke,
                               ) &&
-                              mounted) {
+                              valid()) {
                             await _run(
                               () => widget.store.revokeDevice(
                                 state.revision,
@@ -487,7 +543,9 @@ class _CloudPanelState extends State<_CloudPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_busy) Semantics(liveRegion: true, child: Text(s.loading)),
+        _busy
+            ? Semantics(liveRegion: true, child: Text(s.loading))
+            : const SizedBox.shrink(),
         _DriveControls(
           state: state,
           store: widget.store,

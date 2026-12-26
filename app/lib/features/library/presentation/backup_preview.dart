@@ -110,10 +110,33 @@ Future<bool> showBackupPreview(
                   if (report.translations > 0)
                     Text(strings.backupTranslations(report.translations)),
                   const SizedBox(height: Space.md),
-                  Text(strings.backupKeep),
-                  if (personal) ...[
-                    const SizedBox(height: Space.sm),
-                    Text(strings.backupNewer),
+                  Card.outlined(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(strings.backupKeep),
+                          if (personal) ...[
+                            const SizedBox(height: Space.sm),
+                            Text(strings.backupNewer),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (notices.isNotEmpty) ...[
+                    const SizedBox(height: Space.lg),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        strings.libraryCareNotices(
+                          strings.formatNumber(notices.length),
+                        ),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
                   ],
                 ],
               );
