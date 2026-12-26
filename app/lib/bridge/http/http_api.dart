@@ -36,6 +36,7 @@ final class HttpApiClient {
   final String baseUrl;
   final http.Client _client;
   bool _documents = false;
+  bool _recoveryChoices = false;
   static const _documentMethods = {
     'import_upload',
     'restore_backup_preview_upload',
@@ -102,6 +103,7 @@ final class HttpApiClient {
         ? document
         : null;
     bool advertised = false;
+    bool supportsChoices = false;
     final int status;
     final Uint8List body;
     try {
@@ -110,7 +112,15 @@ final class HttpApiClient {
       if (raw != null) {
         request
           ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
-          ..bodyBytes = _frame(method, params, raw);
+          ..bodyBytes = _frame(
+            method,
+            // Earlier framed transports reject unknown metadata keys. Keep
+            // their original read-only preview. Never alter a write request.
+            method == 'recover_legacy_preview_upload' && !_recoveryChoices
+                ? (Map<String, dynamic>.of(params)..remove('withChoices'))
+                : params,
+            raw,
+          );
       } else {
         final payload = document == null
             ? params
@@ -132,6 +142,11 @@ final class HttpApiClient {
         advertised = response.headers.entries.any(
           (header) =>
               header.key.toLowerCase() == 'nextreader-document' &&
+              header.value.trim() == '1',
+        );
+        supportsChoices = response.headers.entries.any(
+          (header) =>
+              header.key.toLowerCase() == 'nextreader-recovery' &&
               header.value.trim() == '1',
         );
       }
@@ -172,7 +187,10 @@ final class HttpApiClient {
         }
       }
       if (decoded['ok'] == true) {
-        if (advertised) _documents = true;
+        if (advertised) {
+          _documents = true;
+          _recoveryChoices = supportsChoices;
+        }
         return decoded['result'];
       }
       final message = decoded['error'];
