@@ -9,13 +9,27 @@ import 'package:flutter/services.dart'
 import '../features/library/domain/library.dart'
     show BatchBookImporter, Book, BookImportFailure, BookImportIssue, PickedBooks, RestoreIssue;
 import '../features/reader/domain/reader_backdrop.dart';
-import 'picked_file_upload.dart' show maxPickedDocumentBytes;
+import 'picked_file_upload.dart'
+    show DocumentReadCancelled, maxPickedDocumentBytes, pickedBookTooLarge;
 import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
 
 const _bookExtensions = ['txt', 'md', 'epub', 'pdf', 'cbz'];
 const _documents = MethodChannel('dev.nextreader.app/reader_photo');
 bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Android also disposes the owned snapshot on activity teardown. A stale
+/// token or a disconnected channel here must not mask a completed import,
+/// or replace the original error with a cleanup error.
+Future<void> _releaseDocument(String method, String handle) async {
+  try {
+    await _documents.invokeMethod<void>(method, handle);
+  } on MissingPluginException {
+    // The activity no longer owns an active document channel.
+  } on PlatformException {
+    // Handles are local to the activity. Never retry against another session.
+  }
+}
 
 /// Keep the entire selection local to the picker. In particular, don't copy
 /// every file into the Android cache or read every browser Blob up front.
@@ -32,23 +46,39 @@ Future<PickedBooks?> pickLibraryBooks({
       throw const BookImportFailure(BookImportIssue.countLimit, 'book.countLimit');
     }
     final pending = List<PlatformFile?>.of(files);
+    final names = [for (final file in files) file.name];
+    var closed = false;
     return (
-      count: files.length,
-      displayName: (index) => pending[index]?.name,
+      count: pending.length,
+      displayName: (index) => closed ? null : names[index],
       importAt: (index, current) async {
+        bool active() => !closed && current();
+        if (!active()) return null;
         final file = pending[index];
-        if (file == null || !current()) return null;
+        if (file == null) return null;
+        // The current invocation now owns this handle. Avoid retaining each
+        // finished Blob until the last book in a batch has been read.
+        pending[index] = null;
         if ((file.lengthSync() ?? 0) > maxPickedDocumentBytes) {
-          throw const BookImportFailure(BookImportIssue.fileLimit, 'book.limit');
+          throw pickedBookTooLarge;
         }
-        return withPickedFile<Book?>(
-          file,
-          snapshot: false,
-          local: (path) async => current() ? await local(path) : null,
-          bytes: (name, data) async => current() ? await bytes(name, data) : null,
-        );
+        try {
+          return await withPickedFile<Book?>(
+            file,
+            snapshot: false,
+            current: active,
+            local: (path) async => active() ? await local(path) : null,
+            bytes: (name, data) async => active() ? await bytes(name, data) : null,
+          );
+        } on DocumentReadCancelled {
+          return null;
+        }
       },
-      release: () async => pending.clear(),
+      release: () async {
+        closed = true;
+        pending.clear();
+        names.clear();
+      },
     );
   }
   final Map<String, Object>? batch;
@@ -76,11 +106,7 @@ Future<PickedBooks?> pickLibraryBooks({
     if (closed) return;
     closed = true;
     names.clear();
-    try {
-      await _documents.invokeMethod<void>('endBooks', token);
-    } on MissingPluginException {
-      // The activity also owns and releases its transient selection.
-    }
+    await _releaseDocument('endBooks', token);
   }
 
   if (count is! int || count < 1 || count > BatchBookImporter.maxFiles) {
@@ -111,11 +137,7 @@ Future<PickedBooks?> pickLibraryBooks({
         if (closed || !current()) return null;
         return await staged(path, name);
       } finally {
-        try {
-          await _documents.invokeMethod<void>('releaseBook', path);
-        } on MissingPluginException {
-          // Teardown owns the snapshot when the activity has gone away.
-        }
+        await _releaseDocument('releaseBook', path);
       }
     },
     release: release,
@@ -150,11 +172,7 @@ Future<T?> pickLibraryDocument<T>({
       if (name == null) throw const FormatException('import.invalid');
       return await stagedBook(path, name);
     } finally {
-      try {
-        await _documents.invokeMethod<void>('releaseBook', path);
-      } on MissingPluginException {
-        // The activity releases any outstanding snapshot on teardown.
-      }
+      await _releaseDocument('releaseBook', path);
     }
   }
   if (backup && _android) {
@@ -171,11 +189,7 @@ Future<T?> pickLibraryDocument<T>({
     try {
       return await local(path);
     } finally {
-      try {
-        await _documents.invokeMethod<void>('releaseBackup', path);
-      } on MissingPluginException {
-        // The activity releases any outstanding snapshot on teardown.
-      }
+      await _releaseDocument('releaseBackup', path);
     }
   }
   final file = await pickInputFile(

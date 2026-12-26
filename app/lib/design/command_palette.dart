@@ -115,6 +115,20 @@ class _ShortcutRow extends StatelessWidget {
   final String description;
 
   @override
+  void didUpdateWidget(CommandPaletteDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.policy, oldWidget.policy)) {
+      oldWidget.policy?.removeListener(_checkPolicy);
+      widget.policy?.addListener(_checkPolicy);
+    }
+    if (!_closed &&
+        (widget.search != oldWidget.search ||
+            !identical(widget.policy, oldWidget.policy))) {
+      _schedule();
+    }
+    _checkPolicy();
+  }
+
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -170,11 +184,12 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
   final _query = TextEditingController();
   final _scroll = ScrollController();
   final _highlight = GlobalKey();
-  final _results = <CommandAction>[];
+  final _selected = ValueNotifier<int>(-1);
+  var _results = <CommandAction>[];
   Timer? _timer;
   int _revision = 0;
-  int _selected = -1;
-  bool _pending = false, _failed = false, _closed = false;
+  bool _reading = false, _failed = false, _closed = false;
+  bool get _pending => _reading || _timer?.isActive == true;
   Future<CommandPage> Function()? _next;
   ModalRoute<dynamic>? _route;
 
@@ -213,7 +228,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     _revision++;
     setState(() {
       _closed = true;
-      _results.clear();
+      _results = [];
       _next = null;
       _query.clear();
     });
@@ -227,19 +242,19 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
 
   void _schedule() {
     _timer?.cancel();
-    _revision++;
-    _results.clear();
-    _selected = -1;
+    final revision = ++_revision;
+    _results = [];
+    _selected.value = -1;
     _failed = false;
     final search = widget.search;
     final query = _query.text.trim();
+    // An empty query intentionally includes the first library page.
     _next = search == null ? null : () => search(query);
-    _pending = search != null;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     if (search == null) return;
     _timer = Timer(const Duration(milliseconds: 220), () {
-      if (!mounted) return;
-      _pending = false;
+      if (revision != _revision || !_active) return;
+      _timer = null;
       unawaited(_load());
     });
   }
@@ -249,7 +264,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     if (next == null || _pending || !_active) return;
     final revision = _revision;
     setState(() {
-      _pending = true;
+      _reading = true;
       _failed = false;
     });
     try {
@@ -260,8 +275,18 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     } catch (_) {
       if (revision == _revision && _active) _failed = true;
     } finally {
-      if (mounted && revision == _revision) setState(() => _pending = false);
+      _reading = false;
+      if (mounted && !_closed) {
+        if (revision == _revision) {
+          setState(() {});
+        } else if (_active && !_pending) {
+          // A native read can't be interrupted. Only the newest request
+          // survives, and only after its own debounce interval has elapsed.
+          unawaited(_load());
+        }
+      }
     }
+  }
   }
 
   Widget _tail(AppStrings labels) {
@@ -277,8 +302,11 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     }
     if (!_pending) {
       final revision = _revision;
+      final next = _next;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (revision == _revision && !_failed) unawaited(_load());
+        if (revision == _revision && identical(next, _next) && !_failed) {
+          unawaited(_load());
+        }
       });
     }
     return const Padding(
@@ -287,14 +315,28 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     );
   }
 
+  double _selectionOffset = 0;
+
   void _move(int step, int count) {
-    if (count == 0) return;
-    final target = (_selected + step).clamp(0, count - 1);
-    if (_selected < 0 && _scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _selected = target);
+    if (count == 0 || !_active) return;
+    final previous = _selected.value;
+    final target = (previous + step).clamp(0, count - 1);
+    // A pointer scroll can unmount the keyboard cursor. Restore its last
+    // window first so the adjacent row exists in the lazy list again.
+    if (_scroll.positions.length == 1 &&
+        _scroll.position.hasContentDimensions &&
+        (previous < 0 || _highlight.currentContext == null)) {
+      final offset = previous < 0 ? 0.0 : _selectionOffset;
+      _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+    }
+    _selected.value = target;
+    final revision = _revision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_active || revision != _revision || target != _selected.value) return;
       final row = _highlight.currentContext;
-      if (row != null && _active) Scrollable.ensureVisible(row, alignment: .5);
+      if (row == null) return;
+      unawaited(Scrollable.ensureVisible(row, alignment: .5));
+      if (_scroll.positions.length == 1) _selectionOffset = _scroll.offset;
     });
   }
 
@@ -303,6 +345,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     widget.policy?.removeListener(_checkPolicy);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _revision++;
+    _selected.dispose();
     _scroll.dispose();
     _query.dispose();
     super.dispose();
@@ -311,7 +355,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
   void _pick(CommandAction item) {
     if (!_active) return;
     _closed = true;
+    _revision++;
     _timer?.cancel();
+    _next = null;
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop(item);
   }
@@ -337,14 +383,16 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
             action._group(labels).toLowerCase().contains(term))
           action,
     ];
-    final count = filtered.length + _results.length;
+    final revision = _revision;
+    final results = _results;
+    final count = filtered.length + results.length;
     CommandAction itemAt(int index) => index < filtered.length
         ? filtered[index]
-        : _results[index - filtered.length];
+        : results[index - filtered.length];
     void submit() {
-      if (count > 0) {
-        _pick(itemAt(_selected >= 0 && _selected < count ? _selected : 0));
-      }
+      if (revision != _revision || count == 0 || !_active) return;
+      final selected = _selected.value;
+      _pick(itemAt(selected >= 0 && selected < count ? selected : 0));
     }
 
     return CallbackShortcuts(
@@ -434,43 +482,48 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
                                       color: colors.onSurfaceVariant,
                                     ),
                                   );
-                            return ListTile(
-                              key: index == _selected ? _highlight : null,
-                              selected: index == _selected,
-                              dense: true,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              leading: Icon(item.icon, size: 20),
-                              title: Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: item.subtitle.isEmpty && !stacked
-                                  ? null
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (item.subtitle.isNotEmpty)
-                                          Text(
-                                            item.subtitle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        if (stacked) trailing,
-                                      ],
-                                    ),
-                              trailing: stacked
+                            final title = Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            );
+                            final subtitle = item.subtitle.isEmpty && !stacked
+                                ? null
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      if (item.subtitle.isNotEmpty)
+                                        Text(
+                                          item.subtitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      if (stacked) trailing,
+                                    ],
+                                  );
+                            return ValueListenableBuilder<int>(
+                              valueListenable: _selected,
+                              child: stacked
                                   ? null
                                   : ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 132,
-                                      ),
+                                      constraints: const BoxConstraints(maxWidth: 132),
                                       child: trailing,
                                     ),
-                              onTap: () => _pick(item),
+                              builder: (context, selected, suffix) => ListTile(
+                                key: index == selected ? _highlight : null,
+                                selected: index == selected,
+                                dense: true,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                                ),
+                                leading: Icon(item.icon, size: 20),
+                                title: title,
+                                subtitle: subtitle,
+                                trailing: suffix,
+                                onTap: () {
+                                  if (revision == _revision) _pick(item);
+                                },
+                              ),
                             );
                           },
                         ),

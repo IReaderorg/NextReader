@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/library/domain/library.dart' show RestoreIssue;
 import 'picked_file_upload.dart'
-    show backupSnapshotName, maxPickedDocumentBytes;
+    show backupSnapshotName, documentChunks, maxPickedDocumentBytes, pickedBookTooLarge;
 
 Future<PlatformFile?> pickInputFile(List<String>? extensions) =>
     FilePicker.pickFile(
@@ -22,6 +22,7 @@ Future<List<PlatformFile>> pickInputFiles(List<String> extensions) =>
 Future<T> withPickedFile<T>(
   PlatformFile file, {
   required bool snapshot,
+  bool Function()? current,
   required Future<T> Function(String path) local,
   required Future<T> Function(String name, Uint8List bytes) bytes,
 }) async {
@@ -40,13 +41,12 @@ Future<T> withPickedFile<T>(
     final safeName = snapshot ? backupSnapshotName(original) : original;
     final copy = File(path.join(temp.path, safeName));
     var total = 0;
-    await file
-        .readAsByteStream()
+    await documentChunks(file, current)
         .map<List<int>>((part) {
           total += part.length;
           if (total > maxPickedDocumentBytes) {
             if (snapshot) throw RestoreIssue.limit;
-            throw const FormatException('File exceeds 128 MiB.');
+            throw pickedBookTooLarge;
           }
           return part;
         })
