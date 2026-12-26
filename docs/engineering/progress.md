@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-26 · Omnira 1.0 verification
 
-See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for the current results and continuation order. The first locked Rust run with all ordinary tests passing includes `70a4da83`. `./tool/dev.ps1 check` passed at `0091262d` with 1,187 Rust and 1,385 Flutter cases passing. The guest repository is at `63f22b2` with 23 passing packaging cases. The previous application bridge signatures, Android illustrated reader case 2, other platform checks and acceptance gates remain open.
+See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for the current results and continuation order. The first locked Rust run with all ordinary tests passing includes `70a4da83`. `./tool/dev.ps1 check` passed at `0091262d` with 1,187 Rust and 1,385 Flutter cases passing. Android case 2 passed after `85a07596`. The app and source checkpoints `f470d9c1` and `46e1e19` have focused evidence for reviewed writes, offline startup, scheduled refresh and extractor restrictions. The application bridge compatibility decision, final combined platform checks and release gates are still open.
 
 ## 2026-12-26 · Coding in progress, unverified
 
