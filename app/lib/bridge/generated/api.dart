@@ -3163,6 +3163,26 @@ Future<ShelfWindow> shelfWindow({
   offset: offset,
 );
 
+/// Seek in catalog order. The caller must still check that the returned
+/// title and ordinal belong to the book currently on display.
+Future<ChapterEntry?> adjacentChapter({
+  required String db,
+  required int bookId,
+  required int anchor,
+  required bool forward,
+  required bool unreadOnly,
+  required bool offlineOnly,
+  required bool skipRepeat,
+}) => RustLib.instance.api.crateApiAdjacentChapter(
+  db: db,
+  bookId: bookId,
+  anchor: anchor,
+  forward: forward,
+  unreadOnly: unreadOnly,
+  offlineOnly: offlineOnly,
+  skipRepeat: skipRepeat,
+);
+
 Future<ChapterPage> chapterPage({
   required String db,
   required ChapterQuery query,

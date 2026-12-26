@@ -4,7 +4,8 @@ use super::{
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
 use nextreader_engine::domain::collection_page::{
-    ChapterConstraint, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery, MAX_TEXT_BYTES,
+    ChapterConstraint, ChapterEntry, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery,
+    MAX_HEADING_BYTES, MAX_TEXT_BYTES,
 };
 use nextreader_engine::domain::{
     PositionUpdate, ReaderPosition, annotations::ChapterFlagChange, reading_rules::ChapterImages,
@@ -27,6 +28,26 @@ pub(crate) enum BookCommand {
         id: u32,
         #[command(flatten)]
         view: ChapterArgs,
+    },
+    /// Find the next eligible chapter without opening it or changing history.
+    Adjacent {
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        id: u32,
+        /// One-based chapter to start from, excluded from the results.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100_000))]
+        chapter: u32,
+        /// Search toward the start of the book.
+        #[arg(long)]
+        previous: bool,
+        /// Skip chapters already read.
+        #[arg(long)]
+        unread: bool,
+        /// Only consider chapters available offline.
+        #[arg(long)]
+        offline: bool,
+        /// Skip headings that repeat the current nonempty heading.
+        #[arg(long)]
+        skip_repeat: bool,
     },
     /// Read stored text or inspect chapter images without changing progress.
     Read {
@@ -344,6 +365,37 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                     limit: ctx.page_size,
                 },
             )
+        }
+        Adjacent { id, chapter, previous, unread, offline, skip_repeat } => {
+            let anchor = chapter_index(chapter)?;
+            let result: Option<ChapterEntry> = serde_json::from_value(ctx.rpc(
+                "adjacent_chapter",
+                json!({
+                    "bookId":id, "anchor":anchor, "forward":!previous,
+                    "unreadOnly":unread, "offlineOnly":offline, "skipRepeat":skip_repeat,
+                }),
+            )?)
+            .map_err(|_| contract())?;
+            let Some(entry) = result else {
+                return Ok(Value::Null);
+            };
+            if entry.book_id != id
+                || entry.index >= 100_000
+                || (previous && entry.index >= anchor)
+                || (!previous && entry.index <= anchor)
+                || (unread && entry.was_read)
+                || (offline && !entry.available)
+            {
+                return Err(contract());
+            }
+            if entry.title.len() > MAX_HEADING_BYTES {
+                return Err(CliError::new("limit"));
+            }
+            Ok(json!({
+                "chapter":entry.index + 1, "index":entry.index,
+                "wasRead":entry.was_read, "available":entry.available,
+                "bookmarked":entry.bookmarked,
+            }))
         }
         Read {
             id,

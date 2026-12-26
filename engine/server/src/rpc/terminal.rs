@@ -147,6 +147,7 @@ fn dispatch_checked(
         "chapter_health" | "shelf_query" => dispatch(state, method, params),
         "shelf_window"
         | "chapter_page"
+        | "adjacent_chapter"
         | "chapter_text"
         | "read_chapter_image"
         | "read_trimmed_chapter_image"

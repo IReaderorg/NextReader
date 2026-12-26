@@ -130,6 +130,14 @@ chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
 remain unchanged. Older hosts use `chapter_catalog` or the original contents
 operation if the newer opening method is missing.
 
+Optional chapter navigation uses `adjacent_chapter` on native, server and
+CLI clients. The zero-based anchor is exclusive and lookup stops at the
+first eligible heading in the chosen direction. Read, offline and repeated
+title filters combine. A repeated title matches the nonempty, normalized
+current heading. There is no wrap, background download or position write.
+A missing anchor or limit error is distinct from a null result. An older
+server cannot filter chapter steps. Direct selection remains available.
+
 Reader actions that need one heading use `chapter_heading_at` on native and
 HTTP clients. A missing ordinal returns null. Only an older HTTP host missing
 this operation falls back to `contents`. CLI users can request a chapter page.

@@ -159,6 +159,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
 
   @protected
+  ChapterEntry dco_decode_box_autoadd_chapter_entry(dynamic raw);
+
+  @protected
   ChapterImages dco_decode_box_autoadd_chapter_images(dynamic raw);
 
   @protected
@@ -1382,6 +1385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CatalogLink? dco_decode_opt_box_autoadd_catalog_link(dynamic raw);
 
   @protected
+  ChapterEntry? dco_decode_opt_box_autoadd_chapter_entry(dynamic raw);
+
+  @protected
   ChapterImages? dco_decode_opt_box_autoadd_chapter_images(dynamic raw);
 
   @protected
@@ -2336,6 +2342,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CategoryRuleRecord sse_decode_box_autoadd_category_rule_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterEntry sse_decode_box_autoadd_chapter_entry(
     SseDeserializer deserializer,
   );
 
@@ -3995,6 +4006,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterEntry? sse_decode_opt_box_autoadd_chapter_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterImages? sse_decode_opt_box_autoadd_chapter_images(
     SseDeserializer deserializer,
   );
@@ -5187,6 +5203,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_category_rule_record(
     CategoryRuleRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_chapter_entry(
+    ChapterEntry self,
     SseSerializer serializer,
   );
 
@@ -7314,6 +7336,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_catalog_link(
     CatalogLink? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_chapter_entry(
+    ChapterEntry? self,
     SseSerializer serializer,
   );
 

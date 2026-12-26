@@ -6,7 +6,7 @@ use crate::domain::{
     collection_page::{
         AnnotationEntry, ChapterEntry, ChapterOrder, ChapterPage, ChapterQuery, ChapterText,
         INVALID, LIMIT, MAX_BOOK_METADATA_BYTES, MAX_HEADING_BYTES, MAX_TEXT_BYTES, QuoteSummary,
-        ShelfWindow, validate_page,
+        ShelfWindow, normalized, validate_page,
     },
     linked::MAX_CHAPTERS,
     quotes::MAX_TEXT_UNITS,
@@ -183,6 +183,99 @@ pub(super) fn check_heading_budget(conn: &Connection, book_id: u32) -> Result<()
     Ok(())
 }
 
+const CHAPTER_FIELDS: &str = "book_id,ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,
+                              bookmarked,was_read,available";
+
+fn charged_title<'a>(
+    row: &'a rusqlite::Row<'_>,
+    scanned: &mut usize,
+    bytes: &mut usize,
+) -> Result<&'a str, String> {
+    let title = match row.get_ref(2).map_err(storage)? {
+        rusqlite::types::ValueRef::Null => return Err(LIMIT.into()),
+        value => value.as_str().map_err(|_| STORAGE)?,
+    };
+    *scanned += 1;
+    *bytes += title.len();
+    if *scanned > MAX_CHAPTERS || *bytes > MAX_HEADING_TOTAL {
+        return Err(LIMIT.into());
+    }
+    Ok(title)
+}
+
+fn chapter_entry(row: &rusqlite::Row<'_>, title: &str) -> Result<ChapterEntry, String> {
+    Ok(ChapterEntry {
+        book_id: row.get(0).map_err(storage)?,
+        index: row.get(1).map_err(storage)?,
+        title: title.to_owned(),
+        bookmarked: row.get(3).map_err(storage)?,
+        was_read: row.get(4).map_err(storage)?,
+        available: row.get(5).map_err(storage)?,
+    })
+}
+
+/// Seek to the anchor in the source-order index. Include it unconditionally
+/// so a missing chapter cannot silently turn its neighbor into the anchor.
+pub fn adjacent_chapter(
+    db: &str,
+    book_id: u32,
+    anchor: u32,
+    forward: bool,
+    unread_only: bool,
+    offline_only: bool,
+    skip_repeat: bool,
+) -> Result<Option<ChapterEntry>, String> {
+    if book_id == 0 {
+        return Err(INVALID.into());
+    }
+    read(db, |conn| {
+        let count = check_book(conn, book_id)?;
+        if anchor >= count {
+            return Err(MISSING.into());
+        }
+        let (low, high, order) = if forward {
+            (anchor, count - 1, "ASC")
+        } else {
+            (0, anchor, "DESC")
+        };
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT {CHAPTER_FIELDS} FROM chapters
+                 WHERE book_id=?1 AND ordinal BETWEEN ?2 AND ?3
+                   AND (ordinal=?5 OR ((NOT ?6 OR was_read=0) AND (NOT ?7 OR available<>0)))
+                 ORDER BY ordinal {order} LIMIT ?8"
+            ))
+            .map_err(storage)?;
+        let mut rows = stmt
+            .query(params![
+                book_id,
+                low,
+                high,
+                MAX_HEADING_BYTES as u32,
+                anchor,
+                unread_only,
+                offline_only,
+                MAX_CHAPTERS as u32 + 1,
+            ])
+            .map_err(storage)?;
+        let current = rows.next().map_err(storage)?.ok_or(MISSING)?;
+        if current.get::<_, u32>(1).map_err(storage)? != anchor {
+            return Err(MISSING.into());
+        }
+        let (mut scanned, mut bytes) = (0, 0);
+        let title = charged_title(current, &mut scanned, &mut bytes)?;
+        let skip = skip_repeat.then(|| normalized(title)).filter(|key| !key.is_empty());
+        while let Some(row) = rows.next().map_err(storage)? {
+            let title = charged_title(row, &mut scanned, &mut bytes)?;
+            if skip.as_ref().is_some_and(|key| key == &normalized(title)) {
+                continue;
+            }
+            return chapter_entry(row, title).map(Some);
+        }
+        Ok(None)
+    })
+}
+
 pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String> {
     query.validate()?;
     read(db, |conn| {
@@ -222,9 +315,7 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
             "book_id,ordinal"
         };
         let sql = format!(
-            "SELECT book_id,ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,
-                    bookmarked,was_read,available
-             FROM chapters {scope} ORDER BY {order} LIMIT ?2 OFFSET ?3"
+            "SELECT {CHAPTER_FIELDS} FROM chapters {scope} ORDER BY {order} LIMIT ?2 OFFSET ?3"
         );
         let mut stmt = conn.prepare(&sql).map_err(storage)?;
         let mut rows = stmt
@@ -240,15 +331,7 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
         let mut scanned = 0;
         let mut matched = 0;
         while let Some(row) = rows.next().map_err(storage)? {
-            let title = match row.get_ref(2).map_err(storage)? {
-                rusqlite::types::ValueRef::Null => return Err(LIMIT.into()),
-                value => value.as_str().map_err(|_| STORAGE)?,
-            };
-            scanned += 1;
-            bytes += title.len();
-            if scanned > MAX_CHAPTERS || bytes > MAX_HEADING_TOTAL {
-                return Err(LIMIT.into());
-            }
+            let title = charged_title(row, &mut scanned, &mut bytes)?;
             if let Some(matches) = &title_filter {
                 if !matches(title) {
                     continue;
@@ -259,14 +342,7 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
                     continue;
                 }
             }
-            items.push(ChapterEntry {
-                book_id: row.get(0).map_err(storage)?,
-                index: row.get(1).map_err(storage)?,
-                title: title.to_owned(),
-                bookmarked: row.get(3).map_err(storage)?,
-                was_read: row.get(4).map_err(storage)?,
-                available: row.get(5).map_err(storage)?,
-            });
+            items.push(chapter_entry(row, title)?);
         }
         if title_filter.is_some() {
             return Ok(ChapterPage { total: matched, items });

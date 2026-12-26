@@ -90,7 +90,7 @@ pub struct ChapterPage {
     pub items: Vec<ChapterEntry>,
 }
 
-fn normalized(value: &str) -> String {
+pub(crate) fn normalized(value: &str) -> String {
     value
         .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
         .to_lowercase()

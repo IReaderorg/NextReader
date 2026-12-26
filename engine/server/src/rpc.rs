@@ -1244,6 +1244,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "offset")?,
             )?)
         }
+        "adjacent_chapter" => {
+            drop(collection_lock(state)?);
+            encode(api::adjacent_chapter(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "anchor")?,
+                bool_of(params, "forward")?,
+                bool_of(params, "unreadOnly")?,
+                bool_of(params, "offlineOnly")?,
+                bool_of(params, "skipRepeat")?,
+            )?)
+        }
         "chapter_page" => {
             let _guard = lock(&state.db_lock);
             encode(api::chapter_page(db(), typed(params, "query")?)?)

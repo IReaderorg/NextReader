@@ -895,6 +895,31 @@ Future<ChapterInfo?> chapterHeadingAt({
   }
 }
 
+Future<ChapterEntry?> adjacentChapter({
+  required String db,
+  required int bookId,
+  required int anchor,
+  required bool forward,
+  required bool unreadOnly,
+  required bool offlineOnly,
+  required bool skipRepeat,
+}) async {
+  try {
+    final row = await httpApiClient.call('adjacent_chapter', {
+      'bookId': bookId,
+      'anchor': anchor,
+      'forward': forward,
+      'unreadOnly': unreadOnly,
+      'offlineOnly': offlineOnly,
+      'skipRepeat': skipRepeat,
+    });
+    return row == null ? null : _one(row, ChapterEntry.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'adjacent_chapter'") rethrow;
+    throw const RpcFailure('chapterStep.upgrade');
+  }
+}
+
 Future<ChapterPage> chapterPage({
   required String db,
   required ChapterQuery query,

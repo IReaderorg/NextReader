@@ -81,6 +81,7 @@ class NativeLibrary
         PreparedChapterReader,
         ReaderPreloader,
         ChapterHeadingReader,
+        ChapterStepReader,
         ReviewedChapters,
         CheckedReaderPositions,
         BackupArchive,
@@ -637,6 +638,45 @@ class NativeLibrary
     addedAt: ch.addedAt ?? 0.0,
     uploadedAtMs: ch.uploadedAtMs?.toInt(),
   );
+
+  @override
+  Future<({int index, String title})?> adjacentChapter(
+    int bookId,
+    int anchor, {
+    required bool forward,
+    required bool unreadOnly,
+    required bool offlineOnly,
+    required bool skipRepeat,
+  }) async {
+    try {
+      final result = await api.adjacentChapter(
+        db: await _db,
+        bookId: bookId,
+        anchor: anchor,
+        forward: forward,
+        unreadOnly: unreadOnly,
+        offlineOnly: offlineOnly,
+        skipRepeat: skipRepeat,
+      );
+      if (result == null) return null;
+      if (result.bookId != bookId ||
+          (forward ? result.index <= anchor : result.index >= anchor) ||
+          unreadOnly && result.wasRead ||
+          offlineOnly && !result.available) {
+        throw ChapterStepIssue.stale;
+      }
+      return (index: result.index, title: result.title);
+    } on ChapterStepIssue {
+      rethrow;
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'chapterStep.upgrade' => ChapterStepIssue.upgrade,
+        'collection.missing' || 'collection.stale' => ChapterStepIssue.stale,
+        _ => ChapterStepIssue.unavailable,
+      };
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
 
   @override
   Future<ChapterInfo?> readHeading(int bookId, int index) async {

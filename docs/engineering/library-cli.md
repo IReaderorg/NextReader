@@ -36,6 +36,7 @@ Use `nextreader --profile demo library export --output demo.nrb` for a new [port
 ```sh
 nextreader --profile demo book chapters 2 --search chapter --sort title
 nextreader --profile demo book chapters 2 --include downloaded --exclude read
+nextreader --profile demo --json book adjacent 2 --chapter 1 --unread --offline --skip-repeat
 nextreader --profile demo --json book read 2 --chapter 1 --limit 4096
 nextreader --profile demo book progress 2
 nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --dry-run
@@ -47,6 +48,15 @@ nextreader --profile demo --json stats --day 20000 --hours
 ```
 
 Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`. Sorting or filtering never renumbers chapters. Sort by `source`, `title`, `bookmarked` or `read` with optional `--descending`. Chapter filters support `read`, `unread`, `downloaded`, `bookmarked`, `locked` and `duplicate`. Duplicate headings are detected across the entire book before other filters and search.
+
+`book adjacent ID --chapter N` accepts a one-based anchor up to 100,000.
+It finds the next chapter in book order without
+opening it or changing history. Use `--previous` to search backwards.
+Combine `--unread` and `--offline` to narrow the search. `--skip-repeat`
+skips headings matching the starting chapter's nonempty heading after
+trimming whitespace and lowercasing. The search never wraps. The JSON
+result gives only `chapter`, `index`, `wasRead`, `available` and `bookmarked`,
+or `null` if no chapter qualifies.
 
 `book read` returns the stored text without fetching missing content or updating the saved position. Its `--offset`, `nextOffset` and `totalBytes` count UTF-8 bytes. The byte limit defaults to 16,384 and accepts 4 through 65,536. A page may end early to keep a complete Unicode character. Continue from `nextOffset`, since adding the requested limit can split a character. Treat this output as private. Listing headings is limited to 8 KiB per title, with a combined 16 MiB budget for a book-wide title search, sort or filter.
 

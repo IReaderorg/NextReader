@@ -2684,11 +2684,27 @@ pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
 
 use crate::data::collection_page;
 use crate::domain::collection_page::{
-    AnnotationEntry, ChapterPage, ChapterQuery, ChapterText, QuoteSummary, ShelfWindow,
+    AnnotationEntry, ChapterEntry, ChapterPage, ChapterQuery, ChapterText, QuoteSummary, ShelfWindow,
 };
 
 pub fn shelf_window(db: String, query: ShelfQuery, offset: u32) -> Result<ShelfWindow, String> {
     collection_page::shelf_window(&db, query, offset)
+}
+
+/// Seek in catalog order. The caller must still check that the returned
+/// title and ordinal belong to the book currently on display.
+pub fn adjacent_chapter(
+    db: String,
+    book_id: u32,
+    anchor: u32,
+    forward: bool,
+    unread_only: bool,
+    offline_only: bool,
+    skip_repeat: bool,
+) -> Result<Option<ChapterEntry>, String> {
+    collection_page::adjacent_chapter(
+        &db, book_id, anchor, forward, unread_only, offline_only, skip_repeat,
+    )
 }
 
 pub fn chapter_page(db: String, query: ChapterQuery) -> Result<ChapterPage, String> {

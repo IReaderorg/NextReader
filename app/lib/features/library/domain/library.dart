@@ -177,6 +177,21 @@ typedef ChapterInfo = ({
   int? uploadedAtMs,
 });
 
+enum ChapterStepIssue implements Exception { upgrade, unavailable, stale }
+
+/// A directional lookup in the live chapter catalog never starts a download
+/// or changes the reading position. Null means no remaining matching chapter.
+abstract interface class ChapterStepReader {
+  Future<({int index, String title})?> adjacentChapter(
+    int bookId,
+    int anchor, {
+    required bool forward,
+    required bool unreadOnly,
+    required bool offlineOnly,
+    required bool skipRepeat,
+  });
+}
+
 /// Indexed access for readers that need one live row before an action.
 abstract interface class ChapterHeadingReader {
   Future<ChapterInfo?> readHeading(int bookId, int index);
