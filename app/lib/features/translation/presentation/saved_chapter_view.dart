@@ -37,6 +37,7 @@ class _SavedChapterView extends StatefulWidget {
     required this.bookId,
     required this.chapterIndex,
     required this.item,
+    required this.current,
     required this.onChanged,
   });
 
@@ -44,23 +45,97 @@ class _SavedChapterView extends StatefulWidget {
   final int bookId, chapterIndex;
   // A completed job has no saved-version token. It opens the current copy.
   final SavedTranslationSummary? item;
+  final bool Function() current;
   final VoidCallback onChanged;
 
   @override
   State<_SavedChapterView> createState() => _SavedChapterViewState();
 }
 
-class _SavedChapterViewState extends State<_SavedChapterView> {
-  late Future<SavedTranslation?> _chapter = _load();
+class _SavedChapterViewState extends State<_SavedChapterView>
+    with WidgetsBindingObserver {
+  final _readerFocus = FocusNode();
+  final _findField = FocusNode();
+  SavedTranslationView? _view;
+  SavedTranslation? _saved;
+  ChapterFind? _find;
+  TextRange? _match;
+  bool _loading = false, _failed = false;
+  bool _foreground = true, _visible = false, _incognito = false;
 
-  Future<SavedTranslation?> _load() async {
-    final expected = widget.item;
-    final saved = await widget.repository.load(
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = ModalRoute.isCurrentOf(context) == true;
+    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    if (!_visible || incognito != _incognito || !widget.current()) _clearFind();
+    _incognito = incognito;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground && _find != null) setState(_clearFind);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clearFind();
+    _readerFocus.dispose();
+    _findField.dispose();
+    super.dispose();
+  }
+
+  Future<SavedTranslation?> _read() async {
+    if (widget.repository case final SavedTextSearch owner) {
+      try {
+        final view = await owner.openSavedView(widget.bookId, widget.chapterIndex);
+        if (mounted && widget.current()) _view = view;
+        return view?.entry;
+      } on SavedTranslationIndexIssue catch (issue) {
+        // Only a host without versioned reads can use the legacy path.
+        if (issue != SavedTranslationIndexIssue.upgrade) rethrow;
+        if (!mounted || !widget.current()) return null;
+      }
+    }
+    return widget.repository.load(
       widget.bookId,
       widget.chapterIndex,
       matching: true,
     );
-    if (!mounted) return null;
+  }
+
+  Future<void> _load() async {
+    if (_loading || !widget.current()) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final expected = widget.item;
+    SavedTranslation? saved;
+    try {
+      saved = await _read();
+    } catch (error) {
+      if (!mounted || !widget.current()) return;
+      if (error != SavedTranslationIndexIssue.changed) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+        return;
+      }
+    }
+    if (!mounted || !widget.current()) return;
     if (saved == null ||
         saved.bookId != widget.bookId ||
         saved.chapterIndex != widget.chapterIndex ||
@@ -71,10 +146,84 @@ class _SavedChapterViewState extends State<_SavedChapterView> {
           saved.title != expected.title ||
           saved.text.length != expected.charCount
         )) {
-      widget.onChanged();
-      return null;
+      _changed();
+      return;
     }
-    return saved;
+    setState(() {
+      _saved = saved;
+      _loading = false;
+    });
+  }
+
+  void _changed() {
+    widget.onChanged();
+    setState(() {
+      _clearFind();
+      _loading = false;
+      _saved = null;
+      _view = null;
+    });
+  }
+
+  void _clearFind() {
+    _find?.dispose();
+    _find = null;
+    _match = null;
+  }
+
+  void _closeFind() {
+    if (_find == null) return;
+    setState(_clearFind);
+    _readerFocus.requestFocus();
+  }
+
+  void _openFind() {
+    final view = _view;
+    final Object owner = widget.repository;
+    if (view == null || owner is! SavedTextSearch ||
+        !_foreground || !_visible || !widget.current()) return;
+    if (_find != null) {
+      _findField.requestFocus();
+      return;
+    }
+    late final ChapterFind search;
+    bool current() => mounted && _foreground && _visible &&
+        identical(_find, search) && identical(widget.repository, owner) &&
+        identical(_saved, view.entry) && widget.current() &&
+        ModalRoute.isCurrentOf(context) == true;
+    search = ChapterFind.saved(
+      bookId: view.entry.bookId,
+      index: view.entry.chapterIndex,
+      original: view.entry.text,
+      title: view.entry.title,
+      current: current,
+      lookup: (query, from, limit) async {
+        try {
+          return await owner.findSavedText(view, query, from, limit);
+        } on SavedTranslationIndexIssue catch (issue) {
+          if (current()) {
+            if (issue == SavedTranslationIndexIssue.changed) {
+              _changed();
+            } else {
+              // Keep the opened copy if the host loses Find support.
+              setState(() {
+                _clearFind();
+                _view = null;
+              });
+            }
+          }
+          rethrow;
+        }
+      },
+    )..addListener(() {
+      if (current() && _match != search.match) {
+        setState(() => _match = search.match);
+      }
+    });
+    setState(() => _find = search);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (current()) _findField.requestFocus();
+    });
   }
 
   Widget _body(BuildContext context, SavedTranslation saved) {
@@ -93,24 +242,18 @@ class _SavedChapterViewState extends State<_SavedChapterView> {
         const Divider(),
       ],
     );
-    // Keep ordinary chapters selectable as one piece. For large translations
-    // use the reader's incremental layout and its bounded page window.
-    if (saved.text.length <= 24576) {
-      return SingleChildScrollView(
-        padding: Space.gutter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            details,
-            SelectableText(
-              saved.text,
-              textDirection: ChapterBody(text: saved.text).directionOf(context),
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          ],
-        ),
-      );
-    }
+    final search = _find;
+    final paged = saved.text.length > 24576;
+    final content = ChapterBody(
+      text: saved.text,
+      focus: _match,
+      followFocus: _match != null,
+      focusStyle: _match == null
+          ? null
+          : ChapterHighlights.focusStyle(Theme.of(context).colorScheme),
+    );
+    // Keep the content in the same slot while the toolbar and keyboard
+    // change height. Closing Find removes only the highlight and field.
     return Padding(
       padding: Space.gutter,
       child: LayoutBuilder(
@@ -118,10 +261,45 @@ class _SavedChapterViewState extends State<_SavedChapterView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: box.maxHeight * .3),
-              child: SingleChildScrollView(primary: false, child: details),
+              constraints: BoxConstraints(
+                maxHeight: box.maxHeight * (search == null ? .3 : .65),
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: search != null
+                    ? ChapterFindBar(
+                        search: search,
+                        field: _findField,
+                        hint: s.libraryCareFindSavedText,
+                        onClose: _closeFind,
+                      )
+                    : paged ? details : const SizedBox.shrink(),
+              ),
             ),
-            Expanded(child: _SavedPages(text: saved.text)),
+            Expanded(
+              child: paged
+                  ? _SavedPages(
+                      content: content,
+                      // Leave room for the passage above a landscape keyboard.
+                      showControls: box.maxHeight >= Space.target * (search == null ? 3 : 6),
+                    )
+                  : SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          details,
+                          if (_view != null)
+                            content
+                          else
+                            SelectableText(
+                              saved.text,
+                              textDirection: content.directionOf(context),
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                        ],
+                      ),
+                    ),
+            ),
           ],
         ),
       ),
@@ -131,38 +309,65 @@ class _SavedChapterViewState extends State<_SavedChapterView> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(s.savedTranslationChapter(widget.chapterIndex + 1))),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: FutureBuilder<SavedTranslation?>(
-              future: _chapter,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const LinearProgressIndicator();
-                }
-                if (snapshot.data case final saved?) return _body(context, saved);
-                return SingleChildScrollView(
-                  child: EmptyPanel(
-                    title: s.savedTranslationLoadFailed,
-                    message: snapshot.hasError
-                        ? s.savedTranslationStorageHint
-                        : s.libraryCareSavedUnavailable,
-                    action: snapshot.hasError
-                        ? TextButton(
-                            onPressed: () => setState(() => _chapter = _load()),
-                            child: Text(s.retry),
-                          )
-                        : TextButton(
-                            onPressed: () => Navigator.maybePop(context),
-                            child: Text(s.savedTranslationChapters),
-                          ),
+    final saved = _saved;
+    final canFind = saved != null && _view != null;
+    return PopScope<void>(
+      canPop: _find == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _closeFind();
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          if (canFind) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openFind,
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openFind,
+          },
+          if (_find != null)
+            const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
+        },
+        child: Focus(
+          focusNode: _readerFocus,
+          autofocus: true,
+          child: Scaffold(
+            appBar: _find != null ? null : AppBar(
+              title: Text(s.savedTranslationChapter(widget.chapterIndex + 1)),
+              actions: [
+                if (canFind)
+                  IconButton(
+                    tooltip: s.libraryCareFindSavedText,
+                    onPressed: _openFind,
+                    icon: const Icon(Icons.search_rounded),
                   ),
-                );
-              },
+              ],
+            ),
+            body: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: _loading
+                      ? const LinearProgressIndicator()
+                      : saved != null
+                      ? _body(context, saved)
+                      : SingleChildScrollView(
+                          child: EmptyPanel(
+                            title: s.savedTranslationLoadFailed,
+                            message: _failed
+                                ? s.savedTranslationStorageHint
+                                : s.libraryCareSavedUnavailable,
+                            action: _failed
+                                ? TextButton(
+                                    onPressed: _load,
+                                    child: Text(s.retry),
+                                  )
+                                : TextButton(
+                                    onPressed: () => Navigator.maybePop(context),
+                                    child: Text(s.savedTranslationChapters),
+                                  ),
+                          ),
+                        ),
+                ),
+              ),
             ),
           ),
         ),
@@ -172,8 +377,9 @@ class _SavedChapterViewState extends State<_SavedChapterView> {
 }
 
 class _SavedPages extends StatefulWidget {
-  const _SavedPages({required this.text});
-  final String text;
+  const _SavedPages({required this.content, required this.showControls});
+  final ChapterBody content;
+  final bool showControls;
 
   @override
   State<_SavedPages> createState() => _SavedPagesState();
@@ -182,7 +388,6 @@ class _SavedPages extends StatefulWidget {
 class _SavedPagesState extends State<_SavedPages> {
   final _pager = GlobalKey<PagedChapterState>();
   final _progress = ValueNotifier<(PageProgress?, double?)>((null, null));
-  late final _body = ChapterBody(text: widget.text);
 
   @override
   void dispose() {
@@ -199,7 +404,7 @@ class _SavedPagesState extends State<_SavedPages> {
         Expanded(
           child: PagedChapter(
             key: _pager,
-            content: _body,
+            content: widget.content,
             initialFraction: 0,
             transitions: false,
             onPartialProgress: (fraction) => _progress.value = (null, fraction),
@@ -208,7 +413,7 @@ class _SavedPagesState extends State<_SavedPages> {
             onBoundary: (_) {},
           ),
         ),
-        ValueListenableBuilder<(PageProgress?, double?)>(
+        if (widget.showControls) ValueListenableBuilder<(PageProgress?, double?)>(
           valueListenable: _progress,
           builder: (_, value, _) {
             final (progress, partial) = value;

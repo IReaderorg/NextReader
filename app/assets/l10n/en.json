@@ -2057,6 +2057,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareFindSavedText": "Find in saved translation",
   "libraryCare.libraryCareSavedAt": "Saved {0} · {1}",
   "libraryCare.libraryCareOpenSavedCopy": "Open current saved translation",
   "libraryCare.libraryCareSavedUnavailable": "This copy changed, was removed or no longer matches the original chapter. Return to the updated list of saved chapters.",

@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareFindSavedText => _text(
+    'libraryCare.libraryCareFindSavedText',
+    'Find in saved translation',
+  );
+
   String libraryCareSavedAt(String date, String time) => _text(
     'libraryCare.libraryCareSavedAt',
     'Saved {0} · {1}',

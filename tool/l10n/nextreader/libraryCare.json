@@ -1,4 +1,10 @@
 {
+  "libraryCare.libraryCareFindSavedText": {
+    "en": "Find in saved translation",
+    "es": "Buscar en la traducción guardada",
+    "fa": "جست‌وجو در ترجمهٔ ذخیره‌شده",
+    "ar": "بحث في الترجمة المحفوظة"
+  },
   "libraryCare.libraryCareSavedAt": {
     "en": "Saved {0} · {1}",
     "es": "Guardado el {0} · {1}",

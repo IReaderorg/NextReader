@@ -2057,6 +2057,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareFindSavedText": "Buscar en la traducción guardada",
   "libraryCare.libraryCareSavedAt": "Guardado el {0} · {1}",
   "libraryCare.libraryCareOpenSavedCopy": "Abrir la traducción guardada actual",
   "libraryCare.libraryCareSavedUnavailable": "Esta copia cambió, se eliminó o ya no coincide con el capítulo original. Vuelve a la lista actualizada de capítulos guardados.",

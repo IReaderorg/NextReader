@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ChapterBody, ReadingScope;
@@ -9,7 +10,10 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../shared/domain/numbers.dart';
+import '../../reader/presentation/notebook/anchors.dart' show ChapterHighlights;
+import '../../reader/presentation/notebook/notebook.dart' show ChapterFind;
 import '../../reader/presentation/paged_chapter.dart';
+import '../../reader/presentation/reader_navigation.dart' show ChapterFindBar;
 import '../../security/security_controller.dart';
 import '../domain/saved_translation.dart';
 import '../domain/shared_translation.dart';
@@ -650,6 +654,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
             bookId: bookId,
             chapterIndex: chapterIndex,
             item: item,
+            current: available,
             onChanged: () => changed = true,
           );
         },
