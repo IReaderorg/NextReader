@@ -10,6 +10,17 @@ import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import 'chapter_actions/chapter_view.dart';
 
+enum _DrawerFilter {
+  all, unread, bookmarked, offline;
+
+  String label(AppStrings s) => switch (this) {
+    _DrawerFilter.all => s.all,
+    _DrawerFilter.unread => s.unread,
+    _DrawerFilter.bookmarked => s.bookmarked,
+    _DrawerFilter.offline => s.readingFlowAvailableOffline,
+  };
+}
+
 /// Both reading modes use the original chapter ordinal, even in search results.
 class ChapterDrawer extends StatefulWidget {
   const ChapterDrawer({
@@ -39,6 +50,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   final _listFocus = FocusNode();
 
   Timer? _filterDelay;
+  Timer? _marksDelay;
   ChapterSearch? _pending;
   ChapterSearch? _completed;
   List<int>? _prepared;
@@ -48,6 +60,26 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   bool _locateAfterSearch = false;
   bool _focusAfterSearch = false;
   bool _selecting = false;
+  _DrawerFilter _filter = _DrawerFilter.all;
+  bool _currentMark = false;
+  int _request = 0;
+
+  bool _marked(int i) {
+    final marks = widget.marks;
+    return marks != null && i < marks.length
+        ? marks[i]
+        : widget.chapters[i].bookmarked;
+  }
+
+  bool _bookmarkAt(int index) =>
+      index >= 0 && index < widget.chapters.length && _marked(index);
+
+  bool _included(int i) => switch (_filter) {
+    _DrawerFilter.all => true,
+    _DrawerFilter.unread => !widget.chapters[i].wasRead,
+    _DrawerFilter.bookmarked => _marked(i),
+    _DrawerFilter.offline => widget.chapters[i].available,
+  };
 
   // Anchor in source order within the current results. A null anchor starts
   // at the first displayed result, including when the order is reversed.
@@ -61,16 +93,49 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   void initState() {
     super.initState();
     _anchor = widget.current;
+    _currentMark = _bookmarkAt(widget.current);
   }
 
   @override
   void didUpdateWidget(ChapterDrawer old) {
     super.didUpdateWidget(old);
-    if (!identical(old.chapters, widget.chapters)) {
+    // The reader can toggle the current mark in place. A catalog refresh
+    // instead supplies a new marks list. The speech drawer has no override.
+    final changed = _filter == _DrawerFilter.bookmarked &&
+        (!identical(old.marks, widget.marks) || _bookmarkAt(old.current) != _currentMark);
+    _currentMark = _bookmarkAt(widget.current);
+    if (!identical(old.chapters, widget.chapters) || changed) {
       _forgetResults();
       _applyQuery();
-    } else if (old.current != widget.current && _matches == null) {
+    } else if (_filter == _DrawerFilter.bookmarked && widget.marks != null) {
+      // Other entries can also change in the same list. Coalesce parent
+      // updates without losing the current scroll anchor on an unchanged set.
+      _marksDelay?.cancel();
+      _marksDelay = Timer(ChapterSearch.delay, _refreshMarks);
+    } else if (old.current != widget.current && _matches == null && _pending == null) {
       _positionAt(widget.current);
+    }
+  }
+
+  Future<void> _refreshMarks() async {
+    final request = _marksDelay;
+    final order = _prepared;
+    if (order == null || _filter != _DrawerFilter.bookmarked) return;
+    var match = 0;
+    for (var i = 0; i < widget.chapters.length; i++) {
+      if (i > 0 && (i & 4095) == 0) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || request != _marksDelay || !identical(order, _prepared)) return;
+      }
+      final included = match < order.length && order[match] == i;
+      if (_marked(i) != included) {
+        setState(() {
+          _forgetResults();
+          _applyQuery();
+        });
+        return;
+      }
+      if (included) match++;
     }
   }
 
@@ -85,22 +150,30 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   }
 
   void _forgetResults() {
+    _marksDelay?.cancel();
+    _marksDelay = null;
     _completed = null;
     _prepared = null;
     _matches = null;
   }
 
   void _applyQuery() {
+    _request++;
     _filterDelay?.cancel();
     _locateAfterSearch = _focusAfterSearch = false;
     _pending = null;
     final query = _completed?.refine(_search.text) ?? ChapterSearch(_search.text);
     final rows = widget.chapters;
-    if (query.term.isEmpty) {
+    if (query.term.isEmpty && _filter == _DrawerFilter.all) {
       _forgetResults();
       _positionAt(widget.current);
-    } else if (identical(query, _completed) || query.pattern == null ||
-        !ChapterSearch.defer(rows.length, query.term)) {
+    } else if (_prepared == null && _filter != _DrawerFilter.all) {
+      _pending = query;
+      _filterDelay = Timer(query.term.isEmpty ? Duration.zero : ChapterSearch.delay,
+          () => _scan(query));
+    } else if (identical(query, _completed) ||
+        (query.pattern == null && _filter == _DrawerFilter.all) ||
+        !ChapterSearch.defer(_prepared?.length ?? rows.length, query.term)) {
       // Reverting a pending edit can reuse the last complete result directly.
       final order = _prepared ??= const ChapterView().prepare(rows);
       _matches = query.results(rows, order);
@@ -121,10 +194,31 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   Future<void> _scan(ChapterSearch query) async {
     if (!mounted || !identical(query, _pending)) return;
     final rows = widget.chapters;
+    final request = _request;
+    bool current() => mounted && request == _request && identical(query, _pending) &&
+        identical(rows, widget.chapters);
+    if (_prepared == null && _filter != _DrawerFilter.all) {
+      // Prepare only matching ordinals once, never a copy of the chapters.
+      // Edits can then refine titles over this same order. Reverse stays O(1).
+      final indices = <int>[];
+      final clock = Stopwatch()..start();
+      var start = 0;
+      for (var i = 0; i < rows.length; i++) {
+        if (_included(i)) indices.add(i);
+        if ((i & 63) != 63 ||
+            (i - start < 4095 && clock.elapsedMicroseconds < 2000)) continue;
+        await WidgetsBinding.instance.endOfFrame;
+        if (!current()) return;
+        start = i + 1;
+        clock.reset();
+      }
+      _prepared = indices;
+      if (_marksDelay != null && !_marksDelay!.isActive) {
+        _marksDelay = Timer(ChapterSearch.delay, _refreshMarks);
+      }
+    }
     final order = _prepared ??= const ChapterView().prepare(rows);
-    bool current() => mounted && identical(query, _pending) &&
-        identical(rows, widget.chapters) && identical(order, _prepared);
-    final hits = await query.scan(
+    final hits = query.term.isEmpty ? order : await query.scan(
       rows,
       order,
       current: current,
@@ -143,6 +237,18 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     });
   }
 
+  void _chooseFilter(_DrawerFilter filter, {bool reset = false}) {
+    if (!mounted || (!reset && _filter == filter)) return;
+    _searchFocus.unfocus();
+    setState(() {
+      if (reset) _search.clear();
+      _filter = filter;
+      _forgetResults();
+      _applyQuery();
+      _focusAfterSearch = _focusOnReveal = true;
+    });
+  }
+
   void _showSearch() {
     if (!_searching) setState(() => _searching = true);
     _searchFocus.requestFocus();
@@ -153,7 +259,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     setState(() {
       _searching = !close;
       _applyQuery();
-      _focusOnReveal = close;
+      _focusAfterSearch = _focusOnReveal = close;
     });
     if (!close) _searchFocus.requestFocus();
   }
@@ -199,6 +305,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
         return;
       }
       _search.clear();
+      _filter = _DrawerFilter.all;
       _forgetResults();
     }
     _positionAt(widget.current, focus: true);
@@ -209,7 +316,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     if (!mounted || select == null || _pending != null || view != _target) {
       return;
     }
-    if (widget.canOpen?.call(index) == false) return;
+    if (!_included(index) || widget.canOpen?.call(index) == false) return;
     final scaffold = Scaffold.of(context);
     if (_selecting && !scaffold.isDrawerOpen) return;
     _selecting = true;
@@ -314,6 +421,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   @override
   void dispose() {
     _filterDelay?.cancel();
+    _marksDelay?.cancel();
     _searchFocus.dispose();
     _rowFocus.dispose();
     _listFocus.dispose();
@@ -325,6 +433,11 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   Widget _toolbar(BuildContext context, int count) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final filtered = _filter != _DrawerFilter.all;
+    final status = _pending != null ? s.loading : s.bookCount(count);
+    final title = filtered ? _filter.label(s) : _pending != null || _matches != null
+        ? status
+        : s.content;
     return SizedBox(
       height: kToolbarHeight,
       child: Row(
@@ -335,26 +448,56 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
             onPressed: _searching ? () => _clearSearch(close: true) : _showSearch,
           ),
           Expanded(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: !_searching && MediaQuery.sizeOf(context).width >= 380
-                    ? Space.target
-                    : 0,
-              ),
+            child: PopupMenuButton<_DrawerFilter>(
+              tooltip: s.readingFlowFilterChapters,
+              initialValue: _filter,
+              onSelected: _chooseFilter,
+              itemBuilder: (_) => [
+                for (final option in _DrawerFilter.values)
+                  CheckedPopupMenuItem(
+                    value: option,
+                    checked: option == _filter,
+                    child: Text(option.label(s)),
+                  ),
+              ],
               child: Semantics(
-                liveRegion: _searching && _pending == null,
+                liveRegion: (_searching || filtered) && _pending == null,
                 header: true,
-                child: Text(
-                  _pending != null
-                      ? s.loading
-                      : _matches == null
-                      ? s.content
-                      : s.bookCount(count),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                button: true,
+                child: SizedBox(
+                  height: kToolbarHeight,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        flex: 3,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (filtered) ...[
+                        const SizedBox(width: Space.xs),
+                        Flexible(
+                          child: Text(
+                            _pending == null ? s.formatNumber(count) : s.loading,
+                            semanticsLabel: status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium,
+                          ),
+                        ),
+                      ],
+                      Icon(
+                        filtered ? Icons.filter_alt_rounded : Icons.arrow_drop_down_rounded,
+                        size: 20,
+                        color: filtered ? theme.colorScheme.primary : null,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -457,11 +600,11 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       ),
     );
     final rows = widget.chapters;
-    final marks = widget.marks;
     final view = _target;
     final matches = _matches;
     final reverse = _reverse;
-    final count = matches?.length ?? rows.length;
+    final count = matches?.length ??
+        (_pending != null && _filter != _DrawerFilter.all ? 0 : rows.length);
     int position(int i) => reverse ? count - 1 - i : i;
     final target = _anchor;
     final anchor = target == null || target < 0 || target >= count
@@ -473,9 +616,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       final i = matches?[mapped] ?? mapped;
       final chapter = rows[i];
       final active = i == widget.current;
-      final marked = marks != null && i < marks.length
-          ? marks[i]
-          : chapter.bookmarked;
+      final marked = _marked(i);
       final enabled = widget.onSelect != null && (widget.canOpen?.call(i) ?? true);
       final muted = chapter.wasRead || !enabled;
       return ColoredBox(
@@ -495,7 +636,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
           horizontalTitleGap: Space.md,
           selected: active,
           enabled: enabled,
-          leading: _searching && chapter.title.isNotEmpty
+          leading: (_searching || _filter != _DrawerFilter.all) && chapter.title.isNotEmpty
               ? ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: Space.target),
                   child: FittedBox(
@@ -557,6 +698,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
             const SingleActivator(LogicalKeyboardKey.escape): () {
               if (_searching) {
                 _clearSearch(close: true);
+              } else if (_filter != _DrawerFilter.all) {
+                _chooseFilter(_DrawerFilter.all);
               } else {
                 Scaffold.of(context).closeDrawer();
               }
@@ -580,8 +723,27 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                     ),
                     child: count == 0
                         ? Center(
-                            child: Text(
-                              _pending == null ? s.noMatchesFound : s.loading,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(Space.sm),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      _pending == null ? s.noMatchesFound : s.loading,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                  if (_pending == null &&
+                                      (_filter != _DrawerFilter.all || _search.text.isNotEmpty))
+                                    TextButton(
+                                      onPressed: () =>
+                                          _chooseFilter(_DrawerFilter.all, reset: true),
+                                      child: Text(s.clearFilters),
+                                    ),
+                                ],
+                              ),
                             ),
                           )
                         : IgnorePointer(

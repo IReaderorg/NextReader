@@ -413,6 +413,18 @@
     "fa": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
     "ar": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة."
   },
+  "readingFlow.filterChapters": {
+    "en": "Filter chapters",
+    "es": "Filtrar capítulos",
+    "fa": "فیلتر کردن فصل‌ها",
+    "ar": "تصفية الفصول"
+  },
+  "readingFlow.availableOffline": {
+    "en": "Available offline",
+    "es": "Disponible sin conexión",
+    "fa": "در دسترس آفلاین",
+    "ar": "متاح دون اتصال"
+  },
   "readingFlow.findSaved": {
     "en": "Find in saved translation",
     "es": "Buscar en la traducción guardada",

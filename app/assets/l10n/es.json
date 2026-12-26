@@ -3243,6 +3243,8 @@
   "readingFlow.showNote": "Mostrar la nota completa",
   "readingFlow.hideNote": "Contraer la nota",
   "readingFlow.noMoreHits": "No hay más coincidencias. Usa «Anterior» para volver a los resultados anteriores.",
+  "readingFlow.filterChapters": "Filtrar capítulos",
+  "readingFlow.availableOffline": "Disponible sin conexión",
   "readingFlow.findSaved": "Buscar en la traducción guardada",
   "readingFlow.saveLayout": "Guardar el diseño para este libro",
   "readingFlow.defaultLayout": "Usar el diseño predeterminado",

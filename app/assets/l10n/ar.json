@@ -3286,6 +3286,8 @@
   "readingFlow.showNote": "عرض الملاحظة كاملة",
   "readingFlow.hideNote": "طيّ الملاحظة",
   "readingFlow.noMoreHits": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة.",
+  "readingFlow.filterChapters": "تصفية الفصول",
+  "readingFlow.availableOffline": "متاح دون اتصال",
   "readingFlow.findSaved": "البحث في الترجمة المحفوظة",
   "readingFlow.saveLayout": "حفظ التخطيط لهذا الكتاب",
   "readingFlow.defaultLayout": "استخدام التخطيط الافتراضي",

@@ -234,6 +234,10 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.pageText', 'Read or translate page text');
   String get readingFlowFindSaved =>
       _text('readingFlow.findSaved', 'Find in saved translation');
+  String get readingFlowFilterChapters =>
+      _text('readingFlow.filterChapters', 'Filter chapters');
+  String get readingFlowAvailableOffline =>
+      _text('readingFlow.availableOffline', 'Available offline');
   String get readingFlowSaveLayout =>
       _text('readingFlow.saveLayout', 'Save layout for this book');
   String get readingFlowDefaultLayout =>

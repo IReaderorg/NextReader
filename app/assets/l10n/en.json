@@ -3243,6 +3243,8 @@
   "readingFlow.showNote": "Show full note",
   "readingFlow.hideNote": "Collapse note",
   "readingFlow.noMoreHits": "No more matches. Use Previous to return to earlier results.",
+  "readingFlow.filterChapters": "Filter chapters",
+  "readingFlow.availableOffline": "Available offline",
   "readingFlow.findSaved": "Find in saved translation",
   "readingFlow.saveLayout": "Save layout for this book",
   "readingFlow.defaultLayout": "Use default layout",
