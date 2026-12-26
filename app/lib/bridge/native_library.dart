@@ -17,6 +17,10 @@ import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
 import '../platform/backup_schedule.dart';
 import 'api_client.dart' as api;
+import 'api_client_io.dart'
+    if (dart.library.js_interop) 'picked_file_web.dart'
+    as device
+    show importNamedFile;
 import 'text_results.dart';
 import 'wire.dart' as wire;
 import 'engine.dart';
@@ -96,6 +100,7 @@ class NativeLibrary
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
+  @override
   final DocumentSaver _saver;
   final String? database;
   final EngineDatabase _location;
@@ -113,7 +118,8 @@ class NativeLibrary
   ) async {
     try {
       final policy = await request(await _db);
-      if (policy.bookId != id) throw const BookUpdateFailure(BookUpdateIssue.stale);
+      if (policy.bookId != id)
+        throw const BookUpdateFailure(BookUpdateIssue.stale);
       return (
         bookId: policy.bookId,
         revision: policy.revision,
@@ -154,7 +160,9 @@ class NativeLibrary
         ),
       );
 
-  final _issueChanges = StreamController<LocalIssueCounts>.broadcast(sync: true);
+  final _issueChanges = StreamController<LocalIssueCounts>.broadcast(
+    sync: true,
+  );
 
   @override
   Stream<LocalIssueCounts> get issueChanges => _issueChanges.stream;
@@ -368,9 +376,14 @@ class NativeLibrary
   }
 
   @override
-  Future<ActivityClearPreview> previewActivityClear({required bool history}) async {
+  Future<ActivityClearPreview> previewActivityClear({
+    required bool history,
+  }) async {
     try {
-      final result = await api.previewActivityClear(db: await _db, history: history);
+      final result = await api.previewActivityClear(
+        db: await _db,
+        history: history,
+      );
       if (result.history != history) throw ActivityClearIssue.stale;
       return (history: history, count: result.count, revision: result.revision);
     } catch (error, stack) {
@@ -481,26 +494,23 @@ class NativeLibrary
   Future<List<Book>> books() async =>
       (await api.listBooks(db: await _db)).map(_book).toList();
 
-  OpdsSaved _savedCatalogs(wire.OpdsSaved data) => (
-    revision: data.revision,
-    urls: List<String>.unmodifiable(data.urls),
-  );
+  OpdsSaved _savedCatalogs(wire.OpdsSaved data) =>
+      (revision: data.revision, urls: List<String>.unmodifiable(data.urls));
 
-  Never _catalogError(Object error, StackTrace stack) => Error.throwWithStackTrace(
-    switch (error.toString()) {
-      'opds.stale' => OpdsSaveIssue.stale,
-      'opds.invalid' => OpdsSaveIssue.invalid,
-      'opds.limit' => OpdsSaveIssue.limit,
-      'opds.unsupported' => OpdsSaveIssue.unsupported,
-      _ => OpdsSaveIssue.storage,
-    },
-    stack,
-  );
+  Never _catalogError(Object error, StackTrace stack) =>
+      Error.throwWithStackTrace(switch (error.toString()) {
+        'opds.stale' => OpdsSaveIssue.stale,
+        'opds.invalid' => OpdsSaveIssue.invalid,
+        'opds.limit' => OpdsSaveIssue.limit,
+        'opds.unsupported' => OpdsSaveIssue.unsupported,
+        _ => OpdsSaveIssue.storage,
+      }, stack);
 
   @override
   Future<OpdsSaved?> savedCatalogs() async {
     try {
-      final wire.OpdsSaved? data = await api.opdsSaved(db: await _db);
+      final Future<wire.OpdsSaved?> request = api.opdsSaved(db: await _db);
+      final data = await request;
       return data == null ? null : _savedCatalogs(data);
     } catch (error, stack) {
       _catalogError(error, stack);
@@ -514,12 +524,14 @@ class NativeLibrary
     required String revision,
   }) async {
     try {
-      return _savedCatalogs(await api.opdsChangeSaved(
-        db: await _db,
-        url: url,
-        remove: remove,
-        revision: revision,
-      ));
+      return _savedCatalogs(
+        await api.opdsChangeSaved(
+          db: await _db,
+          url: url,
+          remove: remove,
+          revision: revision,
+        ),
+      );
     } catch (error, stack) {
       _catalogError(error, stack);
     }
@@ -581,15 +593,13 @@ class NativeLibrary
   }
 
   @override
-  OpdsRequest<OpdsPage> browseRequest(String url) =>
-      _opdsRequest<OpdsPage>((db, id) async {
-        final page = await api.browseOpdsRequest(
-          db: db,
-          url: url,
-          operationId: id,
-        );
-        return page == null ? null : _opdsPage(page);
-      });
+  OpdsRequest<OpdsPage> browseRequest(String url) => _opdsRequest<OpdsPage>((
+    db,
+    id,
+  ) async {
+    final page = await api.browseOpdsRequest(db: db, url: url, operationId: id);
+    return page == null ? null : _opdsPage(page);
+  });
 
   @override
   OpdsRequest<Book> importRequest(OpdsEntry entry) => _opdsRequest<Book>(
@@ -627,20 +637,27 @@ class NativeLibrary
   }
 
   @override
-  Future<Book> importOpds(OpdsEntry entry) => _importing(() async => _book(
-    await api.importOpds(
-      db: await _db,
-      url: entry.url,
-      format: entry.format,
-      title: entry.title,
+  Future<Book> importOpds(OpdsEntry entry) => _importing(
+    () async => _book(
+      await api.importOpds(
+        db: await _db,
+        url: entry.url,
+        format: entry.format,
+        title: entry.title,
+      ),
     ),
-  ));
+  );
 
-  Future<Book> _importStaged(String path, String name) => _importing(() async =>
-      _book(await api.importNamedFile(db: await _db, path: path, name: name)));
+  Future<Book> _importStaged(String path, String name) => _importing(
+    () async => _book(
+      await device.importNamedFile(db: await _db, path: path, name: name),
+    ),
+  );
 
-  Future<Book> _importBytes(String name, Uint8List data) => _importing(() async =>
-      _book(await api.importUpload(db: await _db, name: name, bytes: data)));
+  Future<Book> _importBytes(String name, Uint8List data) => _importing(
+    () async =>
+        _book(await api.importUpload(db: await _db, name: name, bytes: data)),
+  );
 
   @override
   Future<PickedBooks?> pickBooks() => pickLibraryBooks(
@@ -651,13 +668,15 @@ class NativeLibrary
   );
 
   @override
-  Future<Book?> importBook({String? extension}) => _importing(() => pickLibraryDocument<Book>(
-    backup: false,
-    extension: extension,
-    local: importPath,
-    stagedBook: _importStaged,
-    bytes: _importBytes,
-  ));
+  Future<Book?> importBook({String? extension}) => _importing(
+    () => pickLibraryDocument<Book>(
+      backup: false,
+      extension: extension,
+      local: importPath,
+      stagedBook: _importStaged,
+      bytes: _importBytes,
+    ),
+  );
 
   Future<Book> importPath(String file) async =>
       _book(await api.importFile(db: await _db, path: file));
@@ -751,24 +770,34 @@ class NativeLibrary
   }
 
   ReaderBookmark _readerBookmark(wire.ReaderBookmark value, int index) {
-    if (value.revision.length != 64 || value.total <= index ||
-        value.total > 100000 || !value.row.available) {
+    if (value.revision.length != 64 ||
+        value.total <= index ||
+        value.total > 100000 ||
+        !value.row.available) {
       throw ChapterFlagsIssue.unavailable;
     }
-    return (row: _heading(value.row), total: value.total, revision: value.revision);
+    return (
+      row: _heading(value.row),
+      total: value.total,
+      revision: value.revision,
+    );
   }
 
   @override
   Future<ReaderBookmark?> reviewReaderBookmark(int bookId, int index) =>
       _catalogOperation<ReaderBookmark?>(() async {
-        if (bookId <= 0 || bookId > 0xffffffff || index < 0 || index >= 100000) {
+        if (bookId <= 0 ||
+            bookId > 0xffffffff ||
+            index < 0 ||
+            index >= 100000) {
           throw ChapterFlagsIssue.unavailable;
         }
-        final wire.ReaderBookmark? item = await api.reviewReaderBookmark(
+        final Future<wire.ReaderBookmark?> request = api.reviewReaderBookmark(
           db: await _db,
           bookId: bookId,
           index: index,
         );
+        final item = await request;
         return item == null ? null : _readerBookmark(item, index);
       });
 
@@ -779,7 +808,10 @@ class NativeLibrary
     required bool value,
     required String revision,
   }) => _catalogOperation(() async {
-    if (bookId <= 0 || bookId > 0xffffffff || index < 0 || index >= 100000 ||
+    if (bookId <= 0 ||
+        bookId > 0xffffffff ||
+        index < 0 ||
+        index >= 100000 ||
         revision.length != 64) {
       throw ChapterFlagsIssue.unavailable;
     }
@@ -798,7 +830,11 @@ class NativeLibrary
 
   @override
   Future<ChapterInfo?> readHeading(int bookId, int index) async {
-    final row = await api.chapterHeadingAt(db: await _db, id: bookId, index: index);
+    final row = await api.chapterHeadingAt(
+      db: await _db,
+      id: bookId,
+      index: index,
+    );
     return row == null ? null : _heading(row);
   }
 
@@ -807,32 +843,44 @@ class NativeLibrary
       (await api.contents(db: await _db, id: id)).map(_heading).toList();
 
   @override
-  Future<ChapterCatalog?> chapterCatalog(int bookId, {bool Function()? current}) async {
+  Future<ChapterCatalog?> chapterCatalog(
+    int bookId, {
+    bool Function()? current,
+  }) async {
     final window = await headingWindow(bookId, current: current);
     if (window == null) return null;
     return window.collect(current: current);
   }
 
   @override
-  Future<ChapterHeadingWindow?> headingWindow(int bookId, {bool Function()? current}) =>
-      _catalogOperation<ChapterHeadingWindow?>(() async {
+  Future<ChapterHeadingWindow?> headingWindow(
+    int bookId, {
+    bool Function()? current,
+  }) => _catalogOperation<ChapterHeadingWindow?>(() async {
     final db = await _db;
     _requireCurrent(current);
-    final wire.ChapterCatalogWindow? window =
-        await api.openChapterCatalog(db: db, bookId: bookId);
+    // Older HTTP servers return null for unsupported operations.
+    final Future<wire.ChapterCatalogWindow?> opening = api.openChapterCatalog(
+      db: db,
+      bookId: bookId,
+    );
+    final window = await opening;
     _requireCurrent(current);
     // Only a missing operation permits the legacy one-response catalog.
-    final wire.ChapterCatalog? plan = window == null
-        ? await api.chapterCatalog(db: db, bookId: bookId)
-        : window.catalog;
+    final Future<wire.ChapterCatalog?>? legacy = window == null
+        ? api.chapterCatalog(db: db, bookId: bookId)
+        : null;
+    final plan = legacy == null ? window?.catalog : await legacy;
     _requireCurrent(current);
     if (plan == null) return null;
     final total = window?.total ?? plan.rows.length;
     final rest = window?.rest ?? const <String>[];
     const pageSize = ChapterHeadingWindow.pageSize;
-    if (total <= 0 || total > 100000 ||
-        (window != null && (plan.rows.length != min(pageSize, total) ||
-            rest.length != (total - 1) ~/ pageSize))) {
+    if (total <= 0 ||
+        total > 100000 ||
+        (window != null &&
+            (plan.rows.length != min(pageSize, total) ||
+                rest.length != (total - 1) ~/ pageSize))) {
       throw ChapterFlagsIssue.unavailable;
     }
     var supportsBatch = true;
@@ -864,7 +912,8 @@ class NativeLibrary
         final headings = <int, ChapterInfo>{};
         var last = -1;
         for (final hit in hits) {
-          if (hit.index <= last || hit.index >= total ||
+          if (hit.index <= last ||
+              hit.index >= total ||
               search.unreadOnly && hit.row.wasRead ||
               search.bookmarkedOnly && !hit.row.bookmarked ||
               search.offlineOnly && !hit.row.available) {
@@ -888,16 +937,21 @@ class NativeLibrary
             : 1;
         List<wire.ChapterInfo>? page;
         if (count > 1) {
-          page = await api.chapterCatalogBatch(
-            db: db,
-            bookId: bookId,
-            start: start,
-            stamps: rest.sublist(offset, offset + count),
-          );
+          final Future<List<wire.ChapterInfo>?> request = api
+              .chapterCatalogBatch(
+                db: db,
+                bookId: bookId,
+                start: start,
+                stamps: rest.sublist(offset, offset + count),
+              );
+          page = await request;
           _requireCurrent(active);
           if (page == null) supportsBatch = false;
         }
-        final maxRows = min(total - start, (page == null ? 1 : count) * pageSize);
+        final maxRows = min(
+          total - start,
+          (page == null ? 1 : count) * pageSize,
+        );
         page ??= await api.chapterCatalogPage(
           db: db,
           bookId: bookId,
@@ -905,7 +959,8 @@ class NativeLibrary
           stamp: rest[offset],
         );
         _requireCurrent(active);
-        if (page.isEmpty || page.length > maxRows ||
+        if (page.isEmpty ||
+            page.length > maxRows ||
             (page.length != total - start && page.length % pageSize != 0)) {
           throw ChapterFlagsIssue.stale;
         }
@@ -1043,7 +1098,8 @@ class NativeLibrary
     return (
       original: raw,
       prepared: display == null ? raw : (title: result.title, text: display),
-      highlightOffsets: offsets == null || offsets.isEmpty || offsets.length > 1000
+      highlightOffsets:
+          offsets == null || offsets.isEmpty || offsets.length > 1000
           ? null
           : {
               for (final row in offsets)
@@ -1071,31 +1127,35 @@ class NativeLibrary
 
   ImageBookLayoutState _bookLayout(wire.ImageBookLayoutState value) {
     final item = value.layout;
-    if (value.revision.length != 64 || item != null &&
-        (!const {'ltr', 'rtl', 'webtoon'}.contains(item.mode) ||
-         !const {'contain', 'width', 'height'}.contains(item.fit))) {
+    if (value.revision.length != 64 ||
+        item != null &&
+            (!const {'ltr', 'rtl', 'webtoon'}.contains(item.mode) ||
+                !const {'contain', 'width', 'height'}.contains(item.fit))) {
       throw ImageLayoutIssue.invalid;
     }
     return (
       revision: value.revision,
-      layout: item == null ? null : (
-        mode: item.mode,
-        fit: item.fit,
-        paired: item.paired,
-        cover: item.cover,
-        wide: item.wide,
-      ),
+      layout: item == null
+          ? null
+          : (
+              mode: item.mode,
+              fit: item.fit,
+              paired: item.paired,
+              cover: item.cover,
+              wide: item.wide,
+            ),
     );
   }
 
   @override
   Future<ImageBookLayoutState?> imageBookLayout(int bookId) async {
     try {
-      final wire.ImageBookLayoutState? state = await api.imageBookLayout(
+      final Future<wire.ImageBookLayoutState?> request = api.imageBookLayout(
         db: await _db,
         bookId: bookId,
         incognito: false,
       );
+      final state = await request;
       return state == null ? null : _bookLayout(state);
     } on ImageLayoutIssue {
       rethrow;
@@ -1114,19 +1174,23 @@ class NativeLibrary
     try {
       final db = await _db;
       if (!current()) throw ImageLayoutIssue.stale;
-      return _bookLayout(await api.saveImageBookLayout(
-        db: db,
-        bookId: bookId,
-        revision: revision,
-        incognito: false,
-        layout: layout == null ? null : wire.ImageBookLayout(
-          mode: layout.mode,
-          fit: layout.fit,
-          paired: layout.paired,
-          cover: layout.cover,
-          wide: layout.wide,
+      return _bookLayout(
+        await api.saveImageBookLayout(
+          db: db,
+          bookId: bookId,
+          revision: revision,
+          incognito: false,
+          layout: layout == null
+              ? null
+              : wire.ImageBookLayout(
+                  mode: layout.mode,
+                  fit: layout.fit,
+                  paired: layout.paired,
+                  cover: layout.cover,
+                  wide: layout.wide,
+                ),
         ),
-      ));
+      );
     } on ImageLayoutIssue {
       rethrow;
     } catch (error, stack) {
@@ -1176,7 +1240,8 @@ class NativeLibrary
       }
       return result;
     } catch (error) {
-      if (error.toString() != "unknown RPC method 'read_trimmed_chapter_image'") {
+      if (error.toString() !=
+          "unknown RPC method 'read_trimmed_chapter_image'") {
         rethrow;
       }
       _trimSupported = false;
@@ -1334,7 +1399,8 @@ class NativeLibrary
 
   wire.EpubSelection _epubSelection(EpubSelection selection) {
     final indices = selection.indices;
-    if (indices.isEmpty || indices.length > 10000 ||
+    if (indices.isEmpty ||
+        indices.length > 10000 ||
         indices.any((value) => value < 0 || value > 0xffffffff)) {
       throw EpubExportIssue.selection;
     }
@@ -1361,7 +1427,8 @@ class NativeLibrary
         'EPUB export is too large' || 'transfer.limit' => EpubExportIssue.limit,
         "unknown RPC method 'preview_selected_epub'" ||
         "unknown RPC method 'export_selected_epub'" ||
-        "unknown RPC method 'export_styled_epub'" => EpubExportIssue.unsupported,
+        "unknown RPC method 'export_styled_epub'" =>
+          EpubExportIssue.unsupported,
         _ => EpubExportIssue.failed,
       };
       Error.throwWithStackTrace(issue, stack);
@@ -1369,28 +1436,31 @@ class NativeLibrary
   }
 
   @override
-  Future<EpubExportReview> previewSelectedEpub(int id, EpubSelection selection) =>
-      _exportingEpub(() async {
-        final request = _epubSelection(selection);
-        final review = await api.previewSelectedEpub(
-          db: await _db,
-          id: id,
-          selection: request,
-        );
-        if (review.chapters != request.indices.length ||
-            review.revision.length != 64 || review.readRevision.length != 64 ||
-            request.translated != (review.language?.isNotEmpty == true) ||
-            (!request.includeImages && review.images != 0)) {
-          throw EpubExportIssue.stale;
-        }
-        return (
-          revision: review.revision,
-          readRevision: review.readRevision,
-          chapters: review.chapters,
-          images: review.images,
-          language: review.language,
-        );
-      });
+  Future<EpubExportReview> previewSelectedEpub(
+    int id,
+    EpubSelection selection,
+  ) => _exportingEpub(() async {
+    final request = _epubSelection(selection);
+    final review = await api.previewSelectedEpub(
+      db: await _db,
+      id: id,
+      selection: request,
+    );
+    if (review.chapters != request.indices.length ||
+        review.revision.length != 64 ||
+        review.readRevision.length != 64 ||
+        request.translated != (review.language?.isNotEmpty == true) ||
+        (!request.includeImages && review.images != 0)) {
+      throw EpubExportIssue.stale;
+    }
+    return (
+      revision: review.revision,
+      readRevision: review.readRevision,
+      chapters: review.chapters,
+      images: review.images,
+      language: review.language,
+    );
+  });
 
   @override
   Future<bool> exportSelectedEpub(
@@ -1502,7 +1572,11 @@ class NativeLibrary
   Future<LegacyRecovery?> recoverSelectedText({
     required RecoverySelection select,
     required Future<bool> Function(LegacyRecovery) approveLegacy,
-  }) => _recoverChapters(select, illustrated: false, approveLegacy: approveLegacy);
+  }) => _recoverChapters(
+    select,
+    illustrated: false,
+    approveLegacy: approveLegacy,
+  );
 
   Future<LegacyRecovery?> _recoverChapters(
     RecoverySelection select, {
@@ -1521,13 +1595,18 @@ class NativeLibrary
           final plan = await inspect();
           // A portable backup has no unselected write path, even if a stale
           // client receives a response without book choices.
-          if (plan.choices == null && applyLegacy == null) throw RestoreIssue.stale;
-          choices = plan.choices?.map<LegacyRecoveryBook>((row) => (
-            slot: row.slot,
-            title: row.title,
-            author: row.author,
-            chapters: row.chapters,
-          )).toList(growable: false);
+          if (plan.choices == null && applyLegacy == null)
+            throw RestoreIssue.stale;
+          choices = plan.choices
+              ?.map<LegacyRecoveryBook>(
+                (row) => (
+                  slot: row.slot,
+                  title: row.title,
+                  author: row.author,
+                  chapters: row.chapters,
+                ),
+              )
+              .toList(growable: false);
           return (
             report: (books: plan.books, chapters: plan.chapters),
             previewId: plan.previewId,
@@ -1542,8 +1621,11 @@ class NativeLibrary
         (report) async {
           final books = choices;
           if (books == null) {
-            return !illustrated && approveLegacy != null && await approveLegacy(report) &&
-                report.books > 0 && report.chapters > 0;
+            return !illustrated &&
+                approveLegacy != null &&
+                await approveLegacy(report) &&
+                report.books > 0 &&
+                report.chapters > 0;
           }
           final slots = await select(report, books);
           if (slots == null || slots.isEmpty) return false;
@@ -1562,37 +1644,45 @@ class NativeLibrary
       backup: true,
       local: (path) {
         final portable = isPortableBackupName(path);
-        if (illustrated && !portable) throw const FormatException('restore.invalid');
+        if (illustrated && !portable)
+          throw const FormatException('restore.invalid');
         final inspect = illustrated
             ? api.recoverPortableIllustratedOptions
-            : portable ? api.recoverPortableOptions : api.recoverLegacyOptions;
+            : portable
+            ? api.recoverPortableOptions
+            : api.recoverLegacyOptions;
         final apply = illustrated
             ? api.recoverPortableIllustratedSelected
-            : portable ? api.recoverPortableSelected : api.recoverLegacySelected;
+            : portable
+            ? api.recoverPortableSelected
+            : api.recoverLegacySelected;
         return review(
           () async => inspect(db: await _db, path: path),
-          (id, slots) async => apply(
-            db: await _db,
-            path: path,
-            previewId: id,
-            slots: slots,
-          ),
-          portable ? null : (id) async => api.recoverLegacyChecked(
-            db: await _db,
-            path: path,
-            previewId: id,
-          ),
+          (id, slots) async =>
+              apply(db: await _db, path: path, previewId: id, slots: slots),
+          portable
+              ? null
+              : (id) async => api.recoverLegacyChecked(
+                  db: await _db,
+                  path: path,
+                  previewId: id,
+                ),
         );
       },
       bytes: (name, data) {
         final portable = isPortableBackupName(name);
-        if (illustrated && !portable) throw const FormatException('restore.invalid');
+        if (illustrated && !portable)
+          throw const FormatException('restore.invalid');
         final inspect = illustrated
             ? api.recoverPortableIllustratedOptionsUpload
-            : portable ? api.recoverPortableOptionsUpload : api.recoverLegacyOptionsUpload;
+            : portable
+            ? api.recoverPortableOptionsUpload
+            : api.recoverLegacyOptionsUpload;
         final apply = illustrated
             ? api.recoverPortableIllustratedSelectedUpload
-            : portable ? api.recoverPortableSelectedUpload : api.recoverLegacySelectedUpload;
+            : portable
+            ? api.recoverPortableSelectedUpload
+            : api.recoverLegacySelectedUpload;
         return review(
           () async => inspect(db: await _db, name: name, bytes: data),
           (id, slots) async => apply(
@@ -1602,12 +1692,14 @@ class NativeLibrary
             previewId: id,
             slots: slots,
           ),
-          portable ? null : (id) async => api.recoverLegacyCheckedUpload(
-            db: await _db,
-            name: name,
-            bytes: data,
-            previewId: id,
-          ),
+          portable
+              ? null
+              : (id) async => api.recoverLegacyCheckedUpload(
+                  db: await _db,
+                  name: name,
+                  bytes: data,
+                  previewId: id,
+                ),
         );
       },
     );

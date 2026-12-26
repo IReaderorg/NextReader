@@ -5,8 +5,9 @@ import 'package:path_provider/path_provider.dart';
 Future<String>? _support;
 
 Future<String> _supportPath() async {
-  final opening = _support ??=
-      getApplicationSupportDirectory().then((directory) => directory.path);
+  final opening = _support ??= getApplicationSupportDirectory().then(
+    (directory) => directory.path,
+  );
   try {
     return await opening;
   } catch (_) {

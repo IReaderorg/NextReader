@@ -170,16 +170,26 @@ mixin _NativeSources
     bookId: item.bookId,
     revision: item.revision,
     sourceId: item.sourceId,
-    book: (title: item.title, author: item.author, url: Uri.parse(item.bookUrl)),
+    book: (
+      title: item.title,
+      author: item.author,
+      url: Uri.parse(item.bookUrl),
+    ),
   );
 
   Future<List<RefreshTarget>> refreshTargets(List<int> bookIds) async => [
-    for (final item in await api.refreshTargets(db: await _db, bookIds: bookIds))
+    for (final item in await api.refreshTargets(
+      db: await _db,
+      bookIds: bookIds,
+    ))
       _refreshTarget(item),
   ];
 
   Future<List<RefreshTarget>> bulkRefreshTargets(List<int> bookIds) async => [
-    for (final item in await api.bulkRefreshTargets(db: await _db, bookIds: bookIds))
+    for (final item in await api.bulkRefreshTargets(
+      db: await _db,
+      bookIds: bookIds,
+    ))
       _refreshTarget(item),
   ];
 

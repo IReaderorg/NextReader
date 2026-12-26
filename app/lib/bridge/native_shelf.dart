@@ -1,6 +1,7 @@
 part of 'native_library.dart';
 
-mixin _NativeShelf implements ShelfMutations, ShelfQueries, ShelfAuthorQueries, BookOrganizer {
+mixin _NativeShelf
+    implements ShelfMutations, ShelfQueries, ShelfAuthorQueries, BookOrganizer {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
 
@@ -55,13 +56,14 @@ mixin _NativeShelf implements ShelfMutations, ShelfQueries, ShelfAuthorQueries, 
   @override
   Future<ShelfSnapshot?> booksByAuthor(Book original, {int limit = 64}) =>
       _withSnapshot<ShelfSnapshot?>(() async {
-        final wire.ShelfSnapshot? data = await api.shelfByAuthor(
+        final Future<wire.ShelfSnapshot?> request = api.shelfByAuthor(
           db: await _db,
           bookId: original.id,
           author: original.author,
           archived: original.archived,
           limit: limit,
         );
+        final data = await request;
         return data == null ? null : _shelfSnapshot(data);
       });
 

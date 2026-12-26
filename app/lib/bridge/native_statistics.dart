@@ -1,7 +1,10 @@
 part of 'native_library.dart';
 
 mixin _NativeStatistics
-    implements StatisticsRepository, ReviewedReadingGoals, DetailedReadingStats {
+    implements
+        StatisticsRepository,
+        ReviewedReadingGoals,
+        DetailedReadingStats {
   Future<String> get _db;
 
   @override
@@ -41,19 +44,29 @@ mixin _NativeStatistics
 
   @override
   Future<List<ReadingHour>?> readingHours(int day) async {
-    final List<wire.ReadingHour>? hours =
-        await api.readingHours(db: await _db, day: day);
-    return hours?.map((row) => (
-      localHour: row.localHour,
-      sessions: row.sessions,
-      readingMs: row.readingMs,
-      listeningMs: row.listeningMs,
-    )).toList(growable: false);
+    final Future<List<wire.ReadingHour>?> request = api.readingHours(
+      db: await _db,
+      day: day,
+    );
+    final hours = await request;
+    return hours
+        ?.map(
+          (row) => (
+            localHour: row.localHour,
+            sessions: row.sessions,
+            readingMs: row.readingMs,
+            listeningMs: row.listeningMs,
+          ),
+        )
+        .toList(growable: false);
   }
 
   @override
   Future<ReadingResetPlan?> reviewReset() async {
-    final wire.ReadingResetPlan? plan = await api.reviewReadingReset(db: await _db);
+    final Future<wire.ReadingResetPlan?> request = api.reviewReadingReset(
+      db: await _db,
+    );
+    final plan = await request;
     if (plan == null) return null;
     return (
       sessions: plan.sessions,

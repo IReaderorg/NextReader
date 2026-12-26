@@ -261,16 +261,18 @@ def emit_class(name: str, fields, enums) -> str:
     out.append("")
     out.append(f"  factory {name}.fromJson(Map<String, dynamic> json) => {name}(")
     for type_name, field in fields:
-        expr = from_json_expr(type_name, f"json['{field}']", "    ", enums)
-        fallback = RESPONSE_DEFAULTS.get(name, {}).get(field)
+        # FRB escapes Dart keywords in identifiers, not on the Serde wire.
+        key = field.removesuffix("_")
+        expr = from_json_expr(type_name, f"json['{key}']", "    ", enums)
+        fallback = RESPONSE_DEFAULTS.get(name, {}).get(key)
         if fallback is not None:
-            expr = f"json.containsKey('{field}') ? {expr} : {fallback}"
+            expr = f"json.containsKey('{key}') ? {expr} : {fallback}"
         out.append(f"    {field}: {expr},")
     out.append("  );")
     out.append("")
     out.append("  Map<String, dynamic> toJson() => {")
     for type_name, field in fields:
-        out.append(f"    '{field}': {to_json_expr(type_name, field, enums)},")
+        out.append(f"    '{field.removesuffix('_')}': {to_json_expr(type_name, field, enums)},")
     out.append("  };")
     out.append("}")
     return "\n".join(out)

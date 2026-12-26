@@ -7,7 +7,13 @@ import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 
 import '../features/library/domain/library.dart'
-    show BatchBookImporter, Book, BookImportFailure, BookImportIssue, PickedBooks, RestoreIssue;
+    show
+        BatchBookImporter,
+        Book,
+        BookImportFailure,
+        BookImportIssue,
+        PickedBooks,
+        RestoreIssue;
 import '../features/reader/domain/reader_backdrop.dart';
 import 'picked_file_upload.dart'
     show DocumentReadCancelled, maxPickedDocumentBytes, pickedBookTooLarge;
@@ -43,15 +49,18 @@ Future<PickedBooks?> pickLibraryBooks({
     final files = await pickInputFiles(_bookExtensions);
     if (files.isEmpty) return null;
     if (files.length > BatchBookImporter.maxFiles) {
-      throw const BookImportFailure(BookImportIssue.countLimit, 'book.countLimit');
+      throw const BookImportFailure(
+        BookImportIssue.countLimit,
+        'book.countLimit',
+      );
     }
     final pending = List<PlatformFile?>.of(files);
     final names = [for (final file in files) file.name];
     var closed = false;
     return (
       count: pending.length,
-      displayName: (index) => closed ? null : names[index],
-      importAt: (index, current) async {
+      displayName: (int index) => closed ? null : names[index],
+      importAt: (int index, bool Function() current) async {
         bool active() => !closed && current();
         if (!active()) return null;
         final file = pending[index];
@@ -68,7 +77,8 @@ Future<PickedBooks?> pickLibraryBooks({
             snapshot: false,
             current: active,
             local: (path) async => active() ? await local(path) : null,
-            bytes: (name, data) async => active() ? await bytes(name, data) : null,
+            bytes: (name, data) async =>
+                active() ? await bytes(name, data) : null,
           );
         } on DocumentReadCancelled {
           return null;
@@ -88,18 +98,23 @@ Future<PickedBooks?> pickLibraryBooks({
     // Older Android hosts still own the original, bounded single-file picker.
     return (
       count: 1,
-      displayName: (_) => null,
-      importAt: (_, current) async => current() ? await single() : null,
+      displayName: (int _) => null,
+      importAt: (int _, bool Function() current) async =>
+          current() ? await single() : null,
       release: () async {},
     );
   } on PlatformException catch (error, stack) {
     if (error.code != 'book.countLimit') rethrow;
-    Error.throwWithStackTrace(BookImportFailure(BookImportIssue.countLimit, error), stack);
+    Error.throwWithStackTrace(
+      BookImportFailure(BookImportIssue.countLimit, error),
+      stack,
+    );
   }
   if (batch == null) return null;
   final token = batch['token'];
   final count = batch['count'];
-  if (token is! String || token.isEmpty) throw const FormatException('book.invalid');
+  if (token is! String || token.isEmpty)
+    throw const FormatException('book.invalid');
   final names = <int, String>{};
   var closed = false;
   Future<void> release() async {
@@ -115,17 +130,21 @@ Future<PickedBooks?> pickLibraryBooks({
   }
   return (
     count: count,
-    displayName: (index) => names[index],
-    importAt: (index, current) async {
+    displayName: (int index) => names[index],
+    importAt: (int index, bool Function() current) async {
       if (closed || !current()) return null;
       final Map<String, String>? selection;
       try {
         selection = await _documents.invokeMapMethod<String, String>(
-          'stageBook', {'token': token, 'index': index},
+          'stageBook',
+          {'token': token, 'index': index},
         );
       } on PlatformException catch (error, stack) {
         if (error.code != 'book.limit') rethrow;
-        Error.throwWithStackTrace(BookImportFailure(BookImportIssue.fileLimit, error), stack);
+        Error.throwWithStackTrace(
+          BookImportFailure(BookImportIssue.fileLimit, error),
+          stack,
+        );
       }
       if (selection == null) return null;
       final path = selection['path'];
@@ -159,11 +178,15 @@ Future<T?> pickLibraryDocument<T>({
     final Map<String, String>? selected;
     try {
       selected = await _documents.invokeMapMethod<String, String>(
-        'pickBook', extension,
+        'pickBook',
+        extension,
       );
     } on PlatformException catch (error, stack) {
       if (error.code != 'book.limit') rethrow;
-      Error.throwWithStackTrace(BookImportFailure(BookImportIssue.fileLimit, error), stack);
+      Error.throwWithStackTrace(
+        BookImportFailure(BookImportIssue.fileLimit, error),
+        stack,
+      );
     }
     final path = selected?['path'];
     if (path == null) return null;

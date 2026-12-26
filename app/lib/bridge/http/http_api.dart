@@ -142,16 +142,18 @@ final class HttpApiClient {
         : int.tryParse(header, radix: 10);
     final invalidFormat = binary
         ? response.statusCode != 200 ||
-            declared == null ||
-            (declared == 0 && method != 'export_notebook') ||
-            (encoding != null && encoding != 'identity')
+              declared == null ||
+              (declared == 0 && method != 'export_notebook') ||
+              (encoding != null && encoding != 'identity')
         : mime != null && mime != 'application/json' && mime != 'text/plain';
-    final invalid = invalidFormat ||
+    final invalid =
+        invalidFormat ||
         headers.containsKey('content-range') ||
         response.statusCode == 206 ||
         (header != null &&
             (declared == null || !RegExp(r'^[0-9]+$').hasMatch(header))) ||
-        (response.contentLength != null && response.contentLength != declared) ||
+        (response.contentLength != null &&
+            response.contentLength != declared) ||
         (declared != null && headers.containsKey('transfer-encoding'));
     if (invalid || (declared != null && declared > maxBytes)) {
       await response.stream.listen(null).cancel();
@@ -171,13 +173,18 @@ final class HttpApiClient {
   }
 
   static void _checkEncoded(String method, Object? result, int limit) {
-    if (result == null && (method == 'cover' || method == 'shelf_cover')) return;
+    if (result == null && (method == 'cover' || method == 'shelf_cover'))
+      return;
     if (result is! String || (result.isEmpty && method != 'export_notebook')) {
       throw const RpcFailure('transfer.invalid');
     }
     // The final quartet may encode one or two bytes beyond the budget.
     // Count only non-padding characters, without creating a substring.
-    final padding = result.endsWith('==') ? 2 : result.endsWith('=') ? 1 : 0;
+    final padding = result.endsWith('==')
+        ? 2
+        : result.endsWith('=')
+        ? 1
+        : 0;
     if ((result.length - padding) * 3 ~/ 4 > limit) {
       throw const RpcFailure('transfer.limit');
     }
@@ -220,7 +227,8 @@ final class HttpApiClient {
     final Uint8List body;
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
-        ..followRedirects = !paper && document == null && byteLimit == null && !illustrated;
+        ..followRedirects =
+            !paper && document == null && byteLimit == null && !illustrated;
       if (raw != null) {
         request
           ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
@@ -302,9 +310,7 @@ final class HttpApiClient {
         // A transport exception can include request details.
         throw RpcFailure('Cannot reach the Omnira server at $baseUrl.');
       }
-      throw RpcFailure(
-        'Cannot reach the Omnira server at $baseUrl: $error',
-      );
+      throw RpcFailure('Cannot reach the Omnira server at $baseUrl: $error');
     }
     Object? decoded;
     try {
@@ -332,9 +338,7 @@ final class HttpApiClient {
       }
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
     }
-    throw RpcFailure(
-      'Omnira server request "$method" failed (HTTP $status).',
-    );
+    throw RpcFailure('Omnira server request "$method" failed (HTTP $status).');
   }
 }
 
@@ -392,7 +396,10 @@ Future<ReleaseCheck> checkAppUpdate({
 
 Future<OpdsSaved?> opdsSaved({required String db}) async {
   try {
-    return _one(await httpApiClient.call('opds_saved'), OpdsSaved.fromJson);
+    return _one<OpdsSaved>(
+      await httpApiClient.call('opds_saved'),
+      OpdsSaved.fromJson,
+    );
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'opds_saved'") rethrow;
     return null;
@@ -406,7 +413,7 @@ Future<OpdsSaved> opdsChangeSaved({
   required String revision,
 }) async {
   try {
-    return _one(
+    return _one<OpdsSaved>(
       await httpApiClient.call('opds_change_saved', {
         'url': url,
         'remove': remove,
@@ -484,23 +491,12 @@ Future<BookSummary> importFile({
   BookSummary.fromJson,
 );
 
-// Only the Android document picker has a private staged path. Browsers
-// use importUpload and never send a client-supplied path to this operation.
-Future<BookSummary> importNamedFile({
-  required String db,
-  required String path,
-  required String name,
-}) => Future.error(UnsupportedError('import.deviceOnly'));
-
 Future<BookSummary> importUpload({
   required String db,
   required String name,
   required List<int> bytes,
 }) async => _one(
-  await httpApiClient.call('import_upload', {
-    'name': name,
-    'data': bytes,
-  }),
+  await httpApiClient.call('import_upload', {'name': name, 'data': bytes}),
   BookSummary.fromJson,
 );
 
@@ -523,7 +519,7 @@ Future<ShelfSnapshot?> shelfByAuthor({
   required int limit,
 }) async {
   try {
-    return _one(
+    return _one<ShelfSnapshot>(
       await httpApiClient.call('shelf_by_author', {
         'bookId': bookId,
         'author': author,
@@ -555,8 +551,12 @@ Future<ImportedBookDetails?> importedBookDetails({
   required int bookId,
 }) async {
   try {
-    final result = await httpApiClient.call('imported_book_details', {'bookId': bookId});
-    return result == null ? null : _one(result, ImportedBookDetails.fromJson);
+    final result = await httpApiClient.call('imported_book_details', {
+      'bookId': bookId,
+    });
+    return result == null
+        ? null
+        : _one<ImportedBookDetails>(result, ImportedBookDetails.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'imported_book_details'") rethrow;
     return null;
@@ -674,7 +674,7 @@ Future<ImageBookLayoutState?> imageBookLayout({
   required bool incognito,
 }) async {
   try {
-    return _one(
+    return _one<ImageBookLayoutState>(
       await httpApiClient.call('image_book_layout', {
         'bookId': bookId,
         'incognito': incognito,
@@ -864,7 +864,8 @@ Future<ReadingPreferences> readingRulesSetEnabled({
       'revision': revision,
     });
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'reading_rules_set_enabled'") rethrow;
+    if (error.message != "unknown RPC method 'reading_rules_set_enabled'")
+      rethrow;
     throw const RpcFailure('rules.unsupported');
   }
 }
@@ -974,7 +975,7 @@ Future<ReaderBookmark?> reviewReaderBookmark({
   required int index,
 }) async {
   try {
-    return _one(
+    return _one<ReaderBookmark>(
       await httpApiClient.call('review_reader_bookmark', {
         'bookId': bookId,
         'index': index,
@@ -1013,7 +1014,7 @@ Future<ChapterInfo?> chapterHeadingAt({
       'id': id,
       'index': index,
     });
-    return row == null ? null : _one(row, ChapterInfo.fromJson);
+    return row == null ? null : _one<ChapterInfo>(row, ChapterInfo.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'chapter_heading_at'") rethrow;
     final rows = await contents(db: db, id: id);
@@ -1039,7 +1040,7 @@ Future<ChapterEntry?> adjacentChapter({
       'offlineOnly': offlineOnly,
       'skipRepeat': skipRepeat,
     });
-    return row == null ? null : _one(row, ChapterEntry.fromJson);
+    return row == null ? null : _one<ChapterEntry>(row, ChapterEntry.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'adjacent_chapter'") rethrow;
     throw const RpcFailure('chapterStep.upgrade');
@@ -1054,7 +1055,7 @@ Future<ChapterPage> chapterPage({
     final result = await httpApiClient.call('chapter_page', {
       'query': query.toJson(),
     });
-    return _one(result, ChapterPage.fromJson);
+    return _one<ChapterPage>(result, ChapterPage.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'chapter_page'") rethrow;
     throw const RpcFailure('notebook.upgrade');
@@ -1376,7 +1377,9 @@ Future<LegacyRecoveryOptions> recoverPortableIllustratedOptions({
   required String db,
   required String path,
 }) async => _one(
-  await httpApiClient.call('recover_portable_illustrated_options', {'path': path}),
+  await httpApiClient.call('recover_portable_illustrated_options', {
+    'path': path,
+  }),
   LegacyRecoveryOptions.fromJson,
 );
 
@@ -1601,17 +1604,22 @@ Future<ActivityWindow> libraryActivityWindow({
   required ActivityQuery query,
 }) async {
   try {
-    return _one(
-      await httpApiClient.call('library_activity_window', {'query': query.toJson()}),
+    return _one<ActivityWindow>(
+      await httpApiClient.call('library_activity_window', {
+        'query': query.toJson(),
+      }),
       ActivityWindow.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'library_activity_window'") rethrow;
+    if (error.message != "unknown RPC method 'library_activity_window'")
+      rethrow;
     final events = await libraryActivityQuery(db: db, query: query);
     final ids = {for (final event in events) event.bookId};
     return ActivityWindow(
       events: events,
-      books: ids.isEmpty ? const [] : await shelfPage(db: db, ids: ids.toList()),
+      books: ids.isEmpty
+          ? const []
+          : await shelfPage(db: db, ids: ids.toList()),
       hasNextPage: events.length == query.limit,
       updates: const [],
     );
@@ -1631,8 +1639,10 @@ Future<ActivityClearPreview> previewActivityClear({
   required bool history,
 }) async {
   try {
-    final value = await httpApiClient.call('preview_activity_clear', {'history': history});
-    return _one(value, ActivityClearPreview.fromJson);
+    final value = await httpApiClient.call('preview_activity_clear', {
+      'history': history,
+    });
+    return _one<ActivityClearPreview>(value, ActivityClearPreview.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'preview_activity_clear'") rethrow;
     // Never downgrade an approval to an unguarded operation.
@@ -1644,7 +1654,9 @@ Future<void> clearActivityReviewed({
   required String db,
   required ActivityClearPreview preview,
 }) async {
-  await httpApiClient.call('clear_activity_reviewed', {'preview': preview.toJson()});
+  await httpApiClient.call('clear_activity_reviewed', {
+    'preview': preview.toJson(),
+  });
 }
 
 Future<void> clearHistory({required String db, int? id}) async {
@@ -1673,7 +1685,8 @@ Future<void> dismissReviewedUpdates({
       'entries': entries.map((entry) => entry.toJson()).toList(),
     });
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'dismiss_reviewed_updates'") rethrow;
+    if (error.message != "unknown RPC method 'dismiss_reviewed_updates'")
+      rethrow;
     throw const RpcFailure('updates.upgrade');
   }
 }
@@ -1932,7 +1945,8 @@ Future<List<String>?> downloadsReviewControls({
     }) as List;
     return List<String>.unmodifiable(values.cast<String>());
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'downloads_review_controls'") rethrow;
+    if (error.message != "unknown RPC method 'downloads_review_controls'")
+      rethrow;
     return null;
   }
 }
@@ -2103,9 +2117,12 @@ Future<ReaderFontInfo?> readerFontDownloadRequest({
       'variant': variant,
       'operationId': operationId,
     });
-    return data == null ? null : _one(data, ReaderFontInfo.fromJson);
+    return data == null
+        ? null
+        : _one<ReaderFontInfo>(data, ReaderFontInfo.fromJson);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'reader_font_download_request'") rethrow;
+    if (error.message != "unknown RPC method 'reader_font_download_request'")
+      rethrow;
     return readerFontDownload(db: db, family: family, variant: variant);
   }
 }
@@ -2114,7 +2131,9 @@ Future<void> readerFontDownloadCancel({
   required String db,
   required String operationId,
 }) async {
-  await httpApiClient.call('reader_font_download_cancel', {'operationId': operationId});
+  await httpApiClient.call('reader_font_download_cancel', {
+    'operationId': operationId,
+  });
 }
 
 Future<ReaderFontInfo> readerFontDownload({
@@ -2264,15 +2283,17 @@ Future<Uint8List> exportNotebook({
   required bool markdown,
 }) async {
   try {
-    return _unb64(await httpApiClient.call('export_notebook', {
-      'bookId': bookId,
-      'query': query,
-      'index': index,
-      'color': color,
-      'notesOnly': notesOnly,
-      'bookmarks': bookmarks,
-      'markdown': markdown,
-    }));
+    return _unb64(
+      await httpApiClient.call('export_notebook', {
+        'bookId': bookId,
+        'query': query,
+        'index': index,
+        'color': color,
+        'notesOnly': notesOnly,
+        'bookmarks': bookmarks,
+        'markdown': markdown,
+      }),
+    );
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'export_notebook'") rethrow;
     throw const RpcFailure('notebook.unsupported');
@@ -2324,7 +2345,11 @@ Future<List<ReaderHighlight>> chapterHighlights({
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'chapter_highlights'") rethrow;
     final page = await listAnnotations(
-      db: db, bookId: bookId, index: index, offset: offset, limit: limit,
+      db: db,
+      bookId: bookId,
+      index: index,
+      offset: offset,
+      limit: limit,
     );
     return [
       for (final item in page)
@@ -2334,8 +2359,12 @@ Future<List<ReaderHighlight>> chapterHighlights({
           endUtf16: item.endUtf16,
           color: item.color,
           updatedAt: item.updatedAt,
-          quote: item.status == null && item.bookId == bookId && item.index == index
-              ? item.quote : null,
+          quote:
+              item.status == null &&
+                  item.bookId == bookId &&
+                  item.index == index
+              ? item.quote
+              : null,
         ),
     ];
   }
@@ -2414,7 +2443,9 @@ Future<TranslationView?> translationReadView({
       'bookId': bookId,
       'chapterIndex': chapterIndex,
     });
-    return result == null ? null : _one(result, TranslationView.fromJson);
+    return result == null
+        ? null
+        : _one<TranslationView>(result, TranslationView.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'translation_read_view'") rethrow;
     throw const RpcFailure('translation.upgrade');
@@ -2431,7 +2462,7 @@ Future<SearchPage> translationFindText({
   required int limit,
 }) async {
   try {
-    return _one(
+    return _one<SearchPage>(
       await httpApiClient.call('translation_find_text', {
         'bookId': bookId,
         'chapterIndex': chapterIndex,
@@ -2478,7 +2509,8 @@ Future<List<ChapterMatch>?> chapterCatalogMatches({
     });
     return result == null ? null : _many(result, ChapterMatch.fromJson);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'chapter_catalog_matches'") rethrow;
+    if (error.message != "unknown RPC method 'chapter_catalog_matches'")
+      rethrow;
     return null;
   }
 }
@@ -2488,7 +2520,7 @@ Future<ChapterCatalogWindow?> openChapterCatalog({
   required int bookId,
 }) async {
   try {
-    return _one(
+    return _one<ChapterCatalogWindow>(
       await httpApiClient.call('open_chapter_catalog', {'bookId': bookId}),
       ChapterCatalogWindow.fromJson,
     );
@@ -2538,7 +2570,7 @@ Future<ChapterCatalog?> chapterCatalog({
   required int bookId,
 }) async {
   try {
-    return _one(
+    return _one<ChapterCatalog>(
       await httpApiClient.call('chapter_catalog', {'bookId': bookId}),
       ChapterCatalog.fromJson,
     );
@@ -2628,7 +2660,7 @@ Future<CatalogLink?> linkedCatalog({
 
 Future<BookLinks> bookLinks({required String db, required int bookId}) async {
   try {
-    return _one(
+    return _one<BookLinks>(
       await httpApiClient.call('book_links', {'bookId': bookId}),
       BookLinks.fromJson,
     );
@@ -2666,7 +2698,9 @@ Future<LinkedChapterWindow?> linkedChapterWindow({
       'bookId': bookId,
       'ordinals': ordinals,
     });
-    return result == null ? null : _one(result, LinkedChapterWindow.fromJson);
+    return result == null
+        ? null
+        : _one<LinkedChapterWindow>(result, LinkedChapterWindow.fromJson);
   } on RpcFailure catch (error) {
     if (error.message != "unknown RPC method 'linked_chapter_window'") rethrow;
     // Older servers only expose the complete, revision-bound mapping.
@@ -2684,10 +2718,7 @@ Future<LinkedChapterWindow?> linkedChapterWindow({
         for (final ordinal in ordinals)
           if (selected.containsKey(ordinal)) ordinal,
       ]),
-      chapters: [
-        for (final ordinal in ordinals)
-          if (selected[ordinal] case final chapter?) chapter,
-      ],
+      chapters: [for (final ordinal in ordinals) ?selected[ordinal]],
     );
   }
 }
@@ -2704,7 +2735,9 @@ Future<ProviderRecoveryPlan> previewProviderRecovery({
   required String db,
   required ProviderRecoveryDraft draft,
 }) async => _one(
-  await httpApiClient.call('preview_provider_recovery', {'draft': draft.toJson()}),
+  await httpApiClient.call('preview_provider_recovery', {
+    'draft': draft.toJson(),
+  }),
   ProviderRecoveryPlan.fromJson,
 );
 
@@ -2714,7 +2747,8 @@ Future<BookSummary> applyProviderRecovery({
   required String token,
 }) async => _one(
   await httpApiClient.call('apply_provider_recovery', {
-    'draft': draft.toJson(), 'token': token,
+    'draft': draft.toJson(),
+    'token': token,
   }),
   BookSummary.fromJson,
 );
@@ -2734,7 +2768,9 @@ Future<List<ProviderTarget>> providerTargets({
   required int revision,
 }) async => _many(
   await httpApiClient.call('provider_targets', {
-    'bookId': bookId, 'workKey': workKey, 'revision': revision,
+    'bookId': bookId,
+    'workKey': workKey,
+    'revision': revision,
   }),
   ProviderTarget.fromJson,
 );
@@ -2929,7 +2965,7 @@ Future<List<ReadingHour>?> readingHours({
 
 Future<ReadingResetPlan?> reviewReadingReset({required String db}) async {
   try {
-    return _one(
+    return _one<ReadingResetPlan>(
       await httpApiClient.call('review_reading_reset'),
       ReadingResetPlan.fromJson,
     );
@@ -2942,10 +2978,9 @@ Future<ReadingResetPlan?> reviewReadingReset({required String db}) async {
 Future<bool> applyReadingReset({
   required String db,
   required String revision,
-}) async => await httpApiClient.call(
-  'apply_reading_reset',
-  {'revision': revision},
-) as bool;
+}) async =>
+    await httpApiClient.call('apply_reading_reset', {'revision': revision})
+        as bool;
 
 Future<void> setReadingGoals({
   required String db,
@@ -3081,7 +3116,10 @@ Future<PluginInstallReview> pluginPreviewInstall({
   required bool consent,
 }) async => _one(
   await httpApiClient.call('plugin_preview_install', {
-    'url': url, 'id': id, 'sha256': sha256, 'revision': revision,
+    'url': url,
+    'id': id,
+    'sha256': sha256,
+    'revision': revision,
     'consent': consent,
   }),
   PluginInstallReview.fromJson,
@@ -3097,8 +3135,12 @@ Future<PluginLibrary> pluginInstallReviewed({
   required bool consent,
 }) async => _one(
   await httpApiClient.call('plugin_install_reviewed', {
-    'url': url, 'id': id, 'sha256': sha256, 'revision': revision,
-    'token': token, 'consent': consent,
+    'url': url,
+    'id': id,
+    'sha256': sha256,
+    'revision': revision,
+    'token': token,
+    'consent': consent,
   }),
   PluginLibrary.fromJson,
 );
@@ -3108,7 +3150,10 @@ Future<PluginToolInfo> pluginToolInfo({
   required String id,
   required int revision,
 }) async => _one(
-  await httpApiClient.call('plugin_tool_info', {'id': id, 'revision': revision}),
+  await httpApiClient.call('plugin_tool_info', {
+    'id': id,
+    'revision': revision,
+  }),
   PluginToolInfo.fromJson,
 );
 
@@ -3123,8 +3168,13 @@ Future<PluginToolResult> pluginRunTool({
   required bool consent,
 }) async => _one(
   await httpApiClient.call('plugin_run_tool', {
-    'id': id, 'sha256': sha256, 'revision': revision, 'text': text,
-    'bytes': _b64(bytes), 'approvedOrigin': approvedOrigin, 'consent': consent,
+    'id': id,
+    'sha256': sha256,
+    'revision': revision,
+    'text': text,
+    'bytes': _b64(bytes),
+    'approvedOrigin': approvedOrigin,
+    'consent': consent,
   }),
   PluginToolResult.fromJson,
 );
@@ -3318,7 +3368,9 @@ Future<WasmLegacyMatch?> wasmLegacyMatch({
   required String dir,
   required int bookId,
 }) async {
-  final value = await httpApiClient.call('wasm_legacy_match', {'bookId': bookId});
+  final value = await httpApiClient.call('wasm_legacy_match', {
+    'bookId': bookId,
+  });
   return value == null ? null : _one(value, WasmLegacyMatch.fromJson);
 }
 
@@ -3340,7 +3392,9 @@ Future<List<WasmRequestAccess>> wasmSourceAccess({
   required String dir,
   required WasmSourceSelection selection,
 }) async => _many(
-  await httpApiClient.call('wasm_source_access', {'selection': selection.toJson()}),
+  await httpApiClient.call('wasm_source_access', {
+    'selection': selection.toJson(),
+  }),
   WasmRequestAccess.fromJson,
 );
 
@@ -3369,7 +3423,9 @@ Future<List<WasmSourceRecovery>> wasmSourceRecoverySet({
   required String dir,
   required WasmSourceSelection selection,
 }) async => _many(
-  await httpApiClient.call('wasm_source_recovery_set', {'selection': selection.toJson()}),
+  await httpApiClient.call('wasm_source_recovery_set', {
+    'selection': selection.toJson(),
+  }),
   WasmSourceRecovery.fromJson,
 );
 
@@ -3462,7 +3518,8 @@ Future<WasmSavedMediaReview?> wasmSavedMediaReview({
   required String bookUrl,
 }) async {
   final value = await httpApiClient.call('wasm_saved_media_review', {
-    'selection': selection.toJson(), 'bookUrl': bookUrl,
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
   });
   return value == null ? null : _one(value, WasmSavedMediaReview.fromJson);
 }
@@ -3476,8 +3533,10 @@ Future<WasmSavedMedia> wasmSavedMediaAdd({
   required bool consent,
 }) async => _one(
   await httpApiClient.call('wasm_saved_media_add', {
-    'selection': selection.toJson(), 'bookUrl': bookUrl,
-    'reviewed': reviewed.toJson(), 'consent': consent,
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'reviewed': reviewed.toJson(),
+    'consent': consent,
   }),
   WasmSavedMedia.fromJson,
 );
@@ -3488,7 +3547,8 @@ Future<WasmSavedMediaPage> wasmSavedMediaPage({
   int? before,
 }) async => _one(
   await httpApiClient.call('wasm_saved_media_page', {
-    'query': query, if (before != null) 'before': before,
+    'query': query,
+    'before': ?before,
   }),
   WasmSavedMediaPage.fromJson,
 );
@@ -3499,7 +3559,8 @@ Future<void> wasmSavedMediaRemove({
   required bool consent,
 }) async {
   await httpApiClient.call('wasm_saved_media_remove', {
-    'item': item.toJson(), 'consent': consent,
+    'item': item.toJson(),
+    'consent': consent,
   });
 }
 
@@ -3511,8 +3572,9 @@ Future<IllustratedOwner?> wasmIllustratedOwner({
   int? bookId,
 }) async {
   final value = await httpApiClient.call('wasm_illustrated_owner', {
-    'selection': selection.toJson(), 'bookUrl': bookUrl,
-    if (bookId != null) 'bookId': bookId,
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'bookId': ?bookId,
   });
   return value == null ? null : _one(value, IllustratedOwner.fromJson);
 }
@@ -3524,7 +3586,9 @@ Future<int> wasmSavedMediaPosition({
   required String bookUrl,
   required IllustratedEdit edit,
 }) async => await httpApiClient.call('wasm_saved_media_position', {
-  'selection': selection.toJson(), 'bookUrl': bookUrl, 'edit': edit.toJson(),
+  'selection': selection.toJson(),
+  'bookUrl': bookUrl,
+  'edit': edit.toJson(),
 }) as int;
 
 Future<ProviderIdentity?> wasmSourceIdentity({
@@ -3764,11 +3828,8 @@ Future<List<RefreshTarget>> bulkRefreshTargets({
   return _many(value, RefreshTarget.fromJson);
 }
 
-Future<List<OfflineMedia>> offlineMediaList({
-  required String dir,
-}) async {
-  final value = await httpApiClient.call('offline_media_list', {
-  });
+Future<List<OfflineMedia>> offlineMediaList({required String dir}) async {
+  final value = await httpApiClient.call('offline_media_list', {});
   return _many(value, OfflineMedia.fromJson);
 }
 
@@ -3875,10 +3936,11 @@ Future<OfflineCaptionList?> offlineMediaCaptions({
       'ticket': ticket,
       'incognito': incognito,
     });
-    return _one(value, OfflineCaptionList.fromJson);
+    return _one<OfflineCaptionList>(value, OfflineCaptionList.fromJson);
   } on RpcFailure catch (error) {
     // Only the original one-track action is safe on an older server.
-    if (error.message == "unknown RPC method 'offline_media_captions'") return null;
+    if (error.message == "unknown RPC method 'offline_media_captions'")
+      return null;
     rethrow;
   }
 }
@@ -3932,11 +3994,13 @@ Future<String?> offlinePersonalRevision({
 }) async {
   try {
     final value = await httpApiClient.call('offline_personal_revision', {
-      'ticket': ticket, 'incognito': incognito,
+      'ticket': ticket,
+      'incognito': incognito,
     });
     return value as String?;
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'offline_personal_revision'") rethrow;
+    if (error.message != "unknown RPC method 'offline_personal_revision'")
+      rethrow;
     throw const RpcFailure('video.unsupported');
   }
 }
@@ -3948,7 +4012,9 @@ Future<PersonalCaptions> offlinePersonalLoad({
   required bool incognito,
 }) async {
   final value = await httpApiClient.call('offline_personal_load', {
-    'ticket': ticket, 'revision': revision, 'incognito': incognito,
+    'ticket': ticket,
+    'revision': revision,
+    'incognito': incognito,
   });
   return _one(value, PersonalCaptions.fromJson);
 }
@@ -4060,34 +4126,25 @@ Future<void> offlineMediaPause({
   required String dir,
   required String id,
 }) async {
-  await httpApiClient.call('offline_media_pause', {
-    'id': id,
-  });
+  await httpApiClient.call('offline_media_pause', {'id': id});
 }
 
 Future<void> offlineMediaRemove({
   required String dir,
   required String id,
 }) async {
-  await httpApiClient.call('offline_media_remove', {
-    'id': id,
-  });
+  await httpApiClient.call('offline_media_remove', {'id': id});
 }
 
-Future<void> offlineMediaSuspend({
-  required String dir,
-}) async {
-  await httpApiClient.call('offline_media_suspend', {
-  });
+Future<void> offlineMediaSuspend({required String dir}) async {
+  await httpApiClient.call('offline_media_suspend', {});
 }
 
 Future<String> offlineMediaPlay({
   required String dir,
   required String id,
 }) async {
-  final value = await httpApiClient.call('offline_media_play', {
-    'id': id,
-  });
+  final value = await httpApiClient.call('offline_media_play', {'id': id});
   return value as String;
 }
 
@@ -4356,7 +4413,9 @@ Future<VideoCatalog?> wasmVideoCatalog({
       'selection': selection.toJson(),
       'bookUrl': bookUrl,
     });
-    return value == null ? null : _one(value, VideoCatalog.fromJson);
+    return value == null
+        ? null
+        : _one<VideoCatalog>(value, VideoCatalog.fromJson);
   } on RpcFailure catch (error) {
     if (error.message == "unknown RPC method 'wasm_video_catalog'") return null;
     rethrow;
@@ -4505,11 +4564,8 @@ Future<void> wasmSourceForgetSignIn({
   });
 }
 
-Future<void> wasmPauseAccess({
-  required String dir,
-}) async {
-  await httpApiClient.call('wasm_pause_access', {
-  });
+Future<void> wasmPauseAccess({required String dir}) async {
+  await httpApiClient.call('wasm_pause_access', {});
 }
 
 Future<ProviderOnlinePlan> providerOnlinePreview({
@@ -4664,12 +4720,11 @@ Future<String> wasmSourcePlayVideo({
   'consent': consent,
 }) as String;
 
-Future<List<VideoCue>> videoLocalSubtitles({
-  required List<int> bytes,
-}) async => _many(
-  await httpApiClient.call('video_local_subtitles', {'bytes': _b64(bytes)}),
-  VideoCue.fromJson,
-);
+Future<List<VideoCue>> videoLocalSubtitles({required List<int> bytes}) async =>
+    _many(
+      await httpApiClient.call('video_local_subtitles', {'bytes': _b64(bytes)}),
+      VideoCue.fromJson,
+    );
 
 Future<List<VideoCue>> videoSourceSubtitles({
   required String ticket,
@@ -5315,8 +5370,8 @@ Future<void> categoryFinishBatch({
 }) async {
   await httpApiClient.call('category_finish_batch', {
     'books': books,
-    if (categoryId != null) 'categoryId': categoryId,
-    if (expectedName != null) 'expectedName': expectedName,
+    'categoryId': ?categoryId,
+    'expectedName': ?expectedName,
   });
 }
 
@@ -5393,9 +5448,11 @@ Future<void> categoryRuleDelete({
   });
 }
 
-Future<CategoryApplicationReview?> reviewCategoryRules({required String db}) async {
+Future<CategoryApplicationReview?> reviewCategoryRules({
+  required String db,
+}) async {
   try {
-    return _one(
+    return _one<CategoryApplicationReview>(
       await httpApiClient.call('review_category_rules'),
       CategoryApplicationReview.fromJson,
     );
@@ -5409,7 +5466,9 @@ Future<RuleApplication> applyCategoryRulesReviewed({
   required String db,
   required String previewId,
 }) async => _one(
-  await httpApiClient.call('apply_category_rules_reviewed', {'previewId': previewId}),
+  await httpApiClient.call('apply_category_rules_reviewed', {
+    'previewId': previewId,
+  }),
   RuleApplication.fromJson,
 );
 
@@ -5584,7 +5643,9 @@ Future<CloudSyncState> driveDisconnect({
 Future<List<DriveFile>> driveList({required String db}) async =>
     _many(await httpApiClient.call('drive_list'), DriveFile.fromJson);
 
-Future<List<DriveBackupChoice>?> driveBackupChoices({required String db}) async {
+Future<List<DriveBackupChoice>?> driveBackupChoices({
+  required String db,
+}) async {
   try {
     return _many(
       await httpApiClient.call('drive_backup_choices'),
@@ -6105,17 +6166,18 @@ Future<SpeechDownloadReview?> speechCacheReviewedPlan({
   String? approval,
 }) async {
   try {
-    return _one(
+    return _one<SpeechDownloadReview>(
       await httpApiClient.call('speech_cache_reviewed_plan', {
         'server': server.toJson(),
         'passage': passage,
         'platform': platform,
-        if (approval != null) 'approval': approval,
+        'approval': ?approval,
       }),
       SpeechDownloadReview.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'speech_cache_reviewed_plan'") rethrow;
+    if (error.message != "unknown RPC method 'speech_cache_reviewed_plan'")
+      rethrow;
     if (approval != null) throw const RpcFailure('speech.stale');
     return null;
   }
@@ -6129,12 +6191,12 @@ Future<SpeechCacheCoverage?> speechCacheChapter({
   String? review,
 }) async {
   try {
-    return _one(
+    return _one<SpeechCacheCoverage>(
       await httpApiClient.call('speech_cache_chapter', {
         'server': server.toJson(),
         'passage': passage,
         'platform': platform,
-        if (review != null) 'review': review,
+        'review': ?review,
       }),
       SpeechCacheCoverage.fromJson,
     );
@@ -6150,7 +6212,7 @@ Future<SpeechCacheCoverage?> speechCacheChapter({
 
 Future<SpeechCacheInventory?> speechCacheInventory({required String db}) async {
   try {
-    return _one(
+    return _one<SpeechCacheInventory>(
       await httpApiClient.call('speech_cache_inventory'),
       SpeechCacheInventory.fromJson,
     );
@@ -6172,7 +6234,7 @@ Future<SpeechCacheInventory?> speechAgedInventory({
   required int days,
 }) async {
   try {
-    return _one(
+    return _one<SpeechCacheInventory>(
       await httpApiClient.call('speech_aged_inventory', {'days': days}),
       SpeechCacheInventory.fromJson,
     );
@@ -6210,7 +6272,8 @@ Future<Uint32List> speechCacheDownloadPlan({
     }) as List;
     return Uint32List.fromList([for (final value in values) value as int]);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'speech_cache_download_plan'") rethrow;
+    if (error.message != "unknown RPC method 'speech_cache_download_plan'")
+      rethrow;
     // Older engines check each cache entry during the approved download.
     return speechCachePlan(passage: passage, platform: platform);
   }
@@ -6427,7 +6490,7 @@ Future<PersonalRecoveryOptions?> personalSyncRecoveryOptions({
   required String approvedUrl,
 }) async {
   try {
-    return _one(
+    return _one<PersonalRecoveryOptions>(
       await httpApiClient.call('personal_sync_recovery_options', {
         'revision': revision,
         'approvedUrl': approvedUrl,
@@ -6435,7 +6498,8 @@ Future<PersonalRecoveryOptions?> personalSyncRecoveryOptions({
       PersonalRecoveryOptions.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message == "unknown RPC method 'personal_sync_recovery_options'") return null;
+    if (error.message == "unknown RPC method 'personal_sync_recovery_options'")
+      return null;
     rethrow;
   }
 }
@@ -6463,7 +6527,7 @@ Future<PersonalBookmarkReview?> personalSyncReviewBookmarks({
   required int offset,
 }) async {
   try {
-    return _one(
+    return _one<PersonalBookmarkReview>(
       await httpApiClient.call('personal_sync_review_bookmarks', {
         'revision': revision,
         'approvedUrl': approvedUrl,
@@ -6472,7 +6536,8 @@ Future<PersonalBookmarkReview?> personalSyncReviewBookmarks({
       PersonalBookmarkReview.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message == "unknown RPC method 'personal_sync_review_bookmarks'") {
+    if (error.message ==
+        "unknown RPC method 'personal_sync_review_bookmarks'") {
       return null;
     }
     rethrow;
@@ -6608,7 +6673,7 @@ Future<TrackingSyncPolicy> trackingSyncReviewed({
   required bool wifi,
 }) async {
   try {
-    return _one(
+    return _one<TrackingSyncPolicy>(
       await httpApiClient.call('tracking_sync_reviewed', {
         'action': action,
         'expected': expected.toJson(),
@@ -7269,7 +7334,7 @@ Future<CommunityReviewApproval?> communityReviewPublication({
   required CommunityReviewDraft input,
 }) async {
   try {
-    return _one(
+    return _one<CommunityReviewApproval>(
       await httpApiClient.call('community_review_publication', {
         'input': input.toJson(),
       }),
@@ -7382,7 +7447,7 @@ Future<GlossaryUploadReview?> communityReviewReadingGlossary({
   required String approvedUrl,
 }) async {
   try {
-    return _one(
+    return _one<GlossaryUploadReview>(
       await httpApiClient.call('community_review_reading_glossary', {
         'revision': revision,
         'configRevision': configRevision,
@@ -7391,7 +7456,8 @@ Future<GlossaryUploadReview?> communityReviewReadingGlossary({
       GlossaryUploadReview.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'community_review_reading_glossary'") {
+    if (error.message !=
+        "unknown RPC method 'community_review_reading_glossary'") {
       rethrow;
     }
     return null;

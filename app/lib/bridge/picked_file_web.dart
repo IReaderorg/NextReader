@@ -5,6 +5,12 @@ import 'package:file_picker_web/file_picker_web.dart' show FilePickerWebOptions;
 
 export 'picked_file_upload.dart';
 
+Future<Never> importNamedFile({
+  required String db,
+  required String path,
+  required String name,
+}) async => throw UnsupportedError('import.deviceOnly');
+
 @JS('URL.revokeObjectURL')
 external void _releaseObjectUrl(String url);
 

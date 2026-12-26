@@ -7,7 +7,11 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/library/domain/library.dart' show RestoreIssue;
 import 'picked_file_upload.dart'
-    show backupSnapshotName, documentChunks, maxPickedDocumentBytes, pickedBookTooLarge;
+    show
+        backupSnapshotName,
+        documentChunks,
+        maxPickedDocumentBytes,
+        pickedBookTooLarge;
 
 Future<PlatformFile?> pickInputFile(List<String>? extensions) =>
     FilePicker.pickFile(

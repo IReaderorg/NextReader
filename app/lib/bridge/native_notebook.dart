@@ -1,6 +1,11 @@
 part of 'native_library.dart';
 
-mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter, ChapterHighlightReader {
+mixin _NativeNotebook
+    implements
+        Notebook,
+        NotebookIndex,
+        NotebookExporter,
+        ChapterHighlightReader {
   Future<String> get _db;
   DocumentSaver get _saver;
 
@@ -107,7 +112,11 @@ mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter, Chap
     required int limit,
   }) async => [
     for (final item in await api.chapterHighlights(
-      db: await _db, bookId: bookId, index: index, offset: offset, limit: limit,
+      db: await _db,
+      bookId: bookId,
+      index: index,
+      offset: offset,
+      limit: limit,
     ))
       (
         id: item.id,

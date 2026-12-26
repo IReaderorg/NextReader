@@ -124,7 +124,8 @@ Future<restore_wire.LegacyRecoveryReview> recoverPortableSelectedUpload({
   ),
 );
 
-Future<restore_wire.LegacyRecoveryOptions> recoverPortableIllustratedOptionsUpload({
+Future<restore_wire.LegacyRecoveryOptions>
+recoverPortableIllustratedOptionsUpload({
   required String db,
   required String name,
   required List<int> bytes,
@@ -134,7 +135,8 @@ Future<restore_wire.LegacyRecoveryOptions> recoverPortableIllustratedOptionsUplo
   (file) => recoverPortableIllustratedOptions(db: db, path: file),
 );
 
-Future<restore_wire.LegacyRecoveryReview> recoverPortableIllustratedSelectedUpload({
+Future<restore_wire.LegacyRecoveryReview>
+recoverPortableIllustratedSelectedUpload({
   required String db,
   required String name,
   required List<int> bytes,

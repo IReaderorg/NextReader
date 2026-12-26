@@ -46,9 +46,7 @@ Future<T> withPickedFile<T>(
   final data = await readBoundedBytes(
     documentChunks(file, current),
     maxBytes: maxPickedDocumentBytes,
-    overflow: snapshot
-        ? RestoreIssue.limit
-        : pickedBookTooLarge,
+    overflow: snapshot ? RestoreIssue.limit : pickedBookTooLarge,
   );
   return bytes(file.name, data);
 }

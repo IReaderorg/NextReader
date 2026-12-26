@@ -4,6 +4,14 @@ import gen_http_models as models
 
 
 class EnumTest(unittest.TestCase):
+    def test_escaped_field_names_round_trip_on_the_original_wire_keys(self):
+        result = models.emit_class("Track", [("String", "extension_"), ("bool", "deferred_")], {})
+        for key in ("extension", "deferred"):
+            self.assertIn(f"final {'String' if key == 'extension' else 'bool'} {key}_;", result)
+            self.assertIn(f"{key}_: json['{key}']", result)
+            self.assertIn(f"'{key}': {key}_", result)
+            self.assertNotIn(f"'{key}_'", result)
+
     def test_nullable_nested_values_can_round_trip(self):
         output = models.emit_class(
             "Shelf", [("Book?", "resume"), ("List<Book>?", "items")], {}
