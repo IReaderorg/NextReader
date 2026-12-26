@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCareRuleSelection": {
+    "en": "Select rules",
+    "es": "Seleccionar reglas",
+    "fa": "انتخاب قواعد",
+    "ar": "تحديد القواعد"
+  },
+  "libraryCare.libraryCareRuleReviewEnable": {
+    "en": "Review enabling · {0}",
+    "es": "Revisar activación · {0}",
+    "fa": "مرور فعال‌سازی · {0}",
+    "ar": "مراجعة التفعيل · {0}"
+  },
+  "libraryCare.libraryCareRuleReviewDisable": {
+    "en": "Review disabling · {0}",
+    "es": "Revisar desactivación · {0}",
+    "fa": "مرور غیرفعال‌سازی · {0}",
+    "ar": "مراجعة التعطيل · {0}"
+  },
+  "libraryCare.libraryCareRuleSelectionUpgrade": {
+    "en": "Update the server to change several rules at once. You can still change individual rules.",
+    "es": "Actualiza el servidor para cambiar varias reglas a la vez. Aún puedes cambiar las reglas de una en una.",
+    "fa": "برای تغییر هم‌زمان چند قاعده، سرور را به‌روز کنید. هنوز می‌توانید قواعد را جداگانه تغییر دهید.",
+    "ar": "حدّث الخادم لتغيير عدة قواعد دفعة واحدة. لا يزال بإمكانك تغيير كل قاعدة على حدة."
+  },
   "libraryCare.libraryCareGlossaryReviewHint": {
     "en": "Review a private upload of glossary terms, translations, notes and book titles.",
     "es": "Revisa la subida privada de términos del glosario, traducciones, notas y títulos de libros.",

@@ -1,6 +1,28 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareRuleSelection => _text(
+    'libraryCare.libraryCareRuleSelection',
+    'Select rules',
+  );
+
+  String libraryCareRuleReviewEnable(int count) => _text(
+    'libraryCare.libraryCareRuleReviewEnable',
+    'Review enabling · {0}',
+    [formatNumber(count)],
+  );
+
+  String libraryCareRuleReviewDisable(int count) => _text(
+    'libraryCare.libraryCareRuleReviewDisable',
+    'Review disabling · {0}',
+    [formatNumber(count)],
+  );
+
+  String get libraryCareRuleSelectionUpgrade => _text(
+    'libraryCare.libraryCareRuleSelectionUpgrade',
+    'Update the server to change several rules at once. You can still change individual rules.',
+  );
+
   String get libraryCareGlossaryReviewHint => _text(
     'libraryCare.libraryCareGlossaryReviewHint',
     'Review a private upload of glossary terms, translations, notes and book titles.',
