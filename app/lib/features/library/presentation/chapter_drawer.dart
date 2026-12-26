@@ -818,19 +818,19 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     builder: (context, constraints) {
       final height = constraints.maxHeight;
       if (height <= 0) return const SizedBox.shrink();
-      // Short lists start at the top. Wrapped titles that don't actually fit
-      // get a second pass only if the selected tile was outside the cache.
-      final fits = count * Space.target <= height;
-      final useAnchor = anchor > 0 && (!fits || _forceAnchor);
-      // Build directly around the selected row even near the beginning.
-      // Leave at least one touch target below its origin on small viewports.
+      // Start early selections at the real top. Space.target is a minimum,
+      // so anchoring at that estimate can clip a scaled or wrapped first row.
+      // _reveal falls back to a direct anchor if the target wasn't built.
       final before = anchor * Space.target;
       final after = (count - anchor) * Space.target;
-      final offset = math.min(
-        before,
-        math.max(height - after, math.min(height * .3, height - Space.target)),
+      final startAtTop =
+          count * Space.target <= height || before <= height * .3;
+      final useAnchor = anchor > 0 && (!startAtTop || _forceAnchor);
+      final offset = math.max(
+        height - after,
+        math.min(height * .3, height - Space.target),
       );
-      final fraction = fits ? 0.0 : (offset / height).clamp(0.0, 1.0);
+      final fraction = startAtTop ? 0.0 : (offset / height).clamp(0.0, 1.0);
       final view = _target;
       if (_revealPending) {
         _revealPending = false;
@@ -854,14 +854,20 @@ class _ChapterDrawerState extends State<ChapterDrawer>
             child: Scrollbar(
               controller: _scroll,
               interactive: true,
-              child: ChapterList(
-                key: ValueKey((view, _forceAnchor)),
-                controller: _scroll,
-                padding: EdgeInsets.zero,
-                count: count,
-                anchor: useAnchor ? anchor : null,
-                anchorPosition: fraction,
-                row: row,
+              // Share one ink surface, clipped to the scrolling rows so
+              // cached chapter highlights don't paint behind the toolbar.
+              child: Material(
+                type: MaterialType.transparency,
+                clipBehavior: Clip.hardEdge,
+                child: ChapterList(
+                  key: ValueKey((view, _forceAnchor)),
+                  controller: _scroll,
+                  padding: EdgeInsets.zero,
+                  count: count,
+                  anchor: useAnchor ? anchor : null,
+                  anchorPosition: fraction,
+                  row: row,
+                ),
               ),
             ),
           ),
@@ -1219,17 +1225,16 @@ class _ChapterDrawerState extends State<ChapterDrawer>
           !checkingJump &&
           _canOpen(i, chapter);
       final muted = chapter.wasRead || !enabled;
-      return ColoredBox(
+      return KeyedSubtree(
         key: ValueKey(i),
-        color: revealed && !active
-            ? colors.secondaryContainer.withValues(alpha: .5)
-            : active
-            ? selectedFill
-            : chapter.wasRead
-            ? readFill
-            : Colors.transparent,
         child: ListTile(
           key: pos == anchor ? view : null,
+          selectedTileColor: selectedFill,
+          tileColor: revealed
+              ? colors.secondaryContainer.withValues(alpha: .5)
+              : chapter.wasRead
+              ? readFill
+              : Colors.transparent,
           focusNode: pos == anchor ? _rowFocus : null,
           contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg),
           minTileHeight: Space.target,
