@@ -2,6 +2,9 @@
 
 ## Reader and media changes · unverified
 
+- Find can search visible cleaned text within the literal search limit. Highlights only project when both passages match. Saved notes and editing use original coordinates. Older hosts may lack projections. Long books can open notebook passages or start narration through a bounded catalog window. Broad searches and some reading modes still need a full list.
+- New IReader restores remember each keyed chapter’s last visit. Existing history is untouched. Public reviews require the same approved account, project and draft. Font preview failures leave local choices accessible. Personal progress conflicts still resolve one at a time.
+- Android can reconsider download alerts at checkpoints, update speech skip controls across merged paragraphs and retry an interrupted scheduled backup before reserving a destination. Device and interruption checks remain open.
 - New TXT imports can recognize repeated numbered headings in several scripts. Ambiguous text retains the earlier split. IReader genres and original upload dates travel in [v19 backups](docs/backup.md#what-travels-with-the-library). Existing books keep their local records.
 - Offline narration can review successive groups of five chapters. Reopening a picked subtitle restores its original text and delay within the player session. Translations and approvals remain track-specific. Manga keeps the chosen half during layout changes within a session.
 - Book Details can reuse unchanged pages after a new catalog review. Downloads of 100 or more eligible chapters require confirmation. Queue eligibility may change before submission. History and Updates keep selections within a bounded refresh window.
