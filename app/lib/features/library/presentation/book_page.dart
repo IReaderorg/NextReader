@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -44,6 +45,7 @@ import 'reviews_sheet.dart';
 import 'chapter_actions/chapter_view.dart';
 import 'chapter_actions/chapter_options.dart';
 import 'chapter_actions/chapter_bar.dart';
+import 'chapter_actions/chapter_jump.dart';
 
 import 'package:nextreader/design/chapter_list.dart';
 
@@ -491,6 +493,24 @@ class _BookPageState extends State<BookPage> {
         final indices = action == ChapterAction.previous
             ? _selection.throughLast
             : (selected.toList()..sort());
+        if (action == ChapterAction.previous && indices.length > selected.length &&
+            (_view.filters.isNotEmpty || _query.value.term.isNotEmpty ||
+                _view.order != ChapterOrder.source || _view.descending)) {
+          final s = context.l10n;
+          final private = widget.settings.incognito;
+          final approved = await confirmReaderAction(
+            context,
+            s.markPreviousAsRead,
+            s.bookFlowPreviousScope(indices.length),
+            action: s.markAsRead,
+          );
+          if (!approved || !mounted || !sameSession() ||
+              private != widget.settings.incognito) return;
+          if (request != _refreshRequest || !sameSelection()) {
+            notify(context, context.l10n.bookFlowListChanged);
+            return;
+          }
+        }
         await widget.library.changeChapters(
           book.id,
           indices,
@@ -655,6 +675,45 @@ class _BookPageState extends State<BookPage> {
     if (indices != null && mounted && stillCurrent()) {
       await _change(current, ChapterAction.download, targets: indices);
     }
+  }
+
+  Future<void> _choosePosition(_BookData current) async {
+    if (busy || !_canTransfer) return;
+    final request = _refreshRequest;
+    final source = data;
+    final sameSession = _transferGuard();
+    final private = widget.settings.incognito;
+    final extending = _selection.active;
+    if (!extending && _searchDelay?.isActive == true) {
+      _searchDelay?.cancel();
+      _query.value = ChapterSearch(_search.text);
+    }
+    final query = _query.value;
+    final visible = query.results(current.rows, current.prepared);
+    if (visible.isEmpty) {
+      notify(context, context.l10n.noMatchesFound);
+      return;
+    }
+    final last = extending ? _selection.indices.last : null;
+    FocusScope.of(context).unfocus();
+    final result = await chooseChapterPosition(
+      context,
+      rows: current.rows,
+      visible: visible,
+      extendFrom: last,
+    );
+    if (result == null || !mounted || !sameSession() ||
+        widget.settings.incognito != private) return;
+    if (busy || request != _refreshRequest || !identical(source, data) ||
+        !identical(query, _query.value) || extending != _selection.active ||
+        extending && last != _selection.indices.last) {
+      notify(context, context.l10n.bookFlowListChanged);
+      return;
+    }
+    if (extending) {
+      _selection.addRange(visible, result.from, result.to);
+    }
+    _jumpToChapter(visible[result.to]);
   }
 
   void _jumpToChapter(int target) {
@@ -1212,7 +1271,13 @@ class _BookPageState extends State<BookPage> {
       final selecting = current != null && selected.isNotEmpty;
       void clear() => setState(selected.clear);
       final start = current == null ? -1 : _startChapter(book, current);
-      return ListenableBuilder(
+      return CallbackShortcuts(
+        bindings: {
+          if (current != null && !busy)
+            const SingleActivator(LogicalKeyboardKey.keyG, control: true, includeRepeats: false):
+                () => _choosePosition(current),
+        },
+        child: ListenableBuilder(
         listenable: widget.settings,
         builder: (context, _) => LayoutBuilder(
           builder: (context, constraints) {
@@ -1236,6 +1301,8 @@ class _BookPageState extends State<BookPage> {
                     ? chapterSelectionBar(
                         context,
                         count: selected.length,
+                        visibleCount: visible.length,
+                        onRange: () => _choosePosition(current),
                         busy: _applying,
                         loading: _loading,
                         close: clear,
@@ -1280,6 +1347,7 @@ class _BookPageState extends State<BookPage> {
               ),
             );
           },
+        ),
         ),
       );
     },
@@ -1525,6 +1593,8 @@ class _BookPageState extends State<BookPage> {
           highlight: query.pattern,
           matchNumber: query.number == index + 1,
           showUpload: _view.order == ChapterOrder.uploaded,
+          showFetched: _view.order == ChapterOrder.fetched,
+          linkedBook: current.link != null,
           extend: busy || !selecting
               ? null
               : () => setState(() => _selection.extend(visible, index)),
@@ -1740,6 +1810,7 @@ class _BookPageState extends State<BookPage> {
           searchFocus: _searchFocus,
           active: !busy && !selecting,
           onSearch: _toggleSearch,
+          onJump: () => _choosePosition(current),
           visibleCount: visible.length,
           totalCount: parts.length,
           onSubmit: (value) {

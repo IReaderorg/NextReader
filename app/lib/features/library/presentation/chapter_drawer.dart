@@ -174,12 +174,28 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   }
 
   void _locateCurrent() {
-    final index = _matches?.indexOf(widget.current);
-    if (index == -1) {
+    final matches = _matches;
+    if (matches != null) {
+      // Hits stay in source order. Reversing only changes the display mapping.
+      // Locate a late chapter without walking every previous search hit.
+      var first = 0;
+      var end = matches.length;
+      while (first < end) {
+        final middle = (first + end) ~/ 2;
+        if (matches[middle] < widget.current) {
+          first = middle + 1;
+        } else {
+          end = middle;
+        }
+      }
+      if (first < matches.length && matches[first] == widget.current) {
+        _positionAt(first, focus: true);
+        return;
+      }
       _search.clear();
       _matches = null;
     }
-    _positionAt(_matches == null ? widget.current : index, focus: true);
+    _positionAt(widget.current, focus: true);
   }
 
   void _select(int index, GlobalKey view) {
@@ -214,7 +230,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     if (_focusOnReveal && !_searchFocus.hasFocus) {
       (_rowFocus.canRequestFocus ? _rowFocus : _listFocus).requestFocus();
     }
-    if (target.attached && position.maxScrollExtent > 0) {
+    if (target.attached &&
+        (position.maxScrollExtent > 0 || position.minScrollExtent < 0)) {
       final tall = target is RenderBox &&
           target.hasSize &&
           target.size.height >= position.viewportDimension;
@@ -237,13 +254,19 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     builder: (context, constraints) {
       final height = constraints.maxHeight;
       if (height <= 0) return const SizedBox.shrink();
-      // Reserve space only for rows that can fill it. Near the end move the
-      // anchor down, keeping the preceding chapters visible above it.
-      final fraction = math.max(.3, 1 - (count - anchor) * Space.target / height);
-      final enoughBefore = anchor * Space.target >= height * fraction;
-      final useAnchor =
-          anchor > 0 &&
-          (_forceAnchor || count * Space.target > height && enoughBefore);
+      // Short lists start at the top. Wrapped titles that don't actually fit
+      // get a second pass only if the selected tile was outside the cache.
+      final fits = count * Space.target <= height;
+      final useAnchor = anchor > 0 && (!fits || _forceAnchor);
+      // Build directly around the selected row even near the beginning.
+      // Leave at least one touch target below its origin on small viewports.
+      final before = anchor * Space.target;
+      final after = (count - anchor) * Space.target;
+      final offset = math.min(
+        before,
+        math.max(height - after, math.min(height * .3, height - Space.target)),
+      );
+      final fraction = fits ? 0.0 : (offset / height).clamp(0.0, 1.0);
       final view = _target;
       if (_revealPending) {
         _revealPending = false;
@@ -272,7 +295,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                 padding: EdgeInsets.zero,
                 count: count,
                 anchor: useAnchor ? anchor : null,
-                anchorPosition: enoughBefore ? fraction : 0,
+                anchorPosition: fraction,
                 row: row,
               ),
             ),

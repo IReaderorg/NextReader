@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -16,11 +17,15 @@ enum ChapterAction {
   remove,
 }
 
+enum _SelectionAction { invert, between }
+
 AppBar chapterSelectionBar(
   BuildContext context, {
   required int count,
   required bool busy,
   bool loading = false,
+  int? visibleCount,
+  VoidCallback? onRange,
   required VoidCallback close,
   required VoidCallback selectAll,
   required VoidCallback invert,
@@ -28,7 +33,13 @@ AppBar chapterSelectionBar(
 }) {
   final strings = context.l10n;
   final canSelect = !busy && !loading;
+  final compact = MediaQuery.sizeOf(context).width < 400 ||
+      MediaQuery.textScalerOf(context).scale(16) > 20;
+  final scope = visibleCount == null
+      ? MaterialLocalizations.of(context).selectedRowCountTitle(count)
+      : strings.bookFlowSelectionScope(count, visibleCount);
   return AppBar(
+    titleSpacing: Space.xs,
     leading: IconButton(
       tooltip: strings.deselectAll,
       icon: const Icon(Icons.close_rounded),
@@ -36,11 +47,19 @@ AppBar chapterSelectionBar(
     ),
     title: Semantics(
       liveRegion: true,
-      label: MaterialLocalizations.of(context).selectedRowCountTitle(count),
+      label: scope,
       excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(strings.formatNumber(count)),
+      child: Tooltip(
+        message: scope,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            visibleCount == null
+                ? strings.formatNumber(count)
+                : '${strings.formatNumber(count)} / ${strings.formatNumber(visibleCount)}',
+            textDirection: TextDirection.ltr,
+          ),
+        ),
       ),
     ),
     actions: [
@@ -49,16 +68,46 @@ AppBar chapterSelectionBar(
         icon: const Icon(Icons.select_all_rounded),
         onPressed: canSelect ? selectAll : null,
       ),
-      IconButton(
-        tooltip: strings.invertSelection,
-        icon: const Icon(Icons.flip_to_back_rounded),
-        onPressed: canSelect ? invert : null,
-      ),
-      IconButton(
-        tooltip: strings.selectBetween,
-        icon: const Icon(Icons.unfold_more_rounded),
-        onPressed: canSelect && count >= 2 ? between : null,
-      ),
+      if (onRange != null)
+        IconButton(
+          tooltip: strings.bookFlowSelectRange,
+          icon: const Icon(Icons.linear_scale_rounded),
+          onPressed: canSelect ? onRange : null,
+        ),
+      if (compact)
+        PopupMenuButton<_SelectionAction>(
+          enabled: canSelect,
+          onSelected: (action) {
+            if (action == _SelectionAction.invert) {
+              invert();
+            } else {
+              between();
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: _SelectionAction.invert,
+              child: Text(strings.invertSelection),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.between,
+              enabled: count >= 2,
+              child: Text(strings.selectBetween),
+            ),
+          ],
+        )
+      else ...[
+        IconButton(
+          tooltip: strings.invertSelection,
+          icon: const Icon(Icons.flip_to_back_rounded),
+          onPressed: canSelect ? invert : null,
+        ),
+        IconButton(
+          tooltip: strings.selectBetween,
+          icon: const Icon(Icons.unfold_more_rounded),
+          onPressed: canSelect && count >= 2 ? between : null,
+        ),
+      ],
     ],
   );
 }
@@ -195,6 +244,8 @@ class ChapterRow extends StatelessWidget {
     this.highlight,
     this.matchNumber = false,
     this.showUpload = false,
+    this.showFetched = false,
+    this.linkedBook = false,
     this.extend,
     required this.open,
     required this.select,
@@ -205,7 +256,7 @@ class ChapterRow extends StatelessWidget {
   final bool current, mapped, selected, selecting, numbersOnly;
   final VoidCallback? open, select, transfer, extend;
   final RegExp? highlight;
-  final bool matchNumber, showUpload;
+  final bool matchNumber, showUpload, showFetched, linkedBook;
 
   Widget _label(BuildContext context, String label, bool activeCurrent) {
     final theme = Theme.of(context);
@@ -266,27 +317,20 @@ class ChapterRow extends StatelessWidget {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
-    // Keep availability and bookmarks readable without relying on color.
-    final upload = info.uploadedAtMs;
-    final status = [
-      if (showUpload &&
-          upload != null &&
-          upload > 0 &&
-          upload <= 253402300799999)
-        MaterialLocalizations.of(context)
-            .formatCompactDate(DateTime.fromMillisecondsSinceEpoch(upload)),
-      if (info.bookmarked) strings.bookmarked,
-      if (info.wasRead) strings.read,
-      if (info.available)
-        strings.offline
-      else if (mapped)
-        strings.online
-      else
-        strings.noChapters,
-    ];
-    final label = info.title.isEmpty || (numbersOnly && (highlight == null || matchNumber))
-        ? strings.bookOrdinal(number)
-        : info.title;
+    final seconds = info.addedAt;
+    final timestamp = showUpload
+        ? info.uploadedAtMs
+        : showFetched && seconds.isFinite && seconds > 0 && seconds <= 253402300799
+        ? (seconds * 1000).round()
+        : null;
+    final date = timestamp != null && timestamp > 0 && timestamp <= 253402300799999
+        ? MaterialLocalizations.of(context).formatCompactDate(
+            DateTime.fromMillisecondsSinceEpoch(timestamp),
+          )
+        : null;
+    final ordinalOnly = info.title.isEmpty ||
+        (numbersOnly && (highlight == null || matchNumber));
+    final label = ordinalOnly ? strings.bookOrdinal(number) : info.title;
     final activeCurrent = !selecting && current;
     final accent = activeCurrent
         ? colors.onPrimaryContainer
@@ -311,7 +355,7 @@ class ChapterRow extends StatelessWidget {
           child: Icon(Icons.menu_book_rounded, size: 19, color: colors.onPrimary),
         );
       }
-      if (numbersOnly) return null;
+      if (ordinalOnly) return null;
       return SizedBox(
         width: 34,
         child: Center(
@@ -326,6 +370,24 @@ class ChapterRow extends StatelessWidget {
       );
     }
 
+    final availability = info.available
+        ? strings.offline
+        : mapped
+        ? strings.online
+        : strings.bookFlowMissingChapter;
+    final unmatched = linkedBook && !mapped;
+    final statusStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: accent,
+    );
+    final details = [
+      if (date != null) date,
+      availability,
+      if (unmatched) strings.bookFlowUnmapped,
+    ];
+
+    // Keep the entire subtitle available to the row's long-press gesture.
+    Widget statusIcon(IconData icon) => Icon(icon, size: 16, color: accent);
+
     Widget tile(FocusNode row) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: ListTile(
@@ -339,22 +401,51 @@ class ChapterRow extends StatelessWidget {
         selected: selecting ? selected : current,
         selectedTileColor: selecting ? colors.secondaryContainer : colors.primaryContainer,
         selectedColor: accent,
-        title: _label(context, label, activeCurrent),
-        subtitle: Row(
-          children: [
-            if (info.bookmarked && (mapped || selecting)) ...[
-              Icon(Icons.bookmark_rounded, size: 14, color: accent),
-              const SizedBox(width: Space.xs),
+        title: !ordinalOnly && (selecting || activeCurrent)
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    flex: 1,
+                    fit: FlexFit.loose,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        number,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Flexible(flex: 4, child: _label(context, label, activeCurrent)),
+                ],
+              )
+            : _label(context, label, activeCurrent),
+        subtitle: Semantics(
+          excludeSemantics: true,
+          label: [
+            if (date != null) showUpload ? strings.bookDateUploaded : strings.shelfDateFetched,
+            ...details,
+            if (info.wasRead) strings.read,
+            if (info.bookmarked) strings.bookmarked,
+          ].join(' · '),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.xs,
+            runSpacing: Space.xs,
+            children: [
+              if (info.wasRead) statusIcon(Icons.done_rounded),
+              if (info.bookmarked) statusIcon(Icons.bookmark_rounded),
+              if (!info.available && !mapped)
+                statusIcon(Icons.error_outline_rounded)
+              else if (info.available && (!mapped || selecting))
+                statusIcon(Icons.offline_pin_outlined),
+              if (unmatched) statusIcon(Icons.link_off_rounded),
+              Text(details.join(' · '), style: statusStyle),
             ],
-            Expanded(
-              child: Text(
-                status.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: accent),
-              ),
-            ),
-          ],
+          ),
         ),
         leading: leading(),
         trailing: selecting
@@ -367,8 +458,6 @@ class ChapterRow extends StatelessWidget {
                 ),
                 onPressed: transfer,
               )
-            : info.bookmarked
-            ? Icon(Icons.bookmark_rounded, color: activeCurrent ? accent : colors.primary)
             : null,
         onTap: selecting ? select : open,
         onLongPress: extend ?? select,
@@ -378,7 +467,13 @@ class ChapterRow extends StatelessWidget {
     return SelectionShortcut(
       selected: selected,
       onSelect: select,
-      builder: tile,
+      builder: (row) => CallbackShortcuts(
+        bindings: {
+          if (extend != null)
+            const SingleActivator(LogicalKeyboardKey.enter, shift: true): extend!,
+        },
+        child: tile(row),
+      ),
     );
   }
 }

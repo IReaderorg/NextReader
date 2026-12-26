@@ -111,6 +111,7 @@ class ChapterTools extends StatelessWidget {
     required this.onDownload,
     required this.onLocate,
     this.onFirstUnread,
+    this.onJump,
     required this.active,
   });
   final ChapterView view;
@@ -121,7 +122,7 @@ class ChapterTools extends StatelessWidget {
   final ValueChanged<String>? onSubmit;
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
-  final VoidCallback? onDownload, onLocate, onFirstUnread;
+  final VoidCallback? onDownload, onLocate, onFirstUnread, onJump;
   final bool active;
 
   @override
@@ -182,6 +183,25 @@ class ChapterTools extends StatelessWidget {
                 ],
               ),
             ),
+            if (customOrder || search != null)
+              ActionChip(
+                avatar: Icon(
+                  view.descending ? Icons.arrow_downward : Icons.arrow_upward,
+                  size: 18,
+                  semanticLabel: view.descending
+                      ? strings.descending
+                      : strings.ascending,
+                ),
+                label: Text(
+                  _orderLabel(strings, view.order),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                tooltip: view.descending ? strings.ascending : strings.descending,
+                onPressed: active
+                    ? () => onView(view.copyWith(descending: !view.descending))
+                    : null,
+              ),
             Wrap(
               children: [
                 if (onDownload != null)
@@ -190,6 +210,12 @@ class ChapterTools extends StatelessWidget {
                   tool(strings.findCurrentChapter, Icons.my_location_rounded, onLocate),
                 if (onFirstUnread != null)
                   tool(strings.bookJumpFirstUnread, Icons.mark_chat_unread_outlined, onFirstUnread),
+                if (onJump != null)
+                  tool(
+                    strings.bookFlowJump,
+                    Icons.numbers_rounded,
+                    visibleCount == 0 ? null : onJump,
+                  ),
                 tool(
                   search == null ? strings.searchChapters : strings.closeSearch,
                   search == null ? Icons.search_rounded : Icons.search_off_rounded,
@@ -228,7 +254,8 @@ class ChapterTools extends StatelessWidget {
                   borderRadius: Space.control,
                 ),
                 prefixIcon: const Icon(Icons.search_rounded),
-                hintText: strings.searchChapters,
+                labelText: strings.searchChapters,
+                hintText: strings.bookFlowChapterSearchHint,
                 hintMaxLines: 4,
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: search!,
@@ -249,31 +276,12 @@ class ChapterTools extends StatelessWidget {
               ),
             ),
           ),
-        if (customOrder || view.filters.isNotEmpty)
+        if (view.filters.isNotEmpty)
           Wrap(
             spacing: Space.sm,
             runSpacing: Space.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (customOrder)
-                ActionChip(
-                  avatar: Icon(
-                    view.descending ? Icons.arrow_downward : Icons.arrow_upward,
-                    size: 18,
-                    semanticLabel: view.descending
-                        ? strings.descending
-                        : strings.ascending,
-                  ),
-                  label: Text(
-                    _orderLabel(strings, view.order),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  tooltip: view.descending ? strings.ascending : strings.descending,
-                  onPressed: active
-                      ? () => onView(view.copyWith(descending: !view.descending))
-                      : null,
-                ),
               for (final filter in view.filters.entries)
                 InputChip(
                   key: ValueKey(filter.key),

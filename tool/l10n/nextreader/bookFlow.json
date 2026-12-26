@@ -82,5 +82,83 @@
     "es": "Al menos {0} h",
     "fa": "حداقل {0} ساعت",
     "ar": "{0} ساعة على الأقل"
+  },
+  "bookFlow.jump": {
+    "en": "Go to chapter",
+    "es": "Ir al capítulo",
+    "fa": "رفتن به فصل",
+    "ar": "الانتقال إلى فصل"
+  },
+  "bookFlow.selectRange": {
+    "en": "Select range",
+    "es": "Seleccionar intervalo",
+    "fa": "انتخاب بازه",
+    "ar": "تحديد نطاق"
+  },
+  "bookFlow.chapterSearchHint": {
+    "en": "Search by title or original position (#12)",
+    "es": "Buscar por título o posición original (#12)",
+    "fa": "جستجو بر اساس عنوان یا شمارهٔ اصلی (#12)",
+    "ar": "البحث بالعنوان أو الموضع الأصلي (#12)"
+  },
+  "bookFlow.missingChapter": {
+    "en": "Missing offline text",
+    "es": "Texto sin conexión no disponible",
+    "fa": "متن آفلاین موجود نیست",
+    "ar": "النص غير متاح دون اتصال"
+  },
+  "bookFlow.unmapped": {
+    "en": "No source match",
+    "es": "Sin correspondencia en la fuente",
+    "fa": "بدون تطابق در منبع",
+    "ar": "لا يوجد تطابق في المصدر"
+  },
+  "bookFlow.selectionScope": {
+    "en": "{0} selected · {1} visible",
+    "es": "Seleccionados: {0} · Visibles: {1}",
+    "fa": "انتخاب‌شده: {0} · قابل مشاهده: {1}",
+    "ar": "المحدد: {0} · الظاهر: {1}"
+  },
+  "bookFlow.originalNumber": {
+    "en": "Original chapter number",
+    "es": "Número de capítulo original",
+    "fa": "شمارهٔ اصلی فصل",
+    "ar": "رقم الفصل الأصلي"
+  },
+  "bookFlow.hiddenChapter": {
+    "en": "This chapter is hidden by the current search or filters.",
+    "es": "La búsqueda o los filtros actuales ocultan este capítulo.",
+    "fa": "جستجو یا فیلترهای فعلی این فصل را پنهان کرده‌اند.",
+    "ar": "هذا الفصل مخفي بسبب البحث أو عوامل التصفية الحالية."
+  },
+  "bookFlow.rangeHint": {
+    "en": "Enter original chapter numbers. The visible chapters between them will be added to your selection in the order shown.",
+    "es": "Introduce los números originales de los capítulos. Los capítulos visibles entre ambos se añadirán a tu selección en el orden mostrado.",
+    "fa": "شمارهٔ اصلی فصل‌ها را وارد کنید. فصل‌های قابل مشاهده در این بازه به ترتیب نمایش به انتخاب شما افزوده می‌شوند.",
+    "ar": "أدخل أرقام الفصول الأصلية. ستُضاف الفصول الظاهرة ضمن النطاق إلى تحديدك بترتيب عرضها."
+  },
+  "bookFlow.rangeCount": {
+    "en": "In range: {0} of {1} visible",
+    "es": "En el intervalo: {0} de {1} visibles",
+    "fa": "در بازه: {0} از {1} فصل قابل مشاهده",
+    "ar": "ضمن النطاق: {0} من {1} ظاهر"
+  },
+  "bookFlow.visibleCount": {
+    "en": "Visible chapters: {0} of {1}",
+    "es": "Capítulos visibles: {0} de {1}",
+    "fa": "فصل‌های قابل مشاهده: {0} از {1}",
+    "ar": "الفصول الظاهرة: {0} من {1}"
+  },
+  "bookFlow.listChanged": {
+    "en": "The chapter list changed. Review the selection and try again.",
+    "es": "La lista de capítulos ha cambiado. Revisa la selección e inténtalo de nuevo.",
+    "fa": "فهرست فصل‌ها تغییر کرد. انتخاب خود را بررسی و دوباره تلاش کنید.",
+    "ar": "تغيّرت قائمة الفصول. راجع التحديد وحاول مرة أخرى."
+  },
+  "bookFlow.previousScope": {
+    "en": "Mark chapters 1–{0} as read in the original order? This includes unselected chapters, even if hidden.",
+    "es": "¿Marcar como leídos los capítulos del 1 al {0} en el orden original? Se incluyen capítulos sin seleccionar, aunque estén ocultos.",
+    "fa": "فصل‌های ۱ تا {0} به ترتیب اصلی به‌عنوان خوانده‌شده علامت‌گذاری شوند؟ این کار شامل فصل‌های انتخاب‌نشده، حتی فصل‌های پنهان، می‌شود.",
+    "ar": "هل تريد وضع علامة مقروء على الفصول من ١ إلى {0} بالترتيب الأصلي؟ يشمل ذلك الفصول غير المحددة حتى لو كانت مخفية."
   }
 }

@@ -298,11 +298,19 @@ final class ChapterSelection extends ShelfSelection {
     final start = visible.indexOf(indices.last);
     final end = visible.indexOf(target);
     if (start < 0 || end < 0) return;
+    addRange(visible, start, end);
+  }
+
+  /// Both endpoints are positions in the visible order, not source indices.
+  void addRange(List<int> visible, int start, int end) {
     final step = start < end ? 1 : -1;
     for (var i = start; i != end; i += step) {
       indices.add(visible[i]);
     }
-    indices.add(target);
+    // The endpoint anchors the next range even if already selected.
+    indices
+      ..remove(visible[end])
+      ..add(visible[end]);
   }
 
   /// IReader includes the furthest selected chapter and every earlier ordinal.

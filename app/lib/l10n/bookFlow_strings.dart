@@ -75,4 +75,73 @@ extension BookFlowStrings on AppStrings {
     'At least {0} h',
     [formatNumber(hours)],
   );
+
+  String get bookFlowJump => _text(
+    'bookFlow.jump',
+    'Go to chapter',
+  );
+
+  String get bookFlowSelectRange => _text(
+    'bookFlow.selectRange',
+    'Select range',
+  );
+
+  String get bookFlowChapterSearchHint => _text(
+    'bookFlow.chapterSearchHint',
+    'Search by title or original position (#12)',
+  );
+
+  String get bookFlowMissingChapter => _text(
+    'bookFlow.missingChapter',
+    'Missing offline text',
+  );
+
+  String get bookFlowUnmapped => _text(
+    'bookFlow.unmapped',
+    'No source match',
+  );
+
+  String bookFlowSelectionScope(int selected, int visible) => _text(
+    'bookFlow.selectionScope',
+    '{0} selected · {1} visible',
+    [formatNumber(selected), formatNumber(visible)],
+  );
+
+  String get bookFlowOriginalNumber => _text(
+    'bookFlow.originalNumber',
+    'Original chapter number',
+  );
+
+  String get bookFlowHiddenChapter => _text(
+    'bookFlow.hiddenChapter',
+    'This chapter is hidden by the current search or filters.',
+  );
+
+  String get bookFlowRangeHint => _text(
+    'bookFlow.rangeHint',
+    'Enter original chapter numbers. The visible chapters between them will be added to your selection in the order shown.',
+  );
+
+  String bookFlowRangeCount(int count, int visible) => _text(
+    'bookFlow.rangeCount',
+    'In range: {0} of {1} visible',
+    [formatNumber(count), formatNumber(visible)],
+  );
+
+  String bookFlowVisibleCount(int visible, int total) => _text(
+    'bookFlow.visibleCount',
+    'Visible chapters: {0} of {1}',
+    [formatNumber(visible), formatNumber(total)],
+  );
+
+  String get bookFlowListChanged => _text(
+    'bookFlow.listChanged',
+    'The chapter list changed. Review the selection and try again.',
+  );
+
+  String bookFlowPreviousScope(int last) => _text(
+    'bookFlow.previousScope',
+    'Mark chapters 1–{0} as read in the original order? This includes unselected chapters, even if hidden.',
+    [formatNumber(last)],
+  );
 }
