@@ -26,7 +26,6 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
     private lateinit var policy: DownloadPolicy
     private lateinit var selected: Network
     private var device = ""
-    private var visible = false
 
     private val power = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = interrupt()
@@ -85,10 +84,9 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
             !accepts(manager.getNetworkCapabilities(selected)) ||
             (policy.wifi && manager.getLinkProperties(selected)?.interfaceName != device)
         ) return false
-        if (!visible) {
-            runCatching { alerts.progress(policy, run) }
-            visible = true
-        }
+        // Reconcile progress at the existing bounded native checkpoints.
+        // Quiet hours and OS permission can change during a single slice.
+        if (policy.progress) runCatching { alerts.progress(policy, run) }
         true
     }.getOrDefault(false)
 
@@ -151,8 +149,8 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
                 if (done && !stopped.get() && DownloadSchedule.active.accepts(run) &&
                     policy == DownloadSchedule.policy(applicationContext)
                 ) {
-                    alerts.complete(policy)
-                } else if (visible) alerts.clear()
+                    alerts.complete(policy, run)
+                } else alerts.clearProgress()
             }
             DownloadSchedule.active.release(run)
         }

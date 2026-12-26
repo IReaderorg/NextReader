@@ -27,6 +27,9 @@ internal class DownloadNotifications(private val context: Context) {
     }
 
     private val manager = NotificationManagerCompat.from(context)
+    // This instance belongs to one worker. A suppressed progress post never
+    // replaces the previous completion, so cleanup must leave that alert alone.
+    private var progressVisible = false
 
     fun allowed(): Boolean = runCatching {
         manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -34,7 +37,14 @@ internal class DownloadNotifications(private val context: Context) {
     }.getOrDefault(false)
 
     fun clear() {
-        runCatching { manager.cancel(ID) }
+        runCatching {
+            manager.cancel(ID)
+            progressVisible = false
+        }
+    }
+
+    fun clearProgress() {
+        if (progressVisible) clear()
     }
 
     // A previous process may have died before its worker's finally block.
@@ -71,15 +81,18 @@ internal class DownloadNotifications(private val context: Context) {
         runCatching { manager.cancel(LIBRARY_ID) }
     }
 
-    @SuppressLint("MissingPermission")
     fun library(channel: String, done: String) {
         if (canPost()) runCatching {
-            manager.notify(LIBRARY_ID, notification(channel).setContentTitle(done).setAutoCancel(true).build())
+            show(LIBRARY_ID, notification(channel).setContentTitle(done).setAutoCancel(true))
         }
     }
 
     fun progress(policy: DownloadPolicy, run: Long) {
-        if (!policy.progress || !canPost()) return
+        if (!policy.progress || !canPost()) {
+            clearProgress()
+            return
+        }
+        if (progressVisible) return
         val pause = PendingIntent.getBroadcast(
             context, ID,
             // Extras are ignored when Android matches a PendingIntent.
@@ -87,7 +100,8 @@ internal class DownloadNotifications(private val context: Context) {
                 .setAction("${context.packageName}.downloads.pause.$run").putExtra("run", run),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        show(
+        progressVisible = show(
+            ID,
             notification(policy.labels.channel)
                 .setContentTitle(policy.labels.running)
                 .setProgress(0, 0, true)
@@ -95,22 +109,31 @@ internal class DownloadNotifications(private val context: Context) {
                 // Allow the two-minute native slice and its cleanup to finish.
                 .setTimeoutAfter(180_000L)
                 .addAction(R.drawable.nextreader, policy.labels.pause, pause),
+            run,
         )
     }
 
-    fun complete(policy: DownloadPolicy) {
+    fun complete(policy: DownloadPolicy, run: Long) {
         if (policy.complete && canPost()) {
-            runCatching {
-                show(notification(policy.labels.channel).setContentTitle(policy.labels.done).setAutoCancel(true))
-            }.onFailure { clear() }
-        } else clear()
+            val posted = runCatching {
+                show(ID, notification(policy.labels.channel).setContentTitle(policy.labels.done)
+                    .setAutoCancel(true), run)
+            }.getOrDefault(false)
+            if (posted) {
+                progressVisible = false
+                return
+            }
+        }
+        clearProgress()
     }
 
     @SuppressLint("MissingPermission")
-    private fun show(builder: NotificationCompat.Builder) {
-        // Permission and channel state can change after the initial check.
-        if (canPost()) runCatching { manager.notify(ID, builder.build()) }.onFailure { clear() }
-        else clear()
+    private fun show(id: Int, builder: NotificationCompat.Builder, run: Long? = null): Boolean {
+        val notice = builder.build()
+        // Channel creation and building can race with a permission or policy change.
+        if (!canPost() || (run != null && !DownloadSchedule.active.accepts(run))) return false
+        manager.notify(id, notice)
+        return true
     }
 
     private fun notification(channel: String): NotificationCompat.Builder {
