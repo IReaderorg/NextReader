@@ -8,6 +8,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import 'theme.dart';
 import 'chapter_body.dart' show ReadingScope;
+import 'motion.dart' show activeMotion;
 
 /// Switch tabs immediately. Move the incoming surface only, keeping one
 /// active focus tree, one Back handler and one set of list subscriptions.
@@ -27,19 +28,15 @@ class ReaderTabTransition extends StatefulWidget {
 
 class _ReaderTabTransitionState extends State<ReaderTabTransition>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 155),
-    value: 1,
-  );
+  AnimationController? _controller;
   Animation<Offset> _offset = const AlwaysStoppedAnimation(Offset.zero);
   bool _animated = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _animated = !MediaQuery.disableAnimationsOf(context) && TickerMode.of(context);
-    if (!_animated && _controller.isAnimating) _controller.value = 1;
+    _animated = activeMotion(context);
+    if (!_animated && _controller?.isAnimating == true) _controller!.value = 1;
   }
 
   @override
@@ -47,18 +44,23 @@ class _ReaderTabTransitionState extends State<ReaderTabTransition>
     super.didUpdateWidget(oldWidget);
     if (widget.selected == oldWidget.selected || !_animated) return;
     final forward = widget.selected.index > oldWidget.selected.index;
-    _offset = _controller.drive(
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 155),
+      value: 1,
+    );
+    _offset = controller.drive(
       Tween<Offset>(
         begin: Offset(forward ? .022 : -.022, 0),
         end: Offset.zero,
       ).chain(CurveTween(curve: Curves.easeOutCubic)),
     );
-    _controller.forward(from: 0);
+    controller.forward(from: 0);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -125,9 +127,13 @@ class ReaderNavigation extends StatefulWidget {
   State<ReaderNavigation> createState() => _ReaderNavigationState();
 }
 
-class _ReaderNavigationState extends State<ReaderNavigation> {
+class _ReaderNavigationState extends State<ReaderNavigation>
+    with SingleTickerProviderStateMixin {
   ReaderTab? _previous;
   Timer? _window;
+  AnimationController? _indicator;
+  Map<ReaderTab, double> _from = const {};
+  bool _animated = false;
 
   void _clear() {
     _window?.cancel();
@@ -136,14 +142,40 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animated = activeMotion(context);
+    if (!_animated) {
+      if (_indicator?.isAnimating == true) _indicator!.value = 1;
+      _from = const {};
+    }
+  }
+
+  @override
   void didUpdateWidget(ReaderNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selected != _previous || widget.onShortcut == null) _clear();
+    if (!_animated || widget.selected == oldWidget.selected) return;
+    final controller = _indicator ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+      value: 1,
+    );
+    // Sample an interrupted fade once per selection. Rapid taps continue
+    // from the visible strengths without bringing back a previous highlight.
+    final t = Curves.easeOutCubic.transform(controller.value);
+    _from = {
+      for (final item in ReaderTab.values)
+        item: (_from[item] ?? 0.0) * (1.0 - t) +
+            (item == oldWidget.selected ? t : 0.0),
+    };
+    controller.forward(from: 0);
   }
 
   @override
   void dispose() {
     _clear();
+    _indicator?.dispose();
     super.dispose();
   }
 
@@ -178,8 +210,6 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     final showLabels = widget.rail
         ? !small || (size.height >= 340 && labelSize <= 18)
         : labelSize <= 18 && size.height >= 360;
-    final reduced = MediaQuery.disableAnimationsOf(context) ||
-        settings?.reduceMotion == true;
     final contrast = MediaQuery.highContrastOf(context) ||
         colors.surface == colors.surfaceContainerHighest;
     final destinations = [
@@ -190,7 +220,6 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
             item,
             showLabels: showLabels,
             compact: small,
-            reduced: reduced,
             contrast: contrast,
             feedback: settings?.hapticsDisabled != true,
           ),
@@ -250,12 +279,36 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
     );
   }
 
+  Widget _highlight(ReaderTab item, Color color, Widget icon) {
+    final target = widget.selected == item ? 1.0 : 0.0;
+    final start = _from[item] ?? target;
+    final controller = _indicator;
+    final pill = BoxDecoration(color: color, borderRadius: Space.pill);
+    if (controller == null || !controller.isAnimating || start == target) {
+      return target == 0 ? icon : DecoratedBox(decoration: pill, child: icon);
+    }
+    // Only the pill's opacity changes. Its icon, label and touch target
+    // keep their layout throughout the animation.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FadeTransition(
+          opacity: controller.drive(
+            Tween<double>(begin: start, end: target)
+                .chain(CurveTween(curve: Curves.easeOutCubic)),
+          ),
+          child: DecoratedBox(decoration: pill),
+        ),
+        icon,
+      ],
+    );
+  }
+
   Widget _destination(
     BuildContext context,
     ReaderTab item, {
     required bool showLabels,
     required bool compact,
-    required bool reduced,
     required bool contrast,
     required bool feedback,
   }) {
@@ -301,21 +354,17 @@ class _ReaderNavigationState extends State<ReaderNavigation> {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    AnimatedContainer(
+                    SizedBox(
                       width: widget.rail ? 56 : 64,
                       height: 32,
-                      duration: reduced
-                          ? Duration.zero
-                          : const Duration(milliseconds: 150),
-                      curve: Curves.easeOutCubic,
-                      decoration: BoxDecoration(
-                        color: active ? indicator : indicator.withValues(alpha: 0),
-                        borderRadius: Space.pill,
-                      ),
-                      child: Icon(
-                        active ? item.icon : item._outline,
-                        size: 24,
-                        color: active ? selectedIcon : colors.onSurfaceVariant,
+                      child: _highlight(
+                        item,
+                        indicator,
+                        Icon(
+                          active ? item.icon : item._outline,
+                          size: 24,
+                          color: active ? selectedIcon : colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                     if (showLabels) ...[

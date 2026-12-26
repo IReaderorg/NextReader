@@ -133,6 +133,7 @@ class _NextReaderState extends State<NextReader> {
     settings.languageTag,
     settings.reduceMotion,
     settings.pluginThemeKey,
+    settings.pluginThemeKey == null ? null : services.plugins?.library?.revision,
     settings.hapticsDisabled,
     settings.trueBlackMode,
     settings.materialYou,
@@ -147,9 +148,32 @@ class _NextReaderState extends State<NextReader> {
   late final _themeChanges = Listenable.merge([
     _appearance,
     _systemLocale,
-    services.plugins,
   ]);
   bool _watchingAccents = false;
+
+  void _pluginAppearanceChanged() {
+    if (settings.pluginThemeKey != null) _appearance.value = _appearanceKey;
+  }
+
+  // Restoring optional plugins after the first frame should only notify their
+  // consumers. Keep the navigator and app theme stable unless a theme is in use.
+  Widget _withPlugins(Widget application) {
+    final controller = services.plugins;
+    Widget provide(Widget child) => PluginScope(
+      controller: controller,
+      configure: _configurePlugin,
+      openSource: _openPluginSource,
+      enabled: controller?.enabled ?? const [],
+      child: child,
+    );
+
+    if (controller == null) return provide(application);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (_, child) => provide(child!),
+      child: application,
+    );
+  }
 
   void _settingsChanged() {
     _sourcePrivacyChanged();
@@ -166,6 +190,7 @@ class _NextReaderState extends State<NextReader> {
   void initState() {
     super.initState();
     settings.addListener(_settingsChanged);
+    services.plugins?.addListener(_pluginAppearanceChanged);
     widget.security?.addListener(_sourcePrivacyChanged);
     _settingsChanged();
     if (settings.pluginThemeKey != null) {
@@ -283,6 +308,7 @@ class _NextReaderState extends State<NextReader> {
   @override
   void dispose() {
     settings.removeListener(_settingsChanged);
+    services.plugins?.removeListener(_pluginAppearanceChanged);
     _appearance.dispose();
     widget.security?.removeListener(_sourcePrivacyChanged);
     _revokeAccess();
@@ -307,87 +333,82 @@ class _NextReaderState extends State<NextReader> {
           activity: activity,
           child: ReadingScope(
             preferences: settings,
-            child: ListenableBuilder(
+            child: _withPlugins(ListenableBuilder(
               listenable: _themeChanges,
-              builder: (context, _) {
+              child: _started
+                  ? ScaffoldMessenger(
+                      child: AppUpdateNotice(
+                        child: _Home(
+                          key: _home,
+                          library: widget.library,
+                          settings: settings,
+                        ),
+                      ),
+                    )
+                  : OnboardingScreen(
+                      settings: settings,
+                      repository: widget.storage!,
+                      onComplete: () => setState(() => _started = true),
+                    ),
+              builder: (context, home) {
                 final palette = settings.palette;
                 final reduced = settings.reduceMotion ||
                     MediaQuery.disableAnimationsOf(context);
                 final selected = AppStrings.localeFor(settings.languageTag);
                 final locale = selected ?? _systemLocale.locale;
                 final brightness = MediaQuery.platformBrightnessOf(context);
-                return PluginScope(
-                  controller: services.plugins,
-                  configure: _configurePlugin,
-                  openSource: _openPluginSource,
-                  enabled: services.plugins?.enabled ?? const [],
-                  child: MaterialApp(
-                    onGenerateTitle: (context) => context.l10n.appHomeTitle,
-                    navigatorKey: challengeNavigatorKey,
-                    locale: selected,
-                    supportedLocales: AppStrings.supportedLocales,
-                    localizationsDelegates: AppStrings.delegates,
-                    localeListResolutionCallback: AppStrings.resolve,
-                    debugShowCheckedModeBanner: false,
-                    theme: ReaderDesign.theme(
-                      palette,
+                return MaterialApp(
+                  onGenerateTitle: (context) => context.l10n.appHomeTitle,
+                  navigatorKey: challengeNavigatorKey,
+                  locale: selected,
+                  supportedLocales: AppStrings.supportedLocales,
+                  localizationsDelegates: AppStrings.delegates,
+                  localeListResolutionCallback: AppStrings.resolve,
+                  debugShowCheckedModeBanner: false,
+                  theme: ReaderDesign.theme(
+                    palette,
+                    brightness,
+                    pluginScheme: services.plugins?.theme(
+                      settings.pluginThemeKey,
                       brightness,
-                      pluginScheme: services.plugins?.theme(
-                        settings.pluginThemeKey,
-                        brightness,
-                      ),
-                      disableFeedback: settings.hapticsDisabled,
-                      locale: locale,
-                      trueBlack: settings.trueBlackMode,
-                      systemAccents: settings.materialYou
-                          ? settings.systemAccents
-                          : null,
-                      appFamily: settings.appFontFamily(settings.appTypeface),
-                      customToolbar: settings.customToolbarColor == null
-                          ? null
-                          : Color(settings.customToolbarColor!),
-                      customPrimary: settings.customPrimaryColor == null
-                          ? null
-                          : Color(settings.customPrimaryColor!),
-                      customSecondary: settings.customSecondaryColor == null
-                          ? null
-                          : Color(settings.customSecondaryColor!),
                     ),
-                    themeAnimationDuration: reduced
-                        ? Duration.zero
-                        : kThemeAnimationDuration,
-                    builder: (context, child) {
-                      final screen = reduced
-                          ? MediaQuery(
-                              data: MediaQuery.of(context)
-                                  .copyWith(disableAnimations: true),
-                              child: child!,
-                            )
-                          : child!;
-                      final security = widget.security;
-                      return security == null
-                          ? screen
-                          : PrivacyGate(controller: security, child: screen);
-                    },
-                    home: _started
-                        ? ScaffoldMessenger(
-                            child: AppUpdateNotice(
-                              child: _Home(
-                                key: _home,
-                                library: widget.library,
-                                settings: settings,
-                              ),
-                            ),
-                          )
-                        : OnboardingScreen(
-                            settings: settings,
-                            repository: widget.storage!,
-                            onComplete: () => setState(() => _started = true),
-                          ),
+                    disableFeedback: settings.hapticsDisabled,
+                    locale: locale,
+                    trueBlack: settings.trueBlackMode,
+                    systemAccents: settings.materialYou
+                        ? settings.systemAccents
+                        : null,
+                    appFamily: settings.appFontFamily(settings.appTypeface),
+                    customToolbar: settings.customToolbarColor == null
+                        ? null
+                        : Color(settings.customToolbarColor!),
+                    customPrimary: settings.customPrimaryColor == null
+                        ? null
+                        : Color(settings.customPrimaryColor!),
+                    customSecondary: settings.customSecondaryColor == null
+                        ? null
+                        : Color(settings.customSecondaryColor!),
                   ),
+                  themeAnimationDuration: reduced
+                      ? Duration.zero
+                      : kThemeAnimationDuration,
+                  builder: (context, child) {
+                    final screen = reduced
+                        ? MediaQuery(
+                            data: MediaQuery.of(context)
+                                .copyWith(disableAnimations: true),
+                            child: child!,
+                          )
+                        : child!;
+                    final security = widget.security;
+                    return security == null
+                        ? screen
+                        : PrivacyGate(controller: security, child: screen);
+                  },
+                  home: home,
                 );
               },
-            ),
+            )),
           ),
         ),
       ),
@@ -463,9 +484,45 @@ class _HomeState extends State<_Home> {
     });
   }
 
+  // Reader sliders, narration and annotation settings share this notifier.
+  // Only the active shelf layout and root Back policy belong to the shell.
+  Record get _shellPreferences => (
+    widget.settings.confirmExit,
+    widget.settings.incognito,
+    shelf: tab == ReaderTab.library
+        ? (
+            widget.settings.shelfView,
+            widget.settings.layout,
+            widget.settings.columns,
+            widget.settings.landscapeColumns,
+            widget.settings.showLibraryFab,
+            widget.settings.maxPerformanceMode,
+          )
+        : null,
+  );
+
+  Record? _lastPreferences;
+
+  void _preferencesChanged() {
+    final next = _shellPreferences;
+    if (_lastPreferences == next) return;
+    setState(() => _lastPreferences = next);
+  }
+
+  @override
+  void didUpdateWidget(_Home oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.settings, widget.settings)) {
+      oldWidget.settings.removeListener(_preferencesChanged);
+      widget.settings.addListener(_preferencesChanged);
+      _fontRequested = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.settings.addListener(_preferencesChanged);
     registerAssetLicenses();
     _deepLinkSub = deepLinkChannel.links.listen((link) {
       unawaited(_handleDeepLink(link));
@@ -492,6 +549,7 @@ class _HomeState extends State<_Home> {
 
   @override
   void dispose() {
+    widget.settings.removeListener(_preferencesChanged);
     _shelfReturn.dispose();
     _updateProgress.dispose();
     unawaited(_deepLinkSub?.cancel());
@@ -1178,9 +1236,7 @@ class _HomeState extends State<_Home> {
 
   @override
   Widget build(BuildContext context) {
-    // Keep shelf, activity, and exit preferences live without rebuilding
-    // the application navigator when a non-theme preference changes.
-    ReadingScope.maybeOf(context);
+    _lastPreferences = _shellPreferences;
     final size = MediaQuery.sizeOf(context);
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);

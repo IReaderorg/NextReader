@@ -13,6 +13,20 @@ void triggerHaptic(BuildContext context, {bool heavy = false}) {
   );
 }
 
+/// A non-opaque route can leave the underlying page's tickers enabled.
+/// Don't run decorative transitions behind a picker or dialog.
+bool activeMotion(BuildContext context, {bool loading = false}) {
+  if (MediaQuery.disableAnimationsOf(context) ||
+      !TickerMode.of(context) ||
+      ModalRoute.isCurrentOf(context) == false) {
+    return false;
+  }
+  final preferences = ReadingScope.maybeOf(context);
+  return loading
+      ? preferences?.staticLoading != true
+      : preferences?.reduceMotion != true;
+}
+
 class LoadingBar extends StatelessWidget {
   const LoadingBar({super.key, this.value});
 
@@ -20,13 +34,12 @@ class LoadingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isStatic =
-        MediaQuery.disableAnimationsOf(context) ||
-        (ReadingScope.maybeOf(context)?.staticLoading ?? false);
+    final animated = value == null && activeMotion(context, loading: true);
+    final bar = LinearProgressIndicator(value: value ?? (animated ? null : 0.35));
     return Semantics(
       label: context.l10n.loading,
-      excludeSemantics: isStatic && value == null,
-      child: LinearProgressIndicator(value: value ?? (isStatic ? 0.35 : null)),
+      excludeSemantics: !animated && value == null,
+      child: animated ? RepaintBoundary(child: bar) : bar,
     );
   }
 }
@@ -38,16 +51,15 @@ class LoadingSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isStatic =
-        MediaQuery.disableAnimationsOf(context) ||
-        (ReadingScope.maybeOf(context)?.staticLoading ?? false);
+    final animated = activeMotion(context, loading: true);
+    final spinner = CircularProgressIndicator(
+      value: animated ? null : 0.72,
+      strokeWidth: strokeWidth,
+    );
     return Semantics(
       label: context.l10n.loading,
-      excludeSemantics: isStatic,
-      child: CircularProgressIndicator(
-        value: isStatic ? 0.72 : null,
-        strokeWidth: strokeWidth,
-      ),
+      excludeSemantics: !animated,
+      child: animated ? RepaintBoundary(child: spinner) : spinner,
     );
   }
 }
