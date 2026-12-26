@@ -253,6 +253,7 @@ pub(super) fn scan(
     } else {
         Vec::new()
     };
+    let fields = super::sqlite::shelf_scan_fields(conn, &query)?;
     let mut scope = ShelfScope::new(query, categories);
     // Both scans follow their primary keys. A streaming merge only holds the
     // memberships for a single book, even if thousands of categories exist.
@@ -262,11 +263,10 @@ pub(super) fn scan(
     let mut pairs = groups.query([grouped]).map_err(db_error)?;
     let mut next = next_pair(&mut pairs)?;
     let mut ids = Vec::new();
-    let fields = shelf_fields(conn)?;
     let projection = if needs_info {
-        with_info(conn, fields, Some((order, completed)))?
+        with_info(conn, &fields, Some((order, completed)))?
     } else {
-        fields.to_owned()
+        fields
     };
     let sql = format!("{projection} ORDER BY id");
     let mut books = conn.prepare(&sql).map_err(db_error)?;

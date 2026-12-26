@@ -123,29 +123,75 @@ pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
 }
 
 macro_rules! book_projection {
+    (organized $(, $field:literal)*) => {
+        book_projection!(
+            "o.archived,o.pinned_order FROM books LEFT JOIN book_organization o ON o.book_id=books.id"
+            $(, $field)*
+        )
+    };
+    (legacy $(, $field:literal)*) => {
+        book_projection!("NULL AS archived,NULL AS pinned_order FROM books" $(, $field)*)
+    };
     ($organization:literal) => {
+        book_projection!(
+            $organization,
+            "title,author",
+            "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0)",
+            "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1)"
+        )
+    };
+    ($organization:literal, $labels:literal, $unread:literal, $downloaded:literal) => {
         concat!(
-            "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,
-            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
-            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1),",
-            $organization
+            "SELECT id,", $labels, ",chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,",
+            $unread, ",", $downloaded, ",", $organization
         )
     };
 }
 
-pub(super) const FIELDS: &str = book_projection!(
-    "o.archived,o.pinned_order FROM books LEFT JOIN book_organization o ON o.book_id=books.id"
-);
+pub(super) const FIELDS: &str = book_projection!(organized);
 
 /// Read-only libraries may predate v37. Decide once per batch.
 pub(super) fn shelf_fields(conn: &Connection) -> Result<&'static str, String> {
     if schema_version(conn, false)? >= 37 {
         Ok(FIELDS)
     } else {
-        Ok(book_projection!(
-            "NULL AS archived,NULL AS pinned_order FROM books"
-        ))
+        Ok(book_projection!(legacy))
     }
+}
+
+/// The ID scan discards its summaries. Resolve exact badge counts separately
+/// when hydrating the visible page, including any off-page resume book.
+pub(super) fn shelf_scan_fields(
+    conn: &Connection,
+    query: &crate::domain::shelf_query::ShelfQuery,
+) -> Result<String, String> {
+    use crate::domain::shelf_query::{ShelfFilter, ShelfOrder};
+
+    let labels = match (query.search.as_deref().is_some_and(|s| !s.is_empty()), query.order) {
+        (true, _) => "title,author",
+        (_, ShelfOrder::Title) => "title,''",
+        (_, ShelfOrder::Author) => "'',author",
+        _ => "'',''",
+    };
+    let smart = query.search.is_none() && query.show_smart;
+    let uses = |filter| query.filters.iter().any(|entry| entry.filter == filter);
+    let unread = if smart || uses(ShelfFilter::InProgress) || query.order == ShelfOrder::Unread {
+        "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0)"
+    } else if uses(ShelfFilter::Unread) || uses(ShelfFilter::Finished) {
+        "EXISTS (SELECT 1 FROM chapters WHERE book_id=books.id AND was_read=0)"
+    } else {
+        "0"
+    };
+    let downloaded = if smart || uses(ShelfFilter::Downloaded) {
+        "EXISTS (SELECT 1 FROM chapters WHERE book_id=books.id AND available=1)"
+    } else {
+        "0"
+    };
+    Ok(if schema_version(conn, false)? >= 37 {
+        format!(book_projection!(organized, "{}", "{}", "{}"), labels, unread, downloaded)
+    } else {
+        format!(book_projection!(legacy, "{}", "{}", "{}"), labels, unread, downloaded)
+    })
 }
 
 pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<BookSummary> {
