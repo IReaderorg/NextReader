@@ -21,6 +21,7 @@ class BookHeader extends StatelessWidget {
     this.tracked = false,
     this.onTrack,
     this.inLibrary = false,
+    this.loading = false,
     this.onOrganize,
     this.offlineStatus,
     this.updatedLabel,
@@ -39,6 +40,7 @@ class BookHeader extends StatelessWidget {
   final int? savedPublicationStatus;
   final bool tracked;
   final bool inLibrary;
+  final bool loading;
   final VoidCallback? onTrack;
   final VoidCallback? onOrganize;
   final String? offlineStatus;
@@ -121,9 +123,10 @@ class BookHeader extends StatelessWidget {
 
   Widget _artwork(BuildContext context, double width) => Semantics(
     label: context.l10n.bookCover,
-    button: true,
+    button: !loading,
+    excludeSemantics: loading,
     child: InkWell(
-      onTap: () => _preview(context),
+      onTap: loading ? null : () => _preview(context),
       borderRadius: Space.control,
       child: ClipRRect(
         borderRadius: Space.control,
@@ -138,10 +141,10 @@ class BookHeader extends StatelessWidget {
 
   Widget _title(BuildContext context, TextStyle? style) => Semantics(
     header: true,
-    button: true,
+    button: !loading,
     child: InkWell(
-      onLongPress: () => copyText(context, title),
-      onTap: () => _showTitle(context),
+      onLongPress: loading ? null : () => copyText(context, title),
+      onTap: loading ? null : () => _showTitle(context),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: Space.target),
         child: Align(
@@ -210,14 +213,17 @@ class BookHeader extends StatelessWidget {
     final colors = theme.colorScheme;
     final strings = context.l10n;
     final hasAuthor = author.trim().isNotEmpty;
-    final readLabel = strings.bookReadCount(read, chapters);
+    final readLabel = loading && chapterLabel != null
+        ? chapterLabel!
+        : strings.bookReadCount(read, chapters);
+    final showStatus = !loading || strings.bookPublication(savedPublicationStatus) != null;
     final secondary = type.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Stack(
           children: [
-            if (showBackdrop)
+            if (showBackdrop && !loading)
               Positioned.fill(
                 child: ExcludeSemantics(
                   child: IgnorePointer(
@@ -313,7 +319,7 @@ class BookHeader extends StatelessWidget {
                       if (compact && hasAuthor && source?.isNotEmpty == true)
                         const SizedBox(height: Space.xs),
                       if (hasAuthor) _byline(context),
-                      if (!separateStatus) ...[
+                      if (showStatus && !separateStatus) ...[
                         if (!compact && !hasAuthor)
                           const SizedBox(height: Space.md),
                         publication,
@@ -346,7 +352,7 @@ class BookHeader extends StatelessWidget {
                       heading,
                       const SizedBox(height: Space.sm),
                       identity,
-                      if (separateStatus) ...[
+                      if (showStatus && separateStatus) ...[
                         const SizedBox(height: Space.sm),
                         publication,
                       ],
@@ -358,7 +364,7 @@ class BookHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: Space.xs),
-        Wrap(
+        if (!loading) Wrap(
           alignment: WrapAlignment.spaceBetween,
           children: [
             Tooltip(
@@ -390,13 +396,16 @@ class BookHeader extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ExcludeSemantics(child: Text(readLabel, style: type.labelLarge)),
+            ExcludeSemantics(
+              excluding: !loading,
+              child: Text(readLabel, style: type.labelLarge),
+            ),
             if (offlineStatus case final offline?)
               Text(offline, style: secondary),
           ],
         ),
         const SizedBox(height: Space.sm),
-        LinearProgressIndicator(
+        if (!loading) LinearProgressIndicator(
           semanticsValue: readLabel,
           value: progress,
           minHeight: 6,
@@ -594,8 +603,9 @@ class BookHeader extends StatelessWidget {
 }
 
 class BookSynopsis extends StatefulWidget {
-  const BookSynopsis({super.key, required this.text});
+  const BookSynopsis({super.key, required this.text, this.preview = false});
   final String text;
+  final bool preview;
   @override
   State<BookSynopsis> createState() => _BookSynopsisState();
 }
@@ -665,7 +675,9 @@ class _BookSynopsisState extends State<BookSynopsis> {
         );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 6),
-      child: LayoutBuilder(
+      child: widget.preview
+          ? Text(_text, maxLines: _lines, overflow: TextOverflow.ellipsis, style: style)
+          : LayoutBuilder(
         builder: (context, box) {
           final canExpand = _canExpand(context, style, box.maxWidth);
           final collapsed = canExpand && !_expanded;

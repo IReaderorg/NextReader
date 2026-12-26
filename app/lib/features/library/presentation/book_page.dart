@@ -263,7 +263,7 @@ class _BookPageState extends State<BookPage> {
         identical(reader, widget.library) && _edition?.$1 == null &&
         identical(SecurityScope.maybeOf(context), security) &&
         security?.sealed != true && security?.coverSession == session;
-    // Let the chapter list paint before asking an optional host for metadata.
+    // Let the book paint before asking an optional host for metadata.
     await WidgetsBinding.instance.endOfFrame;
     if (!current()) return;
     final ImportedBookDetails? details;
@@ -323,9 +323,19 @@ class _BookPageState extends State<BookPage> {
       return library.contents(id);
     }
 
+    Future<LinkedBook?> readLink() async {
+      final link = await library.linkedBook(id);
+      // Start the same one-shot import read while a large catalog is still
+      // assembling. Later edition changes wait for _load to accept the link.
+      if (current() && _edition == null && link == null && library is ImportedBookReader) {
+        _importRead ??= _readImported(library as ImportedBookReader, id);
+      }
+      return link;
+    }
+
     final (rows, link, origin, categories) = await (
       readRows(),
-      library.linkedBook(id),
+      readLink(),
       service.migrationOrigin(id),
       _categoryNames(library, id),
     ).wait;
@@ -613,6 +623,8 @@ class _BookPageState extends State<BookPage> {
     }
   }
   int _artworkRevision = 0;
+  // Keep the mounted local cover when the header moves into the chapter list.
+  final _headerKey = GlobalKey();
   (String?, Uri?, int?)? _edition;
   _BookCheck? _bookCheck;
   int _checkAttempt = 0;
@@ -2297,7 +2309,7 @@ class _BookPageState extends State<BookPage> {
                       ),
                     )
                   : current == null
-                  ? const Center(child: LoadingSpinner())
+                  ? _openingDetails(context, wide)
                   : _content(context, current, start, wide, pinTools),
               builder: (context, revision, content) => PopScope(
               canPop: !selecting && !_searching,
@@ -2399,7 +2411,7 @@ class _BookPageState extends State<BookPage> {
       title: ValueListenableBuilder<bool>(
         valueListenable: _compactResume,
         builder: (context, compact, _) =>
-            !wide && !compact && _anchor == null && current != null
+            !wide && !compact && _anchor == null && (current != null || _loading)
                 ? const SizedBox.shrink()
                 : Text(
                     book.title,
@@ -2427,7 +2439,7 @@ class _BookPageState extends State<BookPage> {
         if (!favoriteInMenu)
           IconButton(
             tooltip: book.favorite ? s.bookUnfavorite : s.bookFavorite,
-            onPressed: busy ? null : () => _action('favorite'),
+            onPressed: busy || current == null ? null : () => _action('favorite'),
             icon: Icon(
               book.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               color: book.favorite && !busy ? theme.colorScheme.primary : null,
@@ -2461,7 +2473,7 @@ class _BookPageState extends State<BookPage> {
         IconButton(
           tooltip: s.bookActions,
           icon: const Icon(Icons.more_vert_rounded),
-          onPressed: busy
+          onPressed: busy || current == null
               ? null
               : () => _showActions(context, current, includeFavorite: favoriteInMenu),
         ),
@@ -2508,6 +2520,61 @@ class _BookPageState extends State<BookPage> {
             overflow: TextOverflow.ellipsis,
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _openingDetails(BuildContext context, bool wide) {
+    if (SecurityScope.maybeOf(context)?.sealed == true) return const SizedBox.shrink();
+    final s = context.l10n;
+    final unread = book.unread;
+    final downloaded = book.downloaded;
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
+      child: IgnorePointer(
+        child: ExcludeFocus(
+          child: BookHeader(
+            key: _headerKey,
+            inLibrary: true,
+            loading: true,
+            title: book.title,
+            author: book.author,
+            savedPublicationStatus: book.publicationStatus,
+            chapters: book.count,
+            chapterLabel: unread == null ? s.appHomeChapters(book.count) : null,
+            read: book.count - (unread ?? book.count),
+            offlineStatus: downloaded == null
+                ? null
+                : s.bookOfflineStatus(downloaded, book.count),
+            showBackdrop: _showBackdrop(context),
+            cover: _cover,
+          ),
+        ),
+      ),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (!wide) const LoadingBar(),
+        if (_edition == null)
+          ValueListenableBuilder<ImportedBookDetails?>(
+            valueListenable: _imported,
+            builder: (context, details, _) => details == null
+                ? const SizedBox.shrink()
+                : BookSynopsis(text: details.synopsis, preview: true),
+          ),
+      ],
+    );
+    if (wide) {
+      return _wideLayout(context, details, const Center(child: LoadingSpinner()));
+    }
+    return Align(
+      alignment: AlignmentDirectional.topCenter,
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: details,
       ),
     );
   }
@@ -2561,6 +2628,27 @@ class _BookPageState extends State<BookPage> {
       );
     }
 
+    return _wideLayout(
+      context,
+      details,
+      !pinTools
+          ? _chapters(current, visible, header: tools)
+          : Column(
+              children: [
+                if (!selecting) Padding(padding: Space.gutter, child: tools),
+                Expanded(child: _chapters(current, visible)),
+              ],
+            ),
+      readButton: start >= 0 ? _readButton(context, current) : null,
+    );
+  }
+
+  Widget _wideLayout(
+    BuildContext context,
+    Widget details,
+    Widget chapters, {
+    Widget? readButton,
+  }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
       child: Row(
@@ -2581,27 +2669,17 @@ class _BookPageState extends State<BookPage> {
                       child: details,
                     ),
                   ),
-                  if (start >= 0)
+                  if (readButton != null)
                     Padding(
                       padding: const EdgeInsets.all(Space.lg),
-                      child: _readButton(context, current),
+                      child: readButton,
                     ),
                 ],
               ),
             ),
           ),
           const SizedBox(width: Space.lg),
-          Expanded(
-            flex: 3,
-            child: !pinTools
-                ? _chapters(current, visible, header: tools)
-                : Column(
-                    children: [
-                      if (!selecting) Padding(padding: Space.gutter, child: tools),
-                      Expanded(child: _chapters(current, visible)),
-                    ],
-                  ),
-          ),
+          Expanded(flex: 3, child: chapters),
         ],
       ),
     );
@@ -2741,6 +2819,20 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
+  Widget _cover(double width) => BookCover(
+    book: book,
+    library: widget.library,
+    width: width,
+  );
+
+  bool _showBackdrop(BuildContext context) =>
+      book.hasCover &&
+      !widget.settings.hideNovelBackdrop &&
+      !widget.settings.reduceMotion &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      !MediaQuery.highContrastOf(context) &&
+      SecurityScope.maybeOf(context)?.hideArtwork != true;
+
   Widget _header(
     BuildContext context,
     _BookData current,
@@ -2767,14 +2859,6 @@ class _BookPageState extends State<BookPage> {
       enabled: !busy && !selecting,
       onReturn: _refresh,
     );
-    final showBackdrop =
-        book.hasCover &&
-        !widget.settings.hideNovelBackdrop &&
-        !widget.settings.reduceMotion &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        !MediaQuery.highContrastOf(context) &&
-        SecurityScope.maybeOf(context)?.hideArtwork != true;
-
     return IgnorePointer(
       ignoring: selecting,
       child: ExcludeFocus(
@@ -2787,6 +2871,7 @@ class _BookPageState extends State<BookPage> {
               FutureBuilder<bool>(
                 future: tracked,
                 builder: (_, status) => BookHeader(
+                  key: _headerKey,
                   title: book.title,
                   onSearch: busy ? null : () => _action('titleSearch'),
                   onAuthorSearch: busy || selecting ? null : _browseAuthor,
@@ -2816,12 +2901,8 @@ class _BookPageState extends State<BookPage> {
                     parts.length,
                   ),
                   updatedLabel: _updatedLabel(),
-                  showBackdrop: showBackdrop,
-                  cover: (width) => BookCover(
-                    book: book,
-                    library: widget.library,
-                    width: width,
-                  ),
+                  showBackdrop: _showBackdrop(context),
+                  cover: _cover,
                 ),
               ),
               const SizedBox(height: Space.md),
