@@ -367,6 +367,12 @@ extension ReadingFlowStrings on AppStrings {
   String get readingFlowTintMultiply =>
       _text('readingFlow.tintMultiply', 'Multiply');
   String get readingFlowTintScreen => _text('readingFlow.tintScreen', 'Screen');
+  String get readingFlowAddToGlossary =>
+      _text('readingFlow.addToGlossary', 'Add to book glossary');
+  String get readingFlowUseTextTool =>
+      _text('readingFlow.useTextTool', 'Use text tool');
+  String get readingFlowSelectionActions =>
+      _text('readingFlow.selectionActions', 'Selection actions');
   String get readingFlowDefaultLayout =>
       _text('readingFlow.defaultLayout', 'Use default layout');
   String get readingFlowLayoutSaved =>

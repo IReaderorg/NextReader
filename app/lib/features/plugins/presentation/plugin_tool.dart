@@ -17,72 +17,126 @@ Future<void> Function(int)? readerImageTool(
   required Future<Uint8List> Function(int) read,
   required bool Function() current,
 }) {
-  final scope = PluginScope.maybeOf(context);
-  final controller = scope?.controller;
-  final store = controller?.store;
-  if (controller == null || store is! PluginToolStore || count < 1) return null;
   bool accepts(String? kind) => kind == 'ocr' || kind == 'imageTranslation';
-  if (!scope!.enabled.any((item) => accepts(item.toolKind))) return null;
-
+  final controller = _readerTools(context, accepts);
+  if (controller == null || count < 1) return null;
   return (page) async {
-    bool active() => context.mounted && current() &&
-        ModalRoute.of(context)?.isCurrent == true;
-    if (page < 0 || page >= count || !active()) return;
-    final library = controller.library;
-    if (library == null) return;
-    final tools = library.installed.where((item) =>
-        item.enabled && item.info.kind == PluginKind.tool &&
-        accepts(item.info.toolKind)).toList(growable: false);
-    if (tools.isEmpty) return;
-    final choice = tools.length == 1
-        ? tools.single
-        : await sheet<PluginPackage>(
-            context,
-            ListView.builder(
-              shrinkWrap: true,
-              itemCount: tools.length + 1,
-              itemBuilder: (context, index) {
-                final s = context.l10n;
-                if (index == 0) {
-                  return ListTile(
-                    title: Text(s.imageReaderPage(page + 1, count)),
-                    subtitle: Text(s.pluginToolHint),
-                    trailing: const CloseButton(),
-                  );
-                }
-                final plugin = tools[index - 1];
-                return ListTile(
-                  title: Text(plugin.info.name),
-                  subtitle: Text(plugin.info.type(s)),
-                  onTap: () => Navigator.pop(context, plugin),
-                );
-              },
-            ),
-          );
-    if (choice == null || !context.mounted || !active()) return;
-    if (controller.library?.revision != library.revision) {
-      notify(context, context.l10n.pluginStale);
-      return;
-    }
-    await Navigator.push<void>(
+    if (page < 0 || page >= count || !context.mounted || !current()) return;
+    await _chooseReaderTool(
       context,
-      MaterialPageRoute(
-        builder: (_) => _ToolPage(
-          controller: controller,
-          store: store,
-          plugin: choice,
-          revision: library.revision,
-          image: (
-            page: page,
-            count: count,
-            size: size(page),
-            read: () => read(page),
-            current: current,
-          ),
-        ),
+      controller,
+      accepts,
+      current,
+      image: (
+        page: page,
+        count: count,
+        size: size(page),
+        read: () => read(page),
+        current: current,
       ),
     );
   };
+}
+
+bool _acceptsText(String? kind) =>
+    kind == 'dictionary' || kind == 'textProcessing' || kind == 'ai';
+
+/// The passage is an editable local draft. Only Run can invoke a tool.
+Future<void> Function(String)? readerTextTool(
+  BuildContext context, {
+  required bool Function() current,
+}) {
+  final controller = _readerTools(context, _acceptsText);
+  if (controller == null) return null;
+  return (text) async {
+    if (text.isEmpty || text.length > 8192) return;
+    await _chooseReaderTool(
+      context,
+      controller,
+      _acceptsText,
+      current,
+      passage: (text: text, current: current),
+    );
+  };
+}
+
+PluginController? _readerTools(
+  BuildContext context,
+  bool Function(String?) accepts,
+) {
+  final scope = PluginScope.maybeOf(context);
+  final controller = scope?.controller;
+  if (controller?.store is! PluginToolStore ||
+      !scope!.enabled.any((item) => accepts(item.toolKind))) return null;
+  return controller;
+}
+
+typedef _ReaderPassage = ({String text, bool Function() current});
+
+Future<void> _chooseReaderTool(
+  BuildContext context,
+  PluginController controller,
+  bool Function(String?) accepts,
+  bool Function() current, {
+  _ReaderImage? image,
+  _ReaderPassage? passage,
+}) async {
+  bool active() => context.mounted && current() &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      identical(PluginScope.maybeOf(context)?.controller, controller);
+  if (!active()) return;
+  final store = controller.store;
+  final library = controller.library;
+  if (store is! PluginToolStore || library == null) return;
+  final tools = library.installed.where((item) =>
+      item.enabled && item.info.kind == PluginKind.tool &&
+      accepts(item.info.toolKind)).toList(growable: false);
+  if (tools.isEmpty) return;
+  final choice = tools.length == 1
+      ? tools.single
+      : await sheet<PluginPackage>(
+          context,
+          ListView.builder(
+            shrinkWrap: true,
+            itemCount: tools.length + 1,
+            itemBuilder: (context, index) {
+              final s = context.l10n;
+              if (index == 0) {
+                return ListTile(
+                  title: Text(image == null
+                      ? s.pluginTool
+                      : s.imageReaderPage(image.page + 1, image.count)),
+                  subtitle: Text(s.pluginToolHint),
+                  trailing: const CloseButton(),
+                );
+              }
+              final plugin = tools[index - 1];
+              return ListTile(
+                title: Text(plugin.info.name),
+                subtitle: Text(plugin.info.type(s)),
+                onTap: () => Navigator.pop(context, plugin),
+              );
+            },
+          ),
+        );
+  if (choice == null || !context.mounted || !active()) return;
+  if (controller.library?.revision != library.revision) {
+    notify(context, context.l10n.pluginStale);
+    return;
+  }
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _ToolPage(
+        controller: controller,
+        store: store,
+        plugin: choice,
+        revision: library.revision,
+        image: image,
+        passage: passage,
+      ),
+    ),
+  );
 }
 
 class _ToolPage extends StatefulWidget {
@@ -92,13 +146,15 @@ class _ToolPage extends StatefulWidget {
     required this.plugin,
     required this.revision,
     this.image,
-  });
+    this.passage,
+  }) : assert(image == null || passage == null);
 
   final PluginController controller;
   final PluginToolStore store;
   final PluginPackage plugin;
   final int revision;
   final _ReaderImage? image;
+  final _ReaderPassage? passage;
 
   @override
   State<_ToolPage> createState() => _ToolPageState();
@@ -117,11 +173,12 @@ class _ToolPageState extends State<_ToolPage> {
   PluginToolResult? _result;
   PluginIssue? _error;
   bool _busy = false;
+  bool _seeded = false;
   int _generation = 0;
 
   bool get _blocked =>
       _security?.sealed != false || _reading?.incognito != false ||
-      widget.image?.current() == false;
+      widget.image?.current() == false || widget.passage?.current() == false;
 
   bool get _installed {
     final library = widget.controller.library;
@@ -180,6 +237,20 @@ class _ToolPageState extends State<_ToolPage> {
   Future<PluginToolInfo> _load() async {
     final generation = _generation;
     final info = await widget.store.toolInfo(widget.plugin.info, widget.revision);
+    if (widget.passage case final passage?) {
+      if (!_acceptsText(info.kind) || widget.plugin.info.toolKind != info.kind ||
+          info.imageInput || info.fileInput ||
+          (info.kind == 'ai') != (info.origin != null)) {
+        throw const PluginFailure(PluginIssue.mismatch);
+      }
+      if (!mounted || generation != _generation || _blocked || !_installed) {
+        throw const PluginFailure(PluginIssue.stale);
+      }
+      if (!_seeded) {
+        _seeded = true;
+        _text.text = passage.text;
+      }
+    }
     if (widget.image case final image?) {
       if (!info.imageInput || info.origin == null ||
           (info.kind != 'ocr' && info.kind != 'imageTranslation')) {

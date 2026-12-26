@@ -13,6 +13,7 @@ import 'domain/reading_rules.dart';
 import 'domain/shared_translation.dart';
 import 'domain/saved_translation.dart';
 import 'presentation/catalog_translation.dart';
+import 'presentation/editors.dart' show showGlossaryDraft;
 import 'presentation/saved_translations_page.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
@@ -67,6 +68,21 @@ Future<String?> showCommunityTranslation(
   );
   return choice?.text;
 }
+
+Future<void> showReaderGlossaryDraft(
+  BuildContext context, {
+  required int bookId,
+  required String bookTitle,
+  required String term,
+  required bool Function() current,
+}) => showGlossaryDraft(
+  context,
+  repository: _settings,
+  bookId: bookId,
+  bookTitle: bookTitle,
+  term: term,
+  current: current,
+);
 
 Future<void> showTranslationSettings(
   BuildContext context, {

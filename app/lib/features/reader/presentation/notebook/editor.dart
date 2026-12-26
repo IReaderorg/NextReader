@@ -1,8 +1,19 @@
 part of 'notebook.dart';
 
-enum _EditorResult { saved, quote, listen, find }
+enum _EditorResult {
+  saved, quote, listen, find, glossary, textTool;
 
-Future<bool> _edit(
+  String label(AppStrings s, {bool original = true}) => switch (this) {
+    _EditorResult.saved => s.save,
+    _EditorResult.quote => original ? s.readerSaveQuote : s.quoteCreate,
+    _EditorResult.listen => s.readingFlowListenFromHere,
+    _EditorResult.find => s.readerSearchChapter,
+    _EditorResult.glossary => s.readingFlowAddToGlossary,
+    _EditorResult.textTool => s.readingFlowUseTextTool,
+  };
+}
+
+Future<_EditorResult?> _edit(
   BuildContext context,
   Notebook notebook, {
   required int bookId,
@@ -12,11 +23,9 @@ Future<bool> _edit(
   required String quote,
   Note? prior,
   bool Function()? current,
-  ValueChanged<String>? onQuote,
-  VoidCallback? onListen,
-  VoidCallback? onFind,
+  List<_EditorResult> actions = const [],
 }) async {
-  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
+  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return null;
   final owner = ModalRoute.of(context);
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
@@ -27,7 +36,7 @@ Future<bool> _edit(
       security?.sealed != true &&
       security?.coverSession == session &&
       current?.call() != false;
-  if (!active()) return false;
+  if (!active()) return null;
   final result = await sheet<_EditorResult>(
     context,
     _NoteEditor(
@@ -39,24 +48,12 @@ Future<bool> _edit(
       quote: quote,
       prior: prior,
       current: active,
-      offerQuote: prior == null && onQuote != null,
-      offerListen: prior == null && onListen != null,
-      offerFind: prior == null && onFind != null && quote.trim().isNotEmpty,
+      actions: prior == null ? actions : const [],
     ),
     enableDrag: false,
   );
-  if (prior == null && result != null && result != _EditorResult.saved &&
-      context.mounted &&
-      ModalRoute.isCurrentOf(context) == true && active()) {
-    if (result == _EditorResult.find) {
-      onFind?.call();
-    } else if (result == _EditorResult.listen) {
-      onListen?.call();
-    } else {
-      onQuote?.call(quote);
-    }
-  }
-  return result == _EditorResult.saved;
+  if (result == null || result == _EditorResult.saved) return result;
+  return prior == null && active() && owner?.isCurrent == true ? result : null;
 }
 
 class _NoteEditor extends StatefulWidget {
@@ -68,9 +65,7 @@ class _NoteEditor extends StatefulWidget {
     required this.end,
     required this.quote,
     required this.current,
-    required this.offerQuote,
-    required this.offerListen,
-    required this.offerFind,
+    required this.actions,
     this.prior,
   });
   final Notebook notebook;
@@ -80,9 +75,7 @@ class _NoteEditor extends StatefulWidget {
   final int end;
   final String quote;
   final bool Function() current;
-  final bool offerQuote;
-  final bool offerListen;
-  final bool offerFind;
+  final List<_EditorResult> actions;
   final Note? prior;
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -129,7 +122,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   void _selectionAction(_EditorResult action) {
-    if (_prior != null || _dirty || !_canWrite()) return;
+    if (!mounted || _prior != null || _dirty || _note.text.isNotEmpty ||
+        !widget.actions.contains(action) || !_canWrite()) return;
     if (action == _EditorResult.find && !_within(widget.quote.trim(), 256)) {
       setState(() => _error = _NoteIssue.query);
       return;
@@ -267,7 +261,7 @@ class _NoteEditorState extends State<_NoteEditor> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-          if (_prior == null && widget.offerFind) ...{
+          if (_prior == null && widget.actions.contains(_EditorResult.find)) ...{
             const SingleActivator(LogicalKeyboardKey.keyF, control: true):
                 () => _selectionAction(_EditorResult.find),
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
@@ -280,6 +274,11 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Widget _form(ThemeData theme, AppStrings labels) {
+    final actions = _prior == null ? widget.actions : const <_EditorResult>[];
+    final compact = actions.length > 3 || actions.length > 1 &&
+        (MediaQuery.sizeOf(context).width < 600 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18);
+    final enabled = !_busy && !_dirty && !_stale && !_confirming;
     return ListView(
       shrinkWrap: true,
       padding: Space.sheet,
@@ -298,6 +297,20 @@ class _NoteEditorState extends State<_NoteEditor> {
               onPressed: _busy ? null : _copy,
               icon: const Icon(Icons.copy_rounded),
             ),
+            if (compact)
+              PopupMenuButton<_EditorResult>(
+                tooltip: labels.readingFlowSelectionActions,
+                enabled: enabled,
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: _selectionAction,
+                itemBuilder: (context) => [
+                  for (final action in actions)
+                    PopupMenuItem(
+                      value: action,
+                      child: Text(action.label(context.l10n)),
+                    ),
+                ],
+              ),
           ],
         ),
         const SizedBox(height: Space.md),
@@ -396,20 +409,12 @@ class _NoteEditorState extends State<_NoteEditor> {
           spacing: Space.sm,
           runSpacing: Space.xs,
           children: [
-            for (final (action, label) in [
-              if (_prior == null && widget.offerQuote)
-                (_EditorResult.quote, labels.readerSaveQuote),
-              if (_prior == null && widget.offerListen)
-                (_EditorResult.listen, labels.readingFlowListenFromHere),
-              if (_prior == null && widget.offerFind)
-                (_EditorResult.find, labels.readerSearchChapter),
-            ])
-              OutlinedButton(
-                onPressed: _busy || _dirty || _stale
-                    ? null
-                    : () => _selectionAction(action),
-                child: Text(label),
-              ),
+            if (!compact)
+              for (final action in actions)
+                OutlinedButton(
+                  onPressed: enabled ? () => _selectionAction(action) : null,
+                  child: Text(action.label(labels)),
+                ),
             TextButton(
               onPressed: _busy ? null : _leave,
               child: Text(labels.cancel),

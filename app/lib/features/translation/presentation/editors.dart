@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
@@ -600,11 +601,90 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   }
 }
 
+/// Start a new book-only rule from the original reader selection. The
+/// selection is never used as the identity of an existing glossary entry.
+Future<void> showGlossaryDraft(
+  BuildContext context, {
+  required TranslationRepository repository,
+  required int bookId,
+  required String bookTitle,
+  required String term,
+  required bool Function() current,
+}) async {
+  if (!context.mounted || !current()) return;
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isCurrent) return;
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  final reading = ReadingScope.maybeOf(context);
+  bool restricted() => security?.sealed == true ||
+      security?.session.adultLocked == true || reading?.incognito == true;
+  if (restricted()) {
+    notify(context, context.l10n.catalogTextPrivacy);
+    return;
+  }
+  if (term.length > 256 || term.trim().isEmpty || term.contains('\n') ||
+      term.contains('\r') || term.contains('\u000b') ||
+      term.contains('\f') || term.contains('\u0085') ||
+      term.contains('\u2028') || term.contains('\u2029')) {
+    final s = context.l10n;
+    notify(context, term.length > 256 ? s.readingRuleTooLong : s.readingRuleInvalid);
+    return;
+  }
+
+  // The reader is covered while the sheet and its conflict review are open.
+  // Only presenting the sheet or reporting a result requires the top route.
+  bool active() => context.mounted && route.isActive && current() &&
+      !restricted() && security?.coverSession == session &&
+      identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
+      identical(context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier, reading);
+
+  ReadingRules? rules;
+  Future<void> reload() async {
+    if (!active()) return;
+    try {
+      final latest = (await repository.load()).rules;
+      if (active()) rules = latest;
+    } catch (_) {
+      rules = null;
+    }
+  }
+
+  await reload();
+  if (!context.mounted || !active() || !route.isCurrent) return;
+  final opened = rules;
+  if (opened == null) {
+    notify(context, context.l10n.readingRuleLoadFailed);
+    return;
+  }
+  final saved = await sheet<bool>(
+    context,
+    RuleDraftGuard(
+      current: active,
+      child: RuleEditor(
+        repository: repository,
+        kind: RuleKind.glossary,
+        bookId: bookId,
+        bookTitle: bookTitle,
+        initialSource: term,
+        revision: opened.revision,
+        currentRules: () => active() ? rules : null,
+        onConflict: reload,
+      ),
+    ),
+    enableDrag: false,
+  );
+  if (context.mounted && saved == true && active() && route.isCurrent) {
+    notify(context, context.l10n.savedTranslationSaved);
+  }
+}
+
 // A preview, book picker or conflict review can cover the rule editor.
 // Remove only the routes carrying this draft when the reader locks.
 class RuleDraftGuard extends StatefulWidget {
-  const RuleDraftGuard({super.key, required this.child});
+  const RuleDraftGuard({super.key, required this.child, this.current});
   final Widget child;
+  final bool Function()? current;
 
   @override
   State<RuleDraftGuard> createState() => _RuleDraftGuardState();
@@ -616,9 +696,13 @@ class _RuleDraftGuardState extends State<RuleDraftGuard> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_expired || SecurityScope.maybeOf(context)?.session.locked != true) return;
-    _expired = true;
+    if (_expired) return;
+    final security = SecurityScope.maybeOf(context);
     final route = ModalRoute.of(context);
+    final private = widget.current != null &&
+        ReadingScope.maybeOf(context)?.incognito == true;
+    if (security?.session.locked != true && !private && widget.current?.call() != false) return;
+    _expired = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
     });
@@ -640,13 +724,16 @@ class RuleEditor extends StatefulWidget {
     this.currentRules,
     this.onSaved,
     this.entry,
+    this.initialSource,
     this.copyFrom,
     this.copyBook,
     this.pickBook,
     this.bookTitle,
     this.sample = '',
     this.onSample,
-  }) : assert(entry == null || copyFrom == null);
+  }) : assert(entry == null || copyFrom == null),
+       assert(initialSource == null ||
+           kind == RuleKind.glossary && bookId != null && entry == null && copyFrom == null);
   final TranslationRepository repository;
   final RuleKind kind;
   final int? bookId;
@@ -655,6 +742,7 @@ class RuleEditor extends StatefulWidget {
   final ReadingRules? Function()? currentRules;
   final void Function(TextRule draft, int revision)? onSaved;
   final TextRule? entry;
+  final String? initialSource;
   final TextRule? copyFrom;
   final ({int id, String? title})? copyBook;
   final Future<RuleBook?> Function(BuildContext, int?)? pickBook;
@@ -676,7 +764,7 @@ class _RuleEditorState extends State<RuleEditor> {
   late int _revision = widget.revision;
   late bool _enabled = _seed?.enabled ?? true;
   bool _sampleEdited = false;
-  late final source = TextEditingController(text: _seed?.source);
+  late final source = TextEditingController(text: _seed?.source ?? widget.initialSource);
   late final target = TextEditingController(text: _seed?.target);
   late final note = TextEditingController(text: _seed?.note);
   late bool matchCase = _seed?.matchCase ?? false;
@@ -794,7 +882,9 @@ class _RuleEditorState extends State<RuleEditor> {
       context: context,
       builder: (dialog) {
         final labels = dialog.l10n;
-        return RuleDraftGuard(child: AlertDialog(
+        return RuleDraftGuard(
+          current: widget.initialSource == null ? null : () => read() != null,
+          child: AlertDialog(
           scrollable: true,
           title: Text(labels.readingRuleReviewRules),
           content: Column(
@@ -1064,7 +1154,9 @@ class _RuleEditorState extends State<RuleEditor> {
           OutlinedButton.icon(
             icon: const Icon(Icons.preview_outlined),
             label: Text(s.cleanupPreview),
-            onPressed: () => showRulePreview(
+            onPressed: () {
+              if (widget.initialSource != null && widget.currentRules?.call() == null) return;
+              showRulePreview(
               context,
               tools,
               _draft(),
@@ -1079,7 +1171,8 @@ class _RuleEditorState extends State<RuleEditor> {
                 _sample = text;
                 widget.onSample?.call(text);
               },
-            ),
+              );
+            },
           ),
         TextField(
           controller: note,

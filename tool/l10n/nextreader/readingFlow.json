@@ -743,6 +743,24 @@
     "fa": "اسکرین",
     "ar": "شاشة"
   },
+  "readingFlow.addToGlossary": {
+    "en": "Add to book glossary",
+    "es": "Añadir al glosario del libro",
+    "fa": "افزودن به واژه‌نامهٔ کتاب",
+    "ar": "إضافة إلى مسرد الكتاب"
+  },
+  "readingFlow.useTextTool": {
+    "en": "Use text tool",
+    "es": "Usar herramienta de texto",
+    "fa": "استفاده از ابزار متن",
+    "ar": "استخدام أداة النص"
+  },
+  "readingFlow.selectionActions": {
+    "en": "Selection actions",
+    "es": "Acciones para la selección",
+    "fa": "عملیات روی متن انتخاب‌شده",
+    "ar": "إجراءات التحديد"
+  },
   "readingFlow.defaultLayout": {
     "en": "Use default layout",
     "es": "Usar el diseño predeterminado",

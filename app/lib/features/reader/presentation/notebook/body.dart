@@ -17,6 +17,8 @@ class NotebookBody extends StatefulWidget {
     this.onQuote,
     this.onListen,
     this.onFind,
+    this.onGlossary,
+    this.onTextTool,
     this.compose,
   });
   final Notebook notebook;
@@ -36,13 +38,13 @@ class NotebookBody extends StatefulWidget {
   final ValueChanged<String>? onQuote;
   final ValueChanged<TextRange>? onListen;
   final ValueChanged<TextRange>? onFind;
+  final ValueChanged<String>? onGlossary;
+  final ValueChanged<String>? onTextTool;
   final Widget Function(ChapterBody content)? compose;
 
   @override
   State<NotebookBody> createState() => _NotebookBodyState();
 }
-
-enum _PassageAction { quote, listen, find }
 
 class _NotebookBodyState extends State<NotebookBody> {
   int _generation = 0;
@@ -319,14 +321,17 @@ class _NotebookBodyState extends State<NotebookBody> {
   }
 
   Future<void> _annotate(TextRange range, bool Function() current) async {
-    if (_editing || !current() || ModalRoute.isCurrentOf(context) != true) {
+    if (_editing || !current() || widget.mixedEdition ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     final original = _original;
     final listen = widget.onListen;
     final onQuote = widget.onQuote;
     final find = widget.onFind;
-    if (!original && onQuote == null && listen == null && find == null) {
+    final glossary = original ? widget.onGlossary : null;
+    final tool = widget.onTextTool;
+    if (!original && onQuote == null && listen == null && find == null && tool == null) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
@@ -340,96 +345,100 @@ class _NotebookBodyState extends State<NotebookBody> {
       notify(context, context.l10n.notePassageLimit);
       return;
     }
-    // Search addresses the exact displayed edition. Only original ranges
-    // are eligible for the persistent notebook editor below.
-    void findSelection() {
-      if (!mounted || !current() || _original != original || widget.onFind == null ||
-          ModalRoute.isCurrentOf(context) != true ||
-          !validRange(widget.text, range.start, range.end) ||
-          !widget.text.startsWith(quote, range.start)) {
-        return;
-      }
-      find?.call(range);
-    }
-
-    void startListening() {
-      if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
-        listen?.call(range);
-      }
-    }
+    final actions = [
+      if (onQuote != null) _EditorResult.quote,
+      if (listen != null) _EditorResult.listen,
+      if (find != null) _EditorResult.find,
+      if (glossary != null && quote.length <= 256 &&
+          !quote.contains(RegExp(r'[\r\n\v\f\u0085\u2028\u2029]')))
+        _EditorResult.glossary,
+      if (tool != null) _EditorResult.textTool,
+    ];
+    final route = ModalRoute.of(context);
+    final notebook = widget.notebook;
+    final security = SecurityScope.maybeOf(context);
+    final adultLocked = security?.session.adultLocked;
+    final settings = ReadingScope.maybeOf(context);
+    final private = settings?.incognito;
+    bool ownsSelection() =>
+        mounted && current() && identical(notebook, widget.notebook) &&
+        !widget.mixedEdition && _original == original &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.session.adultLocked == adultLocked &&
+        identical(settings, ReadingScope.maybeOf(context)) &&
+        settings?.incognito == private;
 
     _editing = true;
     try {
-      // Prepared passages have display offsets only. A quote can use their
-      // exact text, but those offsets must never become original annotations.
-      if (!original) {
-        final labels = context.l10n;
-        final _PassageAction? action;
-        if (listen == null && find == null) {
-          final accepted = await confirmReaderAction(
-            context,
-            labels.noteAdd,
-            labels.noteOriginal,
-            action: labels.quoteCreate,
-          );
-          action = accepted ? _PassageAction.quote : null;
-        } else {
-          action = await showDialog<_PassageAction>(
-            context: context,
-            builder: (dialog) {
-              final s = dialog.l10n;
-              return AlertDialog(
-                scrollable: true,
-                title: Text(s.noteAdd),
-                content: Text(s.noteOriginal),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog),
-                    child: Text(s.cancel),
-                  ),
-                  if (onQuote != null)
+      final _EditorResult? result;
+      if (original) {
+        result = await _edit(
+          context,
+          notebook,
+          bookId: widget.bookId,
+          index: widget.index,
+          start: range.start,
+          end: range.end,
+          quote: quote,
+          current: ownsSelection,
+          actions: actions,
+        );
+      } else {
+        // Prepared passages have display offsets only. Never offer writes
+        // to the original notebook or glossary for those ranges.
+        result = await showDialog<_EditorResult>(
+          context: context,
+          builder: (dialog) {
+            final s = dialog.l10n;
+            return AlertDialog(
+              scrollable: true,
+              title: Text(s.readingFlowSelectionActions),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(s.noteOriginal),
+                  const SizedBox(height: Space.sm),
+                  for (final action in actions)
                     TextButton(
-                      onPressed: () => Navigator.pop(dialog, _PassageAction.quote),
-                      child: Text(s.quoteCreate),
-                    ),
-                  if (find != null)
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog, _PassageAction.find),
-                      child: Text(s.readerSearchChapter),
-                    ),
-                  if (listen != null)
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialog, _PassageAction.listen),
-                      child: Text(s.readingFlowListenFromHere),
+                      onPressed: () => Navigator.pop(dialog, action),
+                      child: Text(action.label(s, original: false)),
                     ),
                 ],
-              );
-            },
-          );
-        }
-        if (action == _PassageAction.find) {
-          findSelection();
-        } else if (action == _PassageAction.listen) {
-          startListening();
-        } else if (action == _PassageAction.quote && mounted && current() &&
-            ModalRoute.isCurrentOf(context) == true) {
-          onQuote?.call(quote);
-        }
-        return;
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog), child: Text(s.cancel)),
+              ],
+            );
+          },
+        );
       }
-      await _edit(
-        context,
-        widget.notebook,
-        bookId: widget.bookId,
-        index: widget.index,
-        start: range.start,
-        end: range.end,
-        quote: quote,
-        current: current,
-        onQuote: onQuote,
-        onListen: listen == null ? null : startListening,
-        onFind: find == null ? null : findSelection,
-      );
+      if (result == null || !actions.contains(result)) return;
+      if (result == _EditorResult.glossary || result == _EditorResult.textTool) {
+        // Let the reader restore its visible state before opening another route.
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!ownsSelection() ||
+          route?.isCurrent != true || !identical(route, ModalRoute.of(context)) ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          !validRange(widget.text, range.start, range.end) ||
+          !widget.text.startsWith(quote, range.start)) return;
+      // Use the callbacks captured with this passage, never a new edition's
+      // destinations. The parent can withdraw a capability while editing.
+      switch (result) {
+        case _EditorResult.quote:
+          if (widget.onQuote != null) onQuote?.call(quote);
+        case _EditorResult.listen:
+          if (widget.onListen != null) listen?.call(range);
+        case _EditorResult.find:
+          if (widget.onFind != null) find?.call(range);
+        case _EditorResult.glossary:
+          if (widget.onGlossary != null) glossary?.call(quote);
+        case _EditorResult.textTool:
+          if (widget.onTextTool != null) tool?.call(quote);
+        case _EditorResult.saved:
+          return;
+      }
     } finally {
       _editing = false;
     }

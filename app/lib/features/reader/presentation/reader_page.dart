@@ -17,7 +17,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../plugins/plugin_scope.dart';
-import '../../plugins/presentation/plugins_page.dart' show readerImageTool;
+import '../../plugins/presentation/plugins_page.dart' show readerImageTool, readerTextTool;
 import '../../preferences/presentation/reader_controls.dart' show savePreference;
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
@@ -3396,6 +3396,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _infinite && identical(stream, _stream) &&
         identical(owner, widget.library) && bookId == widget.book.id;
     final currentEdition = _editionGuard();
+    final preferences = _selectionSettings;
+    final rules = _rulesVersion;
+    bool passageCurrent() =>
+        currentEdition() && _selectionSettings == preferences &&
+        _rulesVersion == rules && identical(settings, widget.settings) &&
+        displayed == part && !_viewingImages && !settings.incognito &&
+        _security?.sealed == false;
+    final textTool = settings.incognito || _security?.sealed != false
+        ? null
+        : readerTextTool(context, current: passageCurrent);
+    void useTextTool(String text) {
+      if (textTool == null || !passageCurrent() || !_displayActive) return;
+      _pauseReading();
+      unawaited(textTool(text));
+    }
+    void addTerm(String text) {
+      if (!passageCurrent() || !_displayActive || original != part ||
+          _visibleEdition != ReaderEdition.original) return;
+      _pauseReading();
+      unawaited(showReaderGlossaryDraft(
+        context,
+        bookId: bookId,
+        bookTitle: widget.book.title,
+        term: text,
+        current: passageCurrent,
+      ));
+    }
     final ReaderSection anchor = (
       index: index,
       original: original!,
@@ -3476,6 +3503,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               findMatch: active && _find?.current() == true ? _match : null,
               findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
+              onGlossary: active && _visibleEdition == ReaderEdition.original &&
+                      shown == data.original &&
+                      !settings.incognito && _security?.sealed == false
+                  ? addTerm
+                  : null,
+              onTextTool: active && !mixed && textTool != null ? useTextTool : null,
               onFind: active && !mixed ? _findSelection(shown) : null,
               onListen: active && !mixed ? _listenSelection(shown) : null,
               onQuote: mixed ? null : (text) {
