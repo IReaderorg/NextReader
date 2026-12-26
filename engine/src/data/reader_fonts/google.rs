@@ -118,7 +118,12 @@ fn edit(db: &str, change: impl FnOnce(&mut Shelf) -> Result<(), String>) -> Resu
         .map_err(|_| IO)?;
     let mut state = shelf(&tx)?;
     change(&mut state)?;
-    let text = serde_json::to_string(&state).map_err(|_| INVALID)?;
+    store(&tx, &state)?;
+    tx.commit().map_err(|_| IO.into())
+}
+
+fn store(tx: &Connection, state: &Shelf) -> Result<(), String> {
+    let text = serde_json::to_string(state).map_err(|_| INVALID)?;
     let json = serde_json::to_string(&text).map_err(|_| INVALID)?;
     if json.len() > 262144 || state.downloads.len() > MAX_RECORDS {
         return Err(LIMIT.into());
@@ -126,7 +131,7 @@ fn edit(db: &str, change: impl FnOnce(&mut Shelf) -> Result<(), String>) -> Resu
     tx.execute("INSERT INTO app_kv(key,value_type,value_json) VALUES(?1,'String',?2)
         ON CONFLICT(key) DO UPDATE SET value_type=excluded.value_type,value_json=excluded.value_json,updated_at=unixepoch('subsec')",
         [KEY,&json]).map_err(|_|IO)?;
-    tx.commit().map_err(|_| IO.into())
+    Ok(())
 }
 
 pub(crate) fn catalog(db: &str, query: ReaderFontQuery) -> Result<ReaderFontPage, String> {
@@ -222,15 +227,48 @@ pub(crate) fn forget(db: &str, digest: &str) -> Result<(), String> {
     if !super::valid_digest(digest) {
         return Err(INVALID.into());
     }
-    edit(db, |s| {
-        let count = s.downloads.len();
-        s.downloads.retain(|d| d.info.digest != digest);
-        if count == s.downloads.len() {
-            return Err(INVALID.into());
+    // Match save_with's lock order. Verify only this face before taking the
+    // SQLite write lock, then hold the shelf edit open through the unlink.
+    let _writer = super::WRITER.lock().map_err(|_| IO)?;
+    let folder = super::directory(db, true)?.ok_or(IO)?;
+    let _lock = super::lock(&folder)?;
+    let path = folder.join(format!("{digest}.nrf"));
+    let original = super::metadata(&path)?
+        .map(|info| super::owned(&path, digest).map(|file| (info, file)))
+        .transpose()?;
+
+    let mut lib = SqliteLibrary::open(db)?;
+    let tx = lib
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| IO)?;
+    let mut state = shelf(&tx)?;
+    let index = state
+        .downloads
+        .iter()
+        .position(|row| row.info.digest == digest)
+        .ok_or(INVALID)?;
+    state.downloads.remove(index);
+    store(&tx, &state)?;
+
+    let mut retained = HashSet::new();
+    super::active(&tx, &mut retained)?;
+    let removal = original.filter(|_| {
+        !retained.contains(digest) && !state.downloads.iter().any(|row| row.info.digest == digest)
+    });
+    if let Some((info, _)) = &removal
+        && !super::remove_unchanged(&path, info)?
+    {
+        return Err(IO.into());
+    }
+    if tx.commit().is_err() {
+        // Never overwrite a replacement when restoring a rolled-back entry.
+        if let Some((_, file)) = removal {
+            super::publish(&path, digest, &file.data, false)?;
         }
-        Ok(())
-    })?;
-    super::collect_matching(db, &[], Some(digest))
+        return Err(IO.into());
+    }
+    Ok(())
 }
 
 pub(crate) fn keep_import(db: &str, digest: &str) -> Result<(), String> {

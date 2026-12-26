@@ -1,4 +1,5 @@
 use nextreader_engine::api;
+use nextreader_engine::domain::reader_font::ReaderFontQuery;
 use nextreader_source_host::runtime::sha256_hex;
 use std::fs;
 use std::path::PathBuf;
@@ -167,6 +168,104 @@ fn a_stale_cleanup_cannot_remove_the_current_selection_or_durable_user_data() {
     api::kv_remove(db.clone(), key).expect("confirmed removal");
     api::reader_font_collect(db, vec![]).expect("delete old copies");
     assert!(!active.exists());
+}
+
+fn saved_fonts(db: &str) -> Vec<String> {
+    let query = ReaderFontQuery {
+        order: "saved".into(),
+        search: String::new(),
+        category: String::new(),
+        script: String::new(),
+        favorites_only: false,
+        offset: 0,
+    };
+    api::reader_font_catalog(db.to_owned(), query)
+        .expect("reopen shelf")
+        .downloads
+        .into_iter()
+        .map(|row| row.info.digest)
+        .collect()
+}
+
+#[test]
+fn failed_font_removal_keeps_the_saved_face_retryable() {
+    let (_root, db, folder) = library();
+    let face = api::reader_font_save(db.clone(), LORA.to_vec(), None).expect("import");
+    let id = face.digest;
+    api::reader_font_keep(db.clone(), id.clone()).expect("save to shelf");
+    let path = folder.join(format!("{id}.nrf"));
+    let forget = || api::reader_font_forget(db.clone(), id.clone());
+    let failed = || {
+        assert_eq!(forget().expect_err("storage blocked"), "font.storage");
+        assert_eq!(saved_fonts(&db), std::slice::from_ref(&id));
+        assert_eq!(fs::read(&path).expect("still owned"), marked(&id, LORA));
+    };
+
+    let writer = fs::File::create(folder.join(".writer.lock")).expect("other writer");
+    writer.try_lock().expect("lock");
+    failed();
+    drop(writer);
+
+    let original = folder.join("original");
+    fs::rename(&path, &original).expect("move aside");
+    fs::create_dir(&path).expect("unowned replacement");
+    assert!(forget().is_err());
+    assert_eq!(saved_fonts(&db), std::slice::from_ref(&id));
+    fs::remove_dir(&path).expect("replacement untouched");
+    fs::rename(original, &path).expect("put back");
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        // Allow ownership checks but deny the actual unlink.
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .expect("other reader");
+        failed();
+        drop(reader);
+    }
+
+    // A deferred constraint fails on COMMIT, after the shelf write succeeds.
+    let conn = rusqlite::Connection::open(&db).expect("fixture");
+    conn.execute_batch(
+        "CREATE TABLE missing_owner(id INTEGER PRIMARY KEY);
+         CREATE TABLE blocked_font(id INTEGER REFERENCES missing_owner DEFERRABLE INITIALLY DEFERRED);
+         CREATE TRIGGER reject_forget AFTER UPDATE ON app_kv
+         WHEN NEW.key='nextreader.fontShelf.v1' BEGIN INSERT INTO blocked_font VALUES(1); END;",
+    )
+    .expect("fail commit");
+    failed();
+    conn.execute_batch("DROP TRIGGER reject_forget")
+        .expect("unblock");
+    forget().expect("retry");
+    assert!(saved_fonts(&db).is_empty());
+    assert!(!path.exists());
+}
+
+#[test]
+fn forgetting_a_saved_face_never_removes_another_clients_selection() {
+    let (_root, db, _folder) = library();
+    let face = api::reader_font_save(db.clone(), LORA.to_vec(), None).expect("import");
+    let value = serde_json::to_string(&face).expect("selection");
+    for key in ["readerFont.v1", "flutter.readerFont.v1"] {
+        api::reader_font_keep(db.clone(), face.digest.clone()).expect("keep");
+        api::kv_set(
+            db.clone(),
+            key.into(),
+            "String".into(),
+            serde_json::to_string(&value).expect("stored string"),
+        )
+        .expect("select from another client");
+        api::reader_font_forget(db.clone(), face.digest.clone()).expect("remove shelf entry");
+        assert!(saved_fonts(&db).is_empty());
+        api::reader_font_collect(db.clone(), vec![]).expect("cleanup");
+        let bytes = api::reader_font_read(db.clone(), face.digest.clone(), None, None);
+        assert_eq!(bytes.expect("active face").as_deref(), Some(LORA));
+        api::kv_remove(db.clone(), key.into()).expect("release selection");
+    }
 }
 
 #[test]

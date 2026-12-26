@@ -294,11 +294,27 @@ fn active(conn: &Connection, keep: &mut HashSet<String>) -> Result<(), String> {
     Ok(())
 }
 
-pub fn collect(db: &str, keep: &[String]) -> Result<(), String> {
-    collect_matching(db, keep, None)
+fn owned(path: &Path, digest: &str) -> Result<Record, String> {
+    let file = record(path, digest)?.ok_or(IO)?;
+    if !file.marked || sha256_hex(&file.data) != digest || verified_name(&file.data).is_none() {
+        return Err(INVALID.into());
+    }
+    Ok(file)
 }
 
-fn collect_matching(db: &str, keep: &[String], target: Option<&str>) -> Result<(), String> {
+fn remove_unchanged(path: &Path, info: &Metadata) -> Result<bool, String> {
+    if let Some(now) = metadata(path)?
+        && now.is_file()
+        && info.len() == now.len()
+        && info.modified().map_err(|_| IO)? == now.modified().map_err(|_| IO)?
+    {
+        fs::remove_file(path).map_err(|_| IO)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+pub fn collect(db: &str, keep: &[String]) -> Result<(), String> {
     if keep.len() > MAX_RECORDS || keep.iter().any(|d| !valid_digest(d)) {
         return Err(INVALID.into());
     }
@@ -319,16 +335,12 @@ fn collect_matching(db: &str, keep: &[String], target: Option<&str>) -> Result<(
     let mut candidates = Vec::new();
     let mut budget = 2 * MAX_TOTAL;
     for (id, info) in inventory(&folder)? {
-        if target.is_some_and(|wanted| wanted != id) || retained.contains(&id) {
+        if retained.contains(&id) {
             continue;
         }
         budget = budget.checked_sub(info.len()).ok_or(LIMIT)?;
         let path = folder.join(format!("{id}.nrf"));
-        if let Ok(Some(file)) = record(&path, &id)
-            && file.marked
-            && sha256_hex(&file.data) == id
-            && verified_name(&file.data).is_some()
-        {
+        if owned(&path, &id).is_ok() {
             candidates.push((id, path, info));
         }
     }
@@ -347,13 +359,8 @@ fn collect_matching(db: &str, keep: &[String], target: Option<&str>) -> Result<(
         active(tx, &mut retained)?;
     }
     for (id, path, info) in candidates {
-        if !retained.contains(&id)
-            && let Some(now) = metadata(&path)?
-            && now.is_file()
-            && info.len() == now.len()
-            && info.modified().map_err(|_| IO)? == now.modified().map_err(|_| IO)?
-        {
-            fs::remove_file(path).map_err(|_| IO)?;
+        if !retained.contains(&id) {
+            remove_unchanged(&path, &info)?;
         }
     }
     if let Some(tx) = transaction {
