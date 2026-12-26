@@ -82,6 +82,7 @@ internal object DownloadSchedule {
     private fun clearInterrupted(context: Context) {
         if (!firstWake) return
         firstWake = false
+        active.retireInterruptedPause()
         DownloadNotifications(context).clearInterrupted()
     }
 
@@ -124,6 +125,7 @@ internal object DownloadSchedule {
         val next = DownloadPolicy.from(editor, old, ::token)
         if (old?.enabled == true && next.enabled) finishPause(context, old)
         if (next == old) return
+        clearInterrupted(context)
         if (next.enabled && old?.enabled != true) {
             check(control(context, next, NativeDownloads.CAN_ENABLE))
         }
@@ -151,6 +153,9 @@ internal object DownloadSchedule {
     @Synchronized
     fun dispatch(context: Context): Boolean {
         val current = policy(context)?.takeIf { it.enabled } ?: return false
+        // A notification from the last process cannot authorize a pause of
+        // a new selection, even if the device approval is unchanged.
+        clearInterrupted(context)
         finishPause(context, current)
         if (control(context, current, NativeDownloads.ARM)) enqueue(context, current, foreground = true)
         return true
@@ -168,13 +173,25 @@ internal object DownloadSchedule {
     }
 
     @Synchronized
-    fun pause(context: Context, id: Long) {
+    fun pause(context: Context, id: Long, interruptedEpoch: Long?) {
         if (!active.pausing(id)) return
         val current = policy(context)?.takeIf { it.enabled } ?: return
+        if (interruptedEpoch != null) {
+            val alerts = DownloadNotifications(context)
+            if (!current.acceptsInterruptedPause(interruptedEpoch, firstWake) { alerts.hasPause(id) }) return
+            // PENDING only observes rows already enrolled under this approval.
+            // A completed queue needs no durable pause or WorkManager cancel.
+            if (!control(context, current, NativeDownloads.PENDING)) {
+                clearInterrupted(context)
+                return
+            }
+            firstWake = false
+        }
         try {
             finishPause(context, current, requested = true)
         } finally {
             cancel(context)
+            if (interruptedEpoch != null) active.retireInterruptedPause()
         }
     }
 

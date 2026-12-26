@@ -26,10 +26,12 @@ internal class DownloadRuns {
     private var active = 0L
     private var withdrawn = false
     private var pausing = 0L
+    private var cold = true
 
     @Synchronized
     fun claim(id: Long): Boolean {
         if (id <= 0L || active != 0L || pausing != 0L) return false
+        cold = false
         active = id
         withdrawn = false
         return true
@@ -47,6 +49,22 @@ internal class DownloadRuns {
         return true
     }
 
+    // Reserve the empty slot before WorkManager can start a replacement.
+    // This alone grants no authority to pause anything in storage.
+    @Synchronized
+    fun reserveInterruptedPause(id: Long): Boolean {
+        if (!cold || id <= 0L || pausing != 0L) return false
+        pausing = id
+        return true
+    }
+
+    @Synchronized
+    fun retireInterruptedPause() {
+        if (!cold) return
+        cold = false
+        pausing = 0L
+    }
+
     @Synchronized
     fun pausing(id: Long) = id > 0L && pausing == id
 
@@ -59,6 +77,7 @@ internal class DownloadRuns {
 
     @Synchronized
     fun withdraw(): Long {
+        cold = false
         withdrawn = true
         pausing = 0L
         return active
@@ -81,6 +100,9 @@ internal data class DownloadPolicy(
     val labels: DownloadLabels,
 ) {
     val enabled: Boolean get() = epoch > 0L
+
+    fun acceptsInterruptedPause(approval: Long, firstWake: Boolean, posted: () -> Boolean) =
+        firstWake && enabled && progress && approval == epoch && posted()
 
     // Persist only the constraints in WorkManager. A request can outlive
     // the process between saving a policy edit and replacing the old work.

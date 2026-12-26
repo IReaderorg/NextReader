@@ -112,6 +112,58 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun coldPauseReservesTheSlotButNeedsTheSameApprovalAndSurvivingAction() {
+        val runs = DownloadRuns()
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        assertFalse(runs.requestPause(42))
+        assertFalse(runs.reserveInterruptedPause(0))
+        assertTrue(runs.reserveInterruptedPause(42))
+        assertTrue(runs.pausing(42))
+        assertFalse(runs.accepts(42))
+        assertFalse(runs.claim(43))
+        assertFalse(runs.reserveInterruptedPause(43))
+        assertFalse(policy.acceptsInterruptedPause(18, true) { false })
+        assertFalse(policy.acceptsInterruptedPause(19, true) { true })
+        assertFalse(policy.acceptsInterruptedPause(18, false) { true })
+        assertFalse(policy.copy(progress = false).acceptsInterruptedPause(18, true) { true })
+        assertFalse(policy.copy(epoch = 0).acceptsInterruptedPause(0, true) { true })
+        assertTrue(policy.acceptsInterruptedPause(18, true) { true })
+        runs.finishPause(42)
+        assertTrue(runs.claim(43))
+        assertFalse(runs.reserveInterruptedPause(42))
+        assertTrue(runs.accepts(43))
+        runs.release(43)
+        assertFalse(runs.reserveInterruptedPause(42))
+    }
+
+    @Test
+    fun aFreshDispatchRetiresOnlyColdReservations() {
+        val runs = DownloadRuns()
+        assertTrue(runs.reserveInterruptedPause(42))
+        runs.retireInterruptedPause()
+        assertFalse(runs.pausing(42))
+        assertFalse(runs.reserveInterruptedPause(42))
+        assertTrue(runs.claim(43))
+        assertTrue(runs.requestPause(43))
+        runs.retireInterruptedPause()
+        assertTrue(runs.pausing(43))
+    }
+
+    @Test
+    fun withdrawalRetiresAnInterruptedPauseWithoutBlockingTheReplacement() {
+        val runs = DownloadRuns()
+        assertTrue(runs.reserveInterruptedPause(42))
+        assertEquals(0L, runs.withdraw())
+        assertFalse(runs.pausing(42))
+        assertFalse(runs.reserveInterruptedPause(42))
+        assertTrue(runs.claim(43))
+        runs.finishPause(42)
+        assertTrue(runs.accepts(43))
+        assertTrue(runs.requestPause(43))
+        assertFalse(runs.accepts(43))
+    }
+
+    @Test
     fun aWithdrawnWorkerCannotPauseTheReplacementOrReleaseItsSlot() {
         val runs = DownloadRuns()
         assertFalse(runs.accepts(0))

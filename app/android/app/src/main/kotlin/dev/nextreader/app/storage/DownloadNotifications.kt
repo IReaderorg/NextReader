@@ -47,15 +47,26 @@ internal class DownloadNotifications(private val context: Context) {
         if (progressVisible) clear()
     }
 
+    private fun ongoing() = context.getSystemService(NotificationManager::class.java)
+        ?.activeNotifications?.firstOrNull {
+            it.id == ID && it.tag == null && (it.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        }?.notification
+
     // A previous process may have died before its worker's finally block.
     // Keep a genuine completion alert until the user dismisses it.
     fun clearInterrupted() {
-        runCatching {
-            val notices = context.getSystemService(NotificationManager::class.java)?.activeNotifications
-            if (notices?.any {
-                it.id == ID && (it.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            } == true) clear()
-        }
+        runCatching { if (ongoing() != null) clear() }
+    }
+
+    private fun pauseIntent(run: Long) = Intent(context, DownloadPauseReceiver::class.java)
+        .setAction("${context.packageName}.downloads.pause.$run").putExtra("run", run)
+
+    fun hasPause(run: Long): Boolean {
+        // Never create a replacement token while authenticating a cold tap.
+        val pause = PendingIntent.getBroadcast(
+            context, ID, pauseIntent(run), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        ) ?: return false
+        return ongoing()?.actions?.any { it.actionIntent == pause } == true
     }
 
     // Same persisted editor record read by SharedPreferencesPlatformSettingsStore.
@@ -96,8 +107,7 @@ internal class DownloadNotifications(private val context: Context) {
         val pause = PendingIntent.getBroadcast(
             context, ID,
             // Extras are ignored when Android matches a PendingIntent.
-            Intent(context, DownloadPauseReceiver::class.java)
-                .setAction("${context.packageName}.downloads.pause.$run").putExtra("run", run),
+            pauseIntent(run).putExtra("epoch", policy.epoch),
             PendingIntent.FLAG_IMMUTABLE,
         )
         progressVisible = show(
@@ -167,16 +177,23 @@ internal class DownloadNotifications(private val context: Context) {
     }.getOrDefault(false)
 }
 
-/** The immutable action only pauses the still-active run. No exported controls. */
+/** Only the live run or its exact surviving notification may pause the queue. */
 class DownloadPauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val run = intent.getLongExtra("run", 0)
-        if (!DownloadSchedule.active.requestPause(run)) return
-        NativeDownloads.interrupt(run)
+        val epoch = intent.getLongExtra("epoch", 0)
+        val live = DownloadSchedule.active.requestPause(run)
+        if (live) {
+            NativeDownloads.interrupt(run)
+        } else if (epoch <= 0L || !DownloadSchedule.active.reserveInterruptedPause(run)) {
+            return
+        }
         val pending = goAsync()
         DownloadSchedule.commands.execute {
             try {
-                runCatching { DownloadSchedule.pause(context.applicationContext, run) }
+                runCatching {
+                    DownloadSchedule.pause(context.applicationContext, run, if (live) null else epoch)
+                }
             } finally {
                 DownloadSchedule.active.finishPause(run)
                 pending.finish()

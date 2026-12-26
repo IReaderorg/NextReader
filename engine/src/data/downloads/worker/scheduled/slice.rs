@@ -1,13 +1,41 @@
 //! A single short OS slice. JNI can interrupt it from another thread without
 //! acquiring a database, installation or HTTP lock. Other clients keep using
 //! their normal source host and connection pool.
-use super::Stop;
+use super::{Step, Stop};
 use nextreader_source_host::http::{HttpTransport, RawHttpResponse};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::{Duration, Instant};
 use url::Url;
 
 static ACTIVE: Mutex<Option<(i64, Arc<Stop>)>> = Mutex::new(None);
+
+// Only a completed checkpoint earns a fresh slice. A deadline reached while
+// retrying the very first chapter must spend the scheduler's failure budget.
+// Recheck the platform guard so a concurrent stop remains a normal deferral.
+pub(super) fn download_batch(
+    expired: impl Fn() -> bool,
+    mut proceed: impl FnMut() -> Result<bool, String>,
+    mut checkpoint: impl FnMut() -> Result<Step, String>,
+) -> Result<Step, String> {
+    for completed in 0..64 {
+        if !proceed()? {
+            return Ok(Step::Deferred);
+        }
+        if !expired() {
+            match checkpoint()? {
+                Step::More => continue,
+                Step::Deferred if expired() && proceed()? => {}
+                step => return Ok(step),
+            }
+        }
+        return if completed == 0 {
+            Err("downloads.limit".into())
+        } else {
+            Ok(Step::More)
+        };
+    }
+    Ok(Step::More)
+}
 
 pub(super) struct Slice {
     id: i64,
@@ -144,7 +172,35 @@ impl<T: HttpTransport> HttpTransport for Guarded<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::sync::atomic::AtomicU32;
+
+    #[test]
+    fn a_stalled_chapter_spends_retry_budget_but_a_stop_or_progress_does_not() {
+        for (progress, interrupted, expected) in [
+            (false, false, Err("downloads.limit".to_owned())),
+            (true, false, Ok(Step::More)),
+            (false, true, Ok(Step::Deferred)),
+            (true, true, Ok(Step::Deferred)),
+        ] {
+            let expired = Cell::new(false);
+            let mut steps = 0;
+            let result = download_batch(
+                || expired.get(),
+                || Ok(!interrupted || !expired.get()),
+                || {
+                    steps += 1;
+                    if progress && steps == 1 {
+                        return Ok(Step::More);
+                    }
+                    expired.set(true);
+                    Ok(Step::Deferred)
+                },
+            );
+            assert_eq!(result, expected);
+            assert_eq!(steps, if progress { 2 } else { 1 });
+        }
+    }
 
     struct Hop(Arc<AtomicU32>);
     impl HttpTransport for Hop {

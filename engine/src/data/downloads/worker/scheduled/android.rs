@@ -1,7 +1,10 @@
 //! Android private, same-process JNI entry points. Android owns the clock,
 //! network availability and stop callback. No WorkRequest carries a path,
 //! chapter, source, credential or installation identity.
-use super::{Plan, Step, periodic, slice::Slice};
+use super::{
+    Plan, Step, periodic,
+    slice::{Slice, download_batch},
+};
 use crate::data::{
     downloads::{STORAGE, registry, session, worker::source},
     ownership,
@@ -287,31 +290,27 @@ pub extern "system" fn run_slice(
             Arc::new(slice.guard(transport, deadline)),
             Arc::new(nextreader_source_host::webview::UnavailableWebView),
         );
-        for _ in 0..64 {
-            if Instant::now() >= deadline {
-                return Ok(CONTINUE);
-            }
-            let Some(stop) = slice.begin() else {
-                return Ok(RETRY);
-            };
-            let proceed = env
-                .call_method(&observer, "proceed", "()Z", &[])
-                .and_then(|v| v.z())
-                .map_err(|_| STORAGE)?;
-            if !proceed {
-                return Ok(RETRY);
-            }
-            let step = plan.step(&lib.db, &lib.dir, &stop, &|task, current| {
-                source::fetch(&host, &lib.dir, task, current)
-            })?;
-            match step {
-                Step::Idle => return Ok(IDLE),
-                Step::Complete => return Ok(COMPLETE),
-                Step::More => {}
-                Step::Deferred if Instant::now() >= deadline => return Ok(CONTINUE),
-                Step::Busy | Step::Deferred => return Ok(RETRY),
-            }
-        }
-        Ok(CONTINUE)
+        let outcome = download_batch(
+            || Instant::now() >= deadline,
+            || {
+                env.call_method(&observer, "proceed", "()Z", &[])
+                    .and_then(|v| v.z())
+                    .map_err(|_| STORAGE.to_owned())
+            },
+            || {
+                let Some(stop) = slice.begin() else {
+                    return Ok(Step::Deferred);
+                };
+                plan.step(&lib.db, &lib.dir, &stop, &|task, current| {
+                    source::fetch(&host, &lib.dir, task, current)
+                })
+            },
+        )?;
+        Ok(match outcome {
+            Step::Idle => IDLE,
+            Step::Complete => COMPLETE,
+            Step::More => CONTINUE,
+            Step::Busy | Step::Deferred => RETRY,
+        })
     })
 }
