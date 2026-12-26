@@ -76,6 +76,7 @@ class NativeLibrary
         ChapterImageReader,
         PreparedChapterReader,
         ReaderPreloader,
+        ChapterHeadingReader,
         ReviewedChapters,
         CheckedReaderPositions,
         BackupArchive,
@@ -618,6 +619,12 @@ class NativeLibrary
     addedAt: ch.addedAt ?? 0.0,
     uploadedAtMs: ch.uploadedAtMs?.toInt(),
   );
+
+  @override
+  Future<ChapterInfo?> readHeading(int bookId, int index) async {
+    final row = await api.chapterHeadingAt(db: await _db, id: bookId, index: index);
+    return row == null ? null : _heading(row);
+  }
 
   @override
   Future<List<ChapterInfo>> contents(int id) async =>

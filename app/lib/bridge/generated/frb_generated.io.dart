@@ -162,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterImages dco_decode_box_autoadd_chapter_images(dynamic raw);
 
   @protected
+  ChapterInfo dco_decode_box_autoadd_chapter_info(dynamic raw);
+
+  @protected
   ChapterPreload dco_decode_box_autoadd_chapter_preload(dynamic raw);
 
   @protected
@@ -1349,6 +1352,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterImages? dco_decode_opt_box_autoadd_chapter_images(dynamic raw);
 
   @protected
+  ChapterInfo? dco_decode_opt_box_autoadd_chapter_info(dynamic raw);
+
+  @protected
   ChapterPreload? dco_decode_opt_box_autoadd_chapter_preload(dynamic raw);
 
   @protected
@@ -2287,6 +2293,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterImages sse_decode_box_autoadd_chapter_images(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ChapterInfo sse_decode_box_autoadd_chapter_info(SseDeserializer deserializer);
 
   @protected
   ChapterPreload sse_decode_box_autoadd_chapter_preload(
@@ -3894,6 +3903,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChapterInfo? sse_decode_opt_box_autoadd_chapter_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterPreload? sse_decode_opt_box_autoadd_chapter_preload(
     SseDeserializer deserializer,
   );
@@ -5059,6 +5073,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_chapter_images(
     ChapterImages self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_chapter_info(
+    ChapterInfo self,
     SseSerializer serializer,
   );
 
@@ -7117,6 +7137,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_chapter_images(
     ChapterImages? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_chapter_info(
+    ChapterInfo? self,
     SseSerializer serializer,
   );
 

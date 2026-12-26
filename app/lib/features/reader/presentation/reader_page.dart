@@ -863,11 +863,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         owns() &&
         ModalRoute.of(context)?.isCurrent == true;
     try {
-      final rows = await widget.library.contents(widget.book.id);
+      final row = await widget.library.headingAt(widget.book.id, target);
       if (!mounted || !current()) return;
-      if (target >= rows.length ||
-          !rows[target].available ||
-          rows[target].title != widget.chapters[target].title) {
+      if (row == null || !row.available ||
+          row.title != widget.chapters[target].title) {
         notify(context, context.l10n.translationDownloadFirst);
         return;
       }
@@ -1383,10 +1382,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         unavailable();
         return;
       }
-      final rows = await owner.contents(book.id);
-      if (!current() || target >= rows.length || !rows[target].available ||
-          rows[target].title != row.title || rows[target].addedAt != row.addedAt ||
-          rows[target].uploadedAtMs != row.uploadedAtMs) {
+      final latest = await owner.headingAt(book.id, target);
+      if (!current() || latest == null || !latest.available ||
+          latest.title != row.title || latest.addedAt != row.addedAt ||
+          latest.uploadedAtMs != row.uploadedAtMs) {
         unavailable();
         return;
       }
@@ -1448,12 +1447,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         layout == _layoutRequest && fraction == before && !_auto.running;
     final OpenedReading snapshot;
     try {
-      final rows = await widget.library.contents(target.bookId);
+      final row = await widget.library.headingAt(target.bookId, target.index);
       if (!current()) return;
-      if (target.index >= rows.length || !rows[target.index].available ||
-          rows[target.index].title != expected.title ||
-          rows[target.index].addedAt != expected.addedAt ||
-          rows[target.index].uploadedAtMs != expected.uploadedAtMs) {
+      if (row == null || !row.available ||
+          row.title != expected.title ||
+          row.addedAt != expected.addedAt ||
+          row.uploadedAtMs != expected.uploadedAtMs) {
         notify(context, context.l10n.noteChanged);
         return;
       }
@@ -1634,11 +1633,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _wifiInFlight = true;
       try {
         if (!await onValidatedWifi() || !active()) return;
-        final latest = await widget.library.contents(widget.book.id);
-        if (!active() ||
-            next >= latest.length ||
-            latest[next].available ||
-            latest[next].title != widget.chapters[next].title) {
+        final latest = await widget.library.headingAt(widget.book.id, next);
+        if (!active() || latest == null || latest.available ||
+            latest.title != widget.chapters[next].title) {
           return;
         }
         await downloads.preloadNext(
@@ -1727,13 +1724,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             _security?.sealed != true &&
             (owner == null ||
                 (identical(owner, _security) && owner.coverSession == session));
-        final latest = await widget.library.contents(widget.book.id);
+        final latest = await widget.library.headingAt(widget.book.id, target);
         if (!current()) return;
-        if (target >= latest.length ||
-            latest[target].title != widget.chapters[target].title) {
+        if (latest == null || latest.title != widget.chapters[target].title) {
           throw const SourceFailure(SourceIssue.changed);
         }
-        if (!latest[target].available) {
+        if (!latest.available) {
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
           final link = await downloads.library.linkedBook(widget.book.id);
           if (!current()) return;

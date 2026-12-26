@@ -478,6 +478,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::contents(db(), u32_of(params, "id")?)?)
         }
+        "chapter_heading_at" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::chapter_heading_at(
+                db(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+            )?)
+        }
         "chapter_health" => {
             let _guard = lock(&state.db_lock);
             encode(api::chapter_health(

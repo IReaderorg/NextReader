@@ -672,6 +672,24 @@ Future<List<ChapterInfo>> contents({
   ChapterInfo.fromJson,
 );
 
+Future<ChapterInfo?> chapterHeadingAt({
+  required String db,
+  required int id,
+  required int index,
+}) async {
+  try {
+    final row = await httpApiClient.call('chapter_heading_at', {
+      'id': id,
+      'index': index,
+    });
+    return row == null ? null : _one(row, ChapterInfo.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_heading_at'") rethrow;
+    final rows = await contents(db: db, id: id);
+    return index >= 0 && index < rows.length ? rows[index] : null;
+  }
+}
+
 Future<ChapterPage> chapterPage({
   required String db,
   required ChapterQuery query,

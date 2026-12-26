@@ -242,6 +242,12 @@ pub fn contents(db: String, id: u32) -> Result<Vec<ChapterInfo>, String> {
     measured_query(&db, "contents", || SqliteLibrary::open(&db)?.contents(id))
 }
 
+/// One exact catalog row, including availability and both publication dates.
+/// Reader actions should not have to re-open the whole book to check it.
+pub fn chapter_heading_at(db: String, id: u32, index: u32) -> Result<Option<ChapterInfo>, String> {
+    measured_query(&db, "contents", || SqliteLibrary::open(&db)?.heading_at(id, index))
+}
+
 /// Inspect one bounded page of available chapters without copying their text
 /// to either the native caller or the HTTP response.
 pub fn chapter_health(db: String, id: u32, start: u32) -> Result<ChapterHealthPage, String> {

@@ -935,6 +935,28 @@ impl SqliteLibrary {
         txn.commit().map_err(db_error)?;
         Ok(result)
     }
+
+    pub(crate) fn heading_at(&self, id: u32, index: u32) -> Result<Option<ChapterInfo>, String> {
+        use super::collection_page::{STORAGE, storage};
+        use crate::domain::collection_page::MAX_HEADING_BYTES;
+
+        let mut query = contents_query(self.conn(), false).map_err(storage)?;
+        let mut rows = query
+            .query([id, index, 1, MAX_HEADING_BYTES as u32])
+            .map_err(storage)?;
+        let Some(row) = rows.next().map_err(storage)? else {
+            return Ok(None);
+        };
+        // The shared range query can land just after a gap.
+        if row.get::<_, i64>(0).map_err(storage)? != i64::from(index) {
+            return Ok(None);
+        }
+        let item = chapter_heading(row).map_err(storage)?;
+        if item.added_at.is_some_and(|date| !date.is_finite()) {
+            return Err(STORAGE.into());
+        }
+        Ok(Some(item.into_info()))
+    }
 }
 
 // Keep the legacy projection separate from the bounded range's WHERE clause.

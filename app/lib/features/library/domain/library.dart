@@ -129,6 +129,22 @@ typedef ChapterInfo = ({
   int? uploadedAtMs,
 });
 
+/// Indexed access for readers that need one live row before an action.
+abstract interface class ChapterHeadingReader {
+  Future<ChapterInfo?> readHeading(int bookId, int index);
+}
+
+extension ChapterLookup on LibraryRepository {
+  Future<ChapterInfo?> headingAt(int bookId, int index) async {
+    if (index < 0) return null;
+    if (this case final ChapterHeadingReader reader) {
+      return reader.readHeading(bookId, index);
+    }
+    final rows = await contents(bookId);
+    return index < rows.length ? rows[index] : null;
+  }
+}
+
 /// Book Details can offer an inverse edit for exactly the rows that changed.
 /// Read and bookmark revisions are independent and specific to one edition.
 typedef ChapterCatalog = ({

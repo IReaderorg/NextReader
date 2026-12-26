@@ -308,6 +308,15 @@ Future<BookSummary> saveBook({
 Future<List<ChapterInfo>> contents({required String db, required int id}) =>
     RustLib.instance.api.crateApiContents(db: db, id: id);
 
+/// One exact catalog row, including availability and both publication dates.
+/// Reader actions should not have to re-open the whole book to check it.
+Future<ChapterInfo?> chapterHeadingAt({
+  required String db,
+  required int id,
+  required int index,
+}) =>
+    RustLib.instance.api.crateApiChapterHeadingAt(db: db, id: id, index: index);
+
 /// Inspect one bounded page of available chapters without copying their text
 /// to either the native caller or the HTTP response.
 Future<ChapterHealthPage> chapterHealth({

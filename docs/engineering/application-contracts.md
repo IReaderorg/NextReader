@@ -105,6 +105,10 @@ chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
 remain unchanged. Older hosts use `chapter_catalog` or the original contents
 operation if the newer opening method is missing.
 
+Reader actions that need one heading use `chapter_heading_at` on native and
+HTTP clients. A missing ordinal returns null. Only an older HTTP host missing
+this operation falls back to `contents`. CLI users can request a chapter page.
+
 `change_chapter_flags` accepts up to 10,000 selected ordinals. Read and
 bookmark edits share catalog identity and have separate revisions. Undo
 applies to changed rows using the new revision. The terminal gets a
