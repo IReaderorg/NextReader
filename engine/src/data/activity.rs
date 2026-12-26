@@ -550,9 +550,12 @@ impl SqliteLibrary {
 }
 
 fn clear_update_feed(conn: &Connection) -> Result<(), String> {
+    // Match the partial recent_additions index. Only positive additions
+    // appear in this feed and the wall-clock cutoff is always positive.
     let cutoff: f64 = conn
         .query_row(
-            "SELECT MAX(unixepoch('subsec'), COALESCE((SELECT MAX(added_at) FROM chapters), 0.0))",
+            "SELECT MAX(unixepoch('subsec'), COALESCE(
+                (SELECT MAX(added_at) FROM chapters WHERE added_at>0), 0.0))",
             [],
             |row| row.get(0),
         )

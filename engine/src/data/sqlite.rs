@@ -257,7 +257,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 51;
+pub const SCHEMA_VERSION: u32 = 52;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -825,6 +825,15 @@ impl SqliteLibrary {
                     ) WITHOUT ROWID;",
                 ).map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 51).map_err(db_error)?;
+            }
+            if current < 52 {
+                // The global feed is ordered by time first. Shelf and activity
+                // summaries need the newest addition for one book at a time.
+                txn.execute_batch(
+                    "CREATE INDEX IF NOT EXISTS chapter_additions_by_book
+                     ON chapters(book_id, added_at DESC);",
+                ).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 52).map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }

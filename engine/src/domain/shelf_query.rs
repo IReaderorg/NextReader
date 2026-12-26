@@ -269,20 +269,6 @@ impl ShelfScope {
         {
             return;
         }
-        let search = query.search.as_deref().unwrap_or_default();
-        let title = if query.order == ShelfOrder::Title || !search.is_empty() {
-            book.title.to_lowercase()
-        } else {
-            String::new()
-        };
-        let author = if query.order == ShelfOrder::Author || !search.is_empty() {
-            book.author.to_lowercase()
-        } else {
-            String::new()
-        };
-        if !search.is_empty() && !title.contains(search) && !author.contains(search) {
-            return;
-        }
         let mut active = query.search.is_some();
         for tab in &mut self.tabs[..self.builtins] {
             let matches = match tab.id {
@@ -308,6 +294,23 @@ impl ShelfScope {
             }
         }
         if !active {
+            return;
+        }
+        // Category counts need membership and flags only. Skip text work
+        // for titles outside the active tab. Search has no category tabs.
+        let search = query.search.as_deref().unwrap_or_default();
+        let title = if query.order == ShelfOrder::Title || !search.is_empty() {
+            book.title.to_lowercase()
+        } else {
+            String::new()
+        };
+        let check_author = !search.is_empty() && !title.contains(search);
+        let author = if query.order == ShelfOrder::Author || check_author {
+            book.author.to_lowercase()
+        } else {
+            String::new()
+        };
+        if check_author && !author.contains(search) {
             return;
         }
         let progress = if book.chapter_count == 0 {

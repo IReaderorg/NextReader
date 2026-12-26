@@ -20,6 +20,10 @@ addition at that position can appear again. Dismissals stay out of portable
 backups. An older server must be upgraded for this action. Keep a backup
 from before the schema upgrade for rollback to an older binary.
 
+Schema 52 indexes the latest addition per book for shelf and activity pages.
+Building it costs a one-time chapter scan and additional local storage.
+Check upgrade time and space on an older device before rollout.
+
 The reader previews the number of entries affected by clearing History or Updates.
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.
