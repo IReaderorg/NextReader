@@ -531,13 +531,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  // Auto-scroll checkpoints are spaced further apart than manual updates.
-  // Flush the last sample on pause instead of waiting for that long timer.
+  bool _wasAutoScrolling = false;
+
   void _scrollStateChanged() {
-    if (!mounted || closing || _auto.running || _idle.isRunning ||
-        _debounce?.isActive != true) {
-      return;
-    }
+    // Availability changes at the end of a manual drag also notify us.
+    if (_wasAutoScrolling == _auto.running) return;
+    _wasAutoScrolling = _auto.running;
+    if (!mounted || closing || _wasAutoScrolling) return;
+    // The slider replaces the speed buttons on pause. Give it the exact
+    // location even if the last checkpoint just fired or a drag took over.
+    _position.value = fraction;
+    if (_idle.isRunning || _debounce?.isActive != true) return;
     _debounce?.cancel();
     _debounce = null;
     unawaited(_save());
@@ -764,7 +768,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _visible = visible;
     if (!visible || _find?.current() == false) _clearFind();
     final viewport = (MediaQuery.sizeOf(context), MediaQuery.textScalerOf(context));
-    if (_viewport != null && _viewport != viewport) _preserveLayoutPosition();
+    if (_viewport != null && _viewport != viewport) {
+      // Stop the run against the old extent before reflow. Waiting for
+      // scroll metrics would leave the old pixel offset in the new layout.
+      _auto.stop();
+      _preserveLayoutPosition();
+    }
     _viewport = viewport;
     _syncBreakSettings();
     _syncActivity();
@@ -2255,14 +2264,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
     }
     fraction = next.clamp(0, 1);
-    // Keep every sample for resume and statistics. On long chapters the
-    // thumb may take many frames to move even half a pixel.
+    // Keep every sample for resume and statistics. During auto-scroll
+    // only the rounded percentage is visible, not the slider thumb.
     final previous = _position.value;
     if (_paged ||
         _viewingImages ||
         fraction == 0 ||
         fraction == 1 ||
-        (previous - fraction).abs() >= 0.0005 ||
+        (!_auto.running && (previous - fraction).abs() >= 0.0005) ||
         (previous * 100).round() != (fraction * 100).round()) {
       _position.value = fraction;
     }
@@ -2304,7 +2313,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _idle.stop();
     }
     _debounce = null;
-    _position.value = fraction;
+    if (!_auto.running) _position.value = fraction;
     unawaited(_save());
   }
 
