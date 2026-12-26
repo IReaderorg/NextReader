@@ -24,7 +24,7 @@ extension StorageMaintenanceStrings on AppStrings {
   String get maintenancePdf => _text('storageMaintenance.pdf', 'Import PDF');
   String get maintenancePdfHint => _text(
     'storageMaintenance.pdfHint',
-    'Choose a PDF up to 32 MiB with text or one full JPEG scan per page.',
+    'Choose a PDF up to 32 MiB with text or one full scan per page.',
   );
   String get maintenanceNetwork =>
       _text('storageMaintenance.network', 'Advanced network');

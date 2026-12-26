@@ -271,10 +271,10 @@
     "ar": "البحث في المكتبة أو التحديثات أو السجل"
   },
   "appHome.appHomeScanUnsupported": {
-    "en": "This scan needs text recognition. Import a searchable PDF or a CBZ containing the page images.",
-    "es": "Este escaneo requiere reconocimiento de texto. Importa un PDF con texto o un CBZ con las imágenes de las páginas.",
-    "fa": "این اسکن به تشخیص متن نیاز دارد. یک PDF قابل جست‌وجو یا CBZ شامل تصاویر صفحه‌ها وارد کنید.",
-    "ar": "يتطلّب هذا المسح التعرّف على النص. استورد ملف PDF قابلاً للبحث أو ملف CBZ يحتوي على صور الصفحات."
+    "en": "This page layout is unsupported. Try a searchable PDF or a CBZ with one image per page.",
+    "es": "Esta distribución de página no es compatible. Prueba un PDF con texto o un CBZ con una imagen por página.",
+    "fa": "این چیدمان صفحه پشتیبانی نمی‌شود. یک PDF دارای متن یا یک CBZ با یک تصویر در هر صفحه انتخاب کنید.",
+    "ar": "تخطيط الصفحة غير مدعوم. جرّب ملف PDF قابلاً للبحث أو ملف CBZ بصورة واحدة لكل صفحة."
   },
   "appHome.appHomePdfProtected": {
     "en": "This PDF is protected. Choose an unencrypted copy.",

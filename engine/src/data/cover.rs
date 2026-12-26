@@ -165,6 +165,42 @@ pub(super) fn with_artwork<T>(
     raster(bytes, true, true, 4096, consume)
 }
 
+/// Only local comic imports can turn a tall still into two stored pages.
+pub(super) fn with_archive_page<T>(
+    bytes: &[u8],
+    consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
+) -> Result<T, ImageFailure> {
+    if bytes.len() > MAX_RASTER_BYTES {
+        return Err(ImageFailure::Limit);
+    }
+    raster(bytes, true, true, 8192, consume)
+}
+
+/// PDF samples are already unpacked. Rotation, RGBA conversion and PNG
+/// encoding still share the same allocation gate as compressed pictures.
+pub(super) fn with_scan_pixels<T>(
+    image: DynamicImage,
+    consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
+) -> Result<T, ImageFailure> {
+    let (width, height) = (image.width(), image.height());
+    if height > 4096 || !page_dimensions(width, height) {
+        return Err(ImageFailure::Limit);
+    }
+    let (channels, bytes) = match &image {
+        DynamicImage::ImageRgb8(rgb) => (3, rgb.as_raw().len()),
+        DynamicImage::ImageLuma8(gray) => (1, gray.as_raw().len()),
+        _ => return Err(ImageFailure::Invalid),
+    };
+    if bytes > MAX_RASTER_BYTES {
+        return Err(ImageFailure::Limit);
+    }
+    if bytes != width as usize * height as usize * channels {
+        return Err(ImageFailure::Invalid);
+    }
+    let _guard = DECODE.lock().map_err(|_| ImageFailure::Unavailable)?;
+    consume(image)
+}
+
 fn raster<T>(
     bytes: &[u8],
     orient: bool,
@@ -240,8 +276,8 @@ fn encode_png(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFa
 }
 
 /// A narrow webtoon can be taller than a cover while still using fewer
-/// pixels. Only the transient viewer accepts this shape. Its memory, input,
-/// output and concurrent decode budgets remain unchanged.
+/// pixels. The transient viewer accepts it directly. Local comics split it
+/// before storage, under the same pixel and concurrent decode budgets.
 pub(super) fn page_dimensions(width: u32, height: u32) -> bool {
     (1..=4096).contains(&width) && (1..=8192).contains(&height)
         && u64::from(width) * u64::from(height) <= MAX_DECODED / 4

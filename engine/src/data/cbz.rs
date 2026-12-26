@@ -8,12 +8,26 @@ use super::{
 };
 use crate::domain::Manuscript;
 use archive::Archive;
+use image::{DynamicImage, RgbaImage, metadata::Orientation};
 use roxmltree::{Document, ParsingOptions};
 
 mod archive;
 mod picture_book;
 
 pub(in crate::data) use picture_book::PictureBook;
+
+pub(in crate::data) enum ScanRaster<'a> {
+    Jpeg(&'a [u8]),
+    Pixels(DynamicImage),
+}
+
+enum PageInput<'a> {
+    Source(&'a [u8]),
+    Archive(&'a [u8]),
+    Scan(ScanRaster<'a>, u8),
+}
+
+type EncodedPage = (ChapterImage, [u8; 32]);
 
 const INVALID: &str = "import.cbzInvalid";
 const LIMIT: &str = "import.cbzLimit";
@@ -49,29 +63,76 @@ fn metadata(bytes: &[u8]) -> Option<(Option<String>, Option<String>)> {
     Some((field("Title"), field("Writer").or_else(|| field("Author"))))
 }
 
+fn encode(rgba: RgbaImage, bytes: usize) -> Result<EncodedPage, ImageFailure> {
+    let (width, height) = rgba.dimensions();
+    let digest = local_pixels(&rgba);
+    let png = cover::bounded_png(rgba, bytes)?;
+    let page = ChapterImage {
+        sequence: 0,
+        text_offset: 0,
+        alt: None,
+        width,
+        height,
+        png: png.into(),
+    };
+    Ok((page, digest))
+}
+
 fn decode(
-    raw: &[u8],
+    input: PageInput<'_>,
     bytes: usize,
     pixels: u64,
-) -> Result<(ChapterImage, [u8; 32]), String> {
-    cover::with_artwork(raw, |image| {
+    room_for_two: bool,
+) -> Result<(EncodedPage, Option<EncodedPage>), String> {
+    let archive = matches!(&input, PageInput::Archive(_));
+    let clockwise = match &input {
+        PageInput::Scan(_, turns) if *turns > 3 => return Err(INVALID.into()),
+        PageInput::Scan(_, turns) => *turns,
+        _ => 0,
+    };
+    let normalize = |mut image: DynamicImage| {
         let (width, height) = (image.width(), image.height());
-        if u64::from(width) * u64::from(height) > pixels {
+        if !cover::page_dimensions(width, height) || u64::from(width) * u64::from(height) > pixels {
             return Err(ImageFailure::Limit);
         }
-        let rgba = image.into_rgba8();
-        let digest = local_pixels(&rgba);
-        let png = cover::bounded_png(rgba, bytes)?;
-        let page = ChapterImage {
-            sequence: 0,
-            text_offset: 0,
-            alt: None,
-            width,
-            height,
-            png: png.into(),
-        };
-        Ok((page, digest))
-    }).map_err(|error| match error {
+        if height <= 4096 {
+            match clockwise {
+                1 => image.apply_orientation(Orientation::Rotate90),
+                2 => image.apply_orientation(Orientation::Rotate180),
+                3 => image.apply_orientation(Orientation::Rotate270),
+                _ => {}
+            }
+            return Ok((encode(image.into_rgba8(), bytes)?, None));
+        }
+        if !archive || !room_for_two {
+            return Err(ImageFailure::Limit);
+        }
+        // Split row-major pixels once. The top half reuses the original
+        // allocation and is dropped before we encode the remaining rows.
+        let rows = height.div_ceil(2);
+        let mut top = image.into_rgba8().into_raw();
+        let bottom = top.split_off(width as usize * rows as usize * 4);
+        let top = RgbaImage::from_raw(width, rows, top).ok_or(ImageFailure::Invalid)?;
+        let first = encode(top, bytes)?;
+        let left = bytes.checked_sub(first.0.png.len()).ok_or(ImageFailure::Limit)?;
+        let bottom = RgbaImage::from_raw(width, height - rows, bottom).ok_or(ImageFailure::Invalid)?;
+        Ok((first, Some(encode(bottom, left)?)))
+    };
+    match input {
+        PageInput::Archive(raw) => cover::with_archive_page(raw, normalize),
+        PageInput::Scan(ScanRaster::Pixels(image), _) => cover::with_scan_pixels(image, normalize),
+        PageInput::Source(raw) | PageInput::Scan(ScanRaster::Jpeg(raw), _)
+            if raw.len() > cover::MAX_RASTER_BYTES => Err(ImageFailure::Limit),
+        PageInput::Source(raw) => cover::with_artwork(raw, normalize),
+        PageInput::Scan(ScanRaster::Jpeg(raw), _) => {
+            if !matches!(cover::cover_media(raw), Some(("jpg", _))) {
+                return Err(INVALID.into());
+            }
+            // PDF placement supplies orientation. Never apply EXIF twice.
+            cover::with_raster(raw, false, normalize)
+        }
+    }
+    .map_err(|error| match error {
         ImageFailure::Limit => LIMIT.to_owned(),
         _ => INVALID.to_owned(),
     })

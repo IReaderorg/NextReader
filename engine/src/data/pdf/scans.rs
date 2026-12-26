@@ -1,7 +1,9 @@
-//! Import only a single upright, completely visible JPEG. A page's XObject
+//! Import only a single axis-aligned, fully visible scan. A page's XObject
 //! dictionary can also contain unused originals, thumbnails or redacted data.
 use super::{INVALID, LIMIT, MAX_STREAM, UNSUPPORTED_SCAN, cover};
+use crate::data::cbz::ScanRaster;
 use flate2::{Decompress, FlushDecompress, Status};
+use image::{DynamicImage, GrayImage, RgbImage};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, content::Content};
 use std::borrow::Cow;
 
@@ -46,6 +48,24 @@ fn filter<'a>(doc: &'a Document, stream: &'a Stream) -> Result<Option<&'a [u8]>,
     Ok(Some(value.as_name().map_err(|_| INVALID)?))
 }
 
+// Partial decompression can conceal a later painting command or a damaged
+// scan. Leave one sentinel byte to distinguish an exact fit from overflow.
+fn inflate(input: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    let mut plain = vec![0; limit + 1];
+    let mut decoder = Decompress::new(true);
+    let status = decoder
+        .decompress(input, &mut plain, FlushDecompress::Finish)
+        .map_err(|_| INVALID)?;
+    if decoder.total_out() > limit as u64 {
+        return Err(LIMIT.into());
+    }
+    if status != Status::StreamEnd || decoder.total_in() != input.len() as u64 {
+        return Err(INVALID.into());
+    }
+    plain.truncate(decoder.total_out() as usize);
+    Ok(plain)
+}
+
 fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>, String> {
     let stream = single(doc, get(doc, page, b"Contents")?)?
         .as_stream()
@@ -56,23 +76,7 @@ fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>
     }
     match filter(doc, stream)? {
         None => Ok(Cow::Borrowed(&stream.content)),
-        Some(b"FlateDecode") => {
-            // The general PDF extractor tolerates partial decompression. Here
-            // that could hide a later drawing or redaction operator.
-            let mut plain = vec![0; MAX_COMMANDS + 1];
-            let mut decoder = Decompress::new(true);
-            let status = decoder
-                .decompress(&stream.content, &mut plain, FlushDecompress::Finish)
-                .map_err(|_| INVALID)?;
-            if decoder.total_out() > MAX_COMMANDS as u64 {
-                return Err(LIMIT.into());
-            }
-            if status != Status::StreamEnd || decoder.total_in() != stream.content.len() as u64 {
-                return Err(INVALID.into());
-            }
-            plain.truncate(decoder.total_out() as usize);
-            Ok(Cow::Owned(plain))
-        }
+        Some(b"FlateDecode") => inflate(&stream.content, MAX_COMMANDS).map(Cow::Owned),
         _ => Err(UNSUPPORTED_SCAN.into()),
     }
 }
@@ -143,7 +147,7 @@ fn resources<'a>(
     doc: &'a Document,
     mut node: &'a Dictionary,
     [w, h, x, y]: [f64; 4],
-) -> Result<&'a Dictionary, String> {
+) -> Result<(&'a Dictionary, u8), String> {
     // Page-tree attributes inherit independently from the nearest ancestor.
     let mut inherited = [None; 4];
     for depth in 0..32 {
@@ -172,9 +176,15 @@ fn resources<'a>(
         node = get(doc, node, b"Parent")?.as_dict().map_err(|_| INVALID)?;
     }
     let [resources, media, crop, rotation] = inherited;
-    if rotation.is_some_and(|angle| angle.as_i64().ok() != Some(0)) {
+    let degrees = rotation
+        .map(|angle| angle.as_i64().map_err(|_| UNSUPPORTED_SCAN))
+        .transpose()?
+        .unwrap_or(0);
+    if degrees % 90 != 0 {
         return Err(UNSUPPORTED_SCAN.into());
     }
+    // Rotate applies to the whole page after clipping in default user space.
+    let turns = (degrees.rem_euclid(360) / 90) as u8;
     let [l, b, r, t] = bounds(doc, media.ok_or(INVALID)?)?;
     let crop = crop.map(|v| bounds(doc, v)).transpose()?.unwrap_or([l, b, r, t]);
     let (left, bottom) = (l.max(crop[0]), b.max(crop[1]));
@@ -187,7 +197,8 @@ fn resources<'a>(
     {
         return Err(UNSUPPORTED_SCAN.into());
     }
-    resources.ok_or(INVALID)?.as_dict().map_err(|_| INVALID.into())
+    let resources = resources.ok_or(INVALID)?.as_dict().map_err(|_| INVALID)?;
+    Ok((resources, turns))
 }
 
 // Check the JPEG frame header only. PictureBook owns all pixel decoding,
@@ -235,7 +246,38 @@ fn frame(data: &[u8], width: u32, height: u32, components: u8) -> Result<(), Str
     Err(LIMIT.into())
 }
 
-pub(super) fn page_jpeg(doc: &Document, page: ObjectId) -> Result<&[u8], String> {
+fn samples(
+    input: &[u8],
+    compressed: bool,
+    width: u32,
+    height: u32,
+    components: u8,
+) -> Result<DynamicImage, String> {
+    let size = u64::from(width) * u64::from(height) * u64::from(components);
+    if size > MAX_STREAM as u64 {
+        return Err(LIMIT.into());
+    }
+    let expected = size as usize;
+    let pixels = if compressed {
+        inflate(input, expected)?
+    } else if input.len() == expected {
+        input.to_vec()
+    } else {
+        return Err(INVALID.into());
+    };
+    // ImageBuffer permits trailing bytes. PDF rows here must be tightly packed.
+    if pixels.len() != expected {
+        return Err(INVALID.into());
+    }
+    match components {
+        1 => GrayImage::from_raw(width, height, pixels).map(DynamicImage::ImageLuma8),
+        3 => RgbImage::from_raw(width, height, pixels).map(DynamicImage::ImageRgb8),
+        _ => return Err(UNSUPPORTED_SCAN.into()),
+    }
+    .ok_or_else(|| INVALID.into())
+}
+
+pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_>, u8), String> {
     let catalog = doc.catalog().map_err(|_| INVALID)?;
     exclude(catalog, &[b"OCProperties", b"AcroForm", b"OpenAction", b"AA"])?;
     if catalog.has(b"Names") {
@@ -253,7 +295,7 @@ pub(super) fn page_jpeg(doc: &Document, page: ObjectId) -> Result<&[u8], String>
         }
     }
     let (name, matrix) = drawing(&commands(doc, page)?)?;
-    let resources = resources(doc, page, matrix)?;
+    let (resources, turns) = resources(doc, page, matrix)?;
     if resources.has(b"ColorSpace") {
         let spaces = get(doc, resources, b"ColorSpace")?.as_dict().map_err(|_| INVALID)?;
         exclude(spaces, &[b"DefaultRGB", b"DefaultGray"])?;
@@ -261,11 +303,10 @@ pub(super) fn page_jpeg(doc: &Document, page: ObjectId) -> Result<&[u8], String>
     let objects = get(doc, resources, b"XObject")?.as_dict().map_err(|_| INVALID)?;
     let image = get(doc, objects, &name)?.as_stream().map_err(|_| INVALID)?;
     let dict = &image.dict;
-    if get(doc, dict, b"Subtype")?.as_name().map_err(|_| INVALID)? != b"Image"
-        || filter(doc, image)? != Some(b"DCTDecode".as_slice())
-    {
+    if get(doc, dict, b"Subtype")?.as_name().map_err(|_| INVALID)? != b"Image" {
         return Err(UNSUPPORTED_SCAN.into());
     }
+    let encoding = filter(doc, image)?;
     exclude(dict, &[
         b"Mask", b"SMask", b"SMaskInData", b"Matte", b"OC", b"Alternates",
         b"OPI", b"Ref", b"Decode", b"AA", b"A",
@@ -292,6 +333,19 @@ pub(super) fn page_jpeg(doc: &Document, page: ObjectId) -> Result<&[u8], String>
     if height > 4096 || !cover::page_dimensions(width, height) {
         return Err(LIMIT.into());
     }
-    frame(&image.content, width, height, components)?;
-    Ok(&image.content)
+    let raster = match encoding {
+        Some(b"DCTDecode") => {
+            frame(&image.content, width, height, components)?;
+            ScanRaster::Jpeg(&image.content)
+        }
+        None | Some(b"FlateDecode") => ScanRaster::Pixels(samples(
+            &image.content,
+            encoding.is_some(),
+            width,
+            height,
+            components,
+        )?),
+        _ => return Err(UNSUPPORTED_SCAN.into()),
+    };
+    Ok((raster, turns))
 }

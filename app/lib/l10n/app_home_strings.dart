@@ -87,7 +87,7 @@ extension AppHomeStrings on AppStrings {
   String get appHomeFind =>
       _text('appHome.appHomeFind', 'Search Library, Updates or History');
   String get appHomeScanUnsupported =>
-      _text('appHome.appHomeScanUnsupported', 'This scan needs text recognition. Import a searchable PDF or a CBZ containing the page images.');
+      _text('appHome.appHomeScanUnsupported', 'This page layout is unsupported. Try a searchable PDF or a CBZ with one image per page.');
   String get appHomePdfProtected =>
       _text('appHome.appHomePdfProtected', 'This PDF is protected. Choose an unencrypted copy.');
   String get appHomePdfLimit =>

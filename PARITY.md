@@ -2,6 +2,8 @@
 
 ## Reader and media changes · unverified
 
+- Local CBZ pages 4,097–8,192 pixels tall split into two consecutive images without resizing. The whole page still has to fit 4,194,304 pixels. Both halves count toward the page limit. [Scanned PDFs](docs/pdf.md) can use quarter-turn page rotations and simple JPEG, RGB or grayscale scans. Complex pages still require a searchable PDF or a rendered CBZ.
+
 - Original-text selections can start chapter search or speech. Finding a distant selection can fall back to the first match. Listening from a passage requires matching local text. Cached and remote playback may start at a clip boundary. The one-chapter stop is independent of the usual timer and Auto-next.
 - Up to five upcoming local chapters can be reviewed for audio. Newer clients can skip newly shared clips. A changed voice, text or newly missing clip requires another review. Recheck foreground cancellation, playback reattachment and native queue transitions.
 - Filtering a book’s notebook also scopes a local Markdown or text export of saved notes, highlights or bookmarks. The export is limited to 10,000 entries and 2 MiB. It never includes all chapters as search output.

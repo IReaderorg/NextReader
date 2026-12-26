@@ -1,4 +1,4 @@
-//! Read the text layer, embedded JPEG cover/page images, and scanned-page
+//! Read the text layer, embedded JPEG covers, and scanned-page
 //! inspection diagnostics. PDF actions, links and attachments stay inert.
 use super::{cbz::PictureBook, cover, epub};
 mod scans;
@@ -299,7 +299,7 @@ fn parse_parts(
         return Err(UNSUPPORTED_SCAN.into());
     }
 
-    // Only whole pages drawn as single, unmodified JPEGs are eligible.
+    // Only a fully visible single-image scan with a known orientation is eligible.
     // The ordinary illustrated import owns pixel, storage and chapter limits
     // and saves nothing unless every page succeeded.
     let scan_error = |error: String| match error.as_str() {
@@ -309,8 +309,8 @@ fn parse_parts(
     let mut book = PictureBook::new(title, author, epub::MAX_EXPANDED).map_err(scan_error)?;
     for (index, page) in doc.page_iter().enumerate() {
         check_time(start)?;
-        let jpeg = scans::page_jpeg(&doc, page)?;
-        book.page(jpeg, None, index > 0 && index % group == 0, index == 0)
+        let (raster, clockwise) = scans::page_scan(&doc, page)?;
+        book.scan_page(raster, clockwise, index > 0 && index % group == 0, index == 0)
             .map_err(scan_error)?;
     }
     check_time(start)?;

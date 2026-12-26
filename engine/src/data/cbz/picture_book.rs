@@ -1,18 +1,18 @@
 //! Sequential storage for in-memory illustrated publications. The caller
 //! supplies each selected segment exactly once, in reading order.
-use super::{INVALID, LIMIT, decode};
+use super::{EncodedPage, INVALID, LIMIT, PageInput, ScanRaster, decode};
 use crate::data::{
     backup::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS},
     cover,
     epub::{self, ImportedPages},
-    wasm_sources::parts::{ChapterImage, MAX_ALT, MAX_IMAGES, MAX_PARTS, MAX_PIXELS, MAX_STORED},
+    wasm_sources::parts::{MAX_ALT, MAX_IMAGES, MAX_PARTS, MAX_PIXELS, MAX_STORED},
 };
 use crate::domain::{Chapter, Manuscript, linked};
 
 #[derive(Default)]
 struct Pending {
     text: String,
-    images: Vec<(ChapterImage, [u8; 32])>,
+    images: Vec<EncodedPage>,
     parts: usize,
     bytes: usize,
     pixels: u64,
@@ -86,7 +86,7 @@ impl PictureBook {
         new_group: bool,
         is_cover: bool,
     ) -> Result<(), String> {
-        self.push(raw, alt, new_group, is_cover, 0)
+        self.push(PageInput::Source(raw), alt, new_group, is_cover)
     }
 
     /// Archive::open already charged each expanded member, including pages.
@@ -97,19 +97,30 @@ impl PictureBook {
         new_group: bool,
         is_cover: bool,
     ) -> Result<(), String> {
-        self.push(raw, None, new_group, is_cover, raw.len())
+        self.push(PageInput::Archive(raw), None, new_group, is_cover)
+    }
+
+    /// The PDF importer supplies one validated scan and its clockwise
+    /// quarter turns. Scans are charged their full normalized storage size.
+    pub(in crate::data) fn scan_page(
+        &mut self,
+        raster: ScanRaster<'_>,
+        clockwise: u8,
+        new_group: bool,
+        is_cover: bool,
+    ) -> Result<(), String> {
+        self.push(PageInput::Scan(raster, clockwise), None, new_group, is_cover)
     }
 
     fn push(
         &mut self,
-        raw: &[u8],
+        input: PageInput<'_>,
         alt: Option<String>,
         new_group: bool,
         is_cover: bool,
-        reserved: usize,
     ) -> Result<(), String> {
         if self.image_count >= MAX_ARCHIVE_IMAGES || self.pixels == 0
-            || raw.len() > cover::MAX_RASTER_BYTES || alt.as_ref().is_some_and(|s| s.len() > MAX_ALT)
+            || alt.as_ref().is_some_and(|s| s.len() > MAX_ALT)
         {
             return Err(LIMIT.into());
         }
@@ -120,17 +131,46 @@ impl PictureBook {
         let alt = alt.filter(|s| !s.trim().is_empty() && !s.contains("://"));
         let alt_len = alt.as_ref().map_or(0, String::len);
         let remaining = self.remaining.checked_sub(alt_len).ok_or(LIMIT)?;
-        let (mut page, identity) = decode(raw, remaining + reserved, self.pixels)?;
-        let bytes = page.png.len() + alt_len;
-        let pixels = u64::from(page.width) * u64::from(page.height);
-        let mut remaining = remaining.checked_sub(page.png.len().saturating_sub(reserved)).ok_or(LIMIT)?;
+        let reserved = match &input {
+            PageInput::Archive(raw) => raw.len(),
+            _ => 0,
+        };
+        let (first, second) = decode(
+            input,
+            remaining + reserved,
+            self.pixels,
+            self.image_count + 2 <= MAX_ARCHIVE_IMAGES,
+        )?;
+        // The archive reservation belongs to the whole member, even if its
+        // normalized pixels occupy two separate reader pages.
+        let stored = first.0.png.len() + second.as_ref().map_or(0, |(page, _)| page.png.len());
+        let mut remaining = remaining.checked_sub(stored.saturating_sub(reserved)).ok_or(LIMIT)?;
         let thumbnail = if is_cover {
-            let data = cover::thumbnail(&page.png).map_err(|_| INVALID)?;
+            let data = cover::thumbnail(&first.0.png).map_err(|_| INVALID)?;
             remaining = remaining.checked_sub(data.len()).ok_or(LIMIT)?;
             Some(data)
         } else {
             None
         };
+        self.append(first, alt, new_group)?;
+        if let Some(bottom) = second {
+            self.append(bottom, None, false)?;
+        }
+        self.remaining = remaining;
+        if let Some(data) = thumbnail {
+            self.book.cover = Some(data);
+        }
+        Ok(())
+    }
+
+    fn append(
+        &mut self,
+        (mut page, identity): EncodedPage,
+        alt: Option<String>,
+        new_group: bool,
+    ) -> Result<(), String> {
+        let bytes = page.png.len() + alt.as_ref().map_or(0, String::len);
+        let pixels = u64::from(page.width) * u64::from(page.height);
         if new_group || self.pending.parts >= MAX_PARTS || self.pending.images.len() >= MAX_IMAGES
             || self.pending.bytes + bytes > MAX_STORED || self.pending.pixels + pixels > MAX_PIXELS
         {
@@ -147,10 +187,6 @@ impl PictureBook {
         self.pending.pixels += pixels;
         self.image_count += 1;
         self.pixels -= pixels;
-        self.remaining = remaining;
-        if let Some(data) = thumbnail {
-            self.book.cover = Some(data);
-        }
         Ok(())
     }
 
