@@ -228,12 +228,13 @@ void main() {
       expect(restricted.last, isTrue);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await select('Unlock · 18+');
+      final labels = tester.element(find.byType(AdultAccessButton)).l10n;
+      await select(labels.safeUnlockAdult);
       await tester.enterText(find.byType(TextField), '0000');
-      await select('Unlock');
+      await select(labels.safeUnlockAdult);
       expect(restricted.last, isTrue);
       await tester.enterText(find.byType(TextField), '5643');
-      await select('Unlock');
+      await select(labels.safeUnlockAdult);
       expect(restricted.last, isFalse);
       await select('Adult Content Lock');
       expect(restricted.last, isTrue);

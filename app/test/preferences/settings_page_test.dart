@@ -113,6 +113,9 @@ void main() {
       await revealAppearance(tester, find.byType(PaletteChips));
       await select(tester, 'OLED');
       expect(settings.palette, Palette.oled);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await select(tester, 'General');
       await select(tester, 'App Language');
       await select(tester, 'English');
       expect(settings.languageTag, 'en');

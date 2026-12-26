@@ -90,7 +90,7 @@ void main() {
     expect(actions, findsNWidgets(ReaderTab.values.length));
     var previous = narrow.width;
     for (final item in ReaderTab.values) {
-      final x = tester.getCenter(find.byIcon(item.icon)).dx;
+      final x = tester.getCenter(find.byKey(ValueKey(item))).dx;
       expect(x, lessThan(previous));
       previous = x;
       final node = actions.evaluate().singleWhere(

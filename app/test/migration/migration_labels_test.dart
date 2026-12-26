@@ -14,7 +14,19 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final library = Restored();
-      final book = await library.importBook();
+      final edition = library.catalog.current;
+      final book = await library.linkSource(library.source.id, (
+        book: (
+          title: 'Earlier edition',
+          author: edition.book.author,
+          url: edition.book.url.resolve('earlier'),
+        ),
+        summary: edition.summary,
+        genres: edition.genres,
+        publicationStatus: edition.publicationStatus,
+        chapters: edition.chapters,
+      ));
+      final link = (await library.refreshTargets([book.id])).single;
       await library.registry.install([library.source], null);
       addTearDown(library.service.dispose);
       await tester.pumpWidget(
@@ -26,10 +38,10 @@ void main() {
                   context,
                   book: book,
                   service: library.service,
-                  revision: 1,
+                  revision: link.revision,
                   origin: (
-                    sourceId: null,
-                    bookUrl: null,
+                    sourceId: link.sourceId,
+                    bookUrl: link.book.url.toString(),
                     legacySourceId: null,
                     legacyBookKey: null,
                     canUndo: true,
@@ -57,9 +69,21 @@ void main() {
       await tap('Buscar libro');
       await tap('Waves');
       expect(find.text('Revisar capítulos'), findsOneWidget);
+      final chapter = find.text(labels.healthChapterTitle(1, 'Spring'));
+      await tester.scrollUntilVisible(
+        chapter,
+        160,
+        scrollable: find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        ).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('1 nota'), findsOneWidget);
       expect(find.textContaining('1 matched'), findsNothing);
-      await tap('Spring');
+      await tapVisible(tester, chapter);
       await tap('Dejar sin vincular');
       expect(find.textContaining('Sin vincular'), findsWidgets);
       expect(
@@ -71,6 +95,9 @@ void main() {
         isNull,
       );
       await tapVisible(tester, find.byTooltip(labels.close));
+      expect(find.text(labels.bookFlowDiscardMigration), findsOneWidget);
+      await tap(labels.bookFlowDiscardDraft);
+      expect(find.text('Revisar capítulos'), findsNothing);
       expect(library.applied, isNull);
       expect(library.catalog.calls, isEmpty);
       expect(tester.takeException(), isNull);

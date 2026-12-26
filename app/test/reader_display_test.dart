@@ -42,8 +42,7 @@ void main() {
       expect(requests.last, isTrue);
       await openReaderOverflow(tester);
       expect(requests.last, isFalse);
-      await tester.tap(find.text('Notes'));
-      await tester.pumpAndSettle();
+      await tapReaderAction(tester, 'Notes');
       expect(requests.last, isFalse);
       await tester.pageBack();
       await tester.pumpAndSettle();

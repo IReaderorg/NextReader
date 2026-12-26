@@ -11,6 +11,9 @@ void main() {
     'create a collection from a book, filter, and remove the collection safely',
     (tester) async {
       final library = PreviewLibrary();
+      final book = (await library.books()).singleWhere(
+        (item) => item.title == 'Wild Orchard',
+      );
       final store = CategoryRulesFixture(library);
       final services = AppServices.create(categoryRules: store);
       addTearDown(services.dispose);
@@ -24,7 +27,8 @@ void main() {
       await tester.tap(find.byTooltip('Create category'));
       await tester.pumpAndSettle();
       expect(find.text('Travel'), findsOneWidget);
-      expect(store.lastBook, isNotNull);
+      final category = (await library.collections()).single;
+      expect(await library.members(category.id), {book.id});
       expect(
         tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
         isTrue,

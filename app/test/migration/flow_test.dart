@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'restored.dart';
 
@@ -29,7 +30,9 @@ void main() {
       }
 
       await tap(book.title);
-      await tap('Migrate', tooltip: true);
+      final labels = tester.element(find.byTooltip('Book actions')).l10n;
+      await tap(labels.bookActions, tooltip: true);
+      await tap(labels.migrate);
       expect(find.textContaining('private.invalid'), findsNothing);
       expect(library.previews, 0);
       await tap('Online shelf');
@@ -41,14 +44,35 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(library.applied, isNull);
-      await tap('Migrate', tooltip: true);
+      await tap(labels.bookActions, tooltip: true);
+      await tap(labels.migrate);
       await tap('Online shelf');
       await tap('Find book');
       await tap('Waves');
       expect(find.textContaining('1 matched'), findsOneWidget);
-      await tap('Spring');
-      await tap('Summer');
+      final chapter = find.text(labels.healthChapterTitle(1, 'Spring'));
+      await tester.scrollUntilVisible(
+        chapter,
+        160,
+        scrollable: find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        ).first,
+      );
+      await tester.pumpAndSettle();
+      await tap(labels.healthChapterTitle(1, 'Spring'));
+      await tap(labels.healthChapterTitle(2, 'Summer'));
       expect(library.previews, 3);
+      expect(library.applied, isNull);
+      expect(
+        tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, labels.migrate),
+        ).onPressed,
+        isNull,
+      );
+      await tap(labels.bookFlowReviewedMigration);
       await tap('Migrate');
       expect(library.applied, 'reviewed-1');
       expect(library.catalog.calls, isEmpty);

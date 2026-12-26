@@ -91,7 +91,7 @@ void main() {
     expect(find.text('+2'), findsOneWidget);
     expect(find.text('Sci-Fi'), findsNothing);
 
-    await tester.tap(find.text('+2'));
+    await tester.tap(find.widgetWithText(ActionChip, '+2'));
     await tester.pumpAndSettle();
 
     expect(find.text('Sci-Fi'), findsOneWidget);

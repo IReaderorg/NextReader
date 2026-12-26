@@ -53,8 +53,18 @@ Future<void> _openReview(
   await tester.pumpAndSettle();
 }
 
-Future<void> _showCleanup(WidgetTester tester, AppStrings labels) async {
-  await tester.tap(find.byTooltip(labels.downloadStorageCleanup));
+Future<void> _showCleanup(
+  WidgetTester tester,
+  AppStrings labels, {
+  required bool viaMenu,
+}) async {
+  if (viaMenu) {
+    await tester.tap(find.byTooltip(labels.downloadActions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(labels.downloadStorageCleanup));
+  } else {
+    await tester.tap(find.byTooltip(labels.downloadStorageCleanup));
+  }
   await tester.pumpAndSettle();
   expect(find.byType(StorageCleanupPage), findsOneWidget);
 }
@@ -97,7 +107,22 @@ void _reviewScenes(Size narrow) {
       isSemantics(isButton: true, hasTapAction: true),
     );
     await tester.tap(repair);
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.text(
+          labels.healthChapterTitle(5, labels.playgroundSampleChapter),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(labels.bookFlowRepairWarning), findsOneWidget);
+    final confirm = find.descendant(of: dialog, matching: repair);
+    await tester.tap(confirm.hitTestable());
+    await tester.pumpAndSettle();
     expect(requests.single.single.index, 4);
     expect(requests.single.single.token, 'fixture-only');
     expect(
@@ -175,7 +200,7 @@ void _reviewScenes(Size narrow) {
         appearance: Appearance.ink,
       ),
     );
-    await _showCleanup(tester, labels);
+    await _showCleanup(tester, labels, viaMenu: true);
     await _reviewFrame(tester, 'cleanup-protected-fa');
     expect(find.text(labels.storageHubOfflineRatio(8, 24)), findsOneWidget);
     expect(find.text(labels.storageHubProtected(8)), findsOneWidget);
@@ -219,15 +244,20 @@ void _reviewScenes(Size narrow) {
       );
     }
     await library.markRead(book.id, 0, true);
-    await _showCleanup(tester, labels);
+    await _showCleanup(tester, labels, viaMenu: false);
     final clean = find.text(labels.storageHubCleanRead(1));
     await tester.ensureVisible(clean);
     await tester.pumpAndSettle();
     await tester.tap(clean);
     await tester.pumpAndSettle();
     await _reviewFrame(tester, 'cleanup-confirm-es');
-    for (final label in [labels.cancel, labels.storageHubClean]) {
-      final action = find.text(label);
+    final dialog = find.byType(AlertDialog);
+    final confirm = find.descendant(of: dialog, matching: clean);
+    final cancel = find.descendant(
+      of: dialog,
+      matching: find.text(labels.cancel),
+    );
+    for (final action in [cancel, confirm]) {
       expect(action.hitTestable(), findsOneWidget);
       expect(
         tester.getSemantics(action),
@@ -236,19 +266,23 @@ void _reviewScenes(Size narrow) {
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(dialog, findsNothing);
     expect(find.text(labels.storageHubRemoved(1)), findsNothing);
     expect((await library.contents(book.id)).every((c) => c.available), isTrue);
     await tester.tap(clean);
     await tester.pumpAndSettle();
-    final detail = find.text(labels.storageHubCleanDetail(1, 1));
+    final detail = find.descendant(
+      of: dialog,
+      matching: find.textContaining(labels.storageHubCleanDetail(1, 1)),
+    );
+    expect(find.textContaining(labels.bookFlowCleanupWarning), findsOneWidget);
     await Scrollable.ensureVisible(tester.element(detail), alignment: 1);
     await tester.pumpAndSettle();
     expect(
       tester.getBottomLeft(detail).dy,
-      lessThanOrEqualTo(tester.getTopLeft(find.text(labels.cancel)).dy),
+      lessThanOrEqualTo(tester.getTopLeft(cancel).dy),
     );
-    await tester.tap(find.text(labels.storageHubClean));
+    await tester.tap(confirm.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text(labels.storageHubRemoved(1)), findsOneWidget);
     final rows = await library.contents(book.id);

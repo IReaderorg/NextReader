@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +14,7 @@ void main() {
   testWidgets(
     'reader replacements leave stored text unchanged and original remains accessible',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -31,11 +34,26 @@ void main() {
       expect(find.textContaining('The last boat'), findsOneWidget);
       expect((await library.read(book.id, 0)).text, contains('The last ferry'));
       await openReaderOverflow(tester);
-      await tester.tap(find.text('Show original'));
-      await tester.pumpAndSettle();
+      await tapReaderAction(tester, 'Show original');
       expect(find.textContaining('The last ferry'), findsOneWidget);
-      await openReaderOverflow(tester);
-      await tester.tap(find.text('Text & translation'));
+      final labels = tester.element(find.textContaining('The last ferry')).l10n;
+      await tester.tap(find.byTooltip(labels.bookPreferences));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.general));
+      await tester.pumpAndSettle();
+      final manage = find.text(labels.translationManage);
+      await tester.scrollUntilVisible(
+        manage,
+        220,
+        scrollable: find.descendant(
+          of: find.byType(PreferencesSheet),
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        ).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(manage);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(Tab, 'Glossary'), findsOneWidget);
       final cleanup = find.widgetWithText(Tab, 'Text Cleanup');

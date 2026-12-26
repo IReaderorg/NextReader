@@ -35,14 +35,14 @@ void main() {
       ),
     );
     final labels = tester.element(find.byType(ReaderNavigation)).l10n;
-    final updates = find.byIcon(ReaderTab.updates.icon);
+    final updates = find.byKey(const ValueKey(ReaderTab.updates));
     await tester.tap(updates);
     await tester.pump(const Duration(milliseconds: 60));
     expect(find.text(labels.updates), findsOneWidget);
     await tester.tap(updates);
     await tester.pumpAndSettle();
     expect(find.text(labels.downloads), findsOneWidget);
-    await tester.tap(find.byIcon(ReaderTab.more.icon));
+    await tester.tap(find.byKey(const ValueKey(ReaderTab.more)));
     await tester.pumpAndSettle();
     expect(find.text(labels.downloads), findsNothing);
     expect(find.text(labels.more), findsOneWidget);
@@ -274,16 +274,30 @@ void main() {
       const Preview(story: Story.downloads, scene: Scene.error, locale: 'es'),
     );
     final s = tester.element(find.byKey(const Key('preview-surface'))).l10n;
+    Future<void> openActions() async {
+      await tester.tap(find.byTooltip(s.downloadActions));
+      await tester.pumpAndSettle();
+    }
+
     expect(find.text(s.downloadLoadFailed), findsOneWidget);
-    await tester.tap(find.text(s.retry));
+    await tester.tap(find.text(s.refresh));
     await tester.pumpAndSettle();
     expect(find.text(s.playgroundSampleTitle), findsWidgets);
-    await tester.tap(find.byTooltip(s.downloadPauseAll));
+    await openActions();
+    await tester.tap(find.text(s.bookFlowPauseQueue(1)));
     await tester.pumpAndSettle();
-    expect(find.byTooltip(s.downloadResumeAll), findsOneWidget);
+    await openActions();
+    expect(find.text(s.bookFlowResumeQueue(1)), findsOneWidget);
+    expect(find.text(s.bookFlowPauseQueue(1)), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     await preview(tester, const Preview(story: Story.reader));
     await preview(tester, const Preview(story: Story.downloads, locale: 'es'));
-    expect(find.byTooltip(s.downloadPauseAll), findsOneWidget);
+    await openActions();
+    expect(find.text(s.bookFlowPauseQueue(1)), findsOneWidget);
+    expect(find.text(s.bookFlowResumeQueue(1)), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -299,7 +313,9 @@ void main() {
       final strings = context.l10n;
       expect(service.library, isA<PreviewLibrary>());
       expect(service.registry.entries, isEmpty);
-      await tester.tap(find.byTooltip(strings.downloadStorageCleanup));
+      await tester.tap(find.byTooltip(strings.downloadActions));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.downloadStorageCleanup));
       await tester.pumpAndSettle();
       final cleanup = tester.element(find.byType(StorageCleanupPage));
       expect(DownloadScope.of(cleanup), same(service));

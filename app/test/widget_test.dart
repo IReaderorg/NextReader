@@ -10,6 +10,7 @@ void main() {
   testWidgets(
     'empty library on a compact phone can import and open a real chapter',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
