@@ -230,6 +230,39 @@ class _ProfileFavorites extends StatefulWidget {
 
 class _ProfileFavoritesState extends State<_ProfileFavorites> {
   late Future<List<Book>> _books = _load();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _edges = ValueNotifier((before: false, after: false));
+  int? _opening;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _edges.dispose();
+    super.dispose();
+  }
+
+  bool _track(ScrollMetrics metrics) {
+    _edges.value = (before: metrics.extentBefore > 0, after: metrics.extentAfter > 0);
+    return false;
+  }
+
+  void _move(int direction) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final next = (position.pixels + direction * position.viewportDimension)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if (MediaQuery.disableAnimationsOf(context) ||
+        ReadingScope.maybeOf(context)?.reduceMotion == true) {
+      _scroll.jumpTo(next);
+    } else {
+      unawaited(_scroll.animateTo(
+        next,
+        duration: kThemeAnimationDuration,
+        curve: Curves.easeOutCubic,
+      ));
+    }
+  }
 
   Future<List<Book>> _load() async {
     final results = await widget.library.queryShelf(
@@ -241,22 +274,34 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
 
   Future<void> _open(LinkedLibrary library, int id) async {
     final settings = ReadingScope.maybeOf(context);
-    if (settings == null) return;
-    await openBookById(
-      context,
-      library: library,
-      id: id,
-      current: () => mounted && ModalRoute.isCurrentOf(context) == true,
-      open: (book, _) async {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) =>
-                BookPage(book: book, library: library, settings: settings),
-          ),
-        );
-        if (mounted) setState(() => _books = _load());
-      },
-    );
+    if (settings == null || settings.incognito || _opening != null) return;
+    final repository = widget.repository;
+    setState(() => _opening = id);
+    try {
+      await openBookById(
+        context,
+        library: library,
+        id: id,
+        current: () =>
+            mounted &&
+            identical(library, widget.library) &&
+            identical(repository, widget.repository) &&
+            identical(settings, ReadingScope.maybeOf(context)) &&
+            !settings.incognito &&
+            ModalRoute.isCurrentOf(context) == true,
+        open: (book, current) async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  BookPage(book: book, library: library, settings: settings),
+            ),
+          );
+          if (current()) setState(() => _books = _load());
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
   }
 
   @override
@@ -277,38 +322,72 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
           );
         }
         final books = snapshot.data;
-        if (books == null || books.isEmpty) return const SizedBox.shrink();
+        if (books == null) return LinearProgressIndicator(semanticsLabel: s.loading);
+        if (books.isEmpty) return const SizedBox.shrink();
+        final ready = _opening == null &&
+            snapshot.connectionState == ConnectionState.done;
+        final labels = MaterialLocalizations.of(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader(s.profileLocalFavorites, icon: Icons.favorite_border),
-            if (widget.repository case final DiscordSharing sharing)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (widget.repository case final DiscordSharing sharing)
+                  TextButton.icon(
                   icon: const Icon(Icons.share_outlined),
                   label: Text(s.discordActivityFavorites),
-                  onPressed: () => shareDiscordActivity(
+                  onPressed: !ready ? null : () => shareDiscordActivity(
                     context,
                     sharing: sharing,
                     kind: 'favorites',
                     username: widget.username,
                     titles: [for (final book in books.take(5)) book.title],
                   ),
+                  ),
+                ValueListenableBuilder<({bool before, bool after})>(
+                  valueListenable: _edges,
+                  builder: (_, edges, _) => !edges.before && !edges.after
+                      ? const SizedBox.shrink()
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: labels.previousPageTooltip,
+                              onPressed: edges.before ? () => _move(-1) : null,
+                              icon: const Icon(Icons.chevron_left_rounded),
+                            ),
+                            IconButton(
+                              tooltip: labels.nextPageTooltip,
+                              onPressed: edges.after ? () => _move(1) : null,
+                              icon: const Icon(Icons.chevron_right_rounded),
+                            ),
+                          ],
+                        ),
                 ),
-              ),
-            SizedBox(
-              height: 150 + MediaQuery.textScalerOf(context).scale(44),
-              child: ListView.separated(
+              ],
+            ),
+            if (!ready) LinearProgressIndicator(semanticsLabel: s.loading),
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: (event) => _track(event.metrics),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (event) => _track(event.metrics),
+                child: SizedBox(
+                  height: 150 + MediaQuery.textScalerOf(context).scale(44),
+                  child: ListView.separated(
+                controller: _scroll,
                 scrollDirection: Axis.horizontal,
                 itemCount: books.length,
                 separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
                 itemBuilder: (_, index) {
                   final book = books[index];
                   return SizedBox(
-                    width: 100,
+                    key: ValueKey(book.id),
+                    width: MediaQuery.textScalerOf(context).scale(100).clamp(100.0, 172.0).toDouble(),
                     child: InkWell(
-                      onTap: canOpen && library is LinkedLibrary
+                      onTap: ready && canOpen && library is LinkedLibrary
                           ? () => _open(library, book.id)
                           : null,
                       child: Column(
@@ -334,6 +413,8 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                     ),
                   );
                 },
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: Space.lg),
@@ -344,16 +425,39 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
   }
 }
 
+// Kept by the profile route only while the same account and privacy scope last.
+class _ProfileDiscussion {
+  final anchor = GlobalKey();
+  final scrollKey = Object();
+  String? owner;
+  ProfileSocial? data;
+  String query = '';
+  String draft = '';
+  int start = 0;
+  bool composing = false;
+  CommunityIssue? postError;
+}
+
 class _ProfileSocial extends StatefulWidget {
   const _ProfileSocial({
     super.key,
-    required this.profileId,
+    required this.profile,
+    required this.discussion,
     required this.activity,
+    required this.enabled,
+    required this.current,
     required this.onChanged,
+    required this.onInvalid,
+    required this.post,
   });
-  final ValueChanged<ProfileSocial?> onChanged;
-  final String profileId;
+  final CloudProfile profile;
+  final _ProfileDiscussion discussion;
   final ProfileActivity activity;
+  final bool enabled;
+  final bool Function() current;
+  final VoidCallback onChanged;
+  final ValueChanged<CommunityIssue> onInvalid;
+  final Future<void> Function(String) post;
 
   @override
   State<_ProfileSocial> createState() => _ProfileSocialState();
@@ -361,121 +465,216 @@ class _ProfileSocial extends StatefulWidget {
 
 class _ProfileSocialState extends State<_ProfileSocial> {
   static const _window = 8;
-  int _commentStart = 0;
+  _ProfileDiscussion get _view => widget.discussion;
+  late final _search = TextEditingController(text: _view.query);
+  ModalRoute<dynamic>? _review;
   bool _busy = false;
-  bool _private = false;
-  int _revision = 0;
-  int? _session;
   CommunityIssue? _error;
-  ProfileSocial? _data;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final security = SecurityScope.maybeOf(context);
-    final hidden = security?.sealed == true ||
-        ReadingScope.maybeOf(context)?.incognito == true;
-    if (_session != security?.coverSession || hidden != _private) {
-      _revision++;
-      _session = security?.coverSession;
-      _private = hidden;
-      _busy = false;
-      _data = null;
-      _error = null;
+  void dispose() {
+    _search.dispose();
+    final review = _review;
+    if (review != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (review.isActive) review.navigator?.removeRoute(review);
+      });
     }
+    super.dispose();
+  }
+
+  bool get _active => mounted &&
+      widget.current() &&
+      SecurityScope.maybeOf(context)?.sealed != true &&
+      ReadingScope.maybeOf(context)?.incognito != true;
+
+  bool _invalid(CommunityIssue issue) {
+    if (issue != CommunityIssue.signedOut &&
+        issue != CommunityIssue.stale &&
+        issue != CommunityIssue.credentials) {
+      return false;
+    }
+    widget.onInvalid(issue);
+    return true;
+  }
+
+  List<ProfileComment> _matches(List<ProfileComment> comments) {
+    final query = _view.query.trim().toLowerCase();
+    if (query.isEmpty) return comments;
+    return comments.where((comment) =>
+        comment.author.toLowerCase().contains(query) ||
+        comment.text.toLowerCase().contains(query)).toList(growable: false);
   }
 
   Future<void> _load() async {
-    if (_busy || _private) return;
-    final revision = ++_revision;
-    final profileId = widget.profileId;
-    final activity = widget.activity;
-    bool current() => mounted &&
-        revision == _revision &&
-        profileId == widget.profileId &&
-        identical(activity, widget.activity);
+    if (_busy || !_active) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final data = await activity.social(profileId);
-      if (!current()) return;
+      final data = await widget.activity.social(widget.profile.id);
+      if (!_active) return;
+      final length = _matches(data.comments ?? const []).length;
       setState(() {
-        _data = data;
-        _commentStart = 0;
+        _view.data = data;
+        if (_view.start >= length) {
+          _view.start = length == 0 ? 0 : (length - 1) ~/ _window * _window;
+        }
       });
-      widget.onChanged(data);
+      widget.onChanged();
     } catch (error) {
-      if (current()) {
-        widget.onChanged(null);
-        setState(() {
-          _data = null;
-          _error = communityIssue(error);
-        });
+      if (!_active) return;
+      final issue = communityIssue(error);
+      if (_invalid(issue)) return;
+      if (issue != CommunityIssue.unavailable &&
+          issue != CommunityIssue.busy &&
+          issue != CommunityIssue.timeout) {
+        _view.data = null;
+        widget.onChanged();
       }
+      setState(() => _error = issue);
     } finally {
-      if (current()) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _comment() async {
-    if (_private || _busy) return;
-    final revision = _revision;
-    final profileId = widget.profileId;
-    final activity = widget.activity;
+    if (_busy || !widget.enabled || !_active) return;
+    final text = _view.draft;
+    if (text.trim().isEmpty || _view.data?.comments == null) return;
     final s = context.l10n;
+    final profile = widget.profile;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool active() => mounted &&
-        !_private &&
-        revision == _revision &&
-        identical(activity, widget.activity) &&
-        profileId == widget.profileId &&
-        security?.sealed != true &&
-        session == security?.coverSession &&
-        ReadingScope.maybeOf(context)?.incognito != true;
-    final result = await showInputPrompt(
-      context,
-      title: s.profileComment,
-      hint: s.profileCommentAudience,
-      action: s.continueAction,
-      fields: [PromptField('profile-comment', s.profileComment, lines: 4)],
-      submit: (values) async {
-        if (active()) {
-          final approved = await confirmReaderAction(
-            context,
-            s.profileComment,
-            [s.profileCommentAudience, values.single].join('\n\n'),
-            action: s.profilePost,
-          );
-          if (!approved) throw const _ResumeProfileDraft();
-        }
-        if (!active()) {
-          throw const CommunityBackendException(
-            CommunityIssue.stale,
-            operation: 'post_profile_comment',
-          );
-        }
-        await activity.postComment(
-          profileId,
-          values.single,
-          approved: true,
-        );
-      },
-      errorText: _profileDraftError,
-    );
-    if (active() && result != null) {
-      notify(context, s.profilePosted);
+    setState(() => _busy = true);
+    try {
+      final approved = await confirmReaderAction(
+        context,
+        s.profileComment,
+        [
+          profile.username.isEmpty ? s.accountName(profile) : profile.username,
+          s.profileCommentAudience,
+          text,
+        ].join('\n\n'),
+        action: s.profilePost,
+        onRoute: (route) => _review = route,
+      );
+      _review = null;
+      if (!approved ||
+          !_active ||
+          !widget.enabled ||
+          !identical(profile, widget.profile) ||
+          _view.draft != text ||
+          session != security?.coverSession ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      await widget.post(text);
+      if (!_active) return;
+      setState(() {
+        _view.draft = '';
+        _view.composing = false;
+        _view.postError = null;
+      });
+      notify(context, context.l10n.profilePosted);
+    } catch (error) {
+      if (!_active) return;
+      final issue = communityIssue(error);
+      if (!_invalid(issue)) setState(() => _view.postError = issue);
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (_active && ModalRoute.isCurrentOf(context) == true) {
       await _load();
     }
   }
 
+  void _filter(String value) => setState(() {
+    _view.query = value;
+    _view.start = 0;
+  });
+
+  Widget _composer(AppStrings s, bool enabled) {
+    if (!_view.composing) {
+      return ActionTile(
+        icon: Icons.add_comment_outlined,
+        title: s.profileComment,
+        onTap: enabled ? () => setState(() => _view.composing = true) : null,
+      );
+    }
+    final issue = _view.postError;
+    return StatisticsDraftGuard<void>(
+      dirty: _view.draft.isNotEmpty,
+      busy: _busy,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.profileCommentAudience),
+            const SizedBox(height: Space.sm),
+            TextFormField(
+              key: const ValueKey('profile-comment'),
+              initialValue: _view.draft,
+              autofocus: _view.draft.isEmpty,
+              minLines: 2,
+              maxLines: 5,
+              readOnly: !enabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.newline,
+              decoration: InputDecoration(labelText: s.profileComment),
+              onChanged: (value) => setState(() {
+                _view.draft = value;
+                _view.postError = null;
+              }),
+            ),
+            if (issue != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  [
+                    s.communityFailure(issue),
+                    if (issue == CommunityIssue.timeout ||
+                        issue == CommunityIssue.unavailable ||
+                        issue == CommunityIssue.invalidResponse)
+                      s.libraryCareCommentRetry,
+                  ].join('\n'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              children: [
+                if (_view.draft.isEmpty)
+                  TextButton(
+                    onPressed: enabled
+                        ? () => setState(() => _view.composing = false)
+                        : null,
+                    child: Text(s.cancel),
+                  ),
+                FilledButton(
+                  onPressed: enabled && _view.draft.trim().isNotEmpty
+                      ? _comment
+                      : null,
+                  child: Text(s.continueAction),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_private) return const SizedBox.shrink();
     final s = context.l10n;
-    final data = _data;
+    final data = _view.data;
+    final comments = _matches(data?.comments ?? const []);
+    final enabled = widget.enabled && !_busy;
     String count(int value) => value >= 1000
         ? s.profileCountLimit(s.formatNumber(value))
         : s.formatNumber(value);
@@ -494,7 +693,7 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                         ? s.profileMediaSocialRequest
                         : s.refresh
                   : s.communityFailure(_error!),
-              onTap: _busy ? null : _load,
+              onTap: enabled ? _load : null,
             ),
             if (data != null) ...[
               if (data.followers != null || data.following != null)
@@ -512,19 +711,46 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                 ),
               if (data.recentActivity case final items?)
                 _RecentActivity(items: items),
-              if (data.comments case final comments?) ...[
+              if (data.comments case final loaded?) ...[
                 SectionHeader(
                   s.profileMediaComments,
                   icon: Icons.forum_outlined,
+                  count: loaded.length,
                 ),
+                _composer(s, enabled),
+                if (loaded.length > _window || _view.query.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(Space.sm),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: _filter,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        labelText: s.libraryCareCommentSearch,
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _view.query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: s.clearSearch,
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  _search.clear();
+                                  _filter('');
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
                 if (comments.length > _window)
                   Row(
                     children: [
                       IconButton(
                         tooltip: MaterialLocalizations.of(context).previousPageTooltip,
-                        onPressed: _commentStart == 0
+                        onPressed: _view.start == 0
                             ? null
-                            : () => setState(() => _commentStart -= _window),
+                            : () => setState(() => _view.start -= _window),
                         icon: const Icon(Icons.chevron_left_rounded),
                       ),
                       Expanded(
@@ -532,8 +758,8 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                           liveRegion: true,
                           child: Text(
                             MaterialLocalizations.of(context).pageRowsInfoTitle(
-                              _commentStart + 1,
-                              (_commentStart + _window).clamp(0, comments.length),
+                              _view.start + 1,
+                              (_view.start + _window).clamp(0, comments.length),
                               comments.length,
                               false,
                             ),
@@ -543,14 +769,14 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                       ),
                       IconButton(
                         tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                        onPressed: _commentStart + _window >= comments.length
+                        onPressed: _view.start + _window >= comments.length
                             ? null
-                            : () => setState(() => _commentStart += _window),
+                            : () => setState(() => _view.start += _window),
                         icon: const Icon(Icons.chevron_right_rounded),
                       ),
                     ],
                   ),
-                for (final comment in comments.skip(_commentStart).take(_window))
+                for (final comment in comments.skip(_view.start).take(_window))
                   ListTile(
                     title: Text(
                       _rankName(s, comment.author, comment.own),
@@ -566,25 +792,20 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                             _calendarDate(context, comment.createdAt),
                             style: Theme.of(context).textTheme.labelSmall,
                           ),
+                        if (comment.likes > 0)
+                          Text(
+                            s.libraryCareCommentLikes(comment.likes),
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
                       ],
                     ),
-                    trailing: comment.likes == 0
-                        ? null
-                        : Chip(
-                            avatar: const Icon(
-                              Icons.favorite_outline,
-                              size: 16,
-                            ),
-                            label: Text(s.formatNumber(comment.likes)),
-                          ),
                   ),
                 if (comments.isEmpty)
-                  ListTile(title: Text(s.profileNoComments)),
-                ActionTile(
-                  icon: Icons.add_comment_outlined,
-                  title: s.profileComment,
-                  onTap: _busy ? null : _comment,
-                ),
+                  ListTile(
+                    title: Text(loaded.isEmpty
+                        ? s.profileNoComments
+                        : s.libraryCareCommentEmpty),
+                  ),
               ] else
                 ListTile(title: Text(s.profileCommentsUnavailable)),
             ],
@@ -596,12 +817,32 @@ class _ProfileSocialState extends State<_ProfileSocial> {
   }
 }
 
-class _RecentActivity extends StatelessWidget {
+class _RecentActivity extends StatefulWidget {
   const _RecentActivity({required this.items});
   final List<ProfileActivityItem> items;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  State<_RecentActivity> createState() => _RecentActivityState();
+}
+
+class _RecentActivityState extends State<_RecentActivity> {
+  static const _window = 12;
+  int _start = 0;
+
+  @override
+  void didUpdateWidget(_RecentActivity oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.items, oldWidget.items) || _start == 0) return;
+    final anchor = oldWidget.items[_start].id;
+    final index = widget.items.indexWhere((item) => item.id == anchor);
+    _start = index < 0 ? 0 : (index ~/ _window) * _window;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    final labels = MaterialLocalizations.of(context);
+    return Padding(
     padding: const EdgeInsets.symmetric(
       horizontal: Space.md,
       vertical: Space.sm,
@@ -614,11 +855,45 @@ class _RecentActivity extends StatelessWidget {
           icon: Icons.history_rounded,
         ),
         if (items.isEmpty) Text(context.l10n.profileActivityEmpty),
-        for (final item in items.take(12))
+        if (items.length > _window)
+          Row(
+            children: [
+              IconButton(
+                tooltip: labels.previousPageTooltip,
+                onPressed: _start == 0
+                    ? null
+                    : () => setState(() => _start -= _window),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    labels.pageRowsInfoTitle(
+                      _start + 1,
+                      (_start + _window).clamp(0, items.length),
+                      items.length,
+                      false,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: labels.nextPageTooltip,
+                onPressed: _start + _window >= items.length
+                    ? null
+                    : () => setState(() => _start += _window),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+        for (final item in items.skip(_start).take(_window))
           _ActivityRow(key: ValueKey(item.id), item: item),
       ],
     ),
   );
+  }
 }
 
 class _ActivityRow extends StatelessWidget {
@@ -688,15 +963,11 @@ class _ActivityRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
                     ),
                     if (details.isNotEmpty)
                       Text(
                         details.reduce(s.communityPair),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),

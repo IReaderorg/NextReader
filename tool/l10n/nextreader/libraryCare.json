@@ -1,4 +1,46 @@
 {
+  "libraryCare.libraryCareDiscardComment": {
+    "en": "Signing out will discard your unsent profile comment.",
+    "es": "Si cierras sesión, se descartará el comentario de perfil sin enviar.",
+    "fa": "با خروج از حساب، دیدگاه ارسال‌نشدهٔ نمایه حذف می‌شود.",
+    "ar": "سيؤدي تسجيل الخروج إلى حذف تعليق ملفك الشخصي الذي لم ترسله."
+  },
+  "libraryCare.libraryCareRankingMatches": {
+    "en": "{0} matches out of {1} loaded entries",
+    "es": "{0} coincidencias de {1} entradas cargadas",
+    "fa": "{0} نتیجه از {1} مورد بارگیری‌شده",
+    "ar": "{0} نتيجة من أصل {1} من الإدخالات المحمّلة"
+  },
+  "libraryCare.libraryCareRankingSearch": {
+    "en": "Search loaded rankings by name or rank",
+    "es": "Buscar por nombre o puesto en la clasificación cargada",
+    "fa": "جست‌وجو در رتبه‌بندی بارگیری‌شده با نام یا رتبه",
+    "ar": "البحث في الترتيب المحمّل بالاسم أو المرتبة"
+  },
+  "libraryCare.libraryCareCommentSearch": {
+    "en": "Search loaded comments by name or text",
+    "es": "Buscar por nombre o texto en los comentarios cargados",
+    "fa": "جست‌وجو در دیدگاه‌های بارگیری‌شده با نام یا متن",
+    "ar": "البحث في التعليقات المحمّلة بالاسم أو النص"
+  },
+  "libraryCare.libraryCareCommentEmpty": {
+    "en": "No loaded comments match your search.",
+    "es": "Ningún comentario cargado coincide con la búsqueda.",
+    "fa": "هیچ دیدگاه بارگیری‌شده‌ای با جست‌وجوی شما مطابقت ندارد.",
+    "ar": "لا توجد تعليقات محمّلة تطابق بحثك."
+  },
+  "libraryCare.libraryCareCommentRetry": {
+    "en": "Refresh the comments to see if yours appeared before posting again.",
+    "es": "Actualiza los comentarios para ver si el tuyo aparece antes de volver a publicarlo.",
+    "fa": "پیش از ارسال دوباره، دیدگاه‌ها را تازه‌سازی کنید تا ببینید دیدگاهتان منتشر شده است یا نه.",
+    "ar": "حدّث التعليقات لترى إن كان تعليقك قد ظهر قبل نشره مجددًا."
+  },
+  "libraryCare.libraryCareCommentLikes": {
+    "en": "Likes · {0}",
+    "es": "Me gusta · {0}",
+    "fa": "پسندها · {0}",
+    "ar": "الإعجابات · {0}"
+  },
   "libraryCare.ruleMatches": {
     "en": "Showing {0} of {1} entries in this list",
     "es": "Se muestran {0} de {1} entradas de esta lista",

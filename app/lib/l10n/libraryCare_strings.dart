@@ -1,6 +1,43 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareDiscardComment => _text(
+    'libraryCare.libraryCareDiscardComment',
+    'Signing out will discard your unsent profile comment.',
+  );
+
+  String libraryCareRankingMatches(String matches, String total) => _text(
+    'libraryCare.libraryCareRankingMatches',
+    '{0} matches out of {1} loaded entries',
+    [matches, total],
+  );
+
+  String get libraryCareRankingSearch => _text(
+    'libraryCare.libraryCareRankingSearch',
+    'Search loaded rankings by name or rank',
+  );
+
+  String get libraryCareCommentSearch => _text(
+    'libraryCare.libraryCareCommentSearch',
+    'Search loaded comments by name or text',
+  );
+
+  String get libraryCareCommentEmpty => _text(
+    'libraryCare.libraryCareCommentEmpty',
+    'No loaded comments match your search.',
+  );
+
+  String get libraryCareCommentRetry => _text(
+    'libraryCare.libraryCareCommentRetry',
+    'Refresh the comments to see if yours appeared before posting again.',
+  );
+
+  String libraryCareCommentLikes(int likes) => _text(
+    'libraryCare.libraryCareCommentLikes',
+    'Likes · {0}',
+    [formatNumber(likes)],
+  );
+
   String libraryCareRuleMatches(String shown, String total) => _text(
     'libraryCare.ruleMatches',
     'Showing {0} of {1} entries in this list',

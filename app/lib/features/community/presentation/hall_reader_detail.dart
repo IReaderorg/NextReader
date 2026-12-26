@@ -40,8 +40,32 @@ class _HallTarget extends StatelessWidget {
                 AppLifecycleState.resumed) {
           return;
         }
+        final owner = SecurityScope.maybeOf(context);
+        if (owner?.sealed == true) return;
+        final session = owner?.coverSession;
+        final incognito = ReadingScope.maybeOf(context)?.incognito == true;
         Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => _HallReaderDetail(entry)),
+          MaterialPageRoute(
+            builder: (detail) {
+              final security = SecurityScope.maybeOf(detail);
+              final hidden = ReadingScope.maybeOf(detail)?.incognito == true;
+              if (!identical(owner, security) ||
+                  security?.sealed == true ||
+                  security?.coverSession != session ||
+                  hidden != incognito) {
+                return Scaffold(
+                  appBar: AppBar(),
+                  body: Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.maybePop(detail),
+                      child: Text(detail.l10n.back),
+                    ),
+                  ),
+                );
+              }
+              return _HallReaderDetail(entry, incognito: incognito);
+            },
+          ),
         );
       },
       child: child,
@@ -50,15 +74,16 @@ class _HallTarget extends StatelessWidget {
 }
 
 class _HallReaderDetail extends StatelessWidget {
-  const _HallReaderDetail(this.entry);
+  const _HallReaderDetail(this.entry, {required this.incognito});
   final LeaderboardEntry entry;
+  final bool incognito;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final s = context.l10n;
-    final name = _rankName(s, entry.username, entry.isCurrentUser);
+    final name = _rankName(s, entry.username, entry.isCurrentUser && !incognito);
     final level = s.communityLevelShort(s.formatNumber(entry.level));
     final medal = _medal(colors, entry.rank);
     final minutes = entry.totalReadingTimeMinutes;
@@ -279,9 +304,10 @@ class _HallReaderDetail extends StatelessWidget {
                     ),
                   ),
                 ] else if (entry.xp > 0)
-                  ListTile(
-                    title: Text(level),
-                    trailing: Text(s.communityXp(entry.xp)),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: Space.sm,
+                    children: [Text(level), Text(s.communityXp(entry.xp))],
                   ),
               ],
             ),

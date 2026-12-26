@@ -37,6 +37,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
   int _revision = 0;
   bool _requested = false;
   bool _visible = false;
+  bool _private = false;
   LeaderboardEntry? _rank;
   int? _online;
   int? _session;
@@ -59,13 +60,14 @@ class _ProfileHeaderState extends State<_ProfileHeader>
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    _private = incognito || security?.sealed == true;
     if (incognito ||
         security?.sealed == true ||
         _session != security?.coverSession ||
         ModalRoute.isCurrentOf(context) != true) {
       _showEmail = false;
     }
-    if (_session != security?.coverSession || security?.sealed == true) {
+    if (_session != security?.coverSession || _private) {
       _revision++;
       _rank = null;
       _online = null;
@@ -143,9 +145,9 @@ class _ProfileHeaderState extends State<_ProfileHeader>
 
   @override
   Widget build(BuildContext context) => FutureBuilder<ProfileSummary>(
-    future: _summary,
+    future: _private ? null : _summary,
     builder: (context, snapshot) {
-      final local = snapshot.data;
+      final local = _private ? null : snapshot.data;
       final profile = widget.profile;
       final s = context.l10n;
       final theme = Theme.of(context);
@@ -347,7 +349,8 @@ class _ProfileHeaderState extends State<_ProfileHeader>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (widget.repository case final DiscordSharing sharing)
+                if (widget.repository case final DiscordSharing sharing
+                    when !_private)
                   Wrap(
                     spacing: Space.sm,
                     children: [
@@ -471,9 +474,11 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                                     color: colors.primary,
                                   ),
                                   const SizedBox(width: Space.xs),
-                                  Text(
-                                    s.communityRank(rank.rank),
-                                    style: TextStyle(color: colors.primary),
+                                  Flexible(
+                                    child: Text(
+                                      s.communityRank(rank.rank),
+                                      style: TextStyle(color: colors.primary),
+                                    ),
                                   ),
                                 ],
                               ),

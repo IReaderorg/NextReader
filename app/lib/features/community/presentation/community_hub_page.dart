@@ -41,6 +41,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   CommunityIssue? _loadIssue;
   bool _loading = true;
   bool _busy = false;
+  bool _away = false;
   int _request = 0;
 
   @override
@@ -55,6 +56,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     if (!identical(widget.repository, oldWidget.repository)) {
       _snapshot = null;
       _busy = false;
+      _away = false;
       _load();
     }
   }
@@ -83,17 +85,50 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   }
 
   Future<void> _open(Future<void> Function() route) async {
+    if (_away || _busy || ModalRoute.isCurrentOf(context) != true) return;
     final repository = widget.repository;
-    await route();
-    if (mounted && identical(repository, widget.repository)) {
-      _snapshot = null;
-      await _load();
+    // A child route can sign out or change projects. Hide account details
+    // before navigation so a back gesture cannot reveal the old balance.
+    final request = ++_request;
+    setState(() => _away = true);
+    try {
+      await route();
+    } finally {
+      if (mounted && request == _request &&
+          identical(repository, widget.repository)) {
+        _away = false;
+        _snapshot = null;
+        await _load();
+      }
     }
   }
 
+  Future<void> _profile() => _open(
+    () => showCloudProfilePage(
+      context,
+      library: widget.library,
+      repository: widget.repository,
+    ),
+  );
+
+  CloudProfile? get _activeProfile {
+    final snap = _snapshot;
+    if (_away || _loading || snap == null || !snap.supabaseConfigured ||
+        snap.originMismatch) return null;
+    return switch (snap.issue) {
+      CommunityIssue.signedOut ||
+      CommunityIssue.credentials ||
+      CommunityIssue.origin ||
+      CommunityIssue.stale ||
+      CommunityIssue.review ||
+      CommunityIssue.unconfigured => null,
+      _ => snap.profile,
+    };
+  }
+
   Future<void> _checkIn() async {
-    if (_busy || _loading || _snapshot?.profile == null ||
-        _snapshot?.originMismatch == true) return;
+    if (_busy || _activeProfile == null ||
+        ModalRoute.isCurrentOf(context) != true) return;
     final repository = widget.repository;
     setState(() => _busy = true);
     try {
@@ -111,7 +146,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   Widget build(BuildContext context) {
     final snap = _snapshot;
     final discord = snap?.discordStatus;
-    final profile = snap?.originMismatch == true ? null : snap?.profile;
+    final profile = _activeProfile;
     final accountIssue = _loadIssue ??
         (snap?.originMismatch == true
             ? CommunityIssue.origin
@@ -122,6 +157,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                 : null);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(16) > 22;
 
     final l10n = context.l10n;
     return Scaffold(
@@ -131,7 +168,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading || _busy ? null : _load,
+            onPressed: _loading || _busy || _away ? null : _load,
           ),
         ],
       ),
@@ -153,15 +190,22 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_loading)
+                        if (_loading || _away)
                           LinearProgressIndicator(semanticsLabel: l10n.loading)
-                        else if (accountIssue case final issue?)
+                        else if (accountIssue case final issue?) ...[
                           CommunityErrorPanel(
                             title: l10n.community,
                             issue: issue,
                             retry: _load,
-                          )
-                        else if (snap != null && !snap.supabaseConfigured)
+                          ),
+                          if (issue == CommunityIssue.credentials ||
+                              issue == CommunityIssue.signedOut)
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _profile,
+                              icon: const Icon(Icons.person_outline_rounded),
+                              label: Text(l10n.signIn),
+                            ),
+                        ] else if (snap != null && !snap.supabaseConfigured)
                           Material(
                             color: colors.secondaryContainer.withValues(
                               alpha: .55,
@@ -225,6 +269,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                 children: [
                                   Row(
                                     children: [
+                                      if (!compact) ...[
                                       CircleAvatar(
                                         radius: 26,
                                         backgroundColor: colors.primary,
@@ -248,6 +293,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                               ),
                                       ),
                                       const SizedBox(width: Space.md),
+                                      ],
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
@@ -270,8 +316,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                                       profile,
                                                     ),
 
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
+                                              textDirection: profile == null
+                                                  ? TextDirection.ltr
+                                                  : null,
                                               style: theme.textTheme.bodySmall
                                                   ?.copyWith(
                                                     color:
@@ -294,8 +341,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           onPressed: _busy ? null : _checkIn,
                                           child: Text(l10n.communityCheckIn),
                                         ),
-                                      ActionChip(
-                                        avatar: const Icon(
+                                      OutlinedButton.icon(
+                                        icon: const Icon(
                                           Icons.person_outline_rounded,
                                           size: 16,
                                         ),
@@ -304,16 +351,10 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                               ? l10n.signIn
                                               : l10n.profile,
                                         ),
-                                        onPressed: _busy ? null : () => _open(
-                                          () => showCloudProfilePage(
-                                            context,
-                                            library: widget.library,
-                                            repository: widget.repository,
-                                          ),
-                                        ),
+                                        onPressed: _busy ? null : _profile,
                                       ),
-                                      ActionChip(
-                                        avatar: const Icon(
+                                      OutlinedButton.icon(
+                                        icon: const Icon(
                                           Icons.cloud_sync_outlined,
                                           size: 16,
                                         ),
@@ -330,7 +371,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                           ),
                         if (snap?.issue case final issue?
-                            when !_loading && issue != accountIssue) ...[
+                            when !_away && !_loading && issue != accountIssue) ...[
                           const SizedBox(height: Space.sm),
                           Text(
                             l10n.communityFailure(issue),
