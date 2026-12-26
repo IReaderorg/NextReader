@@ -165,7 +165,9 @@ pub(super) fn with_artwork<T>(
     raster(bytes, true, true, 4096, consume)
 }
 
-/// Only local comic imports can turn a tall still into two stored pages.
+// A local archive can store up to four tiles per still. Remote images
+// remain subject to the smaller limit for a single viewer surface.
+const ARCHIVE_HEIGHT: u32 = 4 * 4096;
 pub(super) fn with_archive_page<T>(
     bytes: &[u8],
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
@@ -173,7 +175,7 @@ pub(super) fn with_archive_page<T>(
     if bytes.len() > MAX_RASTER_BYTES {
         return Err(ImageFailure::Limit);
     }
-    raster(bytes, true, true, 8192, consume)
+    raster(bytes, true, true, ARCHIVE_HEIGHT, consume)
 }
 
 /// PDF samples are already unpacked. Rotation, RGBA conversion and PNG
@@ -279,7 +281,11 @@ fn encode_png(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFa
 /// pixels. The transient viewer accepts it directly. Local comics split it
 /// before storage, under the same pixel and concurrent decode budgets.
 pub(super) fn page_dimensions(width: u32, height: u32) -> bool {
-    (1..=4096).contains(&width) && (1..=8192).contains(&height)
+    height <= 8192 && archive_page_dimensions(width, height)
+}
+
+pub(super) fn archive_page_dimensions(width: u32, height: u32) -> bool {
+    (1..=4096).contains(&width) && (1..=ARCHIVE_HEIGHT).contains(&height)
         && u64::from(width) * u64::from(height) <= MAX_DECODED / 4
 }
 

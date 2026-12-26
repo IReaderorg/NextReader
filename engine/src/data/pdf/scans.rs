@@ -544,9 +544,9 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
         png_predictor(doc, dict, width, components, bits)?;
     }
     let raster = match encoding {
-        Some(b"DCTDecode") if !invert => {
+        Some(b"DCTDecode") => {
             frame(&image.content, width, height, components)?;
-            ScanRaster::Jpeg(&image.content)
+            ScanRaster::Jpeg { raw: &image.content, invert_gray: invert }
         }
         None | Some(b"FlateDecode") => {
             let mut pixels = samples(

@@ -135,15 +135,14 @@ impl PictureBook {
             PageInput::Archive(raw) => raw.len(),
             _ => 0,
         };
-        let (first, second) = decode(
+        let (first, rest) = decode(
             input,
             remaining + reserved,
             self.pixels,
-            self.image_count + 2 <= MAX_ARCHIVE_IMAGES,
+            MAX_ARCHIVE_IMAGES - self.image_count,
         )?;
-        // The archive reservation belongs to the whole member, even if its
-        // normalized pixels occupy two separate reader pages.
-        let stored = first.0.png.len() + second.as_ref().map_or(0, |(page, _)| page.png.len());
+        // Charge the archive member's reservation just once across its tiles.
+        let stored = first.0.png.len() + rest.iter().map(|(page, _)| page.png.len()).sum::<usize>();
         let mut remaining = remaining.checked_sub(stored.saturating_sub(reserved)).ok_or(LIMIT)?;
         let thumbnail = if is_cover {
             let data = cover::thumbnail(&first.0.png).map_err(|_| INVALID)?;
@@ -153,8 +152,8 @@ impl PictureBook {
             None
         };
         self.append(first, alt, new_group)?;
-        if let Some(bottom) = second {
-            self.append(bottom, None, false)?;
+        for tile in rest {
+            self.append(tile, None, false)?;
         }
         self.remaining = remaining;
         if let Some(data) = thumbnail {

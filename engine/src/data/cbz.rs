@@ -17,7 +17,7 @@ mod picture_book;
 pub(in crate::data) use picture_book::PictureBook;
 
 pub(in crate::data) enum ScanRaster<'a> {
-    Jpeg(&'a [u8]),
+    Jpeg { raw: &'a [u8], invert_gray: bool },
     Pixels(DynamicImage),
 }
 
@@ -190,49 +190,72 @@ fn decode(
     input: PageInput<'_>,
     bytes: usize,
     pixels: u64,
-    room_for_two: bool,
-) -> Result<(EncodedPage, Option<EncodedPage>), String> {
+    slots: usize,
+) -> Result<(EncodedPage, Vec<EncodedPage>), String> {
     let archive = matches!(&input, PageInput::Archive(_));
-    let clockwise = match &input {
+    let (clockwise, invert_gray) = match &input {
         PageInput::Scan(_, turns) if *turns > 3 => return Err(INVALID.into()),
-        PageInput::Scan(_, turns) => *turns,
-        _ => 0,
+        PageInput::Scan(ScanRaster::Jpeg { invert_gray, .. }, turns) => (*turns, *invert_gray),
+        PageInput::Scan(_, turns) => (*turns, false),
+        _ => (0, false),
     };
     let normalize = |mut image: DynamicImage| {
         let (width, height) = (image.width(), image.height());
-        if !cover::page_dimensions(width, height) || u64::from(width) * u64::from(height) > pixels {
+        if !cover::archive_page_dimensions(width, height)
+            || u64::from(width) * u64::from(height) > pixels
+        {
             return Err(ImageFailure::Limit);
         }
         if height <= 4096 {
+            if invert_gray {
+                let DynamicImage::ImageLuma8(gray) = &mut image else {
+                    return Err(ImageFailure::Invalid);
+                };
+                let samples: &mut [u8] = gray.as_mut();
+                for sample in samples {
+                    *sample = 255 - *sample;
+                }
+            }
             match clockwise {
                 1 => image.apply_orientation(Orientation::Rotate90),
                 2 => image.apply_orientation(Orientation::Rotate180),
                 3 => image.apply_orientation(Orientation::Rotate270),
                 _ => {}
             }
-            return Ok((encode(image.into_rgba8(), bytes)?, None));
+            return Ok((encode(image.into_rgba8(), bytes)?, Vec::new()));
         }
-        if !archive || !room_for_two {
+        let tiles = height.div_ceil(4096);
+        if !archive || tiles as usize > slots {
             return Err(ImageFailure::Limit);
         }
-        // Split row-major pixels once. The top half reuses the original
-        // allocation and is dropped before we encode the remaining rows.
-        let rows = height.div_ceil(2);
+        // Keep the previous midpoint for existing two-part pages, including
+        // odd heights. Detach from the bottom so each row is copied at most
+        // once, then return the tiles in top-to-bottom reading order.
+        let rows = height.div_ceil(tiles);
         let mut top = image.into_rgba8().into_raw();
-        let bottom = top.split_off(width as usize * rows as usize * 4);
-        let top = RgbaImage::from_raw(width, rows, top).ok_or(ImageFailure::Invalid)?;
-        let first = encode(top, bytes)?;
-        let left = bytes.checked_sub(first.0.png.len()).ok_or(ImageFailure::Limit)?;
-        let bottom = RgbaImage::from_raw(width, height - rows, bottom).ok_or(ImageFailure::Invalid)?;
-        Ok((first, Some(encode(bottom, left)?)))
+        let mut end = height;
+        let mut remaining = bytes;
+        let mut tail = Vec::with_capacity(tiles as usize - 1);
+        for part in (1..tiles).rev() {
+            let start = part * rows;
+            let data = top.split_off(width as usize * start as usize * 4);
+            let block = RgbaImage::from_raw(width, end - start, data).ok_or(ImageFailure::Invalid)?;
+            let tile = encode(block, remaining)?;
+            remaining = remaining.checked_sub(tile.0.png.len()).ok_or(ImageFailure::Limit)?;
+            tail.push(tile);
+            end = start;
+        }
+        tail.reverse();
+        let first = RgbaImage::from_raw(width, end, top).ok_or(ImageFailure::Invalid)?;
+        Ok((encode(first, remaining)?, tail))
     };
     match input {
         PageInput::Archive(raw) => cover::with_archive_page(raw, normalize),
         PageInput::Scan(ScanRaster::Pixels(image), _) => cover::with_scan_pixels(image, normalize),
-        PageInput::Source(raw) | PageInput::Scan(ScanRaster::Jpeg(raw), _)
+        PageInput::Source(raw) | PageInput::Scan(ScanRaster::Jpeg { raw, .. }, _)
             if raw.len() > cover::MAX_RASTER_BYTES => Err(ImageFailure::Limit),
         PageInput::Source(raw) => cover::with_artwork(raw, normalize),
-        PageInput::Scan(ScanRaster::Jpeg(raw), _) => {
+        PageInput::Scan(ScanRaster::Jpeg { raw, .. }, _) => {
             if !matches!(cover::cover_media(raw), Some(("jpg", _))) {
                 return Err(INVALID.into());
             }
