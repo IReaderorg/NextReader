@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-26 · Omnira 1.0 verification
 
-See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for focused results and exact next steps. The combined Windows check at `e94344e2` passed 1,207 Rust and 1,402 Flutter tests with 19 Rust opt-ins and one Flutter browser case excluded. App `f470d9c1` and SDK `46e1e19` have targeted extractor evidence. Follow-up results through `b6898dec` include browser playback, illustrated reading, library clearing, schema 50 recovery, shared fonts, 93 Android JVM cases, 73 Windows integration passes with two platform skips and the runtime notice inventory. The app bridge baseline, real hardware, combined platform checks and release gates are still open.
+See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for focused results and exact next steps. The combined Windows check at `e94344e2` passed 1,207 Rust and 1,402 Flutter tests with 19 Rust opt-ins and one Flutter browser case excluded. App `f470d9c1` and SDK `46e1e19` have targeted extractor evidence. Follow-up results through `4118c0ca` cover browser playback, illustrated reading, recovery, offline notices, privacy and startup, filtered shelf refresh and launch sync. The latest affected run passed 263 Flutter cases, 73 Windows integrations and the earlier 93 Android JVM cases on their respective scopes. The app bridge baseline, real hardware, combined platform checks and release gates are still open.
 
 ## 2026-12-26 · Coding in progress, unverified
 
