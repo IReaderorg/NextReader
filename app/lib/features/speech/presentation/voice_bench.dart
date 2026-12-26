@@ -409,7 +409,21 @@ class SpeechKeyTile extends StatefulWidget {
 class _SpeechKeyTileState extends State<SpeechKeyTile> {
   late Future<bool> _saved = speechKeys.has(widget.server);
 
+  @override
+  void didUpdateWidget(SpeechKeyTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.server != oldWidget.server) _saved = speechKeys.has(widget.server);
+  }
+
   Future<void> _edit(bool saved) async {
+    final server = widget.server;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final route = ModalRoute.of(context);
+    bool current() => mounted && widget.server == server &&
+        route?.isCurrent == true && owner?.sealed != true &&
+        owner?.coverSession == session;
+    if (!current()) return;
     final s = context.l10n;
     var secret = '';
     try {
@@ -423,7 +437,7 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SelectableText(
-                widget.server.address,
+                        server.address,
                 textDirection: TextDirection.ltr,
               ),
               Text(s.listeningKeyScope),
@@ -455,11 +469,11 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
           ],
         ),
       );
-      if (!mounted || remove == null) return;
-      await speechKeys.replace(widget.server, remove ? null : secret.trim());
-      if (mounted) setState(() => _saved = speechKeys.has(widget.server));
+      if (!current() || remove == null) return;
+      await speechKeys.replace(server, remove ? null : secret.trim());
+      if (current()) setState(() => _saved = speechKeys.has(server));
     } on SynthesisFailure catch (failure) {
-      if (mounted) notify(context, failure.issue.message(s));
+      if (mounted && current()) notify(context, failure.issue.message(s));
     } finally {
       secret = '';
     }
@@ -481,7 +495,9 @@ class _SpeechKeyTileState extends State<SpeechKeyTile> {
             : snapshot.data == true
             ? s.listeningKeySaved
             : s.listeningKeyScope,
-        onTap: snapshot.hasData ? () => _edit(snapshot.requireData) : null,
+        onTap: snapshot.connectionState == ConnectionState.done && snapshot.hasData
+            ? () => _edit(snapshot.requireData)
+            : null,
       ),
     );
   }

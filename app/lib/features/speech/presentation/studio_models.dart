@@ -15,7 +15,24 @@ class _CloudModels extends StatelessWidget {
   final Future<void> Function(AudioEngineProfile?) select;
   final Future<void> Function(AudioEngineProfile) remove;
 
+  bool Function() _selectionSession(BuildContext context) {
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final route = ModalRoute.of(context);
+    return () {
+      if (!context.mounted || route?.isCurrent != true ||
+          owner?.sealed == true || owner?.coverSession != session) {
+        return false;
+      }
+      final panel = context.widget;
+      return panel is _CloudModels && panel.editable &&
+          identical(panel.profiles, profiles);
+    };
+  }
+
   Future<void> _configure(BuildContext context, String name) async {
+    final current = _selectionSession(context);
+    if (!current()) return;
     final s = context.l10n;
     if (!await confirmReaderAction(
           context,
@@ -23,7 +40,7 @@ class _CloudModels extends StatelessWidget {
           s.studioPluginSetup,
           action: s.studioSetup,
         ) ||
-        !context.mounted) {
+        !current()) {
       return;
     }
     await edit(
@@ -39,6 +56,8 @@ class _CloudModels extends StatelessWidget {
     BuildContext context,
     List<AudioEngineProfile> choices,
   ) async {
+    final current = _selectionSession(context);
+    if (!current()) return;
     final s = context.l10n;
     final chosen = await showDialog<AudioEngineProfile>(
       context: context,
@@ -50,8 +69,12 @@ class _CloudModels extends StatelessWidget {
               onPressed: () => Navigator.pop(context, profile),
               child: ListTile(
                 title: Text(profile.name),
+                selected: profile.id.isNotEmpty && profile.id == profiles.activeId,
                 subtitle: Text(
-                  profile.server.address,
+                  [
+                    profile.server.address,
+                    if (profile.server.apiName.isNotEmpty) profile.server.apiName,
+                  ].join('\n'),
                   textDirection: TextDirection.ltr,
                 ),
               ),
@@ -63,7 +86,7 @@ class _CloudModels extends StatelessWidget {
         ],
       ),
     );
-    if (chosen == null || !context.mounted) return;
+    if (chosen == null || !current()) return;
     if (chosen.id.isEmpty) {
       await edit(chosen);
     } else {
@@ -222,7 +245,7 @@ class _CloudModels extends StatelessWidget {
         for (final profile in choices)
           ListTile(
             leading: Icon(
-              profile.id == profiles.activeId
+              profile.id.isNotEmpty && profile.id == profiles.activeId
                   ? Icons.radio_button_checked
                   : Icons.radio_button_unchecked,
             ),
@@ -231,7 +254,7 @@ class _CloudModels extends StatelessWidget {
               profile.server.address,
               textDirection: TextDirection.ltr,
             ),
-            selected: profile.id == profiles.activeId,
+            selected: profile.id.isNotEmpty && profile.id == profiles.activeId,
             onTap: !editable
                 ? null
                 : () => profile.id.isEmpty ? edit(profile) : select(profile),

@@ -1,4 +1,34 @@
 {
+  "listeningFlow.originalOnly": {
+    "en": "The translation is incomplete. Only subtitles and timing will be saved.",
+    "es": "La traducción está incompleta. Solo se guardarán los subtítulos y la sincronización.",
+    "fa": "ترجمه کامل نیست. فقط زیرنویس و زمان‌بندی ذخیره می‌شوند.",
+    "ar": "الترجمة غير مكتملة. سيُحفظ نص الترجمة الأصلي والتوقيت فقط."
+  },
+  "listeningFlow.selectionChanged": {
+    "en": "The selection changed. Review it before saving again.",
+    "es": "La selección ha cambiado. Revísala antes de volver a guardar.",
+    "fa": "انتخاب تغییر کرده است. پیش از ذخیرهٔ دوباره آن را بررسی کنید.",
+    "ar": "تغيّر الاختيار. راجعه قبل الحفظ مجددًا."
+  },
+  "listeningFlow.replacementFailed": {
+    "en": "The new translation could not be applied. Your previous subtitles are still available.",
+    "es": "No se pudo aplicar la nueva traducción. Los subtítulos anteriores siguen disponibles.",
+    "fa": "ترجمهٔ جدید اعمال نشد. زیرنویس قبلی همچنان در دسترس است.",
+    "ar": "تعذّر تطبيق الترجمة الجديدة. لا تزال الترجمة السابقة متاحة."
+  },
+  "listeningFlow.captionProgress": {
+    "en": "Translating to {0} · {1}%",
+    "es": "Traduciendo a {0} · {1}%",
+    "fa": "در حال ترجمه به {0} · {1}٪",
+    "ar": "جارٍ الترجمة إلى {0} · {1}٪"
+  },
+  "listeningFlow.revertCaptions": {
+    "en": "Restore previous translation ({0})",
+    "es": "Restaurar traducción anterior ({0})",
+    "fa": "بازگرداندن ترجمهٔ قبلی ({0})",
+    "ar": "استعادة الترجمة السابقة ({0})"
+  },
   "listeningFlow.readFromHere": {
     "en": "Read from here",
     "es": "Leer desde aquí",

@@ -1,6 +1,28 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get personalCaptionsOriginalOnly => _text(
+    'listeningFlow.originalOnly',
+    'The translation is incomplete. Only subtitles and timing will be saved.',
+  );
+  String get personalCaptionsSelectionChanged => _text(
+    'listeningFlow.selectionChanged',
+    'The selection changed. Review it before saving again.',
+  );
+  String get listeningCaptionReplacementFailed => _text(
+    'listeningFlow.replacementFailed',
+    'The new translation could not be applied. Your previous subtitles are still available.',
+  );
+  String listeningCaptionProgress(String target, String percent) => _text(
+    'listeningFlow.captionProgress',
+    'Translating to {0} · {1}%',
+    [target, percent],
+  );
+  String listeningRevertCaptions(String target) => _text(
+    'listeningFlow.revertCaptions',
+    'Restore previous translation ({0})',
+    [target],
+  );
   String get listeningReadFromHere =>
       _text('listeningFlow.readFromHere', 'Read from here');
   String get listeningTimerExpired =>

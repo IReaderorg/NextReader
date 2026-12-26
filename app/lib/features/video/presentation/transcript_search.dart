@@ -21,7 +21,8 @@ class _TranscriptSearch extends ChangeNotifier {
     required this.captions,
     required this.origin,
     required this.onJump,
-  }) : _layout = captions?.transcriptLayout {
+  }) : _layout = captions?.transcriptLayout,
+       _translationRevision = captions?.translationRevision {
     captions?.translationBatch.addListener(_translated);
   }
 
@@ -32,6 +33,7 @@ class _TranscriptSearch extends ChangeNotifier {
   final selected = ValueNotifier<int?>(null);
   final _hits = <int>[];
   ({bool translated, bool bilingual})? _layout;
+  int? _translationRevision;
   Timer? _timer;
   String _term = '';
   RegExp? _literal;
@@ -42,6 +44,10 @@ class _TranscriptSearch extends ChangeNotifier {
   bool get busy => !empty && _scanned < rows.length;
   int get total => busy ? 0 : _hits.length;
   int get position => _position + 1;
+
+  bool canActOn(int index) => !busy && _position >= 0 &&
+      selected.value == index && _hits[_position] == index &&
+      _literal != null && _matches(index);
 
   void pause() => _jumpWhenReady = false;
 
@@ -55,20 +61,25 @@ class _TranscriptSearch extends ChangeNotifier {
 
   void displayChanged() {
     final next = captions?.transcriptLayout;
-    if (_layout == next) return;
+    final revision = captions?.translationRevision;
+    if (_layout == next && _translationRevision == revision) return;
     _layout = next;
+    _translationRevision = revision;
     if (!empty) _start(debounce: false);
   }
 
   void _start({required bool debounce}) {
     final version = ++_revision;
-    final anchor = selected.value ?? _lastChoice;
+    // A retry can briefly replace a translated result with its original.
+    // Keep the user's choice independent of any temporary fallback hit.
+    final anchor = debounce ? selected.value ?? _lastChoice : _lastChoice;
+    if (debounce) _lastChoice = anchor;
     _timer?.cancel();
     _literal = null;
     _hits.clear();
     _scanned = 0;
     _position = -1;
-    if (debounce) selected.value = null;
+    selected.value = null;
     notifyListeners();
     if (empty) return;
     _timer = Timer(debounce ? const Duration(milliseconds: 150) : Duration.zero, () {
@@ -148,9 +159,8 @@ class _TranscriptSearch extends ChangeNotifier {
       }
       if (unchanged) return;
     }
-    final anchor = selected.value ?? _lastChoice;
     _hits.replaceRange(first, last, matches);
-    if (!busy) _selectNear(anchor);
+    if (!busy) _selectNear(_lastChoice);
   }
 
   void move(int delta) {

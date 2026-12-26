@@ -17,8 +17,26 @@ import 'video_surface.dart';
 part 'personal_captions.dart';
 part 'subtitle_options.dart';
 
-enum _Problem { local, remote, translation, translationLimit, personal }
+enum _Problem { local, remote, translation, translationLimit, replacement, personal }
 enum _CaptionMode { original, translated, bilingual }
+
+// One bounded set of lines for one cue list. The original timing and current
+// playback position belong to the track, not to a translation attempt.
+final class _CaptionTranslation {
+  _CaptionTranslation(this.target, this.configuration);
+
+  final String target;
+  final int? configuration;
+  final batches = <int, List<String>>{};
+  int completed = 0;
+  int units = 0;
+
+  void add(int batch, List<String> lines, int length) {
+    batches[batch] = List.unmodifiable(lines);
+    units += length;
+    completed += lines.length;
+  }
+}
 
 /// Per-playback view state. The decoder owns the timed text track and Rust
 /// owns document parsing, credentials, translation and provider limits.
@@ -45,11 +63,14 @@ class SubtitleControls extends ChangeNotifier {
   String? _restored;
   static const _batchSize = 12;
   static const _textBudget = 2 * 1024 * 1024;
-  int _completed = 0;
-  int _textUnits = 0;
-  int? _configuration;
-  String? _target;
-  final _translated = <int, List<String>>{};
+  _CaptionTranslation? _translation, _previous;
+  bool _applyingTranslation = false;
+  int _translationRevision = 0;
+  int get translationRevision => _translationRevision;
+  int get _completed => _translation?.completed ?? 0;
+  int? get _configuration => _translation?.configuration;
+  String? get _target => _translation?.target;
+  Map<int, List<String>> get _translated => _translation?.batches ?? const {};
   final _progress = ValueNotifier<int>(0);
   final translationBatch = ValueNotifier<int?>(null);
 
@@ -72,10 +93,9 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void _forgetTranslation() {
-    _target = null;
-    _configuration = null;
-    _textUnits = _completed = 0;
-    _translated.clear();
+    _translation = _previous = null;
+    _applyingTranslation = false;
+    _translationRevision++;
     _progress.value = 0;
     translationBatch.value = null;
     _showTranslation = _bilingual = false;
@@ -118,6 +138,7 @@ class SubtitleControls extends ChangeNotifier {
   void _stop() {
     _session?.close();
     _session = null;
+    _progress.value = _completed;
   }
 
   void reset({bool clear = true}) {
@@ -186,7 +207,8 @@ class SubtitleControls extends ChangeNotifier {
     ({PersonalCaptions captions, String revision})? personal,
     bool Function()? allowed,
   }) async {
-    if (_working || _disposed || !_view.ready || allowed?.call() == false) return;
+    if (_working || _applyingTranslation || _disposed ||
+        !_view.ready || allowed?.call() == false) return;
     if (alternative == null && index != null && _sourceIndex == index && _cues.isNotEmpty) {
       _problem = null;
       _visible = true;
@@ -282,12 +304,6 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
-  void _rememberBatch(int batch, List<String> lines, int units) {
-    _translated[batch] = List.unmodifiable(lines);
-    _textUnits += units;
-    _completed += lines.length;
-  }
-
   Future<void> _restoreTranslation(PersonalCaptions saved, bool Function() current) async {
     // Restore only the cache already approved for this file. No translation
     // session, provider settings, or network access are needed to display it.
@@ -296,12 +312,13 @@ class SubtitleControls extends ChangeNotifier {
       _problem = _Problem.personal;
       return;
     }
+    final restored = _CaptionTranslation(saved.target!, null);
     try {
       for (var start = 0; start < lines.length; start += _batchSize) {
         if (!current()) return;
         final batch = lines.sublist(start, (start + _batchSize).clamp(0, lines.length));
         final units = batch.fold<int>(0, (total, text) => total + text.length);
-        if (_textUnits + units > _textBudget) {
+        if (restored.units + units > _textBudget) {
           _forgetTranslation();
           _problem = _Problem.translationLimit;
           await _view.clearTranslations().catchError((Object _) {});
@@ -309,11 +326,11 @@ class SubtitleControls extends ChangeNotifier {
         }
         await _view.translated(start, batch);
         if (!current()) return;
-        _rememberBatch(start ~/ _batchSize, batch, units);
-        if (_completed % 96 == 0) await Future<void>.delayed(Duration.zero);
+        restored.add(start ~/ _batchSize, batch, units);
+        if (restored.completed % 96 == 0) await Future<void>.delayed(Duration.zero);
       }
       if (!current()) return;
-      _target = saved.target;
+      _translation = restored;
       _progress.value = _completed;
       _showTranslation = true;
       await _display();
@@ -338,7 +355,7 @@ class SubtitleControls extends ChangeNotifier {
       : _bilingual ? _CaptionMode.bilingual : _CaptionMode.translated;
 
   void _selectMode(BuildContext context, _CaptionMode mode) {
-    if (_working || _disposed || _cues.isEmpty || mode == _mode) return;
+    if (_working || _applyingTranslation || _disposed || _cues.isEmpty || mode == _mode) return;
     if (mode == _CaptionMode.original) {
       _disableTranslation();
     } else if (_showTranslation) {
@@ -349,12 +366,78 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
+  // The decoder accepts bounded updates, not an atomic translation swap.
+  // Keep the original cues visible during transfer so two languages never
+  // share one translation layer. A track change owns its own decoder state.
+  Future<void> _applyTranslation(
+    _CaptionTranslation next, {
+    required bool both,
+    SubtitleTranslationSession? session,
+  }) async {
+    if (_disposed || _working || _applyingTranslation || !_view.ready) return;
+    final revision = _revision;
+    final before = _translation;
+    bool current() => _current(revision) &&
+        (session == null || identical(_session, session) && session.active);
+    Future<void> write(_CaptionTranslation value, bool Function() valid) async {
+      if (!valid()) throw StateError('video.staleTranslation');
+      if (value.completed != _cues.length) await _view.clearTranslations();
+      for (final entry in value.batches.entries) {
+        if (!valid()) throw StateError('video.staleTranslation');
+        await _view.translated(entry.key * _batchSize, entry.value);
+      }
+    }
+
+    _applyingTranslation = true;
+    notifyListeners();
+    try {
+      await _view.display(
+        visible: _visible, translated: false, bilingual: false, delay: _delay,
+      );
+      await write(next, current);
+      if (!current()) throw StateError('video.staleTranslation');
+      await _view.display(
+        visible: _visible, translated: true, bilingual: both, delay: _delay,
+      );
+      if (!current()) throw StateError('video.staleTranslation');
+      _previous = session == null ? null : before;
+      _translation = next;
+      _showTranslation = true;
+      _bilingual = both;
+      _translationRevision++;
+      translationBatch.value = null;
+      _problem = _hasTranslation ? null : _Problem.translation;
+    } catch (_) {
+      if (!_current(revision)) return;
+      _problem = _Problem.replacement;
+      try {
+        if (before != null) await write(before, () => _current(revision));
+        if (_current(revision)) await _display();
+      } catch (_) {
+        if (!_current(revision)) return;
+        // A disconnected decoder must never advertise a mixed translation.
+        _previous = before ?? next;
+        _translation = null;
+        _showTranslation = false;
+        _translationRevision++;
+        _problem = _Problem.remote;
+        await _display().catchError((Object _) {});
+      }
+    } finally {
+      if (_current(revision)) {
+        _applyingTranslation = false;
+        _progress.value = _completed;
+        notifyListeners();
+      }
+    }
+  }
+
   Future<void> _translate(
     BuildContext context, {
     bool review = false,
     bool? both,
   }) async {
-    if (_disposed || _working || _cues.isEmpty || _session != null) return;
+    if (_disposed || _working || _applyingTranslation || _cues.isEmpty || _session != null) return;
     if (!review && _completed > 0 && _target != null) {
       // Showing previously translated lines is local, even after an
       // interrupted batch. Only an explicit retry can request more.
@@ -370,7 +453,7 @@ class SubtitleControls extends ChangeNotifier {
     final route = ModalRoute.of(context);
     final session = await approveSubtitleTranslation(context);
     if (session == null) return;
-    if (!_current(revision) || _working || !_view.ready || !session.active ||
+    if (!_current(revision) || _working || _applyingTranslation || !_view.ready || !session.active ||
         !context.mounted || _session != null || track != _loadId ||
         route?.isCurrent == false) {
       session.close();
@@ -378,33 +461,34 @@ class SubtitleControls extends ChangeNotifier {
     }
     _session = session;
     bool ownsTrack() => _current(revision) && identical(_session, session);
+    final reuse = _target == session.target && _configuration == session.revision;
+    final replacement = !reuse && _completed > 0;
+    final draft = reuse
+        ? _translation!
+        : _CaptionTranslation(session.target, session.revision);
     try {
-      if (_target != session.target || _configuration != session.revision) {
-        if (_translated.isNotEmpty) {
-          await _view.clearTranslations();
-          if (!ownsTrack()) return;
-        }
-        _forgetTranslation();
-        if (!session.active) return;
-      }
-      _target = session.target;
-      _configuration = session.revision;
-      _bilingual = showBoth;
-      _showTranslation = _visible = true;
       _problem = null;
-      _update();
+      _progress.value = draft.completed;
+      if (replacement) {
+        notifyListeners();
+      } else {
+        _translation = draft;
+        _bilingual = showBoth;
+        _showTranslation = _visible = true;
+        _update();
+      }
       // Prefer the scene the user is watching. A seek changes only the
       // next batch and never starts concurrent requests to the provider.
       const size = _batchSize;
       final batches = (_cues.length + size - 1) ~/ size;
       var batch = _focused ~/ size;
       var lastFocus = _focused;
-      while (ownsTrack() && session.active && _translated.length < batches) {
+      while (ownsTrack() && session.active && draft.batches.length < batches) {
         if (lastFocus != _focused) {
           batch = _focused ~/ size;
           lastFocus = _focused;
         }
-        while (_translated.containsKey(batch)) {
+        while (draft.batches.containsKey(batch)) {
           batch = (batch + 1) % batches;
         }
         final start = batch * size;
@@ -413,31 +497,40 @@ class SubtitleControls extends ChangeNotifier {
           for (var i = start; i < stop; i++) _cues[i].text,
         ]);
         if (!ownsTrack() || !session.active) return;
-        if (translated.length != stop - start) {
+        if (translated.length != stop - start ||
+            translated.any((line) => line.trim().isEmpty)) {
           throw StateError('video.translation');
         }
         // The transcript and timed display share the same bounded, per-track
         // text. Retry never sends an already accepted batch to the provider.
         final units = translated.fold<int>(0, (total, text) => total + text.length);
-        if (_textUnits + units > _textBudget) {
-          _problem = _Problem.translationLimit;
+        if (draft.units + units > _textBudget) {
+          _problem = replacement ? _Problem.replacement : _Problem.translationLimit;
           return;
         }
-        await _view.translated(start, translated);
-        if (!ownsTrack() || !session.active) return;
-        _rememberBatch(batch, translated, units);
-        _progress.value = _completed;
-        translationBatch.value = batch;
+        if (!replacement) {
+          await _view.translated(start, translated);
+          if (!ownsTrack() || !session.active) return;
+        }
+        draft.add(batch, translated, units);
+        _progress.value = draft.completed;
+        if (!replacement) translationBatch.value = batch;
         batch = (batch + 1) % batches;
       }
+      if (replacement && ownsTrack() && session.active && draft.completed == _cues.length) {
+        await _applyTranslation(draft, both: _showTranslation ? _bilingual : showBoth, session: session);
+      }
     } catch (_) {
-      if (ownsTrack()) _problem = _Problem.translation;
+      if (ownsTrack()) _problem = replacement ? _Problem.replacement : _Problem.translation;
     } finally {
       session.close();
       if (ownsTrack()) {
         _session = null;
-        if (!_hasTranslation) {
-          if (_completed == 0) _showTranslation = _bilingual = false;
+        _progress.value = _completed;
+        if (replacement && !identical(_translation, draft)) {
+          _problem ??= _Problem.replacement;
+        } else if (!_hasTranslation) {
+          if (_completed == 0) _showTranslation = false;
           _problem ??= _Problem.translation;
         }
         _update();
@@ -482,7 +575,7 @@ class SubtitlePanel extends StatefulWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final state = controls;
-    final busy = state._working || changingFile;
+    final busy = state._working || state._applyingTranslation || changingFile;
     final loaded = state._cues.isNotEmpty;
     final selected = state._sourceIndex;
     final issue = state._problem;
@@ -542,6 +635,7 @@ class SubtitlePanel extends StatefulWidget {
                         _Problem.local => s.videoCaptionError,
                         _Problem.personal => s.personalCaptionsUnavailable,
                         _Problem.remote => s.videoLoadTrackFailure,
+                        _Problem.replacement => s.listeningCaptionReplacementFailed,
                         _Problem.translation => state._completed == 0
                             ? s.videoTranslateFailed
                             : s.videoTranslatePartial(
@@ -668,7 +762,11 @@ class SubtitlePanel extends StatefulWidget {
     final s = context.l10n;
     final state = controls;
     final loaded = state._cues.isNotEmpty;
-    final running = state._session != null;
+    final session = state._session;
+    final running = session != null;
+    final retry = state._problem == _Problem.translation ||
+        state._problem == _Problem.replacement;
+    final previous = state._previous;
     return SettingsGroup(
       children: [
         ValueListenableBuilder<int>(
@@ -685,11 +783,27 @@ class SubtitlePanel extends StatefulWidget {
                   subtitle: Text(
                     !loaded
                         ? s.videoPickFirst
-                        : running
-                        ? s.videoTranslateProgress(s.formatNumber((progress * 100).floor()))
+                        : session != null
+                        ? s.listeningCaptionProgress(
+                            session.target,
+                            s.formatNumber((progress * 100).floor()),
+                          )
                         : state._showTranslation && state._target != null
                         ? s.videoLanguageTrack(state._target!)
                         : s.videoOriginalTrack,
+                  ),
+                  trailing: !running || busy ? null : IconButton(
+                    tooltip: s.cancel,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      if (!identical(session, state._session) || state._applyingTranslation) return;
+                      state._stop();
+                      if (state._completed == 0) state._showTranslation = false;
+                      state._problem = state._completed > 0 && !state._hasTranslation
+                          ? _Problem.translation
+                          : null;
+                      state._update();
+                    },
                   ),
                 ),
                 if (running) LinearProgressIndicator(value: progress),
@@ -718,13 +832,22 @@ class SubtitlePanel extends StatefulWidget {
             ],
           ),
         ),
-        if (!running && loaded &&
-            (state._problem == _Problem.translation || state._showTranslation))
+        if (!running && loaded && previous != null)
           ListTile(
             enabled: !busy,
-            leading: Icon(state._problem == _Problem.translation
-                ? Icons.refresh_rounded : Icons.tune_rounded),
-            title: Text(state._problem == _Problem.translation ? s.retry : s.translationSettingsTitle),
+            leading: const Icon(Icons.undo_rounded),
+            title: Text(s.listeningRevertCaptions(previous.target)),
+            onTap: busy ? null : () {
+              if (!identical(previous, state._previous) || state._session != null ||
+                  SecurityScope.maybeOf(context)?.sealed == true) return;
+              unawaited(state._applyTranslation(previous, both: state._bilingual));
+            },
+          ),
+        if (!running && loaded && (retry || state._showTranslation))
+          ListTile(
+            enabled: !busy,
+            leading: Icon(retry ? Icons.refresh_rounded : Icons.tune_rounded),
+            title: Text(retry ? s.retry : s.translationSettingsTitle),
             onTap: busy ? null : () => unawaited(state._translate(context, review: true)),
           ),
       ],

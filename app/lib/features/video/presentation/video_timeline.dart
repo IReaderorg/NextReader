@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart' show notify;
+import '../../../design/chapter_body.dart' show ReadingScope;
+import '../../../design/controls.dart' show copyText, notify;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
@@ -60,6 +61,10 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   BuildContext? _line;
   bool _markers = false, _queued = false, _moving = false;
   bool _retired = false;
+  SecurityController? _security;
+  int? _session;
+  bool _boundSecurity = false;
+  bool _copyAllowed = false;
 
   SubtitleControls get _captions => widget.captions;
   int? get _current => _timed
@@ -86,7 +91,16 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_retired && SecurityScope.maybeOf(context)?.sealed == true) {
+    final security = SecurityScope.maybeOf(context);
+    _copyAllowed = security?.sealed == false &&
+        ReadingScope.maybeOf(context)?.incognito == false;
+    if (!_boundSecurity) {
+      _security = security;
+      _session = security?.coverSession;
+      _boundSecurity = true;
+    }
+    if (!_retired && (security?.sealed == true ||
+        !identical(security, _security) || security?.coverSession != _session)) {
       _retired = true;
       _stopSearch();
     }
@@ -661,6 +675,29 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     );
   }
 
+  bool _cueAvailable(List<SubtitleCue> rows) =>
+      mounted && !_retired && !_markers && identical(rows, _rows) &&
+      _security?.sealed != true && _security?.coverSession == _session &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  void _seekCue(List<SubtitleCue> rows, int index, {required bool match}) {
+    if (!widget.seekable || !_cueAvailable(rows) ||
+        match && _find?.canActOn(index) != true) return;
+    final captions = _timed ? _captions : null;
+    final adjusted = rows[index].startMs + (captions?.delay ?? 0);
+    captions?.seek(index);
+    Navigator.pop(context, adjusted < 0 ? 0 : adjusted);
+  }
+
+  Future<void> _copyMatch(List<SubtitleCue> rows, int index) async {
+    if (!_copyAllowed || !_cueAvailable(rows) ||
+        ReadingScope.maybeOf(context)?.incognito != false ||
+        _find?.canActOn(index) != true) return;
+    final shown = _shownCue(rows, index, _timed ? _captions : null);
+    final text = [?shown.original, ?shown.translation].join('\n');
+    if (text.isNotEmpty) await copyText(context, text);
+  }
+
   Widget _cue(int index) {
     final rows = _rows;
     final captions = _timed ? _captions : null;
@@ -734,13 +771,32 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
                   if (text.original != null) const SizedBox(height: Space.xs),
                   Text(translation),
                 ],
+                if (match)
+                  Wrap(
+                    spacing: Space.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (widget.seekable)
+                        TextButton.icon(
+                          onPressed: () => _seekCue(rows, index, match: true),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(s.videoSeekHere),
+                        )
+                      else
+                        Text(s.videoNoSeek, style: theme.textTheme.labelSmall),
+                      if (_copyAllowed)
+                        TextButton.icon(
+                          onPressed: () => _copyMatch(rows, index),
+                          icon: const Icon(Icons.copy_rounded),
+                          label: Text(s.copy),
+                        ),
+                    ],
+                  ),
               ],
             ),
-            onTap: widget.seekable ? () {
-              if (_retired || !identical(rows, _rows)) return;
-              captions?.seek(index);
-              Navigator.pop(context, time);
-            } : null,
+            onTap: widget.seekable && !match
+                ? () => _seekCue(rows, index, match: false)
+                : null,
           );
           return tile!;
         },

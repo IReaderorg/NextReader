@@ -3,7 +3,9 @@ part of 'subtitle_controls.dart';
 enum _PersonalAction { status, restore, save, delete }
 
 extension _PersonalSelection on SubtitleControls {
-  bool _canSave(String? revision) => _session == null && visible &&
+  bool get _personalBusy => _working || _applyingTranslation;
+
+  bool _canSave(String? revision) => !_personalBusy && _session == null && visible &&
       (_picked || _restored != null && _restored == revision);
 
   Future<PersonalCaptions?> _personalCopy(
@@ -20,7 +22,10 @@ extension _PersonalSelection on SubtitleControls {
       for (var start = 0; start < _cues.length; start += step) {
         if (!approved()) return null;
         final batch = _translated[start ~/ step];
-        if (batch == null) throw StateError('video.missingTranslation');
+        final expected = (_cues.length - start).clamp(1, step);
+        if (batch == null || batch.length != expected) {
+          throw StateError('video.incompleteTranslation');
+        }
         lines.addAll(batch);
         if (lines.length % 96 == 0) await Future<void>.delayed(Duration.zero);
       }
@@ -58,7 +63,7 @@ class _PersonalSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final busy = pending != null || controls._working;
+    final busy = pending != null || controls._personalBusy;
     final saved = known && revision != null;
     final restore = saved && (!ownsTrack || controls._problem == _Problem.personal);
     final save = known && controls._canSave(revision);
@@ -136,6 +141,7 @@ Future<bool?> _confirmPersonal(
   required bool removing,
   required bool replacing,
   required String? target,
+  required bool partial,
   required ValueChanged<ModalRoute<dynamic>> onRoute,
 }) async {
   final s = context.l10n;
@@ -143,9 +149,13 @@ Future<bool?> _confirmPersonal(
       : replacing ? s.personalCaptionsReplace : s.personalCaptionsSave;
   final detail = removing ? s.personalCaptionsDeleteConsent
       : replacing ? s.personalCaptionsReplaceConsent : s.personalCaptionsConsent;
-  if (target == null) {
+  if (target == null && !partial) {
     final accepted = await confirmReaderAction(
-      context, title, detail, action: title, onRoute: onRoute,
+      context,
+      title,
+      detail,
+      action: title,
+      onRoute: onRoute,
     );
     return accepted ? false : null;
   }
@@ -164,14 +174,18 @@ Future<bool?> _confirmPersonal(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(detail),
-            StatefulBuilder(
-              builder: (context, update) => CheckboxListTile(
-                title: Text(s.personalCaptionsInclude(target)),
-                contentPadding: EdgeInsets.zero,
-                value: include,
-                onChanged: (value) => update(() => include = value == true),
+            if (partial) ...[
+              const SizedBox(height: Space.md),
+              Text(s.personalCaptionsOriginalOnly),
+            ] else if (target != null)
+              StatefulBuilder(
+                builder: (context, update) => CheckboxListTile(
+                  title: Text(s.personalCaptionsInclude(target)),
+                  contentPadding: EdgeInsets.zero,
+                  value: include,
+                  onChanged: (value) => update(() => include = value == true),
+                ),
               ),
-            ),
           ],
         ),
         actions: [

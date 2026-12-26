@@ -171,25 +171,32 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final controls = widget.controls;
     final status = action == _PersonalAction.status;
     if (!_personalAllowed || _pending != null ||
-        !status && (!_known || controls._working || !controls._view.ready)) return;
+        !status && (!_known || controls._personalBusy || !controls._view.ready)) return;
     final lease = widget.lease!;
     final generation = _generation;
     final revision = _saved;
     final route = status ? null : ModalRoute.of(context);
     final track = controls._loadId;
+    final cues = controls.cues;
+    final translationRevision = controls.translationRevision;
+    final completed = controls._completed;
     final configuration = controls._configuration;
     final delay = controls.delay;
-    final target = controls._hasTranslation ? controls._target : null;
+    final target = controls._target;
+    final complete = controls._hasTranslation;
     final saving = action == _PersonalAction.save;
     final removing = action == _PersonalAction.delete;
     bool active() => _current(generation) && _personalAllowed &&
         identical(widget.lease, lease) && identical(widget.controls, controls) &&
         !controls._disposed && (status || route?.isCurrent == true);
     bool approved() => active() && _pending == action && _saved == revision && controls._loadId == track &&
-        !controls._working && controls._view.ready &&
+        !controls._personalBusy && controls._view.ready &&
         (!saving || controls._canSave(revision) && controls.delay == delay &&
+            identical(controls.cues, cues) &&
+            controls.translationRevision == translationRevision &&
             controls._configuration == configuration &&
-            (target == null || controls._hasTranslation && controls._target == target));
+            controls._completed == completed && controls._target == target &&
+            controls._hasTranslation == complete);
     if (!active() || saving && !controls._canSave(revision) ||
         !saving && !status && revision == null) return;
     void start() {
@@ -225,7 +232,8 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         context,
         removing: removing,
         replacing: revision != null,
-        target: saving ? target : null,
+        target: saving && complete ? target : null,
+        partial: saving && !complete && completed > 0,
         onRoute: (route) {
           if (generation == _generation && mounted && _personalAllowed) {
             _review = route;
@@ -234,11 +242,14 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
           }
         },
       );
-      if (includeTranslation == null || !approved()) return;
+      if (includeTranslation == null) return;
       final captions = saving
           ? await controls._personalCopy(approved, includeTranslation)
           : null;
-      if (!approved() || saving && captions == null) return;
+      if (!approved() || saving && captions == null) {
+        if (saving && active()) notify(context, s.personalCaptionsSelectionChanged);
+        return;
+      }
       final saved = await mediaDownloads.savePersonal(
         lease,
         revision: revision,
