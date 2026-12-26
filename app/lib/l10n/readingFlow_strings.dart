@@ -262,6 +262,10 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.splitOrder', 'Split in reading order');
   String get readingFlowSplitReverse =>
       _text('readingFlow.splitReverse', 'Split in reverse order');
+  String get readingFlowSplitStrip =>
+      _text('readingFlow.splitStrip', 'Split wide images in strip mode');
+  String get readingFlowReverseStrip =>
+      _text('readingFlow.reverseStrip', 'Reverse the order of the two halves');
   String get readingFlowFirstHalf =>
       _text('readingFlow.firstHalf', 'First half');
   String get readingFlowSecondHalf =>

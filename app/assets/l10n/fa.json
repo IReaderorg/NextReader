@@ -3283,6 +3283,8 @@
   "readingFlow.wideFit": "استفاده از تنظیم اندازهٔ صفحه",
   "readingFlow.splitOrder": "تقسیم به ترتیب خواندن",
   "readingFlow.splitReverse": "تقسیم به ترتیب معکوس",
+  "readingFlow.splitStrip": "تقسیم تصاویر عریض در حالت نواری",
+  "readingFlow.reverseStrip": "معکوس کردن ترتیب دو نیمه",
   "readingFlow.firstHalf": "نیمهٔ اول",
   "readingFlow.secondHalf": "نیمهٔ دوم",
   "readingFlow.scrollbarSide": "سمت نوار پیمایش",

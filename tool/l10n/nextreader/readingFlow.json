@@ -491,6 +491,18 @@
     "fa": "تقسیم به ترتیب معکوس",
     "ar": "التقسيم بترتيب عكسي"
   },
+  "readingFlow.splitStrip": {
+    "en": "Split wide images in strip mode",
+    "es": "Dividir las imágenes anchas en modo de tira",
+    "fa": "تقسیم تصاویر عریض در حالت نواری",
+    "ar": "تقسيم الصور العريضة في وضع الشريط"
+  },
+  "readingFlow.reverseStrip": {
+    "en": "Reverse the order of the two halves",
+    "es": "Invertir el orden de las dos mitades",
+    "fa": "معکوس کردن ترتیب دو نیمه",
+    "ar": "عكس ترتيب النصفين"
+  },
   "readingFlow.firstHalf": {
     "en": "First half",
     "es": "Primera mitad",

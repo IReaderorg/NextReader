@@ -3325,6 +3325,8 @@
   "readingFlow.wideFit": "Usar el ajuste de página",
   "readingFlow.splitOrder": "Dividir en el orden de lectura",
   "readingFlow.splitReverse": "Dividir en orden inverso",
+  "readingFlow.splitStrip": "Dividir las imágenes anchas en modo de tira",
+  "readingFlow.reverseStrip": "Invertir el orden de las dos mitades",
   "readingFlow.firstHalf": "Primera mitad",
   "readingFlow.secondHalf": "Segunda mitad",
   "readingFlow.scrollbarSide": "Lado de la barra de desplazamiento",

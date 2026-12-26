@@ -8,6 +8,8 @@ typedef _ImageDisplay = ({
   int quarterTurn,
   bool splitWidePage,
   bool splitWideReversed,
+  bool splitWideStrip,
+  bool splitWideStripReversed,
   bool doubleTap,
   int padding,
 });
@@ -50,6 +52,8 @@ class ImageDisplaySession {
     quarterTurn: options.splitWidePage ? 0 : options.imageQuarterTurn,
     splitWidePage: options.splitWidePage,
     splitWideReversed: options.splitWideReversed,
+    splitWideStrip: options.splitWideStrip,
+    splitWideStripReversed: options.splitWideStripReversed,
     doubleTap: options.stripDoubleTapZoom,
     padding: options.stripSidePadding,
   );
@@ -62,6 +66,8 @@ class ImageDisplaySession {
     imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
     splitWidePage: choice.splitWidePage,
     splitWideReversed: choice.splitWideReversed,
+    splitWideStrip: choice.splitWideStrip,
+    splitWideStripReversed: choice.splitWideStripReversed,
     stripDoubleTapZoom: choice.doubleTap,
     stripSidePadding: choice.padding,
   );
@@ -126,6 +132,8 @@ Future<_ImageDisplay?> _showImageDisplay(
     initial.quarterTurn,
     initial.splitWidePage ? initial.splitWideReversed : null,
   );
+  var splitStrip = initial.splitWideStrip;
+  var reverseStrip = initial.splitWideStripReversed;
   var doubleTap = initial.doubleTap;
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
@@ -218,6 +226,19 @@ Future<_ImageDisplay?> _showImageDisplay(
                 ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
+                title: Text(s.readingFlowSplitStrip),
+                value: splitStrip,
+                onChanged: (value) => update(() => splitStrip = value),
+              ),
+              if (splitStrip)
+                SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsetsDirectional.only(start: Space.md),
+                  title: Text(s.readingFlowReverseStrip),
+                  value: reverseStrip,
+                  onChanged: (value) => update(() => reverseStrip = value),
+                ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
                 title: Text(s.readingFlowStripDoubleTap),
                 value: doubleTap,
                 onChanged: (value) => update(() => doubleTap = value),
@@ -246,6 +267,8 @@ Future<_ImageDisplay?> _showImageDisplay(
                       quarterTurn: wide.$1,
                       splitWidePage: wide.$2 != null,
                       splitWideReversed: wide.$2 ?? initial.splitWideReversed,
+                      splitWideStrip: splitStrip,
+                      splitWideStripReversed: reverseStrip,
                       doubleTap: doubleTap,
                       padding: padding,
                     )),

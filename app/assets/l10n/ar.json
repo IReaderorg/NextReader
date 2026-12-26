@@ -3368,6 +3368,8 @@
   "readingFlow.wideFit": "استخدام ملاءمة الصفحة",
   "readingFlow.splitOrder": "التقسيم بترتيب القراءة",
   "readingFlow.splitReverse": "التقسيم بترتيب عكسي",
+  "readingFlow.splitStrip": "تقسيم الصور العريضة في وضع الشريط",
+  "readingFlow.reverseStrip": "عكس ترتيب النصفين",
   "readingFlow.firstHalf": "النصف الأول",
   "readingFlow.secondHalf": "النصف الثاني",
   "readingFlow.scrollbarSide": "جهة شريط التمرير",

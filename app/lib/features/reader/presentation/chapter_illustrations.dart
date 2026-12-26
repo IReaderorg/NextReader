@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui show Image;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
@@ -38,6 +39,7 @@ extension IllustratedContent on ChapterIllustrations {
     int ordinal, {
     bool zoomable = false,
     bool strip = false,
+    bool? splitRightFirst,
     bool trim = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
@@ -47,7 +49,7 @@ extension IllustratedContent on ChapterIllustrations {
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
     this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
-    filter, trim && reader is ChapterImagePreviewReader, quarterTurn,
+    filter, trim && reader is ChapterImagePreviewReader, quarterTurn, splitRightFirst,
   );
 
   Widget flow(ChapterBody content) {
@@ -136,13 +138,14 @@ final class ChapterImageRequests {
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
       this.alignment, this.visibleWindow, this.transform, this.filter, this.trim,
-      this.quarterTurn)
+      this.quarterTurn, this.splitRightFirst)
     : super(key: ValueKey((section, ordinal, trim)));
 
   final ChapterIllustrations section;
   final int ordinal;
   final bool zoomable;
   final bool strip;
+  final bool? splitRightFirst;
   final bool trim;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
@@ -154,6 +157,40 @@ class _Illustration extends StatefulWidget {
 
   @override
   State<_Illustration> createState() => _IllustrationState();
+}
+
+/// Borrow the image for this frame only. The enclosing Image owns disposal.
+class _SplitStripPainter extends CustomPainter {
+  const _SplitStripPainter(this.image, this.rightFirst, this.quality);
+
+  final ui.Image image;
+  final bool rightFirst;
+  final FilterQuality quality;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final half = image.width / 2;
+    final middle = size.height / 2;
+    final paint = Paint()
+      ..filterQuality = quality
+      ..isAntiAlias = false;
+    void draw(bool right, double top, double bottom) {
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(right ? half : 0, 0, half, image.height.toDouble()),
+        Rect.fromLTRB(0, top, size.width, bottom),
+        paint,
+      );
+    }
+
+    draw(rightFirst, 0, middle);
+    draw(!rightFirst, middle, size.height);
+  }
+
+  @override
+  bool shouldRepaint(_SplitStripPainter old) =>
+      image != old.image || rightFirst != old.rightFirst || quality != old.quality;
 }
 
 class _IllustrationState extends State<_Illustration>
@@ -409,8 +446,11 @@ class _IllustrationState extends State<_Illustration>
   ResizeImage _decode(ImageProvider<Object> provider, Size viewport, double ratio) {
     // Only the decode target changes axes. Resize tracking uses the outer
     // viewport so a rotation preference alone never requests another decode.
-    final turn = widget.quarterTurn?.call();
-    final size = turn == 1 || turn == -1 ? viewport.flipped : viewport;
+    final split = widget.strip && widget.splitRightFirst != null;
+    final turn = split ? null : widget.quarterTurn?.call();
+    final size = split
+        ? Size(viewport.width * 2, viewport.height / 2)
+        : turn == 1 || turn == -1 ? viewport.flipped : viewport;
     // Leave detail for zoom, without decoding again during the gesture.
     final lean = widget.section.requests._lowMemory;
     final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
@@ -514,8 +554,7 @@ class _IllustrationState extends State<_Illustration>
   }
 
   Widget _frame(BuildContext context, Widget child, int? frame, bool sync) {
-    // Image owns the frame and its lifetime. Only copy the ratio, without
-    // resolving the provider again or holding on to any image handles.
+    // Report the source ratio before any visual transform.
     if (frame != null && !_decoded && _visible && _enabled) {
       _decoded = true;
       if (widget.section.requests.onPageStatus != null) _check();
@@ -529,6 +568,14 @@ class _IllustrationState extends State<_Illustration>
     // A gapless replacement can still paint its previous image before frame 0.
     if (child is! RawImage || child.image == null) return child;
     final filter = widget.filter;
+    final rightFirst = widget.strip ? widget.splitRightFirst : null;
+    if (rightFirst != null) {
+      final panels = CustomPaint(
+        size: Size.infinite,
+        painter: _SplitStripPainter(child.image!, rightFirst, child.filterQuality),
+      );
+      return filter == null ? panels : ColorFiltered(colorFilter: filter, child: panels);
+    }
     final artwork = filter == null ? child : ColorFiltered(colorFilter: filter, child: child);
     final turn = widget.quarterTurn?.call();
     if (turn == null || (turn != 1 && turn != -1)) return artwork;
@@ -697,6 +744,7 @@ class _IllustrationState extends State<_Illustration>
                   ? FilterQuality.low : FilterQuality.medium,
               excludeFromSemantics: true,
               frameBuilder: widget.filter == null && widget.quarterTurn == null &&
+                      (!widget.strip || widget.splitRightFirst == null) &&
                       widget.onAspect == null &&
                       widget.section.requests.onPageStatus == null
                   ? null : _frame,
