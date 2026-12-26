@@ -15,7 +15,7 @@ pub use sync::{linked, sync_policy, sync_reviewed};
 mod tests;
 
 use crate::domain::tracking::{
-    TrackIssue, Tracker, TrackerInfo, TrackerTitle, TrackingAction, TrackingAuthorization,
+    Reading, TrackIssue, Tracker, TrackerInfo, TrackerTitle, TrackingAction, TrackingAuthorization,
     TrackingChange, TrackingSignIn,
 };
 use TrackIssue::{Busy, Conflict, Rejected, Stale, Storage};
@@ -175,13 +175,17 @@ fn apply(db: &str, change: TrackingChange) -> Result<()> {
                 reading.score = reading.score.or(previous.and_then(|v| v.score));
                 state.binding(book)?.reading = Some(reading);
             } else {
-                let binding = state.binding(book)?;
-                binding.reading = previous;
-                binding.automatic &= previous.is_some();
+                refresh_binding(state.binding(book)?, previous);
             }
         }
     }
     operation.save(Some(&state))
+}
+
+fn refresh_binding(binding: &mut snapshot::Binding, reading: Option<Reading>) {
+    binding.reading = reading;
+    // A replacement entry must receive its own automatic-update approval.
+    binding.automatic &= reading.is_some();
 }
 
 // The current account revision is random per commit. Successful changes,
@@ -207,24 +211,29 @@ fn remember(revision: &str, issue: TrackIssue) {
     }
 }
 
-fn advance(db: &str, tracker: Tracker, revision: &str, book: u32, chapter: i32) -> Result<()> {
+/// True only when the remote progress was advanced and saved locally.
+fn advance(db: &str, tracker: Tracker, revision: &str, book: u32, chapter: i32) -> Result<bool> {
     let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
     let mut state = row.snapshot?.ok_or(Stale)?;
     let Some(link) = state.link(book).filter(|link| link.should_check(chapter)) else {
-        return Ok(());
+        return Ok(false);
     };
     let client = Client::for_account(&state)?;
-    let Some(remote) = client.lookup(&link.title.id)? else {
-        return Ok(());
-    };
-    let Some(mut reading) = remote.reading.advance(chapter) else {
-        return Ok(());
+    let remote = client.lookup(&link.title.id)?;
+    let previous = remote.as_ref().map(|entry| entry.reading);
+    let Some(mut reading) = previous.and_then(|value| value.advance(chapter)) else {
+        if previous != link.last {
+            refresh_binding(state.binding(book)?, previous);
+            operation.save(Some(&state))?;
+        }
+        return Ok(false);
     };
     operation.current()?;
-    client.push(&link.title.id, reading, Some(&remote))?;
-    reading.score = remote.reading.score.or(link.last.and_then(|r| r.score));
+    client.push(&link.title.id, reading, remote.as_ref())?;
+    reading.score = previous.and_then(|value| value.score);
     state.binding(book)?.reading = Some(reading);
-    operation.save(Some(&state))
+    operation.save(Some(&state))?;
+    Ok(true)
 }
 
 /// A missed update never blocks reading or becomes a later unsolicited push.
@@ -263,10 +272,13 @@ pub fn record_network(
         return Ok(());
     }
     let run = |tracker: Tracker, revision: &str| {
-        let result = advance(db, tracker, revision, book_id, chapter);
-        sync::log(db, true, result.is_ok());
-        if let Err(issue) = result {
-            remember(revision, issue);
+        match advance(db, tracker, revision, book_id, chapter) {
+            Ok(false) => {}
+            Ok(true) => sync::log(db, true, true),
+            Err(issue) => {
+                sync::log(db, true, false);
+                remember(revision, issue);
+            }
         }
     };
     if let Some((first, key)) = candidates.pop() {
