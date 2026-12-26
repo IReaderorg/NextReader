@@ -1,6 +1,20 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningCaptionLarge =>
+      _text('listeningFlow.captionLarge', 'Large');
+  String get listeningCaptionExtraLarge =>
+      _text('listeningFlow.captionExtraLarge', 'Extra large');
+  String get listeningCaptionBlack =>
+      _text('listeningFlow.captionBlack', 'Solid black');
+  String get listeningCaptionYellow =>
+      _text('listeningFlow.captionYellow', 'Yellow on black');
+  String get listeningCaptionSample =>
+      _text('listeningFlow.captionSample', 'The train is almost here.');
+  String get listeningCaptionScope => _text(
+    'listeningFlow.captionScope',
+    'Applies to this player session. Your device may use its own subtitle style in full screen.',
+  );
   String get listeningAuditionHint => _text(
     'listeningFlow.auditionHint',
     'Press Play to preview your sample. Select a voice by name to change your reading voice.',

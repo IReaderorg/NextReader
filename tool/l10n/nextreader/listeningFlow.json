@@ -1,4 +1,40 @@
 {
+  "listeningFlow.captionLarge": {
+    "en": "Large",
+    "es": "Grande",
+    "fa": "بزرگ",
+    "ar": "كبير"
+  },
+  "listeningFlow.captionExtraLarge": {
+    "en": "Extra large",
+    "es": "Muy grande",
+    "fa": "خیلی بزرگ",
+    "ar": "كبير جدًا"
+  },
+  "listeningFlow.captionBlack": {
+    "en": "Solid black",
+    "es": "Negro opaco",
+    "fa": "مشکی مات",
+    "ar": "أسود معتم"
+  },
+  "listeningFlow.captionYellow": {
+    "en": "Yellow on black",
+    "es": "Amarillo sobre negro",
+    "fa": "زرد روی مشکی",
+    "ar": "أصفر على أسود"
+  },
+  "listeningFlow.captionSample": {
+    "en": "The train is almost here.",
+    "es": "El tren está a punto de llegar.",
+    "fa": "قطار به‌زودی می‌رسد.",
+    "ar": "أوشك القطار على الوصول."
+  },
+  "listeningFlow.captionScope": {
+    "en": "Applies to this player session. Your device may use its own subtitle style in full screen.",
+    "es": "Se aplica a esta sesión de reproducción. En pantalla completa, tu dispositivo puede usar su propio estilo de subtítulos.",
+    "fa": "فقط برای این نوبت پخش است. دستگاه ممکن است در حالت تمام‌صفحه از سبک زیرنویس خودش استفاده کند.",
+    "ar": "يُطبّق هذا النمط على جلسة التشغيل الحالية. قد يستخدم جهازك نمط الترجمة الخاص به في وضع ملء الشاشة."
+  },
   "listeningFlow.auditionHint": {
     "en": "Press Play to preview your sample. Select a voice by name to change your reading voice.",
     "es": "Pulsa Reproducir para escuchar tu muestra. Selecciona una voz por su nombre para cambiar la voz de lectura.",

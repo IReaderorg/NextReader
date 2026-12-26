@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
 import 'adaptive_decoder.dart';
+import 'caption_appearance.dart';
 
 /// The decoder has access to a user-selected Blob or an expiring loopback
 /// stream. All UI copy comes from AppStrings and all colors from the app.
@@ -25,6 +26,16 @@ String playerDocument(
   final size = MediaQuery.textScalerOf(context).scale(16);
   String color(Color value) =>
       '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  // Only application presets become CSS. Messages carry two bounded indexes.
+  final cueRules = [
+    for (final preset in CaptionSize.values.skip(1))
+      'video:not([controls])[data-caption-size="${preset.index}"]::cue {'
+      'font-size:${preset.minimum}rem;'
+      'font-size:clamp(${preset.minimum}rem,${preset.viewport}vmin,${preset.maximum}rem)}',
+    for (final preset in CaptionContrast.values.skip(1))
+      'video:not([controls])[data-caption-contrast="${preset.index}"]::cue {'
+      'background:${color(preset.background)};color:${color(preset.foreground)}}',
+  ].join('\n');
   String escape(String text) => const HtmlEscape().convert(text);
   final local = address == null;
   final initial = !local && seekable && !live && resumeMs > 0 &&
@@ -109,6 +120,7 @@ video:not([controls]) {touch-action:pan-y pinch-zoom}
 #seekPreview[data-side=left] {left:6%}
 #seekPreview[data-side=right] {right:6%}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
+$cueRules
 #tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
 nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 #timeline {flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px}
@@ -994,6 +1006,16 @@ const _mediaScript = r'''
       case 'embedded':
         embeddedRequest(value);
         break;
+      case 'captionStyle': {
+        if (!Array.isArray(value) || value.length !== 2) return;
+        const [size, contrast] = value;
+        if (!Number.isInteger(size) || size < 0 || size >= ${CaptionSize.values.length} ||
+            !Number.isInteger(contrast) || contrast < 0 ||
+            contrast >= ${CaptionContrast.values.length}) return;
+        video.dataset.captionSize = String(size);
+        video.dataset.captionContrast = String(contrast);
+        break;
+      }
       case 'reset':
         clearTrack();
         break;

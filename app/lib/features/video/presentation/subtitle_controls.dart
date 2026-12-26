@@ -12,9 +12,11 @@ import '../../translation/translation.dart';
 import '../domain/offline_media.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
+import 'caption_appearance.dart';
 import 'video_surface.dart';
 
 part 'personal_captions.dart';
+part 'subtitle_appearance.dart';
 part 'subtitle_options.dart';
 
 enum _Problem { local, remote, translation, translationLimit, replacement, personal }
@@ -689,6 +691,11 @@ class SubtitlePanel extends StatefulWidget {
                   ),
                   if (alternatives != null) alternatives,
                 ],
+              ),
+              const SizedBox(height: Space.md),
+              _SubtitleAppearance(
+                view: state._view,
+                enabled: !busy && !state._disposed && state._view.ready,
               ),
               if (personal != null) ...[
                 const SizedBox(height: Space.md),

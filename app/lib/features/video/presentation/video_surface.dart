@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../domain/subtitles.dart';
+import 'caption_appearance.dart';
 import 'video_document.dart';
 import 'video_surface_io.dart'
     if (dart.library.js_interop) 'video_surface_web.dart';
@@ -14,6 +16,22 @@ import 'video_surface_io.dart'
 class VideoControls {
   Future<void> Function(String)? _send;
   bool get ready => _send != null;
+  CaptionAppearance _appearance = defaultCaptions;
+  CaptionAppearance get appearance => _appearance;
+  final _shortSide = ValueNotifier<double>(0);
+  ValueListenable<double> get captionViewport => _shortSide;
+  int _styleRevision = 0;
+
+  Future<void> _sendAppearance(CaptionAppearance style) =>
+      _command('captionStyle', [style.size.index, style.contrast.index]);
+
+  Future<void> styleCaptions(CaptionAppearance next) async {
+    final send = _send;
+    if (send == null) return;
+    final revision = ++_styleRevision;
+    await _sendAppearance(next);
+    if (revision == _styleRevision && identical(send, _send)) _appearance = next;
+  }
 
   Future<void> _command(String action, [Object? value]) async {
     final send = _send;
@@ -476,7 +494,22 @@ class _VideoSurfaceState extends State<VideoSurface>
   }
 
   @override
-  Widget build(BuildContext context) => PlatformVideoSurface(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final side = constraints.biggest.shortestSide;
+      final viewport = widget.controls._shortSide;
+      if (side.isFinite && side != viewport.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(viewport, widget.controls._shortSide)) {
+            viewport.value = side;
+          }
+        });
+      }
+      return _surface(context);
+    },
+  );
+
+  Widget _surface(BuildContext context) => PlatformVideoSurface(
     document: _document!,
     label: context.l10n.videoPlayer,
     onReady: (send) {
@@ -485,6 +518,10 @@ class _VideoSurfaceState extends State<VideoSurface>
       widget.controls._send = send;
       widget.controls._playingSequence = 0;
       widget.controls._flush = _flushProgress;
+      final appearance = widget.controls.appearance;
+      if (appearance != defaultCaptions) {
+        unawaited(widget.controls._sendAppearance(appearance).catchError((Object _) {}));
+      }
       _syncView();
       if (widget.address != null) widget.onItem();
     },
