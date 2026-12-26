@@ -58,6 +58,8 @@ typedef _BookData = ({
   List<int> prepared,
   int readCount,
   int availableCount,
+  int lastReadOrdinal,
+  int firstUnread,
   int firstReadable,
   bool canDownload,
   Set<int> mapped,
@@ -65,6 +67,26 @@ typedef _BookData = ({
   MigrationOrigin? origin,
   List<String> categories,
 });
+
+extension on _BookData {
+  _BookData withDisplay({List<int>? order, List<String>? groups}) => (
+    rows: rows,
+    catalog: catalog,
+    prepared: order ?? prepared,
+    readCount: readCount,
+    availableCount: availableCount,
+    lastReadOrdinal: lastReadOrdinal,
+    firstUnread: order == null || identical(order, prepared)
+        ? firstUnread
+        : order.firstWhere((i) => !rows[i].wasRead, orElse: () => -1),
+    firstReadable: firstReadable,
+    canDownload: canDownload,
+    mapped: mapped,
+    link: link,
+    origin: origin,
+    categories: groups ?? categories,
+  );
+}
 
 typedef _BookDownload = ({DownloadJob job, bool active, DownloadIssue? issue});
 
@@ -136,31 +158,36 @@ class _BookPageState extends State<BookPage> {
 
   Future<_BookData> _load({
     Future<_BookData>? previous,
-    bool freshChapters = false,
+    bool viewChanged = false,
   }) async {
     // A replacement request supersedes the earlier contents immediately,
     // even while its own book summary is still in flight.
     final request = ++_refreshRequest;
+    final id = book.id;
+    final library = widget.library;
+    final reuse = _loading || viewChanged ? null : previous;
+    bool active() => mounted && request == _refreshRequest &&
+        id == widget.book.id && identical(library, widget.library);
     _loading = true;
-    try {
-      Book? updated;
-      if (previous != null) {
-        try {
-          updated = (await widget.library.shelfPage([book.id])).single;
-        } catch (_) {
-          if (mounted && request == _refreshRequest) {
-            notify(context, context.l10n.shelfRefreshBookFailed);
-          }
-        }
-        if (!mounted || request != _refreshRequest) return await previous;
+    Future<Book?> summary() async {
+      if (previous == null) return null;
+      try {
+        final latest = (await library.shelfPage([id])).single;
+        if (latest.id == id) return latest;
+      } catch (_) {
+        // The current catalog can still be read independently.
       }
-      final current = await (previous != null && updated == null && !freshChapters
-          ? previous
-          : _readChapters());
-      if (!mounted || request != _refreshRequest) return current;
+      if (active()) notify(context, context.l10n.shelfRefreshBookFailed);
+      return null;
+    }
+
+    try {
+      // Never use a failed summary lookup as evidence that flags are unchanged.
+      final (updated, current) = await (summary(), _readChapters(reuse)).wait;
+      if (!active()) return current;
       if (_searching) {
-        await _prepareSearch(current.rows, current.prepared, () => request == _refreshRequest);
-        if (!mounted || request != _refreshRequest) return current;
+        await _prepareSearch(current.rows, current.prepared, active);
+        if (!active()) return current;
       }
       if (updated != null) book = updated;
       final catalog = current.catalog;
@@ -190,7 +217,20 @@ class _BookPageState extends State<BookPage> {
               _anchorSlot < visible.length && visible[_anchorSlot] == _anchor;
           if (!sameSlot || !sameOrigin) {
             final slot = sameSlot ? first.slot : visible.indexOf(first.index);
-            if (slot >= 0) _restoreRow(first, slot);
+            if (slot >= 0) {
+              _restoreRow(first, slot);
+            } else {
+              // Reading can remove the top chapter from an unread filter.
+              // Keep its visible neighbour in place when it still exists.
+              final next = _firstVisible(afterSlot: first.slot);
+              if (next != null && next.index < current.rows.length &&
+                  current.rows[next.index].title == next.title) {
+                final nextSlot = first.slot < visible.length && visible[first.slot] == next.index
+                    ? first.slot
+                    : visible.indexOf(next.index);
+                if (nextSlot >= 0) _restoreRow(next, nextSlot);
+              }
+            }
           }
         }
       }
@@ -207,12 +247,23 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<_BookData> _readChapters() async {
+  Future<List<String>> _categoryNames(LibraryRepository library, int id) async {
+    final (groups, membership) = await (
+      library.collections(),
+      library.bookCollections(id),
+    ).wait;
+    return [
+      for (final group in groups)
+        if (membership.contains(group.id)) group.name,
+    ];
+  }
+
+  Future<_BookData> _readChapters([Future<_BookData>? reuse]) async {
     final library = widget.library;
     final id = book.id;
     final request = _refreshRequest;
     bool current() => mounted && request == _refreshRequest &&
-        id == book.id && identical(library, widget.library);
+        id == widget.book.id && id == book.id && identical(library, widget.library);
     ChapterCatalog? catalog;
     Future<List<ChapterInfo>> readRows() async {
       if (library is ReviewedChapters) {
@@ -220,6 +271,7 @@ class _BookPageState extends State<BookPage> {
           id,
           current: current,
         );
+        if (!current()) throw ChapterFlagsIssue.stale;
         if (snapshot != null) {
           catalog = snapshot;
           return snapshot.rows;
@@ -231,43 +283,81 @@ class _BookPageState extends State<BookPage> {
       return library.contents(id);
     }
 
-    final (rows, link, origin, allCollections, memberIds) = await (
+    final (rows, link, origin, categories) = await (
       readRows(),
-      widget.library.linkedBook(book.id),
-      service.migrationOrigin(book.id),
-      widget.library.collections(),
-      widget.library.bookCollections(book.id),
+      library.linkedBook(id),
+      service.migrationOrigin(id),
+      _categoryNames(library, id),
     ).wait;
     if (!current()) throw ChapterFlagsIssue.stale;
-    final prepared = await _prepare(_view, rows);
-    final categories = [
-      for (final collection in allCollections)
-        if (memberIds.contains(collection.id)) collection.name,
-    ];
-    final mapped =
-        link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
-        <int>{};
+    _BookData? prior;
+    if (reuse != null) {
+      try {
+        prior = await reuse;
+      } catch (_) {
+        // A retry after a load failure has no usable display order.
+      }
+    }
+    if (!current()) throw ChapterFlagsIssue.stale;
+    final mapped = <int>{};
+    var unchanged = prior != null && prior.rows.length == rows.length;
+    var sameOrder = unchanged;
     var read = 0, available = 0, firstReadable = -1;
+    var lastRead = 0, firstUnread = -1;
     var canDownload = false;
+    final budget = Stopwatch()..start();
     for (var i = 0; i < rows.length; i++) {
+      if ((i & 4095) == 0 && budget.elapsedMicroseconds >= 2000) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!current()) throw ChapterFlagsIssue.stale;
+        budget.reset();
+      }
       final row = rows[i];
-      if (row.wasRead) read++;
+      if (sameOrder && prior != null && row != prior.rows[i]) {
+        unchanged = false;
+        sameOrder = _view.directOrder || _view.keepsOrder(prior.rows[i], row);
+      }
+      if (row.wasRead) {
+        read++;
+        lastRead = i + 1;
+      } else if (firstUnread < 0 || _view.descending) {
+        firstUnread = i;
+      }
+      final linked = link?.byIndex.containsKey(i) == true;
+      if (linked) mapped.add(i);
       if (row.available) {
         available++;
-      } else if (mapped.contains(i)) {
+      } else if (linked) {
         canDownload = true;
       } else {
         continue;
       }
       if (firstReadable < 0) firstReadable = i;
     }
+    // Order can survive a flag edit. Search hits include read state and
+    // must use fresh rows whenever a heading changed.
+    final prepared = sameOrder ? prior!.prepared : await _prepare(_view, rows);
+    if (!current()) throw ChapterFlagsIssue.stale;
+    if (!_view.directOrder && firstUnread >= 0) {
+      firstUnread = unchanged
+          ? prior!.firstUnread
+          : prepared.firstWhere((i) => !rows[i].wasRead, orElse: () => -1);
+    }
+    final headings = unchanged ? prior!.rows : rows;
+    final reviewed = catalog;
     return (
       readCount: read,
       availableCount: available,
+      lastReadOrdinal: lastRead,
+      firstUnread: firstUnread,
       firstReadable: firstReadable,
       canDownload: canDownload,
-      rows: rows,
-      catalog: catalog,
+      rows: headings,
+      catalog: reviewed == null ? null : (
+        rows: headings,
+        readRevision: reviewed.readRevision,
+        bookmarkRevision: reviewed.bookmarkRevision,
+      ),
       link: link,
       origin: origin,
       prepared: prepared,
@@ -294,6 +384,9 @@ class _BookPageState extends State<BookPage> {
       if (previous != null &&
           (next == null ||
               next.state != previous.state && next.state != DownloadState.queued)) {
+        // The reader return already requires a fresh catalog, including any
+        // queue changes made while this route is covered.
+        if (_opening && ModalRoute.isCurrentOf(context) == false) return;
         _refresh(chaptersOnly: true);
       }
     });
@@ -372,7 +465,7 @@ class _BookPageState extends State<BookPage> {
 
   // Sample only the mounted sliver children at a layout or data transition.
   // No measurements, controller writes or chapter scans run during scrolling.
-  _VisibleChapter? _firstVisible() {
+  _VisibleChapter? _firstVisible({int afterSlot = -1}) {
     if (_mountedRows.isEmpty || _scroll.positions.length != 1) return null;
     final position = _scroll.position;
     if (!position.hasContentDimensions || position.extentBefore <= 0 ||
@@ -380,7 +473,8 @@ class _BookPageState extends State<BookPage> {
     _VisibleChapter? first;
     var clipped = false;
     for (final state in _mountedRows) {
-      if (!state.mounted || !identical(state.widget.query, _query.value)) continue;
+      if (!state.mounted || state.widget.slot <= afterSlot ||
+          !identical(state.widget.query, _query.value)) continue;
       final box = state.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       final viewport = RenderAbstractViewport.maybeOf(box);
@@ -443,8 +537,9 @@ class _BookPageState extends State<BookPage> {
   // FutureBuilder keeps the previous rows while loading. They must not be
   // actionable until both the summary and the filtered chapter list agree.
   bool _applying = false;
+  bool _opening = false;
   bool _loading = false;
-  bool get busy => _applying || _loading;
+  bool get busy => _applying || _loading || _opening;
   int _refreshRequest = 0;
   (String, String)? _flagRevisions;
   int _flagVisit = 0, _flagPrivacy = 0;
@@ -475,26 +570,33 @@ class _BookPageState extends State<BookPage> {
   _BookCheck? _bookCheck;
   int _checkAttempt = 0;
 
+  bool _catalogChanged(Book latest) =>
+      latest.id != book.id || latest.sourceId != book.sourceId ||
+      latest.fetchedAt != book.fetchedAt || latest.lastUpdated != book.lastUpdated ||
+      latest.count != book.count || latest.unread != book.unread ||
+      latest.chapter != book.chapter || latest.lastRead != book.lastRead ||
+      latest.downloaded != book.downloaded;
+
   Future<void> _resume(_BookData shown) async {
-    if (busy) return;
+    if (busy || _selection.active || !_canTransfer) return;
     final request = _refreshRequest;
-    final route = ModalRoute.of(context);
+    final session = _transferGuard();
+    final source = data;
+    final privacy = _flagPrivacy;
+    final visit = _flagVisit;
     setState(() => _applying = true);
     try {
       await openBookById(
         context,
         library: widget.library,
         id: book.id,
-        current: () => request == _refreshRequest && route?.isCurrent == true,
+        current: () => request == _refreshRequest && identical(source, data) &&
+            privacy == _flagPrivacy && visit == _flagVisit && session(),
         open: (latest, current) async {
-          final changed =
-              latest.count != shown.rows.length ||
-              latest.chapter != book.chapter ||
-              latest.lastRead != book.lastRead ||
-              latest.downloaded != book.downloaded;
+          final changed = latest.count != shown.rows.length || _catalogChanged(latest);
           late final _BookData fresh;
           try {
-            fresh = changed ? await _readChapters() : shown;
+            fresh = changed ? await _readChapters(data) : shown;
           } catch (_) {
             if (mounted && current()) {
               notify(context, context.l10n.shelfLoadFailed);
@@ -502,17 +604,7 @@ class _BookPageState extends State<BookPage> {
             return;
           }
           if (!mounted || !current()) return;
-          await openChapter(
-            context,
-            book: latest,
-            library: widget.library,
-            settings: widget.settings,
-            index: _startChapter(latest, fresh),
-            chapters: fresh.rows,
-            bookmarkRevision: fresh.catalog?.bookmarkRevision,
-            stillCurrent: current,
-          );
-          _refresh();
+          await _open(fresh, _startChapter(latest, fresh), latest: latest);
         },
       );
     } finally {
@@ -524,46 +616,72 @@ class _BookPageState extends State<BookPage> {
     _BookData snapshot,
     int start, {
     NotebookTarget? focus,
+    Book? latest,
   }) async {
-    await openChapter(
-      context,
-      book: book,
-      library: widget.library,
-      settings: widget.settings,
-      index: start,
-      chapters: snapshot.rows,
-      bookmarkRevision: snapshot.catalog?.bookmarkRevision,
-      focus: focus,
-    );
-    _refresh();
+    if (_opening || _loading || _selection.active || !_canTransfer) return;
+    final source = data;
+    final sameSession = _transferGuard();
+    final privacy = _flagPrivacy;
+    final visit = _flagVisit;
+    bool current() => sameSession() && privacy == _flagPrivacy &&
+        visit == _flagVisit && identical(source, data) && !_selection.active;
+    final id = book.id;
+    final library = widget.library;
+    setState(() => _opening = true);
+    try {
+      await openChapter(
+        context,
+        book: latest ?? book,
+        library: widget.library,
+        settings: widget.settings,
+        index: start,
+        chapters: snapshot.rows,
+        bookmarkRevision: snapshot.catalog?.bookmarkRevision,
+        focus: focus,
+        stillCurrent: current,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _opening = false);
+        // Reader changes can include bookmarks even if progress did not move.
+        if (_flagVisit != visit && widget.book.id == id &&
+            identical(library, widget.library) && _canTransfer) {
+          _refresh(chaptersOnly: true);
+        }
+      }
+    }
   }
 
-  void _refresh({bool chaptersOnly = false, bool freshChapters = false}) {
+  void _refresh({bool chaptersOnly = false}) {
     if (!mounted) return;
+    _searchIntent++;
+    _cancelSearch();
     setState(() {
       // Local chapter changes leave cover bytes alone. BookCover still
       // invalidates on changed book metadata, artwork settings or session.
       if (!chaptersOnly) _artworkRevision++;
       // FutureBuilder owns the retry UI. A newer refresh can replace this
       // future before the next build subscribes to it.
-      data = _load(previous: data, freshChapters: freshChapters)..ignore();
+      data = _load(previous: data)..ignore();
     });
   }
 
   Future<void> _setView(ChapterView view) async {
-    if (busy) return;
+    if (busy || _selection.active || !_canTransfer) return;
+    final session = _transferGuard();
     setState(() => _applying = true);
     try {
       // Reorder the same immutable chapter snapshot. A concurrent library
       // refresh still wins and must have its own rows prepared.
       final source = data;
       final current = await source;
+      if (!session()) return;
       final prepared = view.order == _view.order &&
               view.descending == _view.descending &&
               mapEquals(view.filters, _view.filters)
           ? current.prepared
           : await _prepare(view, current.rows);
-      if (!mounted) return;
+      if (!session()) return;
       await widget.settings.saveChapterView(book.id, view.encode());
       if (mounted && identical(source, data) && _searching) {
         await _prepareSearch(current.rows, prepared, () => identical(source, data));
@@ -571,28 +689,13 @@ class _BookPageState extends State<BookPage> {
       if (mounted) {
         setState(() {
           _view = view;
-          final target = _anchor;
-          if (target != null &&
-              !_query.value.results(current.rows, prepared).contains(target)) {
-            _anchor = null;
-          }
           _selection.indices.clear();
           if (identical(source, data)) {
-            data = Future.value((
-              rows: current.rows,
-              catalog: current.catalog,
-              prepared: prepared,
-              readCount: current.readCount,
-              availableCount: current.availableCount,
-              firstReadable: current.firstReadable,
-              canDownload: current.canDownload,
-              mapped: current.mapped,
-              link: current.link,
-              origin: current.origin,
-              categories: current.categories,
-            ));
+            final visible = _query.value.results(current.rows, prepared);
+            if (_anchor != null && _anchorIn(visible) == null) _anchor = null;
+            data = SynchronousFuture(current.withDisplay(order: prepared));
           } else {
-            data = _load()..ignore();
+            data = _load(previous: data, viewChanged: true)..ignore();
           }
         });
       }
@@ -836,7 +939,7 @@ class _BookPageState extends State<BookPage> {
       final unchanged = visit == _flagVisit && request == _refreshRequest &&
           selection == _selectionRevision.value;
       if (selection == _selectionRevision.value) _selection.clear();
-      _refresh(chaptersOnly: true, freshChapters: true);
+      _refresh(chaptersOnly: true);
       if (!unchanged || change == null || change.changed.isEmpty) return;
 
       // Only this write's own reload may arm Undo. A later refresh, including
@@ -865,7 +968,7 @@ class _BookPageState extends State<BookPage> {
       if (!current()) return;
       if (issue == ChapterFlagsIssue.stale) {
         if (selection == _selectionRevision.value) _selection.clear();
-        _refresh(chaptersOnly: true, freshChapters: true);
+        _refresh(chaptersOnly: true);
         notify(context, context.l10n.bookFlowListChanged);
       } else {
         notify(context, context.l10n.bookFlowFlagsUnavailable);
@@ -912,11 +1015,11 @@ class _BookPageState extends State<BookPage> {
           value: !value,
           revision: change.revision,
         );
-        if (current()) _refresh(chaptersOnly: true, freshChapters: true);
+        if (current()) _refresh(chaptersOnly: true);
       } catch (error) {
         if (!current()) return;
         if (error == ChapterFlagsIssue.stale) {
-          _refresh(chaptersOnly: true, freshChapters: true);
+          _refresh(chaptersOnly: true);
           notify(context, context.l10n.shelfUndoExpired);
         } else {
           notify(context, context.l10n.bookFlowFlagsUnavailable);
@@ -1117,6 +1220,7 @@ class _BookPageState extends State<BookPage> {
     final sameSession = _transferGuard();
     final private = widget.settings.incognito;
     final extending = _selection.active;
+    final revision = _selectionRevision.value;
     final intent = ++_searchIntent;
     if (!extending && _filtering.value) {
       if (!await _finishSearch(current) || !mounted || !sameSession() ||
@@ -1142,39 +1246,44 @@ class _BookPageState extends State<BookPage> {
         widget.settings.incognito != private) return;
     if (busy || request != _refreshRequest || !identical(source, data) ||
         !identical(query, _query.value) || extending != _selection.active ||
-        extending && last != _selection.indices.last) {
+        revision != _selectionRevision.value || extending && last != _selection.indices.last) {
       notify(context, context.l10n.bookFlowListChanged);
       return;
     }
     if (extending) {
       _editSelection(() => _selection.addRange(visible, result.from, result.to));
     }
-    _jumpToChapter(visible[result.to]);
+    _jumpToChapter(visible[result.to], slot: result.to);
   }
 
-  void _jumpToChapter(int target) {
+  void _jumpToChapter(int target, {int slot = -1}) {
     FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _anchor = target;
+      _anchorSlot = slot;
       _restoredFraction = null;
     });
   }
 
   void _locate(List<int> visible) {
     FocusScope.of(context).unfocus();
-    if (!visible.contains(book.chapter)) {
+    final slot = visible.indexOf(book.chapter);
+    if (slot < 0) {
       notify(context, context.l10n.bookCurrentChapterHidden);
       return;
     }
-    _jumpToChapter(book.chapter);
+    _jumpToChapter(book.chapter, slot: slot);
   }
 
   void _revealChapterTools({bool search = false}) {
     if (busy || _selection.active || !_canTransfer) return;
+    final source = data;
+    final intent = ++_searchIntent;
     if (search && !_searching) setState(() => _searching = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || busy || _selection.active || !_canTransfer) return;
+      if (!mounted || busy || _selection.active || !_canTransfer ||
+          !identical(source, data) || intent != _searchIntent) return;
       final tools = _toolsKey.currentContext;
       if (tools == null) return;
       // In an anchored list zero is the selected chapter. Reveal the
@@ -1220,17 +1329,27 @@ class _BookPageState extends State<BookPage> {
     List<int> prepared,
     bool Function() current,
   ) async {
-    final query = _query.value.refine(_search.text);
     _cancelSearch();
     bool active() => mounted && current() && _searching;
-    if (query.term.isNotEmpty) {
-      await query.scan(rows, prepared,
-          current: active, yieldFrame: () => WidgetsBinding.instance.endOfFrame);
+    while (active()) {
+      final text = _search.text;
+      final query = _query.value.refine(text);
+      if (query.term.isNotEmpty) {
+        await query.scan(rows, prepared,
+            current: () => active() && _search.text == text,
+            yieldFrame: () => WidgetsBinding.instance.endOfFrame);
+      }
+      if (!active()) return;
+      if (_search.text != text) continue;
+      if (!identical(_query.value, query)) _anchor = null;
+      _query.value = query;
+      return;
     }
-    if (active()) _query.value = query;
   }
 
   void _searchChapters(String value, _BookData current) {
+    // During a refresh the controller holds the draft. Only the incoming
+    // snapshot is allowed to scan it or resolve a chapter target.
     if (!_searching || _selection.active || busy) return;
     _searchIntent++;
     _searchDelay?.cancel();
@@ -1273,11 +1392,31 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _organizeBook() async {
+    if (busy || _selection.active || !_canTransfer) return;
+    final session = _transferGuard();
+    final library = widget.library;
+    final id = book.id;
     await sheet<void>(
       context,
-      CollectionsSheet(library: widget.library, bookId: book.id),
+      CollectionsSheet(library: library, bookId: id),
     );
-    _refresh();
+    if (!session() || _applying) return;
+    final source = data;
+    setState(() => _applying = true);
+    try {
+      final current = await source;
+      if (!session() || !identical(source, data)) return;
+      final groups = await _categoryNames(library, id);
+      if (!session() || !identical(source, data) ||
+          listEquals(groups, current.categories)) return;
+      setState(() => data = SynchronousFuture(current.withDisplay(groups: groups)));
+    } catch (_) {
+      if (session() && identical(source, data)) {
+        notify(context, context.l10n.shelfRefreshBookFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
   }
 
   Future<void> _website(LinkedBook link) async {
@@ -1429,15 +1568,22 @@ class _BookPageState extends State<BookPage> {
       switch (action) {
         case 'search':
         case 'notes':
+          final source = data;
+          final session = _transferGuard();
+          final privacy = _flagPrivacy;
           final focus = await showNotebook(
             context,
             notebook: widget.library,
             bookId: book.id,
             search: action == 'search',
           );
-          if (mounted && focus != null && focus.bookId == book.id) {
-            final snapshot = await data;
-            if (mounted) {
+          if (session() && focus != null && focus.bookId == book.id) {
+            if (!identical(source, data) || privacy != _flagPrivacy) {
+              notify(context, context.l10n.bookFlowListChanged);
+              return;
+            }
+            final snapshot = await source;
+            if (session() && identical(source, data) && privacy == _flagPrivacy) {
               await _open(
                 snapshot,
                 focus.index,
@@ -1456,8 +1602,11 @@ class _BookPageState extends State<BookPage> {
             notify(context, context.l10n.bookUpdateSaved);
           }
         case 'health':
-          final current = await data;
-          if (!mounted) return;
+          final session = _transferGuard();
+          final source = data;
+          final privacy = _flagPrivacy;
+          final current = await source;
+          if (!session() || !identical(source, data) || privacy != _flagPrivacy) return;
           int? openIndex;
           await sheet<void>(
             context,
@@ -1479,8 +1628,12 @@ class _BookPageState extends State<BookPage> {
                     },
             ),
           );
-          if (!mounted) return;
+          if (!session()) return;
           if (openIndex != null) {
+            if (!identical(source, data) || privacy != _flagPrivacy) {
+              notify(context, context.l10n.bookFlowListChanged);
+              return;
+            }
             await _open(current, openIndex!);
           } else {
             _refresh();
@@ -1604,11 +1757,27 @@ class _BookPageState extends State<BookPage> {
             });
           }
         case 'favorite':
-          await widget.library.favorite(book.id, !book.favorite);
-          _refresh();
+          final session = _transferGuard();
+          if (!session()) return;
+          final library = widget.library;
+          final id = book.id;
+          final source = data;
+          await library.favorite(id, !book.favorite);
+          if (!session()) return;
+          if (!identical(source, data)) {
+            _refresh(chaptersOnly: true);
+            return;
+          }
+          final latest = (await library.shelfPage([id])).single;
+          if (!session() || !identical(source, data)) return;
+          if (_catalogChanged(latest)) {
+            _refresh();
+          } else {
+            setState(() => book = latest);
+          }
         case 'export':
           final current = await data;
-          final availableCount = current.rows.where((r) => r.available).length;
+          final availableCount = current.availableCount;
           if (!mounted) return;
           final options = await showEpubExportSheet(
             context,
@@ -1683,8 +1852,8 @@ class _BookPageState extends State<BookPage> {
           final statusLabel =
               s.bookPublication(status) ??
               (link == null ? s.bookLocal : s.unknown);
-          final readCount = current.rows.where((r) => r.wasRead).length;
-          final downloadedCount = current.rows.where((r) => r.available).length;
+          final readCount = current.readCount;
+          final downloadedCount = current.availableCount;
           final summaryLines = <String>[
             book.title,
             if (book.author.trim().isNotEmpty)
@@ -1897,11 +2066,11 @@ class _BookPageState extends State<BookPage> {
     future: data,
     builder: (context, snapshot) {
       final current = snapshot.data;
-      final visible = current == null
-          ? const <int>[]
-          : _query.value.results(current.rows, current.prepared);
       final selected = _selection.indices;
       final selecting = current != null && selected.isNotEmpty;
+      final visible = selecting
+          ? _query.value.results(current.rows, current.prepared)
+          : const <int>[];
       final source = data;
       final scope = _query.value;
       bool canEdit(int revision) => mounted && !busy && _selection.active &&
@@ -2437,7 +2606,7 @@ class _BookPageState extends State<BookPage> {
                           context,
                           bookId: book.id,
                           title: book.title,
-                          chapter: parts.lastIndexWhere((row) => row.wasRead) + 1,
+                          chapter: current.lastReadOrdinal,
                           chapterCount: parts.length,
                         )
                       : null,
@@ -2519,8 +2688,10 @@ class _BookPageState extends State<BookPage> {
     final selecting = _selection.active;
     final source = data;
     final query = _query.value;
-    final pending = _filtering.value;
-    final firstUnread = pending ? -1 : query.firstUnread(parts, current.prepared);
+    final pending = _filtering.value || _loading && _searching;
+    final firstUnread = pending ? -1 : query.term.isEmpty
+        ? current.firstUnread
+        : query.firstUnread(parts, current.prepared);
     bool actionable() => mounted && !busy && !_selection.active &&
         !_filtering.value && identical(source, data) && identical(query, _query.value);
     return Column(
@@ -2532,6 +2703,7 @@ class _BookPageState extends State<BookPage> {
           search: _searching ? _search : null,
           searchFocus: _searchFocus,
           active: !busy && !selecting,
+          editingDuringRefresh: _loading && !_applying && !_opening && !selecting,
           onSearch: _toggleSearch,
           onJump: () {
             if (identical(source, data)) unawaited(_choosePosition(current));
@@ -2558,7 +2730,7 @@ class _BookPageState extends State<BookPage> {
               unawaited(_open(current, index));
               return;
             }
-            _jumpToChapter(index);
+            _jumpToChapter(index, slot: 0);
           },
           onQuery: (value) {
             if (identical(source, data)) _searchChapters(value, current);

@@ -113,6 +113,7 @@ class ChapterTools extends StatelessWidget {
     this.onFirstUnread,
     this.onJump,
     required this.active,
+    this.editingDuringRefresh = false,
   });
   final ChapterView view;
   final TextEditingController? search;
@@ -123,7 +124,7 @@ class ChapterTools extends StatelessWidget {
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
   final VoidCallback? onDownload, onLocate, onFirstUnread, onJump;
-  final bool active;
+  final bool active, editingDuringRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -243,9 +244,9 @@ class ChapterTools extends StatelessWidget {
               focusNode: searchFocus,
               textInputAction: TextInputAction.search,
               autofocus: true,
-              enabled: active,
+              enabled: active || editingDuringRefresh,
               onChanged: onQuery,
-              onSubmitted: onSubmit,
+              onSubmitted: active ? onSubmit : null,
               decoration: InputDecoration(
                 filled: true,
                 fillColor: colors.surfaceContainerHigh,
@@ -262,7 +263,7 @@ class ChapterTools extends StatelessWidget {
                   builder: (_, value, _) => IconButton(
                     tooltip: value.text.isEmpty ? strings.close : strings.clearSearch,
                     icon: const Icon(Icons.close),
-                    onPressed: !active
+                    onPressed: !active && (!editingDuringRefresh || value.text.isEmpty)
                         ? null
                         : value.text.isEmpty
                         ? onSearch

@@ -132,6 +132,22 @@ final class ChapterView {
 
   bool get directOrder => filters.isEmpty && order == ChapterOrder.source;
 
+  // A read or bookmark edit need not sort a large title/number view again.
+  // New headings always go through prepare, including duplicate detection.
+  bool keepsOrder(ChapterInfo before, ChapterInfo after) =>
+      before.title == after.title &&
+      before.addedAt == after.addedAt &&
+      before.uploadedAtMs == after.uploadedAtMs &&
+      (before.wasRead == after.wasRead ||
+          order != ChapterOrder.read &&
+          !filters.containsKey(ChapterFilter.read) &&
+          !filters.containsKey(ChapterFilter.unread)) &&
+      (before.bookmarked == after.bookmarked ||
+          order != ChapterOrder.bookmarked &&
+          !filters.containsKey(ChapterFilter.bookmarked)) &&
+      (before.available == after.available ||
+          !filters.containsKey(ChapterFilter.downloaded));
+
   /// Prepare filters before narrowing by search so duplicates are detected
   /// across the full book, even if only one copy matches another filter.
   List<int> prepare(List<ChapterInfo> rows) {
