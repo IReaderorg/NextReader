@@ -10,7 +10,7 @@ use crate::domain::video::{
     VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoQualityPage, VideoTimeline,
 };
 use nextreader_source_host::{
-    content::{Request, Segment, Track},
+    content::{Request, Response, Segment, Track},
     policy::validate_public_https_url,
     runtime::SourceContext,
 };
@@ -240,28 +240,51 @@ fn extracted(
     extractor: Extraction,
     original: OriginalTrack<'_>,
     selected: &str,
-    mut previews: Option<(u32, &mut VideoQualityPage)>,
+    previews: Option<(u32, &mut VideoQualityPage)>,
     lookup: &super::Lookup,
-) -> Result<Picked, String> {
+) -> Result<Option<Picked>, String> {
+    let entry = original.rights;
+    let choice = extract_choice(
+        &extractor.grant.revision,
+        original,
+        selected,
+        previews,
+        |page, cursor| {
+            owner.current()?;
+            extractor.grant.current()?;
+            if extractor.network {
+                lookup.load(
+                    owner,
+                    &extractor.grant,
+                    &entry.id,
+                    page,
+                    cursor.as_deref(),
+                    |cancelled| extractor.selected_page(cursor.clone(), cancelled),
+                )
+            } else {
+                extractor.page(cursor)
+            }
+        },
+    )?;
+    owner.current()?;
+    extractor.grant.current()?;
+    Ok(choice.map(|value| (value, Some(extractor.grant))))
+}
+
+fn extract_choice(
+    revision: &str,
+    original: OriginalTrack<'_>,
+    selected: &str,
+    mut previews: Option<(u32, &mut VideoQualityPage)>,
+    mut load: impl FnMut(u32, Option<String>) -> Result<Response, String>,
+) -> Result<Option<Selected>, String> {
     let entry = original.rights;
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut keys = HashSet::new();
     let mut count = 0;
     for page in 0..8 {
-        owner.current()?;
-        let response = if extractor.network {
-            lookup.load(
-                owner,
-                &extractor.grant,
-                &entry.id,
-                page,
-                cursor.as_deref(),
-                |cancelled| extractor.selected_page(cursor.clone(), cancelled),
-            )?
-        } else {
-            extractor.page(cursor)?
-        };
+        let response = load(page, cursor)?;
         let mut first = None;
         let addressed = previews
             .as_ref()
@@ -287,7 +310,7 @@ fn extracted(
                             continue;
                         }
                         let binding = (
-                            &extractor.grant.revision,
+                            revision,
                             &part.key,
                             &segment.key,
                             &track.key,
@@ -334,16 +357,17 @@ fn extracted(
                 }
             }
         }
-        owner.current()?;
-        extractor.grant.current()?;
-        if let Some(selected) = first {
-            if let Some((_, out)) = previews {
-                out.has_next_page = response.next_cursor.is_some() && page < 7;
+        if addressed && let Some((_, out)) = &mut previews {
+            // An extractor receives only the handle and cursor. A page may
+            // contain another media kind. Leave the next lookup to the caller.
+            out.has_next_page = response.next_cursor.is_some() && page < 7;
+            if first.is_none() && (!out.has_next_page || selected != entry.id) {
+                return Err(UNSUPPORTED.into());
             }
-            return Ok((selected, Some(extractor.grant)));
+            return Ok(first);
         }
-        if addressed && previews.is_some() {
-            return Err(UNSUPPORTED.into());
+        if first.is_some() {
+            return Ok(first);
         }
         let Some(next) = response.next_cursor else {
             break;
@@ -470,7 +494,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     let entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
                     if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
-                        if picked.is_some() {
+                        if progress.is_some() {
                             return Err(INVALID.into());
                         }
                         progress = Some(Episode {
@@ -499,7 +523,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             Extraction::from_reference(dir, grant, track.deferred_key.as_deref())?
                         {
                             if !lookup.inspect(grant, &extractor.grant, &id, extractor.network)? {
-                                picked = Some(extracted(
+                                picked = extracted(
                                     grant,
                                     extractor,
                                     OriginalTrack {
@@ -510,7 +534,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                     target,
                                     previews.take(),
                                     lookup,
-                                )?);
+                                )?;
                             }
                         } else {
                             if target != id {
@@ -621,4 +645,81 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
         query.cursor = Some(next);
     }
     Err(LIMIT.into())
+}
+
+#[test]
+fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
+    use serde_json::json;
+
+    let load = |page, cursor: Option<String>| {
+        let (kind, url, next) = match (page, cursor.as_deref()) {
+            (0, None) => (
+                "video",
+                "https://fixture.example.test/main.mp4",
+                Some("more"),
+            ),
+            (1, Some("more")) => ("audio", "https://fixture.example.test/main.mp3", None),
+            _ => panic!("unexpected extractor page"),
+        };
+        Ok(serde_json::from_value(json!({
+            "kind":"content", "version":1, "next_cursor":next,
+            "work":{"key":"opaque","kind":"mixed","title":"Edition","parts":[{
+                "key":"episode","kind":"episode","title":"First","segments":[{
+                    "key":"media","kind":kind,"tracks":[{
+                        "key":"main","kind":kind,"label":"Original","url":url,"download":true
+                    }]
+                }]
+            }]}
+        }))
+        .expect("synthetic extractor response"))
+    };
+    let track = Track {
+        kind: "audio".into(),
+        label: "Audio".into(),
+        deferred_key: Some("extract/test.fixture.novel/opaque".into()),
+        ..Track::default()
+    };
+    let entry = describe("a".repeat(64), &[], &track, None, None).expect("audio server");
+    let segment = Segment::default();
+    let original = || OriginalTrack {
+        rights: &entry,
+        segment: &segment,
+        guide: None,
+    };
+    let mut first = VideoQualityPage::default();
+    let choice = extract_choice(
+        "r",
+        original(),
+        &entry.id,
+        Some((0, &mut first)),
+        |i, key| {
+            assert_eq!(i, 0, "the next page needs its own request");
+            load(i, key)
+        },
+    )
+    .expect("continue past video");
+    assert!(choice.is_none());
+    let first = super::finish_options(0, first, None).expect("no direct fallback");
+    assert!(first.choices.is_empty() && first.has_next_page);
+
+    let mut second = VideoQualityPage::default();
+    extract_choice("r", original(), &entry.id, Some((1, &mut second)), load)
+        .expect("second page")
+        .expect("audio");
+    assert!(!second.has_next_page);
+    let [audio] = second.choices.as_slice() else {
+        panic!("one audio choice");
+    };
+    assert!(audio.audio_only && !audio.download_allowed);
+    // A refresh is for a particular rendition and page. Do not silently
+    // change the selected quality when the extractor moves or removes it.
+    assert!(matches!(
+        extract_choice("r", original(), &audio.id, Some((0, &mut VideoQualityPage::default())), load),
+        Err(issue) if issue == UNSUPPORTED
+    ));
+    let selected = extract_choice("r", original(), &audio.id, None, load)
+        .expect("select by full ID")
+        .expect("selected audio");
+    assert_eq!(selected.quality.id, audio.id);
+    assert!(!selected.quality.download_allowed);
 }

@@ -238,7 +238,15 @@ pub fn options(
         Some((page, &mut result)),
         &mut Lookup::Passive,
     )?;
-    if result.choices.is_empty() {
+    finish_options(page, result, asset)
+}
+
+fn finish_options(
+    page: u32,
+    mut result: VideoQualityPage,
+    asset: Option<VideoAsset>,
+) -> Result<VideoQualityPage, String> {
+    if result.choices.is_empty() && !result.has_next_page {
         let asset = asset.filter(|_| page == 0).ok_or(STALE)?;
         result.choices.push(asset.quality);
     }

@@ -459,12 +459,7 @@ pub fn fetch(
     )
     .and_then(|(_, asset)| {
         job.current()?;
-        if result.choices.is_empty() {
-            result
-                .choices
-                .push(asset.filter(|_| page == 0).ok_or(STALE)?.quality);
-        }
-        Ok(result)
+        super::finish_options(page, result, asset)
     });
     health::record(
         dir,
