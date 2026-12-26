@@ -54,7 +54,7 @@ extension BackupStrings on AppStrings {
       _text('backup.recoverText', 'Recover missing text');
   String get backupRecoverHint => _text(
     'backup.recoverHint',
-    'Choose a local IReader backup (ZIP or Protobuf) for books you already imported.',
+    'Choose an Omnira or NextReader backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.',
   );
   String get backupRecoverTitle =>
       _text('backup.recoverTitle', 'Recover chapter text?');
@@ -70,7 +70,7 @@ extension BackupStrings on AppStrings {
   String get backupRecoverConfirm => _text('backup.recoverConfirm', 'Recover');
   String get backupRecoverEmpty => _text(
     'backup.recoverEmpty',
-    'No empty chapters matched. Try an IReader backup with offline text for the same books.',
+    'No empty chapters matched. Choose a backup with offline text for the same books and editions.',
   );
   String get backupRecoverChanged => _text(
     'backup.recoverChanged',
@@ -78,11 +78,11 @@ extension BackupStrings on AppStrings {
   );
   String get backupRecoverLimit => _text(
     'backup.recoverLimit',
-    'There’s too much data to check safely. Choose a smaller IReader backup.',
+    'There’s too much data to check safely. Choose a smaller backup.',
   );
   String get backupRecoverFailed => _text(
     'backup.recoverFailed',
-    'Couldn’t recover text. Choose a complete, readable IReader backup with offline chapters.',
+    'Couldn’t recover text. Choose a readable backup with offline chapters and use a matching app and server version.',
   );
   String backupRecoverDone(int chapters, int books) => _text(
     'backup.recoverDone',

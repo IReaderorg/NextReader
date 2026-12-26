@@ -234,7 +234,7 @@ abstract interface class LegacyTextRecovery {
   );
 }
 
-/// Slot numbers are temporary, valid only for this reviewed IReader archive.
+/// Slot numbers are temporary, valid only for the reviewed archive and library.
 typedef LegacyRecoveryBook = ({
   int slot,
   String title,

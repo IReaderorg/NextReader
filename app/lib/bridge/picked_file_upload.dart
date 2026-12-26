@@ -29,8 +29,10 @@ const pickedBookTooLarge = BookImportFailure(
 );
 
 /// Preserve the format hint without trusting a provider's path or name.
+bool isPortableBackupName(String name) => name.toLowerCase().endsWith('.nrb');
+
 String backupSnapshotName(String name) =>
-    name.toLowerCase().endsWith('.nrb') ? 'snapshot.nrb' : 'snapshot.backup';
+    isPortableBackupName(name) ? 'snapshot.nrb' : 'snapshot.backup';
 
 /// The browser has no filesystem path, so picked bytes are uploaded directly to
 /// nextreader-server, which imports or restores them server-side.

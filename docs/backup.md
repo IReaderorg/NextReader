@@ -43,11 +43,16 @@ reading history and private notes. Anyone or any app with access to that
 folder may be able to read or sync them. Choose the cover option separately
 for this schedule. Changing the manual switch leaves an active schedule alone.
 
-Use **Refresh** to see how many copies Omnira saved for this schedule.
-The count measures successful publications, even if you later move the files.
-Reaching the limit stops the schedule. Omnira never rotates, deletes or
-overwrites earlier copies. Check your files before approving another schedule.
-To change the interval, limit or image choice, stop and start again.
+Use **Refresh** to see the schedule status. By default the schedule stops
+after the approved number of successful saves, even if you later move the
+files. To change the interval, limit or image choice, stop and start again.
+
+Android 11 and later also have an optional rolling schedule in development.
+It can send older copies from that schedule to Android's trash according to
+the count, age and size you approve. Omnira publishes and checks the newest
+copy first and always keeps it. Moved or changed copies can interrupt
+rotation. Check the files before approving another schedule. This behavior
+still needs device verification.
 
 App lock prevents scheduling, even during an unlocked session. Enabling the
 lock, approving a local or Drive restore, changing the active library or
@@ -113,6 +118,24 @@ Preview verifies the entire file and reads the destination without writing to it
 Applying verifies the file again and checks for duplicates under a SQLite write lock. If the file or destination changed after preview, the counts can change. All imported records and links commit together. Any failed insert rolls back the merge. You can retry without clearing the library.
 
 Matching uses the same digest as normal import. Two books with the same title and different chapter text can coexist. Local books use title, author, chapter headings and text. IReader books use source ID and book key. Linked books use a separate identity based on the exact source ID and canonical book URL. A [reconnected IReader book](legacy-import.md#reconnecting-a-restored-book) matches either its original IReader identity or its active linked identity. Existing matches keep their content, reading positions, bookmarks, notes, favorites and memberships. Annotations are imported only for books that are being added. A repeated entry in the file is skipped after its first occurrence. Collections with identical names are reused. An IReader record with no chapters stays off the shelf until an import supplies its chapters.
+
+## Recovering missing text
+
+In **Recover missing text**, choose a local Omnira or NextReader `.nrb`
+archive. Select the books to repair and review the number of chapters.
+This separate operation fills empty, unavailable chapters from text already
+in that backup. On Android approval stops scheduled backups.
+
+Only original IReader keys or matching linked book and chapter URLs qualify.
+The reader skips missing identities, changed providers, active or paused
+download jobs, illustrated chapters and chapters that already have a copy.
+It keeps progress, bookmarks, notes, existing text and grants. If the file
+or the eligible entries change, review the selection again. Ordinary
+**Restore** continues to skip matching books.
+
+This workflow is in development and requires matching app and server
+versions. [IReader ZIP and Protobuf recovery](legacy-import.md) remains
+available separately using the same picker.
 
 ## Linked books
 

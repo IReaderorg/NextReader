@@ -97,6 +97,33 @@ Future<restore_wire.RestoreReport> restoreBackupCheckedUpload({
   (file) => restoreBackupChecked(db: db, path: file, previewId: previewId),
 );
 
+Future<restore_wire.LegacyRecoveryOptions> recoverPortableOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverPortableOptions(db: db, path: file),
+);
+
+Future<restore_wire.LegacyRecoveryReview> recoverPortableSelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverPortableSelected(
+    db: db,
+    path: file,
+    previewId: previewId,
+    slots: slots,
+  ),
+);
+
 Future<restore_wire.LegacyRecoveryReview> recoverLegacyPreviewUpload({
   required String db,
   required String name,

@@ -102,6 +102,13 @@ alone keeps a job eligible. `downloads_clear_reviewed` requires the entire
 queue revision. The WebView approval path remains separate. These are app
 controls. Terminal worker permissions stay unchanged.
 
+`recover_portable_options` returns the eligible book slots for an
+Omnira or NextReader backup. `recover_portable_selected` requires a
+nonempty selection and its preview ID. Both support local paths and the
+corresponding `_upload` operations. The terminal has only the confirmed
+selected write. Old servers reject these requests. A rejected request
+never falls back to normal restore or all-books recovery.
+
 `drive_backup_choices` includes the file, available time and size, and
 an opaque account-bound revision. `drive_preview_choice` and
 `drive_delete_choice` require that revision. Deletion checks metadata before

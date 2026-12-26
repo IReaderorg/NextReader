@@ -1,32 +1,68 @@
 //! Explicitly recover missing text without altering ordinary duplicate imports.
 use super::{
-    Archive, Guard, LegacyBook, LegacyRecoveryBook, LegacyRecoveryOptions, LegacyRecoveryReview,
-    PreparedRestore, SqliteLibrary, db_error, inspect_target, legacy_digest, table_exists,
-    validate_preview_id,
+    Archive, Guard, LegacyRecoveryBook, LegacyRecoveryOptions, LegacyRecoveryReview,
+    PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, SqliteLibrary, db_error,
+    inspect_target, legacy_digest, table_exists, validate_preview_id,
 };
-use crate::data::{diagnostics, sqlite};
+use crate::data::{diagnostics, linked::linked_digest, sqlite};
 use crate::domain::collection_page::MAX_BOOK_METADATA_BYTES;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Statement, ToSql, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
 // Leave space for counts, the digest and array delimiters. Count escaped
 // JSON bytes as well as bounding the metadata read for any one book.
 const CHOICE_BYTES: usize = 4 * 1024 * 1024 - 256;
 
-// The exact legacy identity must still own its original book. A migration
-// and subsequent undo also advance link_revision. A queued download always
-// has a download_jobs parent, even while paused.
-const BOOK: &str = "FROM legacy_books old
-    JOIN books b ON b.id=old.book_id
-    WHERE old.source_id=?1 AND old.book_key=?2 AND b.digest=?3 AND b.link_revision=0
-      AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)
-      AND NOT EXISTS(SELECT 1 FROM migration_undo WHERE book_id=b.id)
-      AND NOT EXISTS(SELECT 1 FROM download_jobs WHERE book_id=b.id)";
-const CHAPTER: &str = "SELECT c.ordinal FROM legacy_chapters old
-    JOIN chapters c USING(book_id,ordinal)
-    WHERE old.book_id=?1 AND old.chapter_key=?2 AND c.available=0 AND c.body=''
-      AND NOT EXISTS(SELECT 1 FROM chapter_image_sets i
-                     WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)";
+struct Lookup<'db> {
+    book: Statement<'db>,
+    chapter: Statement<'db>,
+}
+
+// Only fixed table/column names vary. A migration and subsequent undo also
+// advance link_revision. A paused or active download has a download_jobs row.
+fn lookup(
+    conn: &Connection,
+    linked: bool,
+    has_legacy: bool,
+    labeled: bool,
+) -> Result<Lookup<'_>, String> {
+    let (owner, book_key, chapter_key, exclusive) = if linked {
+        let exclusive = if has_legacy {
+            "AND NOT EXISTS(SELECT 1 FROM legacy_books WHERE book_id=b.id)
+             AND NOT EXISTS(SELECT 1 FROM legacy_chapters WHERE book_id=b.id)"
+        } else {
+            ""
+        };
+        ("linked", "book_url", "chapter_url", exclusive)
+    } else {
+        ("legacy", "book_key", "chapter_key",
+         "AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)")
+    };
+    let labels = if labeled {
+        format!(
+            ", CASE WHEN octet_length(b.title)+octet_length(b.author)
+                    <= {MAX_BOOK_METADATA_BYTES} THEN b.title END,
+               CASE WHEN octet_length(b.title)+octet_length(b.author)
+                    <= {MAX_BOOK_METADATA_BYTES} THEN b.author END"
+        )
+    } else {
+        String::new()
+    };
+    let book = conn.prepare(&format!(
+        "SELECT b.id{labels} FROM {owner}_books old JOIN books b ON b.id=old.book_id
+         WHERE old.source_id=?1 AND old.{book_key}=?2 AND b.digest=?3 AND b.link_revision=0
+           {exclusive}
+           AND NOT EXISTS(SELECT 1 FROM migration_undo WHERE book_id=b.id)
+           AND NOT EXISTS(SELECT 1 FROM download_jobs WHERE book_id=b.id)"
+    )).map_err(db_error)?;
+    let chapter = conn.prepare(&format!(
+        "SELECT c.ordinal FROM {owner}_chapters old JOIN chapters c USING(book_id,ordinal)
+         WHERE old.book_id=?1 AND old.{chapter_key}=?2 AND c.available=0 AND c.body=''
+           AND NOT EXISTS(SELECT 1 FROM chapter_image_sets i
+                          WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)"
+    )).map_err(db_error)?;
+    Ok(Lookup { book, chapter })
+}
 
 /// The archive owns decoded bytes. Never reopen the path after approval.
 pub struct ApprovedRecovery {
@@ -38,7 +74,8 @@ pub struct ApprovedRecovery {
 
 struct RecoveryInput {
     digest: [u8; 32],
-    books: Vec<LegacyBook>,
+    portable: bool,
+    books: Vec<Option<RecoveryBook>>,
 }
 
 struct Target<'a> {
@@ -62,15 +99,33 @@ fn label<'a>(row: &'a rusqlite::Row<'_>, index: usize) -> Result<&'a str, String
 }
 
 impl PreparedRestore {
-    /// This operation accepts only legacy input. Skipped pages can leave
-    /// part of a chapter missing. Do not mark a partial copy available.
+    /// Skipped legacy pages can leave part of a chapter missing. Do not mark
+    /// a partial copy available. Retain the original slots even for empty rows.
     fn into_recovery(self) -> Result<RecoveryInput, String> {
         let Archive::Legacy(input) = self.archive else {
             return Err("restore.invalid".into());
         };
+        let books = input.into_recoverable_books()?.into_iter().map(|book| {
+            let chapters = book.chapters.into_iter().map(|chapter| {
+                Some(RecoveryChapter { key: chapter.key, text: chapter.text? })
+            }).collect();
+            Some(RecoveryBook {
+                source: RecoverySource::Legacy(book.source_id),
+                key: book.key,
+                chapters,
+            })
+        }).collect();
+        Ok(RecoveryInput { digest: self.input, portable: false, books })
+    }
+
+    fn into_portable_recovery(self) -> Result<RecoveryInput, String> {
+        let Archive::Portable(snapshot) = self.archive else {
+            return Err("restore.invalid".into());
+        };
         Ok(RecoveryInput {
             digest: self.input,
-            books: input.into_recoverable_books()?,
+            portable: true,
+            books: (*snapshot).into_recovery_books(),
         })
     }
 
@@ -79,10 +134,41 @@ impl PreparedRestore {
     }
 
     pub fn missing_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
-        let input = self.into_recovery()?;
+        self.into_recovery()?.options(db)
+    }
+
+    pub fn portable_missing_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
+        self.into_portable_recovery()?.options(db)
+    }
+
+    pub fn confirm_missing(self, db: &str, expected: &str) -> Result<ApprovedRecovery, String> {
+        self.into_recovery()?.confirm(db, expected, None)
+    }
+
+    pub fn confirm_missing_selected(
+        self,
+        db: &str,
+        expected: &str,
+        slots: Vec<u32>,
+    ) -> Result<ApprovedRecovery, String> {
+        self.into_recovery()?.confirm(db, expected, Some(slots))
+    }
+
+    pub fn confirm_portable_missing_selected(
+        self,
+        db: &str,
+        expected: &str,
+        slots: Vec<u32>,
+    ) -> Result<ApprovedRecovery, String> {
+        self.into_portable_recovery()?.confirm(db, expected, Some(slots))
+    }
+}
+
+impl RecoveryInput {
+    fn options(&self, db: &str) -> Result<LegacyRecoveryOptions, String> {
         let mut choices = Vec::new();
         let review = inspect_target(db, |tx| {
-            input.select(tx, db, Scope::Choices(&mut choices), |_| {})
+            self.select(tx, db, Scope::Choices(&mut choices), |_| {})
         })?;
         Ok(LegacyRecoveryOptions {
             books: review.books,
@@ -94,58 +180,32 @@ impl PreparedRestore {
 
     /// Check consent before a server takes its collection lock. The apply
     /// step checks it again under the same reservation as the updates.
-    pub fn confirm_missing(self, db: &str, expected: &str) -> Result<ApprovedRecovery, String> {
-        self.confirm_recovery(db, expected, None)
-    }
-
-    pub fn confirm_missing_selected(
+    fn confirm(
         self,
         db: &str,
         expected: &str,
-        mut slots: Vec<u32>,
-    ) -> Result<ApprovedRecovery, String> {
-        let Archive::Legacy(input) = &self.archive else {
-            return Err("restore.invalid".into());
-        };
-        // Bound validation by the decoder's existing 10,000-book limit.
-        let count = input.backup.books.len();
-        if slots.is_empty() || slots.len() > count || slots.iter().any(|&s| s as usize >= count) {
-            return Err("restore.invalid".into());
-        }
-        slots.sort_unstable();
-        if slots.windows(2).any(|pair| pair[0] == pair[1]) {
-            return Err("restore.invalid".into());
-        }
-        self.confirm_recovery(db, expected, Some(slots))
-    }
-
-    fn confirm_recovery(
-        self,
-        db: &str,
-        expected: &str,
-        slots: Option<Vec<u32>>,
+        mut slots: Option<Vec<u32>>,
     ) -> Result<ApprovedRecovery, String> {
         validate_preview_id(expected)?;
-        let input = self.into_recovery()?;
-        let review = match &slots {
-            None => input.review(db)?,
-            Some(picks) => inspect_target(db, |tx| {
-                input.select(tx, db, Scope::Selected(picks), |_| {})
-            })?,
+        let review = if let Some(picks) = &mut slots {
+            let count = self.books.len();
+            if picks.is_empty() || picks.len() > count || picks.iter().any(|&s| s as usize >= count) {
+                return Err("restore.invalid".into());
+            }
+            picks.sort_unstable();
+            if picks.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err("restore.invalid".into());
+            }
+            inspect_target(db, |tx| self.select(tx, db, Scope::Selected(picks), |_| {}))?
+        } else {
+            self.review(db)?
         };
         if review.preview_id != expected {
             return Err("restore.stale".into());
         }
-        Ok(ApprovedRecovery {
-            input,
-            db: db.to_owned(),
-            review,
-            slots,
-        })
+        Ok(ApprovedRecovery { input: self, db: db.to_owned(), review, slots })
     }
-}
 
-impl RecoveryInput {
     fn review(&self, db: &str) -> Result<LegacyRecoveryReview, String> {
         inspect_target(db, |tx| self.select(tx, db, Scope::All, |_| {}))
     }
@@ -158,48 +218,44 @@ impl RecoveryInput {
         mut visit: impl FnMut(Target<'a>),
     ) -> Result<LegacyRecoveryReview, String> {
         let labeled = !matches!(&scope, Scope::All);
-        let domain: &[u8] = if labeled {
-            b"nextreader/recover-legacy/selected/v1\0"
-        } else {
-            b"nextreader/recover-legacy/v1\0"
+        let domain: &[u8] = match (self.portable, labeled) {
+            (true, false) => return Err("restore.invalid".into()),
+            (true, true) => b"nextreader/recover-portable/selected/v1\0",
+            (false, true) => b"nextreader/recover-legacy/selected/v1\0",
+            (false, false) => b"nextreader/recover-legacy/v1\0",
         };
         let mut identity = Sha256::new().chain_update(domain).chain_update(self.digest);
         let mut remaining = CHOICE_BYTES;
         let mut encoded = Vec::new();
         let mut books = 0;
         let mut chapters = 0;
-        let existing = table_exists(conn, "legacy_books").map_err(db_error)?;
-        if existing != table_exists(conn, "legacy_chapters").map_err(db_error)? {
+        let has_legacy = table_exists(conn, "legacy_books").map_err(db_error)?;
+        if has_legacy != table_exists(conn, "legacy_chapters").map_err(db_error)? {
             return Err("profile.damaged".into());
         }
-        if existing {
+        if has_legacy || (self.portable && table_exists(conn, "books").map_err(db_error)?) {
             // Foreground startup owns schema upgrades. A delayed recovery
             // never creates a database or migrates one to make it eligible.
             if sqlite::schema_version(conn, false)? != sqlite::SCHEMA_VERSION {
                 return Err("profile.storage".into());
             }
-            // Ordinary recovery keeps its ID-only lookup and original digest.
-            // The new projection uses the same eligibility conditions without
-            // reading an unbounded local title or author into the result row.
-            let query = if labeled {
-                format!(
-                    "SELECT b.id,
-                       CASE WHEN octet_length(b.title)+octet_length(b.author)
-                            <= {MAX_BOOK_METADATA_BYTES} THEN b.title END,
-                       CASE WHEN octet_length(b.title)+octet_length(b.author)
-                            <= {MAX_BOOK_METADATA_BYTES} THEN b.author END {BOOK}"
-                )
-            } else {
-                format!("SELECT b.id {BOOK}")
-            };
-            let mut find_book = conn.prepare(&query).map_err(db_error)?;
-            let mut find_chapter = conn.prepare(CHAPTER).map_err(db_error)?;
-            // The decoder caps this at 10,000 books and 100,000 chapters,
-            // rejects duplicate keys and owns the only copy of each body.
+            let mut legacy = has_legacy.then(|| lookup(conn, false, true, labeled)).transpose()?;
+            let mut linked = self.portable.then(|| lookup(conn, true, has_legacy, true)).transpose()?;
+            // Both archive decoders cap input at 10,000 books and 100,000
+            // chapters. The input owns the only copy of each recoverable body.
             for (book_index, book) in self.books.iter().enumerate() {
-                let digest = legacy_digest(book.source_id, &book.key);
-                let mut rows = find_book
-                    .query(params![book.source_id, book.key, &digest[..]])
+                let Some(book) = book else { continue };
+                let (query, source, digest): (_, &dyn ToSql, _) = match &book.source {
+                    RecoverySource::Legacy(id) => {
+                        (legacy.as_mut(), id, legacy_digest(*id, &book.key))
+                    }
+                    RecoverySource::Linked(id) => {
+                        (linked.as_mut(), id, linked_digest(id, &book.key))
+                    }
+                };
+                let Some(query) = query else { continue };
+                let mut rows = query.book
+                    .query(params![source, book.key, &digest[..]])
                     .map_err(db_error)?;
                 let Some(row) = rows.next().map_err(db_error)? else {
                     continue;
@@ -214,10 +270,8 @@ impl RecoveryInput {
                 };
                 let mut eligible = 0u32;
                 for (index, chapter) in book.chapters.iter().enumerate() {
-                    let Some(text) = chapter.text.as_deref() else {
-                        continue;
-                    };
-                    let Some(ordinal) = find_chapter
+                    let Some(chapter) = chapter else { continue };
+                    let Some(ordinal) = query.chapter
                         .query_row(params![id, chapter.key], |r| r.get::<_, u32>(0))
                         .optional()
                         .map_err(db_error)?
@@ -234,7 +288,7 @@ impl RecoveryInput {
                         identity.update(value.to_be_bytes());
                     }
                     if include {
-                        visit(Target { id, ordinal, text });
+                        visit(Target { id, ordinal, text: &chapter.text });
                     }
                     eligible += 1;
                 }

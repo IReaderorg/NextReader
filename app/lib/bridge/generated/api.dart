@@ -453,6 +453,25 @@ Future<LegacyRecoveryReview> recoverLegacyChecked({
   previewId: previewId,
 );
 
+/// A portable recovery must always start with explicit book choices. Normal
+/// restore and the legacy all-books operation use separate approval domains.
+Future<LegacyRecoveryOptions> recoverPortableOptions({
+  required String db,
+  required String path,
+}) => RustLib.instance.api.crateApiRecoverPortableOptions(db: db, path: path);
+
+Future<LegacyRecoveryReview> recoverPortableSelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required List<int> slots,
+}) => RustLib.instance.api.crateApiRecoverPortableSelected(
+  db: db,
+  path: path,
+  previewId: previewId,
+  slots: slots,
+);
+
 Future<Uint8List> backupLibrary({required String db}) =>
     RustLib.instance.api.crateApiBackupLibrary(db: db);
 

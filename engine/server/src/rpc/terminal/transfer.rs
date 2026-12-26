@@ -185,22 +185,29 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
         }
         "terminal_recover_legacy_checked"
         | "terminal_recover_legacy_selected"
+        | "terminal_recover_portable_selected"
         | "terminal_backup_restore"
         | "terminal_backup_restore_checked" => {
             if !bool_of(params, "confirmed")? {
                 return Err("transfer.confirmation".into());
             }
-            let selected = method == "terminal_recover_legacy_selected";
-            let recovery = selected || method == "terminal_recover_legacy_checked";
-            let legacy = recovery || bool_of(params, "legacy")?;
-            let mode = if selected {
-                upload::RestoreMode::recovery_selected(params)?
-            } else if recovery {
-                upload::RestoreMode::recovery_checked(params)?
-            } else if method == "terminal_backup_restore_checked" {
-                upload::RestoreMode::checked(params)?
-            } else {
-                upload::RestoreMode::Legacy(true)
+            let (legacy, mode) = match method {
+                "terminal_recover_portable_selected" => {
+                    (false, upload::RestoreMode::portable(params, "token", true)?)
+                }
+                "terminal_recover_legacy_selected" => {
+                    (true, upload::RestoreMode::recovery_selected(params)?)
+                }
+                "terminal_recover_legacy_checked" => {
+                    (true, upload::RestoreMode::recovery_checked(params)?)
+                }
+                "terminal_backup_restore_checked" => {
+                    (bool_of(params, "legacy")?, upload::RestoreMode::checked(params)?)
+                }
+                "terminal_backup_restore" => {
+                    (bool_of(params, "legacy")?, upload::RestoreMode::Legacy(true))
+                }
+                _ => return Err(INVALID.into()),
             };
             let input = slot.read().map_err(file_error)?;
             upload::restore(state, input, legacy, mode).map_err(archive_error)

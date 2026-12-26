@@ -134,6 +134,24 @@ pub struct LegacyRecoveryOptions {
     pub choices: Option<Vec<LegacyRecoveryBook>>,
 }
 
+// Keep only the keys and eligible text after decoding. Missing entries in the
+// book and chapter vectors preserve original archive positions for consent.
+pub(super) enum RecoverySource {
+    Legacy(i64),
+    Linked(String),
+}
+
+pub(super) struct RecoveryBook {
+    pub(super) source: RecoverySource,
+    pub(super) key: String,
+    pub(super) chapters: Vec<Option<RecoveryChapter>>,
+}
+
+pub(super) struct RecoveryChapter {
+    pub(super) key: String,
+    pub(super) text: String,
+}
+
 /// Own the decoded input across the server's preference migration and lock.
 /// Final verification still takes place in the write transaction.
 pub struct ApprovedRestore {

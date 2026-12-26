@@ -103,6 +103,12 @@ impl<'a> Document<'a> {
             "recover_legacy_preview_upload" => Self::Restore(RestoreMode::recovery_preview(params)?),
             "recover_legacy_checked_upload" => Self::Restore(RestoreMode::recovery_checked(params)?),
             "recover_legacy_selected_upload" => Self::Restore(RestoreMode::recovery_selected(params)?),
+            "recover_portable_options_upload" => {
+                Self::Restore(RestoreMode::portable(params, "name", false)?)
+            }
+            "recover_portable_selected_upload" => {
+                Self::Restore(RestoreMode::portable(params, "name", true)?)
+            }
             "storage_clear_books_upload" => Self::ClearBooks,
             _ => return Ok(None),
         }))
@@ -153,6 +159,7 @@ pub(crate) fn dispatch_document(
                 RestoreMode::Checked(_)
                     | RestoreMode::RecoveryChecked(_)
                     | RestoreMode::RecoverySelected(..)
+                    | RestoreMode::PortableSelected(..)
             )
     );
     if params.keys().any(|key| match key.as_str() {
@@ -162,7 +169,10 @@ pub(crate) fn dispatch_document(
             &document,
             Document::Restore(RestoreMode::RecoveryPreview | RestoreMode::RecoveryOptions)
         ),
-        "slots" => !matches!(&document, Document::Restore(RestoreMode::RecoverySelected(..))),
+        "slots" => !matches!(
+            &document,
+            Document::Restore(RestoreMode::RecoverySelected(..) | RestoreMode::PortableSelected(..))
+        ),
         _ => true,
     }) {
         return Err(INVALID.into());
@@ -220,6 +230,8 @@ pub(super) enum RestoreMode<'a> {
     RecoveryOptions,
     RecoveryChecked(&'a str),
     RecoverySelected(&'a str, Vec<u32>),
+    PortableOptions,
+    PortableSelected(&'a str, Vec<u32>),
 }
 
 impl<'a> RestoreMode<'a> {
@@ -252,6 +264,36 @@ impl<'a> RestoreMode<'a> {
     }
 
     pub(super) fn recovery_selected(params: &'a Map<String, Value>) -> Result<Self, String> {
+        let (id, slots) = Self::selection(params)?;
+        Ok(Self::RecoverySelected(id, slots))
+    }
+
+    /// Only the dispatcher chooses the input kind. A browser supplies a
+    /// name, a native client a path, and a confirmed terminal write a token.
+    pub(super) fn portable(
+        params: &'a Map<String, Value>,
+        input: &str,
+        selected: bool,
+    ) -> Result<Self, String> {
+        if !params.get(input).is_some_and(Value::is_string)
+            || params.keys().any(|key| match key.as_str() {
+                "data" => input != "name",
+                "confirmed" => input != "token",
+                "previewId" | "slots" => !selected,
+                key => key != input,
+            })
+        {
+            return Err("restore.invalid".into());
+        }
+        if selected {
+            let (id, slots) = Self::selection(params)?;
+            Ok(Self::PortableSelected(id, slots))
+        } else {
+            Ok(Self::PortableOptions)
+        }
+    }
+
+    fn selection(params: &'a Map<String, Value>) -> Result<(&'a str, Vec<u32>), String> {
         // The fixed bitmap covers all 10,000 archive book positions without
         // raising the framed document's metadata budget.
         const BYTES: usize = 1_250;
@@ -275,17 +317,19 @@ impl<'a> RestoreMode<'a> {
         if slots.is_empty() {
             return Err("restore.invalid".into());
         }
-        Ok(Self::RecoverySelected(id, slots))
+        Ok((id, slots))
     }
 
     fn validate_format(&self, legacy: bool) -> Result<(), String> {
-        if !legacy && matches!(
-            self,
+        let valid = match self {
             Self::RecoveryPreview
-                | Self::RecoveryOptions
-                | Self::RecoveryChecked(_)
-                | Self::RecoverySelected(..)
-        ) {
+            | Self::RecoveryOptions
+            | Self::RecoveryChecked(_)
+            | Self::RecoverySelected(..) => legacy,
+            Self::PortableOptions | Self::PortableSelected(..) => !legacy,
+            Self::Legacy(_) | Self::Preview | Self::Checked(_) => true,
+        };
+        if !valid {
             return Err("restore.invalid".into());
         }
         Ok(())
@@ -335,6 +379,8 @@ pub(super) fn restore(
     old: bool,
     mode: RestoreMode<'_>,
 ) -> Result<Value, String> {
+    // Terminal handoffs have no filename, so enforce the mode here as well.
+    mode.validate_format(old)?;
     let db = state.db_path();
     let input = PreparedRestore::read(file, old);
     let recover = |approved: restore::ApprovedRecovery| {
@@ -390,6 +436,21 @@ pub(super) fn restore(
         RestoreMode::RecoverySelected(id, slots) => {
             let approved = input
                 .and_then(|archive| archive.confirm_missing_selected(&db, id, slots))
+                .map_err(restore::checked_error)?;
+            recover(approved)
+        }
+        RestoreMode::PortableOptions => {
+            let archive = input.map_err(restore::checked_error)?;
+            let _guard = lock(&state.db_lock);
+            encode(
+                archive
+                    .portable_missing_options(&db)
+                    .map_err(restore::checked_error)?,
+            )
+        }
+        RestoreMode::PortableSelected(id, slots) => {
+            let approved = input
+                .and_then(|archive| archive.confirm_portable_missing_selected(&db, id, slots))
                 .map_err(restore::checked_error)?;
             recover(approved)
         }

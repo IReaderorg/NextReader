@@ -26,7 +26,8 @@ pub(in crate::data) use images::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS};
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
-    LINK_COLLECTION, PreparedRestore, RestoreNotice, RestoreNoticeKind, RestoreReport,
+    LINK_COLLECTION, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, RestoreNotice,
+    RestoreNoticeKind, RestoreReport,
     legacy_digest, publication_on_promotion, table_exists, valid_publication,
 };
 use super::sqlite::{SqliteLibrary, db_error};
@@ -533,6 +534,18 @@ struct Entry {
     images: images::Pages,
     marks: Vec<BackupAnnotation>,
     saved: SavedData,
+}
+
+// A migrated linked book can also claim the legacy identity of its origin.
+fn book_identities(books: &[Entry]) -> impl Iterator<Item = Vec<u8>> + '_ {
+    books.iter().flat_map(|entry| {
+        let book = &entry.book;
+        let original = match (&book.link, &book.source) {
+            (Some(_), Some(source)) => Some(legacy_digest(source.id, &source.key).to_vec()),
+            _ => None,
+        };
+        std::iter::once(book.digest.clone()).chain(original)
+    })
 }
 
 #[derive(Default)]
@@ -1327,14 +1340,8 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         // A normal export is unique by digest. Reject ambiguous scopes before
         // either a read-only preview or an apply can allocate destination IDs.
         let mut identities = HashSet::new();
-        for entry in &books {
-            let book = &entry.book;
-            if !identities.insert(book.digest.clone()) {
-                return Err(INVALID.into());
-            }
-            if let (Some(_), Some(source)) = (&book.link, &book.source)
-                && !identities.insert(legacy_digest(source.id, &source.key).to_vec())
-            {
+        for identity in book_identities(&books) {
+            if !identities.insert(identity) {
                 return Err(INVALID.into());
             }
         }
@@ -1857,6 +1864,50 @@ pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, 
 }
 
 impl Snapshot {
+    /// Only read_snapshot constructs this validated snapshot. Keep slots from
+    /// the original frames, discarding the rest of the archive before approval.
+    pub(super) fn into_recovery_books(self) -> Vec<Option<RecoveryBook>> {
+        // Older versions could merge repeated book records. Neither a pending
+        // record nor a migrated alias may silently select a duplicate here.
+        let pending = self.shelf.pending.iter()
+            .map(|source| legacy_digest(source.id, &source.key).to_vec());
+        let mut unique = HashMap::new();
+        for identity in book_identities(&self.shelf.books).chain(pending) {
+            unique.entry(identity).and_modify(|v| *v = false).or_insert(true);
+        }
+        self.shelf.books.into_iter().map(|entry| {
+            let book = entry.book;
+            if book.migrated || unique.get(&book.digest) != Some(&true) {
+                return None;
+            }
+            let (source, key) = match (book.link, book.source) {
+                (Some(link), None) => (RecoverySource::Linked(link.source_id), link.book_url),
+                (None, Some(old)) if old.key.len() <= 64 * 1024 => {
+                    (RecoverySource::Legacy(old.id), old.key)
+                }
+                _ => return None,
+            };
+            let chapters = entry.chapters.into_iter().map(|chapter| {
+                if !chapter.available || chapter.image_count != 0
+                    || validate_text(&chapter.body).is_err()
+                    || chapter.body.chars().any(|c| c.is_control() && !c.is_whitespace())
+                {
+                    return None;
+                }
+                let key = match (&source, chapter.link_url, chapter.source) {
+                    (RecoverySource::Linked(_), Some(url), None) => url,
+                    (RecoverySource::Legacy(_), None, Some(old))
+                        if old.key.len() <= 64 * 1024
+                            && !chapter.body.contains("##$$@@")
+                            && !chapter.body.contains("##$$%%@@") => old.key,
+                    _ => return None,
+                };
+                Some(RecoveryChapter { key, text: chapter.body })
+            }).collect();
+            Some(RecoveryBook { source, key, chapters })
+        }).collect()
+    }
+
     pub(super) fn restores_downloads(&self) -> bool {
         !self.downloads.is_empty()
     }

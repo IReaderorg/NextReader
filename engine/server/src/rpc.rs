@@ -709,6 +709,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             Path::new(&string(params, "path")?),
             upload::RestoreMode::recovery_selected(params)?,
         ),
+        "recover_portable_options" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::portable(params, "path", false)?,
+        ),
+        "recover_portable_selected" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::portable(params, "path", true)?,
+        ),
         "backup_library" => {
             let _guard = collection_lock(state)?;
             encode(b64(api::backup_library(db())?))

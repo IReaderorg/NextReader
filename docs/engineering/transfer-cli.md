@@ -79,11 +79,37 @@ books identified by the original source, book and chapter keys. Books with
 download jobs are skipped. A zero-count review is safe to stop. Applying
 requires an existing library and both flags. An ordinary restore ID, another
 profile's review, different input or changed matches produce `conflict`
-(exit 5). A malformed ID, portable `.nrb` file or archive with skipped
-pages is invalid (exit 2). The command never falls back to unchecked restore.
+(exit 5). A malformed ID or an IReader archive with skipped pages is invalid
+(exit 2). The command never falls back to unchecked restore.
 The result reports counts, input size and whether any text was applied.
 Only the initial review returns the opaque ID. Progress and bookmarks may
 change independently. The final transaction rechecks the exact selection.
+
+## Recover missing text from an Omnira backup
+
+Keep the `.nrb` extension. This operation fills empty, unavailable chapter
+text in selected books when the linked source or original IReader book and
+chapter identities still match. It skips replacements, images and books with
+download jobs. Existing text, metadata and the download queue stay unchanged.
+
+```sh
+nextreader backup recover-missing library.nrb --dry-run --choices --json
+# Set CHOICES_ID to result.previewId. Replace 0 and 2 with reviewed slot numbers.
+nextreader backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run --json
+nextreader backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes --json
+```
+
+Each choice shows a slot and a chapter count. For private viewing, add
+`--mode local --include-names` to the first command to see titles and authors.
+For another page, repeat the choices command with `--offset` set to
+`result.nextOffset` and pass the same `--preview-id`. Slots range from 0 to
+9,999 and can have gaps. If there are no eligible books, stop here.
+
+Portable recovery always requires an explicit selection to write. Repeat
+`--slot` once per chosen book and supply both `--preview-id` and `--yes`.
+Use the same file and profile for every step. A conflict requires a new
+review. Older servers reject this operation. There is no fallback to a
+full restore or whole-library recovery.
 
 ## When the application cannot open
 

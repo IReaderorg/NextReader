@@ -20,6 +20,7 @@ import 'api_client.dart' as api;
 import 'wire.dart' as wire;
 import 'engine.dart';
 import 'picked_file.dart';
+import 'picked_file_upload.dart' show isPortableBackupName;
 import '../features/library/domain/notebook.dart';
 import '../features/migration/domain/migration.dart';
 import '../features/statistics/domain/statistics.dart';
@@ -979,13 +980,16 @@ class NativeLibrary
     Future<LegacyRecovery?> review(
       Future<wire.LegacyRecoveryOptions> Function() inspect,
       Future<wire.LegacyRecoveryReview> Function(String, Uint32List) apply,
-      Future<wire.LegacyRecoveryReview> Function(String) applyLegacy,
+      Future<wire.LegacyRecoveryReview> Function(String)? applyLegacy,
     ) {
       List<LegacyRecoveryBook>? choices;
       Uint32List? selection;
       return _reviewAndApply<LegacyRecovery>(
         () async {
           final plan = await inspect();
+          // A portable backup has no unselected write path, even if a stale
+          // client receives a response without book choices.
+          if (plan.choices == null && applyLegacy == null) throw RestoreIssue.stale;
           choices = plan.choices?.map<LegacyRecoveryBook>((row) => (
             slot: row.slot,
             title: row.title,
@@ -999,7 +1003,7 @@ class NativeLibrary
         },
         (id) async {
           final result = choices == null
-              ? await applyLegacy(id)
+              ? await applyLegacy!(id)
               : await apply(id, selection!);
           return (books: result.books, chapters: result.chapters);
         },
@@ -1024,40 +1028,54 @@ class NativeLibrary
 
     return pickLibraryDocument<LegacyRecovery?>(
       backup: true,
-      local: (path) => review(
-        () async => api.recoverLegacyOptions(db: await _db, path: path),
-        (id, slots) async => api.recoverLegacySelected(
-          db: await _db,
-          path: path,
-          previewId: id,
-          slots: slots,
-        ),
-        (id) async => api.recoverLegacyChecked(
-          db: await _db,
-          path: path,
-          previewId: id,
-        ),
-      ),
-      bytes: (name, data) => review(
-        () async => api.recoverLegacyOptionsUpload(
-          db: await _db,
-          name: name,
-          bytes: data,
-        ),
-        (id, slots) async => api.recoverLegacySelectedUpload(
-          db: await _db,
-          name: name,
-          bytes: data,
-          previewId: id,
-          slots: slots,
-        ),
-        (id) async => api.recoverLegacyCheckedUpload(
-          db: await _db,
-          name: name,
-          bytes: data,
-          previewId: id,
-        ),
-      ),
+      local: (path) {
+        final portable = isPortableBackupName(path);
+        final inspect = portable
+            ? api.recoverPortableOptions
+            : api.recoverLegacyOptions;
+        final apply = portable
+            ? api.recoverPortableSelected
+            : api.recoverLegacySelected;
+        return review(
+          () async => inspect(db: await _db, path: path),
+          (id, slots) async => apply(
+            db: await _db,
+            path: path,
+            previewId: id,
+            slots: slots,
+          ),
+          portable ? null : (id) async => api.recoverLegacyChecked(
+            db: await _db,
+            path: path,
+            previewId: id,
+          ),
+        );
+      },
+      bytes: (name, data) {
+        final portable = isPortableBackupName(name);
+        final inspect = portable
+            ? api.recoverPortableOptionsUpload
+            : api.recoverLegacyOptionsUpload;
+        final apply = portable
+            ? api.recoverPortableSelectedUpload
+            : api.recoverLegacySelectedUpload;
+        return review(
+          () async => inspect(db: await _db, name: name, bytes: data),
+          (id, slots) async => apply(
+            db: await _db,
+            name: name,
+            bytes: data,
+            previewId: id,
+            slots: slots,
+          ),
+          portable ? null : (id) async => api.recoverLegacyCheckedUpload(
+            db: await _db,
+            name: name,
+            bytes: data,
+            previewId: id,
+          ),
+        );
+      },
     );
   }
 

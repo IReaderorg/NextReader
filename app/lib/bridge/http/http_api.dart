@@ -42,6 +42,8 @@ final class HttpApiClient {
     'restore_backup_preview_upload',
     'restore_backup_checked_upload',
     'recover_legacy_preview_upload',
+    'recover_portable_options_upload',
+    'recover_portable_selected_upload',
     'recover_legacy_checked_upload',
     'recover_legacy_selected_upload',
     'storage_clear_books_upload',
@@ -876,6 +878,56 @@ Future<RestoreReport> restoreBackupCheckedUpload({
 
 // The preview is read-only. The older response has counts but no choices.
 // A selected write always uses a distinct method, even if the server changes.
+Future<LegacyRecoveryOptions> recoverPortableOptions({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('recover_portable_options', {'path': path}),
+  LegacyRecoveryOptions.fromJson,
+);
+
+Future<LegacyRecoveryOptions> recoverPortableOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('recover_portable_options_upload', {
+    'name': name,
+    'data': bytes,
+  }),
+  LegacyRecoveryOptions.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverPortableSelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_portable_selected', {
+    'path': path,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverPortableSelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_portable_selected_upload', {
+    'name': name,
+    'data': bytes,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
 Future<LegacyRecoveryOptions> recoverLegacyOptions({
   required String db,
   required String path,

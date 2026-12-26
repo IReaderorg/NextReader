@@ -102,10 +102,10 @@
     "ar": "استعادة النص المفقود"
   },
   "backup.recoverHint": {
-    "en": "Choose a local IReader backup (ZIP or Protobuf) for books you already imported.",
-    "es": "Usa una copia local de IReader (ZIP o Protobuf) para libros ya importados.",
-    "fa": "برای کتاب‌های واردشده، یک نسخهٔ پشتیبان محلی IReader با قالب ZIP یا Protobuf انتخاب کنید.",
-    "ar": "اختر نسخة احتياطية محلية من IReader بصيغة ZIP أو Protobuf للكتب التي استوردتها سابقًا."
+    "en": "Choose an Omnira or NextReader backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.",
+    "es": "Elige una copia de Omnira o NextReader (.nrb) o de IReader (ZIP o Protobuf). Solo se recuperará el texto que falte en los libros de tu biblioteca.",
+    "fa": "نسخهٔ پشتیبان Omnira یا NextReader با فرمت ‎.nrb یا IReader با فرمت ZIP یا Protobuf را انتخاب کنید. فقط متن‌های ازدست‌رفتهٔ کتاب‌های موجود در کتابخانه بازیابی می‌شوند.",
+    "ar": "اختر نسخة احتياطية من Omnira أو NextReader بصيغة ‎.nrb أو من IReader بصيغة ZIP أو Protobuf. ستُستعاد النصوص المفقودة فقط في الكتب الموجودة في مكتبتك."
   },
   "backup.recoverTitle": {
     "en": "Recover chapter text?",
@@ -126,10 +126,10 @@
     "ar": "استعادة النص"
   },
   "backup.recoverEmpty": {
-    "en": "No empty chapters matched. Try an IReader backup with offline text for the same books.",
-    "es": "No hay texto que recuperar. Prueba con una copia de IReader que incluya el texto de los mismos libros.",
-    "fa": "فصل خالی منطبقی پیدا نشد. نسخهٔ پشتیبان IReader را با متن آفلاین همین کتاب‌ها امتحان کنید.",
-    "ar": "لم تتطابق أي فصول فارغة. جرّب نسخة احتياطية من IReader تحتوي على نص هذه الكتب بلا اتصال."
+    "en": "No empty chapters matched. Choose a backup with offline text for the same books and editions.",
+    "es": "No hay capítulos vacíos que coincidan. Elige una copia con texto sin conexión de los mismos libros y ediciones.",
+    "fa": "فصل خالی مطابقی پیدا نشد. یک نسخهٔ پشتیبان دارای متن آفلاین از همان کتاب‌ها و ویرایش‌ها انتخاب کنید.",
+    "ar": "لم تتطابق أي فصول فارغة. اختر نسخة فيها نصوص محفوظة دون اتصال لنفس الكتب والإصدارات."
   },
   "backup.recoverChanged": {
     "en": "The backup or library changed. Review the matching chapters again.",
@@ -138,16 +138,16 @@
     "ar": "تغيّرت النسخة الاحتياطية أو المكتبة. راجع الفصول المطابقة مجددًا."
   },
   "backup.recoverLimit": {
-    "en": "There’s too much data to check safely. Choose a smaller IReader backup.",
-    "es": "Hay demasiados datos para comprobarlos con seguridad. Elige una copia de IReader más pequeña.",
-    "fa": "حجم نسخهٔ پشتیبان برای بررسی ایمن بیش از حد است. نسخهٔ کوچک‌تری از IReader انتخاب کنید.",
-    "ar": "النسخة الاحتياطية كبيرة جدًا ولا يمكن فحصها بأمان. اختر نسخة أصغر من IReader."
+    "en": "There’s too much data to check safely. Choose a smaller backup.",
+    "es": "Hay demasiados datos para revisarlos con seguridad. Elige una copia más pequeña.",
+    "fa": "حجم داده‌ها برای بررسی ایمن بسیار زیاد است. نسخهٔ پشتیبان کوچک‌تری انتخاب کنید.",
+    "ar": "حجم البيانات كبير جدًا لفحصها بأمان. اختر نسخة احتياطية أصغر."
   },
   "backup.recoverFailed": {
-    "en": "Couldn’t recover text. Choose a complete, readable IReader backup with offline chapters.",
-    "es": "No se pudo recuperar el texto. Elige una copia de IReader completa y legible con capítulos guardados.",
-    "fa": "بازیابی متن ممکن نشد. یک نسخهٔ پشتیبان کامل و خوانا از IReader با فصل‌های آفلاین انتخاب کنید.",
-    "ar": "تعذّرت استعادة النص. اختر نسخة احتياطية كاملة ومقروءة من IReader تحتوي على فصول بلا اتصال."
+    "en": "Couldn’t recover text. Choose a readable backup with offline chapters and use a matching app and server version.",
+    "es": "No se pudo recuperar el texto. Elige una copia legible con capítulos sin conexión y usa la misma versión en la aplicación y el servidor.",
+    "fa": "بازیابی متن انجام نشد. یک نسخهٔ پشتیبان خوانا با فصل‌های آفلاین انتخاب کنید و از نسخه‌های سازگار برنامه و سرور استفاده کنید.",
+    "ar": "تعذّرت استعادة النص. اختر نسخة قابلة للقراءة بها فصول دون اتصال واحرص على توافق إصدار التطبيق مع الخادم."
   },
   "backup.recoverDone": {
     "en": "Chapters recovered · {0}\nBooks updated · {1}",

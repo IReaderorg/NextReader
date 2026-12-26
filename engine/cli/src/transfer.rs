@@ -88,7 +88,10 @@ pub(crate) enum BackupCommand {
     Inspect { file: PathBuf },
     /// Plan an additive merge against the current library.
     Preview { file: PathBuf },
-    /// Fill missing text in previously imported IReader books. Review with --dry-run.
+    /// Recover missing chapter text from Omnira (.nrb) or IReader backups.
+    ///
+    /// Start with --dry-run --choices. For .nrb, select at least one --slot.
+    /// Apply with the returned --preview-id and --yes.
     RecoverMissing {
         file: PathBuf,
         /// Apply only this reviewed selection. Requires --yes.
@@ -290,10 +293,14 @@ fn recovery_options(
     ctx: &Context,
     archive: restore::PreparedRestore,
     selection: &RecoverySelection,
+    old: bool,
 ) -> CliResult<(restore::LegacyRecoveryReview, Option<Value>)> {
-    let options = archive
-        .missing_options(&ctx.db())
-        .map_err(|error| CliError::engine(restore::checked_error(error)))?;
+    let options = if old {
+        archive.missing_options(&ctx.db())
+    } else {
+        archive.portable_missing_options(&ctx.db())
+    }
+    .map_err(|error| CliError::engine(restore::checked_error(error)))?;
     let rows = options.choices.ok_or_else(|| CliError::new("unavailable"))?;
     let mut review = restore::LegacyRecoveryReview {
         books: options.books,
@@ -331,8 +338,9 @@ fn recover_missing(
     mut selection: RecoverySelection,
 ) -> CliResult<Value> {
     ctx.confirm()?;
+    let old = restore::legacy_path(path);
     let selected = !selection.slot.is_empty();
-    if !restore::legacy_path(path)
+    if (!old && !selected && !selection.choices)
         || (!ctx.dry_run && (preview_id.is_none() || selection.choices))
         || selection.slot.len() > RECOVERY_SLOTS
     {
@@ -350,15 +358,20 @@ fn recover_missing(
     if let Some(id) = preview_id {
         restore::validate_preview_id(id).map_err(CliError::engine)?;
     }
-    let input = Input::open(path, legacy::MAX_FILE_BYTES as u64)?;
+    let limit = if old {
+        legacy::MAX_FILE_BYTES
+    } else {
+        portable::MAX_FILE
+    };
+    let input = Input::open(path, limit as u64)?;
     let bytes = input.bytes;
     let mut page = None;
     let review: restore::LegacyRecoveryReview = if ctx.dry_run {
         preview_access(ctx)?;
-        let archive = restore::PreparedRestore::read(input.file, true)
+        let archive = restore::PreparedRestore::read(input.file, old)
             .map_err(|error| CliError::engine(restore::checked_error(error)))?;
         let review = if selected || selection.choices {
-            let (review, choices) = recovery_options(ctx, archive, &selection)?;
+            let (review, choices) = recovery_options(ctx, archive, &selection, old)?;
             page = choices;
             review
         } else {
@@ -371,7 +384,9 @@ fn recover_missing(
     } else {
         ctx.library()?;
         let mut params = json!({"confirmed":true, "previewId":preview_id});
-        let method = if selected {
+        let method = if old && !selected {
+            "terminal_recover_legacy_checked"
+        } else {
             // Use the existing framed restore bitmap and a distinct operation
             // so an older host cannot silently ignore the selection.
             let mut slots = [0u8; RECOVERY_SLOTS / 8];
@@ -379,9 +394,11 @@ fn recover_missing(
                 slots[slot as usize / 8] |= 1 << (slot % 8);
             }
             params["slots"] = crate::files::encode(&slots).into();
-            "terminal_recover_legacy_selected"
-        } else {
-            "terminal_recover_legacy_checked"
+            if old {
+                "terminal_recover_legacy_selected"
+            } else {
+                "terminal_recover_portable_selected"
+            }
         };
         serde_json::from_value(input.upload(ctx, method, params)?)?
     };
@@ -401,7 +418,8 @@ fn recover_missing(
     }
     let mut result = json!({
         "dryRun":ctx.dry_run, "applied":!ctx.dry_run && review.chapters > 0,
-        "format":"legacy", "bytes":bytes, "books":review.books, "chapters":review.chapters
+        "format":if old {"legacy"} else {"nrb"},
+        "bytes":bytes, "books":review.books, "chapters":review.chapters
     });
     if ctx.dry_run && preview_id.is_none() {
         result["previewId"] = review.preview_id.into();
