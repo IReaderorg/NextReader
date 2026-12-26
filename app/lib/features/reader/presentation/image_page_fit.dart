@@ -7,6 +7,10 @@ extension _PageGeometry on ImageChapterViewerState {
   Rect _artBounds(int page) {
     final size = widget.size;
     final viewport = Offset.zero & size;
+    final strip = _strip;
+    if (strip != null && widget.options.stripSidePadding > 0) {
+      return Rect.fromCenter(center: viewport.center, width: strip.width, height: size.height);
+    }
     if (size.isEmpty || _strip != null || page < 0 || page >= _count) {
       return viewport;
     }

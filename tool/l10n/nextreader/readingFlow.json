@@ -425,6 +425,48 @@
     "fa": "در دسترس آفلاین",
     "ar": "متاح دون اتصال"
   },
+  "readingFlow.imageDisplay": {
+    "en": "Image display",
+    "es": "Visualización de imágenes",
+    "fa": "نمایش تصاویر",
+    "ar": "عرض الصور"
+  },
+  "readingFlow.grayscale": {
+    "en": "Grayscale",
+    "es": "Escala de grises",
+    "fa": "طیف خاکستری",
+    "ar": "تدرّج الرمادي"
+  },
+  "readingFlow.invertImages": {
+    "en": "Invert colors",
+    "es": "Invertir colores",
+    "fa": "معکوس کردن رنگ‌ها",
+    "ar": "عكس الألوان"
+  },
+  "readingFlow.stripDoubleTap": {
+    "en": "Double-tap to zoom in strip mode",
+    "es": "Tocar dos veces para ampliar en modo de tira",
+    "fa": "برای بزرگ‌نمایی در حالت نواری دو بار ضربه بزنید",
+    "ar": "النقر مرتين للتكبير في وضع الشريط"
+  },
+  "readingFlow.stripPadding": {
+    "en": "Strip margin on each side · {0}%",
+    "es": "Margen a cada lado de la tira · {0} %",
+    "fa": "حاشیهٔ هر طرف نوار · {0}٪",
+    "ar": "هامش الشريط على كل جانب · {0}٪"
+  },
+  "readingFlow.imageSession": {
+    "en": "Changes apply only to this private reading session.",
+    "es": "Los cambios solo se aplican a esta sesión de lectura privada.",
+    "fa": "تغییرات فقط در این جلسهٔ مطالعهٔ خصوصی اعمال می‌شوند.",
+    "ar": "تنطبق التغييرات على جلسة القراءة الخاصة هذه فقط."
+  },
+  "readingFlow.imageDefaults": {
+    "en": "These settings apply to all books and online chapters.",
+    "es": "Estos ajustes se aplican a todos los libros y capítulos en línea.",
+    "fa": "این تنظیمات برای همهٔ کتاب‌ها و فصل‌های آنلاین اعمال می‌شوند.",
+    "ar": "تنطبق هذه الإعدادات على جميع الكتب والفصول المتاحة عبر الإنترنت."
+  },
   "readingFlow.pagedBilingualNarrow": {
     "en": "Showing both languages in sequence until there is room for two columns.",
     "es": "Los dos idiomas se muestran uno tras otro hasta que haya espacio para dos columnas.",

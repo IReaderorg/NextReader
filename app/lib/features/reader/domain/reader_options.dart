@@ -24,6 +24,10 @@ final class ReaderOptions {
     this.invertVolume = false,
     this.customBrightness = false,
     this.brightness = maxBrightness,
+    this.imageGrayscale = false,
+    this.imageInverted = false,
+    this.stripDoubleTapZoom = true,
+    this.stripSidePadding = 0,
     this.textShadow = false,
     this.transitions = true,
     this.showScrollbar = true,
@@ -66,6 +70,9 @@ final class ReaderOptions {
       value is int && readingBreakIntervals.contains(value)
       ? value
       : defaultBreakInterval;
+
+  final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
+  final int stripSidePadding;
 
   final bool textShadow;
   final bool paragraphTranslation;
@@ -121,6 +128,10 @@ final class ReaderOptions {
     bool? invertVolume,
     bool? customBrightness,
     int? brightness,
+    bool? imageGrayscale,
+    bool? imageInverted,
+    bool? stripDoubleTapZoom,
+    int? stripSidePadding,
     bool? textShadow,
     bool? transitions,
     bool? showScrollbar,
@@ -184,6 +195,10 @@ final class ReaderOptions {
       minBrightness,
       maxBrightness,
     ),
+    imageGrayscale: imageGrayscale ?? this.imageGrayscale,
+    imageInverted: imageInverted ?? this.imageInverted,
+    stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
+    stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
     textShadow: textShadow ?? this.textShadow,
     transitions: transitions ?? this.transitions,
     showScrollbar: showScrollbar ?? this.showScrollbar,
@@ -257,6 +272,10 @@ final class ReaderOptions {
     'invertVolume': invertVolume,
     'customBrightness': customBrightness,
     'brightness': brightness,
+    if (imageGrayscale) 'imageGrayscale': true,
+    if (imageInverted) 'imageInverted': true,
+    if (!stripDoubleTapZoom) 'stripDoubleTapZoom': false,
+    if (stripSidePadding != 0) 'stripSidePadding': stripSidePadding,
     'textShadow': textShadow,
     'transitions': transitions,
     'showScrollbar': showScrollbar,
@@ -300,6 +319,10 @@ final class ReaderOptions {
         customBrightness:
             brightness != null && data['customBrightness'] == true,
         brightness: brightness ?? maxBrightness,
+        imageGrayscale: data['imageGrayscale'] == true,
+        imageInverted: data['imageInverted'] == true,
+        stripDoubleTapZoom: data['stripDoubleTapZoom'] != false,
+        stripSidePadding: bounded('stripSidePadding', 0, 25) ?? 0,
         textShadow: data['textShadow'] == true,
         weight: bounded('weight', 1, 900) ?? 400,
         letterSpacing: bounded('letterSpacing', -2, 8) ?? 0,

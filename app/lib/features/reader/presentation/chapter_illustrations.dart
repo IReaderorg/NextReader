@@ -40,9 +40,11 @@ extension IllustratedContent on ChapterIllustrations {
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
     Listenable? transform,
+    ColorFilter? filter,
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
     this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
+    filter,
   );
 
   Widget flow(ChapterBody content) {
@@ -128,7 +130,7 @@ final class ChapterImageRequests {
 
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow, this.transform)
+      this.alignment, this.visibleWindow, this.transform, this.filter)
     : super(key: ValueKey((section, ordinal)));
 
   final ChapterIllustrations section;
@@ -138,6 +140,7 @@ class _Illustration extends StatefulWidget {
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
   final Listenable? transform;
+  final ColorFilter? filter;
   final void Function(int page, double heightOverWidth)? onAspect;
   ChapterImage get item => section.images.items[ordinal];
 
@@ -489,6 +492,11 @@ class _IllustrationState extends State<_Illustration>
       if (image != null && image.width > 0 && image.height > 0) {
         widget.onAspect?.call(widget.ordinal, image.height / image.width);
       }
+    }
+    // A gapless replacement can still paint its previous image before frame 0.
+    final filter = widget.filter;
+    if (filter != null && child is RawImage && child.image != null) {
+      return ColorFiltered(colorFilter: filter, child: child);
     }
     return child;
   }

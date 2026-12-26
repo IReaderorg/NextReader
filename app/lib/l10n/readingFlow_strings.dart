@@ -238,6 +238,29 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.filterChapters', 'Filter chapters');
   String get readingFlowAvailableOffline =>
       _text('readingFlow.availableOffline', 'Available offline');
+  String get readingFlowImageDisplay =>
+      _text('readingFlow.imageDisplay', 'Image display');
+  String get readingFlowGrayscale =>
+      _text('readingFlow.grayscale', 'Grayscale');
+  String get readingFlowInvertImages =>
+      _text('readingFlow.invertImages', 'Invert colors');
+  String get readingFlowStripDoubleTap => _text(
+    'readingFlow.stripDoubleTap',
+    'Double-tap to zoom in strip mode',
+  );
+  String readingFlowStripPadding(int percent) => _text(
+    'readingFlow.stripPadding',
+    'Strip margin on each side · {0}%',
+    [formatNumber(percent)],
+  );
+  String get readingFlowImageSession => _text(
+    'readingFlow.imageSession',
+    'Changes apply only to this private reading session.',
+  );
+  String get readingFlowImageDefaults => _text(
+    'readingFlow.imageDefaults',
+    'These settings apply to all books and online chapters.',
+  );
   String get readingFlowPagedBilingualNarrow => _text(
     'readingFlow.pagedBilingualNarrow',
     'Showing both languages in sequence until there is room for two columns.',

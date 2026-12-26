@@ -14,6 +14,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     with WidgetsBindingObserver {
   final _scaffold = GlobalKey<ScaffoldState>();
   final _viewer = GlobalKey<ImageChapterViewerState>();
+  final _imageDisplay = ImageDisplaySession();
   var _story = GlobalKey<_IllustratedStoryState>();
   PageStorageBucket? _storyStorage;
   bool _withText = true;
@@ -919,6 +920,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   Widget _viewerBody(ChapterIllustrations pictures) {
     final mode = _mode;
     final plan = _plan!;
+    final settings = _settings;
     final story = _readingStory;
     void forward() => _move(ReadingAction.forward);
     void back() => _move(ReadingAction.backward);
@@ -984,7 +986,14 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
             pictures: pictures,
             size: box.biggest,
             mode: mode,
-            options: _options,
+            options: settings == null ? _options : _imageDisplay.options(settings),
+            onImageDisplay: settings == null ? null : () => unawaited(_imageDisplay.edit(
+              context,
+              settings,
+              current: () => _authorized && !_drawer && !_readingStory &&
+                  identical(_plan, plan) && identical(_settings, settings),
+              refresh: () => setState(() {}),
+            )),
             initialFraction: _position,
             chrome: _chrome,
             firstChapter: _chapter == 0,

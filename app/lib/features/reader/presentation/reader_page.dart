@@ -179,6 +179,7 @@ class ReaderPage extends StatefulWidget {
 class _BookLayoutSession {
   _BookLayoutSession(this.owner);
   final (Record, Record) owner;
+  final display = ImageDisplaySession();
   bool requested = false, ready = false, saving = false;
   bool localOnly = false;
   int edits = 0;
@@ -3052,7 +3053,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         onSaveLayout: _layoutAccess && layouts.review != null
             ? (choice) => unawaited(_saveBookLayout(layouts, choice, layoutCurrent))
             : null,
-        options: settings.readerOptions,
+        options: layouts.display.options(settings),
+        onImageDisplay: () => unawaited(layouts.display.edit(
+          context,
+          settings,
+          current: () => layoutCurrent() && !_drawerOpen &&
+              identical(widget.settings, settings),
+          refresh: () => setState(() {}),
+        )),
         initialFraction: _imagePreview ? preview : fraction,
         chrome: chrome,
         firstChapter: index == 0,
