@@ -583,10 +583,13 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   ) async {
     final plan = _plan;
     final origins = _approved;
+    final story = _readingStory;
     bool current() =>
         visible() &&
         _authorized &&
         _route?.isActive == true &&
+        identical(plan, _plan) &&
+        story == _readingStory &&
         chapter == _chapter &&
         revision == _pictures?.images.revision &&
         identical(_approved, origins);
@@ -660,10 +663,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     // Keep the gallery's coordinate system, including an offset in a long
     // strip when the reader simply switches views without changing pages.
     final count = plan.pages.length;
-    setState(() {
-      _position = _mode == 'webtoon' ? page / count : count == 1 ? 0 : page / (count - 1);
-      _positionMoved = false;
-    });
+    // The story owns its page controls and active list. Keep the scaffold,
+    // chapter drawer and shortcuts mounted without rebuilding on each turn.
+    _position = _mode == 'webtoon' ? page / count : count == 1 ? 0 : page / (count - 1);
+    _positionMoved = false;
     _updateBookmark(plan);
     _schedule();
   }
@@ -925,7 +928,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   key: _story,
                   plan: plan,
                   pictures: pictures,
-                  page: _location(plan).page,
+                  initialPage: _location(plan).page,
                   rtl: mode == 'rtl',
                   chrome: _chrome,
                   options: _options,

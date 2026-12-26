@@ -81,7 +81,12 @@ class InfiniteReaderState extends State<InfiniteReader> {
       );
     }
     viewportChanged();
-    unawaited(_append());
+    // Let the active chapter finish its first layout before reserving a
+    // local read slot for the next chapters. A short viewport may already
+    // have requested them from viewportChanged.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _stream.last == _stream.first) unawaited(_append());
+    });
   }
 
   @override
@@ -117,7 +122,7 @@ class InfiniteReaderState extends State<InfiniteReader> {
     }
   }
 
-  _Bounds? _measure(_BlockState row) {
+  RenderBox? _laidOutBox(_BlockState row) {
     if (!row.mounted || row.part == null) return null;
     final box = row.context.findRenderObject();
     if (box is! RenderBox ||
@@ -126,11 +131,19 @@ class InfiniteReaderState extends State<InfiniteReader> {
         box.size.height == 0) {
       return null;
     }
+    _heights[row.widget.index] = box.size.height;
+    return box;
+  }
+
+  _Bounds? _measure(_BlockState row) {
+    final box = _laidOutBox(row);
+    if (box == null) return null;
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return null;
-    final height = box.size.height;
-    _heights[row.widget.index] = height;
-    return (start: viewport.getOffsetToReveal(box, 0).offset, height: height);
+    return (
+      start: viewport.getOffsetToReveal(box, 0).offset,
+      height: box.size.height,
+    );
   }
 
   // Restore against the chapter's measured bounds, never the estimated
@@ -166,13 +179,13 @@ class InfiniteReaderState extends State<InfiniteReader> {
       }
       final restore = _restore;
       _restore = null;
+      final anchor = _mounted[widget.anchor.index];
+      final anchorBounds = anchor == null ? null : _measure(anchor);
       if (restore != null &&
           restore.index == widget.anchor.index &&
           !pos.isScrollingNotifier.value &&
           (restore.pixels == null || restore.pixels == pos.pixels)) {
-        final row = _mounted[restore.index];
-        final bounds = row == null ? null : _measure(row);
-        if (bounds != null && _jump(pos, bounds, restore.fraction)) {
+        if (anchorBounds != null && _jump(pos, anchorBounds, restore.fraction)) {
           viewportChanged();
           return;
         }
@@ -181,33 +194,45 @@ class InfiniteReaderState extends State<InfiniteReader> {
       final bottom = top + pos.viewportDimension;
       final focused = _revealedPixels != null;
       final atEnd = !focused && !_stream.hasMore && top > 0 && pos.extentAfter < .5;
-      ReaderSection? visible;
-      double fraction = 0;
-      for (final row in _mounted.values) {
-        final bounds = _measure(row);
-        if (bounds == null) continue;
-        final last = row.widget.index == _stream.last;
-        final start = bounds.start;
-        if (last && _stream.hasMore && start + bounds.height * .75 <= bottom) {
-          unawaited(_append());
-        }
-        // The focused line is inset from the top. On a short chapter the
-        // top or the end of the viewport can belong to another section.
-        if (atEnd && last) {
-          visible = row.part;
-          fraction = 1;
-          break;
-        }
-        final selected = focused
-            ? row.widget.index == widget.anchor.index &&
-                start < bottom && start + bounds.height > top
-            : start <= top + .01 && start + bounds.height > top + .01;
-        if (selected) {
-          visible = row.part;
-          fraction = ((top - start) / bounds.height).clamp(0.0, 1.0);
-        }
+      // Only the trailing section can trigger another read. Avoid walking
+      // the render tree for every cached chapter on each scroll tick.
+      final last = _mounted[_stream.last];
+      final prefetch = _stream.hasMore && !_stream.loading;
+      final tail = identical(last, anchor)
+          ? anchorBounds
+          : last != null && (prefetch || atEnd)
+          ? _measure(last)
+          : null;
+      if (tail != null && prefetch && tail.start + tail.height * .75 <= bottom) {
+        unawaited(_append());
       }
-      if (visible != null) widget.progress(visible, fraction);
+      if (atEnd && tail != null) {
+        widget.progress(last!.part!, 1);
+        return;
+      }
+
+      bool report(_BlockState row, _Bounds? bounds) {
+        if (bounds == null) return false;
+        final end = bounds.start + bounds.height;
+        // A revealed caret may sit below the top of a short chapter.
+        final visible = focused
+            ? bounds.start < bottom && end > top
+            : bounds.start <= top + .01 && end > top + .01;
+        if (!visible) return false;
+        final fraction = ((top - bounds.start) / bounds.height).clamp(0.0, 1.0);
+        widget.progress(row.part!, fraction);
+        return true;
+      }
+
+      if (anchor != null && report(anchor, anchorBounds)) return;
+      if (focused) return;
+      // A boundary crossing or a jump is the only time another row can
+      // own progress. Its measured position always wins over a size estimate.
+      for (final row in _mounted.values) {
+        if (identical(row, anchor)) continue;
+        final bounds = identical(row, last) && tail != null ? tail : _measure(row);
+        if (report(row, bounds)) return;
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -305,6 +330,18 @@ class _Block extends StatefulWidget {
 class _BlockState extends State<_Block> {
   ReaderSection? part;
   bool failed = false;
+  bool _sizeQueued = false;
+
+  // Keep the placeholder height for backward jumps even for neighboring
+  // rows that were laid out but never owned progress.
+  void _rememberSize() {
+    if (_sizeQueued) return;
+    _sizeQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sizeQueued = false;
+      if (mounted) widget.owner._laidOutBox(this);
+    });
+  }
   @override
   void initState() {
     super.initState();
@@ -353,12 +390,22 @@ class _BlockState extends State<_Block> {
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(
-        top: owner.widget.vertical,
-        bottom: owner.widget.bottom ?? owner.widget.vertical,
+    _rememberSize();
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _rememberSize();
+        owner.viewportChanged();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: owner.widget.vertical,
+            bottom: owner.widget.bottom ?? owner.widget.vertical,
+          ),
+          child: owner.widget.body(section),
+        ),
       ),
-      child: owner.widget.body(section),
     );
   }
 }

@@ -7,7 +7,7 @@ class _IllustratedStory extends StatefulWidget {
     super.key,
     required this.plan,
     required this.pictures,
-    required this.page,
+    required this.initialPage,
     required this.rtl,
     required this.chrome,
     required this.options,
@@ -23,7 +23,7 @@ class _IllustratedStory extends StatefulWidget {
 
   final IllustratedPlan plan;
   final ChapterIllustrations pictures;
-  final int page;
+  final int initialPage;
   final bool rtl, chrome, firstChapter, lastChapter;
   final ReaderOptions options;
   final ValueChanged<int> onPage;
@@ -36,18 +36,20 @@ class _IllustratedStory extends StatefulWidget {
 }
 
 class _IllustratedStoryState extends State<_IllustratedStory> {
-  late final _pages = PageController(initialPage: widget.page, keepPage: false);
+  late int _current = widget.initialPage;
+  late final _pages = PageController(initialPage: _current, keepPage: false);
+  int? _turningTo;
   final _column = ScrollController();
   final _drag = ValueNotifier<double?>(null);
   final _jump = ImagePageJump();
   final _ratios = <int, double>{};
 
-  void _learnAspect(int page, double ratio) {
+  void _learnAspect(int page, double ratio, BuildContext slot, StateSetter redraw) {
     if (!ratio.isFinite || ratio <= 0 || _ratios.containsKey(page)) return;
     _ratios[page] = ratio;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.page == page && (ratio - 4 / 3).abs() > .001) {
-        setState(() {});
+      if (mounted && slot.mounted && _current == page && (ratio - 4 / 3).abs() > .001) {
+        redraw(() {});
       }
     });
   }
@@ -66,8 +68,15 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   void seek(int index) {
     if (_pages.hasClients && index >= 0 && index <= _last) {
+      _turningTo = null;
       _pages.jumpToPage(index);
     }
+  }
+
+  void _changed(int page) {
+    if (!mounted || page == _current) return;
+    setState(() => _current = page);
+    widget.onPage(page);
   }
 
   Future<void> jumpToPage() async {
@@ -75,7 +84,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     final plan = widget.plan;
     final result = await _jump.show(
       context,
-      current: widget.page + 1,
+      current: _current + 1,
       total: plan.pages.length,
     );
     if (result != null && mounted && plan == widget.plan && widget.isActive()) {
@@ -84,8 +93,15 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
   }
 
   void step(bool forward, {bool scroll = false}) {
-    if (!_pages.hasClients) return;
+    if (!_pages.hasClients || !widget.isActive()) return;
     const duration = Duration(milliseconds: 220);
+    // A repeat should advance from the requested leaf, not restart the same
+    // animation. Wait for a settled page before crossing a chapter boundary.
+    final pending = _turningTo;
+    if (pending != null) {
+      seek(pending + (forward ? 1 : -1));
+      return;
+    }
     // Volume keys and Page Up/Down read a screen at a time before turning
     // the page. Horizontal arrows and the bottom bar turn a whole leaf.
     if (scroll && _column.positions.length == 1) {
@@ -103,11 +119,16 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
         }
       }
     }
-    final next = widget.page + (forward ? 1 : -1);
+    final next = _current + (forward ? 1 : -1);
     if (next < 0 || next > _last) {
       widget.onBoundary(forward ? ReadingAction.forward : ReadingAction.backward);
     } else if (_animate) {
-      unawaited(_pages.animateToPage(next, duration: duration, curve: Curves.easeOutCubic));
+      _turningTo = next;
+      unawaited(_pages.animateToPage(
+        next, duration: duration, curve: Curves.easeOutCubic,
+      ).whenComplete(() {
+        if (mounted && _turningTo == next) _turningTo = null;
+      }));
     } else {
       seek(next);
     }
@@ -115,7 +136,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   Widget _page(BuildContext context, int index) {
     final page = widget.plan.pages[index];
-    final active = index == widget.page;
+    final active = index == _current;
     final image = page.beforeText.length;
     final settings = ReadingScope.maybeOf(context);
     final side = settings?.sideMargin ?? Space.page;
@@ -147,7 +168,8 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
                     minHeight: Space.target,
                     maxHeight: 2048,
                   ),
-                  child: AspectRatio(
+                  child: StatefulBuilder(
+                    builder: (slot, redraw) => AspectRatio(
                     aspectRatio: page.width > 0 && page.height > 0
                         ? page.width / page.height
                         : 1 / (_ratios[index] ?? 4 / 3),
@@ -161,12 +183,13 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
                             index,
                             onAspect: active && (page.width <= 0 || page.height <= 0) &&
                                     !_ratios.containsKey(index)
-                                ? _learnAspect
+                                ? (page, ratio) => _learnAspect(page, ratio, slot, redraw)
                                 : null,
                           ),
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),
@@ -184,7 +207,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   Widget _slider(BuildContext context, double? drag, Widget? _) {
     final s = context.l10n;
-    final value = drag ?? (_last == 0 ? 0.0 : widget.page / _last);
+    final value = drag ?? (_last == 0 ? 0.0 : _current / _last);
     int number(double at) => (at * _last).round() + 1;
     final shown = number(value);
     final ratio = s.chapterRatio(shown, _last + 1);
@@ -237,8 +260,8 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   Widget _controls(BuildContext context) {
     final s = context.l10n;
-    final first = widget.page == 0;
-    final last = widget.page == _last;
+    final first = _current == 0;
+    final last = _current == _last;
     return ReadingBottomBar(
       child: Directionality(
         textDirection: widget.rtl ? TextDirection.rtl : TextDirection.ltr,
@@ -289,7 +312,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
           controller: _pages,
           reverse: widget.rtl != (Directionality.of(context) == TextDirection.rtl),
           itemCount: _last + 1,
-          onPageChanged: widget.onPage,
+          onPageChanged: _changed,
           itemBuilder: _page,
         ),
       ),

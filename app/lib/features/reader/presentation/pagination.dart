@@ -106,7 +106,15 @@ Future<ChapterPages> paginateChapter({
   final slice = Stopwatch()..start();
   var batch = 0;
   var imageStart = 0;
-  var chunkSize = bionic ? 2048 : 4096;
+  // Narrow lines make a fixed sample expensive: each page boundary needs
+  // a hit test and a line lookup. Start smaller for large type, retaining
+  // the existing growth path when a whole sample fits on one page.
+  final em = scaler.scale(style.fontSize ?? 14);
+  var chunkSize = width <= 12 * em
+      ? 1024
+      : bionic || width <= 20 * em
+      ? 2048
+      : 4096;
   while (edges.last < text.length || pictures.length < imageOffsets.length) {
     if (cancelled?.call() == true) throw const PaginationCancelled();
     // Tiny runs separated by images can share a turn. A full shaping pass
@@ -132,12 +140,15 @@ Future<ChapterPages> paginateChapter({
       edges.add(start);
       continue;
     }
-    var end = (start + chunkSize).clamp(start, limit);
+    final sampleEnd = (start + chunkSize).clamp(start, limit);
+    var end = sampleEnd;
     if (end < limit && TextPainter.isHighSurrogate(text.codeUnitAt(end - 1))) {
       end--;
     }
     final chunk = text.substring(start, end);
-    batch += chunk.length;
+    // A surrogate pair straddling the cut still consumed this batch's
+    // budget. Yield before shaping another full sample.
+    batch += sampleEnd - start;
     final indent = ParagraphIndent(chunk, paragraphIndent, (
       text: text,
       offset: start,
@@ -175,8 +186,8 @@ Future<ChapterPages> paginateChapter({
         final position = painter.getPositionForOffset(
           Offset(line.left + line.width / 2, line.baseline - line.ascent / 2),
         );
-        final next =
-            start + indent.original(painter.getLineBoundary(position).start);
+        final boundary = painter.getLineBoundary(position).start;
+        final next = start + (indent.active ? indent.original(boundary) : boundary);
         if (next <= edges.last || next >= end) continue;
         edges.add(next);
         top = line.baseline - line.ascent;

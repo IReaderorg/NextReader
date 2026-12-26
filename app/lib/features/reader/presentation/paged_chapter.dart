@@ -320,7 +320,12 @@ class PagedChapterState extends State<PagedChapter> {
   void _arrange(_Measure measure) {
     if (_measure == measure) return;
     final pictures = measure.pictures;
-    if (_measure?.text != measure.text || _measure?.pictures != pictures) {
+    final sameContent =
+        _measure?.text == measure.text && _measure?.pictures == pictures;
+    final resizing = sameContent &&
+        _measure?.size != measure.size &&
+        _pages?.complete != true;
+    if (!sameContent) {
       _picture = null;
       final offset = _followOffset;
       if (offset == null) {
@@ -345,29 +350,42 @@ class PagedChapterState extends State<PagedChapter> {
     if (old != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     }
-    _layout =
-        paginateChapter(
-          text: measure.text,
-          imageOffsets: pictures == null
-              ? const []
-              : List.generate(pictures.images.items.length, pictures.offsetOf),
-          style: measure.style,
-          paragraphSpace: measure.spacing,
-          paragraphIndent: measure.paragraphIndent,
-          bionic: measure.bionic,
-          viewport: measure.size,
-          direction: measure.direction,
-          scaler: measure.scaler,
-          alignment: measure.align,
-          locale: measure.locale,
-          cancelled: () => revision != _revision,
-          onPartial: (pages) {
-            if (mounted && revision == _revision) _publish(pages);
-          },
-        ).then((pages) {
-          if (mounted && revision == _revision) _publish(pages);
-          return pages;
-        });
+    _layout = _paginate(measure, revision, resizing: resizing);
+  }
+
+  Future<ChapterPages> _paginate(
+    _Measure measure,
+    int revision, {
+    required bool resizing,
+  }) async {
+    // Only coalesce a resize that interrupted an unfinished layout. The
+    // first layout and a single resize of a measured chapter start at once.
+    if (resizing) {
+      await Future<void>.delayed(const Duration(milliseconds: 48));
+      if (revision != _revision) throw const PaginationCancelled();
+    }
+    final pictures = measure.pictures;
+    final result = await paginateChapter(
+      text: measure.text,
+      imageOffsets: pictures == null
+          ? const []
+          : List.generate(pictures.images.items.length, pictures.offsetOf),
+      style: measure.style,
+      paragraphSpace: measure.spacing,
+      paragraphIndent: measure.paragraphIndent,
+      bionic: measure.bionic,
+      viewport: measure.size,
+      direction: measure.direction,
+      scaler: measure.scaler,
+      alignment: measure.align,
+      locale: measure.locale,
+      cancelled: () => revision != _revision,
+      onPartial: (pages) {
+        if (mounted && revision == _revision) _publish(pages);
+      },
+    );
+    if (mounted && revision == _revision) _publish(result);
+    return result;
   }
 
   void _publish(ChapterPages pages) {

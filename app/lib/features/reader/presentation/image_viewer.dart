@@ -87,10 +87,11 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
   @override
   double computeMaxScrollOffset(int childCount) => offsets[childCount];
 
-  ({int first, int last}) visible(double pixels, double viewport) => (
-    first: _pageAt(pixels),
-    last: _pageAt(pixels + viewport - .001),
-  );
+  ({int first, int last}) visible(double pixels, double viewport) {
+    final first = _pageAt(pixels);
+    final end = pixels + math.max(0.0, viewport - .001);
+    return (first: first, last: end < offsets[first + 1] ? first : _pageAt(end));
+  }
 
   int pageOf(double fraction) =>
       (fraction * count + 1e-9).floor().clamp(0, count - 1);
@@ -302,9 +303,13 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final changed = oldWidget.pictures != widget.pictures;
     final switched =
         (oldWidget.mode == 'webtoon') != (widget.mode == 'webtoon');
-    if (changed || switched || (_twoPages && _strip == null &&
-        _roomForPair(oldWidget.size) != _roomForPair(widget.size))) {
+    if (changed || switched) {
       _reconfigure(changed: changed, switched: switched);
+      return;
+    }
+    if (_twoPages && _strip == null &&
+        _roomForPair(oldWidget.size) != _roomForPair(widget.size)) {
+      _resizeSpread(oldWidget);
       return;
     }
     final flipped = _paired && oldWidget.mode != widget.mode;
@@ -361,6 +366,68 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
+  // When rotation adds or removes a page, keep the same part of the drawing
+  // under the viewport center. Changing direction never mirrors the artwork.
+  void _resizeSpread(ImageChapterViewer oldWidget) {
+    final before = oldWidget.size;
+    final after = widget.size;
+    if (!_zoomed || before.isEmpty || after.isEmpty) {
+      _reconfigure();
+      return;
+    }
+    final matrix = _zoom.value;
+    final scale = matrix.getMaxScaleOnAxis();
+    final center = (before.width / 2 - matrix.storage[12]) / scale;
+    var page = _location.value.page;
+    var relative = center / before.width;
+    if (!_paired && page > 0) {
+      final first = page.isOdd ? page : page - 1;
+      if (first + 1 < _count) {
+        final rtl = oldWidget.mode == 'rtl';
+        final left = rtl ? first + 1 : first;
+        final right = rtl ? first : first + 1;
+        final split = (before.width + _panelWidth(left, before) -
+            _panelWidth(right, before)) / 2;
+        if ((center - split).abs() > Space.xs / 2) {
+          page = center < split ? left : right;
+        }
+        final width = _panelWidth(page, before);
+        final start = page == left ? split - Space.xs / 2 - width : split + Space.xs / 2;
+        relative = ((center - start) / width).clamp(0.0, 1.0);
+      }
+    }
+    final previous = _location.value.page;
+    if (page != previous) {
+      _stripPlace = null;
+      _fraction = page / (_count - 1);
+    }
+    _reconfigure();
+    var x = relative * after.width;
+    final spread = _spread(page);
+    final first = _first(spread);
+    final last = _last(spread);
+    if (first != last) {
+      final width = _panelWidth(page);
+      final inset = (after.width - _panelWidth(first) - _panelWidth(last) - Space.xs) / 2;
+      final left = (page == first) != _rtl;
+      x = (left ? inset : after.width - inset - width) + relative * width;
+    }
+    _zoom.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(
+        (after.width / 2 - x * scale).clamp((1 - scale) * after.width, 0.0),
+        matrix.storage[13] * after.height / before.height,
+        0,
+      );
+    if (page != previous) {
+      final active = _scroll;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && active == _scroll && _location.value.page == page) {
+          widget.onProgress(_fraction);
+        }
+      });
+    }
+  }
+
   void _reconfigure({bool changed = false, bool switched = false}) {
     final old = _scroll;
     old.removeListener(_scrolled);
@@ -414,6 +481,16 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _scroll = PageController(initialPage: spread, keepPage: false)
         ..addListener(_pagedWindow);
     }
+  }
+
+  void Function(int, double)? _aspectListener(int page) {
+    if (!_unknownSize(page) || _learned.containsKey(page)) return null;
+    final active = _scroll;
+    return (ordinal, ratio) {
+      if (mounted && active == _scroll && ordinal == page) {
+        _learnAspect(page, ratio);
+      }
+    };
   }
 
   void _learnAspect(int page, double ratio) {
@@ -472,8 +549,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final offset = next.resume(_fraction);
     (_scroll as _StripScroll).anchor = offset;
     _location.value = next.location(offset, target: _fraction);
-    _visible.value = next.visible(offset, widget.size.height);
     _strip = next;
+    _stripWindow(next, offset);
   }
 
   _Location _pagedLocation(int page) => (
@@ -508,16 +585,34 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final pixels = _scroll.offset.clamp(0.0, strip.extent);
     final current = strip.location(pixels);
     _scrolledToEnd = current.end;
-    _visible.value = strip.visible(pixels, widget.size.height);
+    _stripWindow(strip, pixels);
     _location.value = current;
     _record(strip.progress(pixels, current));
   }
 
-  double _panelWidth(int page) {
-    final half = (widget.size.width - Space.xs) / 2;
+  void _stripWindow(_Strip strip, double offset) {
+    // InteractiveViewer transforms the list after layout. Hidden panels must
+    // not occupy a read lane just because the sliver still has them mounted.
+    final matrix = _zoom.value;
+    final scale = math.max(1.0, matrix.getMaxScaleOnAxis());
+    final height = widget.size.height;
+    final visible = height / scale;
+    final top = offset + (-matrix.storage[13] / scale).clamp(0.0, height - visible);
+    final last = _visible.value;
+    if (last.first == last.last && last.first < strip.count &&
+        strip.offsets[last.first] <= top &&
+        top + visible <= strip.offsets[last.first + 1]) {
+      return;
+    }
+    _visible.value = strip.visible(top, visible);
+  }
+
+  double _panelWidth(int page, [Size? viewport]) {
+    final size = viewport ?? widget.size;
+    final half = (size.width - Space.xs) / 2;
     if (_unknownSize(page)) return half;
     final item = widget.pictures.images.items[page];
-    return math.min(half, widget.size.height * item.width / item.height);
+    return math.min(half, size.height * item.width / item.height);
   }
 
   void _pagedWindow() {
@@ -574,6 +669,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _zoomChanged() {
+    final scroll = _scroll;
+    final strip = _strip;
+    if (strip != null && scroll is _StripScroll && scroll.hasClients) {
+      _stripWindow(strip, scroll.anchor ?? scroll.offset.clamp(0.0, strip.extent));
+    }
     final scale = _zoom.value.getMaxScaleOnAxis();
     final active = scale > 1.001;
     final top = -_zoom.value.storage[13];
@@ -830,7 +930,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         first,
         zoomable: true,
         visibleWindow: _visible,
-        onAspect: _unknownSize(first) ? _learnAspect : null,
+        onAspect: _aspectListener(first),
       );
     }
 
@@ -846,7 +946,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             zoomable: true,
             visibleWindow: _visible,
             alignment: (page == first) != _rtl ? Alignment.centerRight : Alignment.centerLeft,
-            onAspect: _unknownSize(page) ? _learnAspect : null,
+            onAspect: _aspectListener(page),
           ),
         ),
       );
@@ -895,9 +995,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             zoomable: true,
             strip: true,
             visibleWindow: _visible,
-            onAspect: _unknownSize(page) && !_learned.containsKey(page)
-                ? _learnAspect
-                : null,
+            onAspect: _aspectListener(page),
           ),
         ),
       ),
