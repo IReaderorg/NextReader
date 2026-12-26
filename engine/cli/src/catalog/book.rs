@@ -16,7 +16,12 @@ use std::path::PathBuf;
 #[derive(Subcommand)]
 pub(crate) enum BookCommand {
     /// Inspect a book and its saved position.
-    Info { id: u32 },
+    Info {
+        id: u32,
+        /// Include private imported metadata and synopsis. Local mode only.
+        #[arg(long)]
+        include_metadata: bool,
+    },
     /// List headings, keeping original chapter numbers after sorting.
     Chapters {
         id: u32,
@@ -292,9 +297,23 @@ fn reviewed_flags(
 pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
     use BookCommand::*;
     match command {
-        Info { id } => {
+        Info { id, include_metadata } => {
             let mut item = serde_json::to_value(book_summary(ctx, id)?)?;
             present_book(&mut item)?;
+            if include_metadata {
+                let details = nextreader_engine::api::imported_book_details(ctx.db(), id)
+                    .map_err(CliError::engine)?;
+                ctx.check()?;
+                item["importedDetails"] = details.map_or(Value::Null, |details| {
+                    json!({
+                        "synopsis": details.synopsis,
+                        "genres": details.genres,
+                        "publisher": details.publisher,
+                        "language": details.language,
+                        "series": details.series,
+                    })
+                });
+            }
             Ok(item)
         }
         Chapters { id, view } => {

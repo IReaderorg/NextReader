@@ -1172,6 +1172,8 @@
   "bookFlow.importFinish": "همین حالا پایان دهید",
   "bookFlow.importChoose": "برای رد کردن فایل‌ها، علامت انتخاب آن‌ها را بردارید. تا وقتی این پنجره باز است، می‌توانید درون‌ریزی را از همین‌جا ادامه دهید.",
   "bookFlow.importSkipped": "ردشده",
+  "bookFlow.series": "مجموعه",
+  "bookFlow.publisher": "ناشر",
   "bookFlow.importRemaining": "انتخاب‌شده برای درون‌ریزی: {0} از {1}",
   "bookUpdate.policy": "به‌روزرسانی کتاب",
   "bookUpdate.inherit": "پیروی از تنظیمات کتابخانه",

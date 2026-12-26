@@ -777,6 +777,10 @@ extension BookFlowStrings on AppStrings {
   String get bookFlowImportSkipped =>
       _text('bookFlow.importSkipped', 'Skipped');
 
+  String get bookFlowSeries => _text('bookFlow.series', 'Series');
+
+  String get bookFlowPublisher => _text('bookFlow.publisher', 'Publisher');
+
   String bookFlowImportRemaining(int included, int remaining) => _text(
     'bookFlow.importRemaining',
     'Selected to import: {0} of {1}',

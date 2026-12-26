@@ -899,6 +899,18 @@
     "fa": "ردشده",
     "ar": "تم التخطي"
   },
+  "bookFlow.series": {
+    "en": "Series",
+    "es": "Serie",
+    "fa": "مجموعه",
+    "ar": "السلسلة"
+  },
+  "bookFlow.publisher": {
+    "en": "Publisher",
+    "es": "Editorial",
+    "fa": "ناشر",
+    "ar": "الناشر"
+  },
   "bookFlow.importRemaining": {
     "en": "Selected to import: {0} of {1}",
     "es": "Seleccionados para importar: {0} de {1}",

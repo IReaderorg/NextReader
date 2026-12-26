@@ -11,7 +11,15 @@ nextreader --profile demo library search lantern --include unread
 nextreader --profile demo library list --category 1 --exclude finished --sort last-read --descending
 nextreader --profile demo library stats
 nextreader --profile demo book info 2
+nextreader --profile demo --mode local --json book info 2 --include-metadata
 ```
+
+`book info` omits private imported details by default. In local mode,
+`--include-metadata` adds `result.importedDetails` to the version 1 JSON
+response. It contains the saved synopsis, genres, publisher, language and
+series from EPUB or ComicInfo metadata, or a description from an IReader
+backup. Linked books and books without imported details return `null`
+for this field. Treat the output as private.
 
 Select a book by its stable `id`. Search matches literal text in titles and authors across the library. Filtering and Unicode comparisons use the same Rust shelf query as the reader. Sort by `title`, `author`, `date-added`, `last-read`, `unread`, `total`, `progress`, `source`, `date-fetched` or `last-updated`. Ties use ascending book ID. Filters are `unread`, `finished`, `downloaded`, `in-progress`, `favorites`, `started` and `completed`. Repeat `--include` or `--exclude` to combine distinct filters.
 

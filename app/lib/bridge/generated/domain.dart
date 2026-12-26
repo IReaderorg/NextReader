@@ -285,6 +285,43 @@ class EpubTypography {
           paragraphSpacing == other.paragraphSpacing;
 }
 
+/// Optional, inert metadata attached to an imported copy. These fields
+/// never form an identity or imply permission to contact a provider.
+class ImportedBookDetails {
+  final String synopsis;
+  final List<String> genres;
+  final String publisher;
+  final String language;
+  final String series;
+
+  const ImportedBookDetails({
+    required this.synopsis,
+    required this.genres,
+    required this.publisher,
+    required this.language,
+    required this.series,
+  });
+
+  @override
+  int get hashCode =>
+      synopsis.hashCode ^
+      genres.hashCode ^
+      publisher.hashCode ^
+      language.hashCode ^
+      series.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImportedBookDetails &&
+          runtimeType == other.runtimeType &&
+          synopsis == other.synopsis &&
+          genres == other.genres &&
+          publisher == other.publisher &&
+          language == other.language &&
+          series == other.series;
+}
+
 class OpdsEntry {
   final String title;
   final String author;

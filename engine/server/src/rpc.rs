@@ -1314,6 +1314,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "limit")?,
             )?)
         }
+        "imported_book_details" => {
+            drop(collection_lock(state)?);
+            encode(api::imported_book_details(db(), u32_of(params, "bookId")?)?)
+        }
         "book_organization" => {
             let _guard = lock(&state.db_lock);
             encode(api::book_organization(db(), u32_of(params, "bookId")?)?)

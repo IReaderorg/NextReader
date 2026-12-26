@@ -1,7 +1,7 @@
 use crate::data::{local, sqlite::SqliteLibrary};
 use crate::domain::app_updates::ReleaseCheck;
 use crate::domain::{
-    BookSummary, Chapter, LibraryRepository, PositionUpdate, ReaderPosition, import_book,
+    BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition, import_book,
     save_position,
 };
 
@@ -26,6 +26,14 @@ pub fn import_named_file(db: String, path: String, name: String) -> Result<BookS
     }
     let book = local::load_named_import(std::path::Path::new(&path), std::path::Path::new(&name))?;
     local::save_import(&db, book)
+}
+
+/// Read local publication metadata separately from shelf and chapter lists.
+pub fn imported_book_details(
+    db: String,
+    book_id: u32,
+) -> Result<Option<ImportedBookDetails>, String> {
+    local::imported_book_details(&db, book_id)
 }
 
 pub fn check_app_update(current_version: String, approved: bool) -> Result<ReleaseCheck, String> {

@@ -2,7 +2,8 @@
 use super::cover::{MAX_COVER, cover_media};
 use super::xml_text::escape;
 use crate::domain::{
-    Chapter, EpubOptions, EpubTypography, Manuscript, collection_page::MAX_BOOK_METADATA_BYTES,
+    Chapter, EpubOptions, EpubTypography, ImportedBookDetails, Manuscript,
+    collection_page::MAX_BOOK_METADATA_BYTES,
 };
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
@@ -115,10 +116,178 @@ impl<'a> Archive<'a> {
 
 fn xml(text: &str) -> Result<Document<'_>, String> {
     let options = ParsingOptions {
+        allow_dtd: false,
         nodes_limit: 100_000,
         ..Default::default()
     };
     Document::parse_with_options(text, options).map_err(|_| "Invalid EPUB metadata".into())
+}
+
+// Optional EPUB and ComicInfo details are display text only. Never copy a
+// large scalar, follow a reference or promote markup to a label.
+fn link_word(word: &str) -> bool {
+    let word = word.trim_start_matches(['(', '[', '{', '"', '\'']);
+    word.contains("://")
+        || word.starts_with("//")
+        || ["www.", "mailto:", "file:", "data:", "javascript:"]
+            .iter()
+            .any(|prefix| {
+                word.get(..prefix.len())
+                    .is_some_and(|s| s.eq_ignore_ascii_case(prefix))
+            })
+}
+
+fn detail_label(value: &str, max: usize) -> Option<&str> {
+    if value.len() > max {
+        return None;
+    }
+    let value = value.trim();
+    (!value.is_empty()
+        && !value.contains(['<', '>'])
+        && !value.chars().any(char::is_control)
+        && !value.split_whitespace().any(link_word))
+    .then_some(value)
+}
+
+pub(super) fn detail_text<'a>(node: roxmltree::Node<'a, '_>, max: usize) -> Option<&'a str> {
+    let child = node.first_child()?;
+    if !child.is_text() || child.next_sibling().is_some() {
+        return None;
+    }
+    detail_label(child.text()?, max)
+}
+
+pub(super) fn add_genre(genres: &mut Vec<String>, value: &str) {
+    if genres.len() < 32
+        && let Some(genre) = detail_label(value, 128)
+        && !genres.iter().any(|s| s.eq_ignore_ascii_case(genre))
+    {
+        genres.push(genre.to_owned());
+    }
+}
+
+pub(super) fn synopsis(node: roxmltree::Node<'_, '_>, xml: &str) -> String {
+    const LIMIT: usize = 16 * 1024;
+    // XML may contain actual child markup or one escaped HTML / CDATA field.
+    let raw = match node.first_child() {
+        None => return String::new(),
+        Some(text) if text.is_text() && text.next_sibling().is_none() => {
+            text.text().unwrap_or_default()
+        }
+        _ => xml.get(node.range()).unwrap_or_default(),
+    };
+    if raw.len() > LIMIT || raw.matches('<').nth(256).is_some() {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut append = |text: &str| {
+        for word in text.split_whitespace() {
+            if link_word(word) || word.chars().any(char::is_control) {
+                continue;
+            }
+            if out.len() + usize::from(!out.is_empty()) + word.len() > LIMIT {
+                return false;
+            }
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(word);
+        }
+        true
+    };
+    if raw.contains('<') {
+        let fragment = Html::parse_fragment(raw);
+        for child in fragment.root_element().descendants() {
+            let Some(text) = child.value().as_text() else {
+                continue;
+            };
+            if child.ancestors().filter_map(ElementRef::wrap).any(|tag| {
+                tag.attr("hidden").is_some()
+                    || matches!(
+                        tag.value().name(),
+                        "script" | "style" | "iframe" | "svg" | "template" | "noscript" | "head"
+                    )
+            }) {
+                continue;
+            }
+            if !append(text) {
+                return String::new();
+            }
+        }
+    } else if !append(raw) {
+        return String::new();
+    }
+    out
+}
+
+fn opf_details(package: roxmltree::Node<'_, '_>, xml: &str) -> ImportedBookDetails {
+    let mut details = ImportedBookDetails::default();
+    if !package.has_tag_name("package") {
+        return details;
+    }
+    let Some(metadata) = package.children().find(|n| n.has_tag_name("metadata")) else {
+        return details;
+    };
+    let fields = || metadata.children().filter(|n| n.is_element()).take(512);
+    let dc = |name: &'static str| {
+        fields().filter(move |node| {
+            node.has_tag_name(name)
+                && matches!(
+                    node.tag_name().namespace(),
+                    None | Some("http://purl.org/dc/elements/1.1/" | "http://www.idpf.org/2007/opf")
+                )
+        })
+    };
+    if let Some(node) = dc("description").next() {
+        details.synopsis = synopsis(node, xml);
+    }
+    for node in dc("subject") {
+        if details.genres.len() == 32 {
+            break;
+        }
+        if let Some(subject) = detail_text(node, 128) {
+            add_genre(&mut details.genres, subject);
+        }
+    }
+    let scalar = |name, limit| {
+        dc(name)
+            .find_map(|node| detail_text(node, limit))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    details.publisher = scalar("publisher", 512);
+    details.language = scalar("language", 64);
+
+    // EPUB 3 collections can also denote sets. Only a series refinement
+    // pointing to the collection's own ID gives it series semantics.
+    let meta = || fields().filter(|n| n.has_tag_name("meta"));
+    let series = meta().find_map(|node| {
+        if node.attribute("property") != Some("collection-type")
+            || detail_text(node, 32) != Some("series")
+        {
+            return None;
+        }
+        node.attribute("refines")?
+            .strip_prefix('#')
+            .filter(|id| !id.is_empty() && id.len() <= 128)
+    });
+    details.series = series
+        .and_then(|id| {
+            meta()
+                .find(|node| {
+                    node.attribute("id") == Some(id)
+                        && node.attribute("property") == Some("belongs-to-collection")
+                })
+                .and_then(|node| detail_text(node, 512))
+        })
+        .or_else(|| {
+            meta()
+                .find(|node| node.attribute("name") == Some("calibre:series"))
+                .and_then(|node| detail_label(node.attribute("content")?, 512))
+        })
+        .unwrap_or_default()
+        .to_owned();
+    details
 }
 
 /// Resolve a package-relative URI, including percent-encoded chapter names.
@@ -175,15 +344,15 @@ pub(super) fn plain((book, pages): (Manuscript, ImportedPages)) -> Result<Manusc
 /// Keep image occurrences beside their original, zero-based chapter.
 /// Text-only callers cannot silently discard a required illustration.
 pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), String> {
-    let (book, pages, _) = parse_import_with_direction(bytes)?;
+    let (book, pages, _, _) = parse_import_with_details(bytes)?;
     Ok((book, pages))
 }
 
 /// Keep spine order intact. Only an unambiguous picture book can supply
 /// the illustrated reader's initial right-to-left paging preference.
-pub(super) fn parse_import_with_direction(
+pub(super) fn parse_import_with_details(
     bytes: &[u8],
-) -> Result<(Manuscript, ImportedPages, bool), String> {
+) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
     let mut archive = Archive::open(bytes)?;
     let container = archive.text("META-INF/container.xml", 64 * 1024)?;
     let root = xml(&container)?;
@@ -327,6 +496,7 @@ pub(super) fn parse_import_with_direction(
         },
         pages,
         rtl,
+        opf_details(package_node, &opf),
     ))
 }
 

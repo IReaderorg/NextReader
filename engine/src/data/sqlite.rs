@@ -211,7 +211,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 48;
+pub const SCHEMA_VERSION: u32 = 49;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -748,6 +748,10 @@ impl SqliteLibrary {
                     .map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 48).map_err(db_error)?;
             }
+            if current < 49 {
+                txn.execute_batch(super::local::details::SCHEMA).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 49).map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -903,6 +907,7 @@ impl SqliteLibrary {
         book: &Manuscript,
         images: &[(u32, Vec<super::wasm_sources::parts::ChapterImage>)],
         rtl: bool,
+        details: Option<&crate::domain::ImportedBookDetails>,
         checkpoint: impl Fn() -> Result<(), String>,
     ) -> Result<BookSummary, String> {
         checkpoint()?;
@@ -934,6 +939,10 @@ impl SqliteLibrary {
                     &chapter.text,
                     pages,
                 )?;
+            }
+            if let Some(details) = details {
+                let key = u32::try_from(id).map_err(|_| super::collection_page::STORAGE)?;
+                super::local::details::insert(&txn, key, details)?;
             }
             if rtl && !images.is_empty() {
                 super::chapter_images::initial_rtl_layout(&txn, id)?;
@@ -1026,7 +1035,7 @@ pub(super) fn chapter_heading<'a>(row: &'a Row<'_>) -> rusqlite::Result<ChapterH
 
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
-        self.insert_with_images(digest, book, &[], false, || Ok(()))
+        self.insert_with_images(digest, book, &[], false, None, || Ok(()))
     }
 
     fn list(&self) -> Result<Vec<BookSummary>, String> {

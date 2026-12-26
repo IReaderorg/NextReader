@@ -6,7 +6,7 @@ use super::{
     epub::{self, ImportedPages},
     wasm_sources::parts::{ChapterImage, local_pixels},
 };
-use crate::domain::Manuscript;
+use crate::domain::{ImportedBookDetails, Manuscript};
 use archive::Archive;
 use image::{DynamicImage, RgbaImage, metadata::Orientation};
 use roxmltree::{Document, ParsingOptions};
@@ -44,6 +44,7 @@ struct ComicInfo {
     title: Option<String>,
     author: Option<String>,
     right_to_left: bool,
+    details: ImportedBookDetails,
 }
 
 // ComicInfo is optional. Only bounded plain-text fields directly under the
@@ -84,10 +85,40 @@ fn metadata(bytes: &[u8]) -> Option<ComicInfo> {
                 && children.next().is_none()
         })
         && hints.next().is_none();
+    let scalar = |name: &str, limit| {
+        root.children()
+            .find(|node| node.has_tag_name(name))
+            .and_then(|node| epub::detail_text(node, limit))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut genres = Vec::new();
+    for node in root.children().filter(|n| n.has_tag_name("Genre")).take(32) {
+        if genres.len() == 32 {
+            break;
+        }
+        if let Some(list) = epub::detail_text(node, 32 * (128 + 2)) {
+            for value in list.split([',', ';']).take(32) {
+                epub::add_genre(&mut genres, value.trim());
+            }
+        }
+    }
+    let details = ImportedBookDetails {
+        synopsis: root
+            .children()
+            .find(|node| node.has_tag_name("Summary"))
+            .map(|node| epub::synopsis(node, text))
+            .unwrap_or_default(),
+        genres,
+        publisher: scalar("Publisher", 512),
+        language: scalar("LanguageISO", 64),
+        series: scalar("Series", 512),
+    };
     Some(ComicInfo {
         title: field("Title"),
         author: field("Writer").or_else(|| field("Author")),
         right_to_left,
+        details,
     })
 }
 
@@ -170,13 +201,13 @@ pub(in crate::data) fn parse_import(
     bytes: &[u8],
     title: String,
 ) -> Result<(Manuscript, ImportedPages), String> {
-    parse_import_with_direction(bytes, title).map(|(book, pages, _)| (book, pages))
+    parse_import_with_details(bytes, title).map(|(book, pages, _, _)| (book, pages))
 }
 
-pub(in crate::data) fn parse_import_with_direction(
+pub(in crate::data) fn parse_import_with_details(
     bytes: &[u8],
     title: String,
-) -> Result<(Manuscript, ImportedPages, bool), String> {
+) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
     let mut archive = Archive::open(bytes)?;
     let info = match archive.info {
         Some(index) => metadata(&archive.read(index)?).unwrap_or_default(),
@@ -194,5 +225,5 @@ pub(in crate::data) fn parse_import_with_direction(
         book.archive_page(&raw, new_group, index == cover_index)?;
     }
     let (book, pages) = book.finish()?;
-    Ok((book, pages, info.right_to_left))
+    Ok((book, pages, info.right_to_left, info.details))
 }

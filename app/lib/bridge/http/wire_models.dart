@@ -480,6 +480,39 @@ class EpubTypography {
   };
 }
 
+class ImportedBookDetails {
+  final String synopsis;
+  final List<String> genres;
+  final String publisher;
+  final String language;
+  final String series;
+
+  const ImportedBookDetails({
+    required this.synopsis,
+    required this.genres,
+    required this.publisher,
+    required this.language,
+    required this.series,
+  });
+
+  factory ImportedBookDetails.fromJson(Map<String, dynamic> json) =>
+      ImportedBookDetails(
+        synopsis: json['synopsis'] as String,
+        genres: List<String>.from(json['genres'] as List),
+        publisher: json['publisher'] as String,
+        language: json['language'] as String,
+        series: json['series'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'synopsis': synopsis,
+    'genres': List<String>.from(genres),
+    'publisher': publisher,
+    'language': language,
+    'series': series,
+  };
+}
+
 class OpdsEntry {
   final String title;
   final String author;

@@ -1198,6 +1198,8 @@
   "bookFlow.importFinish": "Finish now",
   "bookFlow.importChoose": "Uncheck files to skip them. You can resume here while this dialog stays open.",
   "bookFlow.importSkipped": "Skipped",
+  "bookFlow.series": "Series",
+  "bookFlow.publisher": "Publisher",
   "bookFlow.importRemaining": "Selected to import: {0} of {1}",
   "bookUpdate.policy": "Book updates",
   "bookUpdate.inherit": "Follow library settings",

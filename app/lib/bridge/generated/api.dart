@@ -86,6 +86,12 @@ Future<BookSummary> importNamedFile({
   name: name,
 );
 
+/// Read local publication metadata separately from shelf and chapter lists.
+Future<ImportedBookDetails?> importedBookDetails({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiImportedBookDetails(db: db, bookId: bookId);
+
 Future<ReleaseCheck> checkAppUpdate({
   required String currentVersion,
   required bool approved,

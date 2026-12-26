@@ -70,7 +70,9 @@ pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
     match &command {
         Update { all: false } => return Err(invalid()),
         Library(LibraryCommand::Stats) => (),
-        Annotations(AnnotationsCommand::Export { .. }) | Bookmarks(BookmarksCommand::Export(_)) => {
+        Book(BookCommand::Info { include_metadata: true, .. })
+        | Annotations(AnnotationsCommand::Export { .. })
+        | Bookmarks(BookmarksCommand::Export(_)) => {
             if ctx.is_server() {
                 return Err(CliError::new("unavailable"));
             }

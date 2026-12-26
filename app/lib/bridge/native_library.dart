@@ -85,6 +85,7 @@ class NativeLibrary
         BackupArchive,
         CustomBackupRepository,
         IllustratedChapterRecovery,
+        ImportedBookReader,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
@@ -606,6 +607,19 @@ class NativeLibrary
       ],
     ),
   );
+
+  @override
+  Future<ImportedBookDetails?> importedBookDetails(int bookId) async {
+    final info = await api.importedBookDetails(db: await _db, bookId: bookId);
+    if (info == null) return null;
+    return (
+      synopsis: info.synopsis,
+      genres: List<String>.unmodifiable(info.genres),
+      publisher: info.publisher,
+      language: info.language,
+      series: info.series,
+    );
+  }
 
   @override
   Future<Uint8List?> cover(int id) async => api.cover(db: await _db, id: id);

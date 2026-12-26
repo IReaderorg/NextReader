@@ -4,7 +4,8 @@ use super::{
     wasm_sources::parts::ChapterImage,
 };
 use crate::domain::{
-    BookSummary, Chapter, Illustrations, LibraryRepository, Manuscript, digest_with_illustrations,
+    BookSummary, Chapter, Illustrations, ImportedBookDetails, LibraryRepository, Manuscript,
+    digest_with_illustrations,
 };
 use std::{
     fs::File,
@@ -12,6 +13,8 @@ use std::{
     path::Path,
 };
 
+pub(super) mod details;
+pub use details::imported_book_details;
 mod selected_epub;
 pub use selected_epub::{preview_selected_epub, selected_epub};
 
@@ -30,6 +33,7 @@ pub struct Import {
     // Import hint only. Page order, book identity and portable data do not
     // change when an archive annotates the direction of its page turns.
     rtl: bool,
+    details: Option<ImportedBookDetails>,
 }
 
 impl Import {
@@ -49,9 +53,10 @@ pub fn load_named_import(path: &Path, name: &Path) -> Result<Import, String> {
 }
 
 pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
-    let (book, parsed, rtl) = read_parts(file, path)?;
+    let (book, parsed, rtl, metadata) = read_parts(file, path)?;
     let mut import = prepare_import(book, parsed)?;
     import.rtl = rtl && !import.pages.is_empty();
+    import.details = details::normalize(metadata);
     Ok(import)
 }
 
@@ -88,6 +93,7 @@ pub(in crate::data) fn prepare_import(
         digest,
         pages,
         rtl: false,
+        details: None,
     })
 }
 
@@ -104,6 +110,7 @@ pub(in crate::data) fn save_checked_import(
         &import.book,
         &import.pages,
         import.rtl,
+        import.details.as_ref(),
         checkpoint,
     )
 }
@@ -197,11 +204,13 @@ pub fn import_limit(extension: &str) -> Result<u64, String> {
 
 /// The caller controls the handle. Only the extension and title come from the name.
 pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
-    let (book, pages, _) = read_parts(file, path)?;
+    let (book, pages, _, _) = read_parts(file, path)?;
     epub::plain((book, pages))
 }
 
-fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPages, bool), String> {
+type ImportedParts = (Manuscript, epub::ImportedPages, bool, ImportedBookDetails);
+
+fn read_parts(file: File, path: &Path) -> Result<ImportedParts, String> {
     let extension = path
         .extension()
         .and_then(|s| s.to_str())
@@ -214,15 +223,15 @@ fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPage
         .to_string();
     if extension == "pdf" {
         let (book, pages) = super::pdf::load_import(file, title)?;
-        return Ok((book, pages, false));
+        return Ok((book, pages, false, ImportedBookDetails::default()));
     }
     let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
-        return epub::parse_import_with_direction(&bytes);
+        return epub::parse_import_with_details(&bytes);
     }
     if extension == "cbz" {
-        return super::cbz::parse_import_with_direction(&bytes, title);
+        return super::cbz::parse_import_with_details(&bytes, title);
     }
     let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
     if text.contains('\0') {
@@ -284,6 +293,7 @@ fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPage
         },
         epub::ImportedPages::new(),
         false,
+        ImportedBookDetails::default(),
     ))
 }
 

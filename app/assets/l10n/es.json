@@ -1198,6 +1198,8 @@
   "bookFlow.importFinish": "Finalizar ahora",
   "bookFlow.importChoose": "Desmarca los archivos que quieras omitir. Puedes reanudar la importación aquí mientras este diálogo siga abierto.",
   "bookFlow.importSkipped": "Omitidos",
+  "bookFlow.series": "Serie",
+  "bookFlow.publisher": "Editorial",
   "bookFlow.importRemaining": "Seleccionados para importar: {0} de {1}",
   "bookUpdate.policy": "Actualizaciones del libro",
   "bookUpdate.inherit": "Usar ajustes de biblioteca",

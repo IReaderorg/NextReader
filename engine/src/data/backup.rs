@@ -24,6 +24,7 @@ pub use folder::{export_to_folder, write_to_folder};
 pub(in crate::data) use images::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS};
 
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
+use super::local::details;
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
     LINK_COLLECTION, PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource,
@@ -195,6 +196,9 @@ struct BackupBook {
     archived: bool,
     #[prost(int64, tag = "20")]
     pinned_order: i64,
+    // Advisory local metadata. Older readers ignore this optional field.
+    #[prost(string, optional, tag = "21")]
+    details_v1: Option<String>,
 }
 
 #[derive(Message)]
@@ -369,11 +373,24 @@ struct SourceChapter {
 }
 
 impl BackupBook {
+    fn is_local(&self) -> bool {
+        self.link.is_none() && self.source.is_none() && !self.migrated
+    }
+
     // Linked and legacy identities come from their existing source keys.
     // Only a local import binds content (including pictures) into its digest.
     fn local_identity(&self) -> Option<Illustrations> {
-        (self.link.is_none() && self.source.is_none() && !self.migrated)
-            .then(Illustrations::default)
+        self.is_local().then(Illustrations::default)
+    }
+
+    fn imported_details(&self) -> Result<Option<crate::domain::ImportedBookDetails>, String> {
+        let Some(value) = self.details_v1.as_deref() else {
+            return Ok(None);
+        };
+        if !self.is_local() {
+            return Err(INVALID.into());
+        }
+        details::decode(value).map(Some).map_err(|_| INVALID.into())
     }
 
     fn validate(
@@ -1009,6 +1026,10 @@ fn write_snapshot(
     images: &mut images::Writer,
 ) -> Result<(), String> {
     write_catalog(conn, out, legacy, counts, selection)?;
+    let has_details = table_exists(conn, "imported_book_details").map_err(db_error)?
+        && conn.query_row("SELECT EXISTS(SELECT 1 FROM imported_book_details)", [], |r| {
+            r.get::<_, bool>(0)
+        }).map_err(db_error)?;
     let mut memberships = conn
         .prepare("SELECT category_id FROM membership WHERE book_id=?1 AND ?2 ORDER BY category_id")
         .map_err(db_error)?;
@@ -1089,6 +1110,7 @@ fn write_snapshot(
                         last_updated: r.get(19)?,
                         archived: r.get(21)?,
                         pinned_order: r.get(22)?,
+                        details_v1: None,
                         link: match r.get(10)? {
                             Some(source_id) => Some(BackupLink {
                                 source_id,
@@ -1112,6 +1134,9 @@ fn write_snapshot(
                 .query_row([id], |r| selection.source(r))
                 .optional()
                 .map_err(db_error)?;
+        }
+        if has_details && book.is_local() {
+            book.details_v1 = details::encoded(conn, u32::try_from(id).map_err(|_| INVALID)?)?;
         }
         for category in memberships
             .query_map(params![id, selection.categories], |r| r.get(0))
@@ -1279,6 +1304,8 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let mut image_budget = images::Budget::new();
     for position in 0..header.books {
         let book: BackupBook = frames.get()?;
+        // Validate even duplicate records before offering a restore preview.
+        let _ = book.imported_details()?;
         links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
         if book.collections.windows(2).any(|w| w[0] >= w[1])
             || book
@@ -1787,6 +1814,9 @@ fn merge(
         if apply {
             let id =
                 insert(conn, &book, &chapters, &marks, &backup.collections).map_err(db_error)?;
+            if let Some(metadata) = book.imported_details()? {
+                details::insert(conn, id, &metadata)?;
+            }
             // Only newly inserted books own incoming images. A duplicate
             // retains its exact local text and media, even after reordering.
             for (index, pages) in images {

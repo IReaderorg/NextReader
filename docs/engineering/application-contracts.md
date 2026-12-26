@@ -126,6 +126,12 @@ Reader actions that need one heading use `chapter_heading_at` on native and
 HTTP clients. A missing ordinal returns null. Only an older HTTP host missing
 this operation falls back to `contents`. CLI users can request a chapter page.
 
+The optional `imported_book_details` read returns bounded plain text for
+stored EPUB or CBZ metadata and unlinked IReader descriptions. Schema 49
+adds the local table. Reading a book, loading the shelf or contacting a
+provider does not require these fields. Older servers return no metadata.
+Use `book info ID --include-metadata` only for intentional local output.
+
 The optional `image_book_layout` and `save_image_book_layout` operations
 remember display choices for an illustrated library book on this device.
 The app skips them in incognito. The table added in schema 48 follows book

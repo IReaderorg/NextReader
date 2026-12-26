@@ -107,6 +107,31 @@ fn blocked(conn: &Connection, db: &str) -> Result<(), String> {
     if protected || tracking::has_links(conn).map_err(|_| PROTECTED)? {
         return Err(PROTECTED.into());
     }
+    // Imported metadata is portable only while its owner is local. The
+    // archive digest cannot detect loss of a record excluded on both passes.
+    if restore::table_exists(conn, "imported_book_details").map_err(database)? {
+        let excluded = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM imported_book_details d
+                 JOIN books b ON b.id=d.book_id LEFT JOIN linked_books l ON l.book_id=b.id
+                 WHERE b.link_revision<>0 OR l.book_id IS NOT NULL)",
+                [],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(database)?
+            || restore::table_exists(conn, "legacy_books").map_err(database)?
+                && conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM imported_book_details
+                         JOIN legacy_books USING(book_id))",
+                        [],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .map_err(database)?;
+        if excluded {
+            return Err(PROTECTED.into());
+        }
+    }
     let imported: bool = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM translation_import)", [], |r| {
             r.get(0)

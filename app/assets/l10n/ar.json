@@ -1204,6 +1204,8 @@
   "bookFlow.importFinish": "إنهاء الآن",
   "bookFlow.importChoose": "ألغِ تحديد الملفات التي تريد تخطيها. يمكنك استئناف الاستيراد من هنا ما دام مربع الحوار مفتوحًا.",
   "bookFlow.importSkipped": "تم التخطي",
+  "bookFlow.series": "السلسلة",
+  "bookFlow.publisher": "الناشر",
   "bookFlow.importRemaining": "المحدّد للاستيراد: {0} من {1}",
   "bookUpdate.policy": "تحديثات الكتاب",
   "bookUpdate.inherit": "اتباع إعدادات المكتبة",

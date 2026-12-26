@@ -83,6 +83,13 @@ grant a desktop server or the browser access to Android storage.
 
 The exporter reads one committed SQLite snapshot. Reading or editing the library later leaves the backup unchanged. It omits account credentials, extension code, source installations, app settings and the database file. Stored URLs stay inert during import. A chapter missing its offline text remains unavailable. Cleared history stays cleared, even when a book has a saved resume position. Libraries upgraded from v1 or v2 keep the known visit for each book. Older chapters without an addition date stay out of recent additions.
 
+For new local books, the optional `details_v1` book field carries an
+imported description, subjects, publisher, language and series. It does
+not change matching. A restored duplicate keeps its existing details.
+Older readers may discard this optional field when restoring or exporting.
+The database migration to schema 49 and cross-version restores still need
+verification.
+
 Version 15 carries a known publication status or last catalog update for a
 book, including pending IReader books. If both values are unknown throughout
 the library, export keeps the earlier format. A pending book keeps each known

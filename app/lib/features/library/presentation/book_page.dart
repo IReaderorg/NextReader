@@ -235,6 +235,10 @@ class _BookPageState extends State<BookPage> {
         }
       }
       _edition = edition;
+      if (link == null && !_importRequested && library is ImportedBookReader) {
+        _importRequested = true;
+        unawaited(_readImported(library as ImportedBookReader, id));
+      }
       final target = _anchor;
       if (_selection.active || target != null) {
         final visible = _query.value.results(current.rows, current.prepared);
@@ -245,6 +249,41 @@ class _BookPageState extends State<BookPage> {
     } finally {
       if (request == _refreshRequest) _loading = false;
     }
+  }
+
+  final _imported = ValueNotifier<ImportedBookDetails?>(null);
+  bool _importRequested = false;
+  bool _deferImported = false;
+
+  Future<void> _readImported(ImportedBookReader reader, int id) async {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() => mounted && widget.book.id == id && book.id == id &&
+        identical(reader, widget.library) && _edition?.$1 == null &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        security?.sealed != true && security?.coverSession == session;
+    // Let the chapter list paint before asking an optional host for metadata.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!current()) return;
+    final ImportedBookDetails? details;
+    try {
+      details = await reader.importedBookDetails(id);
+    } catch (_) {
+      // Older libraries may have no stored description for this import.
+      return;
+    }
+    if (details == null || !current()) return;
+    // The compact header is a sliver above the chapters. Inserting a
+    // description there mid-scroll would move the chapter under the finger.
+    _deferImported = _geometry?.$2 != true && _scroll.positions.length == 1 &&
+        _scroll.position.hasContentDimensions && _scroll.position.extentBefore > 0;
+    _imported.value = (
+      synopsis: details.synopsis,
+      genres: [for (final tag in details.genres) if (tag.trim().isNotEmpty) tag.trim()],
+      language: details.language.trim(),
+      series: details.series.trim(),
+      publisher: details.publisher.trim(),
+    );
   }
 
   Future<List<String>> _categoryNames(LibraryRepository library, int id) async {
@@ -408,6 +447,7 @@ class _BookPageState extends State<BookPage> {
     _searchFocus.dispose();
     _scroll.dispose();
     _compactResume.dispose();
+    _imported.dispose();
     _download.dispose();
     trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
@@ -443,6 +483,9 @@ class _BookPageState extends State<BookPage> {
   void _sizeResumeButton() {
     if (_scroll.hasClients && _scroll.positions.length == 1) {
       _compactResume.value = _scroll.position.extentBefore > 220;
+      if (_deferImported && _scroll.position.extentBefore == 0) {
+        setState(() => _deferImported = false);
+      }
     }
   }
 
@@ -557,6 +600,9 @@ class _BookPageState extends State<BookPage> {
     if (oldWidget.book.id != widget.book.id ||
         !identical(oldWidget.library, widget.library)) {
       _flagVisit++;
+      _importRequested = false;
+      _deferImported = false;
+      _imported.value = null;
     }
     if (!identical(oldWidget.settings, widget.settings)) {
       oldWidget.settings.removeListener(_flagPrivacyChanged);
@@ -1866,6 +1912,13 @@ class _BookPageState extends State<BookPage> {
             if (current.categories.isNotEmpty)
               '${s.categories}: ${current.categories.join(', ')}',
           ];
+          List<String> importedLines(ImportedBookDetails? details) => [
+            if (details != null && link == null) ...[
+              if (details.language.isNotEmpty) '${s.language}: ${details.language}',
+              if (details.series.isNotEmpty) '${s.bookFlowSeries}: ${details.series}',
+              if (details.publisher.isNotEmpty) '${s.bookFlowPublisher}: ${details.publisher}',
+            ],
+          ];
           await showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
@@ -1887,11 +1940,27 @@ class _BookPageState extends State<BookPage> {
                     SelectableText(line),
                     const SizedBox(height: Space.xs),
                   ],
+                  if (link == null)
+                    ValueListenableBuilder<ImportedBookDetails?>(
+                      valueListenable: _imported,
+                      builder: (_, details, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final line in importedLines(details)) ...[
+                            SelectableText(line),
+                            const SizedBox(height: Space.xs),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
               ),
               actions: [
                 TextButton(
-                  onPressed: () => copyText(context, summaryLines.join('\n')),
+                  onPressed: () => copyText(
+                    context,
+                    [...summaryLines, ...importedLines(_imported.value)].join('\n'),
+                  ),
                   child: Text(s.copy),
                 ),
                 FilledButton(
@@ -2644,6 +2713,22 @@ class _BookPageState extends State<BookPage> {
               if (link != null) BookSynopsis(text: link.details.summary),
               if (link?.details.genres case final genres?)
                 BookTagChips(title: s.genres, tags: genres),
+              if (link == null)
+                ValueListenableBuilder<ImportedBookDetails?>(
+                  valueListenable: _imported,
+                  builder: (context, details, _) {
+                    if (details == null || !wide && _deferImported) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        BookSynopsis(text: details.synopsis),
+                        BookTagChips(title: context.l10n.genres, tags: details.genres),
+                      ],
+                    );
+                  },
+                ),
               if (current.categories.isNotEmpty)
                 BookTagChips(
                   title: s.categories,

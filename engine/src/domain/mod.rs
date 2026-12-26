@@ -159,6 +159,18 @@ impl Default for EpubOptions {
     }
 }
 
+/// Optional, inert metadata attached to an imported copy. These fields
+/// never form an identity or imply permission to contact a provider.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportedBookDetails {
+    pub synopsis: String,
+    pub genres: Vec<String>,
+    pub publisher: String,
+    pub language: String,
+    pub series: String,
+}
+
 #[derive(Debug)]
 pub struct Manuscript {
     pub title: String,

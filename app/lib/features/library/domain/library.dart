@@ -35,6 +35,19 @@ final class BookImportFailure implements Exception {
   final Object cause;
 }
 
+/// Optional file metadata and previously stored IReader descriptions.
+typedef ImportedBookDetails = ({
+  String synopsis,
+  List<String> genres,
+  String publisher,
+  String language,
+  String series,
+});
+
+abstract interface class ImportedBookReader {
+  Future<ImportedBookDetails?> importedBookDetails(int bookId);
+}
+
 typedef Chapter = ({String title, String text});
 
 /// Offsets are UTF-16 boundaries. Several pictures can share one boundary.

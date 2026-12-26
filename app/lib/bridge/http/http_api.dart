@@ -494,6 +494,19 @@ Future<ShelfWindow> shelfWindow({
   ShelfWindow.fromJson,
 );
 
+Future<ImportedBookDetails?> importedBookDetails({
+  required String db,
+  required int bookId,
+}) async {
+  try {
+    final result = await httpApiClient.call('imported_book_details', {'bookId': bookId});
+    return result == null ? null : _one(result, ImportedBookDetails.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'imported_book_details'") rethrow;
+    return null;
+  }
+}
+
 Future<BookOrganization> bookOrganization({
   required String db,
   required int bookId,

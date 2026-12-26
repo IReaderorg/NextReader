@@ -297,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImageBookLayout dco_decode_box_autoadd_image_book_layout(dynamic raw);
 
   @protected
+  ImportedBookDetails dco_decode_box_autoadd_imported_book_details(dynamic raw);
+
+  @protected
   LeaderboardEntry dco_decode_box_autoadd_leaderboard_entry(dynamic raw);
 
   @protected
@@ -848,6 +851,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageBookLayoutState dco_decode_image_book_layout_state(dynamic raw);
+
+  @protected
+  ImportedBookDetails dco_decode_imported_book_details(dynamic raw);
 
   @protected
   KvEntry dco_decode_kv_entry(dynamic raw);
@@ -1454,6 +1460,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageBookLayout? dco_decode_opt_box_autoadd_image_book_layout(dynamic raw);
+
+  @protected
+  ImportedBookDetails? dco_decode_opt_box_autoadd_imported_book_details(
+    dynamic raw,
+  );
 
   @protected
   LeaderboardEntry? dco_decode_opt_box_autoadd_leaderboard_entry(dynamic raw);
@@ -2525,6 +2536,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ImportedBookDetails sse_decode_box_autoadd_imported_book_details(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LeaderboardEntry sse_decode_box_autoadd_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -3250,6 +3266,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageBookLayoutState sse_decode_image_book_layout_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImportedBookDetails sse_decode_imported_book_details(
     SseDeserializer deserializer,
   );
 
@@ -4078,6 +4099,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageBookLayout? sse_decode_opt_box_autoadd_image_book_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImportedBookDetails? sse_decode_opt_box_autoadd_imported_book_details(
     SseDeserializer deserializer,
   );
 
@@ -5408,6 +5434,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_imported_book_details(
+    ImportedBookDetails self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_leaderboard_entry(
     LeaderboardEntry self,
     SseSerializer serializer,
@@ -6352,6 +6384,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_image_book_layout_state(
     ImageBookLayoutState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_imported_book_details(
+    ImportedBookDetails self,
     SseSerializer serializer,
   );
 
@@ -7405,6 +7443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_image_book_layout(
     ImageBookLayout? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_imported_book_details(
+    ImportedBookDetails? self,
     SseSerializer serializer,
   );
 
