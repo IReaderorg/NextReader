@@ -175,11 +175,47 @@ mixin _ReviewDraft<T extends StatefulWidget> on State<T> {
   bool _confirming = false;
   bool _closing = false;
   bool _textEdited = false;
+  Object? _owner;
+  ModalRoute<dynamic>? _prompt;
   bool get _dirty;
   bool get _textChanged;
+  Object get _draft;
   String get _draftTitle;
   bool get _current =>
       mounted && !_closing && ModalRoute.isCurrentOf(context) == true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final services = AppServicesScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    final owner = (security, services?.reviews, services?.community);
+    _owner ??= owner;
+    // A temporary privacy cover only suspends public actions. An actual
+    // lock or replacement of the owning services ends this editor session.
+    if (_closing || (_owner == owner && security?.session.locked != true)) return;
+    _closing = true;
+    final route = ModalRoute.of(context);
+    _dismissPrompt();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  void _dismissPrompt() {
+    final prompt = _prompt;
+    _prompt = null;
+    if (prompt == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (prompt.isActive) prompt.navigator?.removeRoute(prompt);
+    });
+  }
+
+  @override
+  void dispose() {
+    _dismissPrompt();
+    super.dispose();
+  }
 
   void _typing(String _) {
     final changed = _textChanged;
@@ -188,6 +224,7 @@ mixin _ReviewDraft<T extends StatefulWidget> on State<T> {
 
   Future<bool> _confirm(String title, String detail, String action) async {
     if (_writing || _confirming || !_current) return false;
+    final draft = _draft;
     _confirming = true;
     try {
       final approved = await confirmReaderAction(
@@ -195,9 +232,14 @@ mixin _ReviewDraft<T extends StatefulWidget> on State<T> {
         title,
         detail,
         action: action,
+        onRoute: (route) {
+          _prompt = route;
+          if (!mounted || _closing) _dismissPrompt();
+        },
       );
-      return approved && _current;
+      return approved && _current && draft == _draft;
     } finally {
+      _prompt = null;
       _confirming = false;
     }
   }
@@ -215,7 +257,8 @@ mixin _ReviewDraft<T extends StatefulWidget> on State<T> {
   }
 
   Future<void> _leave() async {
-    if (await _discard() && _current) _finish();
+    final draft = _draft;
+    if (await _discard() && _current && draft == _draft) _finish();
   }
 
   void _finish([bool? result]) {
@@ -241,7 +284,7 @@ mixin _ReviewDraft<T extends StatefulWidget> on State<T> {
         _leave();
       }
     },
-    child: child,
+    child: _closing ? const SizedBox.shrink() : child,
   );
 }
 
@@ -458,6 +501,11 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
   String get _draftTitle => context.l10n.reviewBook;
 
   @override
+  Object get _draft => (
+    widget.bookId, _saved, _headline.text, _body.text, _rating, _spoiler,
+  );
+
+  @override
   bool get _textChanged =>
       _headline.text != (_saved?.headline ?? '') ||
       _body.text != (_saved?.body ?? '');
@@ -468,6 +516,7 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
       _rating != (_saved?.rating ?? 5) ||
       _spoiler != (_saved?.spoiler ?? false);
 
+  bool get _canSave => _saved == null || _dirty;
   bool get _stale => _writeError == _WriteFailure.changed;
   bool get _busy => _loading || _writing || _publishingRemote || _viewingChapter;
 
@@ -759,6 +808,7 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
 
   Future<void> _write({bool delete = false}) async {
     if (_busy || _stale || _confirming || !_current) return;
+    if (!delete && !_canSave) return;
     if (delete && (_saved == null || !await _delete(context.l10n.reviewDelete))) {
       return;
     }
@@ -971,13 +1021,13 @@ class _BookReviewsSheetState extends State<_BookReviewEditor>
               )
             else
               FilledButton.icon(
-                onPressed: _busy ? null : () => _write(),
+                onPressed: _busy || !_canSave ? null : () => _write(),
                 icon: const Icon(Icons.save_outlined),
                 label: Text(s.reviewSave),
               ),
           ],
         ),
-+        const SizedBox(height: Space.md),
+        const SizedBox(height: Space.md),
         if (_publicAllowed) ...[
           SectionHeader(
             s.communityReviews,
@@ -1065,11 +1115,17 @@ class _ChapterReviewDialogState extends State<_ChapterReviewDialog>
   String get _draftTitle => context.l10n.reviewChapter;
 
   @override
+  Object get _draft => (
+    widget.bookId, widget.chapterIndex, _saved, _note.text, _rating,
+  );
+
+  @override
   bool get _textChanged => _note.text != (_saved?.note ?? '');
 
   @override
   bool get _dirty => _textEdited || _rating != (_saved?.rating ?? 5);
 
+  bool get _canSave => _saved == null || _dirty;
   bool get _stale => _error == _WriteFailure.changed;
 
   @override
@@ -1117,6 +1173,7 @@ class _ChapterReviewDialogState extends State<_ChapterReviewDialog>
 
   Future<void> _write({bool delete = false}) async {
     if (_writing || _loading || _stale || _confirming || !_current) return;
+    if (!delete && !_canSave) return;
     if (delete && (_saved == null || !await _delete(context.l10n.reviewDeleteChapter))) {
       return;
     }
@@ -1237,7 +1294,8 @@ class _ChapterReviewDialogState extends State<_ChapterReviewDialog>
           ),
           if (!_loading && !_loadFailed)
             FilledButton(
-              onPressed: _writing ? null : _stale ? _load : () => _write(),
+              onPressed: _writing || (!_stale && !_canSave)
+                  ? null : _stale ? _load : () => _write(),
               child: Text(_stale ? s.refresh : s.save),
             ),
         ],
