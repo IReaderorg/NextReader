@@ -34,7 +34,7 @@ final class _QueueWindow {
   final scroll = ScrollController(keepScrollOffset: false);
   final search = TextEditingController();
   Timer? _typing;
-  bool _disposed = false, _busy = false;
+  bool _disposed = false, _busy = false, _opening = false;
   final actions = ValueNotifier<_QueueActions>((
     any: false, pause: 0, resume: 0, retry: 0,
     busy: false, searching: false, filtered: false, version: 0, selected: 0,
@@ -344,6 +344,61 @@ final class _QueueWindow {
     final latest = _latest(displayed.bookId);
     return latest != null && _sameJob(displayed, latest) &&
         view.position(ValueKey(displayed.bookId)) != null;
+  }
+
+  Future<void> openDetails(
+    BuildContext context,
+    DownloadJob displayed,
+    Book? artworkBook,
+    _QueuePresentation snapshot,
+  ) async {
+    if (_opening || _disposed || !watching || !context.mounted ||
+        displayed.failure == DownloadFailure.changed) return;
+    final settings = ReadingScope.maybeOf(context);
+    if (settings == null || settings.incognito) return;
+    final permitted = _permission();
+    final version = view.version;
+    bool active() => context.mounted && permitted() && !_busy &&
+        !view.selection.active && view.version == version &&
+        search.text.trim() == view.query && !settings.incognito &&
+        identical(context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier, settings);
+    bool sameRow() => !_loading && snapshot == presented &&
+        snapshot.revision == service.queue.revision && _matches(displayed);
+    if (!active()) return;
+    if (!sameRow()) {
+      onIssue(const DownloadException(DownloadIssue.stale));
+      return;
+    }
+
+    // Cover summaries can predate an edition change or be absent by choice.
+    // Resolve only the requested ID without issuing a queue command.
+    _opening = true;
+    try {
+      await openBookById(
+        context,
+        library: service.library,
+        id: displayed.bookId,
+        current: active,
+        open: (book, stillCurrent) async {
+          if (!context.mounted || !stillCurrent()) return;
+          if (!sameRow() || book.title != displayed.title ||
+              artworkBook != null && (artworkBook.id != book.id ||
+                  artworkBook.title != book.title || artworkBook.author != book.author ||
+                  artworkBook.sourceId != book.sourceId || artworkBook.isLocal != book.isLocal)) {
+            onIssue(const DownloadException(DownloadIssue.stale));
+            return;
+          }
+          await openLibraryBook(
+            context,
+            book: book,
+            library: service.library,
+            settings: settings,
+          );
+        },
+      );
+    } finally {
+      _opening = false;
+    }
   }
 
   Future<void> one(

@@ -14,6 +14,8 @@ import '../../library/domain/library.dart';
 import '../../library/domain/shelf/shelf_queries.dart';
 import '../../library/domain/shelf/shelf_selection.dart';
 import '../../library/presentation/book_cover.dart';
+import '../../library/presentation/book_lookup.dart';
+import '../../library/presentation/open_library_book.dart';
 import '../../library/presentation/selection_shortcut.dart';
 import '../../security/security_controller.dart';
 import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
@@ -623,6 +625,16 @@ class _DownloadRow extends StatelessWidget {
         minHeight: 4,
       ),
     );
+    final details = !player && !selecting && job.failure != DownloadFailure.changed &&
+        ReadingScope.maybeOf(context)?.incognito == false
+        ? IconButton(
+            tooltip: strings.bookFlowOpenDetails(job.title),
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: owner._busy
+                ? null
+                : () => owner.openDetails(context, job, book, presented()),
+          )
+        : null;
     final toggle = selecting
         ? Checkbox(
             value: selected,
@@ -699,6 +711,7 @@ class _DownloadRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!compact && details != null) details,
               if (!compact) toggle,
               if (!player && !compact) cancel,
             ],
@@ -708,6 +721,7 @@ class _DownloadRow extends StatelessWidget {
               children: [
                 Expanded(child: progress),
                 const SizedBox(width: Space.sm),
+                if (details != null) details,
                 toggle,
                 cancel,
               ],
