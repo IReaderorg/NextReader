@@ -33,6 +33,7 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
   final route = ModalRoute.of(context);
   bool current() =>
       context.mounted &&
+      route?.isActive != false &&
       identical(
         context.getInheritedWidgetOfExactType<AppServicesScope>()?.services.categoryRules,
         store,
@@ -159,27 +160,35 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
   Future<void> _edit() async {
     final store = _store;
     if (_busy || store == null) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final route = ModalRoute.of(context);
+    bool valid() => mounted && identical(store, _store) &&
+        route?.isActive != false &&
+        identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
+        security?.sealed != true && security?.coverSession == session;
+    if (!valid() || route?.isCurrent == false) return;
     setState(() => _busy = true);
     try {
       final current = await store.current();
-      if (!mounted || !identical(store, _store)) return;
+      if (!mounted || !valid() || route?.isCurrent == false) return;
       final selected = await sheet<Collection>(
         context,
         _Picker(
           store: store,
           selected: current.id,
-          current: () => mounted && identical(store, _store),
+          current: valid,
         ),
       );
-      if (!mounted || !identical(store, _store)) return;
+      if (!mounted || !valid() || route?.isCurrent == false) return;
       final result = selected == null || selected.id == current.id
           ? current
           : await store.choose(current.id, selected.id);
-      if (mounted && identical(store, _store)) {
+      if (mounted && valid()) {
         setState(() => _current = result);
       }
     } catch (_) {
-      if (mounted && identical(store, _store)) {
+      if (mounted && valid() && route?.isCurrent != false) {
         notify(context, context.l10n.filingChanged);
         await _load();
       }
@@ -230,6 +239,10 @@ class _Picker extends StatefulWidget {
 
 class _PickerState extends State<_Picker> {
   final _items = <Collection>[];
+  final _query = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  String _term = '';
+  bool _filterAvailable = false;
   static const _page = 50;
   var _busy = false, _more = true, _failed = false;
   bool _changed = false;
@@ -238,6 +251,20 @@ class _PickerState extends State<_Picker> {
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _filter(String value) {
+    final next = value.trim().toLowerCase();
+    if (next == _term) return;
+    setState(() => _term = next);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _load() async {
@@ -257,13 +284,15 @@ class _PickerState extends State<_Picker> {
       final page = await widget.store.page(_items.length - overlap, _page);
       if (!mounted || widget.current?.call() == false) return;
       final ids = {for (final item in _items) item.id};
-      if ((overlap != 0 && (page.isEmpty || page.first.id != _items.last.id)) ||
-          page.skip(overlap).any((item) => !ids.add(item.id))) {
+      if ((overlap != 0 && (page.isEmpty || page.first.id != _items.last.id ||
+              page.first.name != _items.last.name)) ||
+          page.skip(overlap).any((item) => item.id <= 0 || !ids.add(item.id))) {
         _changed = true;
         return;
       }
       _items.addAll(page.skip(overlap));
       _more = page.length == _page;
+      _filterAvailable = _filterAvailable || _items.length > 10 || _more;
     } catch (_) {
       _failed = true;
     } finally {
@@ -291,26 +320,45 @@ class _PickerState extends State<_Picker> {
         : widget.title == null
         ? s.filingDefaultChoice
         : s.filingChoose(widget.title!);
-    final options = [
+    final system = [
       if (widget.count == 0) const Collection(-1, ''),
       const Collection(0, ''),
-      ..._items,
     ];
-    return ListView.builder(
+    final matches = _term.isEmpty
+        ? _items
+        : _items.where((item) => item.name.toLowerCase().contains(_term))
+            .toList(growable: false);
+    final optionCount = system.length + matches.length;
+    final list = ListView.builder(
+      controller: _scroll,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       shrinkWrap: true,
       padding: Space.sheet,
-      itemCount: options.length + 1 + (_more ? 1 : 0),
+      itemCount: optionCount + 1 + (_more ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.all(Space.md),
-            child: Semantics(
-              header: true,
-              child: Text(heading, style: Theme.of(context).textTheme.titleLarge),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(heading, style: Theme.of(context).textTheme.titleLarge),
+                ),
+                if (_term.isNotEmpty && !_changed)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      s.bookFlowCategoryMatches(matches.length, _items.length),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+              ],
             ),
           );
         }
-        if (index > options.length) {
+        if (index > optionCount) {
           if (_changed) {
             return Column(
               children: [
@@ -326,7 +374,9 @@ class _PickerState extends State<_Picker> {
                   child: Text(_failed ? s.retry : s.more),
                 );
         }
-        final category = options[index - 1];
+        final category = index <= system.length
+            ? system[index - 1]
+            : matches[index - system.length - 1];
         final selected = category.id == widget.selected;
         return ListTile(
           key: ValueKey(category.id),
@@ -336,13 +386,48 @@ class _PickerState extends State<_Picker> {
           ),
           title: MetadataLabel(_label(s, category), maxLines: 2),
           onTap: _changed ? null : () {
-            if (!_changed && widget.current?.call() != false &&
+            if (!_changed && (category.id <= 0 || _items.contains(category)) &&
+                widget.current?.call() != false &&
                 ModalRoute.isCurrentOf(context) == true) {
               Navigator.pop(context, category);
             }
           },
         );
       },
+    );
+    if (!_filterAvailable) return list;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: TextField(
+            controller: _query,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.search,
+            onChanged: _filter,
+            decoration: InputDecoration(
+              labelText: s.bookFlowFilterLoadedCategories,
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _query,
+                builder: (_, input, _) => input.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: s.clearSearch,
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () {
+                          _query.clear();
+                          _filter('');
+                        },
+                      ),
+              ),
+            ),
+          ),
+        ),
+        Flexible(child: list),
+      ],
     );
   }
 }

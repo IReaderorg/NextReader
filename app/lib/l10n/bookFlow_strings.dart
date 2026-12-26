@@ -350,4 +350,97 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.migrationClear',
     'Clear filters to review the whole book',
   );
+
+  String get bookFlowRuleDiscard => _text(
+    'bookFlow.ruleDiscard',
+    'Discard unsaved rule changes?',
+  );
+
+  String get bookFlowRuleDraft => _text(
+    'bookFlow.ruleDraft',
+    'Your draft',
+  );
+
+  String get bookFlowRuleCurrent => _text(
+    'bookFlow.ruleCurrent',
+    'Saved rule',
+  );
+
+  String get bookFlowRuleConflict => _text(
+    'bookFlow.ruleConflict',
+    'This rule changed. Load the latest version to compare it with your draft before saving.',
+  );
+
+  String get bookFlowRuleMissing => _text(
+    'bookFlow.ruleMissing',
+    'This rule is no longer available. Your draft is still shown here.',
+  );
+
+  String get bookFlowRuleReload => _text(
+    'bookFlow.ruleReload',
+    'Load latest rule',
+  );
+
+  String get bookFlowFilterLoadedCategories => _text(
+    'bookFlow.filterLoadedCategories',
+    'Filter loaded categories',
+  );
+
+  String bookFlowCategoryMatches(int matches, int loaded) => _text(
+    'bookFlow.categoryMatches',
+    '{0} of {1} loaded categories match',
+    [formatNumber(matches), formatNumber(loaded)],
+  );
+
+  String bookFlowPendingCategories(int count) => _text(
+    'bookFlow.pendingCategories',
+    'Pending category changes ({0})',
+    [formatNumber(count)],
+  );
+
+  String get bookFlowDiscardCategories => _text(
+    'bookFlow.discardCategories',
+    'Your pending category changes will be lost. Saved assignments will stay unchanged.',
+  );
+
+  String bookFlowMixedCategory(int included, int selected) => _text(
+    'bookFlow.mixedCategory',
+    'Already assigned to {0} of {1} selected books',
+    [formatNumber(included), formatNumber(selected)],
+  );
+
+  String get bookFlowFilingChanged => _text(
+    'bookFlow.filingChanged',
+    'The library changed. Review your pending assignments again before applying.',
+  );
+
+  String get bookFlowSearchRules => _text(
+    'bookFlow.searchRules',
+    'Search categories and rules',
+  );
+
+  String get bookFlowCreateAndFile => _text(
+    'bookFlow.createAndFile',
+    'Creating a category adds this book to it immediately.',
+  );
+
+  String get bookFlowCategoryUnavailable => _text(
+    'bookFlow.categoryUnavailable',
+    'Category changed or removed. Undo this pending change to continue.',
+  );
+
+  String get bookFlowFilingAlreadySaved => _text(
+    'bookFlow.filingAlreadySaved',
+    'Already saved',
+  );
+
+  String get bookFlowRulesScope => _text(
+    'bookFlow.rulesScope',
+    'All enabled rules will add matching books to their categories. Counts show current membership. The number of new assignments is available after applying.',
+  );
+
+  String get bookFlowRulesChanged => _text(
+    'bookFlow.rulesChanged',
+    'The enabled rules changed. Review the updated list before applying.',
+  );
 }

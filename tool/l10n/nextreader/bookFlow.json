@@ -388,5 +388,113 @@
     "es": "Quitar filtros para revisar todo el libro",
     "fa": "برای مرور کل کتاب فیلترها را پاک کنید",
     "ar": "امسح عوامل التصفية لمراجعة الكتاب بالكامل"
+  },
+  "bookFlow.ruleDiscard": {
+    "en": "Discard unsaved rule changes?",
+    "es": "¿Descartar los cambios sin guardar de la regla?",
+    "fa": "تغییرات ذخیره‌نشدهٔ قانون کنار گذاشته شوند؟",
+    "ar": "هل تريد تجاهل تغييرات القاعدة غير المحفوظة؟"
+  },
+  "bookFlow.ruleDraft": {
+    "en": "Your draft",
+    "es": "Tu borrador",
+    "fa": "پیش‌نویس شما",
+    "ar": "مسودتك"
+  },
+  "bookFlow.ruleCurrent": {
+    "en": "Saved rule",
+    "es": "Regla guardada",
+    "fa": "قانون ذخیره‌شده",
+    "ar": "القاعدة المحفوظة"
+  },
+  "bookFlow.ruleConflict": {
+    "en": "This rule changed. Load the latest version to compare it with your draft before saving.",
+    "es": "La regla cambió. Carga la versión más reciente para compararla con tu borrador antes de guardar.",
+    "fa": "این قانون تغییر کرده است. پیش از ذخیره، آخرین نسخه را بارگیری و با پیش‌نویس خود مقایسه کنید.",
+    "ar": "تغيّرت هذه القاعدة. حمّل الإصدار الأحدث لمقارنته بمسودتك قبل الحفظ."
+  },
+  "bookFlow.ruleMissing": {
+    "en": "This rule is no longer available. Your draft is still shown here.",
+    "es": "Esta regla ya no está disponible. Tu borrador sigue aquí.",
+    "fa": "این قانون دیگر در دسترس نیست. پیش‌نویس شما همچنان اینجا نمایش داده می‌شود.",
+    "ar": "لم تعد هذه القاعدة متاحة. لا تزال مسودتك معروضة هنا."
+  },
+  "bookFlow.ruleReload": {
+    "en": "Load latest rule",
+    "es": "Cargar la última versión",
+    "fa": "بارگیری آخرین نسخهٔ قانون",
+    "ar": "تحميل أحدث إصدار للقاعدة"
+  },
+  "bookFlow.filterLoadedCategories": {
+    "en": "Filter loaded categories",
+    "es": "Filtrar categorías cargadas",
+    "fa": "پالایش دسته‌های بارگیری‌شده",
+    "ar": "تصفية الفئات المحمّلة"
+  },
+  "bookFlow.categoryMatches": {
+    "en": "{0} of {1} loaded categories match",
+    "es": "Coinciden {0} de {1} categorías cargadas",
+    "fa": "از {1} دستهٔ بارگیری‌شده، {0} مورد مطابق است",
+    "ar": "تطابق البحث {0} من أصل {1} فئة محمّلة"
+  },
+  "bookFlow.pendingCategories": {
+    "en": "Pending category changes ({0})",
+    "es": "Cambios de categoría pendientes ({0})",
+    "fa": "تغییرات در انتظار ذخیرهٔ دسته‌ها ({0})",
+    "ar": "تغييرات الفئات المعلّقة ({0})"
+  },
+  "bookFlow.discardCategories": {
+    "en": "Your pending category changes will be lost. Saved assignments will stay unchanged.",
+    "es": "Se perderán los cambios pendientes. Se mantendrán las asignaciones guardadas.",
+    "fa": "تغییرات ذخیره‌نشدهٔ دسته‌ها از دست می‌روند. دسته‌بندی‌های ذخیره‌شده تغییری نمی‌کنند.",
+    "ar": "ستفقد تغييرات الفئات المعلّقة. ستبقى التعيينات المحفوظة كما هي."
+  },
+  "bookFlow.mixedCategory": {
+    "en": "Already assigned to {0} of {1} selected books",
+    "es": "Ya asignada a {0} de los {1} libros seleccionados",
+    "fa": "از {1} کتاب انتخاب‌شده، {0} کتاب در این دسته است",
+    "ar": "مُعيّنة بالفعل إلى {0} من أصل {1} كتابًا محددًا"
+  },
+  "bookFlow.filingChanged": {
+    "en": "The library changed. Review your pending assignments again before applying.",
+    "es": "La biblioteca cambió. Revisa las asignaciones pendientes antes de aplicarlas.",
+    "fa": "کتابخانه تغییر کرده است. پیش از اعمال، دسته‌بندی‌های در انتظار را دوباره مرور کنید.",
+    "ar": "تغيّرت المكتبة. راجع التعيينات المعلّقة مجددًا قبل تطبيقها."
+  },
+  "bookFlow.searchRules": {
+    "en": "Search categories and rules",
+    "es": "Buscar categorías y reglas",
+    "fa": "جست‌وجو در دسته‌ها و قوانین",
+    "ar": "البحث في الفئات والقواعد"
+  },
+  "bookFlow.createAndFile": {
+    "en": "Creating a category adds this book to it immediately.",
+    "es": "Al crear una categoría, este libro se añade a ella de inmediato.",
+    "fa": "با ایجاد دسته، این کتاب بلافاصله به آن افزوده می‌شود.",
+    "ar": "عند إنشاء فئة سيُضاف هذا الكتاب إليها فورًا."
+  },
+  "bookFlow.categoryUnavailable": {
+    "en": "Category changed or removed. Undo this pending change to continue.",
+    "es": "La categoría cambió o se eliminó. Deshaz este cambio pendiente para continuar.",
+    "fa": "دسته تغییر کرده یا حذف شده است. برای ادامه این تغییر را لغو کنید.",
+    "ar": "تغيّرت الفئة أو حُذفت. تراجع عن هذا التغيير المعلّق للمتابعة."
+  },
+  "bookFlow.filingAlreadySaved": {
+    "en": "Already saved",
+    "es": "Ya guardado",
+    "fa": "قبلاً ذخیره شده است",
+    "ar": "محفوظ بالفعل"
+  },
+  "bookFlow.rulesScope": {
+    "en": "All enabled rules will add matching books to their categories. Counts show current membership. The number of new assignments is available after applying.",
+    "es": "Todas las reglas activas añadirán los libros que coincidan a sus categorías. Las cifras indican cuántos libros hay ahora. Tras aplicar las reglas verás cuántas asignaciones se añadieron.",
+    "fa": "همهٔ قوانین فعال، کتاب‌های مطابق را به دسته‌های خود اضافه می‌کنند. اعداد، تعداد فعلی کتاب‌های هر دسته هستند. تعداد موارد جدید پس از اعمال نمایش داده می‌شود.",
+    "ar": "ستضيف كل القواعد المفعّلة الكتب المطابقة إلى فئاتها. تبيّن الأعداد عضوية الفئات الحالية. سيظهر عدد التعيينات الجديدة بعد التطبيق."
+  },
+  "bookFlow.rulesChanged": {
+    "en": "The enabled rules changed. Review the updated list before applying.",
+    "es": "Las reglas activas cambiaron. Revisa la lista actualizada antes de aplicarlas.",
+    "fa": "قوانین فعال تغییر کرده‌اند. پیش از اعمال، فهرست به‌روزشده را مرور کنید.",
+    "ar": "تغيّرت القواعد المفعّلة. راجع القائمة المحدّثة قبل التطبيق."
   }
 }

@@ -123,85 +123,239 @@ Future<ShelfCategoryEdits?> editShelfCategories(
   BuildContext context,
   Map<Collection, int> memberships,
   Set<int> selected,
-) {
-  final edits = ShelfCategoryEdits(selected, {
-    for (final e in memberships.entries) e.key.id: e.value,
-  });
-  final groups = memberships.keys.toList(growable: false);
-  var dismissed = false;
-  return sheet<ShelfCategoryEdits>(
-    context,
-    StatefulBuilder(
-      builder: (context, rebuild) {
-        final s = context.l10n;
-        void finish(ShelfCategoryEdits? result) {
-          if (dismissed || ModalRoute.of(context)?.isCurrent != true) return;
-          dismissed = true;
-          Navigator.pop(context, result);
-        }
+) => sheet<ShelfCategoryEdits>(
+  context,
+  _ShelfCategorySheet(
+    memberships: memberships,
+    selectedCount: selected.length,
+    edits: ShelfCategoryEdits(selected, {
+      for (final entry in memberships.entries) entry.key.id: entry.value,
+    }),
+  ),
+  enableDrag: false,
+);
 
-        final actions = Wrap(
-          spacing: Space.sm,
-          alignment: WrapAlignment.end,
-          children: [
-            TextButton(onPressed: () => finish(null), child: Text(s.cancel)),
-            FilledButton(
-              onPressed: edits.changed ? () => finish(edits) : null,
-              child: Text(s.apply),
-            ),
-          ],
-        );
-        return Padding(
-          padding: Space.sheet,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final pinActions = box.maxHeight >=
-                  MediaQuery.textScalerOf(context).scale(16) * 12;
-              final list = ListView.builder(
-                shrinkWrap: true,
-                itemCount: groups.length + (pinActions ? 1 : 2),
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return ListTile(
-                      title: Text(
-                        s.editCategory,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      subtitle: Text(
-                        MaterialLocalizations.of(context)
-                            .selectedRowCountTitle(selected.length),
-                      ),
-                    );
-                  }
-                  if (index > groups.length) return actions;
-                  final group = groups[index - 1];
-                  return CheckboxListTile(
-                    key: ValueKey(group.id),
-                    title: MetadataLabel(group.name, maxLines: 2),
-                    value: edits.value(group.id),
-                    tristate: true,
-                    onChanged: (_) {
-                      if (!dismissed) rebuild(() => edits.toggle(group.id));
-                    },
-                  );
-                },
-              );
-              if (!pinActions) return list;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Flexible(child: list),
-                  const Divider(),
-                  actions,
-                ],
-              );
+class _ShelfCategorySheet extends StatefulWidget {
+  const _ShelfCategorySheet({
+    required this.memberships,
+    required this.selectedCount,
+    required this.edits,
+  });
+
+  final Map<Collection, int> memberships;
+  final int selectedCount;
+  final ShelfCategoryEdits edits;
+
+  @override
+  State<_ShelfCategorySheet> createState() => _ShelfCategorySheetState();
+}
+
+class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
+  final _query = TextEditingController();
+  final _scroll = ScrollController();
+  late final _groups = widget.memberships.keys.toList(growable: false);
+  late final _names = [for (final group in _groups) group.name.toLowerCase()];
+  final _pending = <Collection, bool?>{};
+  List<Collection>? _filtered;
+  bool _pendingOnly = false;
+  bool _leaving = false;
+
+  bool get _active =>
+      mounted && !_leaving && ModalRoute.isCurrentOf(context) == true;
+
+  bool get _canApply {
+    if (!widget.edits.changed) return false;
+    if (_pendingOnly || _filtered == null) return true;
+    final term = _query.text.trim().toLowerCase();
+    return _pending.keys.every((group) => group.name.toLowerCase().contains(term));
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _search(String text) {
+    final term = text.trim().toLowerCase();
+    setState(() {
+      _pendingOnly = false;
+      _filtered = term.isEmpty
+          ? null
+          : [
+              for (var i = 0; i < _groups.length; i++)
+                if (_names[i].contains(term)) _groups[i],
+            ];
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _toggle(Collection group) {
+    if (!_active) return;
+    setState(() {
+      // The domain edit owns the mixed → all → none → mixed cycle.
+      final before = _pending.putIfAbsent(
+        group,
+        () => widget.edits.value(group.id),
+      );
+      widget.edits.toggle(group.id);
+      if (before == widget.edits.value(group.id)) _pending.remove(group);
+      if (_pending.isEmpty) _pendingOnly = false;
+    });
+  }
+
+  Future<void> _cancel() async {
+    if (!_active) return;
+    _leaving = true;
+    if (widget.edits.changed) {
+      final s = context.l10n;
+      final discard = await confirmReaderAction(
+        context,
+        s.providerDiscard,
+        s.bookFlowDiscardCategories,
+        action: s.bookFlowDiscardDraft,
+      );
+      if (!mounted) return;
+      if (!discard || ModalRoute.isCurrentOf(context) != true) {
+        _leaving = false;
+        return;
+      }
+    }
+    Navigator.pop(context);
+  }
+
+  void _apply() {
+    if (!_active || !_canApply) return;
+    _leaving = true;
+    Navigator.pop(context, widget.edits);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final groups = _pendingOnly
+        ? _pending.keys.toList(growable: false)
+        : _filtered ?? _groups;
+    final actions = Wrap(
+      spacing: Space.sm,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (_pending.isNotEmpty)
+          FilterChip(
+            selected: _pendingOnly,
+            label: Text(s.bookFlowPendingCategories(_pending.length)),
+            onSelected: (value) {
+              if (!_active) return;
+              FocusScope.of(context).unfocus();
+              setState(() => _pendingOnly = value);
+              if (_scroll.hasClients) _scroll.jumpTo(0);
             },
           ),
-        );
+        TextButton(onPressed: _cancel, child: Text(s.cancel)),
+        FilledButton(
+          onPressed: _canApply ? _apply : null,
+          child: Text(s.apply),
+        ),
+      ],
+    );
+    return PopScope<ShelfCategoryEdits>(
+      canPop: !widget.edits.changed,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _cancel();
       },
-    ),
-  );
+      child: Padding(
+        padding: Space.sheet,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final pinActions = box.maxHeight >=
+                MediaQuery.textScalerOf(context).scale(16) * 15;
+            final list = ListView.builder(
+              controller: _scroll,
+              shrinkWrap: true,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              itemCount: groups.length + (pinActions ? 1 : 2),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        title: Text(
+                          s.editCategory,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        subtitle: Text(
+                          MaterialLocalizations.of(context)
+                              .selectedRowCountTitle(widget.selectedCount),
+                        ),
+                      ),
+                      if (_groups.length > 6 && !_pendingOnly)
+                        TextField(
+                          controller: _query,
+                          onChanged: _search,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            labelText: s.categorySearch,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _query.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: s.clearSearch,
+                                    icon: const Icon(Icons.clear_rounded),
+                                    onPressed: () {
+                                      _query.clear();
+                                      _search('');
+                                    },
+                                  ),
+                          ),
+                        ),
+                      if (groups.isEmpty)
+                        Semantics(
+                          liveRegion: true,
+                          child: Padding(
+                            padding: const EdgeInsets.all(Space.lg),
+                            child: Text(s.noResultsFound),
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                if (index > groups.length) return actions;
+                final group = groups[index - 1];
+                final value = widget.edits.value(group.id);
+                return CheckboxListTile(
+                  key: ValueKey(group.id),
+                  title: MetadataLabel(group.name, maxLines: 2),
+                  subtitle: value == null
+                      ? Text(s.bookFlowMixedCategory(
+                          widget.memberships[group]!,
+                          widget.selectedCount,
+                        ))
+                      : null,
+                  value: value,
+                  selected: _pending.containsKey(group),
+                  tristate: true,
+                  onChanged: (_) => _toggle(group),
+                );
+              },
+            );
+            if (!pinActions) return list;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(child: list),
+                const Divider(),
+                actions,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 Future<Collection?> chooseUpdateCategory(

@@ -12,8 +12,12 @@ import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/category_rules.dart';
 import '../domain/library.dart';
+import '../domain/shelf/shelf_mutations.dart';
+import '../domain/shelf/shelf_queries.dart';
 import '../domain/shelf/shelf_view.dart';
 import 'category_labels.dart';
+
+part 'category_rule_dialog.dart';
 
 class CollectionsSheet extends StatefulWidget {
   const CollectionsSheet({
@@ -37,7 +41,7 @@ typedef _Message = String Function(AppStrings);
 /// View data for one repository result. Filtering never changes the order
 /// snapshot used by the engine's compare-and-set operation.
 final class _Overview {
-  _Overview(this.data, this.order, {required bool filing}) {
+  _Overview(this.data, this.order, {required bool filing, this.revision}) {
     if (filing) return;
     for (final rule in data.rules) {
       (rules[rule.categoryId] ??= []).add(rule);
@@ -47,6 +51,8 @@ final class _Overview {
 
   final CategoryOverview data;
   final CategoryOrder? order;
+  final String? revision;
+  late final byId = {for (final row in data.categories) row.category.id: row};
   final rules = <int, List<CategoryAutoRule>>{};
   int active = 0;
   final filed = <int, bool>{};
@@ -55,15 +61,21 @@ final class _Overview {
     for (final entry in data.categories) entry.category.name.toLowerCase(),
   ];
   String? _query;
+  AppStrings? _language;
   List<CategoryEntry>? _matches;
 
-  List<CategoryEntry> matching(String query) {
+  List<CategoryEntry> matching(String query, AppStrings strings) {
     if (query.isEmpty) return data.categories;
-    if (query == _query) return _matches!;
+    if (query == _query && identical(_language, strings)) return _matches!;
     _query = query;
+    _language = strings;
     return _matches = [
       for (var i = 0; i < _names.length; i++)
-        if (_names[i].contains(query)) data.categories[i],
+        if (_names[i].contains(query) ||
+            rules[data.categories[i].category.id]?.any(
+              (rule) => rule.summary(strings).toLowerCase().contains(query),
+            ) == true)
+          data.categories[i],
     ];
   }
 }
@@ -75,8 +87,11 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
   Timer? _typing;
   String _query = '';
   bool _searching = false;
+  bool _reviewing = false;
+  final _pending = <int, ({Collection category, bool value})>{};
   late CategoryRulesStore _store;
   SecurityController? _security;
+  int? _session;
   Object _owner = Object();
   Future<_Overview>? _overview;
   bool _busy = false;
@@ -89,6 +104,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       mounted &&
       source != null &&
       identical(source, _overview) &&
+      _session == _security?.coverSession &&
       _security?.sealed != true;
 
   bool _canAct(Future<_Overview>? source) =>
@@ -121,6 +137,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
         _overview != null &&
         identical(store, _store) &&
         identical(security, _security) &&
+        _session == security?.coverSession &&
         security?.sealed != true) {
       return;
     }
@@ -128,11 +145,14 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     _owner = Object();
     _store = store;
     _security = security;
+    _session = security?.coverSession;
     _busy = false;
     _message = null;
     _failedFiling = null;
     _typing?.cancel();
     _searching = false;
+    _pending.clear();
+    _reviewing = false;
     _query = '';
     _name.clear();
     _search.clear();
@@ -143,6 +163,17 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     final store = _store;
     final owner = _owner;
     final id = widget.bookId;
+    if (id != null && widget.library is ShelfMutations) {
+      final review = await widget.library.reviewShelfFiling([id]);
+      return _Overview((
+        categories: [
+          for (final entry in review.memberships.entries)
+            (category: entry.key, memberCount: entry.value, checked: entry.value > 0),
+        ],
+        rules: const [],
+        smartCounts: const {},
+      ), null, filing: true, revision: review.revision);
+    }
     final data = await store.overview(bookId: id);
     CategoryOrder? order;
     if (id == null && store is CategoryOrderStore && mounted && owner == _owner) {
@@ -206,6 +237,70 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
 
   void _top() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _reviewChanges(bool show) {
+    if (!_canAct(_overview)) return;
+    _typing?.cancel();
+    _top();
+    setState(() {
+      _searching = false;
+      _search.clear();
+      _query = '';
+      _reviewing = show;
+    });
+  }
+
+  Future<void> _discardChanges(Future<_Overview> source) async {
+    if (!_canAct(source)) return;
+    final s = context.l10n;
+    final discard = await confirmReaderAction(
+      context,
+      s.providerDiscard,
+      s.bookFlowDiscardCategories,
+      action: s.bookFlowDiscardDraft,
+      onRoute: (route) => _watch(source, route),
+    );
+    if (_owns(source)) _dialog = null;
+    if (discard && _canAct(source)) Navigator.pop(context);
+  }
+
+  Future<void> _file(Future<_Overview> source, _Overview view) async {
+    final id = widget.bookId;
+    final revision = view.revision;
+    final repo = widget.library;
+    if (!_reviewing || _searching || _pending.isEmpty || !_canAct(source) ||
+        id == null || revision == null || repo is! ShelfMutations) return;
+    final added = <int>[], removed = <int>[];
+    for (final change in _pending.values) {
+      final row = view.byId[change.category.id];
+      if (row == null || row.category.name != change.category.name) return;
+      if (row.checked != change.value) {
+        (change.value ? added : removed).add(change.category.id);
+      }
+    }
+    await _update(
+      source,
+      () async {
+        if (added.isNotEmpty || removed.isNotEmpty) {
+          await (repo as ShelfMutations).changeShelfCategories(
+            [id], added, removed, revision: revision,
+          );
+        }
+        if (!_owns(source)) return;
+        _pending.clear();
+        _reviewing = false;
+        final route = ModalRoute.of(context);
+        if (route?.isCurrent == true) {
+          Navigator.pop(context);
+        } else if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      },
+      failure: (s) => s.categoryRuleSelectionFailed,
+      reload: false,
+      reloadOnError: true,
+    );
   }
 
   void _toggleSearch(bool show) {
@@ -283,7 +378,9 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       _failed = true;
       _failedFiling = filing;
       if (filing == null) _top();
-      _message = error is CategoryRuleFailure &&
+      _message = error is StaleShelf
+          ? (s) => s.bookFlowFilingChanged
+          : error is CategoryRuleFailure &&
               !(reloadOnError && error.issue == CategoryRuleIssue.conflict)
           ? error.issue.message
           : failure ?? (s) => s.categoryRuleChangeFailed;
@@ -339,6 +436,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     final store = _store;
     final result = await showDialog<_Edit>(
       context: context,
+      barrierDismissible: false,
       builder: (context) {
         _watch(source, ModalRoute.of(context)!);
         return _AutoRuleDialog(
@@ -363,21 +461,97 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     });
   }
 
-  Future<void> _apply(Future<_Overview> source) => _update(source, () async {
-    final report = await _store.applyRules();
-    if (!_owns(source)) return;
-    _message = (s) => report.assigned == 0
-        ? s.categoryRuleNoChanges
-        : s.categoryRuleApplied(report.assigned, report.rulesEvaluated);
-  }, failure: (s) => s.categoryRuleApplyFailed);
+  Future<void> _apply(Future<_Overview> source, _Overview view) async {
+    if (!_canAct(source) || _searching || view.active == 0) return;
+    final rules = view.data.rules.where((rule) => rule.enabled).toList();
+    if (rules.any((rule) => !view.byId.containsKey(rule.categoryId))) {
+      setState(() {
+        _failed = true;
+        _message = (s) => s.bookFlowRulesChanged;
+        _overview = _load();
+      });
+      return;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        _watch(source, ModalRoute.of(context)!);
+        final s = context.l10n;
+        return AlertDialog(
+          title: Text(s.categoryRuleApply(rules.length)),
+          content: SizedBox(
+            width: Space.rail,
+            height: MediaQuery.sizeOf(context).height * .45,
+            child: ListView.builder(
+              itemCount: rules.length + 1,
+              itemBuilder: (_, index) {
+                if (index == 0) return Text(s.bookFlowRulesScope);
+                final rule = rules[index - 1];
+                final row = view.byId[rule.categoryId]!;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.categoryRuleSmartCount(row.category.name, row.memberCount)),
+                  subtitle: Text(rule.summary(s)),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(s.apply),
+            ),
+          ],
+        );
+      },
+    );
+    if (_owns(source)) _dialog = null;
+    if (approved != true || !_canAct(source) || _searching) return;
+    final store = _store;
+    await _update(source, () async {
+      // applyRules operates on every enabled rule. Check the reviewed set
+      // again because that operation accepts neither IDs nor a revision.
+      final latest = await store.overview();
+      if (!_owns(source) || ModalRoute.isCurrentOf(context) != true) return;
+      final names = {for (final row in latest.categories) row.category.id: row.category.name};
+      final enabled = {for (final rule in latest.rules) if (rule.enabled) rule.id: rule};
+      if (enabled.length != rules.length || rules.any((rule) {
+        final saved = enabled[rule.id];
+        return saved == null || saved.updatedAtMs != rule.updatedAtMs ||
+            saved.categoryId != rule.categoryId || saved.kind != rule.kind ||
+            saved.value != rule.value ||
+            names[rule.categoryId] != view.byId[rule.categoryId]?.category.name;
+      })) {
+        _failed = true;
+        _message = (s) => s.bookFlowRulesChanged;
+        return;
+      }
+      final report = await store.applyRules();
+      if (!_owns(source)) return;
+      _message = (s) => report.assigned == 0
+          ? s.categoryRuleNoChanges
+          : s.categoryRuleApplied(report.assigned, report.rulesEvaluated);
+    }, failure: (s) => s.categoryRuleApplyFailed, reloadOnError: true);
+  }
 
-  Widget _toolbar(AppStrings strings, int count) {
+  Widget _toolbar(AppStrings strings, int count, {VoidCallback? apply}) {
     final compact = MediaQuery.sizeOf(context).width < 360 ||
         MediaQuery.textScalerOf(context).scale(14) > 20;
     void finish() {
-      if (_canAct(_overview)) Navigator.pop(context);
+      if (_pending.isNotEmpty) {
+        _reviewChanges(true);
+      } else if (_canAct(_overview)) {
+        Navigator.pop(context);
+      }
     }
 
+    final pending = strings.bookFlowPendingCategories(_pending.length);
+    final action = _reviewing ? strings.apply : _pending.isEmpty ? strings.done : pending;
+    final submit = _busy ? null : _reviewing ? apply : finish;
     return Padding(
       padding: Space.gutter,
       child: Row(
@@ -396,7 +570,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 textInputAction: TextInputAction.search,
                 onChanged: (text) => _filter(text, count),
                 decoration: InputDecoration(
-                  hintText: strings.categorySearch,
+                  hintText: widget.bookId == null ? strings.bookFlowSearchRules : strings.categorySearch,
                   counterText: '',
                   suffixIcon: IconButton(
                     tooltip: strings.clearSearch,
@@ -410,11 +584,19 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               ),
             ),
           ] else ...[
+            if (_reviewing)
+              IconButton(
+                tooltip: strings.back,
+                onPressed: _busy ? null : () => _reviewChanges(false),
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
             Expanded(
               child: Semantics(
                 header: true,
                 child: Text(
-                  widget.bookId == null
+                  _reviewing || _pending.isNotEmpty
+                      ? pending
+                      : widget.bookId == null
                       ? strings.categories
                       : strings.categoryRuleOrganize,
                   style: Theme.of(context).textTheme.titleLarge,
@@ -423,22 +605,24 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 ),
               ),
             ),
-            if (count > 0)
+            if (count > 0 && !_reviewing)
               IconButton(
                 icon: const Icon(Icons.search_rounded),
-                tooltip: strings.categorySearch,
+                tooltip: widget.bookId == null ? strings.bookFlowSearchRules : strings.categorySearch,
                 onPressed: _busy ? null : () => _toggleSearch(true),
               ),
-            if (compact)
+            if (compact || (!_reviewing && _pending.isNotEmpty))
               IconButton(
-                tooltip: strings.done,
-                onPressed: _busy ? null : finish,
-                icon: const Icon(Icons.done_rounded),
+                tooltip: action,
+                onPressed: submit,
+                icon: Icon(_pending.isNotEmpty && !_reviewing
+                    ? Icons.fact_check_outlined
+                    : Icons.done_rounded),
               )
             else
               TextButton(
-                onPressed: _busy ? null : finish,
-                child: Text(strings.done),
+                onPressed: submit,
+                child: Text(action),
               ),
           ],
         ],
@@ -461,27 +645,40 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
         final data = view?.data;
         final order = _searching ? null : view?.order;
         final busy = _busy || snapshot.connectionState != ConnectionState.done;
-        final categories = view?.matching(_query) ?? const <CategoryEntry>[];
+        final categories = view?.matching(_query, strings) ?? const <CategoryEntry>[];
+        final pending = _reviewing ? _pending.values.toList(growable: false) : null;
+        final missing = pending != null && pending.any((change) =>
+            view?.byId[change.category.id]?.category.name != change.category.name);
+        final smartMatches = [
+          if (id == null && data != null)
+            for (final smart in SmartCategory.values)
+              if (_query.isEmpty || smart.label(strings).toLowerCase().contains(_query))
+                smart,
+        ];
         final active = view?.active ?? 0;
         final filter = _query;
         final searching = _searching;
+        final reviewing = _reviewing;
         bool current() =>
             !busy &&
             _canAct(source) &&
             searching == _searching &&
+            reviewing == _reviewing &&
             filter == _query &&
             _typing?.isActive != true;
 
         final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!_searching) ...[
+            if (!_searching && !_reviewing) ...[
               TextField(
                 controller: _name,
                 maxLength: 80,
                 onSubmitted: busy ? null : (_) => _create(source),
                 decoration: InputDecoration(
                   hintText: strings.categoryRuleNewCategory,
+                  helperText: view?.revision != null ? strings.bookFlowCreateAndFile : null,
+                  helperMaxLines: 3,
                   counterText: '',
                   suffixIcon: ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _name,
@@ -539,7 +736,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
             if (snapshot.hasError) ...[
               Text(strings.categoryRuleLoadFailed),
               TextButton(onPressed: _refresh, child: Text(strings.tryAgain)),
-            ] else if (!busy && _searching && categories.isEmpty) ...[
+            ] else if (!busy && _searching && categories.isEmpty && smartMatches.isEmpty) ...[
               ListTile(title: Text(strings.noResultsFound)),
               if (_name.text.trim().isEmpty && filter.isNotEmpty)
                 TextButton.icon(
@@ -557,7 +754,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.sm),
                 child: FilledButton.tonalIcon(
-                  onPressed: busy ? null : () => _apply(source),
+                  onPressed: busy ? null : () => _apply(source, view!),
                   icon: const Icon(Icons.auto_fix_high_rounded),
                   label: Text(strings.categoryRuleApply(active)),
                 ),
@@ -576,37 +773,47 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               ),
           ],
         );
-        final footer = Column(
+        final heading = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (id == null && data != null && !_searching) ...[
-              const SizedBox(height: Space.sm),
-              SectionHeader(strings.categoryRuleSmart),
-              Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.xs,
+            header,
+            if (smartMatches.isNotEmpty && data != null)
+              ExpansionTile(
+                key: ValueKey(searching),
+                tilePadding: EdgeInsets.zero,
+                initiallyExpanded: searching ||
+                    smartMatches.any((smart) => smart.id == widget.selectedCategoryId),
+                title: Text(strings.categoryRuleSmart),
                 children: [
-                  for (final smart in SmartCategory.values)
-                    ActionChip(
-                      label: Text(
-                        strings.categoryRuleSmartCount(
-                          smart.label(strings),
-                          data.smartCounts[smart] ?? 0,
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.xs,
+                    children: [
+                      for (final smart in smartMatches)
+                        ActionChip(
+                          avatar: widget.selectedCategoryId == smart.id
+                              ? const Icon(Icons.check_rounded)
+                              : null,
+                          label: Text(
+                            strings.categoryRuleSmartCount(
+                              smart.label(strings),
+                              data.smartCounts[smart] ?? 0,
+                            ),
+                          ),
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  if (!current()) return;
+                                  Navigator.pop(
+                                    context,
+                                    Collection(smart.id, smart.label(strings)),
+                                  );
+                                },
                         ),
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () {
-                              if (!current()) return;
-                              Navigator.pop(
-                                context,
-                                Collection(smart.id, smart.label(strings)),
-                              );
-                            },
-                    ),
+                    ],
+                  ),
                 ],
               ),
-            ],
           ],
         );
 
@@ -627,11 +834,21 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                       ),
                     )
                   : null,
-              value: filing.filed[category.id] ?? entry.checked,
+              value: _pending[category.id]?.value ?? filing.filed[category.id] ?? entry.checked,
               onChanged: busy
                   ? null
                   : (value) {
                       if (value == null || !current()) return;
+                      if (filing.revision != null) {
+                        setState(() {
+                          if (value == entry.checked) {
+                            _pending.remove(category.id);
+                          } else {
+                            _pending[category.id] = (category: category, value: value);
+                          }
+                        });
+                        return;
+                      }
                       _update(
                         source,
                         () async {
@@ -710,15 +927,49 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
           );
         }
 
-        final list = order == null
+        final list = pending != null
             ? ListView.builder(
                 controller: _scroll,
                 shrinkWrap: true,
                 padding: Space.sheet,
-                itemCount: categories.length + 2,
+                itemCount: pending.length + 1,
                 itemBuilder: (context, index) {
                   if (index == 0) return header;
-                  if (index == categories.length + 1) return footer;
+                  final change = pending[index - 1];
+                  final category = change.category;
+                  final actual = view?.byId[category.id];
+                  return ListTile(
+                    key: ValueKey(category.id),
+                    title: MetadataLabel(category.name, maxLines: 3),
+                    subtitle: Text(
+                      actual == null || actual.category.name != category.name
+                          ? strings.bookFlowCategoryUnavailable
+                          : actual.checked == change.value
+                          ? strings.bookFlowFilingAlreadySaved
+                          : change.value ? strings.add : strings.remove,
+                    ),
+                    trailing: IconButton(
+                      tooltip: strings.undo,
+                      icon: const Icon(Icons.undo_rounded),
+                      onPressed: busy || view == null ? null : () {
+                        if (!current()) return;
+                        setState(() {
+                          _pending.remove(category.id);
+                          if (_pending.isEmpty) _reviewing = false;
+                        });
+                      },
+                    ),
+                  );
+                },
+              )
+            : order == null
+            ? ListView.builder(
+                controller: _scroll,
+                shrinkWrap: true,
+                padding: Space.sheet,
+                itemCount: categories.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) return heading;
                   return row(context, index - 1);
                 },
               )
@@ -726,8 +977,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 scrollController: _scroll,
                 shrinkWrap: true,
                 padding: Space.sheet,
-                header: header,
-                footer: footer,
+                header: heading,
                 buildDefaultDragHandles: false,
                 itemCount: categories.length,
                 itemBuilder: row,
@@ -736,14 +986,27 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 },
               );
         return PopScope(
-          canPop: !_busy && !_searching,
+          canPop: !_busy && !_searching && _pending.isEmpty,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped && _searching && !_busy) _toggleSearch(false);
+            if (popped || _busy) return;
+            if (_searching) {
+              _toggleSearch(false);
+            } else if (_reviewing) {
+              _reviewChanges(false);
+            } else if (_pending.isNotEmpty) {
+              _discardChanges(source);
+            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _toolbar(strings, data?.categories.length ?? 0),
+              _toolbar(
+                strings,
+                data?.categories.length ?? 0,
+                apply: !busy && !missing && view?.revision != null
+                    ? () => _file(source, view!)
+                    : null,
+              ),
               if (busy) const LoadingBar(),
               Flexible(child: list),
             ],
@@ -814,7 +1077,7 @@ class _CategoryTile extends StatelessWidget {
     final summary = primary == null
         ? null
         : Text(
-            primary.summary(strings),
+            rules.map((rule) => rule.summary(strings)).join('\n'),
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: colors.primary),
           );
@@ -853,203 +1116,6 @@ class _CategoryTile extends StatelessWidget {
               : Row(mainAxisSize: MainAxisSize.min, children: actions),
         );
       },
-    );
-  }
-}
-
-enum _Edit { saved, removed }
-
-class _AutoRuleDialog extends StatefulWidget {
-  const _AutoRuleDialog({
-    required this.category,
-    required this.existing,
-    required this.store,
-    required this.current,
-  });
-  final Collection category;
-  final CategoryAutoRule? existing;
-  final CategoryRulesStore store;
-  final bool Function() current;
-
-  @override
-  State<_AutoRuleDialog> createState() => _AutoRuleDialogState();
-}
-
-class _AutoRuleDialogState extends State<_AutoRuleDialog> {
-  late CategoryRuleKind _kind =
-      widget.existing?.kind ?? CategoryRuleKind.titleContains;
-  late final _value = TextEditingController(text: widget.existing?.value ?? '');
-  final _drafts = <CategoryRuleKind, TextEditingValue>{};
-  late bool _enabled = widget.existing?.enabled ?? true;
-  bool _busy = false;
-  _Message? _error;
-  bool _invalidInput = false;
-
-  void _select(CategoryRuleKind kind) {
-    if (_busy || kind == _kind) return;
-    setState(() {
-      _drafts[_kind] = _value.value;
-      _kind = kind;
-      _value.value = _drafts[kind] ?? TextEditingValue.empty;
-      _error = null;
-      _invalidInput = false;
-    });
-  }
-
-  @override
-  void dispose() {
-    _value.dispose();
-    super.dispose();
-  }
-
-  Future<void> _commit(_Edit edit) async {
-    if (_busy || !widget.current() || ModalRoute.isCurrentOf(context) == false) {
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _invalidInput = false;
-    });
-    final current = widget.existing;
-    try {
-      if (edit == _Edit.removed && current != null) {
-        await widget.store.deleteRule(current);
-      } else {
-        await widget.store.saveRule(
-          CategoryAutoRule(
-            categoryId: widget.category.id,
-            id: current?.id ?? '',
-            updatedAtMs: current?.updatedAtMs ?? 0,
-            kind: _kind,
-            value: _value.text,
-            enabled: _enabled,
-          ),
-        );
-      }
-      if (!mounted || !widget.current()) return;
-      final route = ModalRoute.of(context);
-      if (route?.isCurrent == true) {
-        Navigator.pop(context, edit);
-      } else if (route != null && route.isActive) {
-        route.navigator?.removeRoute(route, edit);
-      }
-    } catch (error) {
-      if (!mounted || !widget.current()) return;
-      setState(() {
-        _busy = false;
-        _invalidInput = error is CategoryRuleFailure &&
-            (error.issue == CategoryRuleIssue.keyword ||
-                error.issue == CategoryRuleIssue.threshold ||
-                error.issue == CategoryRuleIssue.value);
-        _error = error is CategoryRuleFailure
-            ? error.issue.message
-            : (s) => edit == _Edit.removed
-                  ? s.categoryRuleRemoveFailed
-                  : s.categoryRuleSaveFailed;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = context.l10n;
-    final label = switch (_kind) {
-      CategoryRuleKind.titleContains => strings.categoryRuleTitleKeyword,
-      CategoryRuleKind.authorContains => strings.categoryRuleAuthorKeyword,
-      CategoryRuleKind.minChapters => strings.categoryRuleMinimum,
-      _ => null,
-    };
-    return PopScope(
-      canPop: !_busy,
-      child: AlertDialog(
-        scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: Space.page,
-          vertical: Space.lg,
-        ),
-        title: Text(strings.categoryRuleForCategory(widget.category.name)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: Space.xs,
-              runSpacing: Space.xs,
-              children: [
-                for (final option in CategoryRuleKind.values)
-                  ChoiceChip(
-                    label: Text(option.label(strings)),
-                    selected: _kind == option,
-                    onSelected: _busy ? null : (_) => _select(option),
-                  ),
-              ],
-            ),
-            if (label != null) ...[
-              const SizedBox(height: Space.md),
-              TextField(
-                controller: _value,
-                readOnly: _busy,
-                keyboardType: _kind == CategoryRuleKind.minChapters
-                    ? TextInputType.number
-                    : TextInputType.text,
-                decoration: InputDecoration(
-                  labelText: label,
-                  errorText: _invalidInput ? _error?.call(strings) : null,
-                  errorMaxLines: 4,
-                ),
-                onChanged: _invalidInput
-                    ? (_) => setState(() {
-                        _invalidInput = false;
-                        _error = null;
-                      })
-                    : null,
-                onSubmitted: (_) => _commit(_Edit.saved),
-              ),
-            ],
-            if (widget.existing != null)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(strings.categoryRuleEnabled),
-                value: _enabled,
-                onChanged: _busy
-                    ? null
-                    : (value) => setState(() => _enabled = value),
-              ),
-            if ((!_invalidInput || label == null) && _error != null) ...[
-              const SizedBox(height: Space.sm),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!(strings),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (widget.existing != null)
-            TextButton(
-              onPressed: _busy ? null : () => _commit(_Edit.removed),
-              child: Text(strings.categoryRuleRemove),
-            ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () {
-                    if (ModalRoute.isCurrentOf(context) == true) {
-                      Navigator.pop(context);
-                    }
-                  },
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: _busy ? null : () => _commit(_Edit.saved),
-            child: Text(strings.categoryRuleSave),
-          ),
-        ],
-      ),
     );
   }
 }
