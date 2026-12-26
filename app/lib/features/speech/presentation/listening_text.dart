@@ -1,3 +1,4 @@
+import 'package:characters/characters.dart' show CharacterRange;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
@@ -22,6 +23,7 @@ class ListeningText extends StatefulWidget {
     required this.passages,
     required this.offset,
     this.position,
+    this.speechActive = true,
     this.canSeek = true,
     required this.focus,
     required this.highlight,
@@ -39,6 +41,7 @@ class ListeningText extends StatefulWidget {
   final SpeechPassages passages;
   final int offset;
   final ValueListenable<int>? position;
+  final bool speechActive;
   final bool canSeek;
   final SpokenRange? focus;
   final ReadingPreferences settings;
@@ -58,6 +61,11 @@ class _ListeningTextState extends State<ListeningText> {
   ChapterBody? _body;
   Offset? _down;
   bool _browsing = false;
+  bool _stopped = false;
+  int? _returnAt;
+
+  bool get _following => !_stopped && !_browsing &&
+      (widget.followSpeech || _returnAt != null);
 
   @override
   void didChangeDependencies() {
@@ -68,14 +76,34 @@ class _ListeningTextState extends State<ListeningText> {
   @override
   void didUpdateWidget(ListeningText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.passages.text != oldWidget.passages.text ||
+    final changedText = widget.passages.text != oldWidget.passages.text ||
+        widget.translated != oldWidget.translated;
+    if (changedText ||
         widget.revealRequest != oldWidget.revealRequest ||
         widget.followSpeech != oldWidget.followSpeech ||
         widget.paged != oldWidget.paged) {
       _browsing = false;
+      _returnAt = null;
+      _down = null;
       _body = null;
     }
-    if (((widget.highlight || widget.followSpeech) &&
+    // An idle transport falls back to the first paragraph. Leave the
+    // viewport where it was until a real start or a new selection.
+    if (changedText || widget.speechActive ||
+        widget.revealRequest != oldWidget.revealRequest ||
+        (_stopped && widget.offset != oldWidget.offset)) {
+      if (_stopped) _body = null;
+      _stopped = false;
+    } else if (oldWidget.speechActive) {
+      _stopped = true;
+      _body = null;
+    }
+    if (_returnAt != null &&
+        (widget.focus != oldWidget.focus || !widget.speechActive)) {
+      _returnAt = null;
+      _body = null;
+    }
+    if (((widget.highlight || _following) &&
             widget.focus != oldWidget.focus) ||
         widget.passages != oldWidget.passages ||
         widget.style != oldWidget.style ||
@@ -86,30 +114,51 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   bool _onScroll(ScrollNotification event) {
-    if (_browsing || !widget.followSpeech || event.depth != 0) return false;
-    // The reader's scrollbar uses jumpTo while dragging. The shared text
-    // reveal also uses jumpTo, but only from a post-frame callback.
-    final manual = event is UserScrollNotification &&
-            event.direction != ScrollDirection.idle ||
-        event is ScrollUpdateNotification &&
+    if (_browsing || event.depth != 0) return false;
+    // Take ownership as soon as the drag starts, before another passage
+    // can interrupt it. Scrollbar and keyboard jumps originate in input
+    // callbacks. The shared text and page reveals run after layout.
+    final manual = event is ScrollStartNotification &&
             (event.dragDetails != null ||
-                (_down != null &&
-                    SchedulerBinding.instance.schedulerPhase ==
-                        SchedulerPhase.idle));
-    if (manual) _setBrowsing(true);
+                SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) ||
+        event is UserScrollNotification &&
+            event.direction != ScrollDirection.idle ||
+        event is ScrollUpdateNotification && event.dragDetails != null;
+    if (manual) {
+      setState(() {
+        _browsing = true;
+        _returnAt = null;
+        _body = null;
+      });
+    }
     return false;
   }
 
-  void _setBrowsing(bool value) {
-    if (_browsing == value) return;
+  void _returnToSpeech() {
+    final focus = widget.focus;
+    if (!widget.speechActive || focus == null) return;
+    // The live cursor can be many lines beyond the last passage rebuild.
+    // Reveal the remaining part of this passage without issuing a seek.
+    final cursor = (widget.position?.value ?? widget.offset)
+        .clamp(focus.start, focus.end - 1);
+    final start = CharacterRange.at(widget.passages.text, cursor, cursor + 1)
+        .stringBeforeLength;
     setState(() {
-      _browsing = value;
+      _browsing = false;
+      _returnAt = start;
       _body = null;
     });
   }
 
   void _seek(int offset) {
-    _setBrowsing(false);
+    if (_browsing || _stopped || _returnAt != null) {
+      setState(() {
+        _stopped = false;
+        _returnAt = null;
+        _browsing = false;
+        _body = null;
+      });
+    }
     widget.onSeek(offset);
   }
 
@@ -121,15 +170,17 @@ class _ListeningTextState extends State<ListeningText> {
 
   ChapterBody _content(BuildContext context) {
     final text = widget.passages.text;
-    final range = widget.highlight || widget.followSpeech ? widget.focus : null;
+    final range = !_stopped && (widget.highlight || _following)
+        ? widget.focus
+        : null;
     final colors = Theme.of(context).colorScheme;
     final mark = listeningMark(widget.style, colors);
     return ChapterBody(
       text: text,
       focus: range == null
           ? null
-          : TextRange(start: range.start, end: range.end),
-      followFocus: widget.followSpeech && !_browsing,
+          : TextRange(start: _returnAt ?? range.start, end: range.end),
+      followFocus: _following,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: _seekParagraph,
     );
@@ -143,7 +194,8 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.passages.first == null) {
       return Center(child: Text(labels.noContentAvailable));
     }
-    final fraction = (widget.offset / text.length).clamp(0.0, 1.0);
+    final cursor = _returnAt ?? widget.position?.value ?? widget.offset;
+    final fraction = (cursor / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail
           ? Space.section
@@ -164,7 +216,7 @@ class _ListeningTextState extends State<ListeningText> {
           )
         : ListeningViewport(
             content: body,
-            cursor: widget.offset,
+            cursor: cursor,
             padding: padding,
           );
     return ReaderPaper(
@@ -197,7 +249,8 @@ class _ListeningTextState extends State<ListeningText> {
                       child: SizedBox.expand(child: content),
                     ),
                   ),
-                  if (_browsing && widget.focus != null)
+                  if (widget.speechActive && widget.focus != null &&
+                      !_following && (_browsing || widget.focus != widget.passages.first))
                     PositionedDirectional(
                       end: Space.lg,
                       bottom: Space.sm,
@@ -207,7 +260,7 @@ class _ListeningTextState extends State<ListeningText> {
                           width: 48,
                           height: 48,
                         ),
-                        onPressed: () => _setBrowsing(false),
+                        onPressed: _returnToSpeech,
                         icon: const Icon(Icons.my_location_rounded),
                       ),
                     ),

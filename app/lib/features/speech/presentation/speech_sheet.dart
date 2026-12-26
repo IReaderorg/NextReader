@@ -324,6 +324,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     allowLocal: _canQueueLocal,
   );
   TextWindows? _follow, _windows;
+  ({int cursor, int? end, bool sentence})? _lastHighlight;
   final _position = ValueNotifier<int>(0);
   final _marker = ValueNotifier<({SpokenRange? focus, int window})?>(
     null,
@@ -450,15 +451,16 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (!identical(_follow?.text, passages.text)) {
       _follow = TextWindows(passages.text, step: 256);
       _windows = TextWindows(passages.text);
+      _lastHighlight = null;
     }
     final end = _controls.active && state.offset == cursor
         ? state.mergedEnd
         : null;
-    final target = passages.highlightAt(
-      cursor,
-      end,
-      sentence: widget.preferences?.value.sentences == true,
-    );
+    final sentence = widget.preferences?.value.sentences == true;
+    final request = (cursor: cursor, end: end, sentence: sentence);
+    if (_lastHighlight == request) return;
+    _lastHighlight = request;
+    final target = passages.highlightAt(cursor, end, sentence: sentence);
     final focus = _follow!.focus(cursor, target);
     _position.value = cursor;
     _marker.value = (focus: focus, window: _windows!.indexOf(cursor));
@@ -1305,6 +1307,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   passages: passages,
                   offset: _position.value,
                   position: _position,
+                  speechActive: !_fromReader && active && !_streamFailed,
                   canSeek: !_fromReader && !awaiting && _present,
                   focus: marker?.focus,
                   highlight: options.highlight,

@@ -24,28 +24,37 @@ class ListeningViewport extends StatefulWidget {
 
 class _ListeningViewportState extends State<ListeningViewport> {
   final _scroll = ScrollController(keepScrollOffset: false);
-  final _active = GlobalKey();
+  var _active = GlobalKey();
   late TextWindows _windows = TextWindows(widget.content.text);
-  late int _target = _windows.indexOf(widget.cursor);
+  late int _target = _focusWindow;
   int _revision = 0;
+  Record? _layout;
   Widget? _visible;
   late final _content = ValueNotifier<ChapterBody>(widget.content);
+
+  int get _focusWindow {
+    final focus = widget.content.focus;
+    // A native cursor can still be in trimmed space across a window cut.
+    // Only the window containing spoken text has a caret to reveal.
+    final cursor = focus != null && focus.start < focus.end
+        ? widget.cursor.clamp(focus.start, focus.end - 1)
+        : widget.cursor;
+    return _windows.indexOf(cursor);
+  }
 
   @override
   void didUpdateWidget(ListeningViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     final chapter = widget.content.text != oldWidget.content.text;
     if (chapter) _windows = TextWindows(widget.content.text);
-    final next = _windows.indexOf(widget.cursor);
-    final lostTarget =
+    final next = _focusWindow;
+    final lostTarget = _windows.count > 1 &&
         (!oldWidget.content.followFocus ||
             widget.content.focus != oldWidget.content.focus) &&
         _active.currentContext == null;
-    if (chapter ||
-        (widget.content.followFocus && (next != _target || lostTarget))) {
-      _target = next;
-      _revision++;
-      _visible = null;
+    if (chapter || (widget.content.followFocus && widget.content.focus != null &&
+        (next != _target || lostTarget))) {
+      _anchor(next);
     }
     if ((_windows.count <= 1 && widget.content != oldWidget.content) ||
         widget.content.onTapOffset != oldWidget.content.onTapOffset ||
@@ -55,6 +64,13 @@ class _ListeningViewportState extends State<ListeningViewport> {
     // Keep the slivers and scroll position stable for a new highlight in
     // the same block, including while browsing away from the playhead.
     _content.value = widget.content;
+  }
+
+  void _anchor(int index) {
+    _target = index;
+    _active = GlobalKey();
+    _revision++;
+    _visible = null;
   }
 
   @override
@@ -71,9 +87,33 @@ class _ListeningViewportState extends State<ListeningViewport> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final content = _visible ??= _buildContent(context);
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: _viewport,
+  );
+
+  Widget _viewport(BuildContext context, BoxConstraints box) {
     final options = ReadingScope.maybeOf(context)?.readerOptions;
+    final layout = (
+      box.maxWidth,
+      widget.padding,
+      MediaQuery.textScalerOf(context),
+      ChapterBody.styleOf(context),
+      ChapterBody.spacingOf(context),
+      ChapterBody.alignmentOf(context),
+      ChapterBody.bionicOf(context),
+      options?.paragraphIndent,
+    );
+    if (_layout != null && _layout != layout) {
+      // Old scroll pixels can point to a different passage after rotation
+      // or font changes. Only re-anchor when speech owns the viewport.
+      if (widget.content.followFocus && widget.content.focus != null) {
+        _anchor(_focusWindow);
+      } else {
+        _visible = null;
+      }
+    }
+    _layout = layout;
+    final content = _visible ??= _buildContent(context);
     if (options == null) return content;
     return ReaderScrollbar(
       controller: _scroll,
@@ -85,6 +125,7 @@ class _ListeningViewportState extends State<ListeningViewport> {
   Widget _buildContent(BuildContext context) {
     if (_windows.count <= 1) {
       return SingleChildScrollView(
+        key: ValueKey(_revision),
         controller: _scroll,
         padding: widget.padding,
         child: widget.content,
