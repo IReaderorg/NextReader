@@ -2,6 +2,9 @@
 
 ## Reader and media changes · unverified
 
+- New TXT imports can recognize repeated numbered headings in several scripts. Ambiguous text retains the earlier split. IReader genres and original upload dates travel in [v19 backups](docs/backup.md#what-travels-with-the-library). Existing books keep their local records.
+- Offline narration can review successive groups of five chapters. Reopening a picked subtitle restores its original text and delay within the player session. Translations and approvals remain track-specific. Manga keeps the chosen half during layout changes within a session.
+- Book Details can reuse unchanged pages after a new catalog review. Downloads of 100 or more eligible chapters require confirmation. Queue eligibility may change before submission. History and Updates keep selections within a bounded refresh window.
 - Large downloaded chapters can open without loading the complete list. Narrow drawer results use the original chapter numbers and a bounded host read. Older hosts and broad results keep full catalog loading. A filtered shelf can return to the same scroll offset, though a reorder may change which book appears there.
 - A partial import can reopen the picker for an explicit new selection. UTF-16 text requires a byte order mark. Cleanup comparisons show changed lines in groups, with any overflow combined into the last of 128 groups.
 - New CBZ imports can use unambiguous ComicInfo page bookmarks as headings and split tall strips within the existing pixel budget. Supported PDF scans include Flate identity and TIFF prediction. Existing library entries keep their chapter indexes.
