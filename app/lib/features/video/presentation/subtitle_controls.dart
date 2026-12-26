@@ -71,6 +71,7 @@ class SubtitleControls extends ChangeNotifier {
       _cues[index].endMs > _cues[index].startMs;
   bool get transcriptSelected => _sourceIndex == -2;
   int? _sourceIndex;
+  int _editionRevision = 0;
   String? _alternativeName;
   // An absent provider index alone does not establish that the user picked
   // this track. Only a file pick or our own saved copy can ever be persisted.
@@ -146,6 +147,7 @@ class SubtitleControls extends ChangeNotifier {
   // The downloaded track remains usable across quality switches. Its old
   // index must never be treated as an index in a different rendition.
   void qualityChanged() {
+    ++_editionRevision;
     pauseTranslation();
     if (!_sending) {
       ++_loadId;
@@ -312,6 +314,7 @@ class SubtitleControls extends ChangeNotifier {
       return;
     }
     final request = ++_loadId;
+    final edition = _editionRevision;
     bool owns() => !_disposed && request == _loadId;
     // Once the last chunk is sent the decoder may already have swapped.
     // Closing a picker then must not leave the old Dart track attached.
@@ -375,7 +378,9 @@ class SubtitleControls extends ChangeNotifier {
         _lastPicked = (cues: _cues, delay: _delay);
       }
       _cues = rows;
-      _sourceIndex = index;
+      // The final append can finish after a replacement decoder is ready.
+      // Keep its installed cues, but never claim the new edition's slot.
+      _sourceIndex = index == null || edition == _editionRevision ? index : -1;
       _alternativeName = alternativeName;
       _picked = picked;
       _restored = personal?.revision;

@@ -180,6 +180,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   bool _selected = false;
   bool _switching = false;
   Object? _changingEdition;
+  PlaybackLease? _pendingLease;
   bool _sealed = false;
   bool _retired = false;
   bool _unavailable = false;
@@ -248,7 +249,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         unawaited(_actions());
       case 'nextEpisode' when _selected && _foreground:
         if (_offline && widget.canChooseSaved) {
-          unawaited(_leaveOffline(choose: true));
+          unawaited(_leavePlayer(choose: true));
         } else {
           unawaited(_returnToEpisode(_episodeLinks?.next));
         }
@@ -340,7 +341,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     final sessionProgress = progress;
     if (sessionProgress != null) {
       lease.beforeClose = () async {
-        if (active() && _controls.ready && !_switching) {
+        // A chooser or pending lookup still has the old decoder. The
+        // surface itself rejects samples during an actual decoder swap.
+        if (active() && _controls.ready) {
           await _controls.flushProgress();
         }
         await sessionProgress.drain();
@@ -419,16 +422,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     unawaited(_openProgress(lease, initial: true));
   }
 
-  Future<void> _leaveOffline({bool choose = false}) async {
+  Future<void> _leavePlayer({bool choose = false}) async {
     if (_leaving || choose && (!widget.canChooseSaved || !_offline ||
         !_foreground || _privacyBlocked || !_selected)) return;
     _captions.pauseTranslation();
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     setState(() => _leaving = true);
-    // Keep the decoder mounted until the lease's bounded final flush and
-    // history drain complete, even on routes without a transition animation.
-    unawaited(_controls.pause().catchError((Object _) {}));
+    // Keep the decoder mounted through the bounded final checkpoint, even
+    // on routes without a transition animation.
     try {
       await _release();
     } finally {
@@ -448,6 +450,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   Future<void> _release() async {
+    _renewal?.cancel();
+    // Pause before a cancelled decoder swap can restore its play intent.
+    // Lock and decoder failure can retire a ticket without a route pop.
+    if (_lease?.closing != true && _controls.ready) {
+      unawaited(_controls.pause().catchError((Object _) {}));
+    }
+    _discardEdition();
     _captions.pauseTranslation();
     try {
       await _lease?.close();
@@ -457,7 +466,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   void _item() {
-    if (!mounted || _sealed || _retired) return;
+    if (!mounted || _sealed || _retired || _leaving || _unavailable ||
+        _lease?.closing == true) return;
     _cancelTimeEntry();
     _captions.reset(clear: false);
     setState(() => _selected = true);
@@ -808,7 +818,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     }
     switch (option) {
       case PlayerAction.chooseSaved:
-        return _leaveOffline(choose: true);
+        return _leavePlayer(choose: true);
       case PlayerAction.episodes:
         return _returnToEpisode(links?.current);
       case PlayerAction.previousEpisode:
@@ -1046,11 +1056,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   void _cancelEdition() {
     if (_changingEdition == null) return;
+    setState(_discardEdition);
+  }
+
+  void _discardEdition() {
+    if (_changingEdition == null) return;
+    _changingEdition = null;
+    _switching = false;
     _controls.cancelQuality();
-    setState(() {
-      _changingEdition = null;
-      _switching = false;
-    });
+    // The old progress drain may still be awaiting disk. Revoke the
+    // replacement immediately without touching the playing lease.
+    final pending = _pendingLease;
+    _pendingLease = null;
+    unawaited(pending?.close().catchError((Object _) {}));
   }
 
   void _failedStream() {
@@ -1160,10 +1178,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       final next = await widget.switchEdition!(selected);
       pending = next;
       if (!current() || next.closing) return;
+      _pendingLease = next;
       if (_progress != null) {
         await _controls.flushProgress();
         if (!current() || next.closing) return;
-        await _progress?.drain();
+        await _progress?.drain().timeout(const Duration(milliseconds: 1500));
         if (!current() || next.closing) return;
       }
       if (expired()) throw const PlaybackFailure(PlaybackIssue.expired, null);
@@ -1180,6 +1199,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       _forgetSession();
       _lease = next;
       _edition = selected;
+      _pendingLease = null;
       pending = null;
       setState(() {
         _changingEdition = null;
@@ -1230,6 +1250,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
           _switching = false;
         });
       }
+      if (identical(_pendingLease, pending)) _pendingLease = null;
       await pending?.close().catchError((Object _) {});
       if (mounted && _renewPending && !_switching) _resumeRenewal();
     }
@@ -1321,19 +1342,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     final captionSpace = _adjustingCaptions ? _captionSpace(context) : Size.zero;
     final compact = MediaQuery.sizeOf(context).width < 420 &&
         _selected && !unavailable && !_leaving;
-    final drain = _offline && !unavailable && _selected && _progress != null;
+    // Keep a ticketed decoder attached for its final checkpoint, including
+    // source playback after switching away from the launcher's first lease.
+    final drain = _lease != null && !unavailable && _selected && _progress != null;
     final nextEpisode = _episodeLinks?.next;
     return PopScope(
       canPop: !wide && !drain,
       onPopInvokedWithResult: (popped, _) {
         if (popped) {
           _leaving = true;
-          unawaited(_controls.pause().catchError((Object _) {}));
           unawaited(_release());
         } else if (wide && mounted) {
           setState(() => _theater = false);
         } else if (mounted && drain) {
-          unawaited(_leaveOffline());
+          unawaited(_leavePlayer());
         }
       },
       child: Scaffold(
