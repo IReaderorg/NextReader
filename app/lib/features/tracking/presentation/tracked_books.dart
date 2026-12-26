@@ -87,6 +87,8 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   @override
   void dispose() {
     _dismissApproval();
+    // The modal editor can outlive the page that supplied its account.
+    _editor.currentState?._expire();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -335,7 +337,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       notify(context, context.l10n.catalogTextPrivacy);
       return;
     }
-    final session = SecurityScope.maybeOf(context)?.coverSession;
+    final owner = _owner;
     FocusScope.of(context).unfocus();
     final generation = ++_generation;
     setState(() => _busy = true);
@@ -345,7 +347,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       final account = await _readAccount(bookId: book.id);
       if (!_current(generation)) return;
       if (ModalRoute.isCurrentOf(context) != true || _trackingPrivate(context) ||
-          SecurityScope.maybeOf(context)?.coverSession != session) {
+          _owner != owner) {
         setState(() => _busy = false);
         return;
       }

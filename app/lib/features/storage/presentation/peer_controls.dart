@@ -26,7 +26,9 @@ class _PeerControlsState extends State<_PeerControls>
   bool _earlierOnly = false, _selectedOnly = false, _chapterOnly = false;
   Object get _positionFilters => (_search, _earlierOnly, _selectedOnly, _chapterOnly);
   Object? _reviewScope;
-  ModalRoute<bool>? _approval;
+  ModalRoute<dynamic>? _approval;
+  Object? _prompt;
+  Object? _ownerSession;
   List<String> _saved = const [];
   List<String> _nearby = const [];
   LocalOffer? _offer;
@@ -80,16 +82,18 @@ class _PeerControlsState extends State<_PeerControls>
         security?.sealed == true ||
         security?.session.adultLocked == true;
     final visible = ModalRoute.isCurrentOf(context) == true;
-    if (hidden && !_hidden) {
+    final session = _session();
+    final changed = !_initial && _ownerSession != session;
+    _ownerSession = session;
+    if ((hidden && !_hidden) || changed) {
       _end();
       _address.clear();
       _saved = const [];
-    } else if (_preview != null && _reviewScope != _session()) {
-      _end();
-    } else if (_receiving && !_cancelling && !visible) {
+    } else if (!visible && ((_receiving && !_cancelling) ||
+        (_sending && (_busy || _offer != null)) || _scanning)) {
       _end();
     }
-    final load = !hidden && (_initial || _hidden);
+    final load = !hidden && (_initial || _hidden || changed);
     _hidden = hidden;
     _initial = false;
     if (load) _loadSaved();
@@ -134,6 +138,7 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   void _clearReview() {
+    _prompt = null;
     final dialog = _approval;
     _approval = null;
     if (dialog != null) {
@@ -215,14 +220,42 @@ class _PeerControlsState extends State<_PeerControls>
     }
   }
 
-  bool _canProceed(int epoch) => _valid(epoch) && !_busy &&
-      ModalRoute.isCurrentOf(context) == true;
+  bool _canProceed(int epoch) => _valid(epoch) && !_busy && _prompt == null &&
+      ModalRoute.isCurrentOf(context) == true && _ownerSession == _session() &&
+      SecurityScope.maybeOf(context)?.sealed != true &&
+      SecurityScope.maybeOf(context)?.session.adultLocked != true &&
+      ReadingScope.maybeOf(context)?.incognito != true;
+
+  Future<bool> _ask(String title, String detail, String action) async {
+    final epoch = _epoch;
+    if (!_canProceed(epoch)) return false;
+    final token = _prompt = Object();
+    var covered = false;
+    try {
+      final approved = await _confirm(context, title, detail, action, onRoute: (route) {
+        if (!route.isCurrent) covered = true;
+        if (covered || !_valid(epoch) || !identical(token, _prompt)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (route.isActive) route.navigator?.removeRoute(route);
+          });
+          return;
+        }
+        _approval = route;
+      });
+      return approved && !covered && _valid(epoch) && identical(token, _prompt);
+    } finally {
+      if (identical(token, _prompt)) {
+        _prompt = null;
+        _approval = null;
+      }
+    }
+  }
 
   Future<void> _bookmarkChange(String address, bool saved) async {
     final epoch = _epoch;
     if (_savingAddress || !_canProceed(epoch)) return;
     final s = context.l10n;
-    if (saved && !await _confirm(context, s.peerForget,
+    if (saved && !await _ask(s.peerForget,
         '$address\n\n${s.libraryCareForgetPeer}', s.peerForget)) return;
     if (!_canProceed(epoch) || _savingAddress ||
         _saved.contains(address) != saved) return;
@@ -237,9 +270,9 @@ class _PeerControlsState extends State<_PeerControls>
   Future<void> _discover() async {
     final epoch = _epoch;
     final s = context.l10n;
-    if (_busy ||
-        !await _confirm(context, s.peerDiscover, s.peerBroadcast, s.start) ||
-        !_canProceed(epoch)) {
+    if (_sending || _preview != null ||
+        !await _ask(s.peerDiscover, s.peerBroadcast, s.start) ||
+        !_canProceed(epoch) || _sending || _preview != null) {
       return;
     }
     setState(() {
@@ -312,9 +345,9 @@ class _PeerControlsState extends State<_PeerControls>
     final epoch = _epoch;
     final store = widget.store;
     final s = context.l10n;
-    if (_busy ||
-        !await _confirm(context, s.peerSend, s.peerConsent, s.start) ||
-        !_canProceed(epoch)) {
+    if (!_sending || _offer != null ||
+        !await _ask(s.peerSend, s.peerConsent, s.start) ||
+        !_canProceed(epoch) || !_sending || _offer != null) {
       return;
     }
     setState(() {
@@ -370,7 +403,7 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   Future<void> _receive() async {
-    if (_busy) return;
+    if (_sending || _preview != null || !_canProceed(_epoch)) return;
     final store = widget.store;
     final epoch = _epoch;
     final security = SecurityScope.maybeOf(context);
@@ -392,13 +425,13 @@ class _PeerControlsState extends State<_PeerControls>
       _error(PeerIssue.invalid);
       return;
     }
-    if (!await _confirm(
-          context,
+    if (!await _ask(
           s.peerReceive,
           s.peerRequest('\u2066$peer\u2069', widget.port.toString()),
           s.connect,
         ) ||
-        !current() || _busy || _address.text.trim() != peer ||
+        !current() || _busy || _sending || _preview != null ||
+        _address.text.trim() != peer ||
         _code.text.trim() != code) {
       return;
     }
@@ -477,7 +510,7 @@ class _PeerControlsState extends State<_PeerControls>
       builder: (dialog) {
         final route = ModalRoute.of<bool>(dialog)!;
         final security = SecurityScope.maybeOf(dialog);
-        if (!current() || security?.sealed == true ||
+        if (!route.isCurrent || !current() || security?.sealed == true ||
             security?.session.adultLocked == true ||
             ReadingScope.maybeOf(dialog)?.incognito == true) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

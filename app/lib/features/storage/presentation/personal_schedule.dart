@@ -53,25 +53,34 @@ Future<PersonalSyncState> performPersonalSync(
   PersonalSyncState state,
   SyncTrigger trigger,
   ReadingPreferences? settings,
-  bool Function() current,
-) async {
+  bool Function() current, {
+  int Function()? latestRevision,
+}) async {
   final before = state.content.reader && settings != null
       ? _reader(settings)
       : null;
+  final gap = settings?.readerOptions.paragraphGap;
   final result = await store.sync(state, trigger, before);
   final incoming = result.reader;
+  bool canApply() => current() &&
+      result.revision >= state.revision &&
+      result.revision >= (latestRevision?.call() ?? state.revision) &&
+      samePersonalSyncScope(state, result);
   // Do not change the page underneath an edit made during a request.
-  if (current() &&
-      settings != null &&
+  if (before != null && settings != null &&
       incoming != null &&
+      canApply() &&
+      settings.readerOptions.paragraphGap == gap &&
       before == _reader(settings)) {
     final size = ReaderPreset.boundedSize(incoming.size.toDouble());
     final height =
         ReaderPreset.boundedLine(incoming.lineHeight.toDouble(), size) / size;
     await settings.update(size: size, leading: height);
-    if (!current()) return result;
+    if (!canApply()) return result;
     final options = settings.readerOptions;
-    if (before == null ||
+    // Automatic spacing depends on font size. Compare the actual option,
+    // not its computed height after the first write.
+    if (options.paragraphGap != gap ||
         options.paragraphIndent != before.indent ||
         options.immersiveMode != before.immersive) {
       return result;
@@ -190,7 +199,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
   Future<void> _tick() async {
     final store = _store;
     final token = _epoch;
-    bool current() => _visible && _epoch == token;
+    bool current() => _visible && _epoch == token && !personalSyncHidden(context);
     if (!current() || store == null) return;
     if (_inFlight) {
       _timer = Timer(const Duration(seconds: 10), _tick);
@@ -218,6 +227,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         atLaunch ? SyncTrigger.launch : SyncTrigger.change,
         _settings,
         current,
+        latestRevision: () => _status?.revision ?? status.revision,
       );
       if (!current()) return;
       if (after.revision < (_status?.revision ?? -1)) return;

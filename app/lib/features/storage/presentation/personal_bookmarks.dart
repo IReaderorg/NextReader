@@ -38,8 +38,10 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
       }
     }
     void track(ModalRoute<dynamic> route) {
+      // An outgoing page can rebuild during the next page's transition.
+      // It must never take ownership of the new review's cancellation.
       if (valid()) {
-        _reviewDialog = route;
+        if (route.isCurrent) _reviewDialog = route;
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (route.isActive) route.navigator?.removeRoute(route);
@@ -100,6 +102,7 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
             }
           }
           final _BookmarkAnswer? answer;
+          final pageOffset = offset;
           _reviewingBooks = true;
           try {
             answer = await showDialog<_BookmarkAnswer>(
@@ -107,13 +110,14 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
               barrierDismissible: false,
               builder: (context) {
                 track(ModalRoute.of(context)!);
+                if (!valid() || pageOffset != offset) return const SizedBox.shrink();
                 return Dialog.fullscreen(
                   child: _BookmarkChoices(
                     key: ObjectKey(rows),
                     rows: rows,
                     total: review.total,
                     destination: destination,
-                    valid: valid,
+                    valid: () => pageOffset == offset && valid(),
                   ),
                 );
               },

@@ -73,6 +73,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   PersonalSyncState? _state;
   StreamSubscription<PersonalSyncState>? _events;
   bool _busy = false, _transfer = false, _hidden = false, _foreground = true;
+  Record? _privacyScope;
   int _epoch = 0;
   int _loadId = 0;
   ModalRoute<dynamic>? _reviewDialog;
@@ -99,7 +100,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final hidden = personalSyncHidden(context);
-    if (hidden && !_hidden) {
+    final security = SecurityScope.maybeOf(context);
+    final scope = (security, ReadingScope.maybeOf(context));
+    final changedOwner = _privacyScope != null && _privacyScope != scope;
+    _privacyScope = scope;
+    if (changedOwner || (hidden && !_hidden)) {
+      if (changedOwner) _setupKey = GlobalKey<_PersonalSetupState>();
       _selectionDraft = null;
       _cancel();
     }
@@ -190,7 +196,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       _selectionDraft = null;
       _retrySync = false;
     }
-    if ((_reviewDialog != null || _recovering) &&
+    if ((_reviewDialog != null || _recovering || _reviewingBooks) &&
         (!_reviewed(next) || previous?.pending != next.pending ||
             previous?.bookmarkConflicts != next.bookmarkConflicts)) {
       _cancel();
@@ -268,7 +274,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         _accept(next);
         if (transfer) {
           if (_bookmarkTransfer || next.applied > 0) widget.onChanged?.call();
-          if (mounted) {
+          if (mounted && epoch == _epoch && !personalSyncHidden(context) &&
+              ModalRoute.isCurrentOf(context) == true) {
             notify(
               context,
               _bookmarkTransfer
@@ -293,7 +300,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         await _load();
       }
       if (!mounted || epoch != _epoch) return;
-      if (manual &&
+      if (transfer &&
           (initial == null || _state == null ||
               !samePersonalSyncScope(initial, _state!))) {
         return;
@@ -374,6 +381,19 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     }
     final epoch = _epoch;
     final revision = widget.config.revision;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    bool valid() => mounted && _enabled && epoch == _epoch &&
+        revision == widget.config.revision &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.coverSession == session &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        !personalSyncHidden(context) && _reviewed(state) &&
+        _state?.pending == state.pending &&
+        _state?.bookmarkConflicts == state.bookmarkConflicts &&
+        _setupKey.currentState?._dirty != true;
+    if (!valid()) return false;
     final s = context.l10n;
     final destination = state.provider == PersonalProvider.drive
         ? s.providersDrive
@@ -391,19 +411,18 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         if (value.reader) s.personalReaderHint,
       ].join('\n\n'),
       action: automatic ? s.save : s.syncNow,
-      onRoute: (route) => _reviewDialog = route,
+      onRoute: (route) {
+        if (valid()) {
+          _reviewDialog = route;
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (route.isActive) route.navigator?.removeRoute(route);
+          });
+        }
+      },
     );
     _reviewDialog = null;
-    return approved &&
-        mounted &&
-        _enabled &&
-        epoch == _epoch &&
-        revision == widget.config.revision &&
-        _reviewed(state) &&
-        _state?.pending == state.pending &&
-        _setupKey.currentState?._dirty != true &&
-        !personalSyncHidden(context) &&
-        ModalRoute.of(context)?.isCurrent == true;
+    return approved && valid() && ModalRoute.isCurrentOf(context) == true;
   }
 
   Future<void> _recover(PersonalSyncState state) async {
@@ -578,9 +597,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             epoch == _epoch &&
             !_hidden &&
             _foreground &&
+            !personalSyncHidden(context) &&
+            ModalRoute.isCurrentOf(context) == true &&
             identical(settings, ReadingScope.maybeOf(context)) &&
             _state != null &&
             samePersonalSyncScope(state, _state!),
+        latestRevision: () => _state?.revision ?? state.revision,
       ),
       transfer: true,
     );

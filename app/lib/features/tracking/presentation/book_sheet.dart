@@ -273,6 +273,9 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
 
   @override
   void dispose() {
+    // A confirmation is a separate route and may still be on screen.
+    _editor = null;
+    _expire();
     _privacy?.removeListener(_watchPrivacy);
     _chapter.dispose();
     super.dispose();
