@@ -65,13 +65,13 @@ Future<void> showImportSummaryDialog(
                 dense: true,
                 leading: const Icon(Icons.menu_book_outlined),
                 title: Text(context.l10n.bookImported),
-                trailing: Text(chapterLabel, style: theme.textTheme.labelLarge),
+                subtitle: Text(chapterLabel, style: theme.textTheme.labelLarge),
               ),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.image_outlined),
                 title: Text(context.l10n.bookImage),
-                trailing: Text(
+                subtitle: Text(
                   book.hasCover
                       ? context.l10n.bookIncluded
                       : context.l10n.bookGenerated,
@@ -82,7 +82,7 @@ Future<void> showImportSummaryDialog(
                 dense: true,
                 leading: const Icon(Icons.offline_pin_outlined),
                 title: Text(context.l10n.bookAvailability),
-                trailing: Text(
+                subtitle: Text(
                   context.l10n.bookReady,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: colors.primary,
@@ -101,6 +101,7 @@ Future<void> showImportSummaryDialog(
         if (onOpen != null)
           FilledButton.icon(
             onPressed: () {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
               Navigator.pop(context);
               onOpen();
             },

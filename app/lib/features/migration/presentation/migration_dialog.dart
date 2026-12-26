@@ -51,6 +51,7 @@ Future<bool> showMigration(
           active,
           _Migrate(
             book: book,
+            origin: origin,
             service: service,
             sources: sources,
             target: target,
@@ -95,6 +96,7 @@ Widget _guardMigration(
 class _Migrate extends StatefulWidget {
   const _Migrate({
     required this.book,
+    required this.origin,
     required this.service,
     required this.sources,
     required this.original,
@@ -105,6 +107,7 @@ class _Migrate extends StatefulWidget {
   });
   final bool Function()? active;
   final Book book;
+  final MigrationOrigin origin;
   final SourceLibrary service;
   final List<Source> sources;
   final BookMatch? original;
@@ -121,6 +124,7 @@ class _MigrateState extends State<_Migrate> {
   Source? chosen;
   Results? results;
   MigrationReview? review;
+  MigrationReview? approved;
   int page = 1;
   SourceIssue? problem;
   bool busy = false;
@@ -206,6 +210,7 @@ class _MigrateState extends State<_Migrate> {
   });
 
   Future<void> _assign(MigrationRow row) async {
+    if (busy || !_active()) return;
     final current = review!;
     final choice = await sheet<int>(
       context,
@@ -215,8 +220,9 @@ class _MigrateState extends State<_Migrate> {
         _MatchPicker(current, row),
       ),
     );
-    if (!mounted || choice == null) return;
+    if (!_active() || choice == null || !identical(current, review)) return;
     await _perform(() async {
+      approved = null;
       final choices = {...current.choices};
       if (choice == -2) {
         choices.remove(row.index);
@@ -226,6 +232,20 @@ class _MigrateState extends State<_Migrate> {
       review = await widget.service.reviseMigration(current, choices);
     });
   }
+
+  Future<void> _apply(MigrationReview plan) => _perform(() async {
+    if (!identical(approved, plan) ||
+        !identical(review, plan) ||
+        plan.plan.matched == 0) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    approved = null;
+    await _confirmSavedTarget();
+    if (!_active() || !identical(review, plan)) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    await widget.service.migrate(plan, active: _active);
+  }, apply: true);
 
   Future<void> _undo() async {
     final s = context.l10n;
@@ -259,6 +279,7 @@ class _MigrateState extends State<_Migrate> {
       setState(() {
         problem = null;
         if (review != null) {
+          approved = null;
           review = null;
         } else {
           results = null;
@@ -327,7 +348,12 @@ class _MigrateState extends State<_Migrate> {
                 child: IgnorePointer(
                   ignoring: busy,
                   child: plan != null
-                      ? _ReviewChapters(plan, _assign)
+                      ? _ReviewChapters(
+                          review: plan,
+                          book: widget.book,
+                          origin: widget.origin,
+                          onChoose: _assign,
+                        )
                       : target != null
                       ? _savedEdition(target)
                       : found != null
@@ -351,6 +377,26 @@ class _MigrateState extends State<_Migrate> {
                   ),
                 ),
               const Divider(height: 1),
+              if (plan != null && plan.plan.matched > 0)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .18,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(s.bookFlowReviewedMigration, style: type.bodyMedium),
+                      value: identical(approved, plan),
+                      onChanged: busy
+                          ? null
+                          : (checked) {
+                              if (busy || !identical(review, plan)) return;
+                              setState(() => approved = checked == true ? plan : null);
+                            },
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.all(Space.sm),
                 child: OverflowBar(
@@ -363,13 +409,9 @@ class _MigrateState extends State<_Migrate> {
                     ),
                     if (plan != null)
                       FilledButton(
-                        onPressed: busy || plan.plan.matched == 0
+                        onPressed: busy || !identical(approved, plan)
                             ? null
-                            : () => _perform(() async {
-                                await _confirmSavedTarget();
-                                if (!_active()) throw const SourceFailure(SourceIssue.changed);
-                                await widget.service.migrate(plan, active: _active);
-                              }, apply: true),
+                            : () => _apply(plan),
                         child: Text(s.migrate),
                       )
                     else if (target != null)
@@ -405,8 +447,11 @@ class _MigrateState extends State<_Migrate> {
     return ListView(
       padding: const EdgeInsets.all(Space.lg),
       children: [
-        Text(target.book.title, style: type.titleMedium),
-        if (target.book.author.isNotEmpty) Text(target.book.author),
+        _EditionComparison(
+          book: widget.book,
+          origin: widget.origin,
+          target: target,
+        ),
         const SizedBox(height: Space.lg),
         if (showOriginal) ...[
           SelectableText(target.book.url.toString(), textDirection: TextDirection.ltr),
@@ -525,8 +570,13 @@ class _MigrateState extends State<_Migrate> {
       final match = found.matches[i - 1];
       return ListTile(
         title: Text(match.book.title),
-        subtitle: Text(
-          match.book.author.isEmpty ? match.source.name : match.book.author,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (match.book.author.isNotEmpty) Text(match.book.author),
+            Text(match.source.name),
+            Text(match.book.url.host, textDirection: TextDirection.ltr),
+          ],
         ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => _pick(match),

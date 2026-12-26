@@ -126,25 +126,37 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
   }
 
   Future<void> _apply(ProviderOnlinePlan plan) async {
-    if (_busy || !_permitted || _selected.isEmpty) return;
+    if (_busy || !_permitted || _selected.isEmpty || !identical(plan, _plan) ||
+        ModalRoute.isCurrentOf(context) != true) return;
     final s = context.l10n;
-    final selected = _selected.toList(growable: false);
+    final selected = [
+      for (final row in plan.rows)
+        if (row.targetIndex != null && row.reason != 'protected' &&
+            _selected.contains(row.index)) row.index,
+    ];
+    if (selected.length != _selected.length) return;
     final approved = await confirmReaderAction(
       context,
       s.providerOnlineTitle,
       [
-        widget.owner.book.title,
-        plan.providerTitle,
+        s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
+        s.bookFlowCopyFrom(plan.providerTitle),
+        widget.source.name,
         _summary(s, widget.edition),
         s.providerOnlineApprove,
         for (final (slot, row) in plan.rows.indexed)
-          if (selected.contains(row.index)) '${row.title} → ${plan.targetTitles[slot]}',
+          if (selected.contains(row.index))
+            s.bookFlowChapterPair(
+              row.index + 1, row.title,
+              row.targetIndex! + 1, plan.targetTitles[slot],
+            ),
         s.providerRecoverMixed,
         widget.source.effectiveOrigins.join('\n'),
       ].join('\n\n'),
       action: s.providerOnlineDownload(s.formatNumber(selected.length)),
     );
     if (!approved || !_permitted || !identical(plan, _plan) ||
+        selected.length != _selected.length || !selected.every(_selected.contains) ||
         ModalRoute.of(context)?.isCurrent != true || _busy) return;
     final revision = ++_revision;
     final refresh = widget.owner.onRecovered;
@@ -225,9 +237,15 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.owner.book.title, style: text.titleLarge),
+        Text(
+          s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
+          style: text.titleLarge,
+        ),
         const SizedBox(height: Space.md),
-        Text(plan?.providerTitle ?? widget.edition.title, style: text.titleMedium),
+        Text(
+          s.bookFlowCopyFrom(plan?.providerTitle ?? widget.edition.title),
+          style: text.titleMedium,
+        ),
         Text('${widget.source.name} · ${_summary(s, widget.edition)}'),
         const SizedBox(height: Space.sm),
         if (plan == null) ...[
@@ -251,7 +269,8 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
     final row = plan.rows[index];
     final selected = _selected.contains(row.index);
     final target = row.targetIndex;
-    final enabled = !_busy && target != null && (selected || _selected.length < 8);
+    final enabled = !_busy && target != null && row.reason != 'protected' &&
+        (selected || _selected.length < 8);
     final canEdit = !_busy && _selected.isEmpty && row.reason != 'protected' && plan.targetCount > 0;
     return Row(
       children: [
@@ -259,14 +278,17 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
           child: CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(row.title),
+            title: Text(s.healthChapterTitle(row.index + 1, row.title)),
             subtitle: Text([
-              if (target != null) '${s.formatNumber(target + 1)} · ${plan.targetTitles[index]}',
+              if (target != null)
+                s.migrationMatched(s.healthChapterTitle(target + 1, plan.targetTitles[index])),
               _recoveryReason(s, row.reason),
             ].join('\n')),
             value: selected,
             onChanged: !enabled ? null : (value) => setState(() {
+              if (_busy || !_permitted || !identical(plan, _plan)) return;
               if (value == true) {
+                if (_selected.length >= 8) return;
                 _selected.add(row.index);
               } else {
                 _selected.remove(row.index);

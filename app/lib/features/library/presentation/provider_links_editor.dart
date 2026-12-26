@@ -89,11 +89,18 @@ class _EditionEditorState extends State<_EditionEditor> {
   }
 
   Future<void> _chooseBook() async {
+    if (_busy || !_local || ModalRoute.isCurrentOf(context) != true) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    if (security?.sealed == true) return;
     final chosen = await sheet<Book>(
       context,
       _BookPicker(library: widget.owner.library),
     );
-    if (chosen == null || !mounted) return;
+    if (chosen == null || !mounted || !_local || _busy ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !identical(security, SecurityScope.maybeOf(context)) ||
+        security?.sealed == true || security?.coverSession != session) return;
     _edit(() {
       if (_title.text == _books[_localId]?.title || _title.text.isEmpty) {
         _title.text = chosen.title;
@@ -426,7 +433,11 @@ class _EditionEditorState extends State<_EditionEditor> {
                       ActionTile(
                         icon: Icons.library_books_outlined,
                         title: _books[_localId]?.title ?? s.shelfBookMissing(_localId),
-                        subtitle: _books[_localId]?.author,
+                        subtitle: [
+                          '#${s.formatNumber(_localId)}',
+                          if (_books[_localId]?.author case final author? when author.isNotEmpty)
+                            author,
+                        ].join(' · '),
                         onTap: _chooseBook,
                       )
                     else ...[
@@ -586,13 +597,15 @@ class _BookPickerState extends State<_BookPicker> {
   final _query = TextEditingController();
   final _scroll = ScrollController();
   bool _archived = false;
+  String _submitted = '';
+  Timer? _typing;
   late Future<_Window> _window = _search();
 
   Future<_Window> _search() async {
     final view = ShelfView();
     final snapshot = await widget.library.queryShelf(
       _archived ? view.archive : view,
-      search: _query.text.trim(),
+      search: _submitted,
       limit: _pageSize,
     );
     return (ids: snapshot.ids, rows: snapshot.items, offset: 0);
@@ -605,13 +618,28 @@ class _BookPickerState extends State<_BookPicker> {
   }
 
   void _load([List<int>? ids, int start = 0]) {
+    _typing?.cancel();
+    _submitted = _query.text.trim();
     FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _window = ids == null ? _search() : _page(ids, start));
   }
 
+  void _changed(String value) {
+    _typing?.cancel();
+    setState(() {});
+    if (value.trim() == _submitted) return;
+    _typing = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      _submitted = _query.text.trim();
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      setState(() => _window = _search());
+    });
+  }
+
   @override
   void dispose() {
+    _typing?.cancel();
     _query.dispose();
     _scroll.dispose();
     super.dispose();
@@ -622,7 +650,9 @@ class _BookPickerState extends State<_BookPicker> {
     future: _window,
     builder: (context, snapshot) {
       final s = context.l10n;
-      final data = snapshot.connectionState == ConnectionState.done
+      final pending = _submitted != _query.text.trim();
+      final window = _window;
+      final data = !pending && snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
       final rows = data?.rows ?? const <Book>[];
@@ -639,6 +669,7 @@ class _BookPickerState extends State<_BookPicker> {
                   controller: _query,
                   maxLength: 128,
                   textInputAction: TextInputAction.search,
+                  onChanged: _changed,
                   onSubmitted: (_) => _load(),
                   decoration: InputDecoration(
                     labelText: s.shelfSearch,
@@ -658,7 +689,7 @@ class _BookPickerState extends State<_BookPicker> {
                     _load();
                   },
                 ),
-                if (snapshot.hasError)
+                if (!pending && snapshot.hasError)
                   TextButton(
                     onPressed: () => _load(),
                     child: Text(s.retry),
@@ -696,7 +727,11 @@ class _BookPickerState extends State<_BookPicker> {
               if (book.author.isNotEmpty) book.author,
               '#${book.id}',
             ].join(' · ')),
-            onTap: () => Navigator.pop(context, book),
+            onTap: () {
+              if (!identical(window, _window) || _query.text.trim() != _submitted ||
+                  ModalRoute.isCurrentOf(context) != true) return;
+              Navigator.pop(context, book);
+            },
           );
         },
       );

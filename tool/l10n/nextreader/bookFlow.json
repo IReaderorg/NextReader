@@ -16,5 +16,53 @@
     "es": "Disponibles para descargar: {0} de {1}",
     "fa": "قابل دانلود: {0} از {1}",
     "ar": "متاح للتنزيل: {0} من {1}"
+  },
+  "bookFlow.currentEdition": {
+    "en": "Current edition",
+    "es": "Edición actual",
+    "fa": "نسخهٔ فعلی",
+    "ar": "النسخة الحالية"
+  },
+  "bookFlow.targetEdition": {
+    "en": "Replacement edition",
+    "es": "Edición de reemplazo",
+    "fa": "نسخهٔ جایگزین",
+    "ar": "النسخة البديلة"
+  },
+  "bookFlow.proposedEdition": {
+    "en": "Proposed edition",
+    "es": "Edición propuesta",
+    "fa": "نسخهٔ پیشنهادی",
+    "ar": "النسخة المقترحة"
+  },
+  "bookFlow.reviewedMigration": {
+    "en": "I’ve reviewed the replacement edition and chapter matches.",
+    "es": "He revisado la edición de reemplazo y las correspondencias entre capítulos.",
+    "fa": "نسخهٔ جایگزین و تطابق فصل‌ها را بررسی کرده‌ام.",
+    "ar": "راجعت النسخة البديلة ومطابقات الفصول."
+  },
+  "bookFlow.importRetryHint": {
+    "en": "To retry, choose Import books again and select only the failed or skipped files.",
+    "es": "Para reintentar, vuelve a elegir Importar libros y selecciona solo los archivos con errores u omitidos.",
+    "fa": "برای تلاش دوباره، «وارد کردن کتاب‌ها» را بزنید و فقط فایل‌هایی را انتخاب کنید که وارد نشده‌اند یا از آن‌ها رد شده‌اید.",
+    "ar": "للمحاولة مجددًا، اختر «استيراد الكتب» مرة أخرى وحدد فقط الملفات التي تعذّر استيرادها أو تم تخطيها."
+  },
+  "bookFlow.libraryBook": {
+    "en": "Library book #{0} · {1}",
+    "es": "Libro de la biblioteca n.º {0} · {1}",
+    "fa": "کتاب شمارهٔ {0} در کتابخانه · {1}",
+    "ar": "كتاب المكتبة رقم {0} · {1}"
+  },
+  "bookFlow.copyFrom": {
+    "en": "Copy from {0}",
+    "es": "Copiar de {0}",
+    "fa": "کپی از {0}",
+    "ar": "النسخ من {0}"
+  },
+  "bookFlow.chapterPair": {
+    "en": "Missing chapter #{0} · {1}\nCopy from chapter #{2} · {3}",
+    "es": "Capítulo que falta n.º {0} · {1}\nCopiar del capítulo n.º {2} · {3}",
+    "fa": "فصل موجود نیست: شمارهٔ {0} · {1}\nکپی از فصل شمارهٔ {2} · {3}",
+    "ar": "الفصل المفقود رقم {0} · {1}\nالنسخ من الفصل رقم {2} · {3}"
   }
 }

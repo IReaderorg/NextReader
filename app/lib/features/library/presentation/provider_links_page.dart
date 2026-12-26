@@ -232,8 +232,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       await _requireTarget(widget, state, item, target, current);
       if (!mounted || !current()) return;
     }
-    var local = (target?.localBookId ?? item.localBookId) != null;
-    if (target == null && !local && id != null) {
+    var localId = target?.localBookId ?? item.localBookId;
+    if (target == null && localId == null && id != null) {
       // The same reviewed edition can already be present under an old URL.
       for (final address in [if (item.bookUrl != null) item.bookUrl!, ...item.aliases]) {
         final uri = Uri.tryParse(address);
@@ -241,19 +241,24 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         final existing = await widget.library.linkedCatalog(id, uri);
         if (!current()) return;
         if (existing != null) {
-          local = true;
+          localId = existing.book.id;
           break;
         }
       }
     }
     if (!mounted || !current()) return;
     final repository = widget.repository;
-    if (local) {
+    final providerBookId = localId;
+    if (providerBookId != null) {
+      if (providerBookId == widget.book.id) {
+        throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => _ProviderRecoveryPage(
             owner: widget,
             edition: item,
+            providerBookId: providerBookId,
             repository: repository as ProviderRecoveryRepository,
           ),
         ),
@@ -695,7 +700,7 @@ Future<ProviderState?> _review(
             ),
           );
         }
-        Widget details(ProviderEdition item) {
+        Widget details(ProviderEdition item, String label) {
           final local = item.localBookId;
           final provider = owner.registry.find(item.sourceId ?? '');
           return Card.filled(
@@ -704,6 +709,7 @@ Future<ProviderState?> _review(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(label, style: theme.textTheme.labelLarge),
                   Text(item.title, style: theme.textTheme.titleMedium),
                   Text(_summary(s, item)),
                   const SizedBox(height: Space.sm),
@@ -714,7 +720,10 @@ Future<ProviderState?> _review(
                       if (books[local] case final book?) book.title,
                     ].join(' · '))
                   else ...[
-                    Text(provider?.source.name ?? s.providerMissing),
+                    Text([
+                      provider?.source.name ?? s.providerMissing,
+                      if (item.sourceId != null) item.sourceId!,
+                    ].join(' · ')),
                     Text(item.bookUrl ?? '', textDirection: TextDirection.ltr),
                   ],
                   if (item.aliases.isNotEmpty) ...[
@@ -743,12 +752,15 @@ Future<ProviderState?> _review(
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: Space.sm),
+            Text(
+              s.bookFlowLibraryBook(owner.book.id, books[owner.book.id]?.title ?? owner.book.title),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: Space.sm),
             Text(after == null ? s.providerRemoveHint : s.providerLinksHint),
             const SizedBox(height: Space.md),
-            if (before != null) details(before),
-            if (before != null && proposed != null)
-              const Icon(Icons.arrow_downward_rounded),
-            if (proposed != null) details(proposed),
+            if (before != null) details(before, s.bookFlowCurrentEdition),
+            if (proposed != null) details(proposed, s.bookFlowProposedEdition),
             if (replaced.isNotEmpty) ...[
               const SizedBox(height: Space.md),
               Text(s.providerPreferredReplace),
