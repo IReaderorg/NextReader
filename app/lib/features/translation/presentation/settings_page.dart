@@ -540,6 +540,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   Timer? _debounce;
   (ReadingRules, RuleKind, int?)? _indexed;
   List<TextRule> _scoped = const [];
+  List<TextRule> _textMatches = const [];
+  final _typeCounts = List<int>.filled(TermType.values.length, 0);
+  int _enabledCount = 0, _disabledCount = 0, _filterCount = 0;
   final _filtersByPattern = <(String, bool, bool), TextRule>{};
   bool? _enabled;
   TermType? _type;
@@ -605,12 +608,14 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       _indexed = key;
       _shownQuery = null;
       _scoped = <TextRule>[];
+      _filterCount = 0;
       _filtersByPattern.clear();
       for (final entry in rules.entries) {
         if (entry.bookId != scope) continue;
         if (entry.kind == widget.kind) _scoped.add(entry);
         if (widget.kind == RuleKind.replacement &&
             entry.kind == RuleKind.filter) {
+          _filterCount++;
           _filtersByPattern.putIfAbsent(
             (entry.source, entry.isRegex, entry.matchCase),
             () => entry,
@@ -620,26 +625,39 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     }
     final query = (search, _enabled, _type);
     if (_shownQuery != query) {
-      // Extending a search can only narrow the previous result. A new
-      // scope, rules revision or filter always starts from the full scope.
-      final previous = _shownQuery;
-      final candidates = previous != null &&
-              previous.$2 == _enabled &&
-              previous.$3 == _type &&
-              search.startsWith(previous.$1)
-          ? _shown
-          : _scoped;
+      // Changing chips can reuse source, translation and note matches. Only
+      // a longer query in the same scope can narrow a previous search.
+      final previous = _shownQuery?.$1;
+      if (previous != search) {
+        final candidates = previous != null && search.startsWith(previous)
+            ? _textMatches
+            : _scoped;
+        _textMatches = search.isEmpty
+            ? _scoped
+            : candidates.where((entry) =>
+                entry.source.toLowerCase().contains(search) ||
+                entry.target.toLowerCase().contains(search) ||
+                entry.note.toLowerCase().contains(search)).toList(growable: false);
+      }
+      // Each count predicts that chip's results with the other filter intact.
+      _enabledCount = _disabledCount = 0;
+      _typeCounts.fillRange(0, _typeCounts.length, 0);
+      final narrowed = _enabled != null || _type != null ? <TextRule>[] : null;
+      for (final entry in _textMatches) {
+        final statusMatches = _enabled == null || entry.enabled == _enabled;
+        final typeMatches = _type == null || entry.type == _type;
+        if (typeMatches) {
+          if (entry.enabled) {
+            _enabledCount++;
+          } else {
+            _disabledCount++;
+          }
+        }
+        if (glossary && statusMatches) _typeCounts[entry.type.index]++;
+        if (statusMatches && typeMatches) narrowed?.add(entry);
+      }
+      _shown = narrowed ?? _textMatches;
       _shownQuery = query;
-      _shown = !_filtered
-          ? _scoped
-          : candidates.where((entry) {
-              if (_enabled != null && entry.enabled != _enabled) return false;
-              if (_type != null && entry.type != _type) return false;
-              return search.isEmpty ||
-                  entry.source.toLowerCase().contains(search) ||
-                  entry.target.toLowerCase().contains(search) ||
-                  entry.note.toLowerCase().contains(search);
-            }).toList(growable: false);
     }
     return _shown;
   }
@@ -1081,6 +1099,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     super.build(context);
     final s = context.l10n;
     final entries = _visible();
+    final editingBlocked = _busy || _debounce?.isActive == true;
     final anchor = _anchor == null ? -1 : entries.indexWhere((row) => row.id == _anchor);
     final revision = rules.revision;
     return Scaffold(
@@ -1147,7 +1166,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onTap: _busy ? null : () => _edit(entry: entry),
+                        onTap: editingBlocked ? null : () => _edit(entry: entry),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1155,7 +1174,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                               label: s.readingRuleEnable(entry.source),
                               child: Switch(
                                 value: entry.enabled,
-                                onChanged: _busy
+                                onChanged: editingBlocked
                                     ? null
                                     : (_) => _change(
                                         revision,
@@ -1170,11 +1189,11 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                               IconButton(
                                 tooltip: s.libraryCareCopyRule,
                                 icon: const Icon(Icons.copy_outlined),
-                                onPressed: _busy ? null : () => _edit(copyFrom: entry),
+                                onPressed: editingBlocked ? null : () => _edit(copyFrom: entry),
                               )
                             else
                               PopupMenuButton<int>(
-                                enabled: !_busy,
+                                enabled: !editingBlocked,
                                 tooltip: s.moreOptions,
                                 onSelected: (direction) {
                                   if (!mounted || rules.revision != revision) return;
@@ -1334,6 +1353,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
 
   Widget _header(int count) {
     final s = context.l10n;
+    final searching = _debounce?.isActive == true;
+    String filterLabel(String label, int matches) => searching || _scoped.length < 2
+        ? label
+        : s.categoryRuleSmartCount(label, matches);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1427,7 +1450,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
             children: [
               for (final status in [true, false])
                 FilterChip(
-                  label: Text(status ? s.enabled : s.disabled),
+                  label: Text(filterLabel(
+                    status ? s.enabled : s.disabled,
+                    status ? _enabledCount : _disabledCount,
+                  )),
                   selected: _enabled == status,
                   onSelected: (selected) => setState(() {
                     _settleSearch();
@@ -1438,7 +1464,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
               if (glossary)
                 for (final type in TermType.values)
                   FilterChip(
-                    label: Text(type.label(s)),
+                    label: Text(filterLabel(type.label(s), _typeCounts[type.index])),
                     selected: _type == type,
                     onSelected: (selected) => setState(() {
                       _settleSearch();
@@ -1466,7 +1492,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           Semantics(
             liveRegion: true,
             child: Text(
-              _filtered
+              searching
+                  ? s.loading
+                  : _filtered
                   ? s.libraryCareRuleMatches(
                       s.formatNumber(count),
                       s.formatNumber(_scoped.length),
@@ -1477,7 +1505,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           ),
         ],
         const SizedBox(height: Space.md),
-        if (_presets case final presets? when !_filtered) _presetGroup(presets),
+        if (_presets case final presets? when !_filtered && !searching)
+          _presetGroup(presets),
         Text(switch (widget.kind) {
           RuleKind.glossary => s.readingRuleGlossaryInfo,
           RuleKind.replacement => s.readingRuleReplacementsInfo,
@@ -1486,13 +1515,15 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         if (widget.onUpdated != null && !glossary)
           ActionTile(
             icon: Icons.filter_alt_outlined,
-            title: s.readingRuleFilters,
+            title: _filterCount == 0
+                ? s.readingRuleFilters
+                : s.categoryRuleSmartCount(s.readingRuleFilters, _filterCount),
             subtitle: s.readingRuleFiltersHint,
             onTap: _busy ? null : _filters,
           ),
         ?widget.extra,
         if (_busy) const LinearProgressIndicator(),
-        if (count == 0) ...[
+        if (count == 0 && !searching) ...[
           const SizedBox(height: Space.section),
           Text(
             _filtered
