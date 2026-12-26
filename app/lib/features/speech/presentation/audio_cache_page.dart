@@ -73,7 +73,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   int? _session;
   int _generation = 0;
   bool _foreground = true, _visible = false, _private = false;
-  bool _expanded = false, _reviewingDownload = false, _retryUpcoming = false;
+  bool _expanded = false, _retryUpcoming = false;
   int _page = 0;
   bool _paging = false;
   bool _inspected = false, _transferFinished = false;
@@ -163,18 +163,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   }
 
   void _revoke() {
-    if (!mounted) return;
-    if (widget.chapter != null && (widget.readOnly || widget.current?.call() == false)) {
-      // Playback can advance while this page covers the player. Never show
-      // the previous chapter's coverage or apply its approval to a new one.
-      _revoked = true;
-      _sync(reset: true);
-    } else if (_reviewingDownload || _downloading) {
-      _sync(reset: true);
-    } else if (_expanded) {
-      // Discard the preview without interrupting an independent cache action.
-      setState(_resetGroup);
-    }
+    if (!mounted || _revoked || widget.chapter == null) return;
+    // A rules change can invalidate the prepared text without changing the
+    // player's chapter ID. Only the player can supply a fresh narration.
+    _revoked = true;
+    _sync(reset: true);
   }
 
   @override
@@ -241,7 +234,6 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     _cache.cancel();
     final review = _review;
     _review = null;
-    _reviewingDownload = false;
     if (review != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (review.isActive) review.navigator?.removeRoute(review);
@@ -363,15 +355,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       ),
     );
     _review = dialog;
-    _reviewingDownload = download;
     try {
       return await Navigator.of(context, rootNavigator: true).push(dialog) ??
           false;
     } finally {
-      if (identical(_review, dialog)) {
-        _review = null;
-        _reviewingDownload = false;
-      }
+      if (identical(_review, dialog)) _review = null;
     }
   }
 
@@ -406,7 +394,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     return coverage;
   }
 
-  Future<Map<int, _Preview>> _preview(int generation, int page) async {
+  Future<Map<int, _Preview>> _preview(
+    int generation,
+    int page, {
+    bool selectedOnly = false,
+  }) async {
     final range = _range(page);
     bool current() => _current(generation) && _expanded && page == _page &&
         _canBrowse && range == _range(page);
@@ -415,6 +407,13 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final rows = <int, _Preview>{};
     for (var i = range.start; i < range.end; i++) {
       if (!current()) return {};
+      // Only selected chapters enter consent. Keep the other display rows
+      // until the post-transfer refresh, which accounts for shared clips.
+      if (selectedOnly && !_selected.contains(i)) {
+        final previous = _upcoming[i];
+        if (previous != null) rows[i] = previous;
+        continue;
+      }
       var title = _upcoming[i]?.title ?? '';
       var available = false;
       ChapterAudioCoverage? coverage;
@@ -459,7 +458,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _busy = _paging = true;
       _issue = null;
     });
-    final rows = await _preview(request, page);
+    final rows = await _preview(request, page, selectedOnly: review);
     if (!_current(request)) return false;
     final valid = _expanded && page == _page && _canBrowse && rows.isNotEmpty;
     final changed = review && _selected.any((i) =>
