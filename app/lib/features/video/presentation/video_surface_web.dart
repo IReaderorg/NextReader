@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 @JS('window')
 external _Window get _window;
 
+@JS('document.hasFocus')
+external bool hasVideoDocumentFocus();
+
 extension type _Window._(JSObject _) implements JSObject {
   external void addEventListener(String type, JSFunction callback);
   external void removeEventListener(String type, JSFunction callback);
@@ -64,7 +67,13 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
 
   void _message(_Message event) {
     final sender = _frame?.contentWindow;
-    if (!mounted || sender == null || event.source != sender) return;
+    // The sandboxed WindowProxy rejects Dart's object dispatch lookup.
+    // Compare the actual JavaScript window references without reading either.
+    if (!mounted ||
+        sender == null ||
+        !sender.strictEquals(event.source).toDart) {
+      return;
+    }
     final data = event.data;
     if (data == null || !data.isA<JSString>()) return;
     final message = (data as JSString).toDart;

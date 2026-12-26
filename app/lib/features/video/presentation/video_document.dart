@@ -202,7 +202,8 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 </style>
 </head>
 <body data-stream="$stream" data-format="${escape(format ?? '')}" data-seekable="$seekable"
-  data-live="$live" data-resume="$initial" data-progress="${!local && progress}">
+  data-live="$live" data-resume="$initial" data-progress="${!local && progress}"
+  data-caption-sizes="${CaptionSize.values.length}" data-caption-contrasts="${CaptionContrast.values.length}">
 <div id="choose" ${local ? '' : 'hidden'}>
   <section>
     <figure aria-hidden="true">
@@ -1342,9 +1343,9 @@ const _mediaScript = r'''
       case 'captionStyle': {
         if (!Array.isArray(value) || value.length !== 2) return;
         const [size, contrast] = value;
-        if (!Number.isInteger(size) || size < 0 || size >= ${CaptionSize.values.length} ||
-            !Number.isInteger(contrast) || contrast < 0 ||
-            contrast >= ${CaptionContrast.values.length}) return;
+        const {captionSizes, captionContrasts} = document.body.dataset;
+        if (!Number.isInteger(size) || size < 0 || !(size < Number(captionSizes)) ||
+            !Number.isInteger(contrast) || contrast < 0 || !(contrast < Number(captionContrasts))) return;
         video.dataset.captionSize = String(size);
         video.dataset.captionContrast = String(contrast);
         break;

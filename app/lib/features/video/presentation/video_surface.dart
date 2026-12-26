@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
@@ -10,6 +10,14 @@ import 'caption_appearance.dart';
 import 'video_document.dart';
 import 'video_surface_io.dart'
     if (dart.library.js_interop) 'video_surface_web.dart';
+
+/// Browser focus can move into the decoder while the host window blurs.
+/// Guard page actions separately from the iframe's pointer handling.
+bool get videoPageFocused {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == AppLifecycleState.resumed ||
+      (state == AppLifecycleState.inactive && hasVideoDocumentFocus());
+}
 
 typedef PlayerSleep = ({
   int minutes,
@@ -532,9 +540,15 @@ class _VideoSurfaceState extends State<VideoSurface>
   bool _interactive = true;
   bool _background = false;
 
-  bool get _acceptsInput =>
-      _interactive &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _acceptsInput {
+    final state = WidgetsBinding.instance.lifecycleState;
+    // Clicking the sandboxed iframe blurs the outer Flutter window. It stays
+    // visible and must keep receiving input until a sheet or tab covers it.
+    return _interactive &&
+        !_background &&
+        (state == AppLifecycleState.resumed ||
+            (kIsWeb && state == AppLifecycleState.inactive));
+  }
 
   bool get _canResume =>
       widget.seekable && !widget.live && _ticket.hasMatch(widget.address ?? '');
@@ -779,7 +793,11 @@ class _VideoSurfaceState extends State<VideoSurface>
               widget.nextEpisodeLabel?.trim().isNotEmpty != true)) {
         return;
       }
-      if (mounted && !_background && _onStage && _acceptsInput) {
+      if (mounted &&
+          !_background &&
+          _onStage &&
+          _interactive &&
+          videoPageFocused) {
         widget.onAction?.call(action);
       }
     },

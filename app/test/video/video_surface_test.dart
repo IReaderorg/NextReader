@@ -1,12 +1,180 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
+import 'package:nextreader/features/video/presentation/caption_appearance.dart';
+import 'package:nextreader/features/video/presentation/subtitle_controls.dart';
+import 'package:nextreader/features/video/presentation/video_player_page.dart';
 import 'package:nextreader/features/video/presentation/video_surface.dart';
 import 'package:nextreader/features/video/presentation/video_surface_io.dart'
     if (dart.library.js_interop) 'package:nextreader/features/video/presentation/video_surface_web.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'a visible web frame keeps input on blur, hidden players reject it',
+    (tester) async {
+      final controls = VideoControls();
+      addTearDown(controls.disposeSleep);
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.resumed);
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      final actions = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VideoSurface(
+            address: null,
+            controls: controls,
+            onItem: () {},
+            onAction: actions.add,
+            onSeek: (_) {},
+            onFailedStream: () => fail('Unexpected stream failure'),
+            onUnavailable: () => fail('Unexpected decoder failure'),
+          ),
+        ),
+      );
+      final decoder = tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
+      );
+      Map<String, dynamic> view = {};
+      decoder.onReady((raw) async {
+        final message = jsonDecode(raw) as Map<String, dynamic>;
+        if (message['action'] == 'view') {
+          view = message['value'] as Map<String, dynamic>;
+        }
+      });
+      expect(view['active'], isTrue);
+      lifecycle(AppLifecycleState.inactive);
+      expect(view['active'], kIsWeb);
+      expect(view['onStage'], isTrue);
+      lifecycle(AppLifecycleState.hidden);
+      expect(view['active'], isFalse);
+      expect(view['onStage'], isFalse);
+      decoder.onAction!('captions');
+      expect(actions, isEmpty);
+      lifecycle(AppLifecycleState.inactive);
+      expect(view['active'], isFalse);
+      lifecycle(AppLifecycleState.resumed);
+      expect(view['active'], isTrue);
+      decoder.onAction!('captions');
+      expect(actions, ['captions']);
+    },
+  );
+
+  testWidgets('only saved caption choices reach a reopened local player', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.binding.setSurfaceSize(const Size(640, 1150));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final reading = ReadingPreferences(store, restoreFont: false);
+    addTearDown(reading.dispose);
+    final controls = VideoControls();
+    addTearDown(controls.disposeSleep);
+    final captions = SubtitleControls(controls);
+    addTearDown(captions.dispose);
+    final styles = <Object?>[];
+    Future<void> send(String raw) async {
+      final message = jsonDecode(raw) as Map<String, dynamic>;
+      if (message['action'] == 'captionStyle') styles.add(message['value']);
+    }
+
+    PlatformVideoSurface decoder() =>
+        tester.widget<PlatformVideoSurface>(find.byType(PlatformVideoSurface));
+
+    // Keep the platform transport synthetic while the real sheet edits
+    // the connected surface. A native decoder is not required in this test.
+    final surface = VideoSurface(
+      address: null,
+      controls: controls,
+      onItem: () {},
+      onSeek: captions.seek,
+      onFailedStream: () => fail('Unexpected stream failure'),
+      onUnavailable: () {},
+    );
+    Future<void> show({bool panel = false}) => tester.pumpWidget(
+      ReadingScope(
+        preferences: reading,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                surface,
+                if (panel)
+                  Material(
+                    child: SubtitlePanel(
+                      controls: captions,
+                      lease: null,
+                      languages: const [],
+                      transcript: const [],
+                      canSaveAppearance: (context) =>
+                          identical(ReadingScope.maybeOf(context), reading) &&
+                          !reading.incognito,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await show();
+    decoder().onReady(send);
+    await show(panel: true);
+    final s = tester.element(find.byType(SubtitlePanel)).l10n;
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await tap(s.appearance);
+    await tap(s.listeningCaptionLarge);
+    await tap(s.listeningCaptionYellow);
+    final chosen = [CaptionSize.large.index, CaptionContrast.yellow.index];
+    expect(styles.last, chosen);
+    expect(
+      (reading.captionSize, reading.captionContrast),
+      ('standard', 'standard'),
+    );
+    await tap(s.listeningCaptionSaveDefault);
+    expect((reading.captionSize, reading.captionContrast), ('large', 'yellow'));
+    await tap(s.listeningCaptionExtraLarge);
+    expect(styles.last, [
+      CaptionSize.extraLarge.index,
+      CaptionContrast.yellow.index,
+    ]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await store.reload();
+    final reopened = ReadingPreferences(store, restoreFont: false);
+    addTearDown(reopened.dispose);
+    expect(
+      (reopened.captionSize, reopened.captionContrast),
+      ('large', 'yellow'),
+    );
+    styles.clear();
+    await tester.pumpWidget(
+      ReadingScope(
+        preferences: reopened,
+        child: const MaterialApp(home: VideoPlayerPage.local()),
+      ),
+    );
+    decoder().onReady(send);
+    await tester.pump();
+    expect(styles, [chosen]);
+  });
+
   testWidgets(
     'only a committed quality can wait for history and flush its settled seek',
     (tester) async {

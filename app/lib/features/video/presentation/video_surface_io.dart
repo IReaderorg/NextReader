@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../platform/webview_environment_io.dart';
 
+// Native input focus is entirely represented by the app lifecycle.
+bool hasVideoDocumentFocus() => false;
+
 class PlatformVideoSurface extends StatefulWidget {
   const PlatformVideoSurface({
     super.key,

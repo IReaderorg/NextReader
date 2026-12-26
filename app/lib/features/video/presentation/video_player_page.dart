@@ -837,7 +837,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   bool get _onScreen =>
       _active &&
       _lease?.closing != true &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      videoPageFocused &&
       ModalRoute.of(context)?.isCurrent == true;
   bool get _foreground => _onScreen && !_switching && !_sharing;
 
