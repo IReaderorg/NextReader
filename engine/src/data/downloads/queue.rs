@@ -227,34 +227,45 @@ pub(super) fn control(
     if id == Some(0) || (id.is_some() && action == DownloadAction::RetryFailed) {
         return Err(INVALID.into());
     }
+    // A single book is a point range on the unique book_id index. In
+    // particular, add_books may resume many existing selections in one edit.
+    let (first, last) = id.map_or((1, u32::MAX), |book| (book, book));
     match action {
         DownloadAction::Cancel => {
             conn.execute(
-                "DELETE FROM download_jobs WHERE ?1 IS NULL OR book_id=?1",
-                [id],
+                "DELETE FROM download_jobs WHERE book_id BETWEEN ?1 AND ?2",
+                [first, last],
             )
             .map_err(db_error)?;
         }
         DownloadAction::Pause => {
-            conn.execute("UPDATE download_jobs SET state='paused',owner=NULL,failure=NULL,
-                generation=lower(hex(randomblob(16))) WHERE (?1 IS NULL AND state='queued') OR book_id=?1",
-                [id]).map_err(db_error)?;
+            // A worker may have failed since the request was made. Keep its
+            // failure and any pending verification bound to that generation.
+            conn.execute(
+                "UPDATE download_jobs SET state='paused',owner=NULL,
+                 generation=lower(hex(randomblob(16)))
+                 WHERE book_id BETWEEN ?1 AND ?2 AND state='queued'",
+                [first, last],
+            )
+            .map_err(db_error)?;
         }
         DownloadAction::Resume | DownloadAction::RetryFailed => {
-            conn.execute(
+            conn.prepare_cached(
                 "UPDATE download_jobs SET state='queued',owner=?1,failure=NULL,
-                generation=lower(hex(randomblob(16))) WHERE (?2 IS NULL OR book_id=?2)
-                AND (state<>'queued' OR (owner NOT IN (?4,?5) AND NOT coalesce(owner GLOB ?6,0)))
-                AND (?3=0 OR state='failed')",
-                params![
-                    owner,
-                    id,
-                    action == DownloadAction::RetryFailed,
-                    session()?,
-                    terminal_session()?,
-                    visible_pattern()
-                ],
+                generation=lower(hex(randomblob(16))) WHERE book_id BETWEEN ?2 AND ?3
+                AND (state<>'queued' OR (owner NOT IN (?5,?6) AND NOT coalesce(owner GLOB ?7,0)))
+                AND (?4=0 OR state='failed')",
             )
+            .map_err(db_error)?
+            .execute(params![
+                owner,
+                first,
+                last,
+                action == DownloadAction::RetryFailed,
+                session()?,
+                terminal_session()?,
+                visible_pattern()
+            ])
             .map_err(db_error)?;
         }
     }
@@ -391,6 +402,7 @@ pub(super) fn pending_chapters(conn: &Connection, id: u32) -> Result<Vec<u32>, S
 /// extend an active job only for the same caller. Never convert a UI request
 /// into a terminal job, or discard terminal restrictions on a UI extension.
 /// An inactive job can resume only when its pending selection is included.
+/// Re-adding chapters must not dismiss a verification or source-change failure.
 fn can_resume(
     conn: &Connection,
     id: u32,
@@ -398,7 +410,8 @@ fn can_resume(
     owner: &str,
 ) -> Result<bool, String> {
     conn.prepare_cached(
-        "SELECT CASE WHEN state='queued' AND owner IN (?2,?4) THEN owner=?5
+        "SELECT CASE WHEN failure IN ('verification','changed') THEN 0
+            WHEN state='queued' AND owner IN (?2,?4) THEN owner=?5
             WHEN state='queued' AND owner GLOB ?6 THEN ?5=?2 ELSE
             (SELECT count(*) FROM download_pending WHERE book_id=?1)=?3 END
          FROM download_jobs WHERE book_id=?1",
