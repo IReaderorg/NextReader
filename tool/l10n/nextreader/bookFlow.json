@@ -226,5 +226,41 @@
     "es": "Se detuvo la búsqueda de capítulos. Se conservan los capítulos ya guardados.",
     "fa": "بررسی فصل‌ها متوقف شد. فصل‌های ذخیره‌شده حفظ می‌شوند.",
     "ar": "توقّف البحث عن الفصول. ستبقى الفصول التي حُفظت بالفعل."
+  },
+  "bookFlow.reviewFailures": {
+    "en": "Review failed updates ({0})",
+    "es": "Revisar actualizaciones fallidas ({0})",
+    "fa": "بررسی به‌روزرسانی‌های ناموفق ({0})",
+    "ar": "مراجعة التحديثات المتعذّرة ({0})"
+  },
+  "bookFlow.failuresShown": {
+    "en": "Showing the first {0} of {1} failures. Only listed books can be retried here.",
+    "es": "Se muestran los primeros {0} de {1} errores. Solo se puede reintentar la actualización de los libros de esta lista.",
+    "fa": "نخستین {0} مورد از {1} به‌روزرسانی ناموفق نمایش داده می‌شود. در اینجا فقط می‌توانید برای کتاب‌های فهرست‌شده دوباره تلاش کنید.",
+    "ar": "تظهر أول {0} من أصل {1} عملية متعذّرة. يمكنك إعادة المحاولة هنا للكتب المدرجة فقط."
+  },
+  "bookFlow.retryBook": {
+    "en": "Select {0} for retry",
+    "es": "Seleccionar {0} para reintentar",
+    "fa": "انتخاب {0} برای تلاش دوباره",
+    "ar": "تحديد {0} لإعادة المحاولة"
+  },
+  "bookFlow.openDetails": {
+    "en": "Open book details for {0}",
+    "es": "Abrir los detalles de {0}",
+    "fa": "باز کردن جزئیات کتاب {0}",
+    "ar": "فتح تفاصيل كتاب {0}"
+  },
+  "bookFlow.selectRetryable": {
+    "en": "Select all eligible books ({0})",
+    "es": "Seleccionar todos los libros aptos ({0})",
+    "fa": "انتخاب همهٔ کتاب‌های واجد شرایط ({0})",
+    "ar": "تحديد كل الكتب المؤهلة ({0})"
+  },
+  "bookFlow.retrySelected": {
+    "en": "Retry selected ({0})",
+    "es": "Reintentar seleccionados ({0})",
+    "fa": "تلاش دوباره برای موارد انتخاب‌شده ({0})",
+    "ar": "إعادة المحاولة للمحدّد ({0})"
   }
 }

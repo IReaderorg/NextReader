@@ -23,6 +23,14 @@ abstract interface class RefreshDownloads {
 
 typedef RefreshReport = ({int added, int failed, int checked});
 
+/// No provider response, URL, credentials or exception escapes to the view.
+typedef RefreshProblem = ({
+  int bookId,
+  String title,
+  SourceIssue issue,
+  bool canRetry,
+});
+
 /// Bulk selection is deliberately separate from explicit book access. A
 /// one-book selection made through "refresh all" still respects a pause.
 abstract interface class BulkRefreshLibrary {

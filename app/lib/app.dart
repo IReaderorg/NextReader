@@ -454,12 +454,33 @@ class _HomeState extends State<_Home> {
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
+  SecurityController? _refreshOwner;
+  int? _refreshSession;
+  RefreshReview? _lastReview;
+  List<RefreshProblem> _problems = const [];
+  int _refreshFailures = 0;
+
+  void _forgetProblems() {
+    _lastReview = null;
+    _problems = const [];
+    _refreshFailures = 0;
+  }
+
   final _updateProgress = ValueNotifier<double?>(null);
   bool _fontRequested = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    if (!identical(_refreshOwner, security) ||
+        _refreshSession != security?.coverSession ||
+        security?.sealed == true) {
+      _forgetProblems();
+      _refreshOwner = security;
+      _refreshSession = security?.coverSession;
+      if (updating) _stopUpdate = true;
+    }
     final fonts = widget.settings.fonts;
     if (_fontRequested || fonts == null || fonts.selected == null) return;
     if (SecurityScope.maybeOf(context)?.sealed == true) return;
@@ -504,6 +525,7 @@ class _HomeState extends State<_Home> {
   Record? _lastPreferences;
 
   void _preferencesChanged() {
+    if (widget.settings.incognito) _forgetProblems();
     final next = _shellPreferences;
     if (_lastPreferences == next) return;
     setState(() => _lastPreferences = next);
@@ -512,6 +534,11 @@ class _HomeState extends State<_Home> {
   @override
   void didUpdateWidget(_Home oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.library, widget.library) ||
+        !identical(oldWidget.settings, widget.settings)) {
+      _forgetProblems();
+      if (updating) _stopUpdate = true;
+    }
     if (!identical(oldWidget.settings, widget.settings)) {
       oldWidget.settings.removeListener(_preferencesChanged);
       widget.settings.addListener(_preferencesChanged);
@@ -599,9 +626,54 @@ class _HomeState extends State<_Home> {
     }
   }
 
-  Future<void> _checkSources([Iterable<int>? bookIds]) async {
-    if (updating) return;
+  bool _canReview(RefreshReview review) =>
+      mounted &&
+      identical(_lastReview, review) &&
+      !updating &&
+      !widget.settings.incognito &&
+      _refreshOwner?.sealed != true &&
+      _refreshSession == _refreshOwner?.coverSession &&
+      tab == ReaderTab.updates &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  Future<void> _openProblem(RefreshReview review, RefreshProblem problem) async {
+    bool current() => _canReview(review) && review.contains(problem);
+    if (!current()) return;
+    await openBookById(
+      context,
+      library: widget.library,
+      id: problem.bookId,
+      current: current,
+      open: (book, active) => _open(book, null, active),
+    );
+  }
+
+  Future<void> _checkSources([Iterable<int>? bookIds]) =>
+      _refreshSources(bookIds: bookIds);
+
+  Future<void> _refreshSources({
+    Iterable<int>? bookIds,
+    RefreshReview? previous,
+    List<RefreshProblem>? retry,
+  }) async {
+    if (!mounted || updating || _refreshOwner?.sealed == true) return;
+    if (previous != null && !_canReview(previous)) return;
+    final owner = _refreshOwner;
+    final session = _refreshSession;
+    final library = widget.library;
+    final settings = widget.settings;
+    final incognito = settings.incognito;
+    final review = incognito ? null : previous ?? RefreshReview();
+    bool current() =>
+        mounted &&
+        identical(owner, _refreshOwner) &&
+        session == owner?.coverSession &&
+        owner?.sealed != true &&
+        identical(library, widget.library) &&
+        identical(settings, widget.settings) &&
+        settings.incognito == incognito;
     setState(() {
+      _forgetProblems();
       updating = true;
       _updateProgress.value = null;
       _stopUpdate = false;
@@ -610,8 +682,10 @@ class _HomeState extends State<_Home> {
       var skipped = 0;
       final report = await DownloadScope.of(context).refreshAll(
         bookIds: bookIds,
+        review: review,
+        retry: retry,
         skipped: (count) => skipped = count,
-        cancelled: () => !mounted || _stopUpdate,
+        cancelled: () => !current() || _stopUpdate,
         progress: (current, total) {
           if (!mounted || !updating) return;
           _updateProgress.value = total > 0
@@ -619,7 +693,7 @@ class _HomeState extends State<_Home> {
               : null;
         },
       );
-      if (!mounted) return;
+      if (!current()) return;
       _refresh();
       if (report.checked > 0 || skipped > 0 || report.failed > 0 || _stopUpdate) {
         final s = context.l10n;
@@ -635,9 +709,18 @@ class _HomeState extends State<_Home> {
         ].join('\n'));
       }
     } catch (_) {
-      if (mounted) notify(context, context.l10n.appHomeUpdateFailed);
+      if (current()) notify(context, context.l10n.appHomeUpdateFailed);
     } finally {
-      if (mounted) setState(() => updating = false);
+      if (mounted) {
+        setState(() {
+          updating = false;
+          if (current() && review != null && review.total > 0) {
+            _lastReview = review;
+            _refreshFailures = review.total;
+            _problems = review.problems;
+          }
+        });
+      }
     }
   }
 
@@ -990,6 +1073,7 @@ class _HomeState extends State<_Home> {
         onSources: () => _select(ReaderTab.sources),
       );
     }
+    final review = tab == ReaderTab.updates ? _lastReview : null;
     return BookCoverWindow(
       revision: (widget.library, _shelfRevision),
       settings: widget.settings,
@@ -1003,6 +1087,14 @@ class _HomeState extends State<_Home> {
         onChanged: _refresh,
         onRefresh: _checkSources,
         onRefreshBooks: _checkSources,
+        refreshProblems: review == null ? const [] : _problems,
+        refreshFailures: review == null ? 0 : _refreshFailures,
+        retryRefresh: review == null || updating
+            ? null
+            : (selected) => _refreshSources(previous: review, retry: selected),
+        openRefreshProblem: review == null || updating
+            ? null
+            : (problem) => _openProblem(review, problem),
         onSelectionChanged: (value) {
           if (mounted && selecting != value) {
             setState(() => selecting = value);

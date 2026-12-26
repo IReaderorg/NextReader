@@ -13,6 +13,55 @@ import 'source_covers.dart';
 part 'catalog_visit.dart';
 part 'source_migration.dart';
 
+/// One foreground refresh and any explicitly selected retries. Keep only a
+/// bounded review window. A retry never broadens to a provider the user
+/// has since switched to or to other books in the same category.
+final class RefreshReview {
+  static const _limit = 128;
+  final _rows = <int, ({RefreshTarget target, RefreshProblem problem})>{};
+  int _overflow = 0;
+
+  int get total => _overflow + _rows.length;
+  List<RefreshProblem> get problems =>
+      List.unmodifiable(_rows.values.map((row) => row.problem));
+
+  bool contains(RefreshProblem problem) => _rows[problem.bookId]?.problem == problem;
+
+  Map<int, RefreshTarget>? _select(List<RefreshProblem> selection) {
+    if (selection.isEmpty || selection.length > _limit) return null;
+    final result = <int, RefreshTarget>{};
+    for (final problem in selection) {
+      final row = _rows[problem.bookId];
+      if (row == null || row.problem != problem || !row.problem.canRetry) return null;
+      result[problem.bookId] = row.target;
+    }
+    return result;
+  }
+
+  void _failure(RefreshTarget target, Object error) {
+    if (_rows.length >= _limit && !_rows.containsKey(target.bookId)) {
+      _overflow++;
+      return;
+    }
+    final issue = SourceFailure.reason(error);
+    // Authentication, site challenges and persistent restrictions require a
+    // separate user action. Only retry temporary failures as a group.
+    final canRetry = switch (issue) {
+      SourceIssue.network || SourceIssue.timeout || SourceIssue.busy => true,
+      _ => false,
+    };
+    _rows[target.bookId] = (
+      target: target,
+      problem: (
+        bookId: target.bookId,
+        title: target.book.title,
+        issue: issue,
+        canRetry: canRetry,
+      ),
+    );
+  }
+}
+
 /// The library stores identities, never trust grants. Every network read uses
 /// the currently enabled installation and discards responses after a change.
 class SourceLibrary {
@@ -274,10 +323,16 @@ class SourceLibrary {
     bool Function()? cancelled,
     void Function(int current, int total)? progress,
     void Function(int count)? skipped,
+    RefreshReview? review,
+    List<RefreshProblem>? retry,
   }) async {
     bool stopped() => _disposed || cancelled?.call() == true;
     if (stopped()) return (added: 0, failed: 0, checked: 0);
-    final selected = bookIds ?? await library.linkedIds();
+    final reviewedTargets = retry == null ? null : review?._select(retry);
+    if (retry != null && reviewedTargets == null) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    final selected = reviewedTargets?.keys ?? bookIds ?? await library.linkedIds();
     final books = selected.toSet().toList(growable: false);
     final Object owner = library;
     final bulk = owner is BulkRefreshLibrary ? owner : null;
@@ -292,18 +347,27 @@ class SourceLibrary {
       final targets = {for (final target in page) target.bookId: target};
       for (var index = start; index < end; index++) {
         if (stopped()) break;
-        final target = targets[books[index]];
+        final bookId = books[index];
+        final current = targets[bookId];
+        final target = reviewedTargets == null || reviewedTargets[bookId] == current
+            ? current
+            : null;
         var excluded = target == null;
+        var failedThisBook = false;
         if (target != null) {
           try {
             final count = await _refresh(target, stopped, bulk: bulk);
             excluded = count == null;
             added += count ?? 0;
-          } catch (_) {
+          } catch (error) {
             if (stopped()) break;
             failed++;
+            failedThisBook = true;
+            review?._failure(target, error);
           }
         }
+        if (stopped()) break;
+        if (!failedThisBook) review?._rows.remove(bookId);
         if (excluded) {
           omitted++;
           skipped?.call(omitted);

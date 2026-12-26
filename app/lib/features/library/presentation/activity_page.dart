@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert' show utf8;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -11,6 +12,9 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/downloads.dart';
+import '../../downloads/domain/linked_library.dart' show RefreshProblem;
+import '../../sources/book_actions.dart' show SourceIssueLabel;
+import '../../sources/domain/source.dart' show SourceFailure;
 import '../../security/security_controller.dart' show SecurityController, SecurityScope;
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
@@ -22,6 +26,7 @@ import 'chapter_actions/chapter_bar.dart';
 import 'selection_shortcut.dart';
 
 part 'activity_tile.dart';
+part 'update_failures.dart';
 
 typedef OpenChapter = Future<void> Function(Book book, int? chapter);
 
@@ -130,6 +135,10 @@ class ActivityPage extends StatefulWidget {
     required this.onChanged,
     required this.onRefresh,
     this.onRefreshBooks,
+    this.refreshProblems = const [],
+    this.refreshFailures = 0,
+    this.retryRefresh,
+    this.openRefreshProblem,
     this.onSelectionChanged,
     this.onSearchingChanged,
     this.onBusyChanged,
@@ -147,6 +156,10 @@ class ActivityPage extends StatefulWidget {
   final VoidCallback onChanged;
   final Future<void> Function() onRefresh;
   final Future<void> Function(Iterable<int>)? onRefreshBooks;
+  final List<RefreshProblem> refreshProblems;
+  final int refreshFailures;
+  final Future<void> Function(List<RefreshProblem>)? retryRefresh;
+  final Future<void> Function(RefreshProblem)? openRefreshProblem;
   final ValueChanged<bool>? onSelectionChanged;
   final ValueChanged<bool>? onSearchingChanged;
   final ValueChanged<bool>? onBusyChanged;
@@ -361,6 +374,8 @@ class ActivityPageState extends State<ActivityPage> {
   // The shell owns progress and cancellation. Only suppress repeat refresh
   // gestures here so navigation stays available during the source check.
   bool _refreshing = false;
+  ModalRoute<dynamic>? _problemSheet;
+  bool _reviewingProblems = false;
   bool _working = false;
   bool get _busy => _working;
   set _busy(bool value) {
@@ -416,6 +431,7 @@ class ActivityPageState extends State<ActivityPage> {
     _session = security?.coverSession;
     _canRemember = prefs?.incognito != true && security?.sealed != true;
     if (!_canRemember || sessionChanged) {
+      _dismissProblemSheet();
       _beforeSearch = null;
       widget.scrollMemory?.clear();
     }
@@ -469,6 +485,13 @@ class ActivityPageState extends State<ActivityPage> {
     super.didUpdateWidget(old);
     final replaced =
         old.history != widget.history || old.library != widget.library;
+    if (_reviewingProblems && (replaced || old.revision != widget.revision ||
+        old.refreshFailures != widget.refreshFailures ||
+        !listEquals(old.refreshProblems, widget.refreshProblems) ||
+        (old.retryRefresh == null) != (widget.retryRefresh == null) ||
+        (old.openRefreshProblem == null) != (widget.openRefreshProblem == null))) {
+      _dismissProblemSheet();
+    }
     if (replaced) {
       _beforeSearch = null;
       widget.scrollMemory?.clear();
@@ -526,6 +549,7 @@ class ActivityPageState extends State<ActivityPage> {
 
   @override
   void dispose() {
+    _dismissProblemSheet();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocus.dispose();
@@ -1334,6 +1358,77 @@ class ActivityPageState extends State<ActivityPage> {
       ? pageSize * 2
       : pageSize;
 
+  void _dismissProblemSheet() {
+    final route = _problemSheet;
+    _problemSheet = null;
+    if (route == null) return;
+    scheduleMicrotask(() {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  Future<void> _reviewProblems() async {
+    if (_reviewingProblems || _busy || _selecting || widget.history ||
+        widget.refreshFailures <= 0 || !_canRemember ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final security = _security;
+    final session = _session;
+    final prefs = _prefs;
+    final library = widget.library;
+    final revision = widget.revision;
+    final total = widget.refreshFailures;
+    final shown = List<RefreshProblem>.unmodifiable(widget.refreshProblems.take(total));
+    final retry = widget.retryRefresh;
+    final open = widget.openRefreshProblem;
+    bool current() => mounted && !widget.history && !_selecting && !_busy &&
+        identical(library, widget.library) && revision == widget.revision &&
+        identical(security, _security) && security?.coverSession == session &&
+        security?.sealed != true && identical(prefs, _prefs) && prefs?.incognito != true &&
+        total == widget.refreshFailures && listEquals(shown, widget.refreshProblems);
+
+    final _ProblemChoice choice;
+    _reviewingProblems = true;
+    try {
+      final result = await sheet<_ProblemChoice>(
+        context,
+        Builder(builder: (dialog) {
+          _problemSheet = ModalRoute.of(dialog);
+          if (!current()) {
+            _dismissProblemSheet();
+            return const SizedBox.shrink();
+          }
+          return _ProblemReview(
+            problems: shown,
+            total: total,
+            canOpen: open != null,
+            canRetry: retry != null,
+          );
+        }),
+      );
+      if (result == null || _problemSheet == null || !current() ||
+          ModalRoute.isCurrentOf(context) != true) return;
+      choice = result;
+    } finally {
+      _problemSheet = null;
+      _reviewingProblems = false;
+    }
+    // The shell owns the operation. A subsequent review can remain read-only
+    // while it has suspended its callbacks.
+    try {
+      if (choice.book case final problem?) {
+        if (open != null && widget.openRefreshProblem != null) await open(problem);
+      } else if (retry != null && widget.retryRefresh != null && choice.retry.isNotEmpty) {
+        await retry(choice.retry);
+      }
+    } catch (error) {
+      if (current() && ModalRoute.isCurrentOf(context) == true) {
+        notify(context, error is SourceFailure
+            ? error.issue.label(context.l10n)
+            : context.l10n.shelfUpdateFailed);
+      }
+    }
+  }
+
   Future<void> _refresh() async {
     if (!mounted || _refreshing || _busy || _selecting || loading ||
         _invalidSearch || _sealed || _searchDebounce?.isActive == true ||
@@ -1954,6 +2049,18 @@ class ActivityPageState extends State<ActivityPage> {
                     ],
                   ),
               ],
+            ),
+          if (!history && !selecting && _canRemember && widget.refreshFailures > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _reviewProblems,
+                  icon: const Icon(Icons.error_outline_rounded),
+                  label: Text(s.bookFlowReviewFailures(widget.refreshFailures)),
+                ),
+              ),
             ),
           if (!selecting && (filtered || dateFiltered))
             Align(

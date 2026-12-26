@@ -200,4 +200,40 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.checkEnded',
     'Chapter check stopped. Any chapters already saved are kept.',
   );
+
+  String bookFlowReviewFailures(int total) => _text(
+    'bookFlow.reviewFailures',
+    'Review failed updates ({0})',
+    [formatNumber(total)],
+  );
+
+  String bookFlowFailuresShown(int shown, int total) => _text(
+    'bookFlow.failuresShown',
+    'Showing the first {0} of {1} failures. Only listed books can be retried here.',
+    [formatNumber(shown), formatNumber(total)],
+  );
+
+  String bookFlowRetryBook(String title) => _text(
+    'bookFlow.retryBook',
+    'Select {0} for retry',
+    [title],
+  );
+
+  String bookFlowOpenDetails(String title) => _text(
+    'bookFlow.openDetails',
+    'Open book details for {0}',
+    [title],
+  );
+
+  String bookFlowSelectRetryable(int count) => _text(
+    'bookFlow.selectRetryable',
+    'Select all eligible books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRetrySelected(int count) => _text(
+    'bookFlow.retrySelected',
+    'Retry selected ({0})',
+    [formatNumber(count)],
+  );
 }
