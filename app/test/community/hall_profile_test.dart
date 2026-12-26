@@ -128,7 +128,9 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 560));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fixture = CommunityFixture()..rankingRows = [ranking];
+    final fixture = CommunityFixture()
+      ..profile = reader
+      ..rankingRows = [ranking];
     final s = await mountCommunity(
       tester,
       fixture,
@@ -184,7 +186,13 @@ void main() {
         xp: 15,
         xpToNextLevel: 45,
       );
-      final fixture = CommunityFixture()..rankingRows = [reader];
+      final fixture = CommunityFixture()
+        ..profile = CloudProfile(
+          id: reader.userId,
+          email: '',
+          username: reader.username,
+        )
+        ..rankingRows = [reader];
       final s = await mountCommunity(
         tester,
         fixture,

@@ -502,8 +502,12 @@ void main() {
       await tester.scrollUntilVisible(find.text('External WASM sources'), 150);
       expect(find.text('External WASM sources'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Copy diagnostic report'), 200);
-      await tester.tap(find.text('Copy diagnostic report'));
+      final copy = find.text('Copy diagnostic report');
+      await tester.scrollUntilVisible(copy, 200);
+      await tester.ensureVisible(copy);
+      await tester.pumpAndSettle();
+      expect(copy.hitTestable(), findsOneWidget);
+      await tester.tap(copy);
       await tester.pumpAndSettle();
 
       expect(copied, isNotNull);

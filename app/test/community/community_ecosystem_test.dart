@@ -107,12 +107,24 @@ void main() {
         scale: 1.35,
         dark: true,
       );
-      expect(find.text(s.communityReader), findsOneWidget);
+      expect(find.text(s.communityReader), findsNothing);
+      expect(find.text(s.communityCheckIn), findsNothing);
       expect(find.text(s.syncConfigOrigin), findsOneWidget);
       expect(find.text(s.communityNotice), findsOneWidget);
       expect(find.text(s.communityDiscord), findsOneWidget);
       expect(find.text(s.communityMembers(2)), findsOneWidget);
       expect(s.communityMembers(2), isNot(contains('Discord members')));
+      expect(tester.takeException(), isNull);
+
+      fixture.hub = const CommunityHubSnapshot(
+        supabaseConfigured: true,
+        supabaseUrl: 'https://example.org',
+        profile: CloudProfile(id: 'one', email: '', username: ''),
+      );
+      await pressCommunity(tester, find.byTooltip(s.refresh));
+      expect(find.text(s.syncConfigOrigin), findsNothing);
+      expect(find.text(s.communityReader), findsOneWidget);
+      expect(find.text(s.communityCheckIn), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -128,7 +140,7 @@ void main() {
       fixture,
       CommunityLeaderboardPage(repository: fixture),
     );
-    for (final placement in ['podium', 'rank', 'pinned']) {
+    void expectPlacement(String placement) {
       expect(
         find.descendant(
           of: find.byKey(ValueKey(('hall', placement, ranking.userId))),
@@ -137,7 +149,24 @@ void main() {
         findsOneWidget,
       );
     }
+
+    expectPlacement('podium');
+    expectPlacement('rank');
+    expect(
+      find.byKey(ValueKey(('hall', 'pinned', ranking.userId))),
+      findsNothing,
+    );
     expect(find.byTooltip(s.communitySyncStats), findsNothing);
+    expect(fixture.approvalRequests, isEmpty);
+
+    fixture
+      ..rightsProblem = null
+      ..profile = reader;
+    await pressCommunity(tester, find.byTooltip(s.refresh));
+    for (final placement in ['podium', 'rank', 'pinned']) {
+      expectPlacement(placement);
+    }
+    expect(find.byTooltip(s.communitySyncStats), findsOneWidget);
     expect(fixture.approvalRequests, isEmpty);
   });
 

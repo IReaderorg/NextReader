@@ -198,11 +198,24 @@ void main() {
       final cover = communityField('profile-cover-url');
       await tester.ensureVisible(cover);
       await tester.enterText(cover, '');
-      await pressCommunity(tester, _confirm());
+      await pressCommunity(tester, find.text(s.profileReviewChanges));
+      expect(fixture.edits, isEmpty);
+      expect(
+        find.textContaining('${s.profileMediaCoverUrl}\n${s.remove}'),
+        findsOneWidget,
+      );
+      await pressCommunity(tester, find.text(s.save));
       expect(fixture.edits.single, (_account.id, null, ''));
       expect(find.text(s.communityRejected), findsOneWidget);
       fixture.rejected = false;
-      await pressCommunity(tester, _confirm());
+      await pressCommunity(tester, find.text(s.profileReviewChanges));
+      expect(fixture.edits, hasLength(1));
+      expect(
+        find.textContaining('${s.profileMediaCoverUrl}\n${s.remove}'),
+        findsOneWidget,
+      );
+      await pressCommunity(tester, find.text(s.save));
+      expect(fixture.edits, hasLength(2));
       expect(fixture.edits.last, (_account.id, null, ''));
       expect(find.byTooltip(s.profileMediaLoadCover), findsNothing);
       expect(find.byTooltip(s.profileLoadAvatar), findsOneWidget);
