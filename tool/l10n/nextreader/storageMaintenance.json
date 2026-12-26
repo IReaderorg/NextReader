@@ -48,10 +48,10 @@
     "ar": "استيراد PDF"
   },
   "storageMaintenance.pdfHint": {
-    "en": "Choose a text-based PDF up to 32 MiB.",
-    "es": "Elige un PDF con texto de hasta 32 MiB.",
-    "fa": "یک PDF متنی با حجم حداکثر ۳۲ مِبی‌بایت انتخاب کنید.",
-    "ar": "اختر ملف PDF نصيًا بحجم لا يتجاوز ٣٢ ميبيبايت."
+    "en": "Choose a PDF up to 32 MiB with text or one full JPEG scan per page.",
+    "es": "Elige un PDF de hasta 32 MiB con texto o un escaneo JPEG completo por página.",
+    "fa": "یک PDF حداکثر ۳۲ مِبی‌بایتی با متن یا یک اسکن کامل JPEG در هر صفحه انتخاب کنید.",
+    "ar": "اختر ملف PDF حتى ٣٢ ميبيبايت يحتوي على نص أو صورة JPEG ممسوحة كاملة لكل صفحة."
   },
   "storageMaintenance.network": {
     "en": "Advanced network",

@@ -1,6 +1,7 @@
 //! Read the text layer, embedded JPEG cover/page images, and scanned-page
 //! inspection diagnostics. PDF actions, links and attachments stay inert.
-use super::cover;
+use super::{cbz::PictureBook, cover, epub};
+mod scans;
 use super::local::read_book;
 use crate::domain::{Chapter, Manuscript};
 use lopdf::{DecompressError, Document, Error, LoadOptions, Object, ObjectId, decode_text_string};
@@ -25,19 +26,23 @@ const MAX_PAGE_IMAGES: usize = 256;
 const MAX_COVER_CANDIDATES: usize = 16;
 const MAX_STREAM: usize = 4 * MIB;
 const MAX_TEXT: usize = 32 * MIB;
+const UNSUPPORTED_SCAN: &str = "No readable text found. Run OCR on scanned PDFs before importing.";
 const INVALID: &str = "Cannot read this PDF. It is damaged or uses an unsupported format.";
 const ENCRYPTED: &str = "This PDF is encrypted. Please import a copy without password protection.";
 const LIMIT: &str = "This PDF exceeds the import limits.";
 
 // The bridge already runs off the UI thread. Admit one PDF parser at a time and
 // give it a dedicated stack. The caller sees a failed import if parsing unwinds.
-pub(super) fn load(file: File, fallback: String) -> Result<Manuscript, String> {
+pub(super) fn load_import(
+    file: File,
+    fallback: String,
+) -> Result<(Manuscript, epub::ImportedPages), String> {
     static WORKER: Mutex<()> = Mutex::new(());
     let _slot = WORKER.lock().map_err(|_| "PDF import is unavailable.")?;
     std::thread::Builder::new()
         .name("pdf-import".into())
         .stack_size(4 * MIB)
-        .spawn(move || parse(&read_book(file, MAX_FILE)?, fallback))
+        .spawn(move || parse_parts(&read_book(file, MAX_FILE)?, fallback, true))
         .map_err(|_| "Could not start PDF import.")?
         .join()
         .map_err(|_| INVALID)?
@@ -231,6 +236,15 @@ pub fn extract_page_images(bytes: &[u8], page_number: u32) -> Result<Vec<Vec<u8>
 }
 
 pub(super) fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String> {
+    // Existing text-only attachment viewers cannot retain page images.
+    epub::plain(parse_parts(bytes, fallback, false)?)
+}
+
+fn parse_parts(
+    bytes: &[u8],
+    fallback: String,
+    retain_scans: bool,
+) -> Result<(Manuscript, epub::ImportedPages), String> {
     let start = Instant::now();
     let (doc, count) = document(bytes)?;
     // Match IReader's desktop chapter boundaries, with one-based page labels.
@@ -273,14 +287,32 @@ pub(super) fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String
         chapters.push(Chapter { title, text: body });
     }
     check_time(start)?;
-    if chapters.is_empty() {
-        return Err("No readable text found. Run OCR on scanned PDFs before importing.".into());
+    let title = metadata(&doc, b"Title").unwrap_or(fallback);
+    let author = metadata(&doc, b"Author").unwrap_or_default();
+    if !chapters.is_empty() {
+        // Keep the text adapter and its content identity for mixed PDFs.
+        let cover = extract_cover_image(&doc);
+        let book = Manuscript { title, author, chapters, cover };
+        return Ok((book, epub::ImportedPages::new()));
     }
-    let cover = extract_cover_image(&doc);
-    Ok(Manuscript {
-        title: metadata(&doc, b"Title").unwrap_or(fallback),
-        author: metadata(&doc, b"Author").unwrap_or_default(),
-        chapters,
-        cover,
-    })
+    if !retain_scans {
+        return Err(UNSUPPORTED_SCAN.into());
+    }
+
+    // Only whole pages drawn as single, unmodified JPEGs are eligible.
+    // The ordinary illustrated import owns pixel, storage and chapter limits
+    // and saves nothing unless every page succeeded.
+    let scan_error = |error: String| match error.as_str() {
+        "import.cbzLimit" => LIMIT.to_owned(),
+        _ => UNSUPPORTED_SCAN.to_owned(),
+    };
+    let mut book = PictureBook::new(title, author, epub::MAX_EXPANDED).map_err(scan_error)?;
+    for (index, page) in doc.page_iter().enumerate() {
+        check_time(start)?;
+        let jpeg = scans::page_jpeg(&doc, page)?;
+        book.page(jpeg, None, index > 0 && index % group == 0, index == 0)
+            .map_err(scan_error)?;
+    }
+    check_time(start)?;
+    book.finish().map_err(scan_error)
 }

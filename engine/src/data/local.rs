@@ -188,7 +188,7 @@ fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPage
         .unwrap_or("Untitled")
         .to_string();
     if extension == "pdf" {
-        return Ok((super::pdf::load(file, title)?, epub::ImportedPages::new()));
+        return super::pdf::load_import(file, title);
     }
     let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;

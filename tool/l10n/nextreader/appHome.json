@@ -67,10 +67,10 @@
     "ar": "الملخص"
   },
   "appHome.importFailed": {
-    "en": "Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or text-based PDF.",
-    "es": "No se pudo importar el libro. Elige un EPUB, CBZ, texto UTF-8 o PDF con texto.",
-    "fa": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، متن UTF-8 یا PDF متنی انتخاب کنید.",
-    "ar": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو نص UTF-8 أو PDF نصيًا."
+    "en": "Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or supported PDF.",
+    "es": "No se pudo importar el libro. Elige un EPUB, CBZ, texto UTF-8 o PDF compatible.",
+    "fa": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، متن UTF-8 یا PDF پشتیبانی‌شده انتخاب کنید.",
+    "ar": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو نص UTF-8 أو ملف PDF مدعومًا."
   },
   "appHome.ctrl": {
     "en": "Ctrl+{0}",
@@ -269,5 +269,23 @@
     "es": "Buscar en Biblioteca, Actualizaciones o Historial",
     "fa": "جست‌وجو در کتابخانه، به‌روزرسانی‌ها یا سابقه",
     "ar": "البحث في المكتبة أو التحديثات أو السجل"
+  },
+  "appHome.appHomeScanUnsupported": {
+    "en": "This scan needs text recognition. Import a searchable PDF or a CBZ containing the page images.",
+    "es": "Este escaneo requiere reconocimiento de texto. Importa un PDF con texto o un CBZ con las imágenes de las páginas.",
+    "fa": "این اسکن به تشخیص متن نیاز دارد. یک PDF قابل جست‌وجو یا CBZ شامل تصاویر صفحه‌ها وارد کنید.",
+    "ar": "يتطلّب هذا المسح التعرّف على النص. استورد ملف PDF قابلاً للبحث أو ملف CBZ يحتوي على صور الصفحات."
+  },
+  "appHome.appHomePdfProtected": {
+    "en": "This PDF is protected. Choose an unencrypted copy.",
+    "es": "El PDF está protegido. Elige una copia sin cifrar.",
+    "fa": "این PDF محافظت شده است. نسخه‌ای بدون رمزگذاری انتخاب کنید.",
+    "ar": "ملف PDF محمي. اختر نسخة غير مشفّرة."
+  },
+  "appHome.appHomePdfLimit": {
+    "en": "This PDF exceeds the file, page or image limits. Try a smaller document or lower-resolution scans.",
+    "es": "Este PDF supera los límites de tamaño, páginas o imágenes. Prueba con un documento más pequeño o escaneos de menor resolución.",
+    "fa": "این PDF از حد مجاز اندازه، صفحه یا تصویر فراتر رفته است. سند کوچک‌تر یا اسکن‌های با وضوح کمتر را امتحان کنید.",
+    "ar": "يتجاوز ملف PDF حدود الحجم أو الصفحات أو الصور. جرّب مستندًا أصغر أو صورًا بدقة أقل."
   }
 }

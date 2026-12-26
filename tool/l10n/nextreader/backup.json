@@ -198,10 +198,10 @@
     "ar": "TXT / Markdown"
   },
   "backup.pdf": {
-    "en": "Text PDF ≤ 32 MiB",
-    "es": "PDF de texto ≤ 32 MiB",
-    "fa": "PDF متنی تا ۳۲ مگابایت",
-    "ar": "PDF نصي حتى 32 ميبي بايت"
+    "en": "PDF ≤ 32 MiB",
+    "es": "PDF ≤ 32 MiB",
+    "fa": "PDF تا ۳۲ مِبی‌بایت",
+    "ar": "PDF حتى ٣٢ ميبيبايت"
   },
   "backup.nrb": {
     "en": "Omnira .nrb",

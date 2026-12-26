@@ -1,18 +1,19 @@
 # Importing PDF books
 
-Select a local `.pdf` file with a readable text layer. Omnira reads the file offline and saves the extracted text for the reader and text-to-speech. The original PDF stays untouched. Importing the same content again keeps the existing book and its reading position.
+Select a local `.pdf` file up to 32 MiB. Omnira reads it offline and leaves the original untouched. Text PDFs use the regular reader and text-to-speech. Certain scanned books can open in the illustrated reader. These scan changes are unverified.
 
 ## What to expect
 
 - The title and author come from the PDF information dictionary. Missing titles use the filename. A missing author stays blank.
 - Reading order follows the PDF page tree. Chapter labels refer to the original one-based page numbers. Blank pages and image-only pages contribute no text. Entirely empty page ranges stay out of the table of contents.
-- Text follows the document’s stored text operations. Multi-column pages, unusual font mappings, complex scripts and positioned text can produce missing spaces, unreadable characters or incorrect line order. Page layout, illustrations, forms, links, attachments and annotations do not transfer. No image cover is generated.
-- Scans need OCR before import. If the document has no readable text, import stops before saving a book. Encrypted documents require a separate unencrypted copy. The importer never asks for a password.
+- Text follows the document’s stored text operations. Multi-column pages, unusual font mappings, complex scripts and positioned text can produce missing spaces, unreadable characters or incorrect line order. The text reader omits page layout, inline artwork, forms, links, attachments and annotations. A suitable JPEG on the first page can supply the cover.
+- When there is no readable text, every page must draw one visible, upright JPEG. The importer rejects unsupported scans as a whole, including rotated pages, masks, annotations, overlays and complex layouts. It stores pages using the same image and size limits as CBZ. A scanned book can be zoomed and paged offline. Search, selection and speech need a text layer.
+- Mixed documents keep their previous text import. To preserve page images from a mixed or unsupported PDF, use a CBZ containing the rendered pages. To read the text aloud, import a searchable version. Encrypted documents need a separate unencrypted copy.
 - A malformed page, failed text extraction or exceeded limit aborts the import. The library receives the book and all its chapters together only after parsing succeeds.
 
 ### Chapter boundaries
 
-The chapter sizes follow the desktop implementation in IReader’s `domain/src/desktopMain/kotlin/ireader/domain/usecases/pdf/ImportPdf.kt`. Both Omnira platforms use the same Rust text adapter.
+The chapter sizes follow the desktop implementation in IReader’s `domain/src/desktopMain/kotlin/ireader/domain/usecases/pdf/ImportPdf.kt`. Both Omnira platforms use the same Rust adapter. Scans can split into shorter groups to fit the illustrated chapter limits.
 
 | Document length | Pages per chapter |
 | --- | ---: |

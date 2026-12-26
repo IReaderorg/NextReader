@@ -536,6 +536,11 @@ class NativeLibrary
         'import.cbzInvalid' => BookImportIssue.damagedComic,
         'import.cbzLimit' => BookImportIssue.comicLimit,
         'import.cbzUnsupported' => BookImportIssue.unsupportedComic,
+        'No readable text found. Run OCR on scanned PDFs before importing.' =>
+          BookImportIssue.unsupportedScan,
+        'This PDF is encrypted. Please import a copy without password protection.' =>
+          BookImportIssue.protectedPdf,
+        'This PDF exceeds the import limits.' => BookImportIssue.pdfLimit,
         'transfer.limit' => BookImportIssue.fileLimit,
         _ => null,
       };

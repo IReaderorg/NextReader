@@ -25,7 +25,7 @@ extension AppHomeStrings on AppStrings {
   String get appHomeSummary => _text('appHome.summary', 'Summary');
   String get appHomeImportFailed => _text(
     'appHome.importFailed',
-    'Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or text-based PDF.',
+    'Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or supported PDF.',
   );
   String appHomeCtrl(String key) => _text('appHome.ctrl', 'Ctrl+{0}', [key]);
   String get appHomeNavigate => _text('appHome.navigate', 'Navigate');
@@ -86,4 +86,10 @@ extension AppHomeStrings on AppStrings {
       _text('appHome.appHomeCommand', '⌘{0}', [v0]);
   String get appHomeFind =>
       _text('appHome.appHomeFind', 'Search Library, Updates or History');
+  String get appHomeScanUnsupported =>
+      _text('appHome.appHomeScanUnsupported', 'This scan needs text recognition. Import a searchable PDF or a CBZ containing the page images.');
+  String get appHomePdfProtected =>
+      _text('appHome.appHomePdfProtected', 'This PDF is protected. Choose an unencrypted copy.');
+  String get appHomePdfLimit =>
+      _text('appHome.appHomePdfLimit', 'This PDF exceeds the file, page or image limits. Try a smaller document or lower-resolution scans.');
 }

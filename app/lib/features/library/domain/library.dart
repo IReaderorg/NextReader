@@ -4,7 +4,16 @@ import 'chapter_health.dart';
 import 'notebook.dart';
 import 'shelf/shelf_queries.dart';
 
-enum BookImportIssue { damagedComic, comicLimit, unsupportedComic, fileLimit, countLimit }
+enum BookImportIssue {
+  damagedComic,
+  comicLimit,
+  unsupportedComic,
+  unsupportedScan,
+  protectedPdf,
+  pdfLimit,
+  fileLimit,
+  countLimit,
+}
 
 /// A transient system picker selection. No paths, provider URIs or book bytes
 /// cross into the UI. Each call stages at most one book for the Rust importer.

@@ -14,12 +14,15 @@ String importIssueMessage(AppStrings s, BookImportIssue issue) => switch (issue)
   BookImportIssue.damagedComic => s.appHomeComicInvalid,
   BookImportIssue.comicLimit => s.appHomeComicLimit,
   BookImportIssue.unsupportedComic => s.appHomeComicFormat,
+  BookImportIssue.unsupportedScan => s.appHomeScanUnsupported,
+  BookImportIssue.protectedPdf => s.appHomePdfProtected,
+  BookImportIssue.pdfLimit => s.appHomePdfLimit,
   BookImportIssue.fileLimit => s.appHomeBookLimit,
   BookImportIssue.countLimit => s.appHomeImportCountLimit,
 };
 
 /// Shows a structured summary for a newly imported local book (EPUB, CBZ, TXT,
-/// Markdown, or text-based PDF).
+/// Markdown, or supported PDF).
 Future<void> showImportSummaryDialog(
   BuildContext context, {
   required Book book,

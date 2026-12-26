@@ -104,7 +104,7 @@ extension BackupStrings on AppStrings {
       _text('backup.fallback', 'Browser download / private app storage');
   String get backupEpub => _text('backup.epub', 'EPUB import/export');
   String get backupMarkdown => _text('backup.markdown', 'TXT / Markdown');
-  String get backupPdf => _text('backup.pdf', 'Text PDF ≤ 32 MiB');
+  String get backupPdf => _text('backup.pdf', 'PDF ≤ 32 MiB');
   String get backupNrb => _text('backup.nrb', 'Omnira .nrb');
   String get backupLegacy => _text('backup.legacy', 'IReader legacy backup');
   String get backupPrivacy => _text(
