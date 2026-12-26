@@ -344,10 +344,29 @@ fn clearing_rechecks_the_book_settings_omitted_from_a_portable_backup() {
     verify(&db, 23);
 
     let review = clear(None).expect("review both settings");
+    let entries = crate::data::activity::reviewed_updates(
+        &Connection::open(&db).expect("read updates"),
+        &[(id, 0)],
+    )
+    .expect("review update");
+    api::dismiss_reviewed_updates(db.clone(), entries).expect("dismiss update");
+    assert_eq!(export(&db).expect("archive after dismissal"), archive);
+    assert_eq!(
+        clear(Some(&review.preview_id)).expect_err("changed feed dismissal"),
+        "libraryClear.changed"
+    );
+    let updates = api::library_activity(db.clone(), false, 0, 2).expect("remaining updates");
+    assert_eq!(updates.len(), 1);
+    assert_eq!((updates[0].book_id, updates[0].index), (id, 1));
+    verify(&db, 23);
+
+    let review = clear(None).expect("review settings and dismissal");
     clear(Some(&review.preview_id)).expect("fresh approval");
     let report = restore_file(&db, file(&archive), true).expect("recover");
     assert_eq!(report.added, 1);
     verify(&db, 23);
+    let restored = api::library_activity(db, false, 0, 2).expect("restored updates");
+    assert_eq!(restored.len(), 2);
 }
 
 #[test]

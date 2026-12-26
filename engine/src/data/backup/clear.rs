@@ -177,6 +177,10 @@ fn review_scope(conn: &Connection, db: &str, hash: &[u8; 32]) -> Result<String, 
             "image_book_layout",
             "SELECT book_id,version,layout FROM image_book_layout ORDER BY book_id",
         ),
+        (
+            "dismissed_updates",
+            "SELECT book_id,ordinal,added_at FROM dismissed_updates ORDER BY book_id,ordinal",
+        ),
     ] {
         guard.scan(conn, table, sql).map_err(|_| PROTECTED)?;
     }

@@ -936,8 +936,10 @@ fn rejects_corruption_future_versions_invalid_identity_and_oversized_records_bef
     let mut checksum = valid.clone();
     let trailer = checksum.len() - 8;
     checksum[trailer] ^= 1;
+    let mut mismatched = valid.clone();
+    mismatched[MAGIC.len() - 1] = 2;
     let mut unsupported = valid.clone();
-    unsupported[MAGIC.len() - 1] = 2;
+    unsupported[MAGIC.len() - 1] = 20;
     let mut forged = frames(&valid);
     let offset = forged
         .windows(4)
@@ -949,6 +951,7 @@ fn rejects_corruption_future_versions_invalid_identity_and_oversized_records_bef
     header.resize(2055, 0);
     for (reason, bad) in [
         ("not an interchange file", b"SQLite format 3\0".to_vec()),
+        ("v2 without a linked book", mismatched),
         ("future version", unsupported),
         ("truncated", valid[..trailer].to_vec()),
         ("bad CRC", checksum),
@@ -967,7 +970,10 @@ fn rejects_corruption_future_versions_invalid_identity_and_oversized_records_bef
     ] {
         std::fs::write(&path, bad).expect("invalid backup");
         for apply in [false, true] {
-            assert!(restore(&target, &path, apply).is_err(), "accepted {reason}");
+            let error = restore(&target, &path, apply).expect_err(reason);
+            if reason == "future version" {
+                assert!(error.contains("supported"), "{error}");
+            }
         }
         assert!(!std::path::Path::new(&target).exists());
     }
