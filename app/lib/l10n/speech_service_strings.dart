@@ -1,6 +1,36 @@
 part of 'app_strings.dart';
 
 extension SpeechServiceStrings on AppStrings {
+  String get speechAgeAll => _text('speechService.ageAll', 'All clips');
+  String get speechAgeFilter =>
+      _text('speechService.ageFilter', 'Minimum file age');
+  String get speechAgeBasis => _text(
+    'speechService.ageBasis',
+    'Age counts full days since the WAV file was last modified. Listening doesn’t reset the count.',
+  );
+  String speechAgeMatches(int clips, int bytes) => _text(
+    'speechService.ageMatches',
+    'Matching clips · {0}\nSize · {1} B',
+    [formatNumber(clips), formatNumber(bytes)],
+  );
+  String speechAgeRemove(int days) => _text(
+    'speechService.ageRemove',
+    'Remove clips aged {0} or more',
+    [ReadingInsightsStrings(this).insightDays(days)],
+  );
+  String get speechAgeKeep => _text(
+    'speechService.ageKeep',
+    'Only matching clips will be removed. Newer clips, books and reading positions will be kept.',
+  );
+  String get speechAgePrivate => _text(
+    'speechService.agePrivate',
+    'Exit incognito mode to review clips by age.',
+  );
+  String get speechAgeUpgrade => _text(
+    'speechService.ageUpgrade',
+    'Update the Omnira server to review and remove clips by age.',
+  );
+
   String get speechFollow =>
       _text('speechService.followSpeech', 'Follow speech');
   String get speechFollowHint => _text(

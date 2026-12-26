@@ -1,4 +1,52 @@
 {
+  "speechService.ageAll": {
+    "en": "All clips",
+    "es": "Todos los clips",
+    "fa": "همهٔ قطعه‌ها",
+    "ar": "كل المقاطع"
+  },
+  "speechService.ageFilter": {
+    "en": "Minimum file age",
+    "es": "Antigüedad mínima del archivo",
+    "fa": "حداقل عمر فایل",
+    "ar": "الحد الأدنى لعمر الملف"
+  },
+  "speechService.ageBasis": {
+    "en": "Age counts full days since the WAV file was last modified. Listening doesn’t reset the count.",
+    "es": "La antigüedad se mide en días completos desde la última modificación del archivo WAV. Escucharlo no reinicia la cuenta.",
+    "fa": "عمر فایل بر اساس تعداد روزهای کامل از آخرین تغییر فایل WAV محاسبه می‌شود. گوش دادن به آن شمارش را از نو شروع نمی‌کند.",
+    "ar": "يُحسب العمر بالأيام الكاملة منذ آخر تعديل لملف WAV. الاستماع إليه لا يعيد العدّ من البداية."
+  },
+  "speechService.ageMatches": {
+    "en": "Matching clips · {0}\nSize · {1} B",
+    "es": "Clips coincidentes · {0}\nTamaño · {1} B",
+    "fa": "قطعه‌های مطابق · {0}\nحجم · {1} بایت",
+    "ar": "المقاطع المطابقة · {0}\nالحجم · {1} بايت"
+  },
+  "speechService.ageRemove": {
+    "en": "Remove clips aged {0} or more",
+    "es": "Eliminar clips con {0} o más de antigüedad",
+    "fa": "حذف قطعه‌های با عمر {0} یا بیشتر",
+    "ar": "إزالة المقاطع التي يبلغ عمرها {0} أو أكثر"
+  },
+  "speechService.ageKeep": {
+    "en": "Only matching clips will be removed. Newer clips, books and reading positions will be kept.",
+    "es": "Solo se eliminarán los clips coincidentes. Se conservarán los clips más recientes, los libros y las posiciones de lectura.",
+    "fa": "فقط قطعه‌های مطابق حذف می‌شوند. قطعه‌های جدیدتر، کتاب‌ها و موقعیت‌های مطالعه حفظ می‌شوند.",
+    "ar": "ستُحذف المقاطع المطابقة فقط. ستبقى المقاطع الأحدث والكتب ومواضع القراءة محفوظة."
+  },
+  "speechService.agePrivate": {
+    "en": "Exit incognito mode to review clips by age.",
+    "es": "Sal del modo incógnito para revisar los clips por antigüedad.",
+    "fa": "برای بررسی قطعه‌ها بر اساس عمر فایل، از حالت ناشناس خارج شوید.",
+    "ar": "اخرج من وضع التصفّح المتخفي لمراجعة المقاطع حسب عمرها."
+  },
+  "speechService.ageUpgrade": {
+    "en": "Update the Omnira server to review and remove clips by age.",
+    "es": "Actualiza el servidor de Omnira para revisar y eliminar clips por antigüedad.",
+    "fa": "برای بررسی و حذف قطعه‌ها بر اساس عمر فایل، سرور Omnira را به‌روزرسانی کنید.",
+    "ar": "حدّث خادم Omnira لمراجعة المقاطع وإزالتها حسب عمرها."
+  },
   "speechService.studio": {
     "en": "Audio & Voice Studio",
     "es": "Estudio de audio y voz",

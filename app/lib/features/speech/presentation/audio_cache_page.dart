@@ -44,7 +44,7 @@ class _CachePage extends StatefulWidget {
   State<_CachePage> createState() => _CachePageState();
 }
 
-enum _CacheAction { refresh, download, upcoming, remove, clear }
+enum _CacheAction { refresh, filter, download, upcoming, remove, clear }
 
 typedef _Preview = ({
   String title,
@@ -56,8 +56,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   final _cache = createSpeechCache();
   final _progress = ValueNotifier<(int, int)>((0, 0));
   ChapterAudioCoverage? _coverage;
+  // Only an unfiltered review may have a legacy size-only result.
   int? _bytes;
   AudioInventory? _inventory;
+  int? _minimumDays;
+  bool _ageUnsupported = false, _filtering = false;
   bool _inventorySupported = false;
   bool _busy = false, _downloading = false, _revoked = false;
   bool _cancelling = false, _retryDownload = false;
@@ -99,6 +102,22 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final ChapterSpeechCache cache when _eligible => cache,
     _ => null,
   };
+
+  AgedAudioInventory? get _aged => switch (_cache) {
+    final AgedAudioInventory owner => owner,
+    _ => null,
+  };
+
+  bool get _canClear {
+    if (!_editable || _busy || _review != null) return false;
+    if (_minimumDays != null && (_private || _aged == null || _ageUnsupported)) {
+      return false;
+    }
+    if (_inventory case final current?) {
+      return current.clips > 0 && current.bytes >= 0 && current.revision.isNotEmpty;
+    }
+    return _minimumDays == null && !_inventorySupported && (_bytes ?? 0) > 0;
+  }
 
   bool get _canDownload =>
       _eligible &&
@@ -199,6 +218,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _private = incognito;
       _bytes = null;
       _inventory = null;
+      _ageUnsupported = false;
+      _filtering = false;
       _coverage = null;
       _inspected = false;
       _transferFinished = false;
@@ -276,13 +297,14 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final rows = _upcoming;
     final totalBytes = _bytes;
     final snapshot = _inventory;
+    final days = _minimumDays;
     final dialog = DialogRoute<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(
           clear
-              ? s.listeningClear
+              ? (days == null ? s.listeningClear : s.speechAgeRemove(days))
               : batch
               ? s.listeningUpcoming
               : download
@@ -295,11 +317,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
           children: [
             if (clear) ...[
               Text(s.listeningCacheScope, style: Theme.of(context).textTheme.titleMedium),
-              if (snapshot != null)
-                Text(s.diagnosticsCacheSizes(snapshot.clips, snapshot.bytes, partial: false))
-              else if (totalBytes case final bytes?)
-                Text(s.listeningTotalCache((bytes / 1024).ceil())),
-              Text(s.listeningClearHint),
+              if (days != null) Text(s.speechAgeBasis),
+              Text(_scopeSize(s, days, snapshot, totalBytes)),
+              const SizedBox(height: Space.sm),
+              Text(days == null ? s.listeningClearHint : s.speechAgeKeep),
             ] else if (server != null) ...[
               if (batch) ...[
                 Text(widget.book!.book.title, style: Theme.of(context).textTheme.titleMedium),
@@ -466,9 +487,17 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     return current() ? null : SpeechIssue.cancelled;
   }
 
-  Future<void> _run([_CacheAction action = _CacheAction.refresh]) async {
+  Future<void> _run([
+    _CacheAction action = _CacheAction.refresh,
+    int? filterDays,
+  ]) async {
     if (_busy || _review != null || !_current(_generation)) return;
     if (action != _CacheAction.refresh && !_editable) return;
+    final filtering = action == _CacheAction.filter;
+    final aged = _aged;
+    final days = filtering ? filterDays : _minimumDays;
+    if (filtering && (days == _minimumDays ||
+        (days != null && (_private || aged == null)))) return;
     final chapterCache = _chapterCache;
     final reviewed = _coverage;
     final reviewedBytes = _bytes;
@@ -493,21 +522,30 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         reviewed.available == 0)) {
       return;
     }
-    if (clear && ((reviewedClips?.clips ?? reviewedBytes ?? 0) == 0 ||
-        (_inventorySupported && reviewedClips == null))) return;
+    if (clear && !_canClear) return;
     final generation = ++_generation;
-    if (action != _CacheAction.refresh &&
+    final needsApproval = !filtering && action != _CacheAction.refresh;
+    if (needsApproval &&
         (!await _confirm(action, reviewed, selection) || !_current(generation) || !_editable ||
             (batch && !_canBrowse) || (download && !_canDownload))) {
       return;
     }
+    if (clear && (!_canClear || days != _minimumDays ||
+        reviewedClips != _inventory || reviewedBytes != _bytes)) return;
     _progress.value = (0, 0);
     setState(() {
       _busy = true;
       _downloading = download || batch;
       _cancelling = false;
       _issue = null;
-      if (!batch && action != _CacheAction.refresh) {
+      if (filtering) {
+        _filtering = true;
+        _minimumDays = days;
+        _inventory = null;
+        _bytes = null;
+        _ageUnsupported = false;
+      }
+      if (!batch && needsApproval) {
         _retryDownload = false;
         _coverage = null;
       }
@@ -560,9 +598,16 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     }
 
     AudioInventory? inventory;
+    var ageUnsupported = false;
     if (clear) {
       try {
-        if (reviewedClips != null) {
+        if (days != null) {
+          if (aged == null || reviewedClips == null || !_editable || _private) {
+            issue = SpeechIssue.stale;
+          } else {
+            await aged.clearOlderClips(days, reviewedClips.revision);
+          }
+        } else if (reviewedClips != null) {
           if (inventoryOwner == null || !_editable) {
             issue = SpeechIssue.stale;
           } else {
@@ -581,26 +626,60 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         }
       } on SynthesisFailure catch (failure) {
         issue = failure.issue;
+      } catch (_) {
+        issue = SpeechIssue.storage;
       }
       if (!_current(generation)) return;
     }
     if (!widget.readOnly) {
       try {
-        inventory = await inventoryOwner?.inspectClips();
-        if (!_current(generation)) return;
-        if (inventory != null) {
-          _inventorySupported = true;
-          bytes = inventory.bytes;
-        } else if (_inventorySupported) {
-          issue ??= SpeechIssue.stale;
+        if (days != null) {
+          // An unsupported age filter stays selected with no removal action.
+          // Only an explicit switch back to all clips can inspect that scope.
+          if (!_private && _editable) {
+            inventory = await aged?.inspectOlderClips(days);
+            ageUnsupported = inventory == null;
+            if (inventory != null &&
+                (inventory.revision.isEmpty || inventory.bytes < 0 || inventory.clips < 0)) {
+              inventory = null;
+              issue ??= SpeechIssue.stale;
+            }
+          }
         } else {
-          bytes = await _cache.size();
+          inventory = await inventoryOwner?.inspectClips();
+          if (!_current(generation)) return;
+          if (inventory != null) {
+            _inventorySupported = true;
+            bytes = inventory.bytes;
+          } else if (_inventorySupported) {
+            issue ??= SpeechIssue.stale;
+          } else {
+            bytes = await _cache.size();
+          }
         }
       } on SynthesisFailure catch (failure) {
         issue ??= failure.issue;
+      } catch (_) {
+        issue ??= SpeechIssue.storage;
       }
       if (!_current(generation)) return;
     }
+    void updateInventory() {
+      _bytes = bytes;
+      _inventory = inventory;
+      _ageUnsupported = ageUnsupported;
+      _filtering = false;
+      _busy = false;
+      _issue = issue;
+    }
+
+    // A scope change only reads the local inventory. Keep playback, chapter
+    // coverage and any upcoming selections as they were.
+    if (filtering) {
+      setState(updateInventory);
+      return;
+    }
+
     // Inspect even after cancellation, partial failure or a stale removal.
     // The total size cannot tell us whether this voice can replay the chapter.
     // A successful removal returns an exact removal revision only. Get a
@@ -624,15 +703,12 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
             rows[i]?.title != _upcoming[i]?.title || issue == SpeechIssue.stale);
         _upcoming = rows;
       }
-      _bytes = bytes;
-      _inventory = inventory;
+      updateInventory();
       _coverage = coverage;
       _inspected = inspected;
       _transferFinished = finished && coverage == null;
       _retryDownload = retry && coverage?.complete != true;
       _retryUpcoming = _selected.isNotEmpty && (batch ? issue != null : _retryUpcoming);
-      _busy = false;
-      _issue = issue;
     });
   }
 
@@ -701,7 +777,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       )
     else ...[
       Text(s.listeningUpcoming, style: Theme.of(context).textTheme.titleMedium),
-      if (!_busy && _checked.isNotEmpty)
+      if ((!_busy || _filtering) && _checked.isNotEmpty)
         Semantics(
           liveRegion: true,
           child: Text(s.listeningCacheReadyCount(
@@ -709,7 +785,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
             _checked.length,
           )),
         ),
-      if (!_busy && _upcoming.isEmpty) Text(s.noChapters),
+      if ((!_busy || _filtering) && _upcoming.isEmpty) Text(s.noChapters),
       for (final entry in _upcoming.entries)
         _choice(s, entry.key, entry.value),
       if (_activeChapter case final index?) ...[
@@ -760,17 +836,93 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     },
   );
 
+  String _scopeSize(
+    AppStrings s,
+    int? days,
+    AudioInventory? inventory,
+    int? bytes,
+  ) {
+    if (inventory != null) {
+      return days == null
+          ? s.diagnosticsCacheSizes(inventory.clips, inventory.bytes, partial: false)
+          : s.speechAgeMatches(inventory.clips, inventory.bytes);
+    }
+    if (days == null && bytes != null) {
+      return s.listeningTotalCache((bytes / 1024).ceil());
+    }
+    return s.listeningCacheUnknown;
+  }
+
+  List<Widget> _cleanup(AppStrings s, ThemeData theme) {
+    final days = _minimumDays;
+    final inventory = _inventory;
+    final bytes = _bytes;
+    return [
+      const Divider(height: Space.xl),
+      Text(s.listeningCacheScope, style: theme.textTheme.titleMedium),
+      if (_aged != null && (!_private || days != null)) ...[
+        Text(s.speechAgeFilter, style: theme.textTheme.bodyMedium),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            for (final choice in const <int?>[null, 7, 30, 90])
+              ChoiceChip(
+                label: Text(choice == null ? s.speechAgeAll : s.insightDays(choice)),
+                selected: days == choice,
+                onSelected: _busy || (_private && choice != null)
+                    ? null
+                    : (selected) {
+                        if (selected) unawaited(_run(_CacheAction.filter, choice));
+                      },
+              ),
+          ],
+        ),
+        if (days != null)
+          Text(s.speechAgeBasis, style: theme.textTheme.bodySmall),
+        const SizedBox(height: Space.sm),
+      ],
+      if (_filtering)
+        LinearProgressIndicator(semanticsLabel: s.loading)
+      else if (!_busy)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            days != null && _private
+                ? s.speechAgePrivate
+                : days != null && _ageUnsupported
+                ? s.speechAgeUpgrade
+                : _scopeSize(s, days, inventory, bytes),
+          ),
+        ),
+      ActionTile(
+        icon: Icons.delete_outline,
+        title: days == null ? s.listeningClear : s.speechAgeRemove(days),
+        subtitle: days == null ? s.listeningClearHint : s.speechAgeKeep,
+        onTap: !_canClear
+            ? null
+            : () {
+                if (days == _minimumDays && inventory == _inventory && bytes == _bytes) {
+                  unawaited(_run(_CacheAction.clear));
+                }
+              },
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final chapter = widget.chapter;
     final server = widget.server;
     final issue = _issue;
-    final bytes = _bytes;
     final coverage = _coverage;
     final complete = coverage?.complete == true;
     final hasClips = (coverage?.available ?? 0) > 0;
-    final canRefresh = !_busy && (!widget.readOnly && bytes == null ||
+    final missingInventory = _minimumDays == null
+        ? _bytes == null
+        : !_private && !_ageUnsupported && _inventory == null;
+    final canRefresh = !_busy && (!widget.readOnly && missingInventory ||
         (_chapterCache != null && coverage == null));
     final theme = Theme.of(context);
     return PopScope<SpeechServer>(
@@ -810,7 +962,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                           ),
                           ..._voice(s, server),
                           const SizedBox(height: Space.md),
-                          if (!_busy)
+                          if (!_busy || _filtering)
                             Semantics(
                               liveRegion: true,
                               child: ListTile(
@@ -848,9 +1000,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                                   : () => _selectPlayback(true),
                               label: Text(s.listeningUseOffline),
                             )
-                          else if (_editable && !_busy)
+                          else if (_editable && (!_busy || _filtering))
                             FilledButton.icon(
-                              onPressed: _canDownload
+                              onPressed: !_busy && _canDownload
                                   ? () => _run(_CacheAction.download)
                                   : null,
                               icon: Icon(
@@ -880,7 +1032,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                         if (_canBrowse && (coverage != null || _expanded ||
                             issue == SpeechIssue.tooLarge))
                           ..._choices(s),
-                        if (_busy && !_downloading) ...[
+                        if (_busy && !_downloading && !_filtering) ...[
                           const SizedBox(height: Space.md),
                           LinearProgressIndicator(semanticsLabel: s.loading),
                         ],
@@ -902,30 +1054,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                             icon: const Icon(Icons.refresh),
                             label: Text(s.refresh),
                           ),
-                        if (_editable) ...[
-                          const Divider(height: Space.xl),
-                          Text(s.listeningCacheScope, style: theme.textTheme.titleMedium),
-                          if (bytes != null && !_busy)
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(switch (_inventory) {
-                                final saved? => s.diagnosticsCacheSizes(
-                                  saved.clips,
-                                  saved.bytes,
-                                  partial: false,
-                                ),
-                                null => s.listeningTotalCache((bytes / 1024).ceil()),
-                              }),
-                            ),
-                          ActionTile(
-                            icon: Icons.delete_outline,
-                            title: s.listeningClear,
-                            subtitle: s.listeningClearHint,
-                            onTap: _busy || bytes == null || (_inventory?.clips ?? bytes) == 0
-                                ? null
-                                : () => _run(_CacheAction.clear),
-                          ),
-                        ],
+                        if (_editable) ..._cleanup(s, theme),
                       ],
                     ),
                   ),
