@@ -121,6 +121,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   List<SavedTranslationSummary>? _saved;
   List<SavedTranslationSummary>? _legacy;
   int _listingRevision = 0;
+  int _displayedRevision = -1;
   Timer? _timer, _debounce;
   int _readRevision = 0;
   int _offset = 0, _requested = 0;
@@ -221,6 +222,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _dismissReview();
     _search.clear();
     _jobSearch.clear();
+    _collapsed = false;
     _group = null;
     _counts = const {};
     _query = '';
@@ -609,6 +611,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final scope = _scope;
     final request = _readRevision;
     final query = _query;
+    final turning = _saved?.isNotEmpty == true && _requested != _offset;
+    final session = _security?.coverSession;
     final labels = context.l10n;
     bool current() => _owns(scope) && request == _readRevision;
     try {
@@ -665,12 +669,35 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       if (!current()) return;
       setState(() {
         _saved = rows;
+        _displayedRevision = _listingRevision;
         _offset = _requested = start;
         _more = more;
         _loading = false;
       });
+      // Move only after the requested page replaces the old one. A failed
+      // page turn should leave the reader at the same chapter in the list.
+      if (turning) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!current() || !_visible || !_current(scope, session)) return;
+          final heading = _savedStart.currentContext;
+          if (heading != null) unawaited(Scrollable.ensureVisible(heading));
+        });
+      }
     } catch (error) {
       if (!current()) return;
+      // Never retain an invalidated listing after a save, deletion, queue
+      // update or host capability change. Only a page turn can roll back.
+      if (turning && _displayedRevision == _listingRevision &&
+          error is! SavedTranslationIndexIssue && _visible && _current(scope, session)) {
+        final page = _requested ~/ _limit + 1;
+        setState(() {
+          _loading = false;
+          _requested = _offset;
+        });
+        final s = context.l10n;
+        notify(context, s.communityPair(s.savedMediaPage(page), s.savedTranslationListFailed));
+        return;
+      }
       setState(() {
         _loading = false;
         _upgrade = _upgrade || error == SavedTranslationIndexIssue.upgrade;
@@ -704,8 +731,6 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     if (_loading || _deleting || !_owns(_scope)) return;
     if (forward ? !_more : _offset == 0) return;
     FocusScope.of(context).unfocus();
-    final start = _savedStart.currentContext;
-    if (start != null) unawaited(Scrollable.ensureVisible(start));
     setState(() {
       _requested = _offset + (forward ? _limit : -_limit);
       _requestSaved();
@@ -1262,14 +1287,17 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                     } else if (shared != null &&
                         identical(shared, widget.shared) &&
                         ReadingScope.maybeOf(context)?.incognito != true) {
-                      await openSharedChapter(
+                      final choice = await openSharedChapter(
                         context,
                         repository: shared,
                         bookId: item.bookId,
                         chapterIndex: item.chapterIndex,
                         language: item.targetLang,
                       );
-                      if (_current(scope, session)) _reload();
+                      if (choice != null && !choice.provider &&
+                          _current(scope, session) && identical(shared, widget.shared)) {
+                        _reload();
+                      }
                     }
                   },
                   itemBuilder: (context) => [
