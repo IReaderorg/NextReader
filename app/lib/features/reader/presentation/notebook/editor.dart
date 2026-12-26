@@ -1,6 +1,6 @@
 part of 'notebook.dart';
 
-enum _EditorResult { saved, quote, listen }
+enum _EditorResult { saved, quote, listen, find }
 
 Future<bool> _edit(
   BuildContext context,
@@ -14,6 +14,7 @@ Future<bool> _edit(
   bool Function()? current,
   ValueChanged<String>? onQuote,
   VoidCallback? onListen,
+  VoidCallback? onFind,
 }) async {
   if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
   final security = SecurityScope.maybeOf(context);
@@ -38,13 +39,16 @@ Future<bool> _edit(
       current: active,
       offerQuote: prior == null && onQuote != null,
       offerListen: prior == null && onListen != null,
+      offerFind: prior == null && onFind != null && quote.trim().isNotEmpty,
     ),
     enableDrag: false,
   );
-  if (prior == null && (result == _EditorResult.quote || result == _EditorResult.listen) &&
+  if (prior == null && result != null && result != _EditorResult.saved &&
       context.mounted &&
       ModalRoute.isCurrentOf(context) == true && active()) {
-    if (result == _EditorResult.listen) {
+    if (result == _EditorResult.find) {
+      onFind?.call();
+    } else if (result == _EditorResult.listen) {
       onListen?.call();
     } else {
       onQuote?.call(quote);
@@ -64,6 +68,7 @@ class _NoteEditor extends StatefulWidget {
     required this.current,
     required this.offerQuote,
     required this.offerListen,
+    required this.offerFind,
     this.prior,
   });
   final Notebook notebook;
@@ -75,6 +80,7 @@ class _NoteEditor extends StatefulWidget {
   final bool Function() current;
   final bool offerQuote;
   final bool offerListen;
+  final bool offerFind;
   final Note? prior;
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -121,6 +127,10 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   void _selectionAction(_EditorResult action) {
     if (widget.prior != null || _dirty || !_canWrite()) return;
+    if (action == _EditorResult.find && !_within(widget.quote.trim(), 256)) {
+      setState(() => _error = _NoteIssue.query);
+      return;
+    }
     Navigator.pop(context, action);
   }
 
@@ -148,7 +158,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (edited == _edited && _error != _NoteIssue.length) return;
     setState(() {
       _edited = edited;
-      if (_error == _NoteIssue.length) _error = null;
+      if (_error == _NoteIssue.length || _error == _NoteIssue.query) _error = null;
     });
   }
 
@@ -236,6 +246,12 @@ class _NoteEditorState extends State<_NoteEditor> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
+          if (widget.offerFind) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                () => _selectionAction(_EditorResult.find),
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                () => _selectionAction(_EditorResult.find),
+          },
         },
         child: _form(theme, labels),
       ),
@@ -363,6 +379,8 @@ class _NoteEditorState extends State<_NoteEditor> {
               if (widget.offerQuote) (_EditorResult.quote, labels.readerSaveQuote),
               if (widget.offerListen)
                 (_EditorResult.listen, labels.readingFlowListenFromHere),
+              if (widget.offerFind)
+                (_EditorResult.find, labels.readerSearchChapter),
             ])
               OutlinedButton(
                 onPressed: _busy || _dirty || _stale

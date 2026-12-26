@@ -8,6 +8,7 @@ import '../../tracking/tracking.dart';
 import '../../statistics/reading_activity.dart';
 import '../../security/security_controller.dart';
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -160,6 +161,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _readerFocus = FocusNode();
   final _findField = FocusNode();
   ChapterFind? _find;
+  ({double pixels, (Size, TextScaler)? viewport})? _findOrigin;
   TextRange? _match;
   int _listeningRequest = 0;
   int _selectionSettings = 0;
@@ -216,7 +218,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   bool get _canFind => !_viewingImages && original?.text.isNotEmpty == true;
 
-  Future<void> _startFind() async {
+  ValueChanged<TextRange>? _findSelection(Chapter part) {
+    if (_find != null || _awaitingReveal || !_canFind ||
+        !widget.settings.readerOptions.selectable ||
+        _visibleEdition != ReaderEdition.original || part != original) {
+      return null;
+    }
+    final owns = _editionGuard();
+    final settings = _selectionSettings;
+    final rules = _rulesVersion;
+    final plain = showOriginal;
+    return (range) async {
+      // The selection sheet completes before route visibility is updated.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!owns() || !_displayActive || _find != null || _awaitingReveal ||
+          _selectionSettings != settings || _rulesVersion != rules ||
+          showOriginal != plain || displayed != part || original != part ||
+          _visibleEdition != ReaderEdition.original) return;
+      await _startFind(selection: range);
+    };
+  }
+
+  Future<void> _startFind({TextRange? selection}) async {
     if (!_displayActive || !_canFind) return;
     if (_find != null) {
       _findField.requestFocus();
@@ -242,6 +265,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // The notebook index returns offsets in the original, never offsets in
     // replacement text, translated paragraphs or a bilingual projection.
     final switchEdition = !showOriginal && (translated != null || chapter != raw);
+    if (selection != null && (switchEdition || displayed != raw ||
+        !validRange(raw.text, selection.start, selection.end))) return;
     if (switchEdition) {
       final s = context.l10n;
       final approved = await confirmReaderAction(
@@ -267,13 +292,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         showOriginal = true;
       }
       _find = search;
+      if (selection != null && !_paged && !_infinite &&
+          scroll.positions.length == 1 && scroll.position.hasPixels) {
+        _findOrigin = (pixels: scroll.offset, viewport: _viewport);
+      }
     });
+    if (selection != null) {
+      search.change(
+        raw.text.substring(selection.start, selection.end),
+        selectionStart: selection.start,
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(_find, search) && _displayActive) {
         _findField.requestFocus();
       }
     });
-    _preserveLayoutPosition();
+    if (selection == null) _preserveLayoutPosition();
   }
 
   void _matchChanged() {
@@ -286,13 +321,38 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _clearFind() {
     _find?.dispose();
     _find = null;
+    _findOrigin = null;
     _match = null;
   }
 
   void _closeFind() {
-    if (!mounted || _find == null) return;
+    final search = _find;
+    if (!mounted || search == null) return;
+    final restore = search.previewingSelection && search.current();
+    final origin = _findOrigin;
+    final progress = fraction;
     setState(_clearFind);
     _readerFocus.requestFocus();
+    if (!restore) return;
+    final current = _editionGuard();
+    final request = ++_layoutRequest;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!current() || !_displayActive || _find != null ||
+          request != _layoutRequest || _viewingImages || displayed != original) {
+        return;
+      }
+      if (origin != null && !_paged && !_infinite &&
+          origin.viewport == _viewport && scroll.positions.length == 1 &&
+          scroll.position.hasContentDimensions) {
+        final pos = scroll.position;
+        if (!pos.isScrollingNotifier.value) {
+          final target = origin.pixels.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+          if ((pos.pixels - target).abs() > .01) pos.jumpTo(target.toDouble());
+        }
+      } else {
+        _seek(progress);
+      }
+    });
   }
 
   void _pauseReading() {
@@ -1827,6 +1887,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _visibleSection(ReaderSection section, double next) {
     if (!mounted || closing || !_infinite || chapter == null) return;
+    if (_find?.previewingSelection == true) return;
     if (section.index != index) {
       _auto.stop();
       _debounce?.cancel();
@@ -1931,6 +1992,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _record(double next) {
     if (chapter == null || closing || _imagePreview) return;
+    // A selected passage may reveal a different occurrence while the IME is
+    // open. Only an intentional scroll or match navigation commits that move.
+    if (_find?.previewingSelection == true) return;
     _awaitingReveal = false;
     final focus = _speechFocus;
     if (focus != null && (!_paged || _pages.value != null)) {
@@ -2341,7 +2405,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
           ),
         ),
-      Expanded(child: body),
+      Expanded(
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (event) {
+            if (event.depth == 0 && event.direction != ScrollDirection.idle) {
+              _find?.acceptPosition();
+            }
+            return false;
+          },
+          child: body,
+        ),
+      ),
     ],
   );
 
@@ -2691,6 +2765,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               findMatch: active ? _match : null,
               findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
+              onFind: active && !mixed ? _findSelection(shown) : null,
               onListen: active && !mixed ? _listenSelection(shown) : null,
               onQuote: mixed ? null : (text) {
                 if (!mounted || revision != generation || closing ||

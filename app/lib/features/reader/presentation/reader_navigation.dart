@@ -271,16 +271,22 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   @override
   void initState() {
     super.initState();
+    _seedQuery();
     _input.addListener(_changed);
   }
 
   @override
   void didUpdateWidget(ChapterFindBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.search, oldWidget.search)) {
-      _committed = '';
-      _input.clear();
-    }
+    if (!identical(widget.search, oldWidget.search)) _seedQuery();
+  }
+
+  void _seedQuery() {
+    _committed = widget.search.query;
+    _input.value = TextEditingValue(
+      text: _committed,
+      selection: TextSelection.collapsed(offset: _committed.length),
+    );
   }
 
   @override

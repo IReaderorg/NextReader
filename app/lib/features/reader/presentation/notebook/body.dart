@@ -16,6 +16,7 @@ class NotebookBody extends StatefulWidget {
     this.spoken,
     this.onQuote,
     this.onListen,
+    this.onFind,
     this.compose,
   });
   final Notebook notebook;
@@ -34,6 +35,7 @@ class NotebookBody extends StatefulWidget {
   final Stream<TextRange?>? spoken;
   final ValueChanged<String>? onQuote;
   final ValueChanged<TextRange>? onListen;
+  final ValueChanged<TextRange>? onFind;
   final Widget Function(ChapterBody content)? compose;
 
   @override
@@ -386,6 +388,17 @@ class _NotebookBodyState extends State<NotebookBody> {
         }
         return;
       }
+      final find = widget.onFind;
+      void findSelection() {
+        if (!mounted || !current() || !_original || widget.onFind == null ||
+            ModalRoute.isCurrentOf(context) != true ||
+            !validRange(widget.original, range.start, range.end) ||
+            !widget.original.startsWith(quote, range.start)) {
+          return;
+        }
+        find?.call(range);
+      }
+
       await _edit(
         context,
         widget.notebook,
@@ -397,6 +410,7 @@ class _NotebookBodyState extends State<NotebookBody> {
         current: current,
         onQuote: onQuote,
         onListen: listen == null ? null : startListening,
+        onFind: find == null ? null : findSelection,
       );
     } finally {
       _editing = false;

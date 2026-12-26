@@ -22,6 +22,9 @@ class ChapterFind extends ChangeNotifier {
   List<TextRange> _hits = const [];
   int _revision = 0, _page = 0, _position = 0, _total = 0;
   String _query = '';
+  TextRange? _selection;
+  TextRange? _stepFrom;
+  bool _preview = false;
   Timer? _timer;
   Timer? _countDelay;
   SearchCursor? _next;
@@ -30,6 +33,8 @@ class ChapterFind extends ChangeNotifier {
   ({int page, bool last})? _failed;
 
   TextRange? get match => _changed || _hits.isEmpty ? null : _hits[_position];
+  String get query => _query;
+  bool get previewingSelection => _preview;
   int get number => match == null ? 0 : _pages[_page].base + _position + 1;
   int get total => _total;
   bool get more => _next != null;
@@ -41,15 +46,22 @@ class ChapterFind extends ChangeNotifier {
 
   bool get _active => !_disposed && current();
 
-  void change(String text) {
+  void change(String text, {int? selectionStart}) {
     if (!_active) return;
     final query = text.trim();
     if (_query == query) return;
     _query = query;
     _reset();
+    _selection = null;
     if (_query.isNotEmpty) {
       if (!_within(_query, 256)) {
         _issue = _NoteIssue.query;
+      } else if (selectionStart != null) {
+        final start = selectionStart + text.length - text.trimLeft().length;
+        _preview = true;
+        _selection = TextRange(start: start, end: start + query.length);
+        _request(0);
+        return;
       } else {
         _timer = Timer(const Duration(milliseconds: 240), () => _request(0));
       }
@@ -66,9 +78,16 @@ class ChapterFind extends ChangeNotifier {
     _next = null;
     _issue = null;
     _failed = null;
+    _stepFrom = null;
     _pages.clear();
     _hits = const [];
     _page = _position = _total = 0;
+  }
+
+  void acceptPosition() {
+    _selection = null;
+    _stepFrom = null;
+    _preview = false;
   }
 
   void step(bool forward) {
@@ -83,6 +102,7 @@ class ChapterFind extends ChangeNotifier {
       if (loading || more) _request(0);
       return;
     }
+    if (_preview) _stepFrom = match;
     final position = _position + (forward ? 1 : -1);
     if (position >= 0 && position < _hits.length) {
       _select(_page, _hits, position);
@@ -120,6 +140,8 @@ class ChapterFind extends ChangeNotifier {
       _changed = true;
       return;
     }
+    // A failed request or wrapping to the same sole hit is not a new place.
+    if (_stepFrom != null && _stepFrom != range) acceptPosition();
     _page = page;
     _hits = hits;
     _position = position;
@@ -147,6 +169,7 @@ class ChapterFind extends ChangeNotifier {
     bool live() => revision == _revision && _active;
     if (!live()) return;
     final append = page == _pages.length;
+    final seed = append && page == 0 && !counting ? _selection : null;
     var from = append ? _next : _pages[page].from;
     try {
       // The scanner may return an empty byte-limited batch. Yield control
@@ -172,7 +195,7 @@ class ChapterFind extends ChangeNotifier {
           }
           _next = next;
           if (next == null) {
-            if (counting) return;
+            if (counting || seed != null) return;
             if (_pages.length == 1) {
               _select(0, _hits, 0);
             } else if (_pages.length > 1) {
@@ -205,7 +228,22 @@ class ChapterFind extends ChangeNotifier {
             return;
           }
         }
-        if (!counting) _select(page, hits, last ? hits.length - 1 : 0);
+        if (seed != null) {
+          // Keep the first engine hit as the fallback. Use the same bounded
+          // cursor scan to prefer the selection, without jumping between hits.
+          final selected = hits.indexOf(seed);
+          if (selected >= 0 || page == 0) {
+            _select(page, hits, selected < 0 ? 0 : selected);
+          }
+          if (!_changed && next != null && hits.last.start < seed.start &&
+              pass < 7 && _pages.length < 4) {
+            from = next;
+            page++;
+            continue;
+          }
+        } else if (!counting) {
+          _select(page, hits, last ? hits.length - 1 : 0);
+        }
         // Once the first match is visible, count a bounded number of extra
         // pages while idle. Keep only the cursors, and let navigation win.
         if (append && !_changed && next != null && _pages.length < 8) {
@@ -218,7 +256,7 @@ class ChapterFind extends ChangeNotifier {
         return;
       }
     } catch (_) {
-      if (!live() || counting) return;
+      if (!live() || counting || (seed != null && _hits.isNotEmpty)) return;
       _issue = _NoteIssue.search;
       _failed = (page: page, last: last);
     } finally {
