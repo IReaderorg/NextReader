@@ -263,6 +263,12 @@ class _RulePreviewState extends State<_RulePreview> {
     final scope = widget.scope;
     final action = _inContext ? s.libraryCarePreviewEnabled : s.cleanupPreview;
     final result = _result;
+    final Object? owner = _inContext ? scope?.store : widget.tools;
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final revision = _revision;
+    final session = security?.coverSession;
+    final private = reading?.incognito;
     return SingleChildScrollView(
       padding: Space.sheet,
       child: Column(
@@ -366,10 +372,15 @@ class _RulePreviewState extends State<_RulePreview> {
             Text(s.libraryCareEnterSample)
           else if (result != null)
             _PreviewComparison(
-              key: ValueKey(_revision),
+              key: ValueKey((revision, security, session, reading, private)),
               start: _resultStart,
               original: _text.text,
               result: result,
+              reader: owner is RuleChangeReader ? owner : null,
+              current: () => mounted && revision == _revision &&
+                  security?.sealed != true && security?.coverSession == session &&
+                  reading?.incognito == private &&
+                  ModalRoute.isCurrentOf(context) == true,
             ),
         ],
       ),
@@ -385,25 +396,160 @@ class _PreviewComparison extends StatefulWidget {
     required this.start,
     required this.original,
     required this.result,
+    required this.reader,
+    required this.current,
   });
 
   final GlobalKey start;
   final String original;
   final _PreviewResult result;
+  final RuleChangeReader? reader;
+  final bool Function() current;
 
   @override
   State<_PreviewComparison> createState() => _PreviewComparisonState();
 }
 
-class _PreviewComparisonState extends State<_PreviewComparison> {
+class _PreviewComparisonState extends State<_PreviewComparison>
+    with WidgetsBindingObserver {
   // Keep only scroll offsets, scoped to this one result. Rules may remove
   // entire lines, so positions in different panes need not correspond.
   final _offsets = PageStorageBucket();
   _PreviewPane? _selected;
+  List<RuleChange>? _blocks;
+  int _index = 0;
+  bool _reviewing = false;
+  bool _pending = false;
+  RuleIssue? _issue;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && mounted && _reviewing) {
+      setState(() => _reviewing = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _reviewChanges() async {
+    final reader = widget.reader;
+    final before = widget.result.saved ?? widget.original;
+    final after = widget.result.output;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (reader == null || _pending || _reviewing || !widget.current() ||
+        lifecycle != null && lifecycle != AppLifecycleState.resumed ||
+        after == null || after == before || widget.result.error != null) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _issue = null;
+      _reviewing = true;
+      _pending = _blocks == null;
+    });
+    if (!_pending) return;
+    WidgetsBinding.instance.addObserver(this);
+    bool current() => mounted && _reviewing && widget.current() &&
+        identical(reader, widget.reader);
+    try {
+      final blocks = await reader.ruleChanges(before, after);
+      if (current()) _blocks = blocks;
+    } catch (error) {
+      if (current()) _issue = error is RuleFailure ? error.issue : RuleIssue.storage;
+    } finally {
+      WidgetsBinding.instance.removeObserver(this);
+      if (mounted) {
+        setState(() {
+          _pending = false;
+          if (_blocks == null) _reviewing = false;
+        });
+      }
+    }
+  }
+
+  Widget _changes(AppStrings s) {
+    final blocks = _blocks;
+    final draft = widget.result.saved != null;
+    void back() => setState(() => _reviewing = false);
+    Widget passage(String label, int line, String text, String empty) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            s.communityPair(label, s.libraryCareChangeLine(line)),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        if (text.isEmpty) Text(empty) else SelectableText(text),
+      ],
+    );
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) back();
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              BackButton(onPressed: back),
+              if (blocks != null && blocks.isNotEmpty) ...[
+                TextButton(
+                  onPressed: _index == 0 ? null : () => setState(() => _index--),
+                  child: Text(s.optionsPrevious),
+                ),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(s.libraryCareChangePosition(_index + 1, blocks.length)),
+                ),
+                TextButton(
+                  onPressed: _index + 1 == blocks.length
+                      ? null : () => setState(() => _index++),
+                  child: Text(s.next),
+                ),
+              ],
+            ],
+          ),
+          if (blocks == null)
+            const LoadingBar()
+          else if (blocks.isEmpty)
+            Text(s.libraryCareNoChangeBlocks)
+          else
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
+              child: SingleChildScrollView(
+                key: ValueKey(_index),
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    passage(draft ? s.libraryCareSavedOutput : s.readingFlowOriginal,
+                        blocks[_index].beforeLine, blocks[_index].before,
+                        s.libraryCareChangeInserted),
+                    const Divider(height: Space.section),
+                    passage(draft ? s.libraryCareDraftOutput : s.pluginOutput,
+                        blocks[_index].afterLine, blocks[_index].after,
+                        s.libraryCareChangeDeleted),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    if (_reviewing) return _changes(s);
     final result = widget.result;
     final saved = result.saved;
     final same = saved != null && saved == result.output;
@@ -447,8 +593,21 @@ class _PreviewComparisonState extends State<_PreviewComparison> {
                     if (result.output != null && !same)
                       choice(_PreviewPane.output,
                           saved == null ? s.pluginOutput : s.libraryCareDraftOutput),
+                    if (widget.reader != null && result.error == null &&
+                        result.output != null && result.output != (saved ?? widget.original) &&
+                        _issue != RuleIssue.unsupported)
+                      TextButton(
+                        onPressed: _pending ? null : _reviewChanges,
+                        child: Text(s.libraryCareReviewChanges),
+                      ),
                   ],
                 ),
+              if (_issue case final issue?)
+                Text(switch (issue) {
+                  RuleIssue.unsupported => s.libraryCareChangeUpgrade,
+                  RuleIssue.tooLong || RuleIssue.expansion || RuleIssue.stale => issue.message(s),
+                  _ => s.libraryCareChangeFailed,
+                }),
               if (text != null && active != _PreviewPane.original)
                 if (text.isEmpty)
                   Text(s.cleanupEmpty)

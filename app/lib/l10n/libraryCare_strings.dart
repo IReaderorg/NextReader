@@ -1,6 +1,48 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareChangePosition(int current, int total) => _text(
+    'libraryCare.libraryCareChangePosition',
+    'Block {0} of {1}',
+    [formatNumber(current), formatNumber(total)],
+  );
+
+  String get libraryCareReviewChanges => _text(
+    'libraryCare.libraryCareReviewChanges',
+    'Review changes',
+  );
+
+  String libraryCareChangeLine(int number) => _text(
+    'libraryCare.libraryCareChangeLine',
+    'Line {0}',
+    [formatNumber(number)],
+  );
+
+  String get libraryCareChangeInserted => _text(
+    'libraryCare.libraryCareChangeInserted',
+    'New text starts here.',
+  );
+
+  String get libraryCareChangeDeleted => _text(
+    'libraryCare.libraryCareChangeDeleted',
+    'Text removed here.',
+  );
+
+  String get libraryCareNoChangeBlocks => _text(
+    'libraryCare.libraryCareNoChangeBlocks',
+    'No changed blocks to show.',
+  );
+
+  String get libraryCareChangeUpgrade => _text(
+    'libraryCare.libraryCareChangeUpgrade',
+    'Update the reader server to review changes by line. You can still compare the full texts.',
+  );
+
+  String get libraryCareChangeFailed => _text(
+    'libraryCare.libraryCareChangeFailed',
+    'Could not compare these texts. Try again.',
+  );
+
   String get libraryCareDriveModifiedDay => _text(
     'libraryCare.libraryCareDriveModifiedDay',
     'Filter by date modified',

@@ -1,4 +1,52 @@
 {
+  "libraryCare.libraryCareChangePosition": {
+    "en": "Block {0} of {1}",
+    "es": "Bloque {0} de {1}",
+    "fa": "بخش {0} از {1}",
+    "ar": "المقطع {0} من {1}"
+  },
+  "libraryCare.libraryCareReviewChanges": {
+    "en": "Review changes",
+    "es": "Revisar cambios",
+    "fa": "بررسی تغییرات",
+    "ar": "مراجعة التغييرات"
+  },
+  "libraryCare.libraryCareChangeLine": {
+    "en": "Line {0}",
+    "es": "Línea {0}",
+    "fa": "خط {0}",
+    "ar": "السطر {0}"
+  },
+  "libraryCare.libraryCareChangeInserted": {
+    "en": "New text starts here.",
+    "es": "El texto insertado empieza aquí.",
+    "fa": "متن افزوده‌شده از اینجا شروع می‌شود.",
+    "ar": "يبدأ النص المُضاف هنا."
+  },
+  "libraryCare.libraryCareChangeDeleted": {
+    "en": "Text removed here.",
+    "es": "Aquí se eliminó texto.",
+    "fa": "متن در اینجا حذف شده است.",
+    "ar": "حُذف النص هنا."
+  },
+  "libraryCare.libraryCareNoChangeBlocks": {
+    "en": "No changed blocks to show.",
+    "es": "No hay bloques modificados que mostrar.",
+    "fa": "بخش تغییریافته‌ای برای نمایش وجود ندارد.",
+    "ar": "لا توجد مقاطع معدّلة لعرضها."
+  },
+  "libraryCare.libraryCareChangeUpgrade": {
+    "en": "Update the reader server to review changes by line. You can still compare the full texts.",
+    "es": "Actualiza el servidor del lector para revisar los cambios por línea. Puedes seguir comparando los textos completos.",
+    "fa": "برای بررسی تغییرات بر اساس خط، سرور کتاب‌خوان را به‌روز کنید. همچنان می‌توانید متن‌های کامل را مقایسه کنید.",
+    "ar": "حدّث خادم القارئ لمراجعة التغييرات حسب السطر. لا يزال بإمكانك مقارنة النصوص الكاملة."
+  },
+  "libraryCare.libraryCareChangeFailed": {
+    "en": "Could not compare these texts. Try again.",
+    "es": "No se pudieron comparar estos textos. Inténtalo de nuevo.",
+    "fa": "مقایسهٔ این متن‌ها ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت مقارنة النصوص. حاول مرة أخرى."
+  },
   "libraryCare.libraryCareDriveModifiedDay": {
     "en": "Filter by date modified",
     "es": "Filtrar por fecha de modificación",
