@@ -2,6 +2,7 @@ part of 'notebook.dart';
 
 final _returnKey = Object();
 typedef _SearchPage = ({SearchCursor? cursor, int seen});
+typedef _RowAnchor = ({Object id, double inset});
 
 // Only retain navigation inputs on the calling route. Results, quotes and
 // editor drafts must never be restored from an older library snapshot.
@@ -15,6 +16,7 @@ typedef _NotebookReturn = ({
   List<_SearchPage> history,
   SearchCursor? cursor,
   double pixels,
+  _RowAnchor? anchor,
 });
 
 Future<NotebookTarget?> showNotebook(
@@ -46,14 +48,19 @@ Future<NotebookTarget?> showNotebook(
       ObjectKey(preferences), session, adultLocked);
   final canRemember = security != null && private == false;
   _NotebookReturn? resume;
-  final saved = storage?.readState(context, identifier: _returnKey);
+  // Opening a note must not overwrite a separate full-book text search.
+  final slot = (_returnKey, search);
+  final saved = storage?.readState(context, identifier: slot);
+  if (!canRemember) {
+    storage?.writeState(context, null, identifier: (_returnKey, !search));
+  }
   if (saved case (final key, final _NotebookReturn point)) {
     if (!canRemember || key != identity) {
-      storage?.writeState(context, null, identifier: _returnKey);
+      storage?.writeState(context, null, identifier: slot);
     } else if (search == (point.mode == _NotebookMode.text) &&
         (point.index == null || point.index == index)) {
       resume = point;
-      storage?.writeState(context, null, identifier: _returnKey);
+      storage?.writeState(context, null, identifier: slot);
     }
   }
   final result = await Navigator.of(context).push<NotebookTarget>(
@@ -67,7 +74,8 @@ Future<NotebookTarget?> showNotebook(
         resume: resume,
         remember: (point) {
           if (canRemember && current()) {
-            storage?.writeState(context, (identity, point), identifier: _returnKey);
+            storage?.writeState(context, (identity, point),
+                identifier: (_returnKey, point.mode == _NotebookMode.text));
           }
         },
       ),
@@ -169,6 +177,10 @@ class _NotebookPageState extends State<_NotebookPage> {
       : <_SearchPage>[];
   int _seen = 0;
   double? _returnPixels;
+  _RowAnchor? _returnAnchor;
+  final _rowKeys = <int, GlobalKey>{};
+  int _scrollIntent = 0;
+  bool _editedNotes = false;
   TextResults? _results;
   SearchCursor? _currentPage;
   SearchCursor? _requestedCursor;
@@ -188,6 +200,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     if (!_bookmarks) _index = point.index;
     _input.text = point.query;
     _returnPixels = point.pixels;
+    _returnAnchor = point.anchor;
     if (_search) {
       _term = point.query;
       _seen = point.offset;
@@ -321,28 +334,82 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   void _top() {
+    _scrollIntent++;
     _returnPixels = null;
+    _returnAnchor = null;
     if (_scroll.positions.length == 1 && _scroll.offset > 0) _scroll.jumpTo(0);
   }
 
-  void _restoreList(int request) {
+  int get _rowCount => switch (_mode) {
+    _NotebookMode.notes => _visibleNotes.length,
+    _NotebookMode.bookmarks => _chapters.length,
+    _NotebookMode.text => _results?.hits.length ?? 0,
+  };
+
+  // Only numeric identity travels back to the caller. Never retain the row
+  // itself, or use a saved ordinal as authority to open or mutate a note.
+  Object _rowId(int i) {
+    if (_bookmarks) return _chapters[i].index;
+    if (_search) {
+      final hit = _results!.hits[i];
+      return (hit.index, hit.start, hit.end);
+    }
+    final note = _visibleNotes[i];
+    return (note.id, note.index, note.start, note.end);
+  }
+
+  double? _rowTop(int i) {
+    final box = _rowKeys[i]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset;
+  }
+
+  _RowAnchor? _anchor(int i) {
+    if (_scroll.positions.length != 1 || i >= _rowCount) return null;
+    final top = _rowTop(i);
+    if (top == null) return null;
+    return (
+      id: _rowId(i),
+      inset: (top - _scroll.offset).clamp(0.0, _scroll.position.viewportDimension),
+    );
+  }
+
+  Future<void> _restoreList(int request) async {
     final pixels = _returnPixels;
-    if (pixels == null || pixels <= 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_owns(request) || !_current || _returnPixels != pixels ||
+    final anchor = _returnAnchor;
+    if (pixels == null) return;
+    final intent = _scrollIntent;
+    _returnPixels = null;
+    _returnAnchor = null;
+    final index = anchor == null ? null :
+        Iterable<int>.generate(_rowCount).where((i) => _rowId(i) == anchor.id).firstOrNull;
+    // A long expanded excerpt may have collapsed, or the type scale changed.
+    // Start near the old viewport, then correct against actual lazy row bounds.
+    for (var pass = 0; pass < 3; pass++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!_owns(request) || !_current || _blocked || intent != _scrollIntent ||
           _scroll.positions.length != 1) return;
-      _returnPixels = null;
       final position = _scroll.position;
-      if (position.hasContentDimensions && position.pixels == 0 &&
-          !position.isScrollingNotifier.value) {
-        _scroll.jumpTo(pixels.clamp(0.0, position.maxScrollExtent));
+      if (!position.hasContentDimensions || position.isScrollingNotifier.value) return;
+      final top = index == null ? null : _rowTop(index);
+      var target = pixels;
+      if (top != null) {
+        target = top - anchor!.inset.clamp(0.0, position.viewportDimension * .85);
+      } else if (index != null && pass > 0) {
+        // An estimate only positions the lazy list for a final measurement.
+        if (pass == 2) return;
+        target = (position.maxScrollExtent + position.viewportDimension) * index / _rowCount;
       }
-    });
+      final expected = target.clamp(0.0, position.maxScrollExtent);
+      if ((position.pixels - expected).abs() > .5) _scroll.jumpTo(expected);
+      if (top != null || index == null) return;
+    }
   }
 
   void _interrupt() {
     _typing?.cancel();
     _returnPixels = null;
+    _returnAnchor = null;
     _generation++;
     _loading = false;
     _error = null;
@@ -559,7 +626,7 @@ class _NotebookPageState extends State<_NotebookPage> {
           if (!_bookmarks) _filterPage();
           _loading = false;
         });
-        _restoreList(request);
+        unawaited(_restoreList(request));
         return;
       }
     }, failure);
@@ -631,16 +698,13 @@ class _NotebookPageState extends State<_NotebookPage> {
           _results = page;
           _loading = false;
         });
-        _restoreList(request);
+        unawaited(_restoreList(request));
         return;
       }
     }, _NoteIssue.search);
   }
 
-  void _open(NotebookTarget target) {
-    if (_blocked || _loading || !_current || target.bookId != widget.bookId) {
-      return;
-    }
+  void _remember({int? row}) {
     final query = _input.text.trim();
     if (_within(query, 256)) {
       widget.remember((
@@ -653,8 +717,16 @@ class _NotebookPageState extends State<_NotebookPage> {
         history: _search ? _history : const <_SearchPage>[],
         cursor: _search ? _currentPage : null,
         pixels: _scroll.positions.length == 1 ? _scroll.offset : 0.0,
+        anchor: row == null ? null : _anchor(row),
       ));
     }
+  }
+
+  void _open(NotebookTarget target, int row) {
+    if (_blocked || _loading || !_current || target.bookId != widget.bookId) {
+      return;
+    }
+    _remember(row: row);
     _leaving = true;
     _interrupt();
     Navigator.pop(context, target);
@@ -684,8 +756,9 @@ class _NotebookPageState extends State<_NotebookPage> {
     }
   }
 
-  Future<void> _update(Note note) async {
+  Future<void> _update(Note note, int row) async {
     if (!_canEdit(note)) return;
+    final anchor = _anchor(row);
     final request = _generation;
     final notebook = widget.notebook;
     final route = ModalRoute.of(context);
@@ -699,7 +772,7 @@ class _NotebookPageState extends State<_NotebookPage> {
         _visibleNotes.contains(note);
     _dialog = true;
     try {
-      await _edit(
+      final result = await _edit(
         context,
         notebook,
         current: current,
@@ -710,24 +783,56 @@ class _NotebookPageState extends State<_NotebookPage> {
         quote: note.quote,
         prior: note,
       );
+      if (result == _EditorResult.saved) _editedNotes = true;
     } finally {
       _dialog = false;
     }
     // A conflict may also have updated the stored note while editing.
     if (current()) {
-      await _loadNotes(_notePage.offset);
+      await _refreshNotes(anchor);
     }
   }
 
-  Future<void> _delete(Note note) async {
+  Future<void> _refreshNotes(_RowAnchor? anchor) {
+    if (_scroll.positions.length == 1) {
+      _returnPixels = _scroll.offset;
+      _returnAnchor = anchor;
+    }
+    return _loadNotes(_notePage.offset);
+  }
+
+  // Both the list and the confirmation are independent routes. Hide their
+  // contents synchronously on revocation and dismiss only the affected route.
+  Widget _expired(BuildContext context) {
+    final route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
+    });
+    return const SizedBox.shrink();
+  }
+
+  Future<void> _delete(Note note, int row) async {
     if (!_canEdit(note)) return;
+    final anchor = _anchor(row);
     final revision = _generation;
+    var changed = false;
+    void observe() {
+      final change = _changes.value;
+      if (change.bookId == note.bookId && change.noteId == note.id) changed = true;
+    }
+    _changes.addListener(observe);
     _dialog = true;
     bool? confirmed;
     try {
       confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) {
+          SecurityScope.maybeOf(context);
+          ReadingScope.maybeOf(context);
+          if (!_owns(revision)) return _expired(context);
+          return AlertDialog(
           title: Text(context.l10n.noteDelete),
           scrollable: true,
           content: Column(
@@ -758,12 +863,20 @@ class _NotebookPageState extends State<_NotebookPage> {
               child: Text(context.l10n.delete),
             ),
           ],
-        ),
+          );
+        },
       );
     } finally {
+      _changes.removeListener(observe);
       _dialog = false;
     }
-    if (confirmed != true || !_canEdit(note) || revision != _generation) return;
+    if (!_canEdit(note) || revision != _generation) return;
+    if (changed) {
+      if (confirmed == true) notify(context, context.l10n.noteDeleteFailed);
+      await _refreshNotes(anchor);
+      return;
+    }
+    if (confirmed != true) return;
     final request = ++_generation;
     setState(() {
       _deleting = true;
@@ -771,6 +884,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     });
     try {
       await widget.notebook.deleteNote(note);
+      _editedNotes = true;
       _changed(note);
     } catch (_) {
       if (_current && request == _generation) {
@@ -780,7 +894,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       if (mounted) setState(() => _deleting = false);
     }
     if (_owns(request)) {
-      await _loadNotes(_notePage.offset);
+      await _refreshNotes(anchor);
     }
   }
 
@@ -789,7 +903,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       note.bookId == widget.bookId && (_index == null || note.index == _index) &&
       _mode == _NotebookMode.notes && _visibleNotes.contains(note);
 
-  Widget _note(Note note) {
+  Widget _note(Note note, int row) {
     final s = context.l10n;
     final request = _generation;
     bool stillVisible() => _owns(request) && _canEdit(note);
@@ -835,14 +949,14 @@ class _NotebookPageState extends State<_NotebookPage> {
             IconButton(
               tooltip: context.l10n.edit,
               onPressed: _loading ? null : () {
-                if (stillVisible()) _update(note);
+                if (stillVisible()) _update(note, row);
               },
               icon: const Icon(Icons.edit_outlined),
             ),
             IconButton(
               tooltip: context.l10n.delete,
               onPressed: _loading ? null : () {
-                if (stillVisible()) _delete(note);
+                if (stillVisible()) _delete(note, row);
               },
               icon: const Icon(Icons.delete_outline_rounded),
             ),
@@ -852,7 +966,7 @@ class _NotebookPageState extends State<_NotebookPage> {
           onTap: _loading || note.status != null
               ? null
               : () {
-                  if (stillVisible()) _open(NotebookTarget.note(note));
+                  if (stillVisible()) _open(NotebookTarget.note(note), row);
                 },
           trailing: note.status == null
               ? const Icon(Icons.chevron_right_rounded)
@@ -870,7 +984,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     );
   }
 
-  Widget _bookmark(NotebookBookmark chapter) {
+  Widget _bookmark(NotebookBookmark chapter, int row) {
     final s = context.l10n;
     final request = _generation;
     final hasTitle = chapter.title.trim().isNotEmpty;
@@ -897,13 +1011,13 @@ class _NotebookPageState extends State<_NotebookPage> {
                   widget.bookId,
                   chapter.index,
                   title: chapter.title,
-                ));
+                ), row);
               }
             },
     );
   }
 
-  Widget _hit(TextHit hit) {
+  Widget _hit(TextHit hit, int row) {
     final query = _term;
     final request = _generation;
     final s = context.l10n;
@@ -937,7 +1051,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                   (_index != null && hit.index != _index)) {
                 return;
               }
-              _open(NotebookTarget.search(widget.bookId, hit, query));
+              _open(NotebookTarget.search(widget.bookId, hit, query), row);
             },
     );
   }
@@ -1024,11 +1138,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     final chapters = _chapters;
     final hits = _results?.hits ?? const <TextHit>[];
     final mode = _mode;
-    final count = switch (mode) {
-      _NotebookMode.notes => entries.length,
-      _NotebookMode.bookmarks => chapters.length,
-      _NotebookMode.text => hits.length,
-    };
+    final count = _rowCount;
     if (count == 0) {
       final message = switch (mode) {
         _NotebookMode.notes when !_filtered => s.noteEmpty,
@@ -1062,11 +1172,14 @@ class _NotebookPageState extends State<_NotebookPage> {
     return SliverList.separated(
       itemCount: count,
       separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) => switch (mode) {
-        _NotebookMode.notes => _note(entries[i]),
-        _NotebookMode.bookmarks => _bookmark(chapters[i]),
-        _NotebookMode.text => _hit(hits[i]),
-      },
+      itemBuilder: (_, i) => KeyedSubtree(
+        key: _rowKeys.putIfAbsent(i, () => GlobalKey()),
+        child: switch (mode) {
+          _NotebookMode.notes => _note(entries[i], i),
+          _NotebookMode.bookmarks => _bookmark(chapters[i], i),
+          _NotebookMode.text => _hit(hits[i], i),
+        },
+      ),
     );
   }
 
@@ -1236,9 +1349,11 @@ class _NotebookPageState extends State<_NotebookPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final showExport = !_search &&
-        ReadingScope.maybeOf(context)?.incognito == false &&
-        SecurityScope.maybeOf(context)?.sealed == false && widget.current();
+    final preferences = ReadingScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    if (!widget.current()) return _expired(context);
+    final showExport = !_search && preferences?.incognito == false &&
+        security?.sealed == false;
     final back = _search ? _history.isNotEmpty : _batch.offset > 0;
     final next = _search ? _results?.next != null : _batch.more;
     final page = _search ? _history.length + 1 : _batch.offset ~/ _limit + 1;
@@ -1251,6 +1366,12 @@ class _NotebookPageState extends State<_NotebookPage> {
       canPop: !_deleting,
       onPopInvokedWithResult: (popped, _) {
         if (popped) {
+          // Back after editing should reopen the same filtered list, without
+          // returning a passage or implicitly navigating the reader.
+          if (_editedNotes && _mode == _NotebookMode.notes && !_blocked &&
+              !_loading && _error == null && _visibleNotes.isNotEmpty) {
+            _remember();
+          }
           _leaving = true;
           _interrupt();
         }
@@ -1305,7 +1426,16 @@ class _NotebookPageState extends State<_NotebookPage> {
                 children: [
                   PageStorage(
                     bucket: _bookmarks ? _bookmarkPositions : _positions,
-                    child: CallbackShortcuts(
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (event) {
+                        if (event.depth == 0) {
+                          _scrollIntent++;
+                          _returnPixels = null;
+                          _returnAnchor = null;
+                        }
+                        return false;
+                      },
+                      child: CallbackShortcuts(
                       bindings: {
                         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
                             _focusInput,
@@ -1334,6 +1464,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                             _resultsList(),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),

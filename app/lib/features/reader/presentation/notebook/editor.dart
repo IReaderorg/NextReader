@@ -172,7 +172,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Future<void> _copy({String? draft}) async {
-    if (!_ready || SecurityScope.maybeOf(context)?.sealed == true) return;
+    if (!mounted || !_ready || !widget.current() ||
+        SecurityScope.maybeOf(context)?.sealed == true) return;
     if (draft != null) {
       await copyText(context, draft);
       return;
@@ -250,6 +251,18 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   @override
   Widget build(BuildContext context) {
+    // The sheet has its own route. Watch security here even when the
+    // notebook beneath it is covered, and remove only this editor.
+    final security = SecurityScope.maybeOf(context);
+    final route = ModalRoute.of<_EditorResult>(context);
+    if (security?.sealed == true || !widget.current()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      });
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
     final labels = context.l10n;
     return PopScope<_EditorResult>(
