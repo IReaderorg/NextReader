@@ -623,7 +623,7 @@ class _PeerControlsState extends State<_PeerControls>
     );
   }
 
-  // Compare the displayed coordinates, never infer a winner from timestamps.
+  // A more recent reading time can still move a book backward.
   int _direction(PeerChange p) {
     if (p.incomingChapter != p.currentChapter) {
       return p.incomingChapter.compareTo(p.currentChapter);
@@ -835,12 +835,15 @@ class _PeerControlsState extends State<_PeerControls>
     final rows = <int>[];
     final addLater = <String>[];
     final clearLater = <String>[];
+    final addNewer = <String>[];
+    final keepLocal = <String>[];
     // A replacement selection may have the same size. Bind row and bulk
     // actions to the membership displayed with this exact preview.
     final selection = Set<String>.of(_selected);
     final hidden = Set<String>.of(selection);
     var chapterChanges = 0;
     var earlier = 0;
+    var visibleRewinds = 0;
     for (final (index, p) in positions.indexed) {
       final selected = selection.contains(p.id);
       if ((_selectedOnly && !selected) ||
@@ -854,7 +857,13 @@ class _PeerControlsState extends State<_PeerControls>
       if (waiting || (_earlierOnly && direction >= 0) || (_chapterOnly && !chapter)) continue;
       rows.add(index);
       if (selected) hidden.remove(p.id);
+      if (selected && direction < 0) visibleRewinds++;
       if (direction > 0) (selected ? clearLater : addLater).add(p.id);
+      if (p.incomingTime > p.currentTime) {
+        if (!selected) addNewer.add(p.id);
+      } else if (selected) {
+        keepLocal.add(p.id);
+      }
     }
     final hiddenEarlier = waiting || hidden.isEmpty ? 0 : positions.where(
       (p) => hidden.contains(p.id) && _direction(p) < 0,
@@ -992,13 +1001,29 @@ class _PeerControlsState extends State<_PeerControls>
             liveRegion: true,
             child: Text([
               s.bookFlowSelectionScope(_selected.length, rows.length),
+              if (visibleRewinds + hiddenEarlier > 0)
+                s.peerSelectedRewinds(visibleRewinds + hiddenEarlier),
               if (hidden.isNotEmpty) s.libraryCarePeerHidden(hidden.length),
               if (hiddenEarlier > 0) s.libraryCarePeerHiddenEarlier(hiddenEarlier),
             ].join('\n')),
           ),
-        if (!waiting && positions.length > 1 &&
-            (hidden.isNotEmpty || addLater.isNotEmpty || clearLater.isNotEmpty))
+        if (!waiting && rows.isNotEmpty) Text(s.peerLatestHint),
+        if (!waiting && (hidden.isNotEmpty || rows.isNotEmpty))
           _Actions([
+            if (rows.isNotEmpty)
+              TextButton(
+                onPressed: _busy || (addNewer.isEmpty && keepLocal.isEmpty)
+                    ? null
+                    : () {
+                        if (!editable()) return;
+                        setState(() {
+                          _selected
+                            ..removeAll(keepLocal)
+                            ..addAll(addNewer);
+                        });
+                      },
+                child: Text(s.peerSelectLatest),
+              ),
             if (hidden.isNotEmpty) ...[
               TextButton(
                 onPressed: _busy ? null : () => resetFilters(selectedOnly: true),
@@ -1011,14 +1036,14 @@ class _PeerControlsState extends State<_PeerControls>
                 child: Text(s.libraryCarePeerDeselectHidden(hidden.length)),
               ),
             ],
-            if (addLater.isNotEmpty)
+            if (positions.length > 1 && addLater.isNotEmpty)
               TextButton(
                 onPressed: _busy ? null : () {
                   if (editable()) setState(() => _selected.addAll(addLater));
                 },
                 child: Text(s.libraryCarePeerSelectLater(addLater.length)),
               ),
-            if (clearLater.isNotEmpty)
+            if (positions.length > 1 && clearLater.isNotEmpty)
               TextButton(
                 onPressed: _busy ? null : () {
                   if (editable()) setState(() => _selected.removeAll(clearLater));

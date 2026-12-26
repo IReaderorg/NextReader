@@ -167,6 +167,24 @@
     "fa": "تغییر منطبقی برای اعمال وجود ندارد.",
     "ar": "لا توجد تغييرات متطابقة لتطبيقها."
   },
+  "peer.selectLatest": {
+    "en": "Select by last read",
+    "es": "Seleccionar por última lectura",
+    "fa": "انتخاب بر اساس آخرین مطالعه",
+    "ar": "التحديد حسب آخر قراءة"
+  },
+  "peer.latestHint": {
+    "en": "For visible books, select only positions read more recently on the other device. If the times match, keep this device’s position.",
+    "es": "De los libros visibles, selecciona solo las posiciones de lectura más recientes en el otro dispositivo. Si las horas coinciden, se conserva la posición de este dispositivo.",
+    "fa": "از میان کتاب‌های نمایش‌داده‌شده، فقط موقعیت‌هایی را انتخاب کنید که زمان مطالعهٔ آن‌ها در دستگاه دیگر جدیدتر است. اگر زمان‌ها برابر باشند، موقعیت این دستگاه حفظ می‌شود.",
+    "ar": "من بين الكتب الظاهرة، حدّد فقط المواضع التي قرأتها مؤخرًا على الجهاز الآخر مقارنةً بهذا الجهاز. إذا تطابق وقت القراءة، يبقى موضع هذا الجهاز."
+  },
+  "peer.selectedRewinds": {
+    "en": "Selected books that will move backward · {0}",
+    "es": "Libros seleccionados cuya posición retrocederá · {0}",
+    "fa": "کتاب‌های انتخاب‌شده‌ای که به موقعیت قبلی برمی‌گردند · {0}",
+    "ar": "الكتب المحددة التي ستعود إلى موضع سابق · {0}"
+  },
   "peer.selected": {
     "en": "Apply ({0})",
     "es": "Aplicar ({0})",

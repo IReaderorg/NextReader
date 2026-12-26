@@ -80,6 +80,17 @@ extension PeerStrings on AppStrings {
   );
   String get peerNoMatch =>
       _text('peer.noMatch', 'No matching changes to apply.');
+  String get peerSelectLatest =>
+      _text('peer.selectLatest', 'Select by last read');
+  String get peerLatestHint => _text(
+    'peer.latestHint',
+    'For visible books, select only positions read more recently on the other device. If the times match, keep this device’s position.',
+  );
+  String peerSelectedRewinds(int count) => _text(
+    'peer.selectedRewinds',
+    'Selected books that will move backward · {0}',
+    [formatNumber(count)],
+  );
   String peerSelected(String v0) => _text('peer.selected', 'Apply ({0})', [v0]);
   String peerApply(String v0) => _text(
     'peer.apply',
