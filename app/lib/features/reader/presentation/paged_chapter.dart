@@ -95,12 +95,14 @@ class PagedChapterState extends State<PagedChapter> {
   int _shownCount = 0;
   bool _pendingSeek = false;
   int? _queuedPage;
+  int _remainingTurns = 0;
   int? _publishRevision;
   bool _jumping = false;
   int? _turnTarget;
   final _windows = <int, ChapterBody>{};
   double _overscroll = 0;
   int? _edgePage;
+  bool _beganAtEnd = false;
   int _revision = 0;
   int _turnRevision = 0;
   final _pageDialog = ImagePageJump();
@@ -138,13 +140,20 @@ class PagedChapterState extends State<PagedChapter> {
     return last > 0 ? (offset + low) / last : 0;
   }
 
-  void _follow(int offset) {
-    _cancelPageJump();
+  void _clearTurns() {
     _turnRevision++;
     _turnTarget = null;
     _queuedPage = null;
+    _remainingTurns = 0;
+    _edgePage = null;
     _finger = null;
+    _moving = false;
     _overscroll = 0;
+  }
+
+  void _follow(int offset) {
+    _cancelPageJump();
+    _clearTurns();
     _offset = offset;
     _picture = null;
     _anchor = _focusFraction(offset);
@@ -195,27 +204,29 @@ class PagedChapterState extends State<PagedChapter> {
   int _position(double fraction) =>
       (widget.content.text.length * fraction.clamp(0.0, 1.0)).round();
 
+  double _fractionAt(_PageLayout pages, int page) {
+    if (pages.complete && pages.count == 1) return widget.initialFraction;
+    if (widget.pictures != null) return pages.prose!.illustratedFraction(page);
+    if (pages.complete && page == pages.count - 1) return 1.0;
+    return pages.pairs?[page].fraction ??
+        pages.prose!.range(page).start / widget.content.text.length;
+  }
+
+  void _anchorPage(_PageLayout pages, int page) {
+    _offset = pages.prose?.range(page).start;
+    _picture = pages.prose?.imageAt(page);
+    _anchor = _fractionAt(pages, page);
+  }
+
   void _changed(int page, {bool reflow = false}) {
     final pages = _pages;
     if (pages == null || page >= pages.count || _jumping) return;
     if (!reflow && (_pendingSeek || widget.canTurn?.call() == false)) return;
     _page = page;
-    final start = pages.prose?.range(page).start;
     // Keep the exact anchor through repeated toolbar, font and viewport changes.
     // Only an intentional page turn should replace it with a new page boundary.
-    if (!reflow) {
-      _pendingSeek = false;
-      _anchor = null;
-      _offset = start;
-      _picture = pages.prose?.imageAt(page);
-    }
-    final fraction = _anchor ??= pages.complete && pages.count == 1
-        ? widget.initialFraction
-        : widget.pictures != null
-        ? pages.prose!.illustratedFraction(page)
-        : pages.complete && page == pages.count - 1
-        ? 1.0
-        : pages.pairs?[page].fraction ?? start! / widget.content.text.length;
+    if (!reflow) _anchorPage(pages, page);
+    final fraction = _anchor ??= _fractionAt(pages, page);
     if (!pages.complete) {
       widget.onPartialProgress?.call(fraction);
       if (_shownCount < pages.count && _page + 2 >= _shownCount) {
@@ -247,13 +258,9 @@ class PagedChapterState extends State<PagedChapter> {
 
   void seek(double value) {
     _cancelPageJump();
-    _turnRevision++;
-    _turnTarget = null;
-    _finger = null;
-    _overscroll = 0;
+    _clearTurns();
     _offset = _picture = null;
     _anchor = value.clamp(0, 1);
-    _queuedPage = null;
     _pendingSeek = true;
     _applySeek();
   }
@@ -350,12 +357,8 @@ class PagedChapterState extends State<PagedChapter> {
   /// Discard unfinished gestures and queued turns while preserving the
   /// measured pages and any explicit search or spoken-passage target.
   void pauseTurns() {
-    final request = ++_turnRevision;
-    _queuedPage = null;
-    _turnTarget = null;
-    _overscroll = 0;
-    _finger = null;
-    _moving = false;
+    _clearTurns();
+    final request = _turnRevision;
     final controller = _controller;
     if (controller == null || controller.positions.length != 1) return;
     final position = controller.position;
@@ -425,14 +428,54 @@ class PagedChapterState extends State<PagedChapter> {
     }
   }
 
+  // PageView reports a turn at its midpoint. Before discarding the old
+  // layout, project an explicit destination through its measured text/image
+  // boundary. A drag has no requested target and keeps its visible page.
+  int _projectTurn(_PageLayout? pages) {
+    if (_pendingSeek || widget.canTurn?.call() == false) return 0;
+    final requested = _queuedPage ?? _turnTarget;
+    if (requested == null || pages == null || pages.count == 0 || _controller == null) {
+      return _remainingTurns;
+    }
+    final measured = requested.clamp(0, pages.count - 1);
+    if (measured != _page) _anchorPage(pages, measured);
+    // Never reuse an absolute page number across different line breaks.
+    return pages.complete ? 0 : requested - measured;
+  }
+
+  // Motion can change without invalidating any line metrics. Finish just
+  // the outstanding turn after layout, unless another input superseded it.
+  void _settleTurn(int target) {
+    final request = _turnRevision;
+    final controller = _controller;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || request != _turnRevision || _turnTarget != target ||
+          controller == null || controller != _controller ||
+          controller.positions.length != 1 || !controller.position.hasContentDimensions ||
+          _pendingSeek || widget.canTurn?.call() == false) return;
+      _turnTarget = null;
+      _jumpSilently(controller, target);
+      if (target != _page) _changed(target);
+    });
+  }
+
   void _arrange(_Measure measure) {
     final previous = _measure;
-    if (previous != null && _sameLayout(previous, measure)) return;
+    if (previous != null && _sameLayout(previous, measure)) {
+      final turn = _turnTarget;
+      if (turn != null && (!widget.transitions || MediaQuery.disableAnimationsOf(context))) {
+        _settleTurn(turn);
+      }
+      return;
+    }
     _cancelPageJump();
     final pages = _pages;
     final sameContent = previous != null &&
         previous.rows == measure.rows &&
         previous.text == measure.text && previous.pictures == measure.pictures;
+    final remaining = sameContent ? _projectTurn(pages) : 0;
+    _clearTurns();
+    _remainingTurns = remaining;
     final cached = _previous;
     final reuse = sameContent && cached != null && _sameLayout(cached.$1, measure)
         ? cached.$2
@@ -455,16 +498,11 @@ class PagedChapterState extends State<PagedChapter> {
     }
     _measure = measure;
     final revision = ++_revision;
-    _turnRevision++;
     final old = _controller;
     _windows.clear();
     _pages = null;
     _controller = null;
-    _turnTarget = null;
     _shownCount = 0;
-    _queuedPage = null;
-    _finger = null;
-    _overscroll = 0;
     if (old != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         old.dispose();
@@ -541,6 +579,10 @@ class PagedChapterState extends State<PagedChapter> {
       if (target == null) return;
       _page = target;
       _pendingSeek = false;
+      if (_remainingTurns > 0) {
+        _queuedPage = target + _remainingTurns;
+        _remainingTurns = 0;
+      }
       _controller = PageController(initialPage: target, keepPage: false);
     } else if (!pages.complete &&
         _queuedPage == null &&
@@ -593,12 +635,23 @@ class PagedChapterState extends State<PagedChapter> {
   PointerDownEvent? _finger;
   bool _moving = false;
 
+  bool get _atLastPage =>
+      _pages?.complete == true && _page == _pages!.count - 1;
+
+  void _swipe(bool forward, bool beganAtEnd) {
+    // A provisional edge may become the real end while the finger is
+    // down. Turning into another chapter requires a fresh swipe there.
+    if (forward && !beganAtEnd && _atLastPage) return;
+    unawaited(step(forward));
+  }
+
   void _down(PointerDownEvent event) {
     if (widget.canTurn?.call() == false) return;
     if (_jumpCurrent != null) _cancelPageJump();
     _turnRevision++;
     _turnTarget = null;
     _queuedPage = null;
+    _beganAtEnd = _atLastPage;
     _moving = false;
     _finger = event.kind == PointerDeviceKind.touch && _finger == null
         ? event
@@ -625,7 +678,7 @@ class PagedChapterState extends State<PagedChapter> {
     final delta = event.position - down.position;
     if (delta.dx.abs() < 60 || delta.dx.abs() < 2 * delta.dy.abs()) return;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    unawaited(step((delta.dx < 0) != rtl));
+    _swipe((delta.dx < 0) != rtl, _beganAtEnd);
   }
 
   bool _edge(ScrollNotification notification) {
@@ -638,6 +691,7 @@ class PagedChapterState extends State<PagedChapter> {
       if (notification.dragDetails != null && widget.canTurn?.call() != false) {
         _queuedPage = null;
         _cancelSeek();
+        if (_finger == null) _beganAtEnd = _atLastPage;
         if (_page == 0 || _page == _shownCount - 1) _edgePage = _page;
       }
       _finger = null;
@@ -651,12 +705,13 @@ class PagedChapterState extends State<PagedChapter> {
       _edgePage = null;
       if (origin == _page && _overscroll.abs() > 60) {
         final forward = _overscroll > 0;
+        final beganAtEnd = _beganAtEnd;
         final revision = _revision;
         final turn = _turnRevision;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || revision != _revision || turn != _turnRevision ||
               origin != _page || _pendingSeek) return;
-          unawaited(step(forward));
+          _swipe(forward, beganAtEnd);
         });
       }
       _overscroll = 0;
@@ -720,7 +775,7 @@ class PagedChapterState extends State<PagedChapter> {
             onPointerUp: _up,
             onPointerCancel: (_) => _finger = null,
             child: NotificationListener<ScrollNotification>(
-              onNotification: _edge,
+              onNotification: (event) => controller == _controller && _edge(event),
               child: PageView.builder(
                 key: ObjectKey(controller),
                 controller: controller,
