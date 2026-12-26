@@ -58,6 +58,16 @@ class ReaderFontChoice extends StatelessWidget {
     }
   }
 
+  Future<void> _retry(BuildContext context, ReaderFont face) async {
+    final owner = _owner(context, fonts);
+    bool current() => owner() && identical(fonts.selected, face);
+    if (!enabled || fonts.busy || !current()) return;
+    await fonts.restore(current: current);
+    if (context.mounted && current() && fonts.active == null) {
+      notify(context, context.l10n.fontApplyError);
+    }
+  }
+
   /// Older single-file selections require confirmation before replacement.
   static Future<bool> confirmRemoval(
     BuildContext context,
@@ -133,13 +143,19 @@ class ReaderFontChoice extends StatelessWidget {
       key: const Key('reader-font-import'),
       contentPadding: EdgeInsets.zero,
       title: Text(strings.importFont),
-      subtitle: Text(
-        broken
-            ? strings.failedToLoadFont(face.name)
-            : face == null || face.saved
-            ? _limits(context)
-            : face.name,
-      ),
+      subtitle: broken
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.failedToLoadFont(face.name)),
+                TextButton.icon(
+                  onPressed: canPick ? () => _retry(context, face) : null,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(strings.retry),
+                ),
+              ],
+            )
+          : Text(face == null || face.saved ? _limits(context) : face.name),
       enabled: canPick,
       onTap: canPick ? () => _pick(context) : null,
       trailing: fonts.busy

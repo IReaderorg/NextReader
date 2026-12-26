@@ -1,5 +1,44 @@
 part of 'image_viewer.dart';
 
+/// Owned by one gallery or story. Closing that view also retires its dialog,
+/// even if another route (such as the app lock) now covers it.
+class ImagePageJump {
+  DialogRoute<int>? _route;
+
+  bool get active => _route != null;
+
+  Future<int?> show(
+    BuildContext context, {
+    required int current,
+    required int total,
+  }) async {
+    final host = ModalRoute.of(context);
+    if (active || total < 2 || host == null || !host.isCurrent) return null;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<int>(
+      context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: (_) => _ImagePageJump(current: current, total: total),
+    );
+    _route = route;
+    try {
+      final result = await navigator.push(route);
+      return _route == route && host.isCurrent ? result : null;
+    } finally {
+      if (_route == route) _route = null;
+    }
+  }
+
+  void dismiss() {
+    final route = _route;
+    _route = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+}
+
 /// This dialog receives page numbers only. Typing a target never mounts a
 /// different page or starts an image request.
 class _ImagePageJump extends StatefulWidget {

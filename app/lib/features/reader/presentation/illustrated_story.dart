@@ -18,6 +18,7 @@ class _IllustratedStory extends StatefulWidget {
     required this.onAction,
     required this.onBoundary,
     required this.onChapters,
+    required this.isActive,
   });
 
   final IllustratedPlan plan;
@@ -27,6 +28,7 @@ class _IllustratedStory extends StatefulWidget {
   final ReaderOptions options;
   final ValueChanged<int> onPage;
   final VoidCallback onGallery, onChapters;
+  final bool Function() isActive;
   final ValueChanged<ReadingAction> onAction, onBoundary;
 
   @override
@@ -37,6 +39,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
   late final _pages = PageController(initialPage: widget.page, keepPage: false);
   final _column = ScrollController();
   final _drag = ValueNotifier<double?>(null);
+  final _jump = ImagePageJump();
   final _ratios = <int, double>{};
 
   void _learnAspect(int page, double ratio) {
@@ -54,6 +57,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   @override
   void dispose() {
+    _jump.dismiss();
     _pages.dispose();
     _column.dispose();
     _drag.dispose();
@@ -63,6 +67,19 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
   void seek(int index) {
     if (_pages.hasClients && index >= 0 && index <= _last) {
       _pages.jumpToPage(index);
+    }
+  }
+
+  Future<void> jumpToPage() async {
+    if (!widget.isActive() || _drag.value != null || !_pages.hasClients) return;
+    final plan = widget.plan;
+    final result = await _jump.show(
+      context,
+      current: widget.page + 1,
+      total: plan.pages.length,
+    );
+    if (result != null && mounted && plan == widget.plan && widget.isActive()) {
+      seek(result - 1);
     }
   }
 
@@ -195,10 +212,24 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
             },
           ),
         ),
-        if (MediaQuery.sizeOf(context).width >= 300)
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 72),
-            child: count,
+        if (MediaQuery.sizeOf(context).width >= 340)
+          Tooltip(
+            message: s.imageReaderJump,
+            child: TextButton(
+              key: const Key('reader-story-jump'),
+              onPressed: jumpToPage,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 72),
+                child: count,
+              ),
+            ),
+          )
+        else
+          IconButton(
+            key: const Key('reader-story-jump'),
+            tooltip: s.imageReaderJump,
+            onPressed: jumpToPage,
+            icon: const Icon(Icons.pin_outlined),
           ),
       ],
     );

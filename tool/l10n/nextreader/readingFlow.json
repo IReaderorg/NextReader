@@ -1,0 +1,32 @@
+{
+  "readingFlow.fitWidth": {
+    "en": "Fit to width",
+    "es": "Ajustar al ancho",
+    "fa": "تنظیم با عرض صفحه",
+    "ar": "ملاءمة العرض"
+  },
+  "readingFlow.singlePage": {
+    "en": "Single page",
+    "es": "Una página",
+    "fa": "تک‌صفحه‌ای",
+    "ar": "صفحة واحدة"
+  },
+  "readingFlow.cancelPreview": {
+    "en": "Stop preview",
+    "es": "Detener vista previa",
+    "fa": "توقف پیش‌نمایش",
+    "ar": "إيقاف المعاينة"
+  },
+  "readingFlow.activeFont": {
+    "en": "Current font",
+    "es": "Fuente actual",
+    "fa": "قلم فعلی",
+    "ar": "الخط الحالي"
+  },
+  "readingFlow.offlineStyles": {
+    "en": "Downloaded styles · {0}/{1}",
+    "es": "Estilos descargados · {0}/{1}",
+    "fa": "سبک‌های دانلودشده · {0} از {1}",
+    "ar": "الأنماط المنزّلة · {0} من {1}"
+  }
+}

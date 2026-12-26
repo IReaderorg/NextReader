@@ -19,6 +19,7 @@ class InfiniteReader extends StatefulWidget {
     super.key,
     required this.controller,
     required this.anchor,
+    this.initialFraction = 0,
     required this.count,
     required this.available,
     required this.read,
@@ -32,6 +33,7 @@ class InfiniteReader extends StatefulWidget {
   });
   final ScrollController controller;
   final ReaderSection anchor;
+  final double initialFraction;
   final int count;
   final double horizontal, vertical;
   final double? right, bottom;
@@ -57,10 +59,18 @@ class InfiniteReaderState extends State<InfiniteReader> {
   final _mounted = <int, _BlockState>{};
   final _heights = <int, double>{};
   bool _queued = false;
+  ({int index, double fraction, double? pixels})? _restore;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialFraction > 0) {
+      _restore = (
+        index: widget.anchor.index,
+        fraction: widget.initialFraction,
+        pixels: null,
+      );
+    }
     viewportChanged();
     unawaited(_append());
   }
@@ -96,14 +106,37 @@ class InfiniteReaderState extends State<InfiniteReader> {
     return (start: viewport.getOffsetToReveal(box, 0).offset, height: height);
   }
 
+  // Restore against the chapter's measured bounds, never the estimated
+  // length of the list. A scroll or an explicit seek takes precedence.
+  void preservePosition(int index, double fraction) {
+    if (widget.controller.positions.length != 1) return;
+    final pos = widget.controller.position;
+    if (!pos.hasPixels || pos.isScrollingNotifier.value) return;
+    _restore = (index: index, fraction: fraction, pixels: pos.pixels);
+    viewportChanged();
+  }
+
   void viewportChanged() {
     if (_queued || !mounted) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
-      if (!mounted || !widget.controller.hasClients) return;
+      if (!mounted || widget.controller.positions.length != 1) return;
       final pos = widget.controller.position;
       if (!pos.hasContentDimensions) return;
+      final restore = _restore;
+      _restore = null;
+      if (restore != null &&
+          restore.index == widget.anchor.index &&
+          !pos.isScrollingNotifier.value &&
+          (restore.pixels == null || restore.pixels == pos.pixels)) {
+        final row = _mounted[restore.index];
+        final bounds = row == null ? null : _measure(row);
+        if (bounds != null && _jump(pos, bounds, restore.fraction)) {
+          viewportChanged();
+          return;
+        }
+      }
       final top = pos.pixels.clamp(0.0, pos.maxScrollExtent);
       final bottom = top + pos.viewportDimension;
       final atEnd = !_stream.hasMore && top > 0 && pos.extentAfter < .5;
@@ -140,14 +173,23 @@ class InfiniteReaderState extends State<InfiniteReader> {
     return bounds == null ? null : bounds.start + bounds.height;
   }
 
+  bool _jump(ScrollPosition pos, _Bounds bounds, double fraction) {
+    final end = bounds.height - (fraction >= 1 ? .1 : 0);
+    final target = (bounds.start + fraction * end).clamp(0.0, pos.maxScrollExtent);
+    if ((target - pos.pixels).abs() <= .01) return false;
+    pos.jumpTo(target);
+    return true;
+  }
+
   void seek(double fraction) {
+    _restore = null;
     final row = _mounted[widget.anchor.index];
-    if (row == null || !widget.controller.hasClients) return;
+    if (row == null || widget.controller.positions.length != 1) return;
     final bounds = _measure(row);
     if (bounds == null) return;
     final pos = widget.controller.position;
-    final target = bounds.start + fraction * (bounds.height - .1);
-    pos.jumpTo(target.clamp(0.0, pos.maxScrollExtent));
+    if (!pos.hasContentDimensions) return;
+    _jump(pos, bounds, fraction);
     viewportChanged();
   }
 

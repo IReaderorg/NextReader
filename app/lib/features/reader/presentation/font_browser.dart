@@ -42,12 +42,15 @@ String _style(AppStrings s, String variant) {
 
 class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   final _search = TextEditingController();
+  final _savedSearch = TextEditingController();
   final _list = ScrollController(keepScrollOffset: false);
   // Only metadata is paged here. Preview requests start in the specimen sheet.
   final _pages = <int, List<FontFamilyEntry>>{};
   final _wanted = <int>{};
   final _previews = _PreviewWindow();
-  final _offline = <String>{};
+  final _offline = <String, Set<String>>{};
+  (String, String)? _lastStyle;
+  (String, String)? _downloadingStyle;
   List<String> _scripts = const [];
   List<SavedFace> _saved = const [];
   _Section _section = _Section.builtIn;
@@ -98,6 +101,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _previews.clear();
     _closeChild();
     _search.clear();
+    _savedSearch.clear();
+    _lastStyle = _downloadingStyle = null;
     _setSaved(const []);
     _scripts = const [];
     _order = 'popular';
@@ -158,6 +163,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _closeChild();
     _previews.clear();
     _search.dispose();
+    _savedSearch.dispose();
     _list.dispose();
     super.dispose();
   }
@@ -165,9 +171,12 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   void _setSaved(List<SavedFace> faces) {
     _savedRevision++;
     _saved = faces;
-    _offline
-      ..clear()
-      ..addAll(faces.where((f) => f.variant.isNotEmpty).map((f) => f.family));
+    _offline.clear();
+    for (final face in faces) {
+      if (face.variant.isNotEmpty) {
+        (_offline[face.family] ??= <String>{}).add(face.variant);
+      }
+    }
   }
 
   void _resetPages() {
@@ -235,12 +244,13 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
       });
     }
     try {
+      final mine = _section == _Section.saved;
       final result = await widget.catalog.browse(
-        search: _search.text,
-        category: _category,
-        script: _script,
-        order: _section == _Section.saved ? 'saved' : _order,
-        favoritesOnly: _favorites,
+        search: mine ? '' : _search.text.trim(),
+        category: mine ? '' : _category,
+        script: mine ? '' : _script,
+        order: mine ? 'saved' : _order,
+        favoritesOnly: !mine && _favorites,
         offset: offset,
       );
       if (!_current(_owner) || revision != _revision) return;
@@ -383,10 +393,18 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         script: _section == _Section.saved ? '' : _script,
         saved: _saved.where((face) => face.family == family).toList(),
         active: widget.fonts.active?.digest,
+        preferred: _lastStyle?.$1 == family ? _lastStyle?.$2 : null,
+        onStyle: (variant) {
+          if (_current(owner)) _lastStyle = (family, variant);
+        },
         previews: _previews,
         current: () => _current(owner),
-        onDownloading: (busy) {
-          if (_current(owner)) setState(() => _busy = busy);
+        onDownloading: (variant) {
+          if (!_current(owner)) return;
+          setState(() {
+            _busy = variant != null;
+            _downloadingStyle = variant == null ? null : (family, variant);
+          });
         },
         onSaved: (face) {
           if (!_current(owner)) return;
@@ -487,37 +505,70 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     }
   }
 
+  Widget _searchBox(TextEditingController controller, {bool mine = false}) {
+    final s = context.l10n;
+    void update() {
+      if (mine) {
+        if (_list.hasClients && _list.offset > 0) _list.jumpTo(0);
+        setState(() {});
+      } else {
+        _reload(typing: controller.text.isNotEmpty);
+      }
+    }
+
+    return TextField(
+      controller: controller,
+      maxLength: 100,
+      autocorrect: false,
+      enableIMEPersonalizedLearning: false,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => update(),
+      onSubmitted: (_) {
+        if (!mine && _timer?.isActive == true) {
+          _timer?.cancel();
+          unawaited(_load(0));
+        }
+      },
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      decoration: InputDecoration(
+        counterText: '',
+        prefixIcon: const Icon(Icons.search_rounded),
+        hintText: s.readerFontHint,
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: s.clearSearch,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  controller.clear();
+                  update();
+                },
+              ),
+        isDense: true,
+      ),
+    );
+  }
+
   Widget _header(BuildContext context, Map<String, String> categories) {
     final s = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: _search,
-          maxLength: 100,
-          onChanged: (_) => _reload(typing: true),
-          onTapOutside: (_) => FocusScope.of(context).unfocus(),
-          decoration: InputDecoration(
-            counterText: '',
-            prefixIcon: const Icon(Icons.search_rounded),
-            hintText: s.readerFontHint,
-            suffixIcon: _search.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: s.clearSearch,
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () {
-                      _search.clear();
-                      _reload();
-                    },
-                  ),
-            isDense: true,
-          ),
-        ),
+        _searchBox(_search),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              if (_favorites || _script.isNotEmpty || _category.isNotEmpty)
+                IconButton(
+                  tooltip: s.clearFilters,
+                  icon: const Icon(Icons.filter_alt_off_outlined),
+                  onPressed: () {
+                    _favorites = false;
+                    _script = _category = '';
+                    _reload();
+                  },
+                ),
               FilterChip(
                 label: Text(s.fontFavorites),
                 selected: _favorites,
@@ -606,12 +657,23 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
 
   Widget _familyRow(FontFamilyEntry row, Map<String, String> categories) {
     final s = context.l10n;
-    final offline = _offline.contains(row.name);
+    final saved = _offline[row.name];
+    final count = saved == null ? 0 : row.variants.where(saved.contains).length;
+    final active = _saved.any(
+      (face) => face.family == row.name &&
+          row.variants.contains(face.variant) &&
+          face.font.digest == widget.fonts.active?.digest,
+    );
     return ListTile(
       key: ValueKey(row.name),
+      selected: active,
       contentPadding: EdgeInsets.zero,
       title: Text(row.name, textDirection: context.labelDirection(row.name)),
-      subtitle: Text(categories[row.category] ?? row.category),
+      subtitle: Text([
+        categories[row.category] ?? row.category,
+        if (count > 0) s.readingFlowOfflineStyles(count, row.variants.length),
+        if (active) s.readingFlowActiveFont,
+      ].join('\n')),
       leading: IconButton(
         tooltip: row.favorite ? s.bookUnfavorite : s.bookFavorite,
         onPressed: _busy ? null : () => _favorite(row),
@@ -619,7 +681,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           row.favorite ? Icons.star_rounded : Icons.star_border_rounded,
         ),
       ),
-      trailing: offline
+      trailing: count > 0 && count == row.variants.length
           ? Icon(Icons.offline_pin_outlined, semanticLabel: s.downloaded)
           : Icon(Icons.visibility_outlined, semanticLabel: s.fontPreview),
       onTap: _busy || widget.fonts.busy || row.variants.isEmpty
@@ -659,7 +721,14 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final mine = _section == _Section.saved;
     final owner = _owner;
     final categories = _categories(s);
-    final count = mine ? _saved.length : _shown;
+    final query = _savedSearch.text.trim().toLowerCase();
+    final saved = !mine || query.isEmpty
+        ? _saved
+        : _saved.where((face) =>
+            face.family.toLowerCase().contains(query) ||
+            face.font.name.toLowerCase().contains(query) ||
+            _style(s, face.variant).toLowerCase().contains(query)).toList();
+    final count = mine ? saved.length : _shown;
     final hasFooter =
         _loading || _busy || _failed || count == 0 || (!mine && count < _total);
     return Column(
@@ -701,6 +770,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                   itemCount: count + (hasFooter ? 2 : 1),
                   itemBuilder: (context, index) {
                     if (index == 0) {
+                      final transfer = _downloadingStyle;
                       return mine
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -719,13 +789,20 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                                 const Divider(),
+                                if (transfer != null) ...[
+                                  Text(transfer.$1),
+                                  Text(_style(s, transfer.$2)),
+                                  const LoadingBar(),
+                                ],
+                                if (_saved.isNotEmpty || _savedSearch.text.isNotEmpty)
+                                  _searchBox(_savedSearch, mine: true),
                               ],
                             )
                           : _header(context, categories);
                     }
                     if (index <= count) {
                       return mine
-                          ? _savedRow(_saved[index - 1])
+                          ? _savedRow(saved[index - 1])
                           : _catalogRow(index - 1, categories);
                     }
                     if (_loading || _busy) {
@@ -746,7 +823,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                       return Padding(
                         padding: const EdgeInsets.all(Space.lg),
                         child: Text(
-                          mine ? s.fontEmpty : s.noMatchesFound,
+                          mine && query.isEmpty ? s.fontEmpty : s.noMatchesFound,
                           textAlign: TextAlign.center,
                         ),
                       );
@@ -819,6 +896,12 @@ class _PreviewWindow {
     }
   }
 
+  // The catalog cannot abort an in-flight sample. Detach it so a late
+  // response cannot populate the cache or replace a subsequent retry.
+  void detach(_PreviewKey key) {
+    _pending.remove(key);
+  }
+
   void clear() {
     _pending.clear();
     for (final key in _images.keys.toList()) {
@@ -835,6 +918,8 @@ class _Specimen extends StatefulWidget {
     required this.script,
     required this.saved,
     required this.active,
+    required this.preferred,
+    required this.onStyle,
     required this.current,
     required this.onDownloading,
     required this.onSaved,
@@ -846,8 +931,10 @@ class _Specimen extends StatefulWidget {
   final String script;
   final List<SavedFace> saved;
   final String? active;
+  final String? preferred;
+  final ValueChanged<String> onStyle;
   final bool Function() current;
-  final ValueChanged<bool> onDownloading;
+  final ValueChanged<String?> onDownloading;
   final ValueChanged<SavedFace> onSaved;
   final _PreviewWindow previews;
 
@@ -861,6 +948,7 @@ class _SpecimenState extends State<_Specimen> {
   late String _variant;
   late Future<Uint8List?> _image;
   int _ticket = 0;
+  bool _previewStopped = false;
   _Transfer _transfer = _Transfer.idle;
   Future<void> Function()? _stop;
   bool get _downloading => switch (_transfer) {
@@ -876,7 +964,10 @@ class _SpecimenState extends State<_Specimen> {
   @override
   void initState() {
     super.initState();
-    _variant = _styles.entries
+    final preferred = widget.preferred;
+    _variant = preferred != null && widget.variants.contains(preferred)
+        ? preferred
+        : _styles.entries
             .where((item) => item.value.digest == widget.active)
             .firstOrNull?.key ??
         _styles.keys.firstOrNull ??
@@ -884,19 +975,28 @@ class _SpecimenState extends State<_Specimen> {
     _image = _preview();
   }
 
+  _PreviewKey get _key => (widget.family, _variant, widget.script);
+
+  void _stopPreview() {
+    if (!widget.current() || _downloading) return;
+    widget.previews.detach(_key);
+    setState(() {
+      _ticket++;
+      _previewStopped = true;
+    });
+  }
+
   Future<Uint8List?> _preview() async {
     final ticket = ++_ticket;
-    final key = (widget.family, _variant, widget.script);
+    final key = _key;
     final cache = widget.previews;
     final cached = cache.cached(key);
     if (cached != null) return cached;
     // Let rapid weight changes settle before requesting a network sample.
     // The Rust preview operation uses the local file for a saved style.
-    if (_saved == null) {
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-    } else {
-      await Future<void>.value();
-    }
+    await Future<void>.delayed(
+      Duration(milliseconds: _saved == null ? 200 : 80),
+    );
     if (!mounted || ticket != _ticket || !widget.current() ||
         ModalRoute.isCurrentOf(context) != true ||
         (_downloading && _saved == null)) {
@@ -934,7 +1034,8 @@ class _SpecimenState extends State<_Specimen> {
     final onSaved = widget.onSaved;
     final onDownloading = widget.onDownloading;
     final current = widget.current;
-    onDownloading(true);
+    widget.onStyle(variant);
+    onDownloading(variant);
     try {
       final request = catalog is CancellableFontCatalog
           ? catalog.downloadRequest(family, variant)
@@ -955,27 +1056,35 @@ class _SpecimenState extends State<_Specimen> {
       setState(() {
         _transfer = _Transfer.idle;
         _styles[variant] = font;
+        widget.previews.remove(family, variant);
+        _previewStopped = false;
         _image = _preview();
       });
     } on ReaderFontFailure {
       if (mounted && current()) setState(() => _transfer = _Transfer.failed);
     } finally {
       _stop = null;
-      onDownloading(false);
+      onDownloading(null);
     }
   }
 
   Widget _previewError(AppStrings s) => Column(
     children: [
-      Text(s.fontPreviewError),
+      Semantics(
+        liveRegion: true,
+        child: Text(_previewStopped ? s.cancelled : s.fontPreviewError),
+      ),
       TextButton(
         onPressed: _downloading
             ? null
             : () {
                 widget.previews.remove(widget.family, _variant);
-                setState(() => _image = _preview());
+                setState(() {
+                  _previewStopped = false;
+                  _image = _preview();
+                });
               },
-        child: Text(s.retry),
+        child: Text(_previewStopped ? s.fontPreview : s.retry),
       ),
     ],
   );
@@ -1029,38 +1138,62 @@ class _SpecimenState extends State<_Specimen> {
                 : (v) {
                     if (!mounted || !widget.current() ||
                         v == null || v == _variant) return;
+                    widget.onStyle(v);
                     setState(() {
                       _variant = v;
                       _transfer = _Transfer.idle;
+                      _previewStopped = false;
                       _image = _preview();
                     });
                   },
           ),
           const SizedBox(height: Space.sm),
+          if (face != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                face.digest == widget.active
+                    ? s.readingFlowActiveFont
+                    : s.downloaded,
+              ),
+            ),
           Card.filled(
             child: Padding(
               padding: const EdgeInsets.all(Space.md),
               child: FutureBuilder<Uint8List?>(
-                key: ValueKey(_variant),
+                key: ValueKey(_ticket),
                 future: _image,
                 builder: (context, snapshot) {
+                  if (_previewStopped) return _previewError(s);
                   if (snapshot.connectionState == ConnectionState.done &&
                       !snapshot.hasData && !_downloading) {
                     return _previewError(s);
                   }
-                  return SizedBox(
-                    height: 92,
-                    child: snapshot.hasData
-                        ? Image.memory(
-                            snapshot.data!,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.low,
-                            color: theme.colorScheme.onSurface,
-                            colorBlendMode: BlendMode.srcIn,
-                            semanticLabel: s.fontPreview,
-                            errorBuilder: (_, _, _) => _previewError(s),
-                          )
-                        : const Center(child: LoadingSpinner()),
+                  if (!snapshot.hasData) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          height: 48,
+                          child: Center(child: LoadingSpinner()),
+                        ),
+                        if (!_downloading)
+                          TextButton(
+                            onPressed: _stopPreview,
+                            child: Text(s.readingFlowCancelPreview),
+                          ),
+                      ],
+                    );
+                  }
+                  return Image.memory(
+                    snapshot.data!,
+                    height: 96,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.low,
+                    color: theme.colorScheme.onSurface,
+                    colorBlendMode: BlendMode.srcIn,
+                    semanticLabel: s.fontPreview,
+                    errorBuilder: (_, _, _) => _previewError(s),
                   );
                 },
               ),
@@ -1106,12 +1239,19 @@ class _SpecimenState extends State<_Specimen> {
                   icon: Icon(
                     face == null ? Icons.download_rounded : Icons.check_rounded,
                   ),
-                  label: Text(face == null ? s.download : s.apply),
+                  label: Text(
+                    face != null
+                        ? s.apply
+                        : _transfer == _Transfer.failed
+                        ? s.retry
+                        : s.download,
+                  ),
                   onPressed: face == null
                       ? _download
                       : () {
                           if (widget.current() &&
                               ModalRoute.isCurrentOf(context) == true) {
+                            widget.onStyle(_variant);
                             Navigator.pop(context, face);
                           }
                         },

@@ -330,27 +330,42 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (refreshTranslation) _displayTranslation(_showSaved);
     _syncDisplay();
     setState(() {});
-    if (chapter != null && !_paged && !_viewingImages && !_auto.running) {
-      final request = generation;
-      final value = fraction;
-      final before = scroll.positions.length == 1 ? scroll.position : null;
-      final extent = before != null && before.hasContentDimensions
-          ? before.maxScrollExtent
-          : null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || closing || request != generation || _paged ||
-            _viewingImages || _auto.running || fraction != value ||
-            scroll.positions.length != 1) {
-          return;
-        }
-        final after = scroll.position;
-        if (!after.hasContentDimensions ||
-            (identical(before, after) && extent == after.maxScrollExtent)) {
-          return;
-        }
-        _seek(value);
-      });
+    _preserveLayoutPosition();
+  }
+
+  (Size, TextScaler)? _viewport;
+  int _layoutRequest = 0;
+
+  void _preserveLayoutPosition() {
+    final request = ++_layoutRequest;
+    if (chapter == null || closing || _paged || _viewingImages || _auto.running) {
+      return;
     }
+    if (_infinite) {
+      _stream.currentState?.preservePosition(index, fraction);
+      return;
+    }
+    final revision = generation;
+    final current = index;
+    final value = fraction;
+    final before = scroll.positions.length == 1 ? scroll.position : null;
+    final extent = before != null && before.hasContentDimensions
+        ? before.maxScrollExtent
+        : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || closing || request != _layoutRequest ||
+          revision != generation || current != index || _paged || _infinite ||
+          _viewingImages || _auto.running || fraction != value ||
+          scroll.positions.length != 1) {
+        return;
+      }
+      final after = scroll.position;
+      if (!after.hasContentDimensions || after.isScrollingNotifier.value ||
+          (identical(before, after) && extent == after.maxScrollExtent)) {
+        return;
+      }
+      _seek(value);
+    });
   }
 
   @override
@@ -358,7 +373,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.didChangeDependencies();
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
-    _visible = ModalRoute.isCurrentOf(context) ?? true;
+    final visible = ModalRoute.isCurrentOf(context) ?? true;
+    if (_visible && !visible && !closing && _debounce?.isActive == true) {
+      _debounce?.cancel();
+      unawaited(_save());
+    }
+    _visible = visible;
+    final viewport = (MediaQuery.sizeOf(context), MediaQuery.textScalerOf(context));
+    if (_viewport != null && _viewport != viewport) _preserveLayoutPosition();
+    _viewport = viewport;
     _syncBreakSettings();
     _syncActivity();
   }
@@ -1158,12 +1181,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (focus == null) {
         unawaited(_save());
       }
-      if (focus == null && _infinite) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || revision != generation || !scroll.hasClients) return;
-          _seek(fraction);
-        });
-      }
     } catch (e) {
       if (mounted && revision == generation) {
         setState(
@@ -1366,6 +1383,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _seek(double value) {
+    _layoutRequest++;
     _auto.stop();
     if (_viewingImages) {
       _imageViewer.currentState?.seek(value);
@@ -1826,15 +1844,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pages.value = null;
     });
     _syncDisplay();
-    if (_infinite && _focus == null) {
-      final revision = generation;
-      final target = fraction;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && revision == generation && _infinite && !closing) {
-          _seek(target);
-        }
-      });
-    }
   }
 
   ChapterIllustrations _pictures(
@@ -2112,6 +2121,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               key: _stream,
               controller: scroll,
               anchor: anchor,
+              initialFraction: _focus == null ? fraction : 0,
               count: marks.length,
               available: (next) => widget.chapters[next].available,
               read: (next) => _readSection(

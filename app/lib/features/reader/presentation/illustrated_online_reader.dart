@@ -903,6 +903,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
 
     return CallbackShortcuts(
       bindings: {
+        if (story && plan.pages.length > 1)
+          const SingleActivator(LogicalKeyboardKey.keyG): () {
+            if (_active) _story.currentState?.jumpToPage();
+          },
         const SingleActivator(LogicalKeyboardKey.pageUp): back,
         const SingleActivator(LogicalKeyboardKey.pageDown): forward,
         if (story || mode == 'webtoon') const SingleActivator(LogicalKeyboardKey.arrowUp): back,
@@ -932,6 +936,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   onAction: _move,
                   onBoundary: _boundary,
                   onChapters: _showChapters,
+                  isActive: () => _active && _readingStory && plan == _plan,
                 ),
               )
             : LayoutBuilder(
