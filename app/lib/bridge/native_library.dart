@@ -833,6 +833,8 @@ class NativeLibrary
     var supportsBatch = true;
     return ChapterHeadingWindow(
       total: total,
+      // A host with an unfamiliar stamp format still serves normal pages.
+      stamps: rest.every((stamp) => stamp.length == 64) ? rest : const [],
       first: (
         rows: plan.rows.map(_heading).toList(growable: false),
         readRevision: plan.readRevision,
@@ -876,7 +878,9 @@ class NativeLibrary
         }
         // Only full-list consumers request batches. Long titles can shorten
         // a batch at a page boundary. Don't consume stamps for unread rows.
-        final count = batch && supportsBatch ? min(4, rest.length - offset) : 1;
+        final count = batch && supportsBatch
+            ? min(ChapterHeadingWindow.batchPages, rest.length - offset)
+            : 1;
         List<wire.ChapterInfo>? page;
         if (count > 1) {
           page = await api.chapterCatalogBatch(

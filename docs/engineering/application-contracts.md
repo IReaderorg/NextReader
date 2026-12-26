@@ -220,6 +220,9 @@ per `chapter_catalog_batch`. The engine accepts one to eight consecutive
 pages in a single snapshot and ends a batch at the next page boundary
 after 256 KiB of titles. A server missing this method still receives the
 same stamps one at a time. Full-list consumers wait for every requested page.
+Book Details reopens the catalog on refresh. Only unchanged page stamps
+allow reuse of immutable headings from that screen's last completed result.
+The opening always supplies fresh read and bookmark revisions.
 A mismatch discards the read. The app can read up to 100,000 imported
 chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
 remain unchanged. Older hosts use `chapter_catalog` or the original contents

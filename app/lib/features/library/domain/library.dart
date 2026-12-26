@@ -1,3 +1,4 @@
+import 'dart:collection' show UnmodifiableListView;
 import 'dart:typed_data';
 
 import 'chapter_health.dart';
@@ -246,19 +247,36 @@ typedef HeadingSearch = ({
   bool offlineOnly,
 });
 
+/// Keep the engine's page stamps with the immutable rows that they describe.
+/// The previous screen result is the only cache. It expires with that result.
+final class _StampedHeadings extends UnmodifiableListView<ChapterInfo> {
+  _StampedHeadings(List<ChapterInfo> rows, List<String> stamps)
+    : stamps = List.unmodifiable(stamps),
+      super(rows);
+
+  final List<String> stamps;
+}
+
 /// Pages and sparse search results share the opening's chapter revisions.
 final class ChapterHeadingWindow {
   const ChapterHeadingWindow({
     required this.total,
     required this.first,
     required Future<List<ChapterInfo>> Function(int, bool, bool Function()?) read,
+    List<String> stamps = const [],
     Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? match,
   }) : _read = read,
+       _stamps = stamps,
        _match = match;
 
   static const pageSize = 512;
+  static const batchPages = 4;
   final int total;
   final ChapterCatalog first;
+  final List<String> _stamps;
+
+  static bool canReuse(ChapterCatalog? catalog) => catalog?.rows is _StampedHeadings;
+
   final Future<List<ChapterInfo>> Function(int, bool, bool Function()?) _read;
   final Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? _match;
 
@@ -295,23 +313,70 @@ final class ChapterHeadingWindow {
     return _read(start, false, current);
   }
 
-  Future<ChapterCatalog> collect({bool Function()? current}) async {
+  Future<ChapterCatalog> collect({
+    bool Function()? current,
+    ChapterCatalog? previous,
+  }) async {
     if (current?.call() == false) throw ChapterFlagsIssue.stale;
     if (first.rows.length == total) return first;
+    final stamped = first.rows.length == pageSize &&
+        _stamps.length == (total - 1) ~/ pageSize;
+    final old = previous?.rows;
+    final prior = stamped && old is _StampedHeadings && old.length == total &&
+            old.stamps.length == _stamps.length
+        ? old
+        : null;
+    // The opening already includes the first page. All other stamps cover
+    // edition, position, titles, flags, availability and both dates.
+    bool matches(int i) => prior != null && prior.stamps[i] == _stamps[i];
+    ChapterCatalog result(List<ChapterInfo> rows) => (
+      rows: rows,
+      readRevision: first.readRevision,
+      bookmarkRevision: first.bookmarkRevision,
+    );
+    if (prior != null) {
+      var i = 0;
+      while (i < _stamps.length && matches(i)) {
+        i++;
+      }
+      if (i == _stamps.length) {
+        var row = 0;
+        while (row < pageSize && first.rows[row] == prior[row]) {
+          row++;
+        }
+        if (row == pageSize) return result(prior);
+      }
+    }
+
     final rows = List<ChapterInfo>.of(first.rows);
     while (rows.length < total) {
-      final next = await _read(rows.length, true, current);
-      if (next.isEmpty || rows.length + next.length > total ||
+      if (current?.call() == false) throw ChapterFlagsIssue.stale;
+      final start = rows.length;
+      final offset = start ~/ pageSize - 1;
+      if (stamped && start % pageSize != 0) throw ChapterFlagsIssue.stale;
+      if (prior != null && matches(offset)) {
+        final end = start + pageSize;
+        rows.addAll(prior.getRange(start, end > total ? total : end));
+        continue;
+      }
+      // Don't transfer an already reviewed page to fill a batch.
+      var batch = true;
+      if (prior != null) {
+        for (var i = offset + 1; i < _stamps.length && i < offset + batchPages; i++) {
+          if (matches(i)) {
+            batch = false;
+            break;
+          }
+        }
+      }
+      final next = await _read(start, batch, current);
+      if (next.isEmpty || start + next.length > total ||
           current?.call() == false) {
         throw ChapterFlagsIssue.stale;
       }
       rows.addAll(next);
     }
-    return (
-      rows: rows,
-      readRevision: first.readRevision,
-      bookmarkRevision: first.bookmarkRevision,
-    );
+    return result(stamped ? _StampedHeadings(rows, _stamps) : rows);
   }
 }
 

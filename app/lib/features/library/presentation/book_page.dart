@@ -310,13 +310,32 @@ class _BookPageState extends State<BookPage> {
     final request = _refreshRequest;
     bool current() => mounted && request == _refreshRequest &&
         id == widget.book.id && id == book.id && identical(library, widget.library);
+    _BookData? prior;
+    if (reuse != null) {
+      try {
+        prior = await reuse;
+      } catch (_) {
+        // A retry after a load failure has no usable display order.
+      }
+    }
+    if (!current()) throw ChapterFlagsIssue.stale;
     ChapterCatalog? catalog;
     Future<List<ChapterInfo>> readRows() async {
       if (library is ReviewedChapters) {
-        final snapshot = await (library as ReviewedChapters).chapterCatalog(
-          id,
-          current: current,
-        );
+        final previous = prior?.catalog;
+        final ChapterCatalog? snapshot;
+        if (library is ChapterWindowReader && ChapterHeadingWindow.canReuse(previous)) {
+          final window = await (library as ChapterWindowReader).headingWindow(
+            id,
+            current: current,
+          );
+          snapshot = await window?.collect(previous: previous, current: current);
+        } else {
+          snapshot = await (library as ReviewedChapters).chapterCatalog(
+            id,
+            current: current,
+          );
+        }
         if (!current()) throw ChapterFlagsIssue.stale;
         if (snapshot != null) {
           catalog = snapshot;
@@ -347,15 +366,13 @@ class _BookPageState extends State<BookPage> {
     final link = links.active;
     final origin = links.origin;
     if (!current()) throw ChapterFlagsIssue.stale;
-    _BookData? prior;
-    if (reuse != null) {
-      try {
-        prior = await reuse;
-      } catch (_) {
-        // A retry after a load failure has no usable display order.
-      }
+    // For a local book the fresh review can also keep the display order
+    // and counts. Linked books still need the current provider mapping.
+    if (prior != null && link == null && prior.link == null &&
+        origin == prior.origin && identical(rows, prior.rows) &&
+        catalog != null && catalog == prior.catalog) {
+      return prior.withDisplay(groups: categories);
     }
-    if (!current()) throw ChapterFlagsIssue.stale;
     final mapped = link?.mapped ?? const <int>{};
     if (mapped.any((i) => i < 0 || i >= rows.length)) {
       throw ChapterFlagsIssue.stale;
@@ -402,7 +419,9 @@ class _BookPageState extends State<BookPage> {
           ? prior!.firstUnread
           : prepared.firstWhere((i) => !rows[i].wasRead, orElse: () => -1);
     }
-    final headings = unchanged ? prior!.rows : rows;
+    final headings = unchanged && !ChapterHeadingWindow.canReuse(catalog)
+        ? prior!.rows
+        : rows;
     final reviewed = catalog;
     return (
       readCount: read,
