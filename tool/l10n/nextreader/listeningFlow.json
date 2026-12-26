@@ -557,6 +557,36 @@
     "fa": "از این صدای ذخیره‌شده برای این نوبت پخش استفاده شود؟ صدای پیش‌فرض شما تغییر نمی‌کند.",
     "ar": "هل تريد استخدام هذا الصوت المحفوظ لجلسة الاستماع هذه؟ سيبقى صوتك الافتراضي كما هو."
   },
+  "listeningFlow.repeatStart": {
+    "en": "Set repeat start (A)",
+    "es": "Marcar inicio de repetición (A)",
+    "fa": "تعیین شروع تکرار (A)",
+    "ar": "تحديد بداية التكرار (A)"
+  },
+  "listeningFlow.repeatEnd": {
+    "en": "Set repeat end (B)",
+    "es": "Marcar fin de repetición (B)",
+    "fa": "تعیین پایان تکرار (B)",
+    "ar": "تحديد نهاية التكرار (B)"
+  },
+  "listeningFlow.repeatClear": {
+    "en": "Clear repeat section",
+    "es": "Borrar el intervalo de repetición",
+    "fa": "پاک کردن بازهٔ تکرار",
+    "ar": "مسح نطاق التكرار"
+  },
+  "listeningFlow.repeatHint": {
+    "en": "Choose an end at least one second after the start, before playback ends.",
+    "es": "Elige un punto final al menos un segundo después del inicio y antes de que termine la reproducción.",
+    "fa": "نقطهٔ پایان را دست‌کم یک ثانیه پس از شروع و پیش از پایان پخش انتخاب کنید.",
+    "ar": "اختر نقطة نهاية بعد البداية بثانية واحدة على الأقل وقبل انتهاء التشغيل."
+  },
+  "listeningFlow.repeatActive": {
+    "en": "Repeating section",
+    "es": "Repitiendo el fragmento",
+    "fa": "در حال تکرار بخش",
+    "ar": "جارٍ تكرار المقطع"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

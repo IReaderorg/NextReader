@@ -330,6 +330,18 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.profileSession',
     'Use this saved voice for this listening session? Your default voice will stay the same.',
   );
+  String get listeningRepeatStart =>
+      _text('listeningFlow.repeatStart', 'Set repeat start (A)');
+  String get listeningRepeatEnd =>
+      _text('listeningFlow.repeatEnd', 'Set repeat end (B)');
+  String get listeningRepeatClear =>
+      _text('listeningFlow.repeatClear', 'Clear repeat section');
+  String get listeningRepeatHint => _text(
+    'listeningFlow.repeatHint',
+    'Choose an end at least one second after the start, before playback ends.',
+  );
+  String get listeningRepeatActive =>
+      _text('listeningFlow.repeatActive', 'Repeating section');
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

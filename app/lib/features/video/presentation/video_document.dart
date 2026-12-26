@@ -52,6 +52,21 @@ String playerDocument(
   final speed = escape(s.speed);
   final backward = escape(s.videoRewind);
   final forward = escape(s.videoForward);
+  final repeat = !local || live || !seekable ? '' : '''
+    <div id="repeatTools" hidden>
+      <button id="markPoint" type="button" aria-describedby="repeatStatus"
+        data-start="${escape(s.listeningRepeatStart)}" data-end="${escape(s.listeningRepeatEnd)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
+        <span dir="ltr">A–B</span>
+      </button>
+      <span id="repeatStatus" role="status" aria-atomic="true"
+        data-hint="${escape(s.listeningRepeatHint)}" data-active="${escape(s.listeningRepeatActive)}"></span>
+      <button id="clearRepeat" type="button" class="icon" hidden
+        title="${escape(s.listeningRepeatClear)}" aria-label="${escape(s.listeningRepeatClear)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 6 6 6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z"/></svg>
+      </button>
+    </div>
+  ''';
   return '''
 <!doctype html>
 <html lang="${escape(locale)}" dir="$direction">
@@ -148,6 +163,10 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 #controls button[aria-pressed=true] {background:var(--tonal);color:var(--on-tonal)}
 #controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
 #controls #speed {max-width:min(40vw,9rem)}
+#repeatTools {display:flex;align-items:center;justify-content:center;max-width:100%;gap:4px;flex-wrap:wrap}
+#markPoint {padding:0 12px}
+#repeatStatus {font-size:.85rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:center}
+#repeatStatus:empty {display:none}
 #speedNotice {flex-basis:100%;text-align:center;overflow-wrap:anywhere;color:var(--detail)}
 #controls select:disabled {opacity:.5;cursor:default}
 #files {display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0}
@@ -253,6 +272,7 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
   <div id="controls">
     <select id="speed" hidden disabled dir="ltr" title="$speed" aria-label="$speed"></select>
     <span id="speedNotice" hidden role="status">${escape(s.listeningVideoSpeedUnavailable)}</span>
+    $repeat
     <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
       <option value="">${escape(s.videoAutomatic)}</option>
     </select>
@@ -318,6 +338,9 @@ const _mediaScript = r'''
   const search = byId('queueSearch'), nextLabel = byId('next').title;
   const speed = byId('speed');
   const speedNotice = byId('speedNotice');
+  const repeatTools = byId('repeatTools'), markPoint = byId('markPoint');
+  const repeatStatus = byId('repeatStatus'), clearPoint = byId('clearRepeat');
+  let pointA = null, pointB = null;
   const scrub = byId('position');
   const toggle = byId('toggle');
   const episodeAction = byId('episodeAction');
@@ -519,10 +542,96 @@ const _mediaScript = r'''
     const range = bounds();
     if (!range || !Number.isFinite(seconds)) return;
     const next = Math.max(range[0], Math.min(range[1], seconds));
+    if (outsideRepeat(next)) clearRepeat();
     video.currentTime = next;
     lastPosition = next;
     clockStamp = '';
     timeline();
+  }
+
+  // Only a picked Blob is known to be local for the entire interval.
+  // Ticketed playback supplies neither a lease deadline nor a local-only flag.
+  function repeatable(start, end) {
+    if (!repeatTools || !objectURL || video.currentSrc !== objectURL ||
+        current !== objectURL || video.controls || video.error || encrypted ||
+        video.mediaKeys || !onStage || document.hidden || !bounds()) return false;
+    if (start !== null && (!Number.isFinite(start) || !Number.isFinite(end) ||
+        end >= video.duration || end < start + 1)) return false;
+    const ranges = video.seekable;
+    for (let i = 0; i < ranges.length; i++) {
+      if (start === null) {
+        if (ranges.start(i) + 1 < Math.min(ranges.end(i), video.duration)) return true;
+      } else if (ranges.start(i) <= start && end <= ranges.end(i)) return true;
+    }
+    return false;
+  }
+  function outsideRepeat(at) {
+    return pointA !== null && (at < pointA || (pointB !== null && at >= pointB));
+  }
+  function renderRepeat(hint = false) {
+    const start = pointA === null;
+    const active = pointB !== null;
+    label(markPoint, start ? markPoint.dataset.start : markPoint.dataset.end);
+    markPoint.querySelector('span').textContent = start ? 'A–B' : 'B';
+    markPoint.hidden = active;
+    clearPoint.hidden = start;
+    const range = start ? '' : '\u2066A ' + clock(pointA) +
+      (active ? ' → B ' + clock(pointB) : '') + '\u2069';
+    repeatStatus.textContent = [active ? repeatStatus.dataset.active : '', range,
+      hint ? repeatStatus.dataset.hint : ''].filter(Boolean).join(' · ');
+  }
+  function clearRepeat() {
+    if (pointA === null) return;
+    pointA = pointB = null;
+    renderRepeat();
+  }
+  function syncRepeat() {
+    if (!repeatTools) return;
+    if (pointA !== null && !repeatable(pointA, pointB ?? pointA + 1)) clearRepeat();
+    const available = repeatable(null, null);
+    if (repeatTools.hidden === available) repeatTools.hidden = !available;
+    const disabled = video.seeking || busy || !interactive;
+    if (markPoint.disabled !== disabled) markPoint.disabled = disabled;
+  }
+  function repeatAtEnd() {
+    if (pointB === null || video.currentTime < pointB || video.seeking ||
+        (video.paused && !video.ended) || scrubbing || drag || sleepDue()) return;
+    if (!repeatable(pointA, pointB)) return clearRepeat();
+    // A seek preserves the decoder's current play intent. Never call play()
+    // here, including when a delayed timeupdate arrives at the media end.
+    try { goTo(pointA); } catch (_) { clearRepeat(); }
+  }
+  if (repeatTools) {
+    renderRepeat();
+    markPoint.onclick = () => {
+      if (pointB !== null || !canTapSeek() || video.seeking || drag || sleepDue()) return;
+      cancelGesture();
+      const at = Math.floor(video.currentTime * 1000) / 1000;
+      if (pointA === null) {
+        if (!repeatable(at, at + 1)) return renderRepeat(true);
+        pointA = at;
+      } else {
+        if (!repeatable(pointA, at)) return renderRepeat(true);
+        pointB = at;
+        try { goTo(pointA); } catch (_) { return clearRepeat(); }
+      }
+      renderRepeat();
+      if (pointB !== null) clearPoint.focus({preventScroll:true});
+    };
+    clearPoint.onclick = () => {
+      clearRepeat();
+      markPoint.focus({preventScroll:true});
+    };
+    video.addEventListener('timeupdate', repeatAtEnd);
+    video.addEventListener('playing', repeatAtEnd);
+    video.addEventListener('seeking', () => {
+      if (outsideRepeat(Math.round(video.currentTime * 1000) / 1000)) clearRepeat();
+      markPoint.disabled = true;
+    });
+    for (const event of ['canplay','durationchange','progress','seeked','emptied','error']) {
+      video.addEventListener(event, syncRepeat);
+    }
+    document.addEventListener('visibilitychange', syncRepeat);
   }
   function togglePlay() {
     if (!current || !onStage || !interactive || document.hidden || toggle.disabled) return;
@@ -758,17 +867,23 @@ const _mediaScript = r'''
     // Native controls stay available in native fullscreen and as a fallback
     // before this document is initialized. Inline there is one control set.
     video.controls = true;
+    syncRepeat();
     updateSkip();
     try {
       if (document.fullscreenEnabled && video.requestFullscreen) await video.requestFullscreen();
       else video.webkitEnterFullscreen();
-    } catch (_) { video.controls = false; updateSkip(); }
+    } catch (_) { video.controls = false; updateSkip(); syncRepeat(); }
   };
   document.addEventListener('fullscreenchange', () => {
     video.controls = document.fullscreenElement === video;
     updateSkip();
+    syncRepeat();
   });
-  video.addEventListener('webkitendfullscreen', () => { video.controls = false; updateSkip(); });
+  video.addEventListener('webkitendfullscreen', () => {
+    video.controls = false;
+    updateSkip();
+    syncRepeat();
+  });
   byId('collapse').onclick = () => notify('action', 'back');
   byId('options').onclick = () => notify('action', 'options');
   byId('captions').onclick = () => notify('action', 'captions');
@@ -1061,6 +1176,7 @@ const _mediaScript = r'''
           nextEpisode.title = episodeLabel;
         }
         document.body.inert = !interactive;
+        syncRepeat();
         if (!interactive || !onStage || busy || value.theater === byId('collapse').hidden) {
           cancelGesture();
         }
@@ -1110,6 +1226,7 @@ const _mediaScript = r'''
           }
           sleepId = value;
           sleepAt = 0;
+          clearRepeat();
         }
         cancelGesture();
         intendedPlay = false;
@@ -1417,6 +1534,8 @@ const _mediaScript = r'''
   }
 
   function load(url, position, shouldPlay, fragments) {
+    clearRepeat();
+    if (repeatTools) repeatTools.hidden = true;
     if (sleepDue()) shouldPlay = false;
     const rev = ++generation;
     cancelGesture();
@@ -1591,6 +1710,7 @@ const _mediaScript = r'''
   video.addEventListener('ended', () => {
     if (sleepDue() || !canAdvance || !video.ended || video.currentSrc !== objectURL) return;
     canAdvance = false;
+    if (pointB !== null) return repeatAtEnd();
     if (queueActive() && !editing && !picking) select(files[index + 1]);
   });
 
@@ -1699,6 +1819,7 @@ const _mediaScript = r'''
   video.addEventListener('encrypted', () => {
     if (video.currentSrc !== current) return;
     encrypted = true;
+    syncRepeat();
     updateSkip();
     syncSpeed();
   });
