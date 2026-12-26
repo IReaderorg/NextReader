@@ -12,6 +12,7 @@ import '../../community/community_services.dart';
 import '../../community/presentation/community_controls.dart'
     show CommunityFeedback;
 import '../../storage/storage_scope.dart';
+import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/reading_rules.dart';
 import '../domain/saved_translation.dart';
 import '../domain/shared_translation.dart';
@@ -415,6 +416,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (SecurityScope.maybeOf(context)?.session.locked == true) {
+      _resetSample();
+    }
     final storage = PageStorage.maybeOf(context);
     if (storage == null || identical(storage, _storage)) return;
     _storage = storage;
@@ -680,26 +684,54 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     }
   }
 
-  Future<void> _edit([TextRule? entry]) async {
-    if (_busy || _reloadFailed || ModalRoute.isCurrentOf(context) != true) return;
-    if (entry != null && (entry.bookId != scope || entry.kind != widget.kind ||
-        !rules.entries.contains(entry))) return;
+  Future<void> _edit({TextRule? entry, TextRule? copyFrom}) async {
+    if (_busy || _reloadFailed || ModalRoute.isCurrentOf(context) != true ||
+        SecurityScope.maybeOf(context)?.sealed == true) return;
+    final seed = copyFrom ?? entry;
+    if (seed != null && (seed.bookId != scope || seed.kind != widget.kind ||
+        !rules.entries.contains(seed))) return;
     if (_debounce?.isActive == true) setState(_settleSearch);
     final generation = _sampleGeneration;
     bool current() => mounted && generation == _sampleGeneration;
     var before = rules;
     TextRule? saved;
+    RuleBook? destination;
     var submittedRevision = before.revision;
+    final repository = widget.repository;
+    Future<RuleBook?> pickBook(BuildContext editor, int? selected) async {
+      if (!current() || repository is! RuleTools) return null;
+      final book = await sheet<RuleBook>(
+        editor,
+        RuleDraftGuard(
+          child: _RuleBookPicker(
+            tools: repository as RuleTools,
+            kind: widget.kind,
+            selectedId: selected,
+          ),
+        ),
+      );
+      if (!current() || book == null || !editor.mounted ||
+          ModalRoute.isCurrentOf(editor) != true) return null;
+      destination = book;
+      return book;
+    }
+
     final changed = await sheet<bool>(
       context,
-      RuleEditor(
-        repository: widget.repository,
+      RuleDraftGuard(
+        child: RuleEditor(
+        repository: repository,
         kind: widget.kind,
         bookId: scope,
         bookTitle: scopeTitle,
+        copyBook: copyFrom != null && widget.bookId != null && scope == null
+            ? (id: widget.bookId!, title: widget.bookTitle)
+            : null,
         entry: entry,
-        sample: _sample,
-        onSample: _onSample,
+        copyFrom: copyFrom,
+        pickBook: copyFrom != null && repository is RuleTools ? pickBook : null,
+        sample: copyFrom == null ? _sample : '',
+        onSample: copyFrom == null ? _onSample : null,
         revision: rules.revision,
         onSaved: (draft, revision) {
           if (!current()) return;
@@ -713,6 +745,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           if (current()) before = rules;
         },
         currentRules: () => current() && !_reloadFailed ? rules : null,
+        ),
       ),
       enableDrag: false,
     );
@@ -723,7 +756,13 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         ModalRoute.isCurrentOf(context) != true ||
         !TickerMode.valuesOf(context).enabled) return;
     if (_debounce?.isActive == true) setState(_settleSearch);
-    _revealSave(saved!, submittedRevision, before, keepPosition: filters != _filterState);
+    _revealSave(
+      saved!,
+      submittedRevision,
+      before,
+      keepPosition: filters != _filterState,
+      destination: destination,
+    );
   }
 
   void _jumpToRule(String? id) {
@@ -737,6 +776,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     int revision,
     ReadingRules before, {
     required bool keepPosition,
+    RuleBook? destination,
   }) {
     final s = context.l10n;
     // Rust assigns the ID on insertion. Never infer it from position or a
@@ -752,27 +792,41 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       }
     }
     if (result == null || result.id.isEmpty || result.kind != widget.kind ||
-        result.bookId != scope || result.source != draft.source) {
+        result.bookId != draft.bookId || result.source != draft.source) {
       notify(context, s.libraryCareRuleSavedOutside);
       return;
     }
     final id = result.id;
-    final hidden = !_visible().any((row) => row.id == id);
-    if (!hidden && !keepPosition) _jumpToRule(id);
+    final target = result.bookId;
+    final otherScope = target != scope;
+    final hidden = !otherScope && !_visible().any((row) => row.id == id);
+    if (!otherScope && !hidden && !keepPosition) _jumpToRule(id);
     final generation = _sampleGeneration;
     final filterState = _filterState;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(hidden ? s.libraryCareRuleSavedHidden : s.libraryCareSavedRule),
+        content: Text(otherScope
+            ? s.libraryCareRuleCopySaved
+            : hidden ? s.libraryCareRuleSavedHidden : s.libraryCareSavedRule),
         action: SnackBarAction(
-          label: hidden ? s.clearFilters : keepPosition ? s.open : s.activityBackToTop,
+          label: hidden ? s.clearFilters : otherScope || keepPosition ? s.open : s.activityBackToTop,
           onPressed: () {
             if (!mounted || generation != _sampleGeneration || _busy ||
                 rules.revision != revision + 1 ||
                 filterState != _filterState ||
                 ModalRoute.isCurrentOf(context) != true ||
                 !TickerMode.valuesOf(context).enabled) return;
+            if (otherScope) {
+              setState(() {
+                scope = target;
+                scopeTitle = target == null
+                    ? null
+                    : destination?.id == target ? destination?.title : widget.bookTitle;
+              });
+              _revealSave(draft, revision, before, keepPosition: false);
+              return;
+            }
             if (hidden) _clearFilters();
             _jumpToRule(hidden || keepPosition ? id : null);
           },
@@ -862,6 +916,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                     anchor: anchor < 0 ? null : anchor,
                     row: (context, index) {
                       final entry = entries[index];
+                      final reorder = !glossary &&
+                          entries.length > 1 && !_filtered && _query.text.trim().isEmpty;
                       final detail = [
                         if (filter)
                           s.readingRuleRemoveLines
@@ -885,7 +941,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onTap: _busy ? null : () => _edit(entry),
+                        onTap: _busy ? null : () => _edit(entry: entry),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -904,16 +960,23 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                                       ),
                               ),
                             ),
-                            if (!glossary &&
-                                entries.length > 1 &&
-                                !_filtered &&
-                                _query.text.trim().isEmpty)
+                            if (!reorder)
+                              IconButton(
+                                tooltip: s.libraryCareCopyRule,
+                                icon: const Icon(Icons.copy_outlined),
+                                onPressed: _busy ? null : () => _edit(copyFrom: entry),
+                              )
+                            else
                               PopupMenuButton<int>(
                                 enabled: !_busy,
-                                tooltip: s.readingRuleReorder,
+                                tooltip: s.moreOptions,
                                 onSelected: (direction) {
-                                  if (!mounted ||
-                                      scope != entry.bookId ||
+                                  if (!mounted || rules.revision != revision) return;
+                                  if (direction == 0) {
+                                    _edit(copyFrom: entry);
+                                    return;
+                                  }
+                                  if (scope != entry.bookId ||
                                       _filtered ||
                                       _query.text.trim().isNotEmpty) {
                                     return;
@@ -928,6 +991,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                                   );
                                 },
                                 itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 0,
+                                    child: Text(s.libraryCareCopyRule),
+                                  ),
                                   if (index > 0)
                                     PopupMenuItem(
                                       value: -1,

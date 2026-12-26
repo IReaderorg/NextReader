@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCareCopyRule": {
+    "en": "Make a copy",
+    "es": "Crear una copia",
+    "fa": "ایجاد نسخهٔ تازه",
+    "ar": "إنشاء نسخة"
+  },
+  "libraryCare.libraryCareCopyRuleHint": {
+    "en": "Change what the rule matches or where it applies. Save adds a new rule and keeps the original.",
+    "es": "Cambia lo que busca la regla o dónde se aplica. Al guardar se añade una regla nueva y se conserva la original.",
+    "fa": "متن مورد جست‌وجو یا محدودهٔ اعمال قاعده را تغییر دهید. با ذخیره، قاعده‌ای جدید اضافه می‌شود و قاعدهٔ اصلی باقی می‌ماند.",
+    "ar": "غيّر ما تطابقه القاعدة أو نطاق تطبيقها. عند الحفظ تُضاف قاعدة جديدة وتبقى القاعدة الأصلية."
+  },
+  "libraryCare.libraryCareRuleCopySaved": {
+    "en": "Copy saved in the selected scope.",
+    "es": "Copia guardada en el ámbito seleccionado.",
+    "fa": "نسخهٔ جدید در محدودهٔ انتخابی ذخیره شد.",
+    "ar": "حُفظت النسخة في النطاق المحدد."
+  },
   "libraryCare.libraryCareExactChapters": {
     "en": "Exact chapter count",
     "es": "Número exacto de capítulos",

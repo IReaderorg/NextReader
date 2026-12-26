@@ -10,6 +10,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../plugins/plugin_scope.dart';
 import '../../plugins/presentation/plugin_preset_picker.dart';
+import '../../security/security_controller.dart' show SecurityScope;
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
 import '../domain/translation_service.dart';
@@ -578,6 +579,35 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   }
 }
 
+// A preview, book picker or conflict review can cover the rule editor.
+// Remove only the routes carrying this draft when the reader locks.
+class RuleDraftGuard extends StatefulWidget {
+  const RuleDraftGuard({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<RuleDraftGuard> createState() => _RuleDraftGuardState();
+}
+
+class _RuleDraftGuardState extends State<RuleDraftGuard> {
+  bool _expired = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_expired || SecurityScope.maybeOf(context)?.session.locked != true) return;
+    _expired = true;
+    final route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _expired ? const SizedBox.shrink() : widget.child;
+}
+
 class RuleEditor extends StatefulWidget {
   const RuleEditor({
     super.key,
@@ -589,10 +619,13 @@ class RuleEditor extends StatefulWidget {
     this.currentRules,
     this.onSaved,
     this.entry,
+    this.copyFrom,
+    this.copyBook,
+    this.pickBook,
     this.bookTitle,
     this.sample = '',
     this.onSample,
-  });
+  }) : assert(entry == null || copyFrom == null);
   final TranslationRepository repository;
   final RuleKind kind;
   final int? bookId;
@@ -601,6 +634,9 @@ class RuleEditor extends StatefulWidget {
   final ReadingRules? Function()? currentRules;
   final void Function(TextRule draft, int revision)? onSaved;
   final TextRule? entry;
+  final TextRule? copyFrom;
+  final ({int id, String? title})? copyBook;
+  final Future<RuleBook?> Function(BuildContext, int?)? pickBook;
   final String? bookTitle;
   final String sample;
   final ValueChanged<String>? onSample;
@@ -610,17 +646,38 @@ class RuleEditor extends StatefulWidget {
 }
 
 class _RuleEditorState extends State<RuleEditor> {
+  // Only an edit has a stored identity, delete action and saved baseline.
+  late final _seed = widget.entry ?? widget.copyFrom;
+  late int? _bookId = widget.bookId;
+  late String? _bookTitle = widget.bookTitle;
   late String _sample = widget.sample;
   late TextRule? _savedRule = widget.entry;
   late int _revision = widget.revision;
-  late bool _enabled = widget.entry?.enabled ?? true;
+  late bool _enabled = _seed?.enabled ?? true;
   bool _sampleEdited = false;
-  late final source = TextEditingController(text: widget.entry?.source);
-  late final target = TextEditingController(text: widget.entry?.target);
-  late final note = TextEditingController(text: widget.entry?.note);
-  late bool matchCase = widget.entry?.matchCase ?? false;
-  late bool isRegex = widget.entry?.isRegex ?? false;
-  late TermType type = widget.entry?.type ?? TermType.custom;
+  late final source = TextEditingController(text: _seed?.source);
+  late final target = TextEditingController(text: _seed?.target);
+  late final note = TextEditingController(text: _seed?.note);
+  late bool matchCase = _seed?.matchCase ?? false;
+  late bool isRegex = _seed?.isRegex ?? false;
+  late TermType type = _seed?.type ?? TermType.custom;
+
+  void _destination(int? id, String? title) {
+    if (widget.copyFrom == null || _bookId == id ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    setState(() {
+      _bookId = id;
+      _bookTitle = title;
+    });
+  }
+
+  Future<void> _chooseBook() async {
+    final pick = widget.pickBook;
+    if (pick == null || ModalRoute.isCurrentOf(context) != true) return;
+    FocusScope.of(context).unfocus();
+    final book = await pick(context, _bookId);
+    if (mounted && book != null) _destination(book.id, book.title);
+  }
 
   @override
   void dispose() {
@@ -635,7 +692,7 @@ class _RuleEditorState extends State<RuleEditor> {
     source: source.text,
     target: target.text,
     kind: widget.kind,
-    bookId: widget.bookId,
+    bookId: _bookId,
     matchCase: matchCase,
     isRegex: isRegex,
     type: type,
@@ -644,6 +701,9 @@ class _RuleEditorState extends State<RuleEditor> {
   );
 
   int _checkedRevision() {
+    if (SecurityScope.maybeOf(context)?.sealed == true) {
+      throw const RuleFailure(RuleIssue.stale);
+    }
     if (widget.currentRules != null &&
         widget.currentRules!()?.revision != _revision) {
       throw const RuleFailure(RuleIssue.stale);
@@ -713,15 +773,15 @@ class _RuleEditorState extends State<RuleEditor> {
       context: context,
       builder: (dialog) {
         final labels = dialog.l10n;
-        return AlertDialog(
+        return RuleDraftGuard(child: AlertDialog(
           scrollable: true,
           title: Text(labels.readingRuleReviewRules),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(widget.bookId == null
+              Text(_bookId == null
                   ? labels.libraryCareGlobalRules
-                  : widget.bookTitle ?? labels.readingRuleBook(widget.bookId!)),
+                  : _bookTitle ?? labels.readingRuleBook(_bookId!)),
               if (missing)
                 Text(labels.libraryCareRuleRemoved)
               else if (stale)
@@ -752,7 +812,7 @@ class _RuleEditorState extends State<RuleEditor> {
                 child: Text(labels.libraryCareResumeRule),
               ),
           ],
-        );
+        ));
       },
     );
     if (!mounted || resume != true || ModalRoute.isCurrentOf(context) != true ||
@@ -811,11 +871,17 @@ class _RuleEditorState extends State<RuleEditor> {
     final glossary = widget.kind == RuleKind.glossary;
     final filter = widget.kind == RuleKind.filter;
     final entry = widget.entry;
+    final copying = widget.copyFrom != null;
+    final originalBook = widget.bookId ?? widget.copyBook?.id;
+    final originalTitle = widget.bookId == null ? widget.copyBook?.title : widget.bookTitle;
+    final canChoose = copying && (originalBook != null || widget.pickBook != null);
     return _EditorFrame(
-      title: entry == null ? widget.kind.addLabel(s) : widget.kind.editLabel(s),
+      title: copying
+          ? s.libraryCareCopyRule
+          : entry == null ? widget.kind.addLabel(s) : widget.kind.editLabel(s),
       inputs: [source, target, note],
       snapshot: () =>
-          (source.text, target.text, note.text, matchCase, isRegex, type),
+          (source.text, target.text, note.text, matchCase, isRegex, type, _bookId, copying),
       // Resuming after a conflict changes the saved baseline, not the draft.
       // Closing after reverting to the old values may still lose a change.
       ruleBaseline: () => (
@@ -825,6 +891,8 @@ class _RuleEditorState extends State<RuleEditor> {
         _savedRule?.matchCase ?? false,
         _savedRule?.isRegex ?? false,
         _savedRule?.type ?? TermType.custom,
+        widget.bookId,
+        false,
       ),
       save: _save,
       onConflict: widget.onConflict,
@@ -836,13 +904,42 @@ class _RuleEditorState extends State<RuleEditor> {
               revision: _checkedRevision(),
             ),
       children: [
-        Text(
-          widget.bookId == null
-              ? s.categoryRuleAllBooks
-              : s.readingRuleBookOnly,
-        ),
-        if (widget.bookId case final bookId?)
-          MetadataLabel(widget.bookTitle ?? s.readingRuleBook(bookId), maxLines: 3),
+        if (copying) ...[
+          Text(s.libraryCareCopyRuleHint),
+          if (!_enabled) Text(s.libraryCareDraftSkipped),
+          if (canChoose)
+            Wrap(
+              spacing: Space.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ChoiceChip(
+                  label: Text(s.categoryRuleAllBooks),
+                  selected: _bookId == null,
+                  onSelected: (_) => _destination(null, null),
+                ),
+                if (originalBook != null)
+                  ChoiceChip(
+                    label: MetadataLabel(
+                      originalTitle ?? s.readingRuleBook(originalBook),
+                      maxLines: 2,
+                    ),
+                    selected: _bookId == originalBook,
+                    onSelected: (_) => _destination(originalBook, originalTitle),
+                  ),
+                if (widget.pickBook != null)
+                  ActionChip(
+                    avatar: const Icon(Icons.menu_book_outlined),
+                    label: Text(s.cleanupBooks),
+                    onPressed: _chooseBook,
+                  ),
+              ],
+            ),
+        ],
+        if (!canChoose || _bookId != null && _bookId != originalBook) ...[
+          Text(_bookId == null ? s.categoryRuleAllBooks : s.readingRuleBookOnly),
+          if (_bookId case final bookId?)
+            MetadataLabel(_bookTitle ?? s.readingRuleBook(bookId), maxLines: 3),
+        ],
         TextField(
           key: const ValueKey('rule-source'),
           controller: source,
@@ -951,7 +1048,7 @@ class _RuleEditorState extends State<RuleEditor> {
               tools,
               _draft(),
               revision: _revision,
-              bookTitle: widget.bookTitle,
+              bookTitle: _bookTitle,
               startInContext: _enabled && entry != null,
               sample: _sample.isEmpty && !_sampleEdited && !isRegex
                   ? source.text

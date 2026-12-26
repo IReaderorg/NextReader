@@ -82,7 +82,7 @@ Future<void> showRuleSetPreview(
 }) async {
   await sheet<void>(
     context,
-    _RulePreview(
+    RuleDraftGuard(child: _RulePreview(
       scope: (
         store: preview,
         bookId: bookId,
@@ -92,7 +92,7 @@ Future<void> showRuleSetPreview(
       ),
       sample: sample,
       onSample: onSample,
-    ),
+    )),
   );
 }
 
@@ -109,7 +109,7 @@ void showRulePreview(
   final Object capability = tools;
   sheet<void>(
     context,
-    _RulePreview(
+    RuleDraftGuard(child: _RulePreview(
       tools: tools,
       entry: entry,
       startInContext: startInContext,
@@ -124,7 +124,7 @@ void showRulePreview(
           : null,
       sample: sample,
       onSample: onSample,
-    ),
+    )),
   );
 }
 

@@ -1,6 +1,21 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareCopyRule => _text(
+    'libraryCare.libraryCareCopyRule',
+    'Make a copy',
+  );
+
+  String get libraryCareCopyRuleHint => _text(
+    'libraryCare.libraryCareCopyRuleHint',
+    'Change what the rule matches or where it applies. Save adds a new rule and keeps the original.',
+  );
+
+  String get libraryCareRuleCopySaved => _text(
+    'libraryCare.libraryCareRuleCopySaved',
+    'Copy saved in the selected scope.',
+  );
+
   String get libraryCareExactChapters => _text(
     'libraryCare.libraryCareExactChapters',
     'Exact chapter count',
