@@ -56,6 +56,14 @@ class BookHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SelectableText(title),
+            if (author.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              SelectableText(author, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+            if (source case final name? when name.isNotEmpty) ...[
+              const SizedBox(height: Space.xs),
+              SelectableText(name, style: Theme.of(context).textTheme.labelLarge),
+            ],
             const SizedBox(height: Space.md),
             TextButton(
               onPressed: () => copyText(context, title),
@@ -83,12 +91,26 @@ class BookHeader extends StatelessWidget {
     context: context,
     builder: (context) {
       final size = MediaQuery.sizeOf(context);
-      final width = (size.height * .50).clamp(96.0, size.width * .78);
+      final width = (size.height * .50).clamp(0.0, size.width * .78);
       return Dialog(
         backgroundColor: Colors.transparent,
-        child: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: InteractiveViewer(child: Center(child: cover(width))),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              excludeFromSemantics: true,
+              onTap: () => Navigator.pop(context),
+              child: InteractiveViewer(child: Center(child: cover(width))),
+            ),
+            Align(
+              alignment: AlignmentDirectional.topEnd,
+              child: IconButton.filledTonal(
+                tooltip: context.l10n.close,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ],
         ),
       );
     },
@@ -194,9 +216,10 @@ class BookHeader extends StatelessWidget {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   final scale = MediaQuery.textScalerOf(context).scale(16);
-                  final stack = width < 236 || (width < 380 && scale > 23);
+                  final stack = width < 236 || width < scale * 16;
                   final coverWidth = (width * (stack ? .42 : .32))
-                      .clamp(80.0, 144.0);
+                      .clamp(80.0, 144.0)
+                      .clamp(0.0, width);
                   final art = Material(
                     color: colors.surfaceContainerHigh,
                     borderRadius: Space.control,
@@ -297,13 +320,14 @@ class BookHeader extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(readLabel, style: type.labelLarge),
+            ExcludeSemantics(child: Text(readLabel, style: type.labelLarge)),
             if (offlineStatus case final offline?)
               Text(offline, style: secondary),
           ],
         ),
         const SizedBox(height: Space.sm),
         LinearProgressIndicator(
+          semanticsValue: readLabel,
           value: progress,
           minHeight: 6,
           borderRadius: Space.pill,
@@ -485,6 +509,7 @@ class BookHeader extends StatelessWidget {
               ),
               const SizedBox(height: Space.sm),
               LinearProgressIndicator(
+                semanticsValue: strings.bookReadCount(read, chapters),
                 value: progress,
                 minHeight: 5,
                 borderRadius: Space.pill,
@@ -593,15 +618,18 @@ class _BookTagChipsState extends State<BookTagChips> {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
-    final hasOverflow = !_expanded && widget.tags.length > widget.maxCollapsed;
+    final canExpand = widget.tags.length > widget.maxCollapsed;
+    final hasOverflow = !_expanded && canExpand;
     final shown = hasOverflow
         ? widget.tags.take(widget.maxCollapsed).toList()
         : widget.tags;
     final hiddenCount = widget.tags.length - shown.length;
 
-    Widget chip(String label, {IconData? icon, VoidCallback? onTap}) =>
+    Widget chip(String label, {IconData? icon, VoidCallback? onTap, String? hint}) =>
         ActionChip(
-          visualDensity: VisualDensity.compact,
+          tooltip: hint ?? label,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
           avatar: icon == null ? null : Icon(icon, size: 16),
           label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           onPressed: onTap,
@@ -625,7 +653,6 @@ class _BookTagChipsState extends State<BookTagChips> {
               if (widget.tags.isNotEmpty && widget.onManage != null)
                 IconButton(
                   tooltip: context.l10n.bookManageCategories,
-                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   onPressed: widget.onManage,
                 ),
@@ -644,10 +671,14 @@ class _BookTagChipsState extends State<BookTagChips> {
                 )
               else ...[
                 for (final tag in shown) chip(tag, onTap: widget.onManage),
-                if (hasOverflow)
+                if (canExpand)
                   chip(
-                    '+$hiddenCount',
-                    onTap: () => setState(() => _expanded = true),
+                    hasOverflow
+                        ? '+${context.l10n.formatNumber(hiddenCount)}'
+                        : context.l10n.bookCollapse,
+                    hint: hasOverflow ? context.l10n.bookExpand : null,
+                    icon: hasOverflow ? Icons.expand_more : Icons.expand_less,
+                    onTap: () => setState(() => _expanded = !_expanded),
                   ),
               ],
             ],

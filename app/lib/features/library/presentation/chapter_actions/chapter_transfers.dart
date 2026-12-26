@@ -59,13 +59,13 @@ Future<List<int>?> chapterDownloads(
                 action(
                   _Transfer.next5,
                   Icons.looks_5_outlined,
-                  strings.downloadNextCount(5),
+                  strings.downloadNextCount(remaining.clamp(2, 5)),
                 ),
               if (remaining >= 6)
                 action(
                   _Transfer.next10,
                   Icons.playlist_play_rounded,
-                  strings.downloadNextCount(10),
+                  strings.downloadNextCount(remaining.clamp(6, 10)),
                 ),
               action(
                 _Transfer.unread,
@@ -108,6 +108,7 @@ Future<List<int>?> chapterDownloads(
       context,
       rows.length,
       next: picked == _Transfer.next,
+      startIndex: picked == _Transfer.next && remaining > 0 ? start : null,
     );
   }
   return [
@@ -120,21 +121,25 @@ Future<List<int>?> chooseChapterRange(
   BuildContext context,
   int total, {
   required bool next,
+  int? startIndex,
 }) => showDialog<List<int>>(
   context: context,
-  builder: (_) => _Range(total, next),
+  builder: (_) => _Range(total, next, startIndex),
 );
 
 class _Range extends StatefulWidget {
-  const _Range(this.total, this.next);
+  const _Range(this.total, this.next, this.startIndex);
   final int total;
   final bool next;
+  final int? startIndex;
   @override
   State<_Range> createState() => _RangeState();
 }
 
 class _RangeState extends State<_Range> {
-  final _start = TextEditingController();
+  late final _start = TextEditingController(
+    text: widget.startIndex == null ? '' : (widget.startIndex! + 1).toString(),
+  );
   late final _end = TextEditingController(text: widget.next ? '10' : '');
   @override
   void dispose() {
@@ -146,14 +151,25 @@ class _RangeState extends State<_Range> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final range = chapterRange(
+    List<int> currentRange() => chapterRange(
       widget.total,
       _start.text,
       _end.text,
       next: widget.next,
     );
+    final range = currentRange();
+
+    void submit() {
+      final selection = currentRange();
+      if (selection.isNotEmpty) Navigator.pop(context, selection);
+    }
+
     Widget input(TextEditingController controller, String label) => TextField(
       controller: controller,
+      autofocus: widget.startIndex == null
+          ? controller == _start
+          : controller == _end,
+      onSubmitted: controller == _end ? (_) => submit() : null,
       keyboardType: TextInputType.number,
       textInputAction: controller == _start
           ? TextInputAction.next
@@ -183,6 +199,21 @@ class _RangeState extends State<_Range> {
             _end,
             widget.next ? strings.numberOfChapters : strings.endChapter,
           ),
+          if (range.isNotEmpty) ...[
+            const SizedBox(height: Space.md),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                strings.bookOrdinal(
+                  range.length == 1
+                      ? strings.formatNumber(range.first + 1)
+                      : '\u2066${strings.formatNumber(range.first + 1)}'
+                          '–${strings.formatNumber(range.last + 1)}\u2069',
+                ),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -191,7 +222,7 @@ class _RangeState extends State<_Range> {
           child: Text(strings.cancel),
         ),
         FilledButton(
-          onPressed: range.isEmpty ? null : () => Navigator.pop(context, range),
+          onPressed: range.isEmpty ? null : submit,
           child: Text(strings.download),
         ),
       ],

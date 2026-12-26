@@ -127,8 +127,11 @@ class _BookPageState extends State<BookPage> {
           : _readChapters());
       if (!mounted || request != _refreshRequest) return current;
       if (updated != null) book = updated;
-      if (_selection.active) {
-        _selection.restrict(_query.value.results(current.rows, current.prepared));
+      final target = _anchor;
+      if (_selection.active || target != null) {
+        final visible = _query.value.results(current.rows, current.prepared);
+        if (_selection.active) _selection.restrict(visible);
+        if (target != null && !visible.contains(target)) _anchor = null;
       }
       return current;
     } finally {
@@ -221,6 +224,7 @@ class _BookPageState extends State<BookPage> {
   final _selection = ChapterSelection();
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
+  final _toolsKey = GlobalKey();
   final _scroll = ScrollController();
   final _compactResume = ValueNotifier(false);
 
@@ -329,7 +333,11 @@ class _BookPageState extends State<BookPage> {
       if (mounted) {
         setState(() {
           _view = view;
-          _anchor = null;
+          final target = _anchor;
+          if (target != null &&
+              !_query.value.results(current.rows, prepared).contains(target)) {
+            _anchor = null;
+          }
           _selection.indices.clear();
           if (identical(source, data)) {
             data = Future.value((
@@ -362,8 +370,9 @@ class _BookPageState extends State<BookPage> {
     Iterable<int>? targets,
   }) async {
     if (busy) return;
-    final selected = targets ?? _selection.indices;
+    final selected = (targets ?? _selection.indices).toList(growable: false);
     if (selected.isEmpty) return;
+    final request = _refreshRequest;
     setState(() => _applying = true);
     try {
       if (action == ChapterAction.translate) {
@@ -419,6 +428,10 @@ class _BookPageState extends State<BookPage> {
           if (await confirmRemoval(context, valid.length) != true || !mounted) {
             return;
           }
+          if (request != _refreshRequest) {
+            notify(context, context.l10n.bookRetry);
+            return;
+          }
           await service.evictMany(book.id, valid);
         } else {
           await service.download(book, valid);
@@ -450,11 +463,30 @@ class _BookPageState extends State<BookPage> {
       if (action != ChapterAction.download) _refresh();
     } catch (error) {
       if (mounted) {
-        notify(
-          context,
-          error is SourceFailure
-              ? error.issue.label(context.l10n)
-              : context.l10n.error,
+        final message = error is SourceFailure
+            ? error.issue.label(context.l10n)
+            : context.l10n.error;
+        if (targets != null || request != _refreshRequest) {
+          notify(context, message);
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            action: SnackBarAction(
+              label: context.l10n.retry,
+              onPressed: () {
+                if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+                if (busy ||
+                    request != _refreshRequest ||
+                    !listEquals(selected, _selection.indices.toList())) {
+                  notify(context, context.l10n.bookRetry);
+                  return;
+                }
+                unawaited(_change(current, action));
+              },
+            ),
+          ),
         );
       }
     } finally {
@@ -463,6 +495,7 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _chooseDownloads(_BookData current) async {
+    final request = _refreshRequest;
     final start = _startChapter(book, current);
     final indices = await chapterDownloads(
       context,
@@ -470,11 +503,15 @@ class _BookPageState extends State<BookPage> {
       startIndex: start >= 0 ? start : 0,
     );
     if (mounted && indices != null) {
+      if (request != _refreshRequest) {
+        notify(context, context.l10n.bookRetry);
+        return;
+      }
       await _change(current, ChapterAction.download, targets: indices);
     }
   }
 
-  void _jumpToFirstUnread(int target) {
+  void _jumpToChapter(int target) {
     FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _anchor = target);
@@ -486,14 +523,27 @@ class _BookPageState extends State<BookPage> {
       notify(context, context.l10n.bookCurrentChapterHidden);
       return;
     }
+    _jumpToChapter(book.chapter);
+  }
+
+  void _revealChapterTools() {
+    if (busy || _selection.active) return;
+    // Restore the header sliver before scrolling to its chapter controls.
+    setState(() => _anchor = null);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _anchor = book.chapter);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _selection.active) return;
+      final tools = _toolsKey.currentContext;
+      if (tools != null) {
+        unawaited(Scrollable.ensureVisible(tools));
+        if (_searching) _searchFocus.requestFocus();
+      }
+    });
   }
 
   void _toggleSearch() {
     _searchDelay?.cancel();
     setState(() {
-      _anchor = null;
       _searching = !_searching;
       if (!_searching) {
         _search.clear();
@@ -1114,6 +1164,17 @@ class _BookPageState extends State<BookPage> {
                   ),
       ),
       actions: [
+        if (!wide && current != null)
+          ValueListenableBuilder<bool>(
+            valueListenable: _compactResume,
+            builder: (context, compact, _) => compact || _anchor != null
+                ? IconButton(
+                    tooltip: s.chapters,
+                    onPressed: busy ? null : _revealChapterTools,
+                    icon: const Icon(Icons.format_list_numbered_rounded),
+                  )
+                : const SizedBox.shrink(),
+          ),
         IconButton(
           tooltip: book.favorite ? s.bookUnfavorite : s.bookFavorite,
           onPressed: busy ? null : () => _action('favorite'),
@@ -1154,13 +1215,8 @@ class _BookPageState extends State<BookPage> {
   );
 
   Widget _resumeFab(BuildContext context, _BookData current) {
-    final s = context.l10n;
     final colors = Theme.of(context).colorScheme;
-    final label = book.finished
-        ? s.bookAgain
-        : book.started
-        ? s.resume
-        : s.read;
+    final label = _readLabel(context.l10n);
     return ValueListenableBuilder<bool>(
       valueListenable: _compactResume,
       builder: (context, compact, _) => FloatingActionButton.extended(
@@ -1175,7 +1231,7 @@ class _BookPageState extends State<BookPage> {
             maxWidth: MediaQuery.sizeOf(context).width * .48,
           ),
           child: Text(
-            _readLabel(s),
+            label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -1327,6 +1383,14 @@ class _BookPageState extends State<BookPage> {
               ? null
               : () {
                   FocusScope.of(context).unfocus();
+                  if (!selecting && _searchDelay?.isActive == true) {
+                    _searchDelay?.cancel();
+                    final pending = ChapterSearch(_search.text);
+                    _query.value = pending;
+                    if (!pending.results(parts, current.prepared).contains(index)) {
+                      return;
+                    }
+                  }
                   setState(() => _selection.toggle(index));
                 },
           transfer: busy
@@ -1487,6 +1551,7 @@ class _BookPageState extends State<BookPage> {
     final selecting = _selection.active;
     final firstUnread = _query.value.firstUnread(parts, current.prepared);
     return Column(
+      key: _toolsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ChapterTools(
@@ -1513,8 +1578,7 @@ class _BookPageState extends State<BookPage> {
               unawaited(_open(parts, index));
               return;
             }
-            if (_scroll.hasClients) _scroll.jumpTo(0);
-            setState(() => _anchor = index);
+            _jumpToChapter(index);
           },
           onQuery: (value) => _searchChapters(value, parts.length),
           onView: _setView,
@@ -1525,7 +1589,7 @@ class _BookPageState extends State<BookPage> {
               : null,
           onFirstUnread: firstUnread < 0
               ? null
-              : () => _jumpToFirstUnread(firstUnread),
+              : () => _jumpToChapter(firstUnread),
         ),
         if (visible.isEmpty)
           Padding(

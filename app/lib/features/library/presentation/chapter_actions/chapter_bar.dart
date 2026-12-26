@@ -34,9 +34,14 @@ AppBar chapterSelectionBar(
       icon: const Icon(Icons.close_rounded),
       onPressed: busy ? null : close,
     ),
-    title: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(strings.formatNumber(count)),
+    title: Semantics(
+      liveRegion: true,
+      label: MaterialLocalizations.of(context).selectedRowCountTitle(count),
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(strings.formatNumber(count)),
+      ),
     ),
     actions: [
       IconButton(
@@ -96,6 +101,8 @@ class ChapterActionBar extends StatelessWidget {
     }
     Widget action(ChapterAction item, IconData icon, String tooltip) =>
         IconButton(
+          key: ValueKey(item),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           tooltip: tooltip,
           icon: Icon(
             icon,
@@ -289,9 +296,12 @@ class ChapterRow extends StatelessWidget {
 
     Widget? leading() {
       if (selecting) {
-        return Icon(
-          selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-          color: accent,
+        return Semantics(
+          checked: selected,
+          child: Icon(
+            selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+            color: accent,
+          ),
         );
       }
       if (activeCurrent) {

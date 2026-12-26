@@ -16,6 +16,16 @@ String filterLabel(AppStrings strings, ChapterFilter filter) =>
       ChapterFilter.locked => strings.chapterFilterLocked,
     };
 
+String _orderLabel(AppStrings strings, ChapterOrder order) => switch (order) {
+  ChapterOrder.source => strings.sortBySourceOrder,
+  ChapterOrder.number => strings.chapterNumber,
+  ChapterOrder.fetched => strings.shelfDateFetched,
+  ChapterOrder.uploaded => strings.bookDateUploaded,
+  ChapterOrder.title => strings.title,
+  ChapterOrder.bookmarked => strings.bookmarked,
+  ChapterOrder.read => strings.read,
+};
+
 Future<ChapterView?> chapterOptions(BuildContext context, ChapterView view) =>
     sheet<ChapterView>(context, _Options(view));
 
@@ -39,15 +49,6 @@ class _OptionsState extends State<_Options> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final orders = {
-      ChapterOrder.source: strings.sortBySourceOrder,
-      ChapterOrder.number: strings.chapterNumber,
-      ChapterOrder.fetched: strings.shelfDateFetched,
-      ChapterOrder.uploaded: strings.bookDateUploaded,
-      ChapterOrder.title: strings.title,
-      ChapterOrder.bookmarked: strings.bookmarked,
-      ChapterOrder.read: strings.read,
-    };
     return BookOptions(
       filters: [
         for (final item in ChapterFilter.values)
@@ -69,11 +70,11 @@ class _OptionsState extends State<_Options> {
           view.copyWith(descending: true),
         ),
         const Divider(),
-        for (final order in orders.entries)
+        for (final order in ChapterOrder.values)
           _choice(
-            order.value,
-            view.order == order.key,
-            view.copyWith(order: order.key),
+            _orderLabel(strings, order),
+            view.order == order,
+            view.copyWith(order: order),
           ),
       ],
       display: [
@@ -128,10 +129,8 @@ class ChapterTools extends StatelessWidget {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final customView = view.filters.isNotEmpty ||
-        view.order != ChapterOrder.source ||
-        view.descending ||
-        view.numbersOnly;
+    final customOrder = view.order != ChapterOrder.source || view.descending;
+    final customView = view.filters.isNotEmpty || customOrder || view.numbersOnly;
     Widget tool(
       String label,
       IconData icon,
@@ -159,6 +158,7 @@ class ChapterTools extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              liveRegion: search != null || view.filters.isNotEmpty,
               child: Wrap(
                 spacing: Space.sm,
                 runSpacing: Space.xs,
@@ -249,12 +249,34 @@ class ChapterTools extends StatelessWidget {
               ),
             ),
           ),
-        if (view.filters.isNotEmpty)
+        if (customOrder || view.filters.isNotEmpty)
           Wrap(
             spacing: Space.sm,
+            runSpacing: Space.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (customOrder)
+                ActionChip(
+                  avatar: Icon(
+                    view.descending ? Icons.arrow_downward : Icons.arrow_upward,
+                    size: 18,
+                    semanticLabel: view.descending
+                        ? strings.descending
+                        : strings.ascending,
+                  ),
+                  label: Text(
+                    _orderLabel(strings, view.order),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  tooltip: view.descending ? strings.ascending : strings.descending,
+                  onPressed: active
+                      ? () => onView(view.copyWith(descending: !view.descending))
+                      : null,
+                ),
               for (final filter in view.filters.entries)
                 InputChip(
+                  key: ValueKey(filter.key),
                   avatar: Icon(
                     filter.value ? Icons.check_rounded : Icons.visibility_off_outlined,
                     size: 18,
@@ -268,6 +290,13 @@ class ChapterTools extends StatelessWidget {
                   onDeleted: active
                       ? () => onView(view.without(filter.key))
                       : null,
+                ),
+              if (view.filters.length > 1)
+                TextButton(
+                  onPressed: active
+                      ? () => onView(view.copyWith(filters: const {}))
+                      : null,
+                  child: Text(strings.clearFilters),
                 ),
             ],
           ),
