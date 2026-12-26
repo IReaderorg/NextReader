@@ -83,6 +83,7 @@ class NativeLibrary
         ReaderPreloader,
         ChapterHeadingReader,
         ChapterStepReader,
+        ChapterWindowReader,
         ReviewedChapters,
         CheckedReaderPositions,
         BackupArchive,
@@ -735,71 +736,85 @@ class NativeLibrary
 
   @override
   Future<ChapterCatalog?> chapterCatalog(int bookId, {bool Function()? current}) async {
-    void requireCurrent() {
-      if (current?.call() == false) throw ChapterFlagsIssue.stale;
-    }
+    final window = await headingWindow(bookId, current: current);
+    if (window == null) return null;
+    return window.collect(current: current);
+  }
 
-    try {
-      final db = await _db;
-      requireCurrent();
-      final wire.ChapterCatalogWindow? window =
-          await api.openChapterCatalog(db: db, bookId: bookId);
-      requireCurrent();
-      // Only a missing opening operation permits the older single response.
-      // Never combine partial rows from different reads or different hosts.
-      final wire.ChapterCatalog? plan = window == null
-          ? await api.chapterCatalog(db: db, bookId: bookId)
-          : window.catalog;
-      if (plan == null) return null;
-      final total = window?.total ?? plan.rows.length;
-      final rest = window?.rest ?? const <String>[];
-      const pageSize = 512;
-      if (total <= 0 || total > 100000 ||
-          (window != null && (plan.rows.length != min(pageSize, total) ||
-              rest.length != (total - 1) ~/ pageSize))) {
-        throw ChapterFlagsIssue.unavailable;
-      }
-      final rows = plan.rows.map(_heading).toList(growable: rest.isNotEmpty);
-      // Keep each decode small on older devices. A long-title response may
-      // end at an earlier page boundary. Only consume stamps for rows read.
-      var batch = true;
-      for (var offset = 0; offset < rest.length;) {
-        requireCurrent();
-        final count = batch ? min(4, rest.length - offset) : 1;
+  @override
+  Future<ChapterHeadingWindow?> headingWindow(int bookId, {bool Function()? current}) =>
+      _catalogOperation<ChapterHeadingWindow?>(() async {
+    final db = await _db;
+    _requireCurrent(current);
+    final wire.ChapterCatalogWindow? window =
+        await api.openChapterCatalog(db: db, bookId: bookId);
+    _requireCurrent(current);
+    // Only a missing operation permits the legacy one-response catalog.
+    final wire.ChapterCatalog? plan = window == null
+        ? await api.chapterCatalog(db: db, bookId: bookId)
+        : window.catalog;
+    _requireCurrent(current);
+    if (plan == null) return null;
+    final total = window?.total ?? plan.rows.length;
+    final rest = window?.rest ?? const <String>[];
+    const pageSize = ChapterHeadingWindow.pageSize;
+    if (total <= 0 || total > 100000 ||
+        (window != null && (plan.rows.length != min(pageSize, total) ||
+            rest.length != (total - 1) ~/ pageSize))) {
+      throw ChapterFlagsIssue.unavailable;
+    }
+    var supportsBatch = true;
+    return ChapterHeadingWindow(
+      total: total,
+      first: (
+        rows: plan.rows.map(_heading).toList(growable: false),
+        readRevision: plan.readRevision,
+        bookmarkRevision: plan.bookmarkRevision,
+      ),
+      read: (start, batch, active) => _catalogOperation(() async {
+        _requireCurrent(active);
+        final offset = start ~/ pageSize - 1;
+        if (offset < 0 || offset >= rest.length || start % pageSize != 0) {
+          throw ChapterFlagsIssue.stale;
+        }
+        // Only full-list consumers request batches. Long titles can shorten
+        // a batch at a page boundary. Don't consume stamps for unread rows.
+        final count = batch && supportsBatch ? min(4, rest.length - offset) : 1;
         List<wire.ChapterInfo>? page;
         if (count > 1) {
           page = await api.chapterCatalogBatch(
             db: db,
             bookId: bookId,
-            start: rows.length,
+            start: start,
             stamps: rest.sublist(offset, offset + count),
           );
-          requireCurrent();
-          // Only the HTTP adapter's exact missing-method case returns null.
-          if (page == null) batch = false;
+          _requireCurrent(active);
+          if (page == null) supportsBatch = false;
         }
+        final maxRows = min(total - start, (page == null ? 1 : count) * pageSize);
         page ??= await api.chapterCatalogPage(
           db: db,
           bookId: bookId,
-          start: rows.length,
+          start: start,
           stamp: rest[offset],
         );
-        requireCurrent();
-        final remaining = total - rows.length;
-        final maxRows = min(remaining, (batch ? count : 1) * pageSize);
+        _requireCurrent(active);
         if (page.isEmpty || page.length > maxRows ||
-            (page.length != remaining && page.length % pageSize != 0)) {
+            (page.length != total - start && page.length % pageSize != 0)) {
           throw ChapterFlagsIssue.stale;
         }
-        rows.addAll(page.map(_heading));
-        offset += (page.length + pageSize - 1) ~/ pageSize;
-      }
-      if (rows.length != total) throw ChapterFlagsIssue.stale;
-      return (
-        rows: rows,
-        readRevision: plan.readRevision,
-        bookmarkRevision: plan.bookmarkRevision,
-      );
+        return page.map(_heading).toList(growable: false);
+      }),
+    );
+  });
+
+  static void _requireCurrent(bool Function()? current) {
+    if (current?.call() == false) throw ChapterFlagsIssue.stale;
+  }
+
+  static Future<T> _catalogOperation<T>(Future<T> Function() request) async {
+    try {
+      return await request();
     } on ChapterFlagsIssue {
       rethrow;
     } catch (error, stack) {

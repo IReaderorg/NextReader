@@ -1,4 +1,10 @@
 {
+  "bookFlow.drawerChanged": {
+    "en": "The chapter list changed. Reopen the book to see the latest chapters.",
+    "es": "La lista de capítulos ha cambiado. Vuelve a abrir el libro para ver los capítulos actualizados.",
+    "fa": "فهرست فصل‌ها تغییر کرده است. برای دیدن آخرین فصل‌ها، کتاب را دوباره باز کنید.",
+    "ar": "تغيّرت قائمة الفصول. أعد فتح الكتاب للاطلاع على أحدث الفصول."
+  },
   "bookFlow.repairWarning": {
     "en": "Re-downloading contacts the source and replaces the selected offline copies when the downloads succeed. Missing chapters are not included.",
     "es": "Al volver a descargar, se contacta con la fuente y se reemplazan las copias sin conexión seleccionadas cuando la descarga termina correctamente. No se incluyen los capítulos que faltan.",

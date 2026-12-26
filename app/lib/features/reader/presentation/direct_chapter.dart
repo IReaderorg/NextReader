@@ -40,13 +40,13 @@ extension _DirectChapter on _ReaderPageState {
     }
   }
 
-  Future<bool> _requireCatalog() {
+  Future<bool> _requireCatalog({bool drawerOnly = false}) {
     if (_singleHeading == null) return Future.value(true);
-    if (!_inReader) return Future.value(false);
-    return _catalogRead ??= _readFullCatalog();
+    if (!_inReader || drawerOnly && !_drawerOpen) return Future.value(false);
+    return _catalogRead ??= _readCatalog(drawerOnly: drawerOnly);
   }
 
-  Future<bool> _readFullCatalog() async {
+  Future<bool> _readCatalog({required bool drawerOnly}) async {
     final library = widget.library;
     final book = widget.book;
     final owner = _security;
@@ -54,7 +54,9 @@ extension _DirectChapter on _ReaderPageState {
     final private = widget.settings.incognito;
     final ticket = Object();
     _catalogTicket = ticket;
+    _catalogForDrawer = _drawerOpen;
     bool current() => _inReader && identical(ticket, _catalogTicket) &&
+        (!_catalogForDrawer || _drawerOpen) &&
         identical(owner, _security) && owner?.coverSession == session &&
         identical(library, widget.library) && identical(book, widget.book) &&
         private == widget.settings.incognito;
@@ -62,9 +64,32 @@ extension _DirectChapter on _ReaderPageState {
       // Let the caller store the in-flight read even for immediate failures.
       await Future<void>.value();
       if (!current()) return false;
-      final full = await (library as ReviewedChapters).chapterCatalog(
-        book.id, current: current,
-      );
+      ChapterCatalog? full;
+      final open = _drawerWindow;
+      if (open != null) {
+        full = await open.collect(current: current);
+      } else if (drawerOnly && library is ChapterWindowReader) {
+        final view = await (library as ChapterWindowReader).headingWindow(
+          book.id, current: current,
+        );
+        if (!current()) return false;
+        if (view != null && view.total > view.first.rows.length) {
+          final first = view.first.rows;
+          if (view.total != book.count || index < 0 || index >= view.total ||
+              index < first.length && (first[index].title != _currentHeading.title ||
+                  !first[index].available)) {
+            throw ChapterFlagsIssue.stale;
+          }
+          _catalogResult(null, null, window: view);
+          // A window alone never satisfies a full-catalog consumer.
+          return false;
+        }
+        full = view?.first;
+      } else {
+        full = await (library as ReviewedChapters).chapterCatalog(
+          book.id, current: current,
+        );
+      }
       if (!current()) return false;
       final rows = full?.rows ?? await library.contents(book.id);
       if (!current()) return false;
@@ -88,26 +113,56 @@ extension _DirectChapter on _ReaderPageState {
       if (mounted && identical(ticket, _catalogTicket)) {
         _catalogTicket = null;
         _catalogRead = null;
-        if (_drawerOpen && _singleHeading != null && !_catalogFailed) {
+        _catalogForDrawer = false;
+        if (_drawerOpen && _singleHeading != null &&
+            _drawerWindow == null && !_catalogFailed) {
           _catalogResult(null, null);
         }
       }
     }
   }
 
+  void _selectFromDrawer(int target, [ChapterInfo? row]) {
+    if (!_inReader || target == index) return;
+    final owner = _security;
+    final session = owner?.coverSession;
+    final revision = generation;
+    final private = widget.settings.incognito;
+    void select() {
+      if (!_acceptsInput || generation != revision ||
+          !identical(owner, _security) || session != owner?.coverSession ||
+          widget.settings.incognito != private) return;
+      unawaited(_open(target, expectedHeading: row?.title));
+    }
+
+    // The drawer can finish closing before or after its tap callback.
+    if (_drawerOpen) {
+      _afterDrawerClose = select;
+    } else {
+      select();
+    }
+  }
+
   Widget _chapterDrawer() {
-    if (_singleHeading == null) {
+    final window = _drawerWindow;
+    if (_singleHeading == null || window != null) {
       return ChapterDrawer(
-        chapters: _chapters,
+        chapters: window?.first.rows ?? _chapters,
         current: index,
         marks: _editedMarks,
-        onSelect: (target) {
-          if (target != index) unawaited(_open(target));
-        },
+        window: window,
+        loadAll: window == null ? null : () => _requireCatalog(),
+        onSelectLoaded: window == null ? null : _selectFromDrawer,
+        onSelect: window == null ? _selectFromDrawer : null,
       );
     }
     final s = context.l10n;
     return Drawer(
+      width: (MediaQuery.sizeOf(context).width * .825).clamp(0.0, 420.0),
+      shape: const RoundedRectangleBorder(),
+      backgroundColor:
+          DrawerTheme.of(context).backgroundColor ?? Theme.of(context).colorScheme.surface,
+      semanticLabel: s.content,
       child: SafeArea(
         child: Column(
           children: [

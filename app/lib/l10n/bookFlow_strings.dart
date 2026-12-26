@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String get bookFlowDrawerChanged => _text(
+    'bookFlow.drawerChanged',
+    'The chapter list changed. Reopen the book to see the latest chapters.',
+  );
+
   String get bookFlowRepairWarning => _text(
     'bookFlow.repairWarning',
     'Re-downloading contacts the source and replaces the selected offline copies when the downloads succeed. Missing chapters are not included.',

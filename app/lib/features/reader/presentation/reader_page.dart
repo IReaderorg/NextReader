@@ -239,6 +239,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       : widget.book.count;
   ChapterInfo get _currentHeading => _singleHeading ?? _chapters[index];
   Future<bool>? _catalogRead;
+  ChapterHeadingWindow? _drawerWindow;
+  bool _catalogForDrawer = false;
+  void Function()? _afterDrawerClose;
   bool _catalogFailed = false;
   Object? _headingRequest;
   Object? _catalogTicket;
@@ -635,10 +638,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!_inReader) {
       _catalogTicket = null;
       _catalogRead = null;
-    } else if (_singleHeading != null && !_catalogFailed &&
-        (_drawerOpen || active && (widget.settings.preloadNextChapter ||
-            widget.settings.readerOptions.mode == ReadingMode.infinite))) {
-      unawaited(_requireCatalog());
+      _drawerWindow = null;
+      _afterDrawerClose = null;
+    } else if (_singleHeading != null && !_catalogFailed) {
+      if (_drawerOpen && _drawerWindow == null) {
+        unawaited(_requireCatalog(drawerOnly: true));
+      } else if (active && (widget.settings.preloadNextChapter ||
+          widget.settings.readerOptions.mode == ReadingMode.infinite)) {
+        unawaited(_requireCatalog());
+      }
     }
     _stream.currentState?.syncActivity();
     _syncOfflinePreload();
@@ -2454,10 +2462,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _drawerOpen = false;
 
-  void _catalogResult(List<ChapterInfo>? rows, String? revision) {
+  void _catalogResult(
+    List<ChapterInfo>? rows,
+    String? revision, {
+    ChapterHeadingWindow? window,
+  }) {
     final wasInfinite = _infinite;
     setState(() {
-      _catalogFailed = rows == null;
+      _drawerWindow = window;
+      _catalogFailed = rows == null && window == null;
       if (rows == null) return;
       _chapters = rows;
       _bookmarkRevision = revision;
@@ -2471,16 +2484,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _retryHeadings() {
     setState(() => _catalogFailed = false);
-    unawaited(_requireCatalog());
+    unawaited(_requireCatalog(drawerOnly: _drawerOpen));
   }
 
   void _drawerChanged(bool open) {
     if (!mounted) return;
+    final action = _afterDrawerClose;
     setState(() {
       _drawerOpen = open;
-      if (open) _catalogFailed = false;
+      _afterDrawerClose = null;
+      if (open) {
+        _catalogFailed = false;
+      } else {
+        _drawerWindow = null;
+        if (_catalogForDrawer) {
+          _catalogTicket = null;
+          _catalogRead = null;
+          _catalogForDrawer = false;
+        }
+      }
     });
     _syncDisplay();
+    if (!open) action?.call();
   }
 
   Future<void> _mark(int target, bool shown, bool Function() owns) async {

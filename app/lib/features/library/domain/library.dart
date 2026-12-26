@@ -219,6 +219,54 @@ typedef ChapterFlagChange = ({List<int> changed, String revision});
 
 enum ChapterFlagsIssue implements Exception { stale, unavailable }
 
+/// Opening a drawer needs only the first page and a handle for later pages.
+abstract interface class ChapterWindowReader {
+  Future<ChapterHeadingWindow?> headingWindow(int bookId, {bool Function()? current});
+}
+
+/// Pages are bound to the same chapter revisions by the host. A drawer can
+/// browse one page at a time, then request the complete list for filtering.
+final class ChapterHeadingWindow {
+  const ChapterHeadingWindow({
+    required this.total,
+    required this.first,
+    required Future<List<ChapterInfo>> Function(int, bool, bool Function()?) read,
+  }) : _read = read;
+
+  static const pageSize = 512;
+  final int total;
+  final ChapterCatalog first;
+  final Future<List<ChapterInfo>> Function(int, bool, bool Function()?) _read;
+
+  Future<List<ChapterInfo>> page(int start, {bool Function()? current}) async {
+    if (start < 0 || start >= total || start % pageSize != 0 ||
+        current?.call() == false) {
+      throw ChapterFlagsIssue.stale;
+    }
+    if (start == 0) return first.rows;
+    return _read(start, false, current);
+  }
+
+  Future<ChapterCatalog> collect({bool Function()? current}) async {
+    if (current?.call() == false) throw ChapterFlagsIssue.stale;
+    if (first.rows.length == total) return first;
+    final rows = List<ChapterInfo>.of(first.rows);
+    while (rows.length < total) {
+      final next = await _read(rows.length, true, current);
+      if (next.isEmpty || rows.length + next.length > total ||
+          current?.call() == false) {
+        throw ChapterFlagsIssue.stale;
+      }
+      rows.addAll(next);
+    }
+    return (
+      rows: rows,
+      readRevision: first.readRevision,
+      bookmarkRevision: first.bookmarkRevision,
+    );
+  }
+}
+
 abstract interface class ReviewedChapters {
   /// Stop fetching further heading pages when the caller has left this
   /// book or superseded the read. Null is reserved for an older host.
