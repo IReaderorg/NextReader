@@ -60,11 +60,17 @@ Future<void> openChapter(
   required ReadingPreferences settings,
   required int index,
   List<ChapterInfo>? chapters,
+  String? bookmarkRevision,
   NotebookTarget? focus,
   bool Function()? stillCurrent,
 }) async {
   try {
-    final rows = chapters ?? await library.contents(book.id);
+    ChapterCatalog? catalog;
+    if (chapters == null && library is ReviewedChapters) {
+      catalog = await (library as ReviewedChapters).chapterCatalog(book.id);
+      if (!context.mounted || stillCurrent?.call() == false) return;
+    }
+    final rows = chapters ?? catalog?.rows ?? await library.contents(book.id);
     if (!context.mounted || stillCurrent?.call() == false) return;
     if (index < 0 || index >= rows.length) {
       notify(context, context.l10n.safeSourceBackupMissing);
@@ -93,6 +99,7 @@ Future<void> openChapter(
           book: book,
           library: library,
           chapters: rows,
+          bookmarkRevision: catalog?.bookmarkRevision ?? bookmarkRevision,
           start: index,
           focus: focus,
           settings: settings,
@@ -116,6 +123,7 @@ class ReaderPage extends StatefulWidget {
     required this.book,
     required this.library,
     required this.chapters,
+    this.bookmarkRevision,
     required this.start,
     this.focus,
     required this.settings,
@@ -123,6 +131,7 @@ class ReaderPage extends StatefulWidget {
   final Book book;
   final LibraryRepository library;
   final List<ChapterInfo> chapters;
+  final String? bookmarkRevision;
   final int start;
   final NotebookTarget? focus;
   final ReadingPreferences settings;
@@ -1524,6 +1533,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   bool marking = false;
+  late String? _bookmarkRevision = widget.bookmarkRevision;
+  late bool? _reviewSupport = widget.bookmarkRevision == null ? null : true;
+  bool _refreshBookmarks = false;
+  bool _catalogChanged = false;
   double fraction = 0;
   // A requested chapter may fail or be superseded before it can be shown.
   // Keep the last open chapter's location until another one actually opens.
@@ -1531,7 +1544,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     chapter: widget.book.chapter,
     progress: widget.book.progress,
   );
-  late final marks = [for (final row in widget.chapters) row.bookmarked];
+  late List<bool> marks = [for (final row in widget.chapters) row.bookmarked];
 
   @override
   void initState() {
@@ -2168,17 +2181,119 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _syncDisplay();
   }
 
-  Future<void> _mark() async {
-    final current = index;
+  Future<void> _mark(int target, bool shown, bool Function() owns) async {
+    if (marking || !owns() || !_displayActive || target != index ||
+        marks[target] != shown) return;
+    final library = widget.library;
+    final book = widget.book;
+    final rows = widget.chapters;
+    final route = _readerRoute;
+    final raw = original;
+    if (_catalogChanged || raw == null || raw.title != rows[target].title) {
+      notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
+      return;
+    }
+    bool current() => owns() && _displayActive &&
+        identical(route, _readerRoute) && identical(book, widget.book) &&
+        identical(rows, widget.chapters) && target == index && raw == original;
     setState(() => marking = true);
     try {
-      await widget.library.bookmark(widget.book.id, current, !marks[current]);
-      marks[current] = !marks[current];
+      if (library case final ReviewedChapters reviewed when _reviewSupport != false) {
+        if (_bookmarkRevision == null || _refreshBookmarks) {
+          if (!await _reviewBookmarks(reviewed, target, shown, current)) return;
+        }
+        if (!current() || marks[target] != shown) return;
+        final revision = _bookmarkRevision;
+        if (revision != null) {
+          try {
+            final result = await reviewed.changeChapterFlags(
+              book.id,
+              [target],
+              bookmark: true,
+              value: !shown,
+              revision: revision,
+            );
+            if (!current()) return;
+            if (result.revision.isEmpty || result.changed.length != 1 ||
+                result.changed.single != target) {
+              _refreshBookmarks = true;
+            } else {
+              _bookmarkRevision = result.revision;
+              marks[target] = !shown;
+            }
+          } on ChapterFlagsIssue catch (issue) {
+            if (issue != ChapterFlagsIssue.stale) rethrow;
+            if (!current()) return;
+            _refreshBookmarks = true;
+          }
+          if (_refreshBookmarks) await _reviewBookmarks(reviewed, target, shown, current);
+          return;
+        }
+      }
+      // Only a reader that has never received a revision may use the old
+      // single-chapter operation. A rejected review is never downgraded.
+      if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
+      if (!current()) return;
+      await library.bookmark(book.id, target, !shown);
+      if (current()) marks[target] = !shown;
+    } on ChapterFlagsIssue {
+      if (current()) notify(context, context.l10n.bookFlowFlagsUnavailable);
     } catch (_) {
-      if (mounted) notify(context, context.l10n.readerBookmarkFailed);
+      if (current()) notify(context, context.l10n.readerBookmarkFailed);
     } finally {
       if (mounted) setState(() => marking = false);
     }
+  }
+
+  // Supplied chapter lists may predate reviewed flags. Resolve once on the
+  // first edit, then only after a conflict. Never replace the reading list.
+  Future<bool> _reviewBookmarks(
+    ReviewedChapters reviewed,
+    int target,
+    bool shown,
+    bool Function() current,
+  ) async {
+    final id = widget.book.id;
+    final snapshot = await reviewed.chapterCatalog(id);
+    // Remember host support even if the user left this chapter mid-read.
+    // The returned rows and revision still require the original tap owner.
+    if (snapshot != null && mounted && id == widget.book.id &&
+        identical(reviewed, widget.library)) {
+      _reviewSupport = true;
+    }
+    if (!current()) return false;
+    if (snapshot == null) {
+      if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
+      _reviewSupport = false;
+      return true;
+    }
+    if (snapshot.bookmarkRevision.isEmpty) throw ChapterFlagsIssue.unavailable;
+    final rows = widget.chapters;
+    final fresh = snapshot.rows;
+    final next = <bool>[];
+    final budget = Stopwatch()..start();
+    if (fresh.length == rows.length) {
+      for (var i = 0; i < fresh.length; i++) {
+        if (fresh[i].title != rows[i].title) break;
+        next.add(fresh[i].bookmarked);
+        if (i % 256 == 255 && budget.elapsedMicroseconds >= 2500) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!current()) return false;
+          budget.reset();
+        }
+      }
+    }
+    if (next.length != rows.length) {
+      _catalogChanged = true;
+      notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
+      return false;
+    }
+    final changed = _refreshBookmarks || next[target] != shown;
+    _bookmarkRevision = snapshot.bookmarkRevision;
+    _refreshBookmarks = false;
+    marks = next;
+    if (changed) notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    return !changed;
   }
 
   @override
@@ -2472,6 +2587,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final canChoose = part != null && !_viewingImages && _edition != null &&
         !_awaitingReveal && _find == null;
     final current = _editionGuard();
+    final target = index;
+    final shown = marks[target];
+    final book = widget.book;
+    final rows = widget.chapters;
     return ReaderTopBar(
       key: ValueKey((generation, index, _translationVersion,
           _security?.coverSession, widget.settings.incognito, _paged)),
@@ -2499,8 +2618,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           : _paged && part != null && widget.settings.showPageNumber
           ? ReaderCounter(index: index, count: marks.length, pages: _pages)
           : null,
-      bookmarked: marks[index],
-      onBookmark: marking ? null : _mark,
+      bookmarked: shown,
+      bookmarkBusy: marking,
+      onBookmark: marking || part == null
+          ? null
+          : () => _mark(target, shown, () => current() &&
+              identical(widget.book, book) && identical(widget.chapters, rows)),
       onActions: part == null ? null : () => _showActions(part),
     );
   }

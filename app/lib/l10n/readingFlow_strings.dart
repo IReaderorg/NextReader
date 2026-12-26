@@ -182,4 +182,12 @@ extension ReadingFlowStrings on AppStrings {
     'Chapter {0} isn’t saved on this device. Opening it may contact the book’s source.',
     [formatNumber(number)],
   );
+  String get readingFlowBookmarksRefreshed => _text(
+    'readingFlow.bookmarksRefreshed',
+    'Bookmarks changed. Review the updated bookmark and tap again to change it.',
+  );
+  String get readingFlowBookmarkCatalogChanged => _text(
+    'readingFlow.bookmarkCatalogChanged',
+    'The chapter list changed. Reopen this book before changing bookmarks.',
+  );
 }

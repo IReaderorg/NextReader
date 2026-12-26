@@ -334,5 +334,17 @@
     "es": "El capítulo {0} no está guardado en este dispositivo. Al abrirlo, es posible que la aplicación se conecte a la fuente del libro.",
     "fa": "فصل {0} در این دستگاه ذخیره نشده است. برای باز کردن آن ممکن است برنامه به منبع کتاب متصل شود.",
     "ar": "الفصل {0} غير محفوظ على هذا الجهاز. قد يتصل التطبيق بمصدر الكتاب عند فتحه."
+  },
+  "readingFlow.bookmarksRefreshed": {
+    "en": "Bookmarks changed. Review the updated bookmark and tap again to change it.",
+    "es": "Los marcadores han cambiado. Revisa el marcador actualizado y vuelve a tocarlo para cambiarlo.",
+    "fa": "نشانک‌ها تغییر کرده‌اند. نشانک به‌روزشده را بررسی کنید و برای تغییر آن دوباره روی آن بزنید.",
+    "ar": "تغيّرت الإشارات المرجعية. راجع الإشارة المرجعية المحدّثة وانقر عليها مجددًا لتغييرها."
+  },
+  "readingFlow.bookmarkCatalogChanged": {
+    "en": "The chapter list changed. Reopen this book before changing bookmarks.",
+    "es": "La lista de capítulos ha cambiado. Vuelve a abrir este libro antes de cambiar los marcadores.",
+    "fa": "فهرست فصل‌ها تغییر کرده است. پیش از تغییر نشانک‌ها، این کتاب را دوباره باز کنید.",
+    "ar": "تغيّرت قائمة الفصول. أعد فتح هذا الكتاب قبل تغيير الإشارات المرجعية."
   }
 }

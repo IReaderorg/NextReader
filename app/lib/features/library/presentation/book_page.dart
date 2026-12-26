@@ -492,6 +492,7 @@ class _BookPageState extends State<BookPage> {
             settings: widget.settings,
             index: _startChapter(latest, fresh),
             chapters: fresh.rows,
+            bookmarkRevision: fresh.catalog?.bookmarkRevision,
             stillCurrent: current,
           );
           _refresh();
@@ -503,7 +504,7 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _open(
-    List<ChapterInfo> parts,
+    _BookData snapshot,
     int start, {
     NotebookTarget? focus,
   }) async {
@@ -513,7 +514,8 @@ class _BookPageState extends State<BookPage> {
       library: widget.library,
       settings: widget.settings,
       index: start,
-      chapters: parts,
+      chapters: snapshot.rows,
+      bookmarkRevision: snapshot.catalog?.bookmarkRevision,
       focus: focus,
     );
     _refresh();
@@ -1270,7 +1272,7 @@ class _BookPageState extends State<BookPage> {
             final snapshot = await data;
             if (mounted) {
               await _open(
-                snapshot.rows,
+                snapshot,
                 focus.index,
                 focus: focus.isBookmark ? null : focus,
               );
@@ -1312,7 +1314,7 @@ class _BookPageState extends State<BookPage> {
           );
           if (!mounted) return;
           if (openIndex != null) {
-            await _open(current.rows, openIndex!);
+            await _open(current, openIndex!);
           } else {
             _refresh();
           }
@@ -2084,7 +2086,7 @@ class _BookPageState extends State<BookPage> {
                 : () => _editSelection(() => _selection.extend(visible, index)),
             open: busy || !info.available && !mapped
                 ? null
-                : () => _open(parts, index),
+                : () => _open(current, index),
             select: busy
                 ? null
                 : () {
@@ -2316,7 +2318,7 @@ class _BookPageState extends State<BookPage> {
             final index = matches.first;
             if (matches.length == 1 &&
                 (parts[index].available || current.mapped.contains(index))) {
-              unawaited(_open(parts, index));
+              unawaited(_open(current, index));
               return;
             }
             _jumpToChapter(index);

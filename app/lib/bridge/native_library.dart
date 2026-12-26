@@ -646,6 +646,10 @@ class NativeLibrary
     required bool value,
     required String revision,
   }) async {
+    // Native unsigned conversion would otherwise wrap an invalid ordinal.
+    if (indices.any((index) => index < 0 || index > 0xffffffff)) {
+      throw ChapterFlagsIssue.unavailable;
+    }
     try {
       final update = await api.changeChapterFlags(
         db: await _db,

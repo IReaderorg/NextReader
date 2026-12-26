@@ -3093,6 +3093,8 @@
   "readingFlow.retryImage": "Retry image {0}",
   "readingFlow.chapterRetry": "Could not open chapter {0} on this device.",
   "readingFlow.chapterMissing": "Chapter {0} isn’t saved on this device. Opening it may contact the book’s source.",
+  "readingFlow.bookmarksRefreshed": "Bookmarks changed. Review the updated bookmark and tap again to change it.",
+  "readingFlow.bookmarkCatalogChanged": "The chapter list changed. Reopen this book before changing bookmarks.",
   "readingInsights.resetDetail": "This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.",
   "readingInsights.resetFailed": "Could not reset statistics. Try again.",
   "readingInsights.unavailable": "Reading statistics unavailable",

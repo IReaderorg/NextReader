@@ -3136,6 +3136,8 @@
   "readingFlow.retryImage": "إعادة محاولة تحميل الصورة {0}",
   "readingFlow.chapterRetry": "تعذّر فتح الفصل {0} على هذا الجهاز.",
   "readingFlow.chapterMissing": "الفصل {0} غير محفوظ على هذا الجهاز. قد يتصل التطبيق بمصدر الكتاب عند فتحه.",
+  "readingFlow.bookmarksRefreshed": "تغيّرت الإشارات المرجعية. راجع الإشارة المرجعية المحدّثة وانقر عليها مجددًا لتغييرها.",
+  "readingFlow.bookmarkCatalogChanged": "تغيّرت قائمة الفصول. أعد فتح هذا الكتاب قبل تغيير الإشارات المرجعية.",
   "readingInsights.resetDetail": "تُمحى الجلسات والمجاميع وسلاسل القراءة. تبقى كتبك وأهدافك محفوظة.",
   "readingInsights.resetFailed": "تعذّرت إعادة ضبط الإحصاءات. أعد المحاولة.",
   "readingInsights.unavailable": "إحصاءات القراءة غير متاحة",

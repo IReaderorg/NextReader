@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/motion.dart' show LoadingBar;
+import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
 import 'package:nextreader/design/navigation.dart' show HomeToolbar, SectionHeader;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
@@ -121,6 +121,7 @@ class ReaderTopBar extends StatelessWidget {
     required this.title,
     required this.bookmarked,
     required this.onBookmark,
+    this.bookmarkBusy = false,
     required this.onActions,
     this.onFind,
     this.counter,
@@ -133,6 +134,7 @@ class ReaderTopBar extends StatelessWidget {
   final String title;
   final Widget? counter;
   final bool bookmarked;
+  final bool bookmarkBusy;
   final VoidCallback? onBookmark, onActions, onFind;
   final ReaderEdition? edition;
   final ValueChanged<ReaderEdition>? onEdition;
@@ -230,11 +232,20 @@ class ReaderTopBar extends StatelessWidget {
               icon: const Icon(Icons.search_rounded),
             ),
           IconButton(
-            onPressed: onBookmark,
-            tooltip: bookmarked ? s.readerRemoveBookmark : s.readerBookmarkChapter,
+            onPressed: bookmarkBusy ? null : onBookmark,
+            tooltip: bookmarkBusy
+                ? s.loading
+                : bookmarked
+                ? s.readerRemoveBookmark
+                : s.readerBookmarkChapter,
             isSelected: bookmarked,
-            selectedIcon: const Icon(Icons.bookmark_rounded),
-            icon: const Icon(Icons.bookmark_border_rounded),
+            selectedIcon: bookmarkBusy ? null : const Icon(Icons.bookmark_rounded),
+            icon: bookmarkBusy
+                ? Semantics(
+                    liveRegion: true,
+                    child: const SizedBox.square(dimension: 24, child: LoadingSpinner()),
+                  )
+                : const Icon(Icons.bookmark_border_rounded),
           ),
           IconButton(
             onPressed: onActions,
