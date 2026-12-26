@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../../security/security_controller.dart';
 import '../domain/library.dart';
 import '../domain/opds.dart';
 import 'epub_transfer_sheet.dart';
 
 part 'opds_review.dart';
+part 'opds_saved.dart';
 
 Future<Book?> showOpdsCatalog(BuildContext context, OpdsCatalog catalog) =>
     Navigator.of(context)
@@ -45,9 +48,13 @@ class _BrowserState extends State<_Browser> {
   int _request = 0;
   int _position = 0;
   SecurityController? _security;
+  ReadingPreferences? _settings;
+  bool _incognito = true;
+  bool _usedSavedAddress = false;
+  bool _unsupported = false;
   int? _session;
   bool _sealed = false;
-  DialogRoute<bool>? _review;
+  DialogRoute<dynamic>? _review;
   OpdsRequest<OpdsPage>? _browse;
   OpdsRequest<Book>? _incoming;
   bool _stopping = false, _stopFailed = false;
@@ -73,7 +80,11 @@ class _BrowserState extends State<_Browser> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
-    if (identical(security, _security)) return;
+    final settings = ReadingScope.maybeOf(context);
+    if (identical(security, _security) && identical(settings, _settings)) return;
+    _settings?.removeListener(_privacyChanged);
+    _settings = settings;
+    _settings?.addListener(_privacyChanged);
     _security?.removeListener(_privacyChanged);
     _security = security;
     _security?.addListener(_privacyChanged);
@@ -83,12 +94,28 @@ class _BrowserState extends State<_Browser> {
   void _privacyChanged({bool reset = false}) {
     final session = _security?.coverSession;
     final sealed = _security?.sealed == true;
-    if (!reset && session == _session && sealed == _sealed) return;
+    final incognito = _settings?.incognito ?? true;
+    if (!reset && session == _session && sealed == _sealed && incognito == _incognito) return;
     setState(() {
       _session = session;
       _sealed = sealed;
+      _incognito = incognito;
       _stopBrowse();
       _dismissReview();
+      if (incognito && _usedSavedAddress) {
+        // A filled address may also be in the current page or Back stack.
+        _usedSavedAddress = false;
+        _history.clear();
+        _address.clear();
+        _current = _failed = null;
+        _page = null;
+        _searching = false;
+        _query.clear();
+        _formats = const {};
+        _format = null;
+        _filter();
+        _position++;
+      }
     });
     _stopImport();
   }
@@ -133,6 +160,7 @@ class _BrowserState extends State<_Browser> {
 
   @override
   void dispose() {
+    _settings?.removeListener(_privacyChanged);
     _security?.removeListener(_privacyChanged);
     _dismissReview();
     _stopBrowse();
@@ -225,6 +253,52 @@ class _BrowserState extends State<_Browser> {
 
   bool _visited(String url) =>
       url.trim() == _current || _history.any((p) => p.url == url.trim());
+
+  Future<void> _savedCatalogs(int request) async {
+    final catalog = widget.catalog;
+    if (catalog is! SavedOpdsCatalogs || _busy || !_active(request) ||
+        _settings?.incognito != false || _security?.busy == true || _unsupported) return;
+    FocusScope.of(context).unfocus();
+    final draft = _address.text;
+    final loaded = _page != null && _failed == null && draft.trim() == _current
+        ? _current
+        : null;
+    final owner = ModalRoute.of(context);
+    late final DialogRoute<String> review;
+    bool current() => mounted && request == _request && owner?.isActive == true &&
+        identical(widget.catalog, catalog) && identical(_review, review) &&
+        _settings?.incognito == false && _security?.sealed != true &&
+        _session == _security?.coverSession;
+    review = DialogRoute<String>(
+      context: context,
+      builder: (_) => _SavedCatalogs(
+        store: catalog as SavedOpdsCatalogs,
+        loaded: loaded,
+        current: current,
+        onUnsupported: () => _unsupported = true,
+        onSaveRequested: () => _usedSavedAddress = true,
+      ),
+    );
+    setState(() => _review = review);
+    final chosen = await Navigator.of(context, rootNavigator: true)
+        .push(review)
+        .whenComplete(() {
+          if (mounted && identical(_review, review)) setState(() => _review = null);
+        });
+    if (!mounted || chosen == null || request != _request || _busy ||
+        owner?.isCurrent != true || _settings?.incognito != false || _security?.busy == true ||
+        _security?.sealed == true || _session != _security?.coverSession ||
+        !identical(widget.catalog, catalog) || draft != _address.text) return;
+    // Filling the field is not a request to browse or change the current page.
+    setState(() {
+      _usedSavedAddress = true;
+      _failed = null;
+      _address.value = TextEditingValue(
+        text: chosen,
+        selection: TextSelection.collapsed(offset: chosen.length),
+      );
+    });
+  }
 
   Future<void> _open(String address) async {
     if (_busy || !_active(_request)) return;
@@ -568,6 +642,7 @@ class _BrowserState extends State<_Browser> {
                               textDirection: TextDirection.ltr,
                               autocorrect: false,
                               enableSuggestions: false,
+                              enableIMEPersonalizedLearning: false,
                               onSubmitted: _open,
                               decoration: InputDecoration(
                                 labelText: s.opdsAddress,
@@ -582,6 +657,17 @@ class _BrowserState extends State<_Browser> {
                             ),
                             const SizedBox(height: Space.md),
                             Text(s.opdsHint),
+                            if (!_incognito && !_unsupported && widget.catalog is SavedOpdsCatalogs)
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(
+                                  icon: const Icon(Icons.bookmarks_outlined),
+                                  label: Text(s.bookFlowOpdsSaved),
+                                  onPressed: _busy || _security?.busy == true
+                                      ? null
+                                      : () => _savedCatalogs(request),
+                                ),
+                              ),
                             if (_failed case final failed?) ...[
                               Text(s.opdsFailed),
                               TextButton(

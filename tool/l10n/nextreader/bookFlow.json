@@ -689,6 +689,66 @@
     "fa": "هر بار می‌توانید وضعیت مطالعه یا نشانک‌های حداکثر {0} فصل را تغییر دهید. بازهٔ کوچک‌تری انتخاب کنید. «علامت‌گذاری فصل‌های قبلی» شامل همهٔ فصل‌های پیشین است.",
     "ar": "يمكنك تغيير حالة القراءة أو الإشارات المرجعية لما يصل إلى {0} فصلًا في المرة الواحدة. اختر نطاقًا أصغر. يشمل خيار «تحديد الفصول السابقة» جميع الفصول السابقة."
   },
+  "bookFlow.opdsSaved": {
+    "en": "Saved catalogs",
+    "es": "Catálogos guardados",
+    "fa": "فهرست‌های ذخیره‌شده",
+    "ar": "الفهارس المحفوظة"
+  },
+  "bookFlow.opdsRemember": {
+    "en": "Save current catalog address",
+    "es": "Guardar la dirección del catálogo actual",
+    "fa": "ذخیرهٔ نشانی فهرست کنونی",
+    "ar": "حفظ عنوان الفهرس الحالي"
+  },
+  "bookFlow.opdsRememberHint": {
+    "en": "Addresses are stored on this device. Save only public HTTPS addresses without credentials, query strings or secrets.",
+    "es": "Las direcciones se guardan en este dispositivo. Guarda solo direcciones HTTPS públicas sin credenciales, parámetros de consulta ni datos secretos.",
+    "fa": "نشانی‌ها روی این دستگاه ذخیره می‌شوند. فقط نشانی‌های عمومی HTTPS بدون اطلاعات ورود، پارامترهای پرس‌وجو یا اطلاعات محرمانه را ذخیره کنید.",
+    "ar": "تُحفظ العناوين على هذا الجهاز. احفظ عناوين HTTPS العامة فقط دون بيانات دخول أو معاملات استعلام أو معلومات سرية."
+  },
+  "bookFlow.opdsFill": {
+    "en": "Choose an address to fill the URL field. Press Open to connect.",
+    "es": "Elige una dirección para rellenar el campo URL. Pulsa Abrir para conectarte.",
+    "fa": "نشانی را برای پر کردن کادر انتخاب کنید. برای اتصال، «باز کردن» را بزنید.",
+    "ar": "اختر عنوانًا لملء حقل الرابط. اضغط على «فتح» للاتصال."
+  },
+  "bookFlow.opdsNone": {
+    "en": "No saved addresses. Open a catalog first to save its address here.",
+    "es": "No hay direcciones guardadas. Abre un catálogo para guardar aquí su dirección.",
+    "fa": "نشانی ذخیره‌شده‌ای نیست. ابتدا فهرستی را باز کنید تا بتوانید نشانی آن را اینجا ذخیره کنید.",
+    "ar": "لا توجد عناوين محفوظة. افتح فهرسًا أولًا لحفظ عنوانه هنا."
+  },
+  "bookFlow.opdsInvalid": {
+    "en": "This address cannot be saved. Open a public HTTPS catalog with no sign-in or query string.",
+    "es": "No se puede guardar esta dirección. Abre un catálogo HTTPS público sin inicio de sesión ni parámetros de consulta.",
+    "fa": "این نشانی قابل ذخیره نیست. فهرست عمومی HTTPS بدون نیاز به ورود و بدون پارامتر پرس‌وجو باز کنید.",
+    "ar": "يتعذّر حفظ هذا العنوان. افتح فهرس HTTPS عامًا دون تسجيل دخول أو معاملات استعلام."
+  },
+  "bookFlow.opdsLimit": {
+    "en": "You can save up to 24 addresses. Remove one to save another.",
+    "es": "Puedes guardar hasta 24 direcciones. Elimina una para guardar otra.",
+    "fa": "تا ۲۴ نشانی می‌توانید ذخیره کنید. برای ذخیرهٔ نشانی جدید یکی را حذف کنید.",
+    "ar": "يمكنك حفظ ٢٤ عنوانًا كحد أقصى. احذف عنوانًا لحفظ آخر."
+  },
+  "bookFlow.opdsChanged": {
+    "en": "Saved addresses changed. Review the refreshed list and try again.",
+    "es": "Las direcciones guardadas han cambiado. Revisa la lista actualizada e inténtalo de nuevo.",
+    "fa": "نشانی‌های ذخیره‌شده تغییر کرده‌اند. فهرست به‌روز را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّرت العناوين المحفوظة. راجع القائمة المحدّثة وحاول مجددًا."
+  },
+  "bookFlow.opdsUnsupported": {
+    "en": "This version cannot save catalog addresses.",
+    "es": "Esta versión no permite guardar direcciones de catálogos.",
+    "fa": "این نسخه امکان ذخیرهٔ نشانی فهرست‌ها را ندارد.",
+    "ar": "لا يدعم هذا الإصدار حفظ عناوين الفهارس."
+  },
+  "bookFlow.opdsStorage": {
+    "en": "Could not access saved addresses. Retry to reload the list.",
+    "es": "No se pudo acceder a las direcciones guardadas. Vuelve a intentarlo para recargar la lista.",
+    "fa": "دسترسی به نشانی‌های ذخیره‌شده ممکن نشد. برای بارگیری دوبارهٔ فهرست، دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى العناوين المحفوظة. أعد المحاولة لإعادة تحميل القائمة."
+  },
   "bookFlow.opdsSearchPage": {
     "en": "Search this page",
     "es": "Buscar en esta página",

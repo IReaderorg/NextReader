@@ -626,6 +626,52 @@ extension BookFlowStrings on AppStrings {
   String get bookFlowOpdsSearchPage =>
       _text('bookFlow.opdsSearchPage', 'Search this page');
 
+  String get bookFlowOpdsSaved =>
+      _text('bookFlow.opdsSaved', 'Saved catalogs');
+
+  String get bookFlowOpdsRemember =>
+      _text('bookFlow.opdsRemember', 'Save current catalog address');
+
+  String get bookFlowOpdsRememberHint => _text(
+    'bookFlow.opdsRememberHint',
+    'Addresses are stored on this device. Save only public HTTPS addresses without credentials, query strings or secrets.',
+  );
+
+  String get bookFlowOpdsFill => _text(
+    'bookFlow.opdsFill',
+    'Choose an address to fill the URL field. Press Open to connect.',
+  );
+
+  String get bookFlowOpdsNone => _text(
+    'bookFlow.opdsNone',
+    'No saved addresses. Open a catalog first to save its address here.',
+  );
+
+  String get bookFlowOpdsInvalid => _text(
+    'bookFlow.opdsInvalid',
+    'This address cannot be saved. Open a public HTTPS catalog with no sign-in or query string.',
+  );
+
+  String get bookFlowOpdsLimit => _text(
+    'bookFlow.opdsLimit',
+    'You can save up to 24 addresses. Remove one to save another.',
+  );
+
+  String get bookFlowOpdsChanged => _text(
+    'bookFlow.opdsChanged',
+    'Saved addresses changed. Review the refreshed list and try again.',
+  );
+
+  String get bookFlowOpdsUnsupported => _text(
+    'bookFlow.opdsUnsupported',
+    'This version cannot save catalog addresses.',
+  );
+
+  String get bookFlowOpdsStorage => _text(
+    'bookFlow.opdsStorage',
+    'Could not access saved addresses. Retry to reload the list.',
+  );
+
   String get bookFlowOpdsFormat =>
       _text('bookFlow.opdsFormat', 'File format');
 
