@@ -1136,8 +1136,9 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
           }
         }),
       );
-      if (choice == null || !_current(revision)) return;
-      _setField(field, choice < 0 ? null : options[choice]);
+      if (choice == null || !_current(revision) || !identical(options, _options[field]) ||
+          choice < -1 || choice >= options.length) return;
+      _setField(field, choice == -1 ? null : options[choice]);
     }, refresh: interrupted);
     if (!interrupted && issued == _revision && _current(_revision)) {
       _pollTransfers();

@@ -62,7 +62,7 @@ bool _sameShelfRows(List<MediaFile>? old, List<MediaFile> next) {
   return true;
 }
 
-class _ShelfFieldPicker extends StatelessWidget {
+class _ShelfFieldPicker extends StatefulWidget {
   const _ShelfFieldPicker(this.field, this.options, this.selected, this.onRoute);
   final _ShelfField field;
   final List<Object> options;
@@ -70,27 +70,129 @@ class _ShelfFieldPicker extends StatelessWidget {
   final ValueChanged<ModalRoute<dynamic>?> onRoute;
 
   @override
-  Widget build(BuildContext context) {
-    onRoute(ModalRoute.of(context));
+  State<_ShelfFieldPicker> createState() => _ShelfFieldPickerState();
+}
+
+class _ShelfFieldPickerState extends State<_ShelfFieldPicker> {
+  final _search = TextEditingController();
+  Locale? _locale;
+  List<String> _keys = const [];
+  List<int>? _matches;
+
+  bool get _searchable => widget.options.length >= 6;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.onRoute(ModalRoute.of(context));
     final s = context.l10n;
+    if (!_searchable || _locale == s.locale) return;
+    _locale = s.locale;
+    // Only index this sheet's distinct choices. Accept both the localized
+    // season label and a season number typed on a Latin keyboard.
+    _keys = [
+      for (final option in widget.options)
+        [
+          widget.field.display(s, option),
+          if (option is int) option.toString(),
+        ].join(' ').toLowerCase(),
+    ];
+    _filter();
+  }
+
+  void _filter() {
+    final query = _search.text.trim().toLowerCase();
+    final terms = query.split(RegExp(r'\s+'));
+    _matches = query.isEmpty ? null : [
+      for (final (slot, text) in _keys.indexed)
+        if (terms.every(text.contains)) slot,
+    ];
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Widget _header(AppStrings s) {
+    final selected = widget.selected;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          title: Text(widget.field.label(s), style: Theme.of(context).textTheme.titleLarge),
+          subtitle: !_searchable || selected == null ? null : Text(
+            s.readerOptionValue(s.offlineCurrentSelection,
+                '\u2068${widget.field.display(s, selected)}\u2069'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: const CloseButton(),
+        ),
+        if (_searchable)
+          TextField(
+            controller: _search,
+            maxLength: 100,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(_filter),
+            onTapOutside: (_) => FocusScope.of(context).unfocus(),
+            decoration: InputDecoration(
+              isDense: true,
+              counterText: '',
+              labelText: s.search,
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _search.text.isEmpty ? null : IconButton(
+                tooltip: s.clearSearch,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  _search.clear();
+                  setState(_filter);
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final matches = _matches;
+    final count = matches?.length ?? widget.options.length;
     return ListView.builder(
       padding: Space.sheet,
       shrinkWrap: true,
-      itemCount: options.length + 2,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: 2 + (count == 0 ? 1 : count),
       itemBuilder: (context, index) {
-        if (index == 0) {
-          return ListTile(
-            title: Text(field.label(s), style: Theme.of(context).textTheme.titleLarge),
-            trailing: const CloseButton(),
+        if (index == 0) return _header(s);
+        if (index == 2 && count == 0) {
+          return Semantics(
+            liveRegion: true,
+            child: Text(s.noMatchesFound, textAlign: TextAlign.center),
           );
         }
-        final value = index == 1 ? null : options[index - 2];
-        final active = selected == value;
+        // All always returns -1. Every other row returns its original slot.
+        final slot = index == 1 ? -1 : matches?[index - 2] ?? index - 2;
+        final value = slot < 0 ? null : widget.options[slot];
+        final active = widget.selected == value;
+        final label = value == null ? s.all : widget.field.display(s, value);
         return ListTile(
-          title: Text(value == null ? s.all : field.display(s, value)),
+          key: ValueKey(slot),
+          title: Tooltip(
+            message: label,
+            excludeFromSemantics: true,
+            child: MetadataLabel(label, maxLines: 3),
+          ),
           selected: active,
           trailing: active ? const Icon(Icons.check_rounded) : null,
-          onTap: () => Navigator.pop(context, index - 2),
+          onTap: () {
+            if (ModalRoute.isCurrentOf(context) == true && identical(matches, _matches)) {
+              Navigator.pop(context, slot);
+            }
+          },
         );
       },
     );
