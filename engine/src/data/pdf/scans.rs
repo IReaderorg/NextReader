@@ -35,7 +35,7 @@ fn filter<'a>(doc: &'a Document, stream: &'a Stream) -> Result<Option<&'a [u8]>,
         return Err(LIMIT.into());
     }
     let dict = &stream.dict;
-    exclude(dict, &[b"F", b"FFilter", b"FDecodeParms", b"DecodeParms", b"DP"])?;
+    exclude(dict, &[b"F", b"FFilter", b"FDecodeParms", b"DP"])?;
     if dict.has(b"Length")
         && get(doc, dict, b"Length")?.as_i64().map_err(|_| INVALID)? != stream.content.len() as i64
     {
@@ -70,7 +70,7 @@ fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>
     let stream = single(doc, get(doc, page, b"Contents")?)?
         .as_stream()
         .map_err(|_| INVALID)?;
-    exclude(&stream.dict, &[b"OC", b"Subtype"])?;
+    exclude(&stream.dict, &[b"OC", b"Subtype", b"DecodeParms"])?;
     if stream.content.len() > MAX_COMMANDS {
         return Err(LIMIT.into());
     }
@@ -246,9 +246,89 @@ fn frame(data: &[u8], width: u32, height: u32, components: u8) -> Result<(), Str
     Err(LIMIT.into())
 }
 
+// Only one Flate image filter may declare prediction. Compare PDF defaults
+// as well as explicit values against the validated image, never allocate
+// from an independently supplied column or component count.
+fn png_predictor(
+    doc: &Document,
+    dict: &Dictionary,
+    width: u32,
+    components: u8,
+    bits: u8,
+) -> Result<(), String> {
+    let params = get(doc, dict, b"DecodeParms")?;
+    if matches!(params, Object::Array(_)) != matches!(get(doc, dict, b"Filter")?, Object::Array(_)) {
+        return Err(UNSUPPORTED_SCAN.into());
+    }
+    let params = single(doc, params)?.as_dict().map_err(|_| UNSUPPORTED_SCAN)?;
+    let value = |key: &[u8], default: i64| -> Result<i64, String> {
+        if !params.has(key) {
+            return Ok(default);
+        }
+        get(doc, params, key)?.as_i64().map_err(|_| INVALID.into())
+    };
+    if params.iter().any(|(k, _)| {
+        !matches!(k.as_slice(), b"Predictor" | b"Colors" | b"BitsPerComponent" | b"Columns")
+    }) || !(10..=15).contains(&value(b"Predictor", 1)?)
+        || value(b"Colors", 1)? != i64::from(components)
+        || value(b"BitsPerComponent", 8)? != i64::from(bits)
+        || value(b"Columns", 1)? != i64::from(width)
+    {
+        return Err(UNSUPPORTED_SCAN.into());
+    }
+    Ok(())
+}
+
+fn paeth(left: u8, up: u8, diagonal: u8) -> u8 {
+    let estimate = i16::from(left) + i16::from(up) - i16::from(diagonal);
+    let distance = |v: u8| (estimate - i16::from(v)).abs();
+    let (a, b, c) = (distance(left), distance(up), distance(diagonal));
+    if a <= b && a <= c {
+        left
+    } else if b <= c {
+        up
+    } else {
+        diagonal
+    }
+}
+
+// Each row declares its own PNG filter. Compact forward over the tags,
+// keeping the previous decoded row available without another page buffer.
+fn png_rows(data: &mut Vec<u8>, stride: usize, step: usize) -> Result<(), String> {
+    let rows = data.len() / (stride + 1);
+    for y in 0..rows {
+        let out = y * stride;
+        let src = out + y;
+        let filter = data[src];
+        if filter == 0 {
+            data.copy_within(src + 1..src + 1 + stride, out);
+            continue;
+        }
+        for x in 0..stride {
+            let i = out + x;
+            let left = if x < step { 0 } else { data[i - step] };
+            let up = if y == 0 { 0 } else { data[i - stride] };
+            let prediction = match filter {
+                1 => left,
+                2 => up,
+                3 => ((u16::from(left) + u16::from(up)) / 2) as u8,
+                4 => {
+                    let diagonal = if y == 0 || x < step { 0 } else { data[i - stride - step] };
+                    paeth(left, up, diagonal)
+                }
+                _ => return Err(INVALID.into()),
+            };
+            data[i] = data[src + 1 + x].wrapping_add(prediction);
+        }
+    }
+    data.truncate(rows * stride);
+    Ok(())
+}
+
 fn samples(
     input: &[u8],
     compressed: bool,
+    predicted: bool,
     width: u32,
     height: u32,
     components: u8,
@@ -261,8 +341,12 @@ fn samples(
     }
     let stride = (width as usize * usize::from(components) * usize::from(bits)).div_ceil(8);
     let expected = stride * height as usize;
+    let encoded = (stride + usize::from(predicted))
+        .checked_mul(height as usize)
+        .filter(|&bytes| bytes <= MAX_STREAM)
+        .ok_or(LIMIT)?;
     let mut pixels = if compressed {
-        inflate(input, expected)?
+        inflate(input, encoded)?
     } else if input.len() == expected {
         let mut pixels = Vec::with_capacity(size as usize);
         pixels.extend_from_slice(input);
@@ -272,8 +356,13 @@ fn samples(
     };
     // Rows start on byte boundaries. Only the final byte of a row may
     // contain padding, and even a single extra byte is invalid.
-    if pixels.len() != expected {
+    if pixels.len() != encoded {
         return Err(INVALID.into());
+    }
+    if predicted {
+        // RGB is always 8-bit. For packed grayscale the left neighbor is
+        // the previous complete byte, including any padding in the row above.
+        png_rows(&mut pixels, stride, usize::from(components))?;
     }
     if bits < 8 {
         // Only DeviceGray reaches this path. Expand backwards in the same
@@ -362,6 +451,13 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     if height > 4096 || !cover::page_dimensions(width, height) {
         return Err(LIMIT.into());
     }
+    let predicted = dict.has(b"DecodeParms");
+    if predicted {
+        if !matches!(encoding, Some(b"FlateDecode")) {
+            return Err(UNSUPPORTED_SCAN.into());
+        }
+        png_predictor(doc, dict, width, components, bits)?;
+    }
     let raster = match encoding {
         Some(b"DCTDecode") => {
             frame(&image.content, width, height, components)?;
@@ -370,6 +466,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
         None | Some(b"FlateDecode") => ScanRaster::Pixels(samples(
             &image.content,
             encoding.is_some(),
+            predicted,
             width,
             height,
             components,
