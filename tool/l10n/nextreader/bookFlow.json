@@ -911,6 +911,48 @@
     "fa": "برای رد کردن فایل‌ها، علامت انتخاب آن‌ها را بردارید. تا وقتی این پنجره باز است، می‌توانید درون‌ریزی را از همین‌جا ادامه دهید.",
     "ar": "ألغِ تحديد الملفات التي تريد تخطيها. يمكنك استئناف الاستيراد من هنا ما دام مربع الحوار مفتوحًا."
   },
+  "bookFlow.findFile": {
+    "en": "Filter remaining files",
+    "es": "Filtrar archivos pendientes",
+    "fa": "فیلتر فایل‌های باقی‌مانده",
+    "ar": "تصفية الملفات المتبقية"
+  },
+  "bookFlow.importMatches": {
+    "en": "Shown: {0} · Selected outside these results: {1}",
+    "es": "Visibles: {0} · Seleccionados fuera de estos resultados: {1}",
+    "fa": "نمایش داده‌شده: {0} · انتخاب‌شده خارج از این نتایج: {1}",
+    "ar": "المعروض: {0} · المحدّد خارج هذه النتائج: {1}"
+  },
+  "bookFlow.keepShown": {
+    "en": "Keep all shown",
+    "es": "Incluir los visibles",
+    "fa": "نگه داشتن همهٔ موارد نمایان",
+    "ar": "إبقاء كل المعروض"
+  },
+  "bookFlow.skipShown": {
+    "en": "Skip all shown",
+    "es": "Omitir los visibles",
+    "fa": "رد کردن همهٔ موارد نمایان",
+    "ar": "تخطي كل المعروض"
+  },
+  "bookFlow.nextFile": {
+    "en": "Next",
+    "es": "Siguiente",
+    "fa": "بعدی",
+    "ar": "التالي"
+  },
+  "bookFlow.importNext": {
+    "en": "Import next: {0}",
+    "es": "Importar a continuación: {0}",
+    "fa": "درون‌ریزی بعدی: {0}",
+    "ar": "استيراد التالي: {0}"
+  },
+  "bookFlow.resumeImports": {
+    "en": "Resume ({0})",
+    "es": "Reanudar ({0})",
+    "fa": "ادامه ({0})",
+    "ar": "استئناف ({0})"
+  },
   "bookFlow.importSkipped": {
     "en": "Skipped",
     "es": "Omitidos",

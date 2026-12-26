@@ -795,6 +795,27 @@ extension BookFlowStrings on AppStrings {
   String get bookFlowImportSkipped =>
       _text('bookFlow.importSkipped', 'Skipped');
 
+  String get bookFlowFindFile =>
+      _text('bookFlow.findFile', 'Filter remaining files');
+
+  String bookFlowImportMatches(int shown, int hidden) => _text(
+    'bookFlow.importMatches',
+    'Shown: {0} · Selected outside these results: {1}',
+    [formatNumber(shown), formatNumber(hidden)],
+  );
+
+  String get bookFlowKeepShown => _text('bookFlow.keepShown', 'Keep all shown');
+
+  String get bookFlowSkipShown => _text('bookFlow.skipShown', 'Skip all shown');
+
+  String get bookFlowNextFile => _text('bookFlow.nextFile', 'Next');
+
+  String bookFlowImportNext(String file) =>
+      _text('bookFlow.importNext', 'Import next: {0}', [file]);
+
+  String bookFlowResumeImports(int count) =>
+      _text('bookFlow.resumeImports', 'Resume ({0})', [formatNumber(count)]);
+
   String get bookFlowSeries => _text('bookFlow.series', 'Series');
 
   String get bookFlowPublisher => _text('bookFlow.publisher', 'Publisher');

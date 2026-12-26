@@ -82,6 +82,9 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   final _skipped = <({int index, String? name})>[];
   final _omit = <int>{};
   final _bookIds = <int>{};
+  // Positions measure progress. Picker indices identify one-shot documents.
+  late final _order = List<int>.generate(widget.selection.count, (i) => i);
+  int? _priority;
   _ImportPhase _phase = _ImportPhase.running;
   int _next = 0;
   bool _working = false;
@@ -145,17 +148,56 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   }
 
   void _resume() {
-    if (!_paused || !_interactive || _working) return;
+    if (!_paused || !_interactive || _working || _omit.length == _order.length - _next) return;
+    final priority = _priority;
+    if (priority != null) {
+      final position = _order.indexOf(priority, _next);
+      if (position > _next && !_omit.contains(priority)) {
+        _order.insert(_next, _order.removeAt(position));
+      }
+      _priority = null;
+    }
     setState(() => _phase = _ImportPhase.running);
     _launch();
   }
 
+  Widget _pending() {
+    final start = _next;
+    final priority = _priority;
+    final remaining = [
+      ?priority,
+      for (final index in _order.skip(start))
+        if (index != priority) index,
+    ];
+    bool current() => _paused && !_working && _interactive && start == _next;
+    return _PendingReview(
+      remaining: remaining,
+      omitted: _omit,
+      name: _name,
+      onInclude: (indices, include) {
+        if (!current()) return;
+        setState(() {
+          if (include) {
+            _omit.removeAll(indices);
+          } else {
+            _omit.addAll(indices);
+            if (_omit.contains(_priority)) _priority = null;
+          }
+        });
+      },
+      onNext: (index) {
+        if (!current() || !remaining.contains(index) || _omit.contains(index)) return;
+        setState(() => _priority = index);
+      },
+    );
+  }
+
+  static final _unsafeName = RegExp(r'[/\\:\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]');
+
   String? _name(int index) {
     try {
       final name = widget.selection.displayName(index)?.trim();
-      if (name == null || name.isEmpty || name.contains('/') ||
-          name.contains('\\') || name.contains(':') || name.contains('\n') ||
-          name.contains('\r')) return null;
+      if (name == null || name.isEmpty || _unsafeName.hasMatch(name)) return null;
       return name;
     } catch (_) {
       return null;
@@ -171,7 +213,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
         setState(() => _phase = _ImportPhase.paused);
         return;
       }
-      final index = _next;
+      final index = _order[_next];
       final name = _name(index);
       if (_omit.remove(index)) {
         _skipped.add((index: index, name: name));
@@ -210,7 +252,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
       }
     }
     if (_current) {
-      for (var index = _next; index < selection.count; index++) {
+      for (final index in _order.skip(_next)) {
         _skipped.add((index: index, name: _name(index)));
       }
     }
@@ -336,33 +378,17 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                 ),
               ),
               if (running && visible) LoadingBar(value: _next / total),
-              if (visible)
+              if (visible && _paused)
+                Flexible(child: _pending())
+              else if (visible)
                 Flexible(
                 child: ListView.builder(
-                  key: ValueKey(_paused ? 'pending' : running ? 'running' : 'summary'),
+                  key: ValueKey(running ? 'running' : 'summary'),
                   shrinkWrap: running,
-                  itemCount: 1 + (_paused ? remaining : running ? 0 : completed + skipped),
+                  itemCount: 1 + (running ? 0 : completed + skipped),
                   itemBuilder: (context, index) {
                     if (index > 0) {
                       if (!_interactive) return const SizedBox.shrink();
-                      if (_paused) {
-                        final file = _next + index - 1;
-                        return _PendingDocument(
-                          index: file,
-                          name: _name(file),
-                          included: !_omit.contains(file),
-                          onChanged: (include) {
-                            if (!_paused || !_interactive || file < _next) return;
-                            setState(() {
-                              if (include) {
-                                _omit.remove(file);
-                              } else {
-                                _omit.add(file);
-                              }
-                            });
-                          },
-                        );
-                      }
                       return _row(context, index - 1);
                     }
                     return Padding(
@@ -372,14 +398,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (_paused) ...[
-                              Text(
-                                s.bookFlowImportRemaining(included, remaining),
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: Space.xs),
-                              Text(s.bookFlowImportChoose),
-                            ] else if (running)
+                            if (running)
                               Text(
                                 _stopping || remaining == 0
                                     ? s.appHomeImportStopping
@@ -438,7 +457,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                       ),
                       FilledButton(
                         onPressed: included > 0 ? _resume : null,
-                        child: Text(s.resume),
+                        child: Text(remaining > 1 ? s.bookFlowResumeImports(included) : s.resume),
                       ),
                     ] else if (visible && !_stopping && remaining > 1) ...[
                       TextButton(
