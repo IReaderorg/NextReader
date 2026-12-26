@@ -170,7 +170,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               ? SourceMessage(
                   sourceMessage(s, snapshot.error),
                   retry: SourceFailure.reason(snapshot.error).canRetry
-                      ? () => setState(() => _ready = _load())
+                      ? () => setState(() {
+                          _ready = _load();
+                        })
                       : null,
                 )
               : !ready

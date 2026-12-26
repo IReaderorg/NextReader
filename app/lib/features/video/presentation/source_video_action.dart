@@ -126,7 +126,10 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         : null;
     _selection = _load(registry);
     _changes = registry?.changes.listen((_) {
-      if (mounted) setState(() => _selection = _load(registry));
+      if (!mounted || !identical(registry, _registry)) return;
+      setState(() {
+        _selection = _load(registry);
+      });
     });
   }
 

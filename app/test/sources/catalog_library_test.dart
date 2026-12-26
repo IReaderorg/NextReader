@@ -380,8 +380,13 @@ void main() {
       final search = find.text(labels.sourceHubSearchAll);
       await tapVisible(tester, title);
       expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
-        book.title,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SelectableText && widget.data == book.title,
+          ),
+        ),
+        findsOneWidget,
       );
       expect(search, findsOneWidget);
       await tapVisible(tester, search);

@@ -449,7 +449,9 @@ class _ToolPageState extends State<_ToolPage> {
                           ? failure.issue.message(s)
                           : s.pluginToolFailed,
                       action: TextButton(
-                        onPressed: () => setState(() => _info = _load()),
+                        onPressed: () => setState(() {
+                          _info = _load();
+                        }),
                         child: Text(s.retry),
                       ),
                     );

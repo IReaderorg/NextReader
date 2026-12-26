@@ -44,6 +44,7 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   bool failLoad = false;
   Future<void>? pendingInstall;
   final requests = <String>[];
+  final fetches = <Uri>[];
 
   @override
   Future<List<InstalledSource>> load() async {
@@ -72,9 +73,11 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   }
 
   @override
-  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async =>
-      index ??
-      const WasmRepoIndex(repoVersion: 1, name: 'Test Repo', sources: []);
+  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
+    fetches.add(url);
+    return index ??
+        const WasmRepoIndex(repoVersion: 1, name: 'Test Repo', sources: []);
+  }
 
   @override
   Future<LocalWasmPreview> inspectLocalWasm(Uint8List bytes) =>
@@ -155,6 +158,33 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   ) async {}
 }
 
+Future<void> _approveRefresh(
+  WidgetTester tester,
+  _FakeBackend backend,
+  Uri repository,
+) async {
+  final labels = tester.element(find.byType(AvailableSourcesView)).l10n;
+  expect(backend.fetches, isEmpty);
+  await tester.tap(find.byTooltip(labels.sourceInstallRefresh));
+  await tester.pumpAndSettle();
+  final dialog = find.byType(AlertDialog);
+  expect(
+    find.descendant(
+      of: dialog,
+      matching: find.textContaining(repository.origin),
+    ),
+    findsOneWidget,
+  );
+  expect(backend.fetches, isEmpty);
+  expect(backend.icons, isEmpty);
+  expect(backend.requests, isEmpty);
+  await tester.tap(
+    find.descendant(of: dialog, matching: find.text(labels.refresh)),
+  );
+  await tester.pumpAndSettle();
+  expect(backend.fetches, [repository]);
+}
+
 Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
   WidgetTester tester,
 ) async {
@@ -223,6 +253,7 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
     ),
   );
   await tester.pumpAndSettle();
+  await _approveRefresh(tester, backend, repo);
   return (backend, registry, updates);
 }
 
@@ -256,6 +287,22 @@ void main() {
       expect(backend.requests, [updates.first.id]);
       expect(find.text('Restricted source'), findsNothing);
       expect(registry.find(updates.first.id)?.source.version, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'restoring adult access cannot revive a stale batch approval',
+    (tester) async {
+      final (backend, registry, _) = await _mountUpdates(tester);
+      await tester.tap(find.text('Update all (2)'));
+      await tester.pumpAndSettle();
+      registry.restrictAdult(true);
+      registry.restrictAdult(false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve & update all'));
+      await tester.pumpAndSettle();
+      expect(backend.requests, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
@@ -403,6 +450,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(reportedCount, 0);
+      await _approveRefresh(tester, backend, repoUri);
       expect(reportedCount, 2);
       expect(find.text('Updates available'), findsOneWidget);
       expect(find.text('Update'), findsWidgets);

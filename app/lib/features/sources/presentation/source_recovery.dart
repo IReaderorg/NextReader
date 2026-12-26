@@ -198,7 +198,11 @@ class SourceRecovery extends StatelessWidget {
         SourceIssue.timeout => Icons.schedule_rounded,
         _ => Icons.info_outline_rounded,
       },
-      retry: issue.canRetry ? _retry(context) : null,
+      // Re-fetch a truncated catalog only for the selected source. Keep it
+      // out of the shared retry policy for multi-source searches.
+      retry: issue.canRetry || issue == SourceIssue.catalogLimit
+          ? _retry(context)
+          : null,
       action: _action(context),
     );
   }

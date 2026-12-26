@@ -159,7 +159,10 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
         : null;
     _selection = _load(registry, ++_revision);
     _changes = registry?.changes.listen((_) {
-      if (mounted) setState(() => _selection = _load(registry, ++_revision));
+      if (!mounted || !identical(registry, _registry)) return;
+      setState(() {
+        _selection = _load(registry, ++_revision);
+      });
     });
   }
 

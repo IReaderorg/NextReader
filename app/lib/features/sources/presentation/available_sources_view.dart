@@ -247,16 +247,23 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final previous = {
-      for (final item in updates) item.entry.id: _registry.find(item.entry.id),
+      for (final item in updates) item.entry: _registry.find(item.entry.id),
     };
     bool active() =>
         mounted &&
         generation == _generation &&
         security?.sealed != true &&
         security?.coverSession == session &&
-        previous.entries.every(
-          (e) => identical(e.value, _registry.find(e.key)),
-        );
+        previous.entries.every((e) {
+          // A lock hides a legacy entry already reviewed in the batch.
+          // _apply skips it while locked. If visible again it must still
+          // match the reviewed installation, like every other update.
+          if (e.key.release == null &&
+              !_registry.allows(e.key.requiresAdultAccess)) {
+            return true;
+          }
+          return identical(e.value, _registry.find(e.key.id));
+        });
     final legacy = [
       for (final item in updates)
         if (item.entry.release == null) item.entry,
