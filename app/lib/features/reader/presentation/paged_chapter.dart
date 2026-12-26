@@ -6,14 +6,21 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderComparison;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
+import '../domain/bilingual.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
 import 'pagination.dart';
 
+part 'bilingual_paging.dart';
+
 typedef PageProgress = ({int page, int count, double fraction});
 typedef _Measure = ({
   String text,
+  BilingualRows? rows,
+  TextStyle? caption,
   ChapterIllustrations? pictures,
   TextStyle style,
   double spacing,
@@ -29,6 +36,8 @@ typedef _Measure = ({
 bool _sameLayout(_Measure previous, _Measure next) =>
     previous == next ||
     (previous.size == next.size &&
+        previous.rows == next.rows &&
+        previous.caption == next.caption &&
         previous.spacing == next.spacing &&
         previous.paragraphIndent == next.paragraphIndent &&
         previous.bionic == next.bionic &&
@@ -47,15 +56,20 @@ class PagedChapter extends StatefulWidget {
     super.key,
     required this.content,
     this.pictures,
+    this.rows,
+    this.buildPairPage,
     required this.initialFraction,
     required this.transitions,
     required this.onProgress,
     this.onPartialProgress,
     this.canTurn,
     required this.onBoundary,
-  });
+  }) : assert((rows == null) == (buildPairPage == null)),
+       assert(rows == null || pictures == null);
   final ChapterBody content;
   final ChapterIllustrations? pictures;
+  final BilingualRows? rows;
+  final Widget Function(BuildContext, BilingualPage)? buildPairPage;
   final double initialFraction;
   final bool transitions;
   final ValueChanged<PageProgress> onProgress;
@@ -70,9 +84,9 @@ class PagedChapter extends StatefulWidget {
 
 class PagedChapterState extends State<PagedChapter> {
   _Measure? _measure;
-  (_Measure, ChapterPages)? _previous;
-  Future<ChapterPages>? _layout;
-  ChapterPages? _pages;
+  (_Measure, _PageLayout)? _previous;
+  Future<_PageLayout>? _layout;
+  _PageLayout? _pages;
   PageController? _controller;
   int _page = 0;
   int? _offset, _picture;
@@ -90,6 +104,7 @@ class PagedChapterState extends State<PagedChapter> {
   int _turnRevision = 0;
 
   int? get _followOffset {
+    if (widget.rows != null) return null;
     final content = widget.content;
     final focus = content.focus;
     if (!content.followFocus || focus == null || !focus.isValid ||
@@ -136,9 +151,9 @@ class PagedChapterState extends State<PagedChapter> {
     if (!_pendingSeek) return;
     _pendingSeek = false;
     final pages = _controller == null ? null : _pages;
-    _offset = pages?.range(_page).start;
-    _picture = pages?.imageAt(_page);
-    _anchor = widget.initialFraction;
+    _offset = pages?.prose?.range(_page).start;
+    _picture = pages?.prose?.imageAt(_page);
+    _anchor = pages?.pairs?[_page].fraction ?? widget.initialFraction;
   }
 
   @override
@@ -179,22 +194,22 @@ class PagedChapterState extends State<PagedChapter> {
     if (pages == null || page >= pages.count || _jumping) return;
     if (!reflow && (_pendingSeek || widget.canTurn?.call() == false)) return;
     _page = page;
-    final start = pages.range(page).start;
+    final start = pages.prose?.range(page).start;
     // Keep the exact anchor through repeated toolbar, font and viewport changes.
     // Only an intentional page turn should replace it with a new page boundary.
     if (!reflow) {
       _pendingSeek = false;
       _anchor = null;
       _offset = start;
-      _picture = pages.imageAt(page);
+      _picture = pages.prose?.imageAt(page);
     }
     final fraction = _anchor ??= pages.complete && pages.count == 1
         ? widget.initialFraction
         : widget.pictures != null
-        ? pages.illustratedFraction(page)
+        ? pages.prose!.illustratedFraction(page)
         : pages.complete && page == pages.count - 1
         ? 1.0
-        : start / widget.content.text.length;
+        : pages.pairs?[page].fraction ?? start! / widget.content.text.length;
     if (!pages.complete) {
       widget.onPartialProgress?.call(fraction);
       if (_shownCount < pages.count && _page + 2 >= _shownCount) {
@@ -205,7 +220,9 @@ class PagedChapterState extends State<PagedChapter> {
     widget.onProgress((page: page, count: pages.count, fraction: fraction));
   }
 
-  int? _target(ChapterPages pages) {
+  int? _target(_PageLayout layout) {
+    final pages = layout.prose;
+    if (pages == null) return layout.pairAt(_anchor ?? widget.initialFraction);
     if (_picture case final ordinal?) {
       return pages.includesImage(ordinal) ? pages.pageForImage(ordinal) : null;
     }
@@ -348,6 +365,7 @@ class PagedChapterState extends State<PagedChapter> {
     if (previous != null && _sameLayout(previous, measure)) return;
     final pages = _pages;
     final sameContent = previous != null &&
+        previous.rows == measure.rows &&
         previous.text == measure.text && previous.pictures == measure.pictures;
     final cached = _previous;
     final reuse = sameContent && cached != null && _sameLayout(cached.$1, measure)
@@ -392,11 +410,11 @@ class PagedChapterState extends State<PagedChapter> {
     );
   }
 
-  Future<ChapterPages> _paginate(
+  Future<_PageLayout> _paginate(
     _Measure measure,
     int revision, {
     required bool interrupted,
-    required ChapterPages? reuse,
+    required _PageLayout? reuse,
   }) async {
     if (reuse != null) {
       await Future<void>.value();
@@ -411,7 +429,15 @@ class PagedChapterState extends State<PagedChapter> {
       if (revision != _revision) throw const PaginationCancelled();
     }
     final pictures = measure.pictures;
-    final result = await paginateChapter(
+    bool cancelled() => revision != _revision;
+    if (measure.rows != null) {
+      final result = await _paginatePairs(
+        context, measure, cancelled: cancelled, publish: _publish,
+      );
+      if (!cancelled()) _publish(result);
+      return result;
+    }
+    final result = _PageLayout.single(await paginateChapter(
       text: measure.text,
       imageOffsets: pictures == null
           ? const []
@@ -425,16 +451,16 @@ class PagedChapterState extends State<PagedChapter> {
       scaler: measure.scaler,
       alignment: measure.align,
       locale: measure.locale,
-      cancelled: () => revision != _revision,
+      cancelled: cancelled,
       onPartial: (pages) {
-        if (mounted && revision == _revision) _publish(pages);
+        if (!cancelled()) _publish(_PageLayout.single(pages));
       },
-    );
+    ));
     if (mounted && revision == _revision) _publish(result);
     return result;
   }
 
-  void _publish(ChapterPages pages) {
+  void _publish(_PageLayout pages) {
     final first = _pages == null;
     final opening = _controller == null;
     _pages = pages;
@@ -569,9 +595,13 @@ class PagedChapterState extends State<PagedChapter> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final size = Size(box.maxWidth.clamp(1.0, 680.0), box.maxHeight);
+      final rows = widget.rows;
+      final maxWidth = rows == null ? 680.0 : 1360.0 + Space.lg;
+      final size = Size(box.maxWidth.clamp(1.0, maxWidth), box.maxHeight);
       _arrange((
         text: widget.content.text,
+        rows: rows,
+        caption: rows == null ? null : Theme.of(context).textTheme.labelMedium,
         pictures: widget.pictures,
         style: ChapterBody.styleOf(context),
         spacing: ChapterBody.spacingOf(context),
@@ -580,11 +610,13 @@ class PagedChapterState extends State<PagedChapter> {
         bionic: ChapterBody.bionicOf(context),
         align: ChapterBody.alignmentOf(context),
         size: size,
-        direction: widget.content.directionOf(context),
+        direction: rows == null
+            ? widget.content.directionOf(context)
+            : Directionality.of(context),
         scaler: MediaQuery.textScalerOf(context),
         locale: Localizations.maybeLocaleOf(context),
       ));
-      return FutureBuilder<ChapterPages>(
+      return FutureBuilder<_PageLayout>(
         future: _layout,
         builder: (context, snapshot) {
           if (_controller == null &&
@@ -594,6 +626,15 @@ class PagedChapterState extends State<PagedChapter> {
           if ((snapshot.connectionState == ConnectionState.done &&
                   snapshot.hasError) ||
               _controller == null) {
+            if (rows != null) {
+              return ListView.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) => widget.buildPairPage!(context, (
+                  start: index, end: index + 1, original: null,
+                  translated: null, stacked: true,
+                )),
+              );
+            }
             return SingleChildScrollView(
               child: widget.pictures?.flow(widget.content) ?? widget.content,
             );
@@ -619,7 +660,27 @@ class PagedChapterState extends State<PagedChapter> {
                   if (controller == _controller && page != _page) _changed(page);
                 },
                 itemBuilder: (context, page) {
-                  final image = pages.imageAt(page);
+                  if (pages.pairs case final pairs?) {
+                    final pair = pairs[page].page;
+                    return SingleChildScrollView(
+                      primary: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (pair.stacked)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: Space.sm),
+                              child: Text(
+                                context.l10n.readingFlowPagedBilingualNarrow,
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
+                            ),
+                          widget.buildPairPage!(context, pair),
+                        ],
+                      ),
+                    );
+                  }
+                  final image = pages.prose!.imageAt(page);
                   if (image != null) return widget.pictures!.page(image);
                   // Keep only this window and its neighbors. Controls and
                   // partial page counts need not reshape unchanged prose.
@@ -628,7 +689,7 @@ class PagedChapterState extends State<PagedChapter> {
                     primary: false,
                     child: _windows.putIfAbsent(
                       page,
-                      () => widget.content.window(pages.range(page)),
+                      () => widget.content.window(pages.prose!.range(page)),
                     ),
                   );
                 },

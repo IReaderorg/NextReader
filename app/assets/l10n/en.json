@@ -3251,6 +3251,7 @@
   "readingFlow.noMoreHits": "No more matches. Use Previous to return to earlier results.",
   "readingFlow.filterChapters": "Filter chapters",
   "readingFlow.availableOffline": "Available offline",
+  "readingFlow.pagedBilingualNarrow": "Showing both languages in sequence until there is room for two columns.",
   "readingFlow.findSaved": "Find in saved translation",
   "readingFlow.saveLayout": "Save layout for this book",
   "readingFlow.defaultLayout": "Use default layout",

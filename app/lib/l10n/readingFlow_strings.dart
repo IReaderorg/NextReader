@@ -238,6 +238,10 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.filterChapters', 'Filter chapters');
   String get readingFlowAvailableOffline =>
       _text('readingFlow.availableOffline', 'Available offline');
+  String get readingFlowPagedBilingualNarrow => _text(
+    'readingFlow.pagedBilingualNarrow',
+    'Showing both languages in sequence until there is room for two columns.',
+  );
   String get readingFlowSaveLayout =>
       _text('readingFlow.saveLayout', 'Save layout for this book');
   String get readingFlowDefaultLayout =>

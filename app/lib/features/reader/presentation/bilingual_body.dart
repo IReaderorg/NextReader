@@ -15,7 +15,12 @@ class _SideBySideBilingualBody extends StatelessWidget {
   final ValueChanged<String> onQuote;
   final ReadingPreferences settings;
 
-  Widget _menu(BuildContext context, EditableTextState state, String text) {
+  Widget _menu(
+    BuildContext context,
+    EditableTextState state,
+    String text, {
+    required bool whole,
+  }) {
     final selection = state.textEditingValue.selection;
     if (!settings.readerOptions.selectable ||
         state.textEditingValue.text != text ||
@@ -25,7 +30,7 @@ class _SideBySideBilingualBody extends StatelessWidget {
     final selected = selection.textInside(text);
     final trimmed = selected.trim();
     final translate = settings.readerOptions.paragraphTranslation;
-    final paragraph = translate && text.length <= 4096 ? text.trim() : null;
+    final paragraph = translate && whole && text.length <= 4096 ? text.trim() : null;
     ContextMenuButtonItem action(String label, String passage, {bool quote = false}) =>
         ContextMenuButtonItem(
           label: label,
@@ -61,7 +66,11 @@ class _SideBySideBilingualBody extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _render(context, null);
+
+  Widget page(BuildContext context, BilingualPage page) => _render(context, page);
+
+  Widget _render(BuildContext context, BilingualPage? window) {
     final baseStyle = settings.withReaderShadow(
       DefaultTextStyle.of(context).style.merge(settings.prose),
     );
@@ -80,12 +89,15 @@ class _SideBySideBilingualBody extends StatelessWidget {
       shadows: baseStyle.shadows,
     );
     Widget cell(
-      String text, {
+      String paragraph, {
       required bool original,
       required bool stacked,
       required bool first,
+      required TextRange? range,
     }) {
-      final direction = ChapterBody(text: text).directionOf(context);
+      final direction = ChapterBody(text: paragraph).directionOf(context);
+      final whole = range == null || range.start == 0 && range.end == paragraph.length;
+      final text = range?.textInside(paragraph) ?? paragraph;
       final mark = stacked && !original;
       final label = original ? labels.readingFlowOriginal : labels.translated;
       final prose = selectable
@@ -94,7 +106,8 @@ class _SideBySideBilingualBody extends StatelessWidget {
               style: baseStyle,
               textDirection: direction,
               textAlign: align,
-              contextMenuBuilder: (context, state) => _menu(context, state, text),
+              contextMenuBuilder: (context, state) =>
+                  _menu(context, state, text, whole: whole),
             )
           : Text(
               text,
@@ -143,63 +156,79 @@ class _SideBySideBilingualBody extends StatelessWidget {
 
     Widget row(BuildContext context, int index) {
       final pair = rows[index];
-      return KeyedSubtree(
-        key: ValueKey((rows, index)),
-        child: ReaderTouchSurface(
-          options: settings.readerOptions,
-          onAction: onAction,
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: index == 0 ? 0 : settings.paragraphSpace,
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final column = (width - Space.lg) / 2;
-                final stacked = column < size * 10 ||
-                    pair.original.isEmpty || pair.translated.isEmpty;
-                // Keep both editors in place as the viewport changes. The
-                // wrap follows UI direction, each text follows its own script.
-                return Stack(
+      final first = index == (window?.start ?? 0);
+      final content = Padding(
+        padding: EdgeInsets.only(top: first ? 0 : settings.paragraphSpace),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final column = (width - Space.lg) / 2;
+            final stacked = window?.stacked ??
+                (column < size * 10 || pair.original.isEmpty || pair.translated.isEmpty);
+            Widget? side(bool original) {
+              final text = original ? pair.original : pair.translated;
+              final range = original ? window?.original : window?.translated;
+              final empty = text.isEmpty || range?.isCollapsed == true;
+              // Only a stack can omit a finished side. In a spread its empty
+              // slot keeps the other language in its original column in RTL too.
+              if (empty && stacked) return null;
+              return SizedBox(
+                key: ValueKey(original),
+                width: stacked ? width : column,
+                child: empty ? null : cell(
+                  text,
+                  original: original,
+                  stacked: stacked,
+                  first: first,
+                  range: range,
+                ),
+              );
+            }
+
+            return Stack(
+              children: [
+                Wrap(
+                  spacing: Space.lg,
+                  runSpacing: Space.sm,
                   children: [
-                    Wrap(
-                      spacing: Space.lg,
-                      runSpacing: Space.sm,
-                      children: [
-                        for (final original in const [true, false])
-                          if ((original ? pair.original : pair.translated).isNotEmpty)
-                            SizedBox(
-                              key: ValueKey(original),
-                              width: stacked ? width : column,
-                              child: cell(
-                                original ? pair.original : pair.translated,
-                                original: original,
-                                stacked: stacked,
-                                first: index == 0,
-                              ),
-                            ),
-                      ],
-                    ),
-                    if (!stacked)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: Center(
-                            child: ColoredBox(
-                              color: dividerColor,
-                              child: const SizedBox(
-                                width: 1,
-                                height: double.infinity,
-                              ),
-                            ),
-                          ),
+                    for (final original in const [true, false])
+                      if (side(original) case final panel?) panel,
+                  ],
+                ),
+                if (!stacked)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: ColoredBox(
+                          color: dividerColor,
+                          child: const SizedBox(width: 1, height: double.infinity),
                         ),
                       ),
-                  ],
-                );
-              },
-            ),
-          ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
+      );
+      return KeyedSubtree(
+        key: ValueKey((rows, index, window?.original, window?.translated)),
+        child: window != null
+            ? content
+            : ReaderTouchSurface(
+                options: settings.readerOptions,
+                onAction: onAction,
+                child: content,
+              ),
+      );
+    }
+
+    if (window != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = window.start; i < window.end; i++) row(context, i),
+        ],
       );
     }
 

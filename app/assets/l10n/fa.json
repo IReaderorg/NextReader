@@ -3209,6 +3209,7 @@
   "readingFlow.noMoreHits": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
   "readingFlow.filterChapters": "فیلتر کردن فصل‌ها",
   "readingFlow.availableOffline": "در دسترس آفلاین",
+  "readingFlow.pagedBilingualNarrow": "تا وقتی فضای کافی برای دو ستون نباشد، متن دو زبان پشت سر هم نمایش داده می‌شود.",
   "readingFlow.findSaved": "جستجو در ترجمهٔ ذخیره‌شده",
   "readingFlow.saveLayout": "ذخیرهٔ چیدمان برای این کتاب",
   "readingFlow.defaultLayout": "استفاده از چیدمان پیش‌فرض",

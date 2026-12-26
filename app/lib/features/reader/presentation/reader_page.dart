@@ -738,9 +738,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool get _bilingualMode => _editionChoice == null
       ? widget.settings.bilingualMode
       : _editionChoice != ReaderEdition.translated;
-  BilingualLayout get _effectiveLayout => _paged
-      ? BilingualLayout.interleaved
-      : switch (_editionChoice) {
+  BilingualLayout get _effectiveLayout => switch (_editionChoice) {
           ReaderEdition.sideBySide => BilingualLayout.sideBySide,
           ReaderEdition.interleaved => BilingualLayout.interleaved,
           _ => widget.settings.bilingualLayout,
@@ -803,8 +801,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _chooseEdition(ReaderEdition choice) {
-    if (_edition == null || _viewingImages || _awaitingReveal ||
-        (_paged && choice == ReaderEdition.sideBySide)) return;
+    if (_edition == null || _viewingImages || _awaitingReveal) return;
     if (choice == _visibleEdition &&
         !(choice == ReaderEdition.translated && _bilingualMode)) return;
     _pauseReading();
@@ -2713,7 +2710,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _security?.coverSession, widget.settings.incognito, _paged)),
       title: widget.book.title,
       edition: canChoose ? _visibleEdition : null,
-      allowColumns: !_paged,
       onEditionOpened: _pauseReading,
       onEdition: (choice) {
         if (canChoose && current() && _readerRoute?.isCurrent == true) {
@@ -3175,8 +3171,40 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final columnBody = !active || columns == null
           ? null
           : (_columnBody ??= _buildColumns(columns, shown.title));
+      Widget paginate(ChapterBody content) => PagedChapter(
+        key: _pager,
+        content: content,
+        pictures: columnBody == null ? pictures : null,
+        rows: columnBody?.rows,
+        buildPairPage: columnBody?.page,
+        initialFraction: fraction,
+        transitions: settings.readerOptions.animate,
+        canTurn: () => revision == generation &&
+            _displayActive && _paged && !_viewingImages,
+        onBoundary: (action) {
+          if (revision == generation && _paged && !_viewingImages) {
+            _boundary(action);
+          }
+        },
+        onPartialProgress: (next) {
+          if (!currentEdition() || displayed != shown ||
+              !_paged || _viewingImages) return;
+          _pages.value = null;
+          if (next != null && (_awaitingReveal || next != fraction)) {
+            _record(next);
+          }
+        },
+        onProgress: (progress) {
+          if (!currentEdition() || displayed != shown ||
+              !_paged || _viewingImages) return;
+          _pages.value = progress;
+          _record(progress.fraction);
+        },
+      );
+      // Paired ranges belong to their own cells. They must never become
+      // notebook anchors or search offsets in the original chapter.
       final Widget body = columnBody != null
-          ? const SizedBox.shrink()
+          ? (_paged ? paginate(ChapterBody(text: shown.text)) : const SizedBox.shrink())
           : NotebookBody(
               notebook: widget.library,
               bookId: widget.book.id,
@@ -3200,43 +3228,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               spoken: active && !mixed && shown.text.isNotEmpty
                   ? _paragraphs(shown)
                   : null,
-              compose: !_paged
-                  ? pictures?.flow
-                  : (content) => PagedChapter(
-                      key: _pager,
-                      content: content,
-                      pictures: pictures,
-                      initialFraction: fraction,
-                      transitions: settings.readerOptions.animate,
-                      canTurn: () => revision == generation &&
-                          _displayActive && _paged && !_viewingImages,
-                      onBoundary: (action) {
-                        if (revision == generation && _paged && !_viewingImages) {
-                          _boundary(action);
-                        }
-                      },
-                      onPartialProgress: (next) {
-                        if (!currentEdition() || displayed != shown ||
-                            !_paged || _viewingImages) {
-                          return;
-                        }
-                        _pages.value = null;
-                        if (next != null && (_awaitingReveal || next != fraction)) {
-                          _record(next);
-                        }
-                      },
-                      onProgress: (progress) {
-                        if (!currentEdition() || displayed != shown ||
-                            !_paged || _viewingImages) {
-                          return;
-                        }
-                        _pages.value = progress;
-                        _record(progress.fraction);
-                      },
-                    ),
+              compose: _paged ? paginate : pictures?.flow,
             );
       return ReaderChapter(
-        sliverBody: columnBody,
+        sliverBody: _paged ? null : columnBody,
         title: shown.title,
         index: data.index,
         count: marks.length,
@@ -3378,7 +3373,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: BoxConstraints(maxWidth: _paged && columns != null ? 1440 : 720),
         child: _paged ? section(anchor) : flow(),
       ),
     );

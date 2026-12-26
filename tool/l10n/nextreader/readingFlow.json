@@ -425,6 +425,12 @@
     "fa": "در دسترس آفلاین",
     "ar": "متاح دون اتصال"
   },
+  "readingFlow.pagedBilingualNarrow": {
+    "en": "Showing both languages in sequence until there is room for two columns.",
+    "es": "Los dos idiomas se muestran uno tras otro hasta que haya espacio para dos columnas.",
+    "fa": "تا وقتی فضای کافی برای دو ستون نباشد، متن دو زبان پشت سر هم نمایش داده می‌شود.",
+    "ar": "يُعرض النص باللغتين تباعًا حتى تتوفر مساحة لعمودين."
+  },
   "readingFlow.findSaved": {
     "en": "Find in saved translation",
     "es": "Buscar en la traducción guardada",
