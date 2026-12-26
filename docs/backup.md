@@ -121,9 +121,12 @@ Opening a restored title may require installing its provider and approving acces
 **Clear all books** requires saving a full backup including covers, selecting
 that same file and confirming the current counts. The engine rejects changed
 or incomplete snapshots and protected work. It also checks that the archive
-can reconstruct the removed data before committing the change. Categories,
-settings, account credentials and unrelated statistics remain. This action
-does not permanently erase a database or delete cloud data.
+can reconstruct the portable data before committing the change. Clearing
+the library also removes per-book update policies and image layouts. The
+backup cannot restore those two device preferences. If either changes
+during review, the app requires a new confirmation. Categories, general
+app settings, account credentials and unrelated statistics remain. This
+action does not permanently erase a database or delete cloud data.
 
 ## Reviewing and merging
 

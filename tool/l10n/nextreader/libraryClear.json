@@ -54,16 +54,16 @@
     "ar": "الكتب: {0}\nمنها كتب مؤرشفة: {1}\nالفصول: {2}"
   },
   "libraryClear.remove": {
-    "en": "Permanently remove all books, including archived books, chapters and saved copies, plus linked history, progress, notes, annotations, bookmarks, reviews, translations, pins and category assignments.",
-    "es": "Borra permanentemente todos los libros, incluidos los archivados, los capítulos y copias guardadas, junto con el historial, progreso, notas, anotaciones, marcadores, reseñas, traducciones, fijaciones y asignaciones de categorías vinculados.",
-    "fa": "همهٔ کتاب‌ها از جمله موارد بایگانی‌شده، فصل‌ها و نسخه‌های ذخیره‌شده به همراه تاریخچه، پیشرفت، یادداشت‌ها، حاشیه‌نویسی‌ها، نشانک‌ها، نقدها، ترجمه‌ها، سنجاق‌ها و انتساب‌های دسته‌ها برای همیشه حذف می‌شوند.",
-    "ar": "سيُحذف نهائيًا كل الكتب بما فيها المؤرشفة والفصول والنسخ المحفوظة وما يرتبط بها من سجل وتقدم وملاحظات وتعليقات وإشارات مرجعية ومراجعات وترجمات وتثبيتات وتعيينات للفئات."
+    "en": "Permanently remove all books, including archived books, chapters and saved copies, plus linked history, progress, notes, annotations, bookmarks, reviews, translations, pins and category assignments. This also deletes each book’s update and image layout settings. The backup cannot restore them.",
+    "es": "Borra permanentemente todos los libros, incluidos los archivados, los capítulos y copias guardadas, junto con el historial, progreso, notas, anotaciones, marcadores, reseñas, traducciones, fijaciones y asignaciones de categorías vinculados. También se borran los ajustes de actualización y de visualización de imágenes de cada libro. La copia de seguridad no puede recuperarlos.",
+    "fa": "همهٔ کتاب‌ها از جمله موارد بایگانی‌شده، فصل‌ها و نسخه‌های ذخیره‌شده به همراه تاریخچه، پیشرفت، یادداشت‌ها، حاشیه‌نویسی‌ها، نشانک‌ها، نقدها، ترجمه‌ها، سنجاق‌ها و انتساب‌های دسته‌ها برای همیشه حذف می‌شوند. تنظیمات به‌روزرسانی و چیدمان تصاویر هر کتاب نیز حذف می‌شوند و با نسخهٔ پشتیبان قابل بازیابی نیستند.",
+    "ar": "سيُحذف نهائيًا كل الكتب بما فيها المؤرشفة والفصول والنسخ المحفوظة وما يرتبط بها من سجل وتقدم وملاحظات وتعليقات وإشارات مرجعية ومراجعات وترجمات وتثبيتات وتعيينات للفئات. تُحذف أيضًا إعدادات التحديث وتخطيط الصور لكل كتاب، ولا يمكن استعادتها من النسخة الاحتياطية."
   },
   "libraryClear.keep": {
-    "en": "Categories, settings, credentials, accounts, independent quotes and separate statistics stay in place. Approval stops scheduled backups on Android. There is no undo.",
-    "es": "Se conservan las categorías, ajustes, credenciales, cuentas, citas independientes y estadísticas separadas. La confirmación detiene las copias programadas en Android. No se puede deshacer.",
-    "fa": "دسته‌ها، تنظیمات، اطلاعات ورود، حساب‌ها، نقل‌قول‌های مستقل و آمار جداگانه باقی می‌مانند. تأیید، پشتیبان‌گیری زمان‌بندی‌شدهٔ اندروید را متوقف می‌کند. این کار برگشت‌پذیر نیست.",
-    "ar": "تبقى الفئات والإعدادات وبيانات الدخول والحسابات والاقتباسات المستقلة والإحصاءات المنفصلة. يوقف التأكيد النسخ المجدولة على أندرويد. لا يمكن التراجع."
+    "en": "Categories, general app settings, credentials, accounts, independent quotes and separate statistics stay in place. Approval stops scheduled backups on Android. There is no undo.",
+    "es": "Se conservan las categorías, los ajustes generales de la aplicación, credenciales, cuentas, citas independientes y estadísticas separadas. La confirmación detiene las copias programadas en Android. No se puede deshacer.",
+    "fa": "دسته‌ها، تنظیمات عمومی برنامه، اطلاعات ورود، حساب‌ها، نقل‌قول‌های مستقل و آمار جداگانه باقی می‌مانند. تأیید، پشتیبان‌گیری زمان‌بندی‌شدهٔ اندروید را متوقف می‌کند. این کار برگشت‌پذیر نیست.",
+    "ar": "تبقى الفئات والإعدادات العامة للتطبيق وبيانات الدخول والحسابات والاقتباسات المستقلة والإحصاءات المنفصلة. يوقف التأكيد النسخ المجدولة على أندرويد. لا يمكن التراجع."
   },
   "libraryClear.phrase": {
     "en": "CLEAR BOOKS",

@@ -166,6 +166,20 @@ fn counts(conn: &Connection) -> Result<LibraryClearReview, String> {
 fn review_scope(conn: &Connection, db: &str, hash: &[u8; 32]) -> Result<String, String> {
     let mut guard = Guard::new(db, hash).map_err(|_| STORAGE)?;
     guard.catalog(conn).map_err(|_| PROTECTED)?;
+    // These device-only choices cascade with their books. A portable
+    // archive cannot detect changes made while the confirmation is open.
+    for (table, sql) in [
+        (
+            "book_update_policy",
+            "SELECT book_id,revision,mode,interval_hours FROM book_update_policy ORDER BY book_id",
+        ),
+        (
+            "image_book_layout",
+            "SELECT book_id,version,layout FROM image_book_layout ORDER BY book_id",
+        ),
+    ] {
+        guard.scan(conn, table, sql).map_err(|_| PROTECTED)?;
+    }
     Ok(guard.finish())
 }
 

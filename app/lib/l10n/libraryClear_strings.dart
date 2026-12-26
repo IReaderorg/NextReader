@@ -33,11 +33,11 @@ extension LibraryClearStrings on AppStrings {
   );
   String get libraryClearRemove => _text(
     'libraryClear.remove',
-    'Permanently remove all books, including archived books, chapters and saved copies, plus linked history, progress, notes, annotations, bookmarks, reviews, translations, pins and category assignments.',
+    'Permanently remove all books, including archived books, chapters and saved copies, plus linked history, progress, notes, annotations, bookmarks, reviews, translations, pins and category assignments. This also deletes each book’s update and image layout settings. The backup cannot restore them.',
   );
   String get libraryClearKeep => _text(
     'libraryClear.keep',
-    'Categories, settings, credentials, accounts, independent quotes and separate statistics stay in place. Approval stops scheduled backups on Android. There is no undo.',
+    'Categories, general app settings, credentials, accounts, independent quotes and separate statistics stay in place. Approval stops scheduled backups on Android. There is no undo.',
   );
   String get libraryClearPhrase => _text('libraryClear.phrase', 'CLEAR BOOKS');
   String libraryClearType(String phrase) =>

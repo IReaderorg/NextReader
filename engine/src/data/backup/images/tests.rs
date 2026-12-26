@@ -294,6 +294,63 @@ fn scheduled_snapshots_keep_required_pages_and_leave_the_last_good_copy_recovera
 }
 
 #[test]
+fn clearing_rechecks_the_book_settings_omitted_from_a_portable_backup() {
+    use crate::{api, domain::illustrated::ImageBookLayout};
+
+    let _guard = super::super::organization_tests::CLEAR_REVIEW
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("private fixture");
+    let db = library(&dir, "books.db");
+    let id = link(&db);
+    save(&db, id, 23);
+    #[cfg(not(target_os = "windows"))]
+    {
+        use crate::data::credentials::device;
+        device::unlock(&db, device::create(&db).expect("key")).expect("unlock");
+    }
+    let archive = export(&db).expect("full backup");
+    let clear = |token: Option<&str>| clear_books(&db, file(&archive), token);
+
+    let review = clear(None).expect("initial review");
+    let mut policy = api::book_update_policy(db.clone(), id).expect("policy");
+    policy.mode = "paused".into();
+    let paused = api::set_book_update_policy(db.clone(), policy).expect("pause updates");
+    assert_eq!(
+        clear(Some(&review.preview_id)).expect_err("changed update policy"),
+        "libraryClear.changed"
+    );
+    assert_eq!(api::book_update_policy(db.clone(), id), Ok(paused));
+
+    let review = clear(None).expect("review paused book");
+    let revision = api::image_book_layout(db.clone(), id, false)
+        .expect("layout")
+        .revision;
+    let layout = ImageBookLayout {
+        mode: "rtl".into(),
+        fit: "width".into(),
+        paired: false,
+        cover: true,
+        wide: false,
+    };
+    let saved = api::save_image_book_layout(db.clone(), id, revision, Some(layout), false)
+        .expect("save layout");
+    assert_eq!(
+        clear(Some(&review.preview_id)).expect_err("changed image layout"),
+        "libraryClear.changed"
+    );
+    assert_eq!(api::image_book_layout(db.clone(), id, false), Ok(saved));
+    assert_eq!(export(&db).expect("unchanged archive"), archive);
+    verify(&db, 23);
+
+    let review = clear(None).expect("review both settings");
+    clear(Some(&review.preview_id)).expect("fresh approval");
+    let report = restore_file(&db, file(&archive), true).expect("recover");
+    assert_eq!(report.added, 1);
+    verify(&db, 23);
+}
+
+#[test]
 fn required_images_survive_omitted_covers_checked_restore_reopen_and_duplicate_replay() {
     let dir = tempfile::tempdir().expect("scratch");
     let source = library(&dir, "source.db");
