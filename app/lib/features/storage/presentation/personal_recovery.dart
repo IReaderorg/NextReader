@@ -9,12 +9,21 @@ Future<bool> _reviewRecovery(
 ) async {
   final changes = preview.added > 0 || preview.pending > 0;
   final canApply = changes && preview.previewId.isNotEmpty;
+  final samples = preview.titles
+      .take(8)
+      .where((title) => title.trim().isNotEmpty)
+      .toList(growable: false);
   return await showDialog<bool>(
         context: context,
         builder: (context) {
           onRoute(ModalRoute.of(context)!);
           final s = context.l10n;
           if (personalSyncHidden(context)) return const SizedBox.shrink();
+          final theme = Theme.of(context);
+          Widget heading(String label) => Semantics(
+            header: true,
+            child: Text(label, style: theme.textTheme.titleSmall),
+          );
           return AlertDialog(
             scrollable: true,
             insetPadding: MediaQuery.sizeOf(context).width < 360
@@ -31,51 +40,69 @@ Future<bool> _reviewRecovery(
                       : null,
                 ),
                 const SizedBox(height: Space.md),
-                Text(
-                  s.personalRecoveryCounts(
-                    preview.added,
-                    preview.pending,
-                    preview.duplicates,
-                    preview.unavailable,
+                Material(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: Space.card,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: Text(
+                      s.personalRecoveryCounts(
+                        preview.added,
+                        preview.pending,
+                        preview.duplicates,
+                        preview.unavailable,
+                      ),
+                      style: theme.textTheme.titleSmall,
+                    ),
                   ),
                 ),
                 const SizedBox(height: Space.md),
                 if (!changes)
                   Text(s.personalRecoveryEmpty)
                 else if (!canApply)
-                  Text(s.cloudStale)
+                  Semantics(liveRegion: true, child: Text(s.cloudStale))
                 else ...[
                   Text(s.personalRecoveryScope),
                   if (preview.pending > 0) ...[
                     const SizedBox(height: Space.sm),
                     Text(
                       s.personalRecoveryPendingHint,
-                      style: Theme.of(context).textTheme.titleSmall,
+                      style: theme.textTheme.titleSmall,
                     ),
                   ],
                 ],
                 const Divider(),
-                Text(
-                  s.personalContent,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+                heading(s.personalContent),
+                const SizedBox(height: Space.xs),
                 Text(selection),
-                if (preview.titles.isNotEmpty) ...[
+                if (samples.isNotEmpty) ...[
                   const Divider(),
-                  Text(
-                    s.personalRecoverySample,
-                    style: Theme.of(context).textTheme.titleSmall,
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    initiallyExpanded: true,
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    title: heading(s.personalRecoverySample),
+                    subtitle: canApply && preview.added + preview.pending > 1
+                        ? Text(
+                            s.libraryCareRecoverySample(
+                              s.formatNumber(samples.length),
+                            ),
+                          )
+                        : null,
+                    children: [
+                      for (final title in samples)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                          child: MetadataLabel(title, maxLines: 5),
+                        ),
+                    ],
                   ),
-                  for (final title in preview.titles.take(8))
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.xs),
-                      child: Text(title, maxLines: 3, overflow: TextOverflow.ellipsis),
-                    ),
                 ],
               ],
             ),
             actions: [
               TextButton(
+                autofocus: true,
                 onPressed: () {
                   if (ModalRoute.isCurrentOf(context) == true) {
                     Navigator.pop(context, false);

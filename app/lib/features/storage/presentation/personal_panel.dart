@@ -74,6 +74,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   ModalRoute<dynamic>? _reviewDialog;
   PersonalFailure? _warning;
   Object? _failure;
+  ({SyncContent content, bool increases})? _selectionDraft;
+  bool _recovering = false;
+  bool _retryRecovery = false;
   bool get _enabled => !_busy && !_hidden && _foreground;
 
   @override
@@ -88,14 +91,19 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final hidden = personalSyncHidden(context);
-    if (hidden && !_hidden) _cancel();
+    if (hidden && !_hidden) {
+      _selectionDraft = null;
+      _cancel();
+    }
     _hidden = hidden;
     final store = AppServicesScope.maybeOf(context)?.personalSync;
-    if (_store == store) return;
+    if (identical(_store, store)) return;
     if (_store != null) _cancel();
     unawaited(_events?.cancel());
     _store = store;
     _state = null;
+    _selectionDraft = null;
+    _retryRecovery = false;
     _warning = null;
     _failure = null;
     _events = store?.changes.listen((next) {
@@ -110,6 +118,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (oldWidget.config.revision != widget.config.revision && _store != null) {
       _cancel();
       _state = null;
+      _selectionDraft = null;
+      _retryRecovery = false;
       _warning = null;
       _failure = null;
       unawaited(_load());
@@ -125,7 +135,11 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
 
   void _cancel() {
     _epoch++;
-    if (_transfer) unawaited(_store?.cancel());
+    if (_recovering) _retryRecovery = true;
+    if (_transfer) {
+      _transfer = false;
+      unawaited(_store?.cancel());
+    }
     final dialog = _reviewDialog;
     _reviewDialog = null;
     if (dialog != null) {
@@ -156,13 +170,18 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (!mounted || next.revision < (_state?.revision ?? -1)) return;
     _loadId++;
     final previous = _state;
-    if (_reviewDialog != null && !_reviewed(next)) {
+    if (!_reviewed(next)) _selectionDraft = null;
+    if (_reviewDialog != null &&
+        (!_reviewed(next) || previous?.pending != next.pending)) {
       _cancel();
     }
     if (previous?.provider != next.provider ||
         previous?.destination != next.destination ||
+        previous?.sharedSignIn != next.sharedSignIn ||
+        previous?.supabaseUrl != next.supabaseUrl ||
         !next.connected) {
       _warning = null;
+      _retryRecovery = false;
     }
     setState(() {
       _state = next;
@@ -189,7 +208,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     bool transfer = false,
   }) async {
     final store = _store;
-    if (!_enabled || store == null) return;
+    if (!_enabled || store == null || personalSyncHidden(context)) return;
     final epoch = _epoch;
     final initial = _state;
     _loadId++;
@@ -203,6 +222,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       if (next != null &&
           mounted &&
           epoch == _epoch &&
+          identical(store, _store) &&
+          (!transfer ||
+              initial != null &&
+              _state != null &&
+              samePersonalSyncScope(initial, _state!) &&
+              samePersonalSyncScope(initial, next)) &&
           next.revision >= (_state?.revision ?? -1)) {
         if (transfer) _warning = null;
         _accept(next);
@@ -220,10 +245,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       }
     } catch (error) {
       if (!mounted || epoch != _epoch) return;
-      if (transfer &&
-          (initial?.destination != _state?.destination ||
-              initial?.provider != _state?.provider ||
-              initial?.connected != _state?.connected)) {
+      if (transfer && (initial == null || _state == null ||
+          !samePersonalSyncScope(initial, _state!))) {
         return;
       }
       if (error is PersonalFailure && error.issue == PersonalIssue.changed) {
@@ -231,6 +254,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       }
       if (!mounted || epoch != _epoch) return;
       setState(() {
+        if (_recovering && initial != null && _state != null &&
+            samePersonalSyncScope(initial, _state!)) {
+          _retryRecovery = true;
+        }
         if (transfer &&
             error is PersonalFailure &&
             (error.issue == PersonalIssue.conflict ||
@@ -245,6 +272,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         setState(() {
           _busy = false;
           _transfer = false;
+          _recovering = false;
         });
       }
     }
@@ -263,14 +291,14 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (content.wifi && content.automatic) s.personalWifi,
   ];
 
-  String _selection(AppStrings s, SyncContent content) => [
+  String _selection(AppStrings s, SyncContent content, {bool schedule = true}) => [
     if (content.books) s.personalBooks,
     if (content.chapters) s.personalChapters,
     if (content.content) s.personalText,
     if (content.progress) s.personalProgress,
     if (content.tracking) s.personalTracking,
     if (content.reader) s.readerSettings,
-    ..._triggers(s, content),
+    if (schedule) ..._triggers(s, content),
   ].map((label) => '• $label').join('\n');
 
   Future<bool> _consent(
@@ -278,7 +306,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     SyncContent value,
     bool automatic,
   ) async {
-    if (!_enabled || _reviewDialog != null) return false;
+    if (!_enabled || _reviewDialog != null || !_reviewed(state) ||
+        personalSyncHidden(context) || ModalRoute.isCurrentOf(context) != true) {
+      return false;
+    }
     final epoch = _epoch;
     final revision = widget.config.revision;
     final s = context.l10n;
@@ -290,8 +321,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       automatic ? s.personalAutomatic : s.syncNow,
       [
         if (_warning case final warning?) _error(s, warning),
+        if (state.provider == PersonalProvider.supabase && state.pending)
+          s.libraryCarePersonalPending,
         s.personalConsent(destination),
-        _selection(s, value),
+        _selection(s, value, schedule: automatic),
         if (state.provider == PersonalProvider.supabase) s.personalRls,
         if (value.reader) s.personalReaderHint,
       ].join('\n\n'),
@@ -325,7 +358,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         _reviewed(state) &&
         _state?.connected == true &&
         _state?.content.books == true;
-    if (!_enabled ||
+    if (!_enabled || _reviewDialog != null || _selectionDraft != null ||
         store is! RecoveryStore ||
         !current() ||
         state.provider == PersonalProvider.disabled ||
@@ -349,6 +382,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         s.personalRecoveryFetch(destination),
         _selection(s, scope),
         s.personalRecoveryScope,
+        if (state.provider == PersonalProvider.supabase && state.pending)
+          s.libraryCarePersonalChoices,
         s.personalRecoveryPendingHint,
       ].join('\n\n'),
       action: s.personalRecoveryPreview,
@@ -357,8 +392,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     _reviewDialog = null;
     if (!approved || !mounted || !current() || !_enabled) return;
     await _act((_) async {
+      _recovering = true;
+      _retryRecovery = false;
       final preview = await store.recoverMissing(state);
       if (!mounted || !current()) return null;
+      _retryRecovery =
+          preview.previewId.isEmpty && preview.added + preview.pending > 0;
       final apply = await _reviewRecovery(
         context,
         preview,
@@ -378,7 +417,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         state,
         previewId: preview.previewId,
       );
-      if (!mounted || !identical(store, _store)) return null;
+      if (!mounted || !current()) return null;
       if (result.added > 0 || result.pending > 0) widget.onChanged?.call();
       if (mounted && current()) {
         notify(
@@ -392,7 +431,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   }
 
   Future<void> _sync(PersonalSyncState state) async {
-    if (!await _consent(state, state.content, false) || !mounted || !_enabled) {
+    if (_selectionDraft != null ||
+        !await _consent(state, state.content, false) || !mounted || !_enabled) {
       return;
     }
     final settings = ReadingScope.maybeOf(context);
@@ -430,7 +470,55 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
+    final epoch = _epoch;
     await _act((store) => store.select(state, next));
+    if (!mounted || epoch != _epoch || state.provider != PersonalProvider.supabase ||
+        !_reviewed(state)) return;
+    setState(() {
+      _selectionDraft = _failure == null
+          ? null
+          : (content: next, increases: increases);
+    });
+  }
+
+  Widget _reviewAreas(PersonalSyncState state) {
+    final s = context.l10n;
+    final selection = _selection(s, state.content, schedule: false);
+    return ExpansionTile(
+      key: ValueKey((state.destination, state.sharedSignIn)),
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: Text(s.libraryCarePersonalReview),
+      children: [
+        if (state.pending) ...[
+          Text(s.libraryCarePersonalPending),
+          const SizedBox(height: Space.sm),
+        ],
+        Text(selection.isEmpty ? s.libraryCarePersonalNoAreas : selection),
+        if (state.content.reader) Text(s.personalReaderHint),
+        if (_store is RecoveryStore) ...[
+          const SizedBox(height: Space.sm),
+          Text(s.libraryCarePersonalChoices),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _enabled ? _load : null,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(s.refresh),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _draftSummary(AppStrings s, SyncContent content) {
+    final selected = _selection(s, content, schedule: false);
+    return [
+      selected.isEmpty ? s.libraryCarePersonalNoAreas : selected,
+      if (content.automatic) ..._triggers(s, content) else s.optionsManual,
+      if (!content.automatic && content.wifi) s.personalWifi,
+    ].join('\n');
   }
 
   Widget _status(PersonalSyncState state) {
@@ -464,7 +552,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? _triggers(s, state.content).join('\n')
                     : s.optionsManual,
               ),
-            if (last != null)
+            if (last != null && !_hidden)
               Text(
                 s.cloudLastSync(
                   '${formats.formatMediumDate(last)} ${formats.formatTimeOfDay(TimeOfDay.fromDateTime(last))}',
@@ -476,12 +564,14 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? s.davNative
                     : s.personalConnect,
               ),
-            if (connected && state.pending)
+            if (connected && !_hidden && state.pending)
               Semantics(
                 liveRegion: true,
                 child: Text(s.personalPending, style: theme.textTheme.titleSmall),
               ),
             if (_hidden) Text(s.personalPaused),
+            if (connected && !_hidden && state.provider == PersonalProvider.supabase)
+              _reviewAreas(state),
             if (!_hidden && _warning != null)
               Semantics(
                 liveRegion: true,
@@ -506,11 +596,13 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 leading: const Icon(Icons.restore_rounded),
                 title: Text(s.personalRecoveryTitle),
                 subtitle: Text(
-                  state.content.books
-                      ? s.personalRecoveryHint
-                      : s.personalRecoveryEnable,
+                  !state.content.books
+                      ? s.personalRecoveryEnable
+                      : _retryRecovery && state.provider == PersonalProvider.supabase
+                      ? s.libraryCareRecoveryAgain
+                      : s.personalRecoveryHint,
                 ),
-                onTap: _enabled && state.content.books
+                onTap: _enabled && state.content.books && _selectionDraft == null
                     ? () => _recover(state)
                     : null,
               ),
@@ -519,8 +611,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 alignment: AlignmentDirectional.centerEnd,
                 child: FilledButton.icon(
                   onPressed: _transfer
-                      ? _cancel
-                      : _enabled
+                      ? () => setState(_cancel)
+                      : _enabled && _selectionDraft == null
                       ? () => _sync(state)
                       : null,
                   icon: Icon(
@@ -641,7 +733,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       children: [
         if (state != null) _status(state),
         if (_busy || state == null && _failure == null) const LoadingBar(),
-        if (_failure case final failure?)
+        if (_failure case final failure? when !_hidden)
           Semantics(
             liveRegion: true,
             child: ListTile(
@@ -655,6 +747,36 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             ),
           ),
         if (state != null && !_hidden) ...[
+          if (_selectionDraft case final draft?) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                s.libraryCarePersonalUnsaved,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            Text(_draftSummary(s, draft.content)),
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                FilledButton.tonal(
+                  onPressed: _enabled
+                      ? () => _select(state, draft.content, increases: draft.increases)
+                      : null,
+                  child: Text(s.retry),
+                ),
+                TextButton(
+                  onPressed: _enabled
+                      ? () => setState(() {
+                          _selectionDraft = null;
+                          _failure = null;
+                        })
+                      : null,
+                  child: Text(s.libraryCareTrackingDiscard),
+                ),
+              ],
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Space.md),
             child: Text(s.personalScope),

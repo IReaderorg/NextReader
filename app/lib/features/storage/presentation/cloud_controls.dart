@@ -61,6 +61,30 @@ class _CloudPanelState extends State<_CloudPanel> {
   bool _running = false;
   bool get _busy => _running || widget.backupBusy;
   bool _reloadPending = false;
+  bool _queuePrivate = false;
+  bool _queueStale = false;
+  int _queueScope = 0;
+  Object? _queueOwner;
+  Object? _queueReading;
+  int? _queueSession;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final hidden = security?.sealed == true ||
+        security?.session.adultLocked == true || reading?.incognito == true;
+    if (!identical(_queueOwner, security) ||
+        !identical(_queueReading, reading) ||
+        _queueSession != security?.coverSession || _queuePrivate != hidden) {
+      _queueScope++;
+      _queuePrivate = hidden;
+      _queueOwner = security;
+      _queueReading = reading;
+      _queueSession = security?.coverSession;
+    }
+  }
 
   @override
   void initState() {
@@ -71,6 +95,14 @@ class _CloudPanelState extends State<_CloudPanel> {
   @override
   void didUpdateWidget(_CloudPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.store, oldWidget.store) ||
+        widget.config.revision != oldWidget.config.revision ||
+        widget.config.readingUrl != oldWidget.config.readingUrl ||
+        widget.config.libraryUrl != oldWidget.config.libraryUrl ||
+        widget.localRestores != oldWidget.localRestores) {
+      _queueScope++;
+      if (!identical(widget.store, oldWidget.store)) _queueStale = true;
+    }
     if (widget.localRestores != oldWidget.localRestores) {
       // A local backup can restore a conflict policy. Preserve the current
       // transfer if the restore finishes while this page is behind a route.
@@ -166,6 +198,8 @@ class _CloudPanelState extends State<_CloudPanel> {
   }
 
   Future<void> _reset(int revision) async {
+    if (_queuePrivate || _busy) return;
+    final scope = _queueScope;
     final s = context.l10n;
     final current = _reviewSession();
     if (await _confirm(
@@ -175,48 +209,112 @@ class _CloudPanelState extends State<_CloudPanel> {
           s.cloudReset,
         ) &&
         current() &&
+        scope == _queueScope &&
+        !_queuePrivate &&
         _recoveryRevision == revision) {
       await _run(() => widget.store.reset(revision));
     }
   }
 
   Widget _recovery(int revision) => TextButton(
-    onPressed: _busy ? null : () => _reset(revision),
+    onPressed: _busy || _queuePrivate ? null : () => _reset(revision),
     child: Text(context.l10n.cloudReset),
   );
 
+  // The parent sets backupBusy while this command owns the exclusive slot.
+  // Recheck identity and privacy independently of that busy flag.
+  bool Function() _queueSessionFor(CloudSyncState state) {
+    final scope = _queueScope;
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final session = security?.coverSession;
+    final config = widget.config;
+    final store = widget.store;
+    return () => mounted &&
+        scope == _queueScope &&
+        !_queuePrivate &&
+        identical(state, _snapshot) &&
+        identical(store, widget.store) &&
+        identical(config, widget.config) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.coverSession == session &&
+        security?.sealed != true &&
+        security?.session.adultLocked != true &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        reading?.incognito != true &&
+        ModalRoute.isCurrentOf(context) == true;
+  }
+
+  Future<void> _runQueue(
+    CloudSyncState state,
+    Future<CloudSyncState> Function() command, {
+    bool changesLibrary = false,
+    bool refresh = false,
+  }) async {
+    final current = _queueSessionFor(state);
+    if (_busy || !current() || (_queueStale && !refresh)) return;
+    await _run(() async {
+      if (!current()) return null;
+      try {
+        final next = await command();
+        if (!current()) {
+          if (mounted) _queueStale = true;
+          return null;
+        }
+        _queueStale = false;
+        if (changesLibrary) widget.onChanged?.call();
+        return next;
+      } catch (_) {
+        if (current()) rethrow;
+        if (mounted) _queueStale = true;
+        return null;
+      }
+    });
+  }
+
   Future<void> _sync(CloudSyncState current, {required bool library}) async {
+    final valid = _queueSessionFor(current);
+    if (_busy || !valid() || _queueStale) return;
     final config = widget.config;
     final endpoint = library ? config.libraryUrl : config.readingUrl;
-    final host = Uri.tryParse(endpoint ?? '')?.authority ?? '';
+    final uri = Uri.tryParse(endpoint ?? '');
+    final host = uri == null || uri.userInfo.isNotEmpty ? '' : uri.authority;
     final s = context.l10n;
+    if (config.requiresReview) {
+      notify(context, s.syncConfigReview);
+      return;
+    }
     if (host.isEmpty) {
       notify(context, s.cloudConfigError);
       return;
     }
     var manifest = false;
     final action = library ? s.cloudSyncLibrary : s.syncNow;
-    final valid = _reviewSession();
     final consent = await _confirm(
       context,
       action,
-      library ? s.cloudLibraryConsent(host) : s.cloudQueueConsent(host),
+      library ? s.cloudLibraryConsent(host) : [
+        s.cloudQueueConsent(host),
+        s.cloudQueueTotals(current.queue.length, current.conflicts.length),
+        s.cloudPolicy,
+        _strategy(s, current.strategy),
+      ].join('\n\n'),
       action,
       option: library ? s.cloudManifest : null,
       onOption: (value) => manifest = value,
     );
     if (!consent || !valid()) return;
-    await _run(() async {
-      final next = library
-          ? await widget.store.syncLibrary(
+    await _runQueue(
+      current,
+      () => library
+          ? widget.store.syncLibrary(
               current.revision,
               config,
               includeManifest: manifest,
             )
-          : await widget.store.syncQueue(current.revision, config);
-      if (!library && mounted) widget.onChanged?.call();
-      return next;
-    });
+          : widget.store.syncQueue(current.revision, config),
+      changesLibrary: !library,
+    );
   }
 
   String _strategy(AppStrings s, CloudStrategy strategy) => switch (strategy) {
@@ -256,21 +354,25 @@ class _CloudPanelState extends State<_CloudPanel> {
     if (row.chapter == null || row.progress == null) {
       return _stamp(row.updatedAtMs);
     }
-    return s.cloudPosition(row.chapter! + 1, (row.progress! * 100).round());
+    return [
+      s.cloudPosition(row.chapter! + 1, (row.progress! * 100).round()),
+      if (row.updatedAtMs > 0) _stamp(row.updatedAtMs),
+    ].join('\n');
   }
+
+  String _pendingTitle(AppStrings s, CloudMutation item) =>
+      item.kind == CloudEntity.librarySnapshot
+          ? (item.bookCount == null
+                ? s.cloudSnapshot
+                : s.cloudSnapshotCount(item.bookCount!))
+          : (item.title.isEmpty ? s.cloudLegacyBook : item.title);
 
   Widget _pending(CloudMutation item) {
     final s = context.l10n;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
-      title: MetadataLabel(
-        item.kind == CloudEntity.librarySnapshot
-            ? (item.bookCount == null
-                  ? s.cloudSnapshot
-                  : s.cloudSnapshotCount(item.bookCount!))
-            : (item.title.isEmpty ? s.cloudLegacyBook : item.title),
-      ),
+      title: Text(_pendingTitle(s, item)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -301,7 +403,8 @@ class _CloudPanelState extends State<_CloudPanel> {
     CloudChoice choice,
   ) async {
     final s = context.l10n;
-    final valid = _reviewSession();
+    final valid = _queueSessionFor(state);
+    if (_busy || !valid() || _queueStale) return;
     final action = choice == CloudChoice.local
         ? s.cloudLocal
         : s.cloudRemoteChoice;
@@ -309,6 +412,7 @@ class _CloudPanelState extends State<_CloudPanel> {
       context,
       action,
       [
+        _conflictTitle(s, conflict),
         s.cloudLocalPosition(_position(s, conflict.local)),
         s.cloudRemotePosition(_position(s, conflict.remote)),
         conflict.remote.chapter == null
@@ -316,22 +420,13 @@ class _CloudPanelState extends State<_CloudPanel> {
             : s.cloudConflictNote,
       ].join('\n\n'),
       action,
-      subject: _conflictTitle(s, conflict),
     );
     if (!approved || !valid()) return;
-    await _run(() async {
-      final next = await widget.store.resolve(
-        state.revision,
-        conflict.id,
-        choice,
-      );
-      if (mounted &&
-          choice == CloudChoice.remote &&
-          conflict.remote.chapter != null) {
-        widget.onChanged?.call();
-      }
-      return next;
-    });
+    await _runQueue(
+      state,
+      () => widget.store.resolve(state.revision, conflict.id, choice),
+      changesLibrary: choice == CloudChoice.remote && conflict.remote.chapter != null,
+    );
   }
 
   String _conflictTitle(AppStrings s, CloudConflict conflict) =>
@@ -344,40 +439,60 @@ class _CloudPanelState extends State<_CloudPanel> {
   Widget _conflict(CloudSyncState state, CloudConflict conflict) {
     final s = context.l10n;
     return Column(
+      key: ValueKey(conflict.id),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(height: Space.xl),
-        MetadataLabel(
-          _conflictTitle(s, conflict),
-          style: Theme.of(context).textTheme.titleSmall,
+        Semantics(
+          header: true,
+          child: Text(
+            _conflictTitle(s, conflict),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
         ),
-        Text(s.cloudLocalPosition(_position(s, conflict.local))),
-        Text(s.cloudRemotePosition(_position(s, conflict.remote))),
+        const SizedBox(height: Space.sm),
         Text(
           conflict.remote.chapter == null
               ? s.cloudLegacyConflict
               : s.cloudConflictNote,
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        _Actions([
-          for (final choice in CloudChoice.values)
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => _resolve(state, conflict, choice),
-              child: Text(
-                choice == CloudChoice.local
-                    ? s.cloudLocal
-                    : s.cloudRemoteChoice,
-              ),
+        for (final choice in CloudChoice.values) ...[
+          const SizedBox(height: Space.md),
+          Text(choice == CloudChoice.local
+              ? s.cloudLocalPosition(_position(s, conflict.local))
+              : s.cloudRemotePosition(_position(s, conflict.remote))),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => _resolve(state, conflict, choice),
+              icon: Icon(choice == CloudChoice.local
+                  ? Icons.devices_outlined
+                  : Icons.cloud_outlined),
+              label: Text(choice == CloudChoice.local
+                  ? s.cloudLocal
+                  : s.cloudRemoteChoice),
             ),
-        ]),
+          ),
+        ],
       ],
     );
   }
 
   Widget _queue(CloudSyncState state) {
     final s = context.l10n;
+    if (_queuePrivate) return _Section(s.cloudQueueTitle, [Text(s.libraryCareQueuePrivate)]);
+    if (_queueStale) {
+      return _Section(s.cloudQueueTitle, [
+        Text(s.cloudStale),
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => _runQueue(state, widget.store.load, refresh: true),
+          child: Text(s.refresh),
+        ),
+      ]);
+    }
     return _Section(
       s.cloudQueueTitle,
       [
@@ -389,13 +504,21 @@ class _CloudPanelState extends State<_CloudPanel> {
               selected: state.strategy == strategy,
               onSelected: _busy
                   ? null
-                  : (_) => _run(
-                      () => widget.store.setStrategy(state.revision, strategy),
-                    ),
+                  : (selected) {
+                      if (selected) {
+                        _runQueue(
+                          state,
+                          () => widget.store.setStrategy(state.revision, strategy),
+                        );
+                      }
+                    },
             ),
         ]),
         const SizedBox(height: Space.md),
-        Text(s.cloudQueueTotals(state.queue.length, state.conflicts.length)),
+        Semantics(
+          liveRegion: true,
+          child: Text(s.cloudQueueTotals(state.queue.length, state.conflicts.length)),
+        ),
         if (_recoveryRevision case final revision?) ...[
           Text(s.cloudRequeue),
           _recovery(revision),
@@ -409,8 +532,10 @@ class _CloudPanelState extends State<_CloudPanel> {
           OutlinedButton.icon(
             onPressed: _busy
                 ? null
-                : () =>
-                      _run(() => widget.store.enqueueSnapshot(state.revision)),
+                : () => _runQueue(
+                    state,
+                    () => widget.store.enqueueSnapshot(state.revision),
+                  ),
             icon: const Icon(Icons.add_rounded),
             label: Text(s.cloudEnqueue),
           ),
@@ -427,15 +552,14 @@ class _CloudPanelState extends State<_CloudPanel> {
               label: Text(s.cloudSyncLibrary),
             ),
         ]),
-        if (state.queue.isNotEmpty)
-          _Rows(
-            count: state.queue.length,
-            row: (index) => _pending(state.queue[index]),
-          ),
-        if (state.conflicts.isNotEmpty)
-          _Rows(
-            count: state.conflicts.length,
-            row: (index) => _conflict(state, state.conflicts[index]),
+        if (state.queue.isNotEmpty || state.conflicts.isNotEmpty)
+          _QueueReview(
+            key: ValueKey(_queueScope),
+            state: state,
+            pendingTitle: _pendingTitle,
+            conflictTitle: _conflictTitle,
+            pending: _pending,
+            conflict: (item) => _conflict(state, item),
           ),
       ],
       icon: Icons.sync_problem_outlined,
@@ -581,6 +705,126 @@ class _CloudPanelState extends State<_CloudPanel> {
           icon: Icons.devices_other_rounded,
           count: state.devices.where((device) => !device.revoked).length,
         ),
+      ],
+    );
+  }
+}
+
+/// Filters are local to the review. The sync action above always reviews
+/// the full queue and never receives filtered rows.
+class _QueueReview extends StatefulWidget {
+  const _QueueReview({
+    super.key,
+    required this.state,
+    required this.pendingTitle,
+    required this.conflictTitle,
+    required this.pending,
+    required this.conflict,
+  });
+
+  final CloudSyncState state;
+  final String Function(AppStrings, CloudMutation) pendingTitle;
+  final String Function(AppStrings, CloudConflict) conflictTitle;
+  final Widget Function(CloudMutation) pending;
+  final Widget Function(CloudConflict) conflict;
+
+  @override
+  State<_QueueReview> createState() => _QueueReviewState();
+}
+
+class _QueueReviewState extends State<_QueueReview> {
+  final _query = TextEditingController();
+  bool _failedOnly = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_QueueReview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_failedOnly && !widget.state.queue.any((row) => row.failure != null)) {
+      _failedOnly = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final state = widget.state;
+    final needle = _query.text.trim().toLowerCase();
+    final failed = state.queue.where((row) => row.failure != null);
+    final pending = _failedOnly ? failed : state.queue;
+    final queued = needle.isEmpty && !_failedOnly
+        ? state.queue
+        : pending.where((row) => widget.pendingTitle(s, row)
+            .toLowerCase().contains(needle)).toList(growable: false);
+    final conflicts = needle.isEmpty
+        ? state.conflicts
+        : state.conflicts.where((row) => widget.conflictTitle(s, row)
+            .toLowerCase().contains(needle)).toList(growable: false);
+    Widget heading(String label) => Padding(
+      padding: const EdgeInsets.only(top: Space.md),
+      child: Semantics(
+        header: true,
+        child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.queue.length + state.conflicts.length > 1 ||
+            _query.text.isNotEmpty) ...[
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _query,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: s.search,
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: s.clearSearch,
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () => setState(_query.clear),
+                    ),
+            ),
+          ),
+        ],
+        if (conflicts.isNotEmpty) ...[
+          heading(s.libraryCareConflicts),
+          _Rows(
+            count: conflicts.length,
+            row: (index) => widget.conflict(conflicts[index]),
+          ),
+        ],
+        if (state.queue.isNotEmpty) ...[
+          heading(s.libraryCareQueuedEdits),
+          if (failed.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilterChip(
+                label: Text(s.libraryCareQueueFailed),
+                selected: _failedOnly,
+                onSelected: (value) => setState(() => _failedOnly = value),
+              ),
+            ),
+          if (queued.isNotEmpty)
+            _Rows(
+              count: queued.length,
+              row: (index) => widget.pending(queued[index]),
+            )
+          else
+            Text(s.noResultsFound),
+        ] else if (conflicts.isEmpty)
+          Text(s.noResultsFound),
       ],
     );
   }

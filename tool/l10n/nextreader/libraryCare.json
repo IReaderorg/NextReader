@@ -1,4 +1,70 @@
 {
+  "libraryCare.recoverySample": {
+    "en": "Showing {0} sample titles. Recovery applies to all missing books in the preview.",
+    "es": "Se muestran {0} títulos de ejemplo. La recuperación abarca todos los libros que faltan en la vista previa.",
+    "fa": "تعداد عنوان‌های نمونه: {0}. بازیابی شامل همهٔ کتاب‌های ناموجود در پیش‌نمایش است.",
+    "ar": "عدد العناوين المعروضة كعيّنة: {0}. تشمل الاستعادة جميع الكتب المفقودة الواردة في المعاينة."
+  },
+  "libraryCare.libraryCareQueuedEdits": {
+    "en": "Queued changes",
+    "es": "Cambios en cola",
+    "fa": "تغییرات در صف",
+    "ar": "التغييرات في قائمة الانتظار"
+  },
+  "libraryCare.libraryCareConflicts": {
+    "en": "Conflicts",
+    "es": "Conflictos",
+    "fa": "تداخل‌ها",
+    "ar": "التعارضات"
+  },
+  "libraryCare.libraryCareQueueFailed": {
+    "en": "Failed attempts",
+    "es": "Intentos fallidos",
+    "fa": "تلاش‌های ناموفق",
+    "ar": "المحاولات غير الناجحة"
+  },
+  "libraryCare.libraryCareQueuePrivate": {
+    "en": "Unlock and leave incognito mode to review or sync reading positions.",
+    "es": "Desbloquea la aplicación y sal del modo incógnito para revisar o sincronizar posiciones de lectura.",
+    "fa": "برای مرور یا همگام‌سازی موقعیت‌های مطالعه، قفل را باز کرده و از حالت ناشناس خارج شوید.",
+    "ar": "افتح القفل واخرج من وضع التصفّح المتخفّي لمراجعة مواضع القراءة أو مزامنتها."
+  },
+  "libraryCare.libraryCarePersonalPending": {
+    "en": "This device has pending edits. The list shows what can sync. Individual changes are unavailable.",
+    "es": "Hay cambios pendientes en este dispositivo. La lista muestra qué se puede sincronizar. No se dispone del detalle de cada cambio.",
+    "fa": "در این دستگاه ویرایش‌های معلق وجود دارد. فهرست موارد قابل همگام‌سازی را نشان می‌دهد. جزئیات هر تغییر در دسترس نیست.",
+    "ar": "توجد تعديلات معلّقة على هذا الجهاز. تعرض القائمة ما يمكن مزامنته. تفاصيل كل تغيير غير متاحة."
+  },
+  "libraryCare.libraryCarePersonalReview": {
+    "en": "Review selected sync content",
+    "es": "Revisar el contenido seleccionado para sincronizar",
+    "fa": "مرور محتوای انتخاب‌شده برای همگام‌سازی",
+    "ar": "مراجعة المحتوى المحدّد للمزامنة"
+  },
+  "libraryCare.libraryCarePersonalChoices": {
+    "en": "Sync exchanges selected data for matching books. Recovery only adds missing books and keeps pending local edits.",
+    "es": "La sincronización intercambia los datos seleccionados de libros coincidentes. La recuperación solo añade libros que faltan y conserva los cambios locales pendientes.",
+    "fa": "همگام‌سازی داده‌های انتخاب‌شدهٔ کتاب‌های مشترک را مبادله می‌کند. بازیابی فقط کتاب‌های ناموجود را اضافه می‌کند و ویرایش‌های محلی معلق را حفظ می‌کند.",
+    "ar": "تتبادل المزامنة البيانات المحدّدة للكتب المتطابقة. تضيف الاستعادة الكتب المفقودة فقط وتُبقي التعديلات المحلية المعلّقة."
+  },
+  "libraryCare.libraryCareRecoveryAgain": {
+    "en": "Request a fresh preview before adding books.",
+    "es": "Solicita otra vista previa antes de añadir libros.",
+    "fa": "پیش از افزودن کتاب‌ها، پیش‌نمایش تازه‌ای درخواست کنید.",
+    "ar": "اطلب معاينة جديدة قبل إضافة الكتب."
+  },
+  "libraryCare.libraryCarePersonalNoAreas": {
+    "en": "No content selected",
+    "es": "No hay contenido seleccionado",
+    "fa": "محتوایی انتخاب نشده است",
+    "ar": "لم يُحدَّد أي محتوى"
+  },
+  "libraryCare.libraryCarePersonalUnsaved": {
+    "en": "Unsaved sync selection",
+    "es": "Selección de sincronización sin guardar",
+    "fa": "انتخاب ذخیره‌نشدهٔ همگام‌سازی",
+    "ar": "خيارات مزامنة غير محفوظة"
+  },
   "libraryCare.libraryCareTrackingRead": {
     "en": "The entry was refreshed. Retry loading the saved details on this device. Your edits are still here.",
     "es": "Se actualizó la entrada. Vuelve a cargar los datos guardados en este dispositivo. Tus cambios siguen aquí.",

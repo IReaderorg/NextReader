@@ -1,6 +1,62 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareRecoverySample(String count) => _text(
+    'libraryCare.recoverySample',
+    'Showing {0} sample titles. Recovery applies to all missing books in the preview.',
+    [count],
+  );
+
+  String get libraryCareQueuedEdits => _text(
+    'libraryCare.libraryCareQueuedEdits',
+    'Queued changes',
+  );
+
+  String get libraryCareConflicts => _text(
+    'libraryCare.libraryCareConflicts',
+    'Conflicts',
+  );
+
+  String get libraryCareQueueFailed => _text(
+    'libraryCare.libraryCareQueueFailed',
+    'Failed attempts',
+  );
+
+  String get libraryCareQueuePrivate => _text(
+    'libraryCare.libraryCareQueuePrivate',
+    'Unlock and leave incognito mode to review or sync reading positions.',
+  );
+
+  String get libraryCarePersonalPending => _text(
+    'libraryCare.libraryCarePersonalPending',
+    'This device has pending edits. The list shows what can sync. Individual changes are unavailable.',
+  );
+
+  String get libraryCarePersonalReview => _text(
+    'libraryCare.libraryCarePersonalReview',
+    'Review selected sync content',
+  );
+
+  String get libraryCarePersonalChoices => _text(
+    'libraryCare.libraryCarePersonalChoices',
+    'Sync exchanges selected data for matching books. Recovery only adds missing books and keeps pending local edits.',
+  );
+
+  String get libraryCareRecoveryAgain => _text(
+    'libraryCare.libraryCareRecoveryAgain',
+    'Request a fresh preview before adding books.',
+  );
+
+  String get libraryCarePersonalNoAreas => _text(
+    'libraryCare.libraryCarePersonalNoAreas',
+    'No content selected',
+  );
+
+  String get libraryCarePersonalUnsaved => _text(
+    'libraryCare.libraryCarePersonalUnsaved',
+    'Unsaved sync selection',
+  );
+
   String get libraryCareTrackingRead => _text(
     'libraryCare.libraryCareTrackingRead',
     'The entry was refreshed. Retry loading the saved details on this device. Your edits are still here.',
