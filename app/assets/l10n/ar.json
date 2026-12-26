@@ -2360,6 +2360,8 @@
   "listeningFlow.applyCaptions": "تطبيق الترجمة المكتملة",
   "listeningFlow.captionReviewChanged": "تغيّرت لغة الترجمة أو إعداداتها. راجع الإعدادات الجديدة لبدء ترجمة منفصلة.",
   "listeningFlow.captionCount": "{0} · تمت ترجمة {1} من أصل {2} سطرًا",
+  "listeningFlow.findEdition": "البحث حسب الخادم أو اللغة أو الجودة أو برنامج الترميز",
+  "listeningFlow.editionCount": "عرض {0} من أصل {1} خيارًا",
   "listeningFlow.returnToSpeech": "العودة إلى النص المقروء حاليًا",
   "localIssues.title": "عدد المشكلات محليًا",
   "localIssues.hint": "احسب أخطاء التطبيق وتحذيرات الذاكرة في هذا الملف الشخصي. قد لا تُرصد بعض الأعطال. لا يشمل العدّ حالات إغلاق التطبيق بواسطة نظام التشغيل.",

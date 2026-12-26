@@ -2290,6 +2290,8 @@
   "listeningFlow.applyCaptions": "اعمال ترجمهٔ کامل",
   "listeningFlow.captionReviewChanged": "زبان یا تنظیمات ترجمه تغییر کرده است. برای شروع ترجمه‌ای جداگانه، تنظیمات جدید را بررسی کنید.",
   "listeningFlow.captionCount": "{0} · {1} از {2} سطر ترجمه شده است",
+  "listeningFlow.findEdition": "جست‌وجو بر اساس سرور، زبان، کیفیت یا کدک",
+  "listeningFlow.editionCount": "نمایش {0} گزینه از {1} گزینه",
   "listeningFlow.returnToSpeech": "بازگشت به متن در حال پخش",
   "localIssues.title": "شمارش محلی مشکلات",
   "localIssues.hint": "خطاهای برنامه و هشدارهای حافظه را در این نمایه بشمارید. برخی از خرابی‌ها شناسایی نمی‌شوند. بسته‌شدن برنامه توسط سیستم‌عامل شمارش نمی‌شود.",

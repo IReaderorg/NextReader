@@ -353,6 +353,18 @@
     "fa": "{0} · {1} از {2} سطر ترجمه شده است",
     "ar": "{0} · تمت ترجمة {1} من أصل {2} سطرًا"
   },
+  "listeningFlow.findEdition": {
+    "en": "Search by server, language, quality or codec",
+    "es": "Buscar por servidor, idioma, calidad o códec",
+    "fa": "جست‌وجو بر اساس سرور، زبان، کیفیت یا کدک",
+    "ar": "البحث حسب الخادم أو اللغة أو الجودة أو برنامج الترميز"
+  },
+  "listeningFlow.editionCount": {
+    "en": "Showing {0} of {1} options",
+    "es": "Se muestran {0} de {1} opciones",
+    "fa": "نمایش {0} گزینه از {1} گزینه",
+    "ar": "عرض {0} من أصل {1} خيارًا"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

@@ -2329,6 +2329,8 @@
   "listeningFlow.applyCaptions": "Aplicar la traducción completa",
   "listeningFlow.captionReviewChanged": "Han cambiado el idioma o los ajustes de traducción. Revisa los nuevos ajustes para iniciar otra traducción por separado.",
   "listeningFlow.captionCount": "{0} · {1} de {2} líneas traducidas",
+  "listeningFlow.findEdition": "Buscar por servidor, idioma, calidad o códec",
+  "listeningFlow.editionCount": "Se muestran {0} de {1} opciones",
   "listeningFlow.returnToSpeech": "Volver al texto en lectura",
   "localIssues.title": "Recuento local de problemas",
   "localIssues.hint": "Cuenta los errores de la aplicación y los avisos de memoria en este perfil. Algunos fallos pasan inadvertidos. No se incluyen los cierres causados por el sistema operativo.",

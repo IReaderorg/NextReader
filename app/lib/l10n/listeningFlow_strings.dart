@@ -202,6 +202,15 @@ extension ListeningFlowStrings on AppStrings {
     '{0} · {1} of {2} lines translated',
     ['\u2068$target\u2069', formatNumber(done), formatNumber(total)],
   );
+  String get listeningFindEdition => _text(
+    'listeningFlow.findEdition',
+    'Search by server, language, quality or codec',
+  );
+  String listeningEditionCount(int shown, int total) => _text(
+    'listeningFlow.editionCount',
+    'Showing {0} of {1} options',
+    [formatNumber(shown), formatNumber(total)],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

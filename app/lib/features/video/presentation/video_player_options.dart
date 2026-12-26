@@ -123,7 +123,7 @@ class PlayerActions extends StatelessWidget {
   }
 }
 
-class PlayerEditionPicker extends StatelessWidget {
+class PlayerEditionPicker extends StatefulWidget {
   const PlayerEditionPicker({
     super.key,
     required this.candidates,
@@ -140,20 +140,164 @@ class PlayerEditionPicker extends StatelessWidget {
   final ValueChanged<PlaybackEdition>? onPicked;
 
   @override
+  State<PlayerEditionPicker> createState() => _PlayerEditionPickerState();
+}
+
+class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
+  final _search = TextEditingController();
+  String? _language;
+  int? _quality;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clear() => setState(() {
+    _search.clear();
+    _language = null;
+    _quality = null;
+  });
+
+  Widget _filter<T extends Object>(
+    AppStrings s,
+    String title,
+    Set<T> choices,
+    T? selected,
+    String Function(T) label,
+    ValueChanged<T?> choose,
+  ) => MenuAnchor(
+    menuChildren: [
+      for (final value in <T?>[null, ...choices])
+        MenuItemButton(
+          leadingIcon: Icon(value == selected
+              ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          onPressed: () => setState(() => choose(value)),
+          child: Semantics(
+            selected: value == selected,
+            child: Text(value == null ? s.all : label(value)),
+          ),
+        ),
+    ],
+    builder: (context, menu, _) => InputChip(
+      selected: selected != null,
+      label: Text(
+        selected == null ? title : s.readerOptionValue(title, label(selected)),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      onDeleted: selected == null ? null : () => setState(() => choose(null)),
+      deleteButtonTooltipMessage: s.clearFilters,
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final theme = Theme.of(context);
+    final candidates = widget.candidates;
+    final backup = widget.backup;
+    final backupId = widget.backupId;
+    final selectedId = widget.selectedId;
+    final onPicked = widget.onPicked;
     final remove = backup && backupId != null && onPicked == null;
+    final filtered = _search.text.isNotEmpty || _language != null || _quality != null;
+    final crowded = candidates.length >= 6 || filtered;
+    final languages = <String>{};
+    final qualities = <int>{};
+    final slots = <int>[];
+    PlaybackEdition? playing, fallback;
+    if (crowded) {
+      final query = _search.text.trim().toLowerCase();
+      final terms = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
+      for (final (slot, item) in candidates.indexed) {
+        if (!item.deferred && item.id == selectedId) playing = item;
+        if (backup && !item.deferred && item.id == backupId) fallback = item;
+        final language = item.language?.trim();
+        if (language != null && language.isNotEmpty) languages.add(language);
+        if (item.resolution case final pixels? when pixels > 0) qualities.add(pixels);
+        if (_language != null && language != _language ||
+            _quality != null && item.resolution != _quality) continue;
+        if (terms.isNotEmpty) {
+          final text = [
+            item.label, item.host, item.codec, item.format,
+            ...EditionInfo._selection(item),
+          ].whereType<String>().join(' ').toLowerCase();
+          if (!terms.every(text.contains)) continue;
+        }
+        // The parent owns this order, including disabled and deferred rows.
+        slots.add(slot);
+      }
+    }
+    final first = remove ? 2 : 1;
     return ListView.builder(
       padding: Space.sheet,
       shrinkWrap: true,
-      itemCount: 1 + (remove ? 1 : 0) + candidates.length,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: first + (crowded ? slots.length : candidates.length),
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: Space.lg),
-            child: Text(
-              backup ? s.videoFallback : s.playerSwitch,
-              style: Theme.of(context).textTheme.titleLarge,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(backup ? s.videoFallback : s.playerSwitch,
+                    style: theme.textTheme.titleLarge),
+                if (crowded) ...[
+                  for (final (label, active) in [
+                    if (playing case final row?) (s.videoNowPlaying, row),
+                    if (fallback case final row?) (s.videoFallback, row),
+                  ])
+                    Text(
+                      s.readerOptionValue(label, EditionInfo.summary(active)),
+                      style: theme.textTheme.bodyMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  const SizedBox(height: Space.sm),
+                  TextField(
+                    controller: _search,
+                    maxLength: 100,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (_) => setState(() {}),
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      counterText: '',
+                      hintText: s.listeningFindEdition,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _search.text.isEmpty ? null : IconButton(
+                        tooltip: s.clearSearch,
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => setState(_search.clear),
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: Space.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (languages.length > 1 || _language != null)
+                        _filter(s, s.language, languages, _language,
+                            (value) => value, (value) => _language = value),
+                      if (qualities.length > 1 || _quality != null)
+                        _filter(s, s.videoQuality, qualities, _quality,
+                            (value) => '${value}p', (value) => _quality = value),
+                      if (filtered)
+                        TextButton(onPressed: _clear, child: Text(s.clearFilters)),
+                    ],
+                  ),
+                  if (filtered)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(slots.isEmpty ? s.noMatchesFound
+                          : s.listeningEditionCount(slots.length, candidates.length)),
+                    ),
+                ],
+              ],
             ),
           );
         }
@@ -164,7 +308,7 @@ class PlayerEditionPicker extends StatelessWidget {
             onTap: () => Navigator.pop(context, -1),
           );
         }
-        final slot = index - (remove ? 2 : 1);
+        final slot = crowded ? slots[index - first] : index - first;
         final item = candidates[slot];
         // A server is a group of choices. It may have the active stream's
         // ID and still contain other qualities and languages.
@@ -172,6 +316,7 @@ class PlayerEditionPicker extends StatelessWidget {
         final active = backup ? !item.deferred && item.id == backupId : current;
         final enabled = !current && (!backup || (!item.live && !active));
         return ListTile(
+          key: ValueKey((slot, item)),
           selected: active,
           enabled: enabled,
           leading: Icon(item.deferred
@@ -182,11 +327,15 @@ class PlayerEditionPicker extends StatelessWidget {
           trailing: current && backup
               ? Icon(Icons.play_circle_outline, semanticLabel: s.videoNowPlaying)
               : active
-              ? const Icon(Icons.check_rounded)
+              ? Icon(Icons.check_rounded,
+                  semanticLabel: backup ? s.videoFallback : s.videoNowPlaying)
               : item.deferred
               ? const Icon(Icons.chevron_right_rounded)
               : null,
           onTap: !enabled ? null : () {
+            if (ModalRoute.isCurrentOf(context) == false ||
+                SecurityScope.maybeOf(context)?.sealed == true ||
+                slot >= widget.candidates.length || widget.candidates[slot] != item) return;
             if (onPicked case final pick?) {
               pick(item);
             } else {
@@ -223,7 +372,9 @@ class EditionInfo extends StatelessWidget {
       ..._selection(item),
       item.codec,
       if (item.format case final format?) format.toUpperCase(),
-      if (!item.deferred && !item.seekable && !item.live) context.l10n.videoNoSeek,
+      if (!item.deferred && item.live) context.l10n.videoLive,
+      if (!item.deferred && item.replay) context.l10n.videoReplay,
+      if (!item.deferred && !item.seekable) context.l10n.videoNoSeek,
       if (!item.deferred) item.host,
     ].whereType<String>().where((entry) => entry.isNotEmpty).toSet();
     if (metadata.isEmpty) return const SizedBox.shrink();
@@ -260,6 +411,7 @@ class PlayerServerPicker extends StatefulWidget {
 class _PlayerServerPickerState extends State<PlayerServerPicker> {
   final _items = <String, PlaybackEdition>{};
   StreamSubscription<List<PlaybackEdition>>? _stream;
+  int _request = 0;
   bool _done = false;
   PlaybackIssue? _issue;
   bool _sealed = false;
@@ -281,26 +433,32 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
     }
     // Keep earlier rows usable during a retry. Only a complete response
     // supersedes choices that were missing from a partial response.
-    final received = <String>{};
+    final request = ++_request;
+    bool current() => mounted && !_sealed && !_done && request == _request;
+    final received = <String, PlaybackEdition>{};
     try {
       _stream = widget.load(context).listen(
         (batch) {
-          if (!mounted || _sealed) return;
+          if (!current() || batch.isEmpty) return;
           setState(() {
             for (final item in batch) {
-              received.add(item.id);
+              received[item.id] = item;
               _items[item.id] = item;
             }
           });
         },
-        onError: _failed,
+        onError: (Object error) {
+          if (current()) _failed(error);
+        },
         onDone: () {
-          if (!mounted || _sealed) return;
+          if (!current()) return;
           setState(() {
             if (received.isEmpty) {
               _issue = PlaybackIssue.unavailable;
             } else {
-              _items.removeWhere((id, _) => !received.contains(id));
+              _items
+                ..clear()
+                ..addAll(received);
             }
             _done = true;
           });
@@ -308,7 +466,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
         cancelOnError: true,
       );
     } catch (error) {
-      _failed(error);
+      if (current()) _failed(error);
     }
   }
 
@@ -372,7 +530,13 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
             backup: widget.backup,
             selectedId: widget.selectedId,
             backupId: widget.backupId,
-            onPicked: (item) => Navigator.pop(context, item),
+            onPicked: (item) {
+              // A newer batch may have replaced this row before the next
+              // frame. Never silently accept a changed host or restriction.
+              final latest = _items[item.id];
+              if (_sealed || latest == null || latest != item) return;
+              Navigator.pop(context, latest);
+            },
           ),
         )
       else if (!_done && !_sealed)

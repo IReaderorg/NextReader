@@ -2329,6 +2329,8 @@
   "listeningFlow.applyCaptions": "Apply completed translation",
   "listeningFlow.captionReviewChanged": "The translation language or settings changed. Review the new settings to start a separate translation.",
   "listeningFlow.captionCount": "{0} · {1} of {2} lines translated",
+  "listeningFlow.findEdition": "Search by server, language, quality or codec",
+  "listeningFlow.editionCount": "Showing {0} of {1} options",
   "listeningFlow.returnToSpeech": "Return to spoken text",
   "localIssues.title": "Local issue counts",
   "localIssues.hint": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",
