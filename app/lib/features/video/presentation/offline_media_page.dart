@@ -18,7 +18,7 @@ import 'video_timeline.dart' show playbackTime;
 part 'offline_caption_review.dart';
 part 'offline_shelf_filters.dart';
 
-enum _MediaFilter { all, video, audio, resume, unfinished }
+enum _MediaFilter { all, video, audio, unfinished }
 enum _MediaAction { play, pause, resume, subtitle, remove }
 
 String? videoEpisodeNumber(AppStrings s, int? season, int? episode) =>
@@ -73,7 +73,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   Map<_ShelfField, List<Object>> _options = const {};
   List<int>? _matchesAt;
   Locale? _matchLocale;
-  bool _hasResume = false;
+  bool _continueOnly = false;
+  final _continueAt = <String, int>{};
   double? _shelfOffset, _pendingOffset;
   bool _searching = false;
   SecurityController? _security;
@@ -152,7 +153,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _narrow.clear();
     _options = const {};
     _matchesAt = null;
-    _hasResume = false;
+    _continueOnly = false;
+    _continueAt.clear();
     _shelfOffset = _pendingOffset = null;
     _positions.clear();
     _items = null;
@@ -218,7 +220,18 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   void _invalidateRows() {
     _matchesAt = null;
     final items = _items ?? const <MediaFile>[];
-    _hasResume = items.any(_hasPosition);
+    // Transfer ticks omit history. Use the reviewed shelf snapshot, keyed
+    // by exact file ID so different editions of one episode stay separate.
+    _continueAt.clear();
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final at = _positions[item.id];
+      if (item.state == FileState.ready && item.issue == null && item.id.isNotEmpty &&
+          at != null && at.resume > 0 && at.resume < at.duration) {
+        _continueAt[item.id] ??= i;
+      }
+    }
+    if (_continueAt.isEmpty) _continueOnly = false;
     _options = _shelfOptions(items, _details);
   }
 
@@ -348,9 +361,6 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       widget.title?.trim().isNotEmpty == true && _issue == null && _items != null;
 
   bool _selected(MediaFile item) => _eligible && item.id == _matching?.id;
-
-  bool _hasPosition(MediaFile item) => item.state == FileState.ready &&
-      (_positions[item.id]?.resume ?? 0) > 0;
 
   bool _canRetry(MediaFile item) => switch (item.issue) {
     FileIssue.changed || FileIssue.unsupported || FileIssue.permission => false,
@@ -606,6 +616,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     setState(() {
       _previous = previous;
       _items = null;
+      _continueAt.clear();
       _matchesAt = null;
       _matching = null;
       _issue = null;
@@ -990,9 +1001,17 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     );
   }
 
-  void _filterBy(_MediaFilter filter, String query, {bool changed = false}) {
+  void _filterBy(
+    _MediaFilter filter,
+    String query, {
+    bool changed = false,
+    bool? continueOnly,
+  }) {
     final text = query.trim().toLowerCase();
-    if (!changed && _filter == filter && _query == text) return;
+    final continuing = filter != _MediaFilter.unfinished &&
+        (continueOnly ?? _continueOnly) && _continueAt.isNotEmpty;
+    if (!changed && _filter == filter && _query == text &&
+        _continueOnly == continuing) return;
     _matchesAt = null;
     _shelfOffset = _pendingOffset = null;
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -1000,6 +1019,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       _query = text;
       _terms = text.isEmpty ? const [] : text.split(RegExp(r'\s+'));
       _filter = filter;
+      _continueOnly = continuing;
     });
   }
 
@@ -1018,7 +1038,6 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       _MediaFilter.all => true,
       _MediaFilter.video => !item.audioOnly,
       _MediaFilter.audio => item.audioOnly,
-      _MediaFilter.resume => _hasPosition(item),
       _MediaFilter.unfinished => item.state != FileState.ready,
     };
     if (!included) return false;
@@ -1146,7 +1165,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
             message: s.videoOfflineEmpty,
             icon: Icons.video_library_outlined,
           ),
-        if ((rows?.length ?? 0) > 1 || _filter != _MediaFilter.all || _narrow.isNotEmpty)
+        if ((rows?.length ?? 0) > 1 || _filter != _MediaFilter.all ||
+            _continueOnly || _narrow.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.md),
             child: Wrap(
@@ -1154,19 +1174,30 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
               runSpacing: Space.xs,
               children: [
                 for (final option in _MediaFilter.values)
-                  if ((_previous == null || option != _MediaFilter.unfinished) &&
-                      (option != _MediaFilter.resume || _filter == option || _hasResume))
+                  if (_previous == null || option != _MediaFilter.unfinished)
                     ChoiceChip(
+                      key: ValueKey(option),
                       label: Text(switch (option) {
                         _MediaFilter.all => s.all,
                         _MediaFilter.video => s.offlineMediaVideo,
                         _MediaFilter.audio => s.offlineMediaAudio,
-                        _MediaFilter.resume => s.resume,
                         _MediaFilter.unfinished => s.offlineMediaUnfinished,
                       }),
-                      selected: _filter == option,
-                      onSelected: (_) => _filterBy(option, _query),
+                      selected: _filter == option && (option != _MediaFilter.all || !_continueOnly),
+                      onSelected: (_) => _filterBy(
+                        option, _query, continueOnly: option == _MediaFilter.all ? false : null,
+                      ),
                     ),
+                if (_continueAt.isNotEmpty)
+                  FilterChip(
+                    label: Text(s.continueAction),
+                    selected: _continueOnly,
+                    onSelected: (selected) => _filterBy(
+                      _filter == _MediaFilter.unfinished ? _MediaFilter.all : _filter,
+                      _query,
+                      continueOnly: selected,
+                    ),
+                  ),
                 for (final field in _ShelfField.values)
                   if (_options.containsKey(field) || _narrow.containsKey(field))
                     _fieldChip(s, field),
@@ -1182,9 +1213,9 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
               onPressed: () {
                 _search.clear();
                 _narrow.clear();
-                _filterBy(_MediaFilter.all, '', changed: true);
+                _filterBy(_MediaFilter.all, '', changed: true, continueOnly: false);
               },
-              child: Text(_narrow.isEmpty && _filter == _MediaFilter.all
+              child: Text(_narrow.isEmpty && _filter == _MediaFilter.all && !_continueOnly
                   ? s.clearSearch
                   : s.clearFilters),
             ),
@@ -1206,7 +1237,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     final rows = _matchesAt ??= [
       if (items != null)
         for (var i = 0; i < items.length; i++)
-          if (_matches(s, items[i])) i,
+          if ((!_continueOnly || _continueAt[items[i].id] == i) && _matches(s, items[i])) i,
     ];
     return PopScope<void>(
       canPop: !_searching && _previous == null,

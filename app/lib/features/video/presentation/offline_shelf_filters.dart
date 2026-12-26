@@ -50,7 +50,8 @@ bool _sameShelfRows(List<MediaFile>? old, List<MediaFile> next) {
   if (old == null || old.length != next.length) return false;
   for (var i = 0; i < next.length; i++) {
     final a = old[i], b = next[i];
-    if (a.id != b.id || a.state != b.state || a.audioOnly != b.audioOnly ||
+    if (a.id != b.id || a.state != b.state || a.issue != b.issue ||
+        a.audioOnly != b.audioOnly ||
         a.title != b.title || a.quality != b.quality || a.format != b.format ||
         a.subtitle != b.subtitle) return false;
   }
