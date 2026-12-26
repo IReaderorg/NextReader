@@ -413,6 +413,12 @@
     "fa": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
     "ar": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة."
   },
+  "readingFlow.findSaved": {
+    "en": "Find in saved translation",
+    "es": "Buscar en la traducción guardada",
+    "fa": "جستجو در ترجمهٔ ذخیره‌شده",
+    "ar": "البحث في الترجمة المحفوظة"
+  },
   "readingFlow.pageText": {
     "en": "Read or translate page text",
     "es": "Leer o traducir el texto de la página",

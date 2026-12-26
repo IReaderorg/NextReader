@@ -3199,6 +3199,7 @@
   "readingFlow.showNote": "Show full note",
   "readingFlow.hideNote": "Collapse note",
   "readingFlow.noMoreHits": "No more matches. Use Previous to return to earlier results.",
+  "readingFlow.findSaved": "Find in saved translation",
   "readingFlow.pageText": "Read or translate page text",
   "readingHours.title": "Activity by start hour",
   "readingHours.hint": "Each session counts in full under the local hour it started, even if it continued into later hours.",

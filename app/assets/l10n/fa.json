@@ -3157,6 +3157,7 @@
   "readingFlow.showNote": "نمایش کامل یادداشت",
   "readingFlow.hideNote": "جمع کردن یادداشت",
   "readingFlow.noMoreHits": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
+  "readingFlow.findSaved": "جستجو در ترجمهٔ ذخیره‌شده",
   "readingFlow.pageText": "خواندن یا ترجمهٔ متن صفحه",
   "readingHours.title": "فعالیت بر اساس ساعت شروع",
   "readingHours.hint": "تمام مدت هر جلسه در ساعت محلی شروع آن محاسبه می‌شود، حتی اگر در ساعت‌های بعد هم ادامه یافته باشد.",

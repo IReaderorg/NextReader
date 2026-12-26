@@ -42,7 +42,7 @@ class NotebookBody extends StatefulWidget {
   State<NotebookBody> createState() => _NotebookBodyState();
 }
 
-enum _PassageAction { quote, listen }
+enum _PassageAction { quote, listen, find }
 
 class _NotebookBodyState extends State<NotebookBody> {
   int _generation = 0;
@@ -317,7 +317,8 @@ class _NotebookBodyState extends State<NotebookBody> {
     final original = _original;
     final listen = widget.onListen;
     final onQuote = widget.onQuote;
-    if (!original && onQuote == null && listen == null) {
+    final find = widget.onFind;
+    if (!original && onQuote == null && listen == null && find == null) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
@@ -331,6 +332,18 @@ class _NotebookBodyState extends State<NotebookBody> {
       notify(context, context.l10n.notePassageLimit);
       return;
     }
+    // Search addresses the exact displayed edition. Only original ranges
+    // are eligible for the persistent notebook editor below.
+    void findSelection() {
+      if (!mounted || !current() || _original != original || widget.onFind == null ||
+          ModalRoute.isCurrentOf(context) != true ||
+          !validRange(widget.text, range.start, range.end) ||
+          !widget.text.startsWith(quote, range.start)) {
+        return;
+      }
+      find?.call(range);
+    }
+
     void startListening() {
       if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
         listen?.call(range);
@@ -344,7 +357,7 @@ class _NotebookBodyState extends State<NotebookBody> {
       if (!original) {
         final labels = context.l10n;
         final _PassageAction? action;
-        if (listen == null) {
+        if (listen == null && find == null) {
           final accepted = await confirmReaderAction(
             context,
             labels.noteAdd,
@@ -371,16 +384,24 @@ class _NotebookBodyState extends State<NotebookBody> {
                       onPressed: () => Navigator.pop(dialog, _PassageAction.quote),
                       child: Text(s.quoteCreate),
                     ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialog, _PassageAction.listen),
-                    child: Text(s.readingFlowListenFromHere),
-                  ),
+                  if (find != null)
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, _PassageAction.find),
+                      child: Text(s.readerSearchChapter),
+                    ),
+                  if (listen != null)
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, _PassageAction.listen),
+                      child: Text(s.readingFlowListenFromHere),
+                    ),
                 ],
               );
             },
           );
         }
-        if (action == _PassageAction.listen) {
+        if (action == _PassageAction.find) {
+          findSelection();
+        } else if (action == _PassageAction.listen) {
           startListening();
         } else if (action == _PassageAction.quote && mounted && current() &&
             ModalRoute.isCurrentOf(context) == true) {
@@ -388,17 +409,6 @@ class _NotebookBodyState extends State<NotebookBody> {
         }
         return;
       }
-      final find = widget.onFind;
-      void findSelection() {
-        if (!mounted || !current() || !_original || widget.onFind == null ||
-            ModalRoute.isCurrentOf(context) != true ||
-            !validRange(widget.original, range.start, range.end) ||
-            !widget.original.startsWith(quote, range.start)) {
-          return;
-        }
-        find?.call(range);
-      }
-
       await _edit(
         context,
         widget.notebook,

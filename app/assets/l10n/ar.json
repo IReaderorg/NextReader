@@ -3242,6 +3242,7 @@
   "readingFlow.showNote": "عرض الملاحظة كاملة",
   "readingFlow.hideNote": "طيّ الملاحظة",
   "readingFlow.noMoreHits": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة.",
+  "readingFlow.findSaved": "البحث في الترجمة المحفوظة",
   "readingFlow.pageText": "قراءة نص الصفحة أو ترجمته",
   "readingHours.title": "النشاط حسب ساعة البدء",
   "readingHours.hint": "تُحتسب مدة كل جلسة كاملة ضمن ساعة بدئها بالتوقيت المحلي، حتى لو استمرت لساعات لاحقة.",

@@ -232,4 +232,6 @@ extension ReadingFlowStrings on AppStrings {
   );
   String get readingFlowPageText =>
       _text('readingFlow.pageText', 'Read or translate page text');
+  String get readingFlowFindSaved =>
+      _text('readingFlow.findSaved', 'Find in saved translation');
 }
