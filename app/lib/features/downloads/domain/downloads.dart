@@ -154,6 +154,10 @@ final class DownloadQueue {
   bool _verifying = false;
   bool _reviewed = false;
 
+  /// Selected cancellation needs job-bound reviews. A legacy host may still
+  /// handle the single-job controls without issuing review tokens.
+  bool get supportsReviewedControls => _reviewed && !_disposed;
+
   void _stop() {
     _timer?.cancel();
     _timer = null;

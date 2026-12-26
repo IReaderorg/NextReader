@@ -1057,6 +1057,8 @@
   "bookExtra.website": "فتح موقع الكتاب",
   "bookExtra.readCount": "الفصول المقروءة: {0} من {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.cancelSelected": "إلغاء التنزيلات المحددة ({0})",
+  "bookFlow.cancelSelectedHint": "هل تريد إزالة هذه الكتب من قائمة الانتظار؟ ستبقى الفصول المحفوظة على هذا الجهاز. إذا أوقفت العملية، فستظل التنزيلات التي أُلغيت خارج القائمة.",
   "bookFlow.searchSavedQuotes": "البحث في الاقتباسات المحفوظة…",
   "bookFlow.quoteSearchText": "اختر نصًا للبحث عنه في الاقتباسات المحفوظة",
   "bookFlow.selectHistoryGroup": "تحديد سجلات القراءة المحمّلة للفترة {0}",

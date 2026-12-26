@@ -51,6 +51,10 @@ final class _QueueWindow {
   int _generation = 0;
   int _revision = -1, _session = 0;
   final _selectedControls = <int, DownloadControl>{};
+  // A legacy selection must not become cancellable if a later review
+  // discovers token support for a different book.
+  final _reviewedIds = <int>{};
+  Future<void>? _watchRead;
   bool _loading = false, _scrolling = false;
   bool _scheduled = false, _staleRetried = false;
   final _reads = <int>{};
@@ -96,7 +100,7 @@ final class _QueueWindow {
     _staleRetried = false;
     _coverIssue = null;
     if (_jobs.isEmpty && service.queue.jobs.isNotEmpty) _publish();
-    unawaited(_load());
+    unawaited(_watchRead = _load());
   }
 
   void dispose() {
@@ -104,6 +108,7 @@ final class _QueueWindow {
     watch(false);
     _typing?.cancel();
     _selectedControls.clear();
+    _reviewedIds.clear();
     _recent.clear();
     _slots.clear();
     search.dispose();
@@ -154,6 +159,7 @@ final class _QueueWindow {
     if (rebuild || changed) {
       view.rebuild(next, previous: _jobs);
       _selectedControls.removeWhere((id, _) => !view.selection.contains(id));
+      _reviewedIds.retainAll(view.selection.indices);
     }
     if (changed && _jobs.isNotEmpty) _anchorVisibleBook();
     _jobs = next;
@@ -236,6 +242,10 @@ final class _QueueWindow {
         _selectableJob(_jobs[view.index(id)!]),
   );
 
+  bool get canCancelSelection => service.queue.supportsReviewedControls &&
+      view.selection.active && _reviewedIds.length == view.selection.count &&
+      _selectedControls.length == view.selection.count;
+
   void select(
     int? id, {
     bool all = false,
@@ -295,6 +305,7 @@ final class _QueueWindow {
         throw const DownloadException(DownloadIssue.stale);
       }
       _selectedControls.addAll(controls);
+      if (service.queue.supportsReviewedControls) _reviewedIds.addAll(controls.keys);
       view.selection.indices.addAll(controls.keys);
     }));
   }
@@ -448,8 +459,9 @@ final class _QueueWindow {
   Future<void> transfer(
     _Transfer action,
     _QueueActions shown,
-    _QueuePresentation snapshot,
-  ) async {
+    _QueuePresentation snapshot, {
+    required Future<bool> Function(List<DownloadJob>) confirmCancel,
+  }) async {
     // Never widen an old menu command to the jobs that happen to be present
     // when the popup closes. Only the displayed status and title matches count.
     if (snapshot.session != _session ||
@@ -458,6 +470,10 @@ final class _QueueWindow {
       throw const DownloadException(DownloadIssue.stale);
     }
     final selected = shown.selected > 0;
+    final cancelling = action == _Transfer.cancel;
+    if (cancelling && (!selected || !canCancelSelection)) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
     final targets = <DownloadJob>[];
     for (final id in view.ids) {
       if (selected && !view.selection.contains(id)) continue;
@@ -468,9 +484,35 @@ final class _QueueWindow {
       _Transfer.pause => shown.pause,
       _Transfer.resume => shown.resume,
       _Transfer.retry => shown.retry,
+      _Transfer.cancel => shown.selected,
     };
     if (targets.isEmpty || targets.length != expected) {
       throw const DownloadException(DownloadIssue.stale);
+    }
+    late final Map<int, DownloadControl> reviewed;
+    if (cancelling) {
+      final frozen = Map<int, DownloadControl>.of(_selectedControls);
+      bool unchanged() => canCancelSelection && snapshot == presented &&
+          snapshot.revision == service.queue.revision && shown.version == view.version &&
+          shown.selected == view.selection.count && search.text.trim() == view.query &&
+          _typing?.isActive != true && targets.every((job) =>
+              view.selection.contains(job.bookId) && _reviewedIds.contains(job.bookId) &&
+              frozen[job.bookId] != null &&
+              identical(frozen[job.bookId], _selectedControls[job.bookId]) && _matches(job));
+      if (!unchanged()) throw const DownloadException(DownloadIssue.stale);
+      final before = _watchRead;
+      if (!await confirmCancel(targets) || _disposed || !current() ||
+          snapshot.session != _session) return;
+      // The modal pauses polling. Wait for the returning route's passive
+      // read before trusting its revision, without restarting the worker.
+      final allowed = _permission();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!allowed() || !watching) return;
+      await (identical(before, _watchRead) ? _load() : _watchRead);
+      if (!allowed()) return;
+      if (_loadIssue case final issue?) throw DownloadException(issue);
+      if (!unchanged()) throw const DownloadException(DownloadIssue.stale);
+      reviewed = frozen;
     }
     final permitted = _permission();
     var done = 0;
@@ -488,7 +530,9 @@ final class _QueueWindow {
     publish();
     final Map<int, DownloadControl> controls;
     try {
-      controls = selected
+      controls = cancelling
+          ? reviewed
+          : selected
           ? _selectedControls
           : await service.queue.reviewControls(
               revision: snapshot.revision,
@@ -515,14 +559,18 @@ final class _QueueWindow {
       if (control == null || job == null || !_sameJob(displayed, job) ||
           !_eligible(job, action) || view.position(ValueKey(id)) == null ||
           search.text.trim() != view.query ||
-          (selected && !view.selection.contains(id))) {
+          (selected && !view.selection.contains(id)) ||
+          (cancelling && (!service.queue.supportsReviewedControls ||
+              !_reviewedIds.contains(id) || !identical(control, _selectedControls[id])))) {
         publish(finished: true, issue: DownloadIssue.stale);
         return;
       }
       try {
-        await control(
-          action == _Transfer.pause ? DownloadAction.pause : DownloadAction.resume,
-        );
+        await control(switch (action) {
+          _Transfer.pause => DownloadAction.pause,
+          _Transfer.cancel => DownloadAction.cancel,
+          _Transfer.resume || _Transfer.retry => DownloadAction.resume,
+        });
       } catch (error) {
         if (selected && error is DownloadException && error.issue == DownloadIssue.stale) {
           view.selection.indices.remove(id);

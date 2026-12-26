@@ -1,6 +1,17 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String bookFlowCancelSelected(int count) => _text(
+    'bookFlow.cancelSelected',
+    'Cancel selected downloads ({0})',
+    [formatNumber(count)],
+  );
+
+  String get bookFlowCancelSelectedHint => _text(
+    'bookFlow.cancelSelectedHint',
+    'Remove these books from the queue? Saved chapters stay on this device. If you stop, completed cancellations remain in effect.',
+  );
+
   String get bookFlowSearchSavedQuotes => _text(
     'bookFlow.searchSavedQuotes',
     'Search saved quotes…',

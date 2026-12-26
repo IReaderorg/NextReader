@@ -1,6 +1,6 @@
 part of 'downloads_page.dart';
 
-enum _Transfer { pause, resume, retry }
+enum _Transfer { pause, resume, retry, cancel }
 
 bool _sameJob(DownloadJob before, DownloadJob now) =>
     before.bookId == now.bookId &&
@@ -21,6 +21,7 @@ bool _eligible(DownloadJob job, _Transfer action) {
     _Transfer.pause => job.state == DownloadState.queued,
     _Transfer.resume => job.state == DownloadState.paused,
     _Transfer.retry => job.state == DownloadState.failed,
+    _Transfer.cancel => true,
   };
 }
 

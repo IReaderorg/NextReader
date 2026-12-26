@@ -1051,6 +1051,8 @@
   "bookExtra.website": "Abrir el sitio web del libro",
   "bookExtra.readCount": "Capítulos leídos: {0} de {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.cancelSelected": "Cancelar descargas seleccionadas ({0})",
+  "bookFlow.cancelSelectedHint": "¿Quitar estos libros de la cola? Los capítulos guardados permanecerán en este dispositivo. Si detienes el proceso, se mantendrán las cancelaciones ya realizadas.",
   "bookFlow.searchSavedQuotes": "Buscar en las citas guardadas…",
   "bookFlow.quoteSearchText": "Elige el texto que quieres buscar en las citas guardadas",
   "bookFlow.selectHistoryGroup": "Seleccionar las entradas del historial cargadas para {0}",

@@ -29,7 +29,7 @@ part 'download_queue_view.dart';
 part 'download_queue_window.dart';
 part 'download_batch_status.dart';
 
-enum _QueueAction { pause, resume, retry, clear, storage, selectAll }
+enum _QueueAction { pause, resume, retry, cancel, clear, storage, selectAll }
 
 // Keep the scope from the menu the reader saw, even when a pending search
 // finishes and the toolbar rebuilds while that menu is open.
@@ -129,7 +129,72 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     _QueuePresentation snapshot,
   ) {
     FocusScope.of(context).unfocus();
-    unawaited(owner.run(() => owner.transfer(action, shown, snapshot)));
+    unawaited(owner.run(() => owner.transfer(
+      action, shown, snapshot,
+      confirmCancel: (targets) => _confirmCancel(owner, snapshot, targets),
+    )));
+  }
+
+  Future<bool> _confirmCancel(
+    _QueueWindow owner,
+    _QueuePresentation snapshot,
+    List<DownloadJob> targets,
+  ) async {
+    final page = ModalRoute.of(context);
+    final security = _security;
+    final session = _session;
+    final reading = ReadingScope.maybeOf(context);
+    final private = _incognito;
+    var revoked = false;
+    bool valid() => !revoked && mounted && _foreground && !_leaving &&
+        page?.isActive == true && identical(owner, _window) &&
+        owner._session == snapshot.session && security?.coverSession == session &&
+        security?.sealed != true && (reading?.incognito == true) == private;
+    if (!valid()) return false;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final route = ModalRoute.of(dialog)!;
+        if (!valid() || !route.isCurrent ||
+            !identical(security, SecurityScope.maybeOf(dialog)) ||
+            !identical(reading, ReadingScope.maybeOf(dialog))) {
+          revoked = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (route.isActive) route.navigator?.removeRoute(route);
+          });
+          return const SizedBox.shrink();
+        }
+        final s = dialog.l10n;
+        return AlertDialog(
+          title: Text(s.bookFlowCancelSelected(targets.length)),
+          content: SizedBox(
+            width: 420,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: targets.length + 1,
+              itemBuilder: (_, index) {
+                if (index == 0) return Text(s.bookFlowCancelSelectedHint);
+                final job = targets[index - 1];
+                return Padding(
+                  padding: const EdgeInsets.only(top: Space.md),
+                  child: Text(s.bookFlowLibraryBook(job.bookId, job.title)),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(s.back)),
+            FilledButton(
+              onPressed: () {
+                if (route.isCurrent) Navigator.pop(dialog, valid());
+              },
+              child: Text(s.confirm),
+            ),
+          ],
+        );
+      },
+    );
+    return approved == true && valid() && _current(owner);
   }
 
   Future<void> _clearAll(_QueueWindow owner, _QueuePresentation snapshot) => owner.run(() async {
@@ -226,6 +291,8 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 _transfer(owner, _Transfer.resume, shown, snapshot);
               case _QueueAction.retry:
                 _transfer(owner, _Transfer.retry, shown, snapshot);
+              case _QueueAction.cancel:
+                _transfer(owner, _Transfer.cancel, shown, snapshot);
               case _QueueAction.clear:
                 unawaited(_clearAll(owner, snapshot));
             }
@@ -251,6 +318,11 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 selected ? s.bookFlowRetrySelectedJobs(actions.retry)
                     : filtered ? s.bookFlowRetryMatches(actions.retry)
                     : s.bookFlowRetryQueue(actions.retry),
+              ),
+            if (selected && owner.canCancelSelection)
+              command(
+                _QueueAction.cancel, Icons.cancel_outlined,
+                s.bookFlowCancelSelected(actions.selected),
               ),
             if (!selected && owner.view.ids.length > actions.pause + actions.resume + actions.retry)
               PopupMenuItem(

@@ -1025,6 +1025,8 @@
   "bookExtra.website": "باز کردن وب‌سایت کتاب",
   "bookExtra.readCount": "فصل‌های خوانده‌شده: {0} از {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.cancelSelected": "لغو دانلودهای انتخاب‌شده ({0})",
+  "bookFlow.cancelSelectedHint": "این کتاب‌ها از صف حذف شوند؟ فصل‌های ذخیره‌شده روی این دستگاه می‌مانند. اگر فرایند را متوقف کنید، دانلودهای لغوشده به صف برنمی‌گردند.",
   "bookFlow.searchSavedQuotes": "جست‌وجو در نقل‌قول‌های ذخیره‌شده…",
   "bookFlow.quoteSearchText": "متنی را برای جست‌وجو در نقل‌قول‌های ذخیره‌شده انتخاب کنید",
   "bookFlow.selectHistoryGroup": "انتخاب موارد بارگیری‌شدهٔ تاریخچه برای {0}",

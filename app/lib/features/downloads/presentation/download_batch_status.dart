@@ -17,6 +17,7 @@ class _BatchStatus extends StatelessWidget {
         _Transfer.pause => (Icons.pause_rounded, s.pause),
         _Transfer.resume => (Icons.play_arrow_rounded, s.resume),
         _Transfer.retry => (Icons.refresh_rounded, s.retry),
+        _Transfer.cancel => (Icons.cancel_outlined, s.bookFlowCancelSelected(progress.total)),
       };
       final fraction = progress.total > 0
           ? (progress.done / progress.total).clamp(0.0, 1.0).toDouble()

@@ -1,4 +1,16 @@
 {
+  "bookFlow.cancelSelected": {
+    "en": "Cancel selected downloads ({0})",
+    "es": "Cancelar descargas seleccionadas ({0})",
+    "fa": "لغو دانلودهای انتخاب‌شده ({0})",
+    "ar": "إلغاء التنزيلات المحددة ({0})"
+  },
+  "bookFlow.cancelSelectedHint": {
+    "en": "Remove these books from the queue? Saved chapters stay on this device. If you stop, completed cancellations remain in effect.",
+    "es": "¿Quitar estos libros de la cola? Los capítulos guardados permanecerán en este dispositivo. Si detienes el proceso, se mantendrán las cancelaciones ya realizadas.",
+    "fa": "این کتاب‌ها از صف حذف شوند؟ فصل‌های ذخیره‌شده روی این دستگاه می‌مانند. اگر فرایند را متوقف کنید، دانلودهای لغوشده به صف برنمی‌گردند.",
+    "ar": "هل تريد إزالة هذه الكتب من قائمة الانتظار؟ ستبقى الفصول المحفوظة على هذا الجهاز. إذا أوقفت العملية، فستظل التنزيلات التي أُلغيت خارج القائمة."
+  },
   "bookFlow.searchSavedQuotes": {
     "en": "Search saved quotes…",
     "es": "Buscar en las citas guardadas…",
