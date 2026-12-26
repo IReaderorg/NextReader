@@ -3510,6 +3510,8 @@
   "readingFlow.customizeFontSample": "Customize preview",
   "readingFlow.fontSampleSize": "Preview size",
   "readingFlow.fontSampleHint": "This text stays on this device and is cleared when you close the preview.",
+  "readingFlow.copyDraft": "Copy draft",
+  "readingFlow.draftDetached": "The passage or note changed. You can still copy your draft before closing.",
   "readingFlow.chapterFiltersCleared": "Cleared the filters hiding this chapter.",
   "readingFlow.unreadOffline": "Unread offline",
   "readingFlow.bookmarkedOffline": "Bookmarked offline",

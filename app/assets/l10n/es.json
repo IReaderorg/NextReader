@@ -3510,6 +3510,8 @@
   "readingFlow.customizeFontSample": "Personalizar vista previa",
   "readingFlow.fontSampleSize": "Tamaño de la vista previa",
   "readingFlow.fontSampleHint": "Este texto permanece en este dispositivo y se borra al cerrar la vista previa.",
+  "readingFlow.copyDraft": "Copiar borrador",
+  "readingFlow.draftDetached": "El fragmento o la nota ha cambiado. Aún puedes copiar tu borrador antes de cerrar.",
   "readingFlow.chapterFiltersCleared": "Se quitaron los filtros que ocultaban este capítulo.",
   "readingFlow.unreadOffline": "Sin leer y sin conexión",
   "readingFlow.bookmarkedOffline": "Con marcador y sin conexión",

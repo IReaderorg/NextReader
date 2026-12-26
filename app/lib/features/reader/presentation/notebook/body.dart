@@ -356,6 +356,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     ];
     final route = ModalRoute.of(context);
     final notebook = widget.notebook;
+    final bookId = widget.bookId;
     final security = SecurityScope.maybeOf(context);
     final adultLocked = security?.session.adultLocked;
     final settings = ReadingScope.maybeOf(context);
@@ -375,11 +376,13 @@ class _NotebookBodyState extends State<NotebookBody> {
         result = await _edit(
           context,
           notebook,
-          bookId: widget.bookId,
+          bookId: bookId,
           index: widget.index,
           start: range.start,
           end: range.end,
           quote: quote,
+          sameBook: () => mounted && identical(widget.notebook, notebook) &&
+              widget.bookId == bookId,
           current: ownsSelection,
           actions: actions,
         );

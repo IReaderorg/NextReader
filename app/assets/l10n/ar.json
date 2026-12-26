@@ -3553,6 +3553,8 @@
   "readingFlow.customizeFontSample": "تخصيص المعاينة",
   "readingFlow.fontSampleSize": "حجم المعاينة",
   "readingFlow.fontSampleHint": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة.",
+  "readingFlow.copyDraft": "نسخ المسودة",
+  "readingFlow.draftDetached": "تغيّر المقطع أو الملاحظة. لا يزال بإمكانك نسخ مسودتك قبل الإغلاق.",
   "readingFlow.chapterFiltersCleared": "أُزيلت عوامل التصفية التي أخفت هذا الفصل.",
   "readingFlow.unreadOffline": "غير مقروءة ومتاحة بلا إنترنت",
   "readingFlow.bookmarkedOffline": "ذات إشارة مرجعية ومتاحة بلا إنترنت",

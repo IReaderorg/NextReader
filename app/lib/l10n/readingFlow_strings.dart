@@ -390,6 +390,12 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.fontSampleHint',
     'This text stays on this device and is cleared when you close the preview.',
   );
+  String get readingFlowCopyDraft =>
+      _text('readingFlow.copyDraft', 'Copy draft');
+  String get readingFlowDraftDetached => _text(
+    'readingFlow.draftDetached',
+    'The passage or note changed. You can still copy your draft before closing.',
+  );
   String get readingFlowChapterFiltersCleared => _text(
     'readingFlow.chapterFiltersCleared',
     'Cleared the filters hiding this chapter.',

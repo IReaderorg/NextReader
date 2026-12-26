@@ -775,6 +775,8 @@ class _NotebookPageState extends State<_NotebookPage> {
       final result = await _edit(
         context,
         notebook,
+        sameBook: () => mounted && identical(widget.notebook, notebook) &&
+            widget.bookId == note.bookId && widget.current(),
         current: current,
         bookId: note.bookId,
         index: note.index,

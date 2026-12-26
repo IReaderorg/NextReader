@@ -797,6 +797,18 @@
     "fa": "این متن فقط روی همین دستگاه می‌ماند و با بستن پیش‌نمایش پاک می‌شود.",
     "ar": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة."
   },
+  "readingFlow.copyDraft": {
+    "en": "Copy draft",
+    "es": "Copiar borrador",
+    "fa": "کپی پیش‌نویس",
+    "ar": "نسخ المسودة"
+  },
+  "readingFlow.draftDetached": {
+    "en": "The passage or note changed. You can still copy your draft before closing.",
+    "es": "El fragmento o la nota ha cambiado. Aún puedes copiar tu borrador antes de cerrar.",
+    "fa": "بخش متن یا یادداشت تغییر کرده است. هنوز می‌توانید پیش از بستن، پیش‌نویس خود را کپی کنید.",
+    "ar": "تغيّر المقطع أو الملاحظة. لا يزال بإمكانك نسخ مسودتك قبل الإغلاق."
+  },
   "readingFlow.chapterFiltersCleared": {
     "en": "Cleared the filters hiding this chapter.",
     "es": "Se quitaron los filtros que ocultaban este capítulo.",
