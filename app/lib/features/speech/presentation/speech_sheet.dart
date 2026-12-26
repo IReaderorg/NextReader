@@ -337,6 +337,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   bool _busy = false;
   int? _jumpTarget;
   int _jumpRevision = 0;
+  ({String? title, bool Function() current, VoidCallback? retry})? _failedJump;
   String? _olderFor;
   late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
@@ -473,7 +474,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _settings.addListener(_syncWake);
     _settings.addListener(_syncPaper);
-    readingRulesChanged.addListener(_controls.revokeLocal);
+    readingRulesChanged.addListener(_rulesChanged);
     _preferenceChanges = widget.preferences?.changes.listen((options) {
       if (!mounted || _leaving) return;
       if (!options.autoNext) _controls.revokeLocal();
@@ -513,7 +514,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _security?.removeListener(_privacyChanged);
     _settings.removeListener(_syncWake);
-    readingRulesChanged.removeListener(_controls.revokeLocal);
+    readingRulesChanged.removeListener(_rulesChanged);
     _display.update(false);
     _controls.detach();
     unawaited(_speech.cancel());
@@ -626,6 +627,17 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     }
   }
 
+  void _rulesChanged() {
+    _controls.revokeLocal();
+    if (!mounted || _leaving || (_failedJump == null && _jumpTarget == null)) return;
+    ++_jumpRevision;
+    setState(() {
+      _jumpTarget = null;
+      _failedJump = null;
+      _failure = null;
+    });
+  }
+
   // Only an idle local read can be superseded. The platform owns an active
   // compare-and-switch until it reports the accepted chapter.
   bool get _retarget => _jumpTarget != null && !_controls.active;
@@ -636,11 +648,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       (!_busy || _retarget) &&
       (_controls.canJump(target) || (_retarget && target == _controls.offset));
 
-  void _selectChapter(int target, {String? rejoinId}) {
+  void _selectChapter(int target, {String? rejoinId, bool retry = false}) {
     if (!_present || !_canSelect(target) || target == _jumpTarget) return;
     final permitted = _permission();
     if (!permitted()) return;
-    _jumpRevision++;
+    final initial = ++_jumpRevision;
     if (_retarget) {
       setState(() => _jumpTarget = target);
       return;
@@ -652,16 +664,60 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           final next = _jumpTarget;
           if (next == null || next == _controls.offset) return;
           final request = _jumpRevision;
+          final join = request == initial ? rejoinId : null;
+          final anchor = _controls.selected;
+          final version = _cacheRevision.value;
+          final translated = _controls.translated;
+          final before = _latest!;
+          final server = _server;
+          final book = widget.book;
+          final index = (book?.index ?? 0) + next;
+          final title = book != null && index >= 0 && index < book.chapters.length
+              ? book.chapters[index].title : null;
           bool current() =>
               permitted() &&
               request == _jumpRevision &&
-              (rejoinId == null ||
-                  (_latest?.chapterId == rejoinId &&
-                      _controls.sequence.playing(rejoinId) != null));
+              (join == null ||
+                  (_latest?.chapterId == join &&
+                      _controls.sequence.playing(join) != null));
+          // A word callback can advance the cursor. A new session, voice,
+          // pause state or text variant invalidates this exact destination.
+          bool unchanged() =>
+              current() && !_streamFailed && version == _cacheRevision.value &&
+              identical(anchor, _controls.selected) && identical(server, _server) &&
+              _controls.translated == translated &&
+              _latest?.chapterId == before.chapterId &&
+              _latest?.resumeOnFocus == before.resumeOnFocus &&
+              _latest?.engine == before.engine && _latest?.voice == before.voice &&
+              _latest?.online == before.online &&
+              (book == null || index >= 0 && index < book.chapters.length &&
+                  book.chapters[index].title == title);
+          bool authorized() => !_controls.active || server == null || server.offline ||
+              book != null && identical(speechServers.forBook(book.book.id), server);
+          // Check again after local loading, before the existing guarded
+          // switch. Once accepted, let the new chapter bind its own queue.
+          bool allowed() => retry && request == initial && identical(anchor, _controls.selected)
+              ? _present && unchanged() && authorized()
+              : current();
           try {
-            await _controls.jump(next, permitted: current);
-          } catch (_) {
-            if (current()) rethrow;
+            await _controls.jump(next, permitted: allowed);
+          } catch (error) {
+            if (unchanged()) {
+              final retryable = error != PlaybackFailure.stale &&
+                  error is! MissingPluginException && error is! ArgumentError &&
+                  error is! SynthesisFailure && error is! ListeningSaveFailure &&
+                  _controls.canJump(next) && authorized();
+              _failedJump = (
+                title: title,
+                current: unchanged,
+                retry: !retryable ? null : () {
+                  if (_busy || !_present || !unchanged() ||
+                      !authorized() || !_canSelect(next)) return;
+                  _selectChapter(next, rejoinId: join, retry: true);
+                },
+              );
+              rethrow;
+            }
           }
           if (request == _jumpRevision || _controls.active) return;
         }
@@ -858,6 +914,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _busy = true;
       _cacheRevision.value++;
       _failure = null;
+      _failedJump = null;
       _translationMissing = false;
     });
     try {
@@ -869,7 +926,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         PlaybackFailure.olderMissing => labels.speechOlderMissing,
       };
     } on MissingListeningTranslation {
-      _translationMissing = true;
+      _translationMissing = _failedJump == null;
       _failure = (labels) => labels.speechTranslationUnavailable;
     } on ListeningSaveFailure {
       _failure = (labels) => labels.speechPreference;
@@ -889,6 +946,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           _busy = false;
           if (session != _session) {
             _failure = null;
+            _failedJump = null;
             _translationMissing = false;
           }
         });
@@ -944,6 +1002,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 selected.remember == book.remember &&
                 selected.translated == book.isTranslated));
     _updateProgress(state);
+    if (_failedJump?.current() == false) {
+      _failure = null;
+      _failedJump = null;
+    }
+    final failedJump = _failedJump;
     final issue =
         _failure?.call(labels) ??
         (_server?.offline == true && state.phase == SpeechPhase.failed
@@ -1031,16 +1094,33 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         : null;
 
     final chapterCursor = _jumpTarget ?? _controls.offset;
+    void openChapters() {
+      if (book != null && _present && permitted() && identical(widget.book, book)) {
+        _scaffold.currentState?.openDrawer();
+      }
+    }
+
+    bool unavailable(int target) => book != null && !awaiting && !_fromReader &&
+        book.index + target >= 0 && book.index + target < book.chapters.length &&
+        !book.available(target);
+
     VoidCallback? jump(int direction) {
       final target = chapterCursor + direction;
-      return _canSelect(target) ? () => _selectChapter(target) : null;
+      if (_canSelect(target)) return () => _selectChapter(target);
+      if (!unavailable(target)) return null;
+      return () {
+        if (!_busy && samePlayback() && unavailable(target)) openChapters();
+      };
     }
 
     String? destinationTitle(int direction) {
       if (book == null) return null;
       final index = book.index + chapterCursor + direction;
       if (index < 0 || index >= book.chapters.length) return null;
-      return book.chapters[index].title;
+      final name = book.chapters[index].title;
+      return unavailable(chapterCursor + direction)
+          ? labels.listeningUnavailableChapter(name)
+          : name;
     }
 
     VoidCallback? step(bool forward) {
@@ -1204,7 +1284,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     IconButton(
                       icon: const Icon(Icons.format_list_numbered_rounded),
                       tooltip: labels.content,
-                      onPressed: () => _scaffold.currentState?.openDrawer(),
+                      onPressed: openChapters,
                     ),
                   if (compact)
                     MenuAnchor(
@@ -1272,7 +1352,44 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   ? const LinearProgressIndicator()
                   : null,
             ),
-            if (issue != null || other)
+            if (issue != null && failedJump != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: Space.lg, end: Space.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (failedJump.title case final name?)
+                              MetadataLabel(name, style: theme.textTheme.labelLarge),
+                            Text(
+                              issue,
+                              style: TextStyle(color: theme.colorScheme.error),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (failedJump.retry case final retry?)
+                      TextButton(
+                        onPressed: awaiting ? null : retry,
+                        child: Text(labels.retry),
+                      ),
+                    if (immersive && book != null)
+                      IconButton(
+                        tooltip: labels.content,
+                        icon: const Icon(Icons.format_list_numbered_rounded),
+                        onPressed: openChapters,
+                      ),
+                  ],
+                ),
+              )
+            else if (issue != null || other)
               Semantics(
                 liveRegion: true,
                 child: Text(
@@ -1391,7 +1508,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       // An older host has no explicit recovery operation.
     } on PlatformException {
       if (current()) {
-        setState(() => _failure = (labels) => labels.speechUnavailable);
+        setState(() {
+          _failedJump = null;
+          _failure = (labels) => labels.speechUnavailable;
+        });
       }
     }
   }

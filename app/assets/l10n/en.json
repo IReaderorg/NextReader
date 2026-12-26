@@ -2363,6 +2363,7 @@
   "listeningFlow.queueMoveNext": "Move after current file",
   "listeningFlow.queueNext": "Up next",
   "listeningFlow.queuePlaying": "Current file",
+  "listeningFlow.unavailableChapter": "{0} is unavailable. Open the chapter list.",
   "listeningFlow.returnToSpeech": "Return to spoken text",
   "localIssues.title": "Local issue counts",
   "localIssues.hint": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",

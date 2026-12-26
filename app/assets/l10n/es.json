@@ -2363,6 +2363,7 @@
   "listeningFlow.queueMoveNext": "Mover justo después del archivo actual",
   "listeningFlow.queueNext": "A continuación",
   "listeningFlow.queuePlaying": "Archivo actual",
+  "listeningFlow.unavailableChapter": "{0} no está disponible. Abre la lista de capítulos.",
   "listeningFlow.returnToSpeech": "Volver al texto en lectura",
   "localIssues.title": "Recuento local de problemas",
   "localIssues.hint": "Cuenta los errores de la aplicación y los avisos de memoria en este perfil. Algunos fallos pasan inadvertidos. No se incluyen los cierres causados por el sistema operativo.",

@@ -419,6 +419,12 @@
     "fa": "فایل فعلی",
     "ar": "الملف الحالي"
   },
+  "listeningFlow.unavailableChapter": {
+    "en": "{0} is unavailable. Open the chapter list.",
+    "es": "{0} no está disponible. Abre la lista de capítulos.",
+    "fa": "{0} در دسترس نیست. فهرست فصل‌ها را باز کنید.",
+    "ar": "{0} غير متاح. افتح قائمة الفصول."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

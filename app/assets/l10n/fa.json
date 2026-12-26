@@ -2324,6 +2324,7 @@
   "listeningFlow.queueMoveNext": "انتقال به بعد از فایل فعلی",
   "listeningFlow.queueNext": "بعدی در صف پخش",
   "listeningFlow.queuePlaying": "فایل فعلی",
+  "listeningFlow.unavailableChapter": "{0} در دسترس نیست. فهرست فصل‌ها را باز کنید.",
   "listeningFlow.returnToSpeech": "بازگشت به متن در حال پخش",
   "localIssues.title": "شمارش محلی مشکلات",
   "localIssues.hint": "خطاهای برنامه و هشدارهای حافظه را در این نمایه بشمارید. برخی از خرابی‌ها شناسایی نمی‌شوند. بسته‌شدن برنامه توسط سیستم‌عامل شمارش نمی‌شود.",

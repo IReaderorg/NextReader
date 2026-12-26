@@ -247,6 +247,11 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.queuePlaying',
     'Current file',
   );
+  String listeningUnavailableChapter(String title) => _text(
+    'listeningFlow.unavailableChapter',
+    '{0} is unavailable. Open the chapter list.',
+    ['\u2068$title\u2069'],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }
