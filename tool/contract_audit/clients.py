@@ -110,6 +110,19 @@ def routes(files, findings, api=None):
     handlers = {}
     for block in re.split(r"(?m)^(?:pub\s+)?fn dispatch\(", source)[1:]:
         block = re.split(r"(?m)^}", block, maxsplit=1)[0]
+        # Binary results and legacy JSON use the same registered functions.
+        # Count their routes only when dispatch invokes the chosen handler.
+        delegated = re.search(
+            r"if\s+let\s+Some\((\w+)\)\s*=\s*binary::handler\(method\)\s*\{"
+            r"\s*return\s+Ok\(\1\(state,\s*params\)\?",
+            block,
+        )
+        if delegated and re.search(r"\bmod\s+binary\s*;", source):
+            binary = clean(files.get("engine/server/src/rpc/binary.rs", ""))
+            registry = _function(binary, "handler")
+            if re.search(r"\bmatch\s+method\s*\{", registry):
+                counts.update(_GROUP.findall(registry))
+                handlers.update(_arms(registry))
         # An early return may handle a restricted inspection mode first.
         declarations = re.split(r"\bmatch\s+method\s*{", block)
         if len(declarations) > 1:

@@ -1,5 +1,6 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
+mod binary;
 mod cloud;
 mod community;
 mod comparison;
@@ -149,8 +150,7 @@ fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String
 
 // Bound the list before deserializing a second copy of the input. The
 // engine validates the chapter identities, availability and output budgets.
-fn epub_selection(params: &Map<String, Value>) -> Result<nextreader_engine::domain::EpubSelection, String> {
-    let selection = params.get("selection").ok_or("export.selection")?;
+fn epub_selection(selection: &Value) -> Result<nextreader_engine::domain::EpubSelection, String> {
     let count = selection.get("indices").and_then(Value::as_array).map(Vec::len);
     if !matches!(count, Some(1..=10_000)) {
         return Err("export.selection".into());
@@ -186,14 +186,38 @@ fn collection_lock(state: &ServerState) -> Result<std::sync::MutexGuard<'_, ()>,
     Ok(lock(&state.db_lock))
 }
 
+fn parameter_object<'a>(
+    params: &'a Value,
+    empty: &'a Map<String, Value>,
+) -> Result<&'a Map<String, Value>, String> {
+    match params {
+        Value::Null => Ok(empty),
+        Value::Object(map) => Ok(map),
+        _ => Err("'params' must be an object".into()),
+    }
+}
+
+/// Only an unrecognized method can fall back to ordinary JSON dispatch.
+/// A successful empty option is an absent cover, never a request to retry.
+pub(crate) fn binary_result(
+    state: &ServerState,
+    method: &str,
+    params: &Value,
+) -> Option<Result<Option<Vec<u8>>, String>> {
+    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    let run = binary::handler(method)?;
+    Some(trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
+        run(state, parameter_object(params, &Map::new())?)
+    }))
+}
+
 /// Executes one RPC call. `method` uses the engine API's snake_case names.
 pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
     let empty = Map::new();
-    let params = match params {
-        Value::Null => &empty,
-        Value::Object(map) => map,
-        _ => return Err("'params' must be an object".into()),
-    };
+    let params = parameter_object(params, &empty)?;
+    if let Some(run) = binary::handler(method) {
+        return Ok(run(state, params)?.map_or(Value::Null, |data| Value::String(b64(data))));
+    }
     if method.ends_with("_upload")
         && let Some(document) = upload::Document::parse(method, params)?
     {
@@ -350,13 +374,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "index")?,
             )?)
         }
-        "read_chapter_image" => encode(b64(api::read_chapter_image(
-            db(),
-            u32_of(params, "id")?,
-            u32_of(params, "index")?,
-            u32_of(params, "sequence")?,
-            string(params, "revision")?,
-        )?)),
         "prepare_text" => {
             drop(collection_lock(state)?);
             encode(api::prepare_text(
@@ -542,47 +559,17 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?))
         }
         "art_cancel" => encode(api::art_cancel(string(params, "requestId")?)?),
-        "cover_thumbnail" => encode(b64(api::cover_thumbnail(bytes(params, "bytes")?)?)),
-        "cover" => {
-            let _guard = lock(&state.db_lock);
-            encode(api::cover(db(), u32_of(params, "id")?)?.map(b64))
-        }
         "remove_book" => {
             let _guard = lock(&state.db_lock);
             encode(api::remove_book(db(), u32_of(params, "id")?)?)
-        }
-        "export_book" => {
-            let _guard = lock(&state.db_lock);
-            encode(b64(api::export_book(db(), u32_of(params, "id")?)?))
-        }
-        "export_book_with_options" => {
-            let _guard = lock(&state.db_lock);
-            encode(b64(api::export_book_with_options(
-                db(),
-                u32_of(params, "id")?,
-                typed(params, "options")?,
-            )?))
         }
         "preview_selected_epub" => {
             drop(collection_lock(state)?);
             encode(api::preview_selected_epub(
                 db(),
                 u32_of(params, "id")?,
-                epub_selection(params)?,
+                epub_selection(value(params, "selection")?)?,
             )?)
-        }
-        "export_selected_epub" => {
-            drop(collection_lock(state)?);
-            let revision = value(params, "revision")?.as_str()
-                .filter(|value| nextreader_engine::domain::valid_position_revision(value))
-                .ok_or("export.stale")?;
-            encode(b64(api::export_selected_epub(
-                db(),
-                u32_of(params, "id")?,
-                epub_selection(params)?,
-                revision.to_owned(),
-                typed(params, "options")?,
-            )?))
         }
         "category_order" => {
             let _guard = collection_lock(state)?;
@@ -760,26 +747,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             Path::new(&string(params, "path")?),
             upload::RestoreMode::portable(params, "path", true)?,
         ),
-        "backup_library" => {
-            let _guard = collection_lock(state)?;
-            encode(b64(api::backup_library(db())?))
-        }
-        "backup_library_custom" => {
-            let _guard = collection_lock(state)?;
-            encode(b64(api::backup_library_custom(
-                db(),
-                typed(params, "covers")?,
-                typed(params, "annotations")?,
-                typed(params, "translations")?,
-                typed(params, "reviews")?,
-                typed(params, "quotes")?,
-                typed(params, "readingRules")?,
-                typed(params, "statistics")?,
-                typed(params, "categories")?,
-                typed(params, "downloads")?,
-                typed(params, "cloud")?,
-            )?))
-        }
         "backup_library_to_folder" => {
             let name = string(params, "name")?;
             let dir = platform::backup_directory(state)?;
@@ -929,20 +896,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "offset")?,
                 u32_of(params, "limit")?,
             )?)
-        }
-        "export_notebook" if state.lan_tls.is_some() => Err("notebook.unavailable".into()),
-        "export_notebook" => {
-            drop(collection_lock(state)?);
-            encode(b64(api::export_notebook(
-                db(),
-                u32_of(params, "bookId")?,
-                string(params, "query")?,
-                opt_u32(params, "index")?,
-                opt_u32(params, "color")?,
-                bool_of(params, "notesOnly")?,
-                bool_of(params, "bookmarks")?,
-                bool_of(params, "markdown")?,
-            )?))
         }
         "find_annotations" => {
             let _guard = lock(&state.db_lock);
@@ -1780,24 +1733,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "bookUrl")?,
                 string(params, "chapterKey")?,
             )?)
-        }
-        "wasm_illustrated_read_page" => {
-            encode(b64(api::wasm_illustrated_read_page(
-                dir(),
-                typed(params, "selection")?,
-                typed(params, "request")?,
-            )?))
-        }
-        "wasm_illustrated_image" => {
-            encode(b64(api::wasm_illustrated_image(
-                dir(),
-                typed(params, "selection")?,
-                string(params, "bookUrl")?,
-                string(params, "chapterKey")?,
-                string(params, "pageId")?,
-                string_list(params, "approvedOrigins")?,
-                bool_of(params, "consent")?,
-            )?))
         }
         "wasm_illustrated_close" => {
             encode(api::wasm_illustrated_close(
@@ -2889,7 +2824,11 @@ pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
     match trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
         run_with_challenge(state, method, params)
     }) {
-        Ok(result) => json!({ "ok": true, "result": result }),
+        // Move large legacy base64 strings straight into their envelope.
+        Ok(result) => Value::Object(Map::from_iter([
+            ("ok".into(), Value::Bool(true)),
+            ("result".into(), result),
+        ])),
         Err(error) => json!({ "ok": false, "error": error }),
     }
 }

@@ -25,6 +25,14 @@ boundaries. Original offsets remain separate. Earlier hosts can read saved
 chapters without translated Find. Local CLI search returns only positions
 and a continuation revision. It never needs a provider.
 
+The web client can request `resultEncoding: "bytes-v1"` on the existing RPC
+envelope for covers, thumbnails, illustrated pages, EPUBs, notebooks and
+portable backups. The same handlers can return the original JSON result.
+A successful direct response uses `application/vnd.nextreader.bytes.v1`
+and a declared length. Missing covers and errors stay in JSON. The client
+never retries with a second encoding. Direct delivery avoids the base64 copy.
+The browser still holds the bounded file in memory for the save dialog.
+
 The notebook uses `find_annotations` for filtered pages and `chapter_page`
 for book-specific bookmarks. The terminal uses `annotation_search_page`
 to omit private content by default. Older servers can still list unfiltered

@@ -88,12 +88,100 @@ final class HttpApiClient {
   static final _operationId = RegExp(r'^[0-9a-f]{32}$');
   // Match the engine's 4 MiB PNG budget plus the JSON response envelope.
   static const _paperResponseLimit = ((_paperMaxBytes + 2) ~/ 3) * 4 + 1024;
+  static const _byteType = 'application/vnd.nextreader.bytes.v1';
+  static const _mib = 1024 * 1024;
+  static const _byteLimits = {
+    'cover': 8 * _mib,
+    'cover_thumbnail': 4 * _mib,
+    'read_chapter_image': 4 * _mib,
+    'wasm_illustrated_read_page': 4 * _mib,
+    'wasm_illustrated_image': 4 * _mib,
+    'export_notebook': 2 * _mib,
+    'export_book': 128 * _mib,
+    'export_book_with_options': 128 * _mib,
+    'export_selected_epub': 128 * _mib,
+    'backup_library': 128 * _mib,
+    'backup_library_custom': 128 * _mib,
+  };
+
+  void _observe(Object? id) {
+    if (id is! String || id.length != 32 || !_operationId.hasMatch(id)) return;
+    try {
+      onOperation?.call(id);
+    } catch (_) {
+      // A diagnostic observer must never change the request outcome.
+    }
+  }
+
+  // Only a complete, uncompressed v1 response can bypass the JSON envelope.
+  // Older hosts may return JSON without a media type or a declared length.
+  Future<({Uint8List body, bool binary})> _readResult(
+    http.StreamedResponse response,
+    String method,
+    int limit,
+  ) async {
+    final headers = {
+      for (final entry in response.headers.entries)
+        entry.key.toLowerCase(): entry.value,
+    };
+    final type = headers['content-type']?.trim().toLowerCase();
+    final binary = type == _byteType;
+    final mime = type?.split(';').first.trim();
+    final encoding = headers['content-encoding']?.trim().toLowerCase();
+    final maxBytes = binary ? limit : ((limit + 2) ~/ 3) * 4 + 1024;
+    final header = headers['content-length']?.trim();
+    final declared = header == null
+        ? response.contentLength
+        : int.tryParse(header, radix: 10);
+    final invalidFormat = binary
+        ? response.statusCode != 200 ||
+            declared == null ||
+            (declared == 0 && method != 'export_notebook') ||
+            (encoding != null && encoding != 'identity')
+        : mime != null && mime != 'application/json' && mime != 'text/plain';
+    final invalid = invalidFormat ||
+        headers.containsKey('content-range') ||
+        response.statusCode == 206 ||
+        (header != null &&
+            (declared == null || !RegExp(r'^[0-9]+$').hasMatch(header))) ||
+        (response.contentLength != null && response.contentLength != declared) ||
+        (declared != null && headers.containsKey('transfer-encoding'));
+    if (invalid || (declared != null && declared > maxBytes)) {
+      await response.stream.listen(null).cancel();
+      if (invalid) throw const RpcFailure('transfer.invalid');
+      throw const RpcFailure('transfer.limit');
+    }
+    final body = await readBoundedBytes(
+      response.stream,
+      maxBytes: declared ?? maxBytes,
+      overflow: const RpcFailure('transfer.limit'),
+    );
+    if (declared != null && declared != body.length) {
+      throw const RpcFailure('transfer.invalid');
+    }
+    if (binary) _observe(headers['nextreader-operation']);
+    return (body: body, binary: binary);
+  }
+
+  static void _checkEncoded(String method, Object? result, int limit) {
+    if (result == null && method == 'cover') return;
+    if (result is! String || (result.isEmpty && method != 'export_notebook')) {
+      throw const RpcFailure('transfer.invalid');
+    }
+    // The final quartet may encode one or two bytes beyond the budget.
+    // Count only non-padding characters, without creating a substring.
+    final padding = result.endsWith('==') ? 2 : result.endsWith('=') ? 1 : 0;
+    if ((result.length - padding) * 3 ~/ 4 > limit) {
+      throw const RpcFailure('transfer.limit');
+    }
+  }
 
   Future<Object?> call(
     String method, [
     Map<String, dynamic> params = const {},
   ]) async {
     final paper = method.startsWith('reader_paper_');
+    final byteLimit = _byteLimits[method];
     if (paper && _paperOrigin == null) {
       throw const RpcFailure('paper.unavailable');
     }
@@ -106,11 +194,18 @@ final class HttpApiClient {
         : null;
     bool advertised = false;
     bool supportsChoices = false;
+    void acceptSupport() {
+      if (advertised) {
+        _documents = true;
+        _recoveryChoices = supportsChoices;
+      }
+    }
+
     final int status;
     final Uint8List body;
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
-        ..followRedirects = !paper && raw == null;
+        ..followRedirects = !paper && raw == null && byteLimit == null;
       if (raw != null) {
         request
           ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
@@ -129,16 +224,26 @@ final class HttpApiClient {
             : (Map<String, dynamic>.of(params)..['data'] = _b64(document));
         request
           ..headers['content-type'] = 'application/json'
-          ..body = jsonEncode({'method': method, 'params': payload});
+          ..body = jsonEncode({
+            'method': method,
+            'params': payload,
+            if (byteLimit != null) 'resultEncoding': 'bytes-v1',
+          });
       }
       // The write may already have reached the server. Never replay it
       // using another encoding, including after a redirect or disconnect.
       final response = await _client.send(request);
       status = response.statusCode;
-      if ((paper || raw != null) && status >= 300 && status < 400) {
+      if ((paper || raw != null || byteLimit != null) &&
+          (response.isRedirect || status >= 300 && status < 400)) {
         await response.stream.listen(null).cancel();
-        if (raw != null) throw const RpcFailure('transfer.redirect');
+        if (!paper) throw const RpcFailure('transfer.redirect');
         throw const RpcFailure('paper.unavailable');
+      }
+      if (byteLimit == null &&
+          response.headers['content-type']?.trim().toLowerCase() == _byteType) {
+        await response.stream.listen(null).cancel();
+        throw const RpcFailure('transfer.invalid');
       }
       if (!_documents && raw == null && status >= 200 && status < 300) {
         advertised = response.headers.entries.any(
@@ -152,17 +257,27 @@ final class HttpApiClient {
               header.value.trim() == '1',
         );
       }
-      body = paper
-          ? await readBoundedBytes(
-              response.stream,
-              maxBytes: _paperResponseLimit,
-              overflow: const RpcFailure('paper.limit'),
-            )
-          : await response.stream.toBytes();
+      if (byteLimit != null) {
+        final result = await _readResult(response, method, byteLimit);
+        body = result.body;
+        if (result.binary) {
+          acceptSupport();
+          return body;
+        }
+      } else {
+        body = paper
+            ? await readBoundedBytes(
+                response.stream,
+                maxBytes: _paperResponseLimit,
+                overflow: const RpcFailure('paper.limit'),
+              )
+            : await response.stream.toBytes();
+      }
     } on RpcFailure {
       rethrow;
     } catch (error) {
       if (paper) throw const RpcFailure('paper.unavailable');
+      if (byteLimit != null) throw const RpcFailure('transfer.storage');
       if (raw != null) {
         // A transport exception can include request details.
         throw RpcFailure('Cannot reach the Omnira server at $baseUrl.');
@@ -180,19 +295,15 @@ final class HttpApiClient {
       );
     }
     if (decoded is Map) {
-      final id = decoded['operationId'];
-      if (id is String && id.length == 32 && _operationId.hasMatch(id)) {
-        try {
-          onOperation?.call(id);
-        } catch (_) {
-          // A diagnostic observer must never change the request outcome.
-        }
-      }
+      _observe(decoded['operationId']);
       if (decoded['ok'] == true) {
-        if (advertised) {
-          _documents = true;
-          _recoveryChoices = supportsChoices;
+        if (byteLimit != null) {
+          if (status != 200 || !decoded.containsKey('result')) {
+            throw const RpcFailure('transfer.invalid');
+          }
+          _checkEncoded(method, decoded['result'], byteLimit);
         }
+        acceptSupport();
         return decoded['result'];
       }
       final message = decoded['error'];
@@ -221,7 +332,17 @@ List<T> _many<T>(Object? raw, T Function(Map<String, dynamic>) decode) => [
 ];
 
 String _b64(List<int> bytes) => base64Encode(bytes);
-Uint8List _unb64(Object? raw) => base64Decode(raw as String);
+Uint8List _unb64(Object? raw) {
+  if (raw is Uint8List) return raw;
+  if (raw is String) {
+    try {
+      return base64Decode(raw);
+    } on FormatException {
+      // FormatException may quote private response bytes.
+    }
+  }
+  throw const RpcFailure('transfer.invalid');
+}
 
 Future<String> createLockVerifier({required String secret}) async =>
     await httpApiClient.call('create_lock_verifier', {'secret': secret})

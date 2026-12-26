@@ -194,7 +194,8 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
             if id == 0 {
                 return Err(INVALID.into());
             }
-            let selection = super::super::epub_selection(params).map_err(|_| INVALID)?;
+            let selection = super::super::epub_selection(params.get("selection").ok_or(INVALID)?)
+                .map_err(|_| INVALID)?;
             let options: EpubOptions = typed(params, "options").map_err(|_| INVALID)?;
             let (book, review) = {
                 let _guard = lock(&state.db_lock);

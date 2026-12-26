@@ -36,6 +36,7 @@ struct Response {
     content_type: &'static str,
     body: Vec<u8>,
     variant: web_gzip::Variant,
+    operation: Option<String>,
 }
 
 impl Response {
@@ -46,6 +47,7 @@ impl Response {
             content_type: "application/json; charset=utf-8",
             body: body.to_string().into_bytes(),
             variant: web_gzip::Variant::Ordinary,
+            operation: None,
         }
     }
 
@@ -56,6 +58,7 @@ impl Response {
             content_type: "text/plain; charset=utf-8",
             body: body.into().into_bytes(),
             variant: web_gzip::Variant::Ordinary,
+            operation: None,
         }
     }
 
@@ -66,6 +69,7 @@ impl Response {
             content_type,
             body,
             variant: web_gzip::Variant::Ordinary,
+            operation: None,
         }
     }
 }
@@ -325,6 +329,31 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
     } else {
         Trace::start(&state.config.data_dir, None, Layer::Http, method)
     };
+    // The optional answer encoding applies only to explicitly supported
+    // browser calls. No redirects, retries or second invocation on failure.
+    if !terminal && payload.get("resultEncoding").and_then(Value::as_str) == Some("bytes-v1")
+        && let Some(result) = trace_scope::during(trace.as_ref(), || {
+            rpc::binary_result(state, method, params)
+        })
+    {
+        return match result {
+            Ok(Some(bytes)) => {
+                let mut response =
+                    Response::bytes(200, "OK", "application/vnd.nextreader.bytes.v1", bytes);
+                if let Some(trace) = trace {
+                    response.operation = Some(trace.id().to_owned());
+                    complete_trace(trace, method, request_bytes, None, || response)
+                } else {
+                    response
+                }
+            }
+            // Null covers and failures keep all existing JSON semantics.
+            other => rpc_response(trace, method, request_bytes, || match other {
+                Err(error) => json!({"ok":false,"error":error}),
+                Ok(_) => json!({"ok":true,"result":null}),
+            }),
+        };
+    }
     rpc_response(trace, method, request_bytes, || {
         if terminal {
             let cancelled = || {
@@ -361,15 +390,27 @@ fn rpc_response(
         }
     });
     response["operationId"] = trace.id().into();
+    complete_trace(trace, method, request_bytes, error.as_deref(), || {
+        Response::json(200, "OK", response)
+    })
+}
+
+fn complete_trace(
+    trace: Trace,
+    method: &str,
+    request_bytes: u64,
+    error: Option<&str>,
+    encode: impl FnOnce() -> Response,
+) -> Response {
     let bridge = trace.child(Layer::Bridge, method);
-    let result = Response::json(200, "OK", response);
+    let result = encode();
     let metrics = Metrics {
         request_bytes: Some(request_bytes),
         response_bytes: Some(result.body.len() as u64),
         ..Metrics::default()
     };
     bridge.finish(None, metrics);
-    trace.finish(error.as_deref(), metrics);
+    trace.finish(error, metrics);
     result
 }
 
@@ -487,7 +528,7 @@ fn write_response(
         format!(
             "Access-Control-Allow-Origin: {value}\r\n\
              Access-Control-Allow-Headers: content-type\r\n\
-             Access-Control-Expose-Headers: NextReader-Document, NextReader-Recovery\r\n\
+             Access-Control-Expose-Headers: NextReader-Document, NextReader-Recovery, NextReader-Operation\r\n\
              Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n"
         )
     } else {
@@ -500,10 +541,13 @@ fn write_response(
     } else {
         ""
     };
+    let operation = response.operation.as_deref()
+        .map(|id| format!("NextReader-Operation: {id}\r\n"))
+        .unwrap_or_default();
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
          Connection: close\r\n{}X-Content-Type-Options: nosniff\r\n\
-         X-Frame-Options: SAMEORIGIN\r\n{cors}{upload}Cache-Control: no-store\r\n\r\n",
+         X-Frame-Options: SAMEORIGIN\r\n{cors}{upload}{operation}Cache-Control: no-store\r\n\r\n",
         response.status,
         response.reason,
         response.content_type,
