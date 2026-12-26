@@ -1123,10 +1123,13 @@ class ActivityPageState extends State<ActivityPage> {
     bool current() => _actionCurrent(ticket) && !loading && !widget.history &&
         identical(library, widget.library) && session == _session &&
         epoch == _selectionEpoch && _loadedFilter == filter &&
-        _activeFilter() == filter && _searchController.text.trim() == _appliedSearch &&
-        TickerMode.valuesOf(context).enabled &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (!current()) return;
+        _activeFilter() == filter && _searchController.text.trim() == _appliedSearch;
+    bool foreground() {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return (state == null || state == AppLifecycleState.resumed) &&
+          TickerMode.valuesOf(context).enabled;
+    }
+    if (!current() || !foreground()) return;
     final s = context.l10n;
     if (_selected.length > _updateSelectionLimit) {
       notify(context, s.workflowUpdateSelectionLimit);
@@ -1151,7 +1154,7 @@ class ActivityPageState extends State<ActivityPage> {
     }
     setState(() => _busy = true);
     try {
-      if (!await _confirmUpdateDismissal(entries.length) || !current() ||
+      if (!await _confirmUpdateDismissal(entries.length) || !current() || !foreground() ||
           entries.length != _selected.length) return;
       for (final entry in entries) {
         final key = (entry.bookId, entry.index);
