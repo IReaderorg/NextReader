@@ -670,5 +670,11 @@
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
     "fa": "به‌روزرسانی وضعیت فصل‌ها انجام نشد. کتاب را دوباره بارگیری کنید و دوباره تلاش کنید.",
     "ar": "تعذّر تحديث علامات الفصول. أعد تحميل الكتاب وحاول مرة أخرى."
+  },
+  "bookFlow.activityChanged": {
+    "en": "The list changed. Review your selection before continuing.",
+    "es": "La lista cambió. Revisa tu selección antes de continuar.",
+    "fa": "فهرست تغییر کرد. پیش از ادامه، انتخاب خود را بررسی کنید.",
+    "ar": "تغيّرت القائمة. راجع اختيارك قبل المتابعة."
   }
 }

@@ -1,9 +1,28 @@
 part of 'activity_page.dart';
 
+/// Inspect only the list's active children when saving a return position.
+/// A cached row can be laid out above or below the viewport.
+class _ActivityAnchors {
+  final _tiles = <_ActivityTileState>{};
+
+  int? firstVisible() {
+    int? first;
+    for (final tile in _tiles) {
+      if (!tile.mounted) continue;
+      final index = tile.position;
+      if (first != null && index >= first) continue;
+      if (tile.visible) first = index;
+    }
+    return first;
+  }
+}
+
 /// Large type and narrow screens keep the full title width by placing the
 /// same controls below the metadata. Their order stays consistent for RTL.
-class _ActivityTile extends StatelessWidget {
+class _ActivityTile extends StatefulWidget {
   const _ActivityTile({
+    required this.anchors,
+    required this.position,
     required this.book,
     required this.event,
     required this.library,
@@ -19,6 +38,8 @@ class _ActivityTile extends StatelessWidget {
     required this.onLongPress,
   });
 
+  final _ActivityAnchors anchors;
+  final int position;
   final Book book;
   final ChapterActivity event;
   final LibraryRepository library;
@@ -29,7 +50,68 @@ class _ActivityTile extends StatelessWidget {
   final VoidCallback? onTap, onDetails, onLongPress;
 
   @override
+  State<_ActivityTile> createState() => _ActivityTileState();
+}
+
+class _ActivityTileState extends State<_ActivityTile> {
+  int get position => widget.position;
+
+  bool get visible {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) {
+      return false;
+    }
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return false;
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final bounds = viewport.paintBounds;
+    return top < bounds.bottom && top + box.size.height > bounds.top;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.anchors._tiles.add(this);
+  }
+
+  @override
+  void didUpdateWidget(_ActivityTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.anchors, oldWidget.anchors)) {
+      oldWidget.anchors._tiles.remove(this);
+      widget.anchors._tiles.add(this);
+    }
+  }
+
+  @override
+  void deactivate() {
+    widget.anchors._tiles.remove(this);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    widget.anchors._tiles.add(this);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _ActivityTile(
+      :book,
+      :event,
+      :library,
+      :stamp,
+      :history,
+      :selecting,
+      :selected,
+      :bookmarked,
+      :actions,
+      :focusNode,
+      :onTap,
+      :onDetails,
+      :onLongPress,
+    ) = widget;
     final colors = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
     final strings = context.l10n;

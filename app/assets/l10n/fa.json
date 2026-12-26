@@ -1122,6 +1122,7 @@
   "bookFlow.bookmarksAdded": "نشانک‌های افزوده‌شده به فصل‌ها · {0}",
   "bookFlow.bookmarksRemoved": "نشانک‌های حذف‌شده از فصل‌ها · {0}",
   "bookFlow.flagsUnavailable": "به‌روزرسانی وضعیت فصل‌ها انجام نشد. کتاب را دوباره بارگیری کنید و دوباره تلاش کنید.",
+  "bookFlow.activityChanged": "فهرست تغییر کرد. پیش از ادامه، انتخاب خود را بررسی کنید.",
   "bookUpdate.policy": "به‌روزرسانی کتاب",
   "bookUpdate.inherit": "پیروی از تنظیمات کتابخانه",
   "bookUpdate.manual": "به‌روزرسانی دستی",

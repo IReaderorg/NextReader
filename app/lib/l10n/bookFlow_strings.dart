@@ -603,4 +603,9 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',
   );
+
+  String get bookFlowActivityChanged => _text(
+    'bookFlow.activityChanged',
+    'The list changed. Review your selection before continuing.',
+  );
 }

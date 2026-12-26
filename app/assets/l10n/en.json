@@ -1148,6 +1148,7 @@
   "bookFlow.bookmarksAdded": "Chapter bookmarks added · {0}",
   "bookFlow.bookmarksRemoved": "Chapter bookmarks removed · {0}",
   "bookFlow.flagsUnavailable": "Could not update chapter flags. Reload the book and try again.",
+  "bookFlow.activityChanged": "The list changed. Review your selection before continuing.",
   "bookUpdate.policy": "Book updates",
   "bookUpdate.inherit": "Follow library settings",
   "bookUpdate.manual": "Manual updates",

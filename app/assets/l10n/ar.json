@@ -1154,6 +1154,7 @@
   "bookFlow.bookmarksAdded": "الإشارات المرجعية المضافة إلى الفصول · {0}",
   "bookFlow.bookmarksRemoved": "الإشارات المرجعية المحذوفة من الفصول · {0}",
   "bookFlow.flagsUnavailable": "تعذّر تحديث علامات الفصول. أعد تحميل الكتاب وحاول مرة أخرى.",
+  "bookFlow.activityChanged": "تغيّرت القائمة. راجع اختيارك قبل المتابعة.",
   "bookUpdate.policy": "تحديثات الكتاب",
   "bookUpdate.inherit": "اتباع إعدادات المكتبة",
   "bookUpdate.manual": "تحديثات يدوية",

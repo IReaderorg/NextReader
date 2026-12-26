@@ -1148,6 +1148,7 @@
   "bookFlow.bookmarksAdded": "Marcadores de capítulos añadidos · {0}",
   "bookFlow.bookmarksRemoved": "Marcadores de capítulos eliminados · {0}",
   "bookFlow.flagsUnavailable": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
+  "bookFlow.activityChanged": "La lista cambió. Revisa tu selección antes de continuar.",
   "bookUpdate.policy": "Actualizaciones del libro",
   "bookUpdate.inherit": "Usar ajustes de biblioteca",
   "bookUpdate.manual": "Actualizaciones manuales",

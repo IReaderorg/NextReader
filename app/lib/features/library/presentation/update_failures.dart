@@ -2,16 +2,25 @@ part of 'activity_page.dart';
 
 typedef _ProblemChoice = ({RefreshProblem? book, List<RefreshProblem> retry});
 
+/// Owned by one review of the same ordered failure snapshot. Keep no
+/// controller or book data alive while book details are open.
+final class _ProblemDraft {
+  final selected = <int>{};
+  double offset = 0;
+}
+
 /// Keep the reviewed records intact. The activity filter and the current
 /// chapter window do not describe the scope of the last library refresh.
 class _ProblemReview extends StatefulWidget {
   const _ProblemReview({
+    required this.draft,
     required this.problems,
     required this.total,
     required this.canOpen,
     required this.canRetry,
   });
 
+  final _ProblemDraft draft;
   final List<RefreshProblem> problems;
   final int total;
   final bool canOpen, canRetry;
@@ -21,14 +30,40 @@ class _ProblemReview extends StatefulWidget {
 }
 
 class _ProblemReviewState extends State<_ProblemReview> {
-  final _selected = <int>{};
+  Set<int> get _selected => widget.draft.selected;
+  late final ScrollController _scroll;
   late final _eligible = [
     for (final (index, problem) in widget.problems.indexed)
       if (widget.canRetry && problem.canRetry) index,
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _selected.retainAll(_eligible);
+    _scroll = ScrollController(
+      initialScrollOffset: widget.draft.offset,
+      keepScrollOffset: false,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   void _finish(_ProblemChoice choice) {
-    if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, choice);
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    if (choice.book != null && _scroll.hasClients) {
+      final position = _scroll.position;
+      if (position.hasContentDimensions) {
+        widget.draft.offset = position.pixels
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+      }
+    }
+    Navigator.pop(context, choice);
   }
 
   Widget _row(BuildContext context, int index) {
@@ -72,6 +107,8 @@ class _ProblemReviewState extends State<_ProblemReview> {
       children: [
         Flexible(
           child: ListView.builder(
+            controller: _scroll,
+            primary: false,
             padding: Space.sheet,
             shrinkWrap: true,
             itemCount: widget.problems.length + 1,
