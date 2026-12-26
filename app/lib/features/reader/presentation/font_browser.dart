@@ -517,10 +517,14 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         },
         onSaved: (face) {
           if (!_current(owner)) return;
+          _previews.remove(face.family, face.variant);
+          // Publishing replaces both the style and any earlier entry for
+          // the same file. A stale alias would delete the new face too.
           setState(
             () => _setSaved([
               for (final item in _saved)
-                if (item.family != face.family || item.variant != face.variant)
+                if (item.font.digest != face.font.digest &&
+                    (item.family != face.family || item.variant != face.variant))
                   item,
               face,
             ]),
@@ -733,6 +737,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final active = widget.fonts.active?.digest == row.font.digest;
     final owner = _owner;
     final enabled = !_busy && !_loading && !widget.fonts.busy;
+    bool current() => _current(owner) && _section == _Section.saved &&
+        !_loading && _saved.contains(row);
     return ListTile(
       key: ValueKey((row.family, row.variant, row.font.digest)),
       contentPadding: EdgeInsets.zero,
@@ -741,13 +747,16 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         tooltip: s.fontPreview,
         icon: const Icon(Icons.visibility_outlined),
         onPressed: enabled
-            ? () => _showFamily(
-                row.family,
-                row.variant.isEmpty
-                    ? [row.variant]
-                    : _offline[row.family]!.keys.toList(growable: false),
-                local: row,
-              )
+            ? () {
+                if (!current()) return;
+                _showFamily(
+                  row.family,
+                  row.variant.isEmpty
+                      ? [row.variant]
+                      : _offline[row.family]!.keys.toList(growable: false),
+                  local: row,
+                );
+              }
             : null,
       ),
       title: Text(
@@ -774,7 +783,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           ],
         ],
       ),
-      onTap: enabled ? () => _apply(row.font) : null,
+      onTap: enabled ? () {
+        if (current()) _apply(row.font);
+      } : null,
       trailing: IconButton(
         tooltip: s.deleteFont,
         icon: const Icon(Icons.delete_outline_rounded),
@@ -786,7 +797,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                   widget.fonts,
                   row.font,
                   fromLibrary: true,
-                  current: () => _current(owner),
+                  current: current,
                 );
                 if (_current(owner) && removed) {
                   for (final face in _saved) {
@@ -937,7 +948,13 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   enabled: !_busy,
                                   onImported: () {
                                     if (_current(owner) && _section == _Section.saved) {
-                                      _savedKnown = false;
+                                      // A pre-import read at the same offset must
+                                      // not consume the queued refresh in finally.
+                                      _stopBrowsing();
+                                      setState(() {
+                                        _savedKnown = false;
+                                        _loading = true;
+                                      });
                                       unawaited(_load(0));
                                     }
                                   },
@@ -1368,11 +1385,13 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
       }
       // Dismissing a running download never applies the resulting face.
       onSaved((family: family, variant: variant, font: font));
-      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      // Another route can temporarily cover this sheet. Update the local
+      // choice even then, leaving Apply to an explicit tap on return.
+      if (!mounted || ModalRoute.of(context)?.isActive != true) return;
       setState(() {
         _transfer = _Transfer.idle;
+        _styles.removeWhere((_, saved) => saved.digest == font.digest);
         _styles[variant] = font;
-        widget.previews.remove(family, variant);
         _reusePreview();
       });
     } on ReaderFontFailure {
