@@ -161,6 +161,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterFind? _find;
   TextRange? _match;
   int _listeningRequest = 0;
+  int _selectionSettings = 0;
   TextRange? _speechFocus;
   bool _awaitingReveal = false;
   ModalRoute<dynamic>? _readerRoute;
@@ -434,6 +435,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _settingsChanged() {
+    _selectionSettings++;
     if (_find?.current() == false) _clearFind();
     _syncBreakSettings();
     _columnBody = null;
@@ -1054,7 +1056,52 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return _spoken?.$2;
   }
 
-  Future<void> _listen(Chapter part) async {
+  // Selection offsets belong to one displayed edition. Normal Play may
+  // prefer another language, but its offsets cannot be inferred from this one.
+  ValueChanged<TextRange>? _listenSelection(Chapter part) {
+    final settings = widget.settings;
+    if (!speechSupported || !settings.readerOptions.selectable ||
+        part.text.isEmpty || _viewingImages || original == null) return null;
+    final speaksSaved = settings.readTranslatedAloud && _savedText?.isNotEmpty == true;
+    final showsTranslation = !showOriginal && translated != null;
+    if (showsTranslation != speaksSaved) return null;
+    if (showsTranslation &&
+        (_bilingualMode || _translationPreview != null || part.text != _savedText)) {
+      return null;
+    }
+    if (!showsTranslation && part != (showOriginal ? original : chapter)) return null;
+
+    final book = widget.book;
+    final owner = widget.library;
+    final chapterIndex = index;
+    final revision = generation;
+    final version = _translationVersion;
+    final rules = _rulesVersion;
+    final request = _listeningRequest;
+    final preferences = _selectionSettings;
+    final plain = showOriginal;
+    final gate = _security;
+    final session = gate?.coverSession;
+    final private = settings.incognito;
+    return (range) async {
+      // The note sheet returns before the reader's route visibility updates.
+      // Recheck the captured selection after that transition, even for offset 0.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!_displayActive || _viewingImages || revision != generation ||
+          request != _listeningRequest || chapterIndex != index ||
+          !identical(book, widget.book) || !identical(owner, widget.library) ||
+          !identical(settings, widget.settings) || preferences != _selectionSettings ||
+          private != settings.incognito || !identical(gate, _security) ||
+          session != gate?.coverSession || version != _translationVersion ||
+          rules != _rulesVersion || plain != showOriginal || part != displayed ||
+          range.start < 0 || range.end <= range.start || range.end > part.text.length) {
+        return;
+      }
+      await _listen(part, listenFrom: range.start);
+    };
+  }
+
+  Future<void> _listen(Chapter part, {int? listenFrom}) async {
     if (!_displayActive || original == null || part != displayed) return;
     _pauseReading();
     final request = ++_listeningRequest;
@@ -1084,6 +1131,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       translated: _savedText,
       showOriginal: showOriginal,
       settings: settings,
+      listenFrom: listenFrom,
       onReadFromHere: (narration, offset) async {
         requested = (narration, offset);
       },
@@ -2484,6 +2532,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               findMatch: active ? _match : null,
               findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
+              onListen: active ? _listenSelection(shown) : null,
               onQuote: (text) {
                 if (!mounted || revision != generation || closing ||
                     (data.index == index && shown != displayed)) return;

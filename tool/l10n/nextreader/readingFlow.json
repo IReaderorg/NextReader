@@ -1,4 +1,10 @@
 {
+  "readingFlow.listenFromHere": {
+    "en": "Listen from here",
+    "es": "Escuchar desde aquí",
+    "fa": "شنیدن از اینجا",
+    "ar": "استمع من هنا"
+  },
   "readingFlow.continueFind": {
     "en": "Select Next to keep searching",
     "es": "Pulsa Siguiente para seguir buscando",

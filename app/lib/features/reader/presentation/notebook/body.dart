@@ -14,6 +14,7 @@ class NotebookBody extends StatefulWidget {
     this.readFromHere,
     this.spoken,
     this.onQuote,
+    this.onListen,
     this.compose,
   });
   final Notebook notebook;
@@ -30,11 +31,14 @@ class NotebookBody extends StatefulWidget {
   final TextRange? readFromHere;
   final Stream<TextRange?>? spoken;
   final ValueChanged<String>? onQuote;
+  final ValueChanged<TextRange>? onListen;
   final Widget Function(ChapterBody content)? compose;
 
   @override
   State<NotebookBody> createState() => _NotebookBodyState();
 }
+
+enum _PassageAction { quote, listen }
 
 class _NotebookBodyState extends State<NotebookBody> {
   int _generation = 0;
@@ -301,7 +305,9 @@ class _NotebookBodyState extends State<NotebookBody> {
       return;
     }
     final original = widget.text == widget.original;
-    if (!original && widget.onQuote == null) {
+    final listen = widget.onListen;
+    final onQuote = widget.onQuote;
+    if (!original && onQuote == null && listen == null) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
@@ -315,21 +321,60 @@ class _NotebookBodyState extends State<NotebookBody> {
       notify(context, context.l10n.notePassageLimit);
       return;
     }
+    void startListening() {
+      if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
+        listen?.call(range);
+      }
+    }
+
     _editing = true;
     try {
       // Prepared passages have display offsets only. A quote can use their
       // exact text, but those offsets must never become original annotations.
       if (!original) {
         final labels = context.l10n;
-        final accepted = await confirmReaderAction(
-          context,
-          labels.noteAdd,
-          labels.noteOriginal,
-          action: labels.quoteCreate,
-        );
-        if (accepted && mounted && current() &&
+        final _PassageAction? action;
+        if (listen == null) {
+          final accepted = await confirmReaderAction(
+            context,
+            labels.noteAdd,
+            labels.noteOriginal,
+            action: labels.quoteCreate,
+          );
+          action = accepted ? _PassageAction.quote : null;
+        } else {
+          action = await showDialog<_PassageAction>(
+            context: context,
+            builder: (dialog) {
+              final s = dialog.l10n;
+              return AlertDialog(
+                scrollable: true,
+                title: Text(s.noteAdd),
+                content: Text(s.noteOriginal),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(s.cancel),
+                  ),
+                  if (onQuote != null)
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, _PassageAction.quote),
+                      child: Text(s.quoteCreate),
+                    ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, _PassageAction.listen),
+                    child: Text(s.readingFlowListenFromHere),
+                  ),
+                ],
+              );
+            },
+          );
+        }
+        if (action == _PassageAction.listen) {
+          startListening();
+        } else if (action == _PassageAction.quote && mounted && current() &&
             ModalRoute.isCurrentOf(context) == true) {
-          widget.onQuote?.call(quote);
+          onQuote?.call(quote);
         }
         return;
       }
@@ -342,7 +387,8 @@ class _NotebookBodyState extends State<NotebookBody> {
         end: range.end,
         quote: quote,
         current: current,
-        onQuote: widget.onQuote,
+        onQuote: onQuote,
+        onListen: listen == null ? null : startListening,
       );
     } finally {
       _editing = false;

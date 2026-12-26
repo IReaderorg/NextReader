@@ -1,6 +1,8 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowListenFromHere =>
+      _text('readingFlow.listenFromHere', 'Listen from here');
   String get readingFlowContinueFind =>
       _text('readingFlow.continueFind', 'Select Next to keep searching');
   String get readingFlowFindOriginal => _text(

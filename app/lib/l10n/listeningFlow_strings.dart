@@ -1,6 +1,12 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningPlayFromHere =>
+      _text('listeningFlow.playFromHere', 'Play from here');
+  String get listeningReplaceCurrent => _text(
+    'listeningFlow.replaceCurrent',
+    'Playing from here will replace the current listening session.',
+  );
   String get listeningPreviousEpisode =>
       _text('listeningFlow.previousEpisode', 'Previous episode');
   String get listeningNextEpisode =>

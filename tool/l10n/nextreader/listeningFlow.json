@@ -1,4 +1,16 @@
 {
+  "listeningFlow.playFromHere": {
+    "en": "Play from here",
+    "es": "Reproducir desde aquí",
+    "fa": "پخش از اینجا",
+    "ar": "التشغيل من هنا"
+  },
+  "listeningFlow.replaceCurrent": {
+    "en": "Playing from here will replace the current listening session.",
+    "es": "La reproducción desde aquí sustituirá la sesión de escucha actual.",
+    "fa": "پخش از اینجا جایگزین جلسهٔ شنیدن فعلی می‌شود.",
+    "ar": "سيحلّ التشغيل من هنا محلّ جلسة الاستماع الحالية."
+  },
   "listeningFlow.previousEpisode": {
     "en": "Previous episode",
     "es": "Episodio anterior",

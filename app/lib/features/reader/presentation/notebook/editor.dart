@@ -1,6 +1,6 @@
 part of 'notebook.dart';
 
-enum _EditorResult { saved, quote }
+enum _EditorResult { saved, quote, listen }
 
 Future<bool> _edit(
   BuildContext context,
@@ -13,6 +13,7 @@ Future<bool> _edit(
   Note? prior,
   bool Function()? current,
   ValueChanged<String>? onQuote,
+  VoidCallback? onListen,
 }) async {
   if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
   final security = SecurityScope.maybeOf(context);
@@ -36,12 +37,18 @@ Future<bool> _edit(
       prior: prior,
       current: active,
       offerQuote: prior == null && onQuote != null,
+      offerListen: prior == null && onListen != null,
     ),
     enableDrag: false,
   );
-  if (result == _EditorResult.quote && context.mounted &&
+  if (prior == null && (result == _EditorResult.quote || result == _EditorResult.listen) &&
+      context.mounted &&
       ModalRoute.isCurrentOf(context) == true && active()) {
-    onQuote?.call(quote);
+    if (result == _EditorResult.listen) {
+      onListen?.call();
+    } else {
+      onQuote?.call(quote);
+    }
   }
   return result == _EditorResult.saved;
 }
@@ -56,6 +63,7 @@ class _NoteEditor extends StatefulWidget {
     required this.quote,
     required this.current,
     required this.offerQuote,
+    required this.offerListen,
     this.prior,
   });
   final Notebook notebook;
@@ -66,6 +74,7 @@ class _NoteEditor extends StatefulWidget {
   final String quote;
   final bool Function() current;
   final bool offerQuote;
+  final bool offerListen;
   final Note? prior;
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -110,9 +119,9 @@ class _NoteEditorState extends State<_NoteEditor> {
     return false;
   }
 
-  void _quote() {
-    if (!widget.offerQuote || _dirty || !_canWrite()) return;
-    Navigator.pop(context, _EditorResult.quote);
+  void _selectionAction(_EditorResult action) {
+    if (widget.prior != null || _dirty || !_canWrite()) return;
+    Navigator.pop(context, action);
   }
 
   Future<void> _leave() async {
@@ -350,10 +359,16 @@ class _NoteEditorState extends State<_NoteEditor> {
           spacing: Space.sm,
           runSpacing: Space.xs,
           children: [
-            if (widget.offerQuote)
+            for (final (action, label) in [
+              if (widget.offerQuote) (_EditorResult.quote, labels.readerSaveQuote),
+              if (widget.offerListen)
+                (_EditorResult.listen, labels.readingFlowListenFromHere),
+            ])
               OutlinedButton(
-                onPressed: _busy || _dirty || _stale ? null : _quote,
-                child: Text(labels.readerSaveQuote),
+                onPressed: _busy || _dirty || _stale
+                    ? null
+                    : () => _selectionAction(action),
+                child: Text(label),
               ),
             TextButton(
               onPressed: _busy ? null : _leave,
