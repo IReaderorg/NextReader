@@ -1149,11 +1149,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 Icon(icon, size: 22),
                 if (captions) ...[
                   const SizedBox(height: Space.xs),
-                  Text(
-                    label,
-                    semanticsLabel: tooltip,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, semanticsLabel: tooltip, maxLines: 1),
                   ),
                 ],
               ],

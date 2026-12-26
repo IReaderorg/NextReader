@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/reader/domain/bilingual.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation.dart'
+    show ReaderEdition;
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/translation/data/translation_service.dart';
 import 'package:nextreader/features/translation/domain/saved_translation.dart';
@@ -153,7 +155,12 @@ void main() {
       final labels = tester.element(find.byType(ReaderPage)).l10n;
       await tester.tap(find.byTooltip(labels.readingFlowChooseEdition));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(labels.translated));
+      await tester.tap(
+        find.widgetWithText(
+          CheckedPopupMenuItem<ReaderEdition>,
+          labels.translated,
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('Deuxième.'), findsOneWidget);
       expect(service.submissions, isEmpty);

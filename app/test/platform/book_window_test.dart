@@ -262,6 +262,7 @@ void main() {
   testWidgets(
     'a desktop chapter launch reaches the requested reader',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final books = _Books();
       deepLinkChannel.captureWindowLaunch(
         AppDeepLink.buildWindowArguments(bookId: 1, chapter: 0),

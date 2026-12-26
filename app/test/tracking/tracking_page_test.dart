@@ -227,10 +227,15 @@ void main() {
       expect(service.enabled, isTrue);
       await tap(tester, 'AniList');
       await tap(tester, 'Refresh entry');
-      await tap(tester, 'AniList');
+      // Refresh keeps this editor open with the newly read account revision.
+      expect(service.calls, ['automatic', 'refresh']);
+      final refreshed = 'v${service.revision}';
+      expect(find.widgetWithText(TextButton, 'Unlink book'), findsOneWidget);
       await tap(tester, 'Unlink book');
+      expect(service.links, contains(Tracker.aniList));
       await tap(tester, 'Unlink');
       expect(service.calls, ['automatic', 'refresh', 'unlink']);
+      expect(service.requested?.revision, refreshed);
       expect(service.connected, contains(Tracker.aniList));
       expect(service.links, isEmpty);
     },

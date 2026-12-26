@@ -859,11 +859,9 @@ class _HomeState extends State<_Home> {
         limit: 1,
         current: current,
       );
-      if (!current() || page == null) return;
-      if (page.events.isEmpty) {
-        if (mounted) notify(context, context.l10n.activityNoHistory);
-        return;
-      }
+      // History already exposes its empty state to both sighted readers and
+      // accessibility services. Don't repeat it in a second announcement.
+      if (!current() || page == null || page.events.isEmpty) return;
       final event = page.events.first;
       final book = page.books.where((b) => b.id == event.bookId).firstOrNull;
       if (book == null) return;

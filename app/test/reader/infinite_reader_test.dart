@@ -231,7 +231,7 @@ void main() {
         ratio,
       );
       final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
-      await tester.tap(find.byTooltip(labels.autoScroll));
+      tester.semantics.tap(find.semantics.byLabel(labels.autoScroll));
       await tester.pump();
       for (int i = 0; i < 10; i++) {
         await tester.pump(step);

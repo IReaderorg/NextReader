@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -183,6 +184,13 @@ Finder _retry(WidgetTester tester, int page) {
   return compact.evaluate().isEmpty ? find.text(label) : compact;
 }
 
+Future<void> _tapRetry(WidgetTester tester, int page) async {
+  await tester.tap(_retry(tester, page));
+  // The viewer holds a single tap until it can rule out double-tap zoom.
+  await tester.pump(kDoubleTapTimeout);
+  await tester.pumpAndSettle();
+}
+
 AppStrings _labels(WidgetTester tester) =>
     tester.element(find.byType(ReaderPage)).l10n;
 List<String> _prose(WidgetTester tester) => tester
@@ -316,8 +324,7 @@ void main() {
       expect(find.textContaining('private body'), findsNothing);
       final pending = Completer<Uint8List>();
       library.reply = () => pending.future;
-      await tester.tap(_retry(tester, 1));
-      await tester.pumpAndSettle();
+      await _tapRetry(tester, 1);
       library.reply = () async => Uint8List.fromList(_png);
       _viewer(tester).onBoundary(ReadingAction.forward);
       await tester.pumpAndSettle();
@@ -482,8 +489,7 @@ void main() {
       expect(find.byType(Image), findsNothing);
       expect(library.calls, hasLength(2));
       library.reply = () async => Uint8List.fromList(_png);
-      await tester.tap(_retry(tester, 1));
-      await tester.pumpAndSettle();
+      await _tapRetry(tester, 1);
       expect(library.calls, hasLength(3));
       expect(find.byType(Image), findsOneWidget);
       tester.binding.handleMemoryPressure();
@@ -650,8 +656,7 @@ void main() {
       );
       final pending = Completer<Uint8List>();
       library.reply = () => pending.future;
-      await tester.tap(_retry(tester, 2));
-      await tester.pumpAndSettle();
+      await _tapRetry(tester, 2);
       expect(_pages(tester).value, .5);
       library.reply = () async => Uint8List.fromList(_png);
       _viewer(tester).onBoundary(ReadingAction.forward);

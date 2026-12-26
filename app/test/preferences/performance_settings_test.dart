@@ -285,7 +285,12 @@ void main() {
       expect(prefs.effectiveThumbnailQuality, ThumbnailQuality.high);
       await tester.tap(quality);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Low (128 px)'));
+      await tester.tap(
+        find.widgetWithText(
+          CheckedPopupMenuItem<ThumbnailQuality>,
+          'Low (128 px)',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(prefs.thumbnailQuality, ThumbnailQuality.low);
 

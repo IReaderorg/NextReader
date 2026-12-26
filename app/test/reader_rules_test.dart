@@ -37,7 +37,7 @@ void main() {
       await tapReaderAction(tester, 'Show original');
       expect(find.textContaining('The last ferry'), findsOneWidget);
       final labels = tester.element(find.textContaining('The last ferry')).l10n;
-      await tester.tap(find.byTooltip(labels.bookPreferences));
+      tester.semantics.tap(find.semantics.byLabel(labels.bookPreferences));
       await tester.pumpAndSettle();
       await tester.tap(find.text(labels.general));
       await tester.pumpAndSettle();

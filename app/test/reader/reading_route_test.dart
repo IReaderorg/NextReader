@@ -448,7 +448,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(platform.calls, isEmpty);
       final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
-      await tester.tap(find.byTooltip(labels.bookListen));
+      tester.semantics.tap(find.semantics.byLabel(labels.bookListen));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await platform.emit(tester, narration.id, 'speaking', 1);
