@@ -173,7 +173,8 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     GetAllParameters parameters,
   ) async {
     final db = await _db(retry: true);
-    if (db == null) return {};
+    // Returning an empty map here would cache defaults for the entire session.
+    if (db == null) throw StateError('profile.storage');
     await _ensureMigrated(db);
     final entries = await api.kvGetAll(db: db);
     final filter = parameters.filter;

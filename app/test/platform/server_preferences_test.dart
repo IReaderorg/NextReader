@@ -1,12 +1,76 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/bridge/engine.dart';
+import 'package:nextreader/design/controls.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/main.dart' show startReader;
 import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:nextreader/platform/server_preferences_io.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../support/preference_fixtures.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('a failed settings read keeps the reader closed until retry', (
+    tester,
+  ) async {
+    final store = FakeLegacyPreferences({'flutter.size': 26})
+      ..available = false;
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferencesStorePlatform.instance = store;
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('es')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+
+    final opened = <int?>[];
+    await tester.pumpWidget(
+      await startReader((preferences) {
+        opened.add(preferences.getInt('size'));
+        return const SizedBox.shrink();
+      }),
+    );
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(EmptyPanel));
+    final labels = context.l10n;
+    expect(Localizations.localeOf(context).languageCode, 'es');
+    expect(find.text(labels.shelfUnavailable), findsOneWidget);
+    expect(find.text(labels.shelfLoadFailed), findsOneWidget);
+    expect(find.textContaining('OS preferences unavailable'), findsNothing);
+    expect(opened, isEmpty);
+    expect(store.reads, 1);
+
+    await tester.tap(find.text(labels.retry));
+    await tester.pumpAndSettle();
+    expect(store.reads, 2);
+    expect(opened, isEmpty);
+    expect(find.text(labels.shelfLoadFailed), findsOneWidget);
+
+    store.available = true;
+    await tester.tap(find.text(labels.retry));
+    await tester.pumpAndSettle();
+    expect(store.reads, 3);
+    expect(opened, [26]);
+    expect(find.byType(EmptyPanel), findsNothing);
+  });
+
+  testWidgets('a new profile opens immediately with no saved settings', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var opened = false;
+    await tester.pumpWidget(
+      await startReader((preferences) {
+        expect(preferences.getKeys(), isEmpty);
+        opened = true;
+        return const SizedBox.shrink();
+      }),
+    );
+    expect(opened, isTrue);
+    expect(find.byType(EmptyPanel), findsNothing);
+  });
 
   test(
     'a database outage cannot replay or mutate the retired OS store',
@@ -28,10 +92,12 @@ void main() {
         credentials: CloudCredentialMigration(secrets),
       );
 
-      final reads = await Future.wait([store.getAll(), store.getAll()]);
+      await Future.wait([
+        expectLater(store.getAll(), throwsStateError),
+        expectLater(store.getAll(), throwsStateError),
+      ]);
       expect(legacy.reads, 0);
       expect(secrets.entries, isEmpty);
-      expect(reads, everyElement(isEmpty));
       expect(attempts, 2);
       expect(await store.setValue('String', 'flutter.theme', 'new'), isFalse);
       expect(await store.remove('flutter.theme'), isFalse);

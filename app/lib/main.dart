@@ -18,6 +18,7 @@ import 'features/security/preview_security.dart'
 import 'features/storage/data/preview_folders.dart'
     if (dart.library.io) 'features/storage/data/native_folders.dart';
 import 'platform/server_preferences.dart';
+import 'startup_recovery.dart';
 
 Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,26 +26,40 @@ Future<void> main([List<String> arguments = const []]) async {
   configureServerPreferences();
   // Start independent local reads together. The privacy gate alone decides
   // when to show content, after checking capture protection and lock state.
-  final readPreferences = SharedPreferences.getInstance();
   final security = createSecurity()..prepare();
-  final preferences = await readPreferences;
-  final services = AppServices.create(
-    preferences: preferences,
-    plugins: PluginController(EnginePluginStore()),
-    openBookWebView: kIsWeb
-        ? webBookSnapshot(EngineBookPage(plain: true))
-        : defaultTargetPlatform == TargetPlatform.android
-        ? androidBookSnapshot(EngineBookPage(plain: false))
-        : null,
-  );
-  runApp(
-    NextReader(
+  final reader = await startReader((preferences) {
+    final services = AppServices.create(
+      preferences: preferences,
+      plugins: PluginController(EnginePluginStore()),
+      openBookWebView: kIsWeb
+          ? webBookSnapshot(EngineBookPage(plain: true))
+          : defaultTargetPlatform == TargetPlatform.android
+          ? androidBookSnapshot(EngineBookPage(plain: false))
+          : null,
+    );
+    return NextReader(
       library: createLibrary(),
       backdrop: EngineReaderBackdropStore(),
       security: security,
       preferences: preferences,
       storage: createStorage(preferences),
       services: services,
-    ),
-  );
+    );
+  });
+  runApp(reader);
+}
+
+Future<Widget> startReader(Widget Function(SharedPreferences) open) async {
+  Future<Widget?> load() async {
+    final SharedPreferences preferences;
+    try {
+      preferences = await SharedPreferences.getInstance();
+    } catch (_) {
+      // Keep the library closed if the settings store is unavailable.
+      return null;
+    }
+    return open(preferences);
+  }
+
+  return await load() ?? StartupRecovery(retry: load);
 }
