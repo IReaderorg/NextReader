@@ -357,6 +357,14 @@ extension ListeningFlowStrings on AppStrings {
     'Return to {0} speed',
     ['\u2066$rate\u2069'],
   );
+  String get listeningCopyOriginal =>
+      _text('listeningFlow.copyOriginal', 'Copy original');
+  String get listeningCopyTranslation =>
+      _text('listeningFlow.copyTranslation', 'Copy translation');
+  String get listeningCopyBoth =>
+      _text('listeningFlow.copyBoth', 'Copy both');
+  String get listeningLineActions =>
+      _text('listeningFlow.lineActions', 'Transcript line actions');
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

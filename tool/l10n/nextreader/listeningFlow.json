@@ -617,6 +617,30 @@
     "fa": "بازگشت به سرعت {0}",
     "ar": "العودة إلى سرعة {0}"
   },
+  "listeningFlow.copyOriginal": {
+    "en": "Copy original",
+    "es": "Copiar original",
+    "fa": "کپی متن اصلی",
+    "ar": "نسخ النص الأصلي"
+  },
+  "listeningFlow.copyTranslation": {
+    "en": "Copy translation",
+    "es": "Copiar traducción",
+    "fa": "کپی ترجمه",
+    "ar": "نسخ الترجمة"
+  },
+  "listeningFlow.copyBoth": {
+    "en": "Copy both",
+    "es": "Copiar ambos",
+    "fa": "کپی هر دو",
+    "ar": "نسخ الاثنين"
+  },
+  "listeningFlow.lineActions": {
+    "en": "Transcript line actions",
+    "es": "Acciones de la línea de transcripción",
+    "fa": "گزینه‌های سطر متن",
+    "ar": "إجراءات سطر النص المكتوب"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

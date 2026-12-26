@@ -74,6 +74,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   int? _session;
   bool _boundSecurity = false;
   bool _copyAllowed = false;
+  int _copySession = 0;
 
   SubtitleControls get _captions => widget.captions;
   int? get _current => _timed
@@ -98,7 +99,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     if (state == AppLifecycleState.resumed) return;
     final busy = _sampling;
     _cancelSample();
-    if (busy) setState(() {});
+    _copySession++;
+    if (busy || _copyAllowed) setState(() {});
   }
 
   void _bind() {
@@ -121,6 +123,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
         ReadingScope.maybeOf(context)?.incognito == false;
     if (ModalRoute.isCurrentOf(context) == false ||
         _boundSecurity && wasAllowed != _copyAllowed) {
+      _copySession++;
       _cancelSample();
     }
     if (!_boundSecurity) {
@@ -210,6 +213,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   void _reset() {
+    _copySession++;
     _stopSearch();
     _timingTrack = _captions.timingTrack;
     _timingMessage = null;
@@ -570,6 +574,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _field.unfocus();
       setState(() {
         _cancelSample();
+        _copySession++;
         _markers = !_markers;
       });
       if (_markers) {
@@ -890,13 +895,88 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     Navigator.pop(context, adjusted < 0 ? 0 : adjusted);
   }
 
-  Future<void> _copyMatch(List<SubtitleCue> rows, int index) async {
-    if (!_copyAllowed || !_cueAvailable(rows) ||
-        ReadingScope.maybeOf(context)?.incognito != false ||
-        _find?.canActOn(index) != true) return;
-    final shown = _shownCue(rows, index, _timed ? _captions : null);
-    final text = [?shown.original, ?shown.translation].join('\n');
-    if (text.isNotEmpty) await copyText(context, text);
+  Widget _lineActions(
+    BuildContext row,
+    int index,
+    ({String? original, String? translation}) shown, {
+    required bool match,
+    bool align = false,
+  }) {
+    final s = row.l10n;
+    final rows = _rows;
+    final cue = rows[index];
+    final captions = _captions;
+    final track = captions.timingTrack;
+    final revision = captions.translationRevision;
+    final layout = captions.transcriptLayout;
+    final session = _copySession;
+    final privacy = _security?.artRevision;
+    final find = _find;
+    final search = find?._revision;
+    final both = shown.original != null && shown.translation != null;
+
+    // Validate the exact visible line again when a menu choice is invoked.
+    // Other batches may arrive without changing this line or its selection.
+    bool current() => row.mounted && _visible && _cueAvailable(rows) &&
+        session == _copySession && identical(captions, _captions) &&
+        privacy == _security?.artRevision && search == _find?._revision &&
+        track == captions.timingTrack && identical(find, _find) &&
+        (match ? find?.canActOn(index) == true : find == null) &&
+        index < rows.length && rows[index] == cue &&
+        (!_timed || captions.visible && identical(captions.cues, rows)) &&
+        revision == captions.translationRevision && layout == captions.transcriptLayout &&
+        shown == _shownCue(rows, index, _timed ? captions : null);
+    void copy({bool original = true, bool translation = true}) {
+      if (!current() || !_copyAllowed ||
+          ReadingScope.maybeOf(context)?.incognito != false) return;
+      final text = [
+        if (original && shown.original != null) shown.original!,
+        if (translation && shown.translation != null) shown.translation!,
+      ].join('\n');
+      if (text.isNotEmpty) unawaited(copyText(context, text));
+    }
+
+    Widget button(VoidCallback press) => match
+        ? TextButton.icon(
+            onPressed: press, icon: const Icon(Icons.copy_rounded), label: Text(s.copy),
+          )
+        : IconButton(
+            tooltip: align ? s.listeningLineActions : s.copy,
+            icon: Icon(align ? Icons.more_vert : Icons.copy_rounded),
+            onPressed: press,
+          );
+    if (!both && !align) return button(copy);
+    return MenuAnchor(
+      key: ValueKey((session, privacy, search, track, revision, layout, index,
+          shown.translation != null, both, align)),
+      consumeOutsideTap: true,
+      menuChildren: [
+        if (both) ...[
+          MenuItemButton(
+            onPressed: () => copy(translation: false),
+            child: Text(s.listeningCopyOriginal),
+          ),
+          MenuItemButton(
+            onPressed: () => copy(original: false),
+            child: Text(s.listeningCopyTranslation),
+          ),
+        ],
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.copy_rounded),
+          onPressed: copy,
+          child: Text(both ? s.listeningCopyBoth : s.copy),
+        ),
+        if (align)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.av_timer_rounded),
+            onPressed: _sampling ? null : () {
+              if (current()) unawaited(_align(rows, index: index));
+            },
+            child: Text(s.listeningAlignCue),
+          ),
+      ],
+      builder: (_, menu, _) => button(() => menu.isOpen ? menu.close() : menu.open()),
+    );
   }
 
   Widget _cue(int index) {
@@ -907,6 +987,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     // moves elsewhere or a translation arrives for a different group.
     Widget? tile;
     ({bool active, bool match, int? align, int delay, bool bilingual, String? translation,
+        int? copySession, int track, int revision, bool translated,
         AppStrings labels, ThemeData theme})? previous;
     return IndexedSemantics(
       index: index,
@@ -932,6 +1013,11 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
           final display = (
             active: active,
             match: match,
+            copySession: _copyAllowed && (captions == null || captions.visible) &&
+                    (hit == null || match) ? _copySession : null,
+            track: _captions.timingTrack,
+            revision: _captions.translationRevision,
+            translated: _captions.transcriptLayout.translated,
             align: captions?.canAlignCue(index) == true && (hit == null || match)
                 ? _timingTrack : null,
             delay: delay,
@@ -952,7 +1038,9 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
             selectedTileColor: match ? colors.tertiaryContainer : colors.secondaryContainer,
             selectedColor: foreground,
             shape: const RoundedRectangleBorder(borderRadius: Space.control),
-            trailing: display.align != null
+            trailing: !match && display.copySession != null
+                ? _lineActions(context, index, text, match: false, align: display.align != null)
+                : display.align != null
                 ? IconButton(
                     tooltip: s.listeningAlignCue,
                     icon: const Icon(Icons.av_timer_rounded),
@@ -1001,12 +1089,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
                         )
                       else
                         Text(s.videoNoSeek, style: theme.textTheme.labelSmall),
-                      if (_copyAllowed)
-                        TextButton.icon(
-                          onPressed: () => _copyMatch(rows, index),
-                          icon: const Icon(Icons.copy_rounded),
-                          label: Text(s.copy),
-                        ),
+                      if (display.copySession != null)
+                        _lineActions(context, index, text, match: true),
                     ],
                   ),
               ],
