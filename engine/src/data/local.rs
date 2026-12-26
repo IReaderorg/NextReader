@@ -17,6 +17,7 @@ pub(super) mod details;
 pub use details::imported_book_details;
 mod selected_epub;
 pub use selected_epub::{preview_selected_epub, selected_epub};
+mod text;
 
 /// Validate before opening a writer, including when this is the first import.
 pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
@@ -29,7 +30,7 @@ pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
 pub struct Import {
     book: Manuscript,
     digest: [u8; 32],
-    // A prior importer used synthetic EPUB headings or grouped CBZ pages differently.
+    // Older importers may have used different chapter labels or boundaries.
     legacy_digest: Option<[u8; 32]>,
     pages: Vec<(u32, Vec<ChapterImage>)>,
     // Import hint only. Page order, book identity and portable data do not
@@ -58,7 +59,7 @@ pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
     let mut legacy = PriorImport::default();
     let (book, parsed, rtl, metadata) = read_parts(file, path, Some(&mut legacy))?;
     let mut import = prepare_with_headings(book, parsed, legacy.epub_titles)?;
-    if let Some(digest) = legacy.comic_digest.filter(|d| d != &import.digest) {
+    if let Some(digest) = legacy.prior_digest.filter(|d| d != &import.digest) {
         import.legacy_digest = Some(digest);
     }
     import.rtl = rtl && !import.pages.is_empty();
@@ -248,12 +249,11 @@ pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
 
 type ImportedParts = (Manuscript, epub::ImportedPages, bool, ImportedBookDetails);
 
-// Keep only enough information for the older content identity. Comic
-// boundaries can change as well as titles, so keep the original digest.
+// EPUB changes titles only. CBZ and TXT can change chapter boundaries.
 #[derive(Default)]
 struct PriorImport {
     epub_titles: Vec<(usize, String)>,
-    comic_digest: Option<[u8; 32]>,
+    prior_digest: Option<[u8; 32]>,
 }
 
 fn read_parts(
@@ -285,7 +285,7 @@ fn read_parts(
     }
     if extension == "cbz" {
         return super::cbz::parse_import_with_details(
-            &bytes, title, legacy.map(|old| &mut old.comic_digest),
+            &bytes, title, legacy.map(|old| &mut old.prior_digest),
         );
     }
     let text = decode_text(bytes, limit as usize).map_err(|error| match error {
@@ -296,53 +296,9 @@ fn read_parts(
     if text.contains('\0') {
         return Err("Cannot read binary files as text.".into());
     }
-    let mut chapters = Vec::new();
-    let mut heading = title.clone();
-    let mut body = String::new();
-    for line in text.trim_start_matches('\u{feff}').lines() {
-        let trimmed = line.trim();
-        // A leading empty run contributes no visible text. Retaining it would
-        // re-scan the whole prefix on every blank line after the split limit
-        // and could replace the explicit title with an invented part number.
-        if body.is_empty() && trimmed.is_empty() {
-            continue;
-        }
-        let starts_chapter = trimmed.len() <= 256
-            && (trimmed
-                .get(..8)
-                .is_some_and(|p| p.eq_ignore_ascii_case("chapter "))
-                || trimmed.starts_with("# ")
-                || trimmed.starts_with("## "));
-        if starts_chapter || (body.len() > 100_000 && trimmed.is_empty()) {
-            if !body.is_empty() {
-                chapters.push(Chapter {
-                    title: heading,
-                    text: body.trim().to_owned(),
-                });
-                if chapters.len() > 10_000 {
-                    return Err("Too many chapters.".into());
-                }
-                body.clear();
-            }
-            heading = if starts_chapter {
-                trimmed.trim_start_matches('#').trim().to_owned()
-            } else {
-                format!("Part {}", chapters.len() + 1)
-            };
-        } else {
-            body.push_str(line);
-            body.push('\n');
-        }
-    }
-    if !body.is_empty() {
-        if chapters.len() >= 10_000 {
-            return Err("Too many chapters.".into());
-        }
-        chapters.push(Chapter {
-            title: heading,
-            text: body.trim().to_owned(),
-        });
-    }
+    let chapters = text::chapters(
+        text, &title, extension == "txt", legacy.map(|old| &mut old.prior_digest),
+    )?;
     Ok((
         Manuscript {
             title,
