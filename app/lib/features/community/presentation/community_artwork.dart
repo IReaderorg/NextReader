@@ -10,29 +10,56 @@ class _CommunityArtwork extends StatefulWidget {
   });
 
   final CharacterArtItem art;
-  final Future<Uint8List?> Function(CharacterArtItem) load;
-  final void Function(CharacterArtItem, Future<Uint8List?>) release;
+  final _GalleryThumbnail? Function(CharacterArtItem) load;
+  final void Function(CharacterArtItem, _GalleryThumbnail) release;
 
   @override
   State<_CommunityArtwork> createState() => _CommunityArtworkState();
 }
 
-class _CommunityArtworkState extends State<_CommunityArtwork> {
-  Future<Uint8List?>? _thumbnail;
+class _CommunityArtworkState extends State<_CommunityArtwork>
+    with WidgetsBindingObserver {
+  _GalleryThumbnail? _thumbnail;
   ScrollPosition? _scroll;
   bool _enabled = false, _visible = false, _scheduled = false;
-  late final AppLifecycleListener _lifecycle;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onStateChange: (state) {
-      if (state == AppLifecycleState.resumed) {
-        _onIdle();
-      } else if (_visible) {
-        setState(() => _visible = false);
-      }
-    });
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _onIdle();
+    } else if (state != AppLifecycleState.inactive) {
+      setState(() => _release(widget));
+    }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    if (!_visible) _release(widget);
+  }
+
+  void _hide() {
+    if (_visible) _thumbnail?.hide();
+    _visible = false;
+  }
+
+  void _release(_CommunityArtwork owner) {
+    _hide();
+    if (_thumbnail case final entry?) owner.release(owner.art, entry);
+    _thumbnail = null;
+  }
+
+  void _show() {
+    _visible = true;
+    if (!_failed) _thumbnail ??= widget.load(widget.art);
+    final entry = _thumbnail;
+    if (entry != null) entry.viewers++;
   }
 
   @override
@@ -44,11 +71,16 @@ class _CommunityArtworkState extends State<_CommunityArtwork> {
       _scroll = position;
       position?.isScrollingNotifier.addListener(_onIdle);
     }
-    _enabled = TickerMode.valuesOf(context).enabled &&
-        ModalRoute.isCurrentOf(context) == true &&
-        SecurityScope.maybeOf(context)?.hideArtwork != true &&
-        ReadingScope.maybeOf(context)?.incognito != true;
-    if (!_enabled) _visible = false;
+    final authorized = SecurityScope.maybeOf(context)?.hideArtwork != true &&
+        ReadingScope.maybeOf(context)?.incognito != true &&
+        widget.art.status == ModerationStatus.approved;
+    final ticking = TickerMode.valuesOf(context).enabled;
+    _enabled = authorized && ticking && ModalRoute.isCurrentOf(context) == true;
+    if (!_enabled) {
+      _hide();
+      // The detail page temporarily borrows this card's exact thumbnail.
+      if (!authorized || !ticking && _thumbnail?.viewers == 0) _release(widget);
+    }
     _onIdle();
   }
 
@@ -70,7 +102,7 @@ class _CommunityArtworkState extends State<_CommunityArtwork> {
         final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
         visible = visible && top < viewport.size.height && top + box.size.height > 0;
       }
-      if (visible != _visible) setState(() => _visible = visible);
+      if (visible != _visible) setState(visible ? _show : _hide);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -81,19 +113,19 @@ class _CommunityArtworkState extends State<_CommunityArtwork> {
     if (oldWidget.art.id != widget.art.id ||
         oldWidget.art.imageUrl != widget.art.imageUrl ||
         oldWidget.art.thumbnailUrl != widget.art.thumbnailUrl ||
+        oldWidget.art.status != widget.art.status ||
         oldWidget.load != widget.load) {
-      if (_thumbnail case final task?) oldWidget.release(oldWidget.art, task);
-      _thumbnail = null;
-      _visible = false;
+      _release(oldWidget);
+      _failed = false;
     }
     _onIdle();
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _scroll?.isScrollingNotifier.removeListener(_onIdle);
-    if (_thumbnail case final task?) widget.release(widget.art, task);
+    _release(widget);
     super.dispose();
   }
 
@@ -114,26 +146,38 @@ class _CommunityArtworkState extends State<_CommunityArtwork> {
             semanticLabel: s.communityArtUnavailable,
           ),
           onPressed: () {
-            if (ModalRoute.isCurrentOf(context) != true) return;
-            if (_thumbnail case final task?) widget.release(widget.art, task);
-            setState(() => _thumbnail = null);
+            if (!_enabled || !_visible || ModalRoute.isCurrentOf(context) != true) return;
+            setState(() {
+              _release(widget);
+              _failed = false;
+            });
+            _onIdle();
           },
         ),
       ),
     );
+    final entry = _thumbnail;
+    if (_failed || entry == null) return unavailable();
     return FutureBuilder<Uint8List?>(
-      future: _thumbnail ??= widget.load(widget.art),
+      future: entry.task,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: LoadingSpinner());
         }
         final bytes = snapshot.data;
-        if (bytes == null || bytes.isEmpty) return unavailable();
+        if (entry.retired) return const SizedBox.expand();
+        if (bytes == null || bytes.isEmpty) {
+          _failed = true;
+          return unavailable();
+        }
         return Image.memory(
           bytes,
           fit: BoxFit.cover,
           semanticLabel: s.communityArtImage(widget.art.characterName),
-          errorBuilder: (_, _, _) => unavailable(),
+          errorBuilder: (_, _, _) {
+            if (identical(_thumbnail, entry)) _failed = true;
+            return unavailable();
+          },
         );
       },
     );

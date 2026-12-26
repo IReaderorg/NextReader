@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
+import '../../../design/motion.dart' show LoadingSpinner;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
@@ -456,7 +458,31 @@ class _ApprovedArtworkPage extends StatefulWidget {
   State<_ApprovedArtworkPage> createState() => _ApprovedArtworkPageState();
 }
 
-class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
+// A card can keep the compressed thumbnail while its caption is still on
+// screen. Only a visible card or the open detail needs the decoded frame.
+class _GalleryThumbnail {
+  late final Future<Uint8List?> task;
+  int holders = 0;
+  int viewers = 0;
+  bool pending = true;
+  bool retired = false;
+
+  void hide() {
+    if (--viewers == 0 && !retired) evict();
+  }
+
+  void evict() {
+    if (pending) return;
+    unawaited(task.then<void>((bytes) async {
+      if (bytes != null && bytes.isNotEmpty && (retired || viewers == 0)) {
+        await MemoryImage(bytes).evict();
+      }
+    }));
+  }
+}
+
+class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
+    with WidgetsBindingObserver {
   List<CharacterArtItem> _items = const [];
   bool _loading = false;
   CommunityIssue? _error;
@@ -469,28 +495,79 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
   SecurityController? _owner;
   int? _session;
   int? _artRevision;
-  final _thumbnails = <(String, String, String), Future<Uint8List?>>{};
+  final _thumbnails = <(String, String, String), _GalleryThumbnail>{};
 
   (String, String, String) _key(CharacterArtItem art) =>
       (art.id, art.thumbnailUrl, art.imageUrl);
 
-  Future<Uint8List?> _thumbnail(CharacterArtItem art) {
+  _GalleryThumbnail? _thumbnail(CharacterArtItem art) {
     if (_restricted || _owner?.hideArtwork == true ||
+        _owner?.coverSession != _session || _owner?.artRevision != _artRevision ||
         art.status != ModerationStatus.approved || art.id.isEmpty) {
-      return Future.value(null);
+      return null;
     }
-    return _thumbnails.putIfAbsent(_key(art), () async {
-      try {
-        return await widget.repository.artwork(art.id);
-      } on CommunityBackendException {
-        return null;
-      }
-    });
+    final key = _key(art);
+    final existing = _thumbnails[key];
+    if (existing != null) {
+      existing.holders++;
+      return existing;
+    }
+    final entry = _GalleryThumbnail()..holders = 1;
+    _thumbnails[key] = entry;
+    entry.task = _readThumbnail(art, entry);
+    return entry;
   }
 
-  void _release(CharacterArtItem art, Future<Uint8List?> task) {
+  Future<Uint8List?> _readThumbnail(CharacterArtItem art, _GalleryThumbnail entry) async {
+    try {
+      final bytes = await widget.repository.artwork(art.id);
+      return entry.retired ? null : bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      entry.pending = false;
+      if (entry.holders == 0) _forget(art, entry);
+    }
+  }
+
+  void _forget(CharacterArtItem art, _GalleryThumbnail entry) {
     final key = _key(art);
-    if (identical(_thumbnails[key], task)) _thumbnails.remove(key);
+    if (identical(_thumbnails[key], entry)) _thumbnails.remove(key);
+  }
+
+  void _release(CharacterArtItem art, _GalleryThumbnail entry) {
+    // Let another visible card join an unfinished request, even if its
+    // predecessor was disposed during a scroll.
+    if (--entry.holders == 0 && !entry.pending) _forget(art, entry);
+  }
+
+  void _clearThumbnails() {
+    for (final entry in _thumbnails.values) {
+      entry.retired = true;
+      entry.evict();
+    }
+    _thumbnails.clear();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _clearThumbnails();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clearThumbnails();
+    super.dispose();
   }
 
   void _resetGallery() {
@@ -500,7 +577,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
     _liking = false;
     _items = const [];
     _error = null;
-    _thumbnails.clear();
+    _clearThumbnails();
   }
 
   @override
@@ -526,7 +603,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
       if (widget.bookTitle.isNotEmpty) _expired = true;
       _resetGallery();
     }
-    if (owner?.artRevision != _artRevision) _thumbnails.clear();
+    if (owner?.artRevision != _artRevision) _clearThumbnails();
     _owner = owner;
     _session = owner?.coverSession;
     _artRevision = owner?.artRevision;
@@ -610,12 +687,25 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
   Future<void> _details(CharacterArtItem art) async {
     if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true) return;
     final request = _request;
-    final changed = await showArtDetail(
-      context,
-      repository: widget.repository,
-      art: art,
-      thumbnail: _thumbnails[_key(art)],
-    );
+    final thumbnail = _thumbnails[_key(art)];
+    if (thumbnail != null) {
+      thumbnail.holders++;
+      thumbnail.viewers++;
+    }
+    final bool changed;
+    try {
+      changed = await showArtDetail(
+        context,
+        repository: widget.repository,
+        art: art,
+        thumbnail: thumbnail?.task,
+      );
+    } finally {
+      if (thumbnail != null) {
+        thumbnail.hide();
+        _release(art, thumbnail);
+      }
+    }
     if (changed && mounted && request == _request) await _load();
   }
 
@@ -729,7 +819,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
                                   child: InkWell(
                                     onTap: _liking || _loading ? null : () => _details(art),
                                     child: _CommunityArtwork(
-                                      key: ValueKey((_session, _artRevision, art.id)),
+                                      key: ValueKey((_scope, _session, _artRevision, art.id, art.status)),
                                       art: art,
                                       load: _thumbnail,
                                       release: _release,
