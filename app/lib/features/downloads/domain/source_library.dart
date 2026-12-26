@@ -25,14 +25,17 @@ final class RefreshReview {
   List<RefreshProblem> get problems =>
       List.unmodifiable(_rows.values.map((row) => row.problem));
 
-  bool contains(RefreshProblem problem) => _rows[problem.bookId]?.problem == problem;
+  bool contains(RefreshProblem problem) =>
+      _rows[problem.bookId]?.problem == problem;
 
   Map<int, RefreshTarget>? _select(List<RefreshProblem> selection) {
     if (selection.isEmpty || selection.length > _limit) return null;
     final result = <int, RefreshTarget>{};
     for (final problem in selection) {
       final row = _rows[problem.bookId];
-      if (row == null || row.problem != problem || !row.problem.canRetry) return null;
+      if (row == null || row.problem != problem || !row.problem.canRetry) {
+        return null;
+      }
       result[problem.bookId] = row.target;
     }
     return result;
@@ -253,19 +256,23 @@ class SourceLibrary {
     final owner = library;
     final LinkedSelection? result;
     if (owner is LinkedChapterReader && ordinals.length <= 256) {
-      result = await (owner as LinkedChapterReader).linkedChapterWindow(id, ordinals);
+      result = await (owner as LinkedChapterReader).linkedChapterWindow(
+        id,
+        ordinals,
+      );
     } else {
       // Keep a large explicit batch on a single revision, including on hosts
       // which only support the complete linked catalog.
       final book = await owner.linkedBook(id);
-      result = book == null ? null : (
-        sourceId: book.sourceId,
-        revision: book.revision,
-        byIndex: {
-          for (final ordinal in ordinals)
-            if (book.byIndex[ordinal] case final chapter?) ordinal: chapter,
-        },
-      );
+      result = book == null
+          ? null
+          : (
+              sourceId: book.sourceId,
+              revision: book.revision,
+              byIndex: {
+                for (final ordinal in ordinals) ordinal: ?book.byIndex[ordinal],
+              },
+            );
     }
     if (generation != _libraryGeneration || _disposed) {
       throw const SourceFailure(SourceIssue.changed);
@@ -384,7 +391,8 @@ class SourceLibrary {
     if (retry != null && reviewedTargets == null) {
       throw const SourceFailure(SourceIssue.changed);
     }
-    final selected = reviewedTargets?.keys ?? bookIds ?? await library.linkedIds();
+    final selected =
+        reviewedTargets?.keys ?? bookIds ?? await library.linkedIds();
     final books = selected.toSet().toList(growable: false);
     final Object owner = library;
     final bulk = owner is BulkRefreshLibrary ? owner : null;
@@ -394,14 +402,16 @@ class SourceLibrary {
       if (stopped()) break;
       final end = (start + pageSize).clamp(0, books.length);
       final ids = books.sublist(start, end);
-      final page = await (bulk?.bulkRefreshTargets(ids) ?? library.refreshTargets(ids));
+      final page =
+          await (bulk?.bulkRefreshTargets(ids) ?? library.refreshTargets(ids));
       // Local, paused and recently unlinked books all advance selection progress.
       final targets = {for (final target in page) target.bookId: target};
       for (var index = start; index < end; index++) {
         if (stopped()) break;
         final bookId = books[index];
         final current = targets[bookId];
-        final target = reviewedTargets == null || reviewedTargets[bookId] == current
+        final target =
+            reviewedTargets == null || reviewedTargets[bookId] == current
             ? current
             : null;
         var excluded = target == null;

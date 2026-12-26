@@ -47,7 +47,8 @@ class DownloadsPage extends StatefulWidget {
   State<DownloadsPage> createState() => _DownloadsPageState();
 }
 
-class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserver {
+class _DownloadsPageState extends State<DownloadsPage>
+    with WidgetsBindingObserver {
   _QueueWindow? _window;
   bool _foreground = true;
   bool _visible = false;
@@ -68,8 +69,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final service =
-        context.dependOnInheritedWidgetOfExactType<DownloadScope>()!.downloads;
+    final service = context
+        .dependOnInheritedWidgetOfExactType<DownloadScope>()!
+        .downloads;
     final security = SecurityScope.maybeOf(context);
     final incognito = ReadingScope.maybeOf(context)?.incognito == true;
     final artwork = security?.hideArtwork != true;
@@ -96,7 +98,8 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       _window = window;
     }
     _sealed = sealed;
-    _visible = !_leaving && !_sealed && (ModalRoute.isCurrentOf(context) ?? true);
+    _visible =
+        !_leaving && !_sealed && (ModalRoute.isCurrentOf(context) ?? true);
     _window!.watch(_visible && _foreground);
   }
 
@@ -115,11 +118,24 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   }
 
   bool _current(_QueueWindow owner) =>
-      mounted && !_leaving && _foreground && !_sealed && _window == owner &&
+      mounted &&
+      !_leaving &&
+      _foreground &&
+      !_sealed &&
+      _window == owner &&
       DownloadScope.of(context) == owner.service &&
       _security?.coverSession == _session &&
-      (context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier?.incognito == true) == _incognito &&
-      context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true &&
+      (context
+                  .getInheritedWidgetOfExactType<ReadingScope>()
+                  ?.notifier
+                  ?.incognito ==
+              true) ==
+          _incognito &&
+      context
+              .getInheritedWidgetOfExactType<SecurityScope>()
+              ?.notifier
+              ?.sealed !=
+          true &&
       ModalRoute.isCurrentOf(context) != false;
 
   void _transfer(
@@ -129,10 +145,16 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     _QueuePresentation snapshot,
   ) {
     FocusScope.of(context).unfocus();
-    unawaited(owner.run(() => owner.transfer(
-      action, shown, snapshot,
-      confirmCancel: (targets) => _confirmCancel(owner, snapshot, targets),
-    )));
+    unawaited(
+      owner.run(
+        () => owner.transfer(
+          action,
+          shown,
+          snapshot,
+          confirmCancel: (targets) => _confirmCancel(owner, snapshot, targets),
+        ),
+      ),
+    );
   }
 
   Future<bool> _confirmCancel(
@@ -146,16 +168,24 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     final reading = ReadingScope.maybeOf(context);
     final private = _incognito;
     var revoked = false;
-    bool valid() => !revoked && mounted && _foreground && !_leaving &&
-        page?.isActive == true && identical(owner, _window) &&
-        owner._session == snapshot.session && security?.coverSession == session &&
-        security?.sealed != true && (reading?.incognito == true) == private;
+    bool valid() =>
+        !revoked &&
+        mounted &&
+        _foreground &&
+        !_leaving &&
+        page?.isActive == true &&
+        identical(owner, _window) &&
+        owner._session == snapshot.session &&
+        security?.coverSession == session &&
+        security?.sealed != true &&
+        (reading?.incognito == true) == private;
     if (!valid()) return false;
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialog) {
         final route = ModalRoute.of(dialog)!;
-        if (!valid() || !route.isCurrent ||
+        if (!valid() ||
+            !route.isCurrent ||
             !identical(security, SecurityScope.maybeOf(dialog)) ||
             !identical(reading, ReadingScope.maybeOf(dialog))) {
           revoked = true;
@@ -183,7 +213,10 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(s.back)),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(s.back),
+            ),
             FilledButton(
               onPressed: () {
                 if (route.isCurrent) Navigator.pop(dialog, valid());
@@ -197,74 +230,95 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     return approved == true && valid() && _current(owner);
   }
 
-  Future<void> _clearAll(_QueueWindow owner, _QueuePresentation snapshot) => owner.run(() async {
-    bool wholeQueue() => !owner.view.filtered && !owner.view.searching &&
-        !owner.view.selection.active;
-    if (!wholeQueue()) throw const DownloadException(DownloadIssue.stale);
-    final permitted = owner._permission();
-    final clear = await owner.service.queue.reviewClear(snapshot.revision);
-    if (!permitted()) return;
-    if (owner.presented != snapshot) {
-      throw const DownloadException(DownloadIssue.stale);
-    }
-    final strings = context.l10n;
-    final displayed = owner._jobs;
-    final before = owner._watchRead;
-    final ok = await confirmReaderAction(
-      context,
-      strings.downloadClearTitle,
-      strings.downloadClearHint,
-      action: strings.downloadClearAll,
-    );
-    if (!ok || !await owner._currentAfterReview(snapshot, before) ||
-        !_current(owner) || owner._session != snapshot.session) return;
-    if (!wholeQueue() || owner.view.changed(displayed, owner.service.queue.jobs)) {
-      throw const DownloadException(DownloadIssue.stale);
-    }
-    await clear();
-    if (_current(owner)) notify(context, context.l10n.downloadCleared);
-  });
+  Future<void> _clearAll(_QueueWindow owner, _QueuePresentation snapshot) =>
+      owner.run(() async {
+        bool wholeQueue() =>
+            !owner.view.filtered &&
+            !owner.view.searching &&
+            !owner.view.selection.active;
+        if (!wholeQueue()) throw const DownloadException(DownloadIssue.stale);
+        final permitted = owner._permission();
+        final clear = await owner.service.queue.reviewClear(snapshot.revision);
+        if (!mounted || !permitted()) return;
+        if (owner.presented != snapshot) {
+          throw const DownloadException(DownloadIssue.stale);
+        }
+        final strings = context.l10n;
+        final displayed = owner._jobs;
+        final before = owner._watchRead;
+        final ok = await confirmReaderAction(
+          context,
+          strings.downloadClearTitle,
+          strings.downloadClearHint,
+          action: strings.downloadClearAll,
+        );
+        if (!ok ||
+            !await owner._currentAfterReview(snapshot, before) ||
+            !_current(owner) ||
+            owner._session != snapshot.session) {
+          return;
+        }
+        if (!wholeQueue() ||
+            owner.view.changed(displayed, owner.service.queue.jobs)) {
+          throw const DownloadException(DownloadIssue.stale);
+        }
+        await clear();
+        if (mounted && _current(owner)) {
+          notify(context, context.l10n.downloadCleared);
+        }
+      });
 
   List<Widget> _actions(_QueueWindow owner, _QueueActions actions) {
     final s = context.l10n;
     final selected = actions.selected > 0;
     final filtered = actions.filtered;
     final browsing = !selected && !actions.searching;
-    final localMedia = browsing && ReadingScope.maybeOf(context)?.incognito == false;
-    final compact = localMedia && actions.any &&
+    final localMedia =
+        browsing && ReadingScope.maybeOf(context)?.incognito == false;
+    final compact =
+        localMedia &&
+        actions.any &&
         (MediaQuery.sizeOf(context).width < 460 ||
             MediaQuery.textScalerOf(context).scale(12) > 18);
-    PopupMenuItem<_QueueChoice> command(_QueueAction action, IconData icon, String label) =>
-        PopupMenuItem(
-          value: (action, actions, owner.presented),
-          child: Row(
-            children: [
-              Icon(icon),
-              const SizedBox(width: Space.sm),
-              Expanded(child: Text(label)),
-            ],
-          ),
-        );
+    PopupMenuItem<_QueueChoice> command(
+      _QueueAction action,
+      IconData icon,
+      String label,
+    ) => PopupMenuItem(
+      value: (action, actions, owner.presented),
+      child: Row(
+        children: [
+          Icon(icon),
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(label)),
+        ],
+      ),
+    );
 
     return [
       if (actions.searching && !selected)
         IconButton(
           tooltip: s.clearSearch,
-          onPressed: actions.busy ? null : () {
-            owner.search.clear();
-            owner.searchChanged('');
-          },
+          onPressed: actions.busy
+              ? null
+              : () {
+                  owner.search.clear();
+                  owner.searchChanged('');
+                },
           icon: const Icon(Icons.clear_rounded),
         ),
       if (localMedia)
         IconButton(
           tooltip: s.videoOffline,
           icon: const Icon(Icons.video_library_outlined),
-          onPressed: actions.busy ? null : () {
-            if (_current(owner) && ReadingScope.maybeOf(context)?.incognito == false) {
-              showOfflineMedia(context);
-            }
-          },
+          onPressed: actions.busy
+              ? null
+              : () {
+                  if (_current(owner) &&
+                      ReadingScope.maybeOf(context)?.incognito == false) {
+                    showOfflineMedia(context);
+                  }
+                },
         ),
       if (browsing && !compact)
         IconButton(
@@ -272,8 +326,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           icon: const Icon(Icons.cleaning_services_outlined),
           onPressed: actions.busy ? null : () => showStorageCleanup(context),
         ),
-      if (actions.any && (browsing && (!filtered || compact || owner.view.ids.isNotEmpty) ||
-          actions.pause + actions.resume + actions.retry > 0))
+      if (actions.any &&
+          (browsing && (!filtered || compact || owner.view.ids.isNotEmpty) ||
+              actions.pause + actions.resume + actions.retry > 0))
         PopupMenuButton<_QueueChoice>(
           enabled: !actions.busy,
           tooltip: s.downloadActions,
@@ -306,35 +361,44 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           itemBuilder: (_) => [
             if (actions.pause > 0)
               command(
-                _QueueAction.pause, Icons.pause_rounded,
-                selected ? s.bookFlowPauseSelected(actions.pause)
-                    : filtered ? s.bookFlowPauseMatches(actions.pause)
+                _QueueAction.pause,
+                Icons.pause_rounded,
+                selected
+                    ? s.bookFlowPauseSelected(actions.pause)
+                    : filtered
+                    ? s.bookFlowPauseMatches(actions.pause)
                     : s.bookFlowPauseQueue(actions.pause),
               ),
             if (actions.resume > 0)
               command(
-                _QueueAction.resume, Icons.play_arrow_rounded,
-                selected ? s.bookFlowResumeSelected(actions.resume)
-                    : filtered ? s.bookFlowResumeMatches(actions.resume)
+                _QueueAction.resume,
+                Icons.play_arrow_rounded,
+                selected
+                    ? s.bookFlowResumeSelected(actions.resume)
+                    : filtered
+                    ? s.bookFlowResumeMatches(actions.resume)
                     : s.bookFlowResumeQueue(actions.resume),
               ),
             if (actions.retry > 0)
               command(
-                _QueueAction.retry, Icons.refresh_rounded,
-                selected ? s.bookFlowRetrySelectedJobs(actions.retry)
-                    : filtered ? s.bookFlowRetryMatches(actions.retry)
+                _QueueAction.retry,
+                Icons.refresh_rounded,
+                selected
+                    ? s.bookFlowRetrySelectedJobs(actions.retry)
+                    : filtered
+                    ? s.bookFlowRetryMatches(actions.retry)
                     : s.bookFlowRetryQueue(actions.retry),
               ),
             if (selected && owner.canCancelSelection)
               command(
-                _QueueAction.cancel, Icons.cancel_outlined,
+                _QueueAction.cancel,
+                Icons.cancel_outlined,
                 s.bookFlowCancelSelected(actions.selected),
               ),
-            if (!selected && owner.view.ids.length > actions.pause + actions.resume + actions.retry)
-              PopupMenuItem(
-                enabled: false,
-                child: Text(s.bookFlowQueueReview),
-              ),
+            if (!selected &&
+                owner.view.ids.length >
+                    actions.pause + actions.resume + actions.retry)
+              PopupMenuItem(enabled: false, child: Text(s.bookFlowQueueReview)),
             if (compact)
               PopupMenuItem(
                 value: (_QueueAction.storage, actions, owner.presented),
@@ -392,7 +456,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
               CountBadge(count),
             ],
           ),
-          onSelected: owner._busy ? null : (selected) => owner.filter(selected ? state : null),
+          onSelected: owner._busy
+              ? null
+              : (selected) => owner.filter(selected ? state : null),
         ),
       );
     }
@@ -422,7 +488,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       ],
     );
     if (view.status != DownloadState.failed ||
-        (reason == null && view.failures.length < 2)) return states;
+        (reason == null && view.failures.length < 2)) {
+      return states;
+    }
     final version = view.version;
     final reasons = <_FailureReason>{...view.failures.keys, ?reason};
     return Column(
@@ -435,7 +503,10 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           value: reason,
           hint: Text(s.bookFlowAllFailureReasons),
           items: [
-            DropdownMenuItem(value: null, child: Text(s.bookFlowAllFailureReasons)),
+            DropdownMenuItem(
+              value: null,
+              child: Text(s.bookFlowAllFailureReasons),
+            ),
             for (final item in reasons)
               DropdownMenuItem(
                 value: item,
@@ -448,11 +519,13 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 ),
               ),
           ],
-          onChanged: owner._busy ? null : (next) {
-            if (version == view.version && next != reason) {
-              owner.filter(DownloadState.failed, reason: next);
-            }
-          },
+          onChanged: owner._busy
+              ? null
+              : (next) {
+                  if (version == view.version && next != reason) {
+                    owner.filter(DownloadState.failed, reason: next);
+                  }
+                },
         ),
       ],
     );
@@ -488,9 +561,14 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       builder: (context, box) {
         final large = MediaQuery.textScalerOf(context).scale(14) > 20;
         final view = owner.view;
-        final pin = view.ids.length > 1 && view.current != null &&
-            !view.filtered && !view.searching && !view.selection.active &&
-            !large && box.maxHeight >= 360;
+        final pin =
+            view.ids.length > 1 &&
+            view.current != null &&
+            !view.filtered &&
+            !view.searching &&
+            !view.selection.active &&
+            !large &&
+            box.maxHeight >= 360;
         return Column(
           children: [
             ConstrainedBox(
@@ -532,7 +610,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                           children: [
                             Text(s.noResultsFound),
                             TextButton(
-                              onPressed: body.busy ? null : () => owner.showSearch(false, reset: true),
+                              onPressed: body.busy
+                                  ? null
+                                  : () => owner.showSearch(false, reset: true),
                               child: Text(s.clearFilters),
                             ),
                           ],
@@ -561,7 +641,10 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
             ),
             if (pin)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.sm,
+                ),
                 child: _QueueSlot(owner, null),
               ),
           ],
@@ -604,7 +687,11 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
             constraints: const BoxConstraints(maxWidth: 720),
             child: settings == null || !owner.artwork
                 ? body
-                : BookCoverWindow(revision: owner, settings: settings, child: body),
+                : BookCoverWindow(
+                    revision: owner,
+                    settings: settings,
+                    child: body,
+                  ),
           ),
         ),
       ),
@@ -637,16 +724,28 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           child: CallbackShortcuts(
             bindings: {
               if (actions.any && !actions.busy && !selecting && !searching) ...{
-                const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-                    () => owner.showSearch(true),
-                const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-                    () => owner.showSearch(true),
+                const SingleActivator(
+                  LogicalKeyboardKey.keyF,
+                  control: true,
+                ): () =>
+                    owner.showSearch(true),
+                const SingleActivator(
+                  LogicalKeyboardKey.keyF,
+                  meta: true,
+                ): () =>
+                    owner.showSearch(true),
               },
               if (selecting && !actions.busy) ...{
-                const SingleActivator(LogicalKeyboardKey.keyA, control: true):
-                    () => owner.select(null, all: true),
-                const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
-                    () => owner.select(null, all: true),
+                const SingleActivator(
+                  LogicalKeyboardKey.keyA,
+                  control: true,
+                ): () =>
+                    owner.select(null, all: true),
+                const SingleActivator(
+                  LogicalKeyboardKey.keyA,
+                  meta: true,
+                ): () =>
+                    owner.select(null, all: true),
               },
               if (selecting || searching)
                 const SingleActivator(LogicalKeyboardKey.escape): close,
@@ -678,7 +777,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                         )
                       : Text(
                           selecting
-                              ? s.downloadSelectionCount(s.formatNumber(actions.selected))
+                              ? s.downloadSelectionCount(
+                                  s.formatNumber(actions.selected),
+                                )
                               : s.downloads,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -733,11 +834,17 @@ class _DownloadRow extends StatelessWidget {
     final selecting = owner.view.selection.active;
     final select = player || owner._busy || !_selectableJob(job) && !selected
         ? null
-        : () => owner.select(job.bookId, displayed: _displayed, shown: presented());
+        : () => owner.select(
+            job.bookId,
+            displayed: _displayed,
+            shown: presented(),
+          );
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
-    final compact = !player && (MediaQuery.sizeOf(context).width < 380 ||
-        MediaQuery.textScalerOf(context).scale(14) > 20);
+    final compact =
+        !player &&
+        (MediaQuery.sizeOf(context).width < 380 ||
+            MediaQuery.textScalerOf(context).scale(14) > 20);
     final foreground = player
         ? colors.onPrimaryContainer
         : selected
@@ -749,19 +856,25 @@ class _DownloadRow extends StatelessWidget {
       child: ListenableBuilder(
         listenable: progress,
         builder: (_, _) => LinearProgressIndicator(
-          value: job.total > 0 ? (_displayed.completed / job.total).clamp(0.0, 1.0) : 0.0,
+          value: job.total > 0
+              ? (_displayed.completed / job.total).clamp(0.0, 1.0)
+              : 0.0,
           minHeight: 4,
         ),
       ),
     );
-    final details = !player && !selecting && job.failure != DownloadFailure.changed &&
-        ReadingScope.maybeOf(context)?.incognito == false
+    final details =
+        !player &&
+            !selecting &&
+            job.failure != DownloadFailure.changed &&
+            ReadingScope.maybeOf(context)?.incognito == false
         ? IconButton(
             tooltip: strings.bookFlowOpenDetails(job.title),
             icon: const Icon(Icons.menu_book_outlined),
             onPressed: owner._busy
                 ? null
-                : () => owner.openDetails(context, _displayed, book, presented()),
+                : () =>
+                      owner.openDetails(context, _displayed, book, presented()),
           )
         : null;
     final toggle = selecting
@@ -770,7 +883,11 @@ class _DownloadRow extends StatelessWidget {
             onChanged: select == null ? null : (_) => select(),
           )
         : IconButton.filledTonal(
-            tooltip: retry ? strings.retry : paused ? strings.resume : strings.pause,
+            tooltip: retry
+                ? strings.retry
+                : paused
+                ? strings.resume
+                : strings.pause,
             icon: Icon(
               retry
                   ? Icons.refresh_rounded
@@ -778,11 +895,14 @@ class _DownloadRow extends StatelessWidget {
                   ? Icons.play_arrow_rounded
                   : Icons.pause_rounded,
             ),
-            onPressed: owner._busy || (retry && !_eligible(job, _Transfer.retry))
+            onPressed:
+                owner._busy || (retry && !_eligible(job, _Transfer.retry))
                 ? null
                 : () => owner.one(
                     _displayed,
-                    retry || paused ? DownloadAction.resume : DownloadAction.pause,
+                    retry || paused
+                        ? DownloadAction.resume
+                        : DownloadAction.pause,
                     presented(),
                   ),
           );
@@ -793,7 +913,8 @@ class _DownloadRow extends StatelessWidget {
             icon: const Icon(Icons.close_rounded),
             onPressed: owner._busy
                 ? null
-                : () => owner.one(_displayed, DownloadAction.cancel, presented()),
+                : () =>
+                      owner.one(_displayed, DownloadAction.cancel, presented()),
           );
     final content = Padding(
       padding: const EdgeInsets.all(Space.md),
@@ -813,7 +934,11 @@ class _DownloadRow extends StatelessWidget {
                             child: MissingBookCover(seed: job.bookId),
                           ),
                         )
-                      : BookCover(book: book!, library: service.library, width: width),
+                      : BookCover(
+                          book: book!,
+                          library: service.library,
+                          width: width,
+                        ),
                 ),
                 const SizedBox(width: Space.md),
               ],
@@ -826,7 +951,9 @@ class _DownloadRow extends StatelessWidget {
                       textDirection: context.labelDirection(job.title),
                       maxLines: player ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(color: foreground),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: foreground,
+                      ),
                     ),
                     const SizedBox(height: Space.xs),
                     ListenableBuilder(
@@ -836,7 +963,9 @@ class _DownloadRow extends StatelessWidget {
                         maxLines: player ? 2 : null,
                         overflow: player ? TextOverflow.ellipsis : null,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: player || selected ? foreground : colors.onSurfaceVariant,
+                          color: player || selected
+                              ? foreground
+                              : colors.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -853,7 +982,7 @@ class _DownloadRow extends StatelessWidget {
               children: [
                 Expanded(child: indicator),
                 const SizedBox(width: Space.sm),
-                if (details != null) details,
+                ?details,
                 toggle,
                 cancel,
               ],

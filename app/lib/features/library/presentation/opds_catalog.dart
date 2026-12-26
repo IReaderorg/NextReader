@@ -33,14 +33,17 @@ class _BrowserState extends State<_Browser> {
   final _query = TextEditingController();
   final _searchFocus = FocusNode();
   final _scroll = ScrollController(keepScrollOffset: false);
-  final _history = <({
-    String url,
-    OpdsPage page,
-    double offset,
-    String? query,
-    String? format,
-    double unfilteredOffset,
-  })>[];
+  final _history =
+      <
+        ({
+          String url,
+          OpdsPage page,
+          double offset,
+          String? query,
+          String? format,
+          double unfilteredOffset,
+        })
+      >[];
   List<OpdsEntry> _visible = const [];
   Set<String> _formats = const {};
   String? _format;
@@ -67,7 +70,11 @@ class _BrowserState extends State<_Browser> {
   bool _loading = false;
   bool _importing = false;
   bool get _busy =>
-      _sealed || _loading || _importing || _review != null || _completed != null;
+      _sealed ||
+      _loading ||
+      _importing ||
+      _review != null ||
+      _completed != null;
   double get _offset => _scroll.hasClients ? _scroll.offset : 0;
 
   bool _active(int request) =>
@@ -83,7 +90,9 @@ class _BrowserState extends State<_Browser> {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final settings = ReadingScope.maybeOf(context);
-    if (identical(security, _security) && identical(settings, _settings)) return;
+    if (identical(security, _security) && identical(settings, _settings)) {
+      return;
+    }
     _settings?.removeListener(_privacyChanged);
     _settings = settings;
     _settings?.addListener(_privacyChanged);
@@ -97,7 +106,12 @@ class _BrowserState extends State<_Browser> {
     final session = _security?.coverSession;
     final sealed = _security?.sealed == true;
     final incognito = _settings?.incognito ?? true;
-    if (!reset && session == _session && sealed == _sealed && incognito == _incognito) return;
+    if (!reset &&
+        session == _session &&
+        sealed == _sealed &&
+        incognito == _incognito) {
+      return;
+    }
     setState(() {
       _session = session;
       _sealed = sealed;
@@ -184,16 +198,25 @@ class _BrowserState extends State<_Browser> {
     final format = _format;
     _visible = term.isEmpty && format == null
         ? entries
-        : entries.where((entry) =>
-            (format == null || entry.format.toLowerCase() == format) &&
-            (term.isEmpty || entry.title.toLowerCase().contains(term) ||
-                entry.author.toLowerCase().contains(term) ||
-                entry.format.toLowerCase().contains(term))).toList(growable: false);
+        : entries
+              .where(
+                (entry) =>
+                    (format == null || entry.format.toLowerCase() == format) &&
+                    (term.isEmpty ||
+                        entry.title.toLowerCase().contains(term) ||
+                        entry.author.toLowerCase().contains(term) ||
+                        entry.format.toLowerCase().contains(term)),
+              )
+              .toList(growable: false);
   }
 
   void _selectFormat(String choice, int view, int request) {
-    if (_busy || !_active(request) || view != _view ||
-        choice.isNotEmpty && !_formats.contains(choice)) return;
+    if (_busy ||
+        !_active(request) ||
+        view != _view ||
+        choice.isNotEmpty && !_formats.contains(choice)) {
+      return;
+    }
     final next = choice.isEmpty ? null : choice;
     if (_format == next) return;
     setState(() {
@@ -207,7 +230,9 @@ class _BrowserState extends State<_Browser> {
   void _restoreOffset(double offset) {
     final position = ++_position;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || position != _position || !_scroll.hasClients || _sealed) return;
+      if (!mounted || position != _position || !_scroll.hasClients || _sealed) {
+        return;
+      }
       // The first viewport only estimates the extent of mixed-height rows.
       // Let the list correct the saved offset when it lays out the target.
       _scroll.jumpTo(offset < 0 ? 0 : offset);
@@ -252,9 +277,14 @@ class _BrowserState extends State<_Browser> {
     final previous = _history[index];
     _history.removeRange(index, _history.length);
     _request++;
-    _show(previous.url, previous.page, previous.offset,
-        query: previous.query, format: previous.format,
-        unfilteredOffset: previous.unfilteredOffset);
+    _show(
+      previous.url,
+      previous.page,
+      previous.offset,
+      query: previous.query,
+      format: previous.format,
+      unfilteredOffset: previous.unfilteredOffset,
+    );
   }
 
   bool _visited(String url) =>
@@ -262,8 +292,14 @@ class _BrowserState extends State<_Browser> {
 
   Future<void> _savedCatalogs(int request) async {
     final catalog = widget.catalog;
-    if (catalog is! SavedOpdsCatalogs || _busy || !_active(request) ||
-        _settings?.incognito != false || _security?.busy == true || _unsupported) return;
+    if (catalog is! SavedOpdsCatalogs ||
+        _busy ||
+        !_active(request) ||
+        _settings?.incognito != false ||
+        _security?.busy == true ||
+        _unsupported) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     final draft = _address.text;
     final loaded = _page != null && _failed == null && draft.trim() == _current
@@ -271,9 +307,14 @@ class _BrowserState extends State<_Browser> {
         : null;
     final owner = ModalRoute.of(context);
     late final DialogRoute<String> review;
-    bool current() => mounted && request == _request && owner?.isActive == true &&
-        identical(widget.catalog, catalog) && identical(_review, review) &&
-        _settings?.incognito == false && _security?.sealed != true &&
+    bool current() =>
+        mounted &&
+        request == _request &&
+        owner?.isActive == true &&
+        identical(widget.catalog, catalog) &&
+        identical(_review, review) &&
+        _settings?.incognito == false &&
+        _security?.sealed != true &&
         _session == _security?.coverSession;
     review = DialogRoute<String>(
       context: context,
@@ -289,12 +330,23 @@ class _BrowserState extends State<_Browser> {
     final chosen = await Navigator.of(context, rootNavigator: true)
         .push(review)
         .whenComplete(() {
-          if (mounted && identical(_review, review)) setState(() => _review = null);
+          if (mounted && identical(_review, review)) {
+            setState(() => _review = null);
+          }
         });
-    if (!mounted || chosen == null || request != _request || _busy ||
-        owner?.isCurrent != true || _settings?.incognito != false || _security?.busy == true ||
-        _security?.sealed == true || _session != _security?.coverSession ||
-        !identical(widget.catalog, catalog) || draft != _address.text) return;
+    if (!mounted ||
+        chosen == null ||
+        request != _request ||
+        _busy ||
+        owner?.isCurrent != true ||
+        _settings?.incognito != false ||
+        _security?.busy == true ||
+        _security?.sealed == true ||
+        _session != _security?.coverSession ||
+        !identical(widget.catalog, catalog) ||
+        draft != _address.text) {
+      return;
+    }
     // Filling the field is not a request to browse or change the current page.
     setState(() {
       _usedSavedAddress = true;
@@ -339,10 +391,14 @@ class _BrowserState extends State<_Browser> {
           unfilteredOffset: _unfilteredOffset,
         ));
       }
-      _show(url, page, samePage ? offset : 0,
-          query: samePage && _searching ? _query.text : null,
-          format: samePage ? _format : null,
-          unfilteredOffset: samePage ? _unfilteredOffset : 0);
+      _show(
+        url,
+        page,
+        samePage ? offset : 0,
+        query: samePage && _searching ? _query.text : null,
+        format: samePage ? _format : null,
+        unfilteredOffset: samePage ? _unfilteredOffset : 0,
+      );
     } catch (_) {
       if (!_active(request)) return;
       setState(() => _failed = url);
@@ -354,7 +410,10 @@ class _BrowserState extends State<_Browser> {
     }
   }
 
-  void _show(String url, OpdsPage page, double offset, {
+  void _show(
+    String url,
+    OpdsPage page,
+    double offset, {
     String? query,
     String? format,
     double unfilteredOffset = 0,
@@ -399,6 +458,7 @@ class _BrowserState extends State<_Browser> {
     void restore() {
       if (current() && position == _position) _restoreOffset(offset);
     }
+
     final review = DialogRoute<bool>(
       context: context,
       builder: (_) => _OpdsReview(entry: entry),
@@ -433,9 +493,8 @@ class _BrowserState extends State<_Browser> {
       if (book == null) {
         if (current()) {
           restore();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.cancelled)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(context.l10n.cancelled)));
         }
       } else if (current()) {
         Navigator.of(context).pop(book);
@@ -449,7 +508,9 @@ class _BrowserState extends State<_Browser> {
       restore();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(importFailureMessage(context.l10n, error, online: true)),
+          content: Text(
+            importFailureMessage(context.l10n, error, online: true),
+          ),
         ),
       );
     } finally {
@@ -473,11 +534,18 @@ class _BrowserState extends State<_Browser> {
           const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _find,
         },
         if (!_importing && _review == null && _completed == null)
-          const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): () {
+          const SingleActivator(
+            LogicalKeyboardKey.escape,
+            includeRepeats: false,
+          ): () {
             if (_active(_request)) unawaited(Navigator.of(context).maybePop());
           },
       },
-      child: Focus(autofocus: true, skipTraversal: true, child: _catalog(context)),
+      child: Focus(
+        autofocus: true,
+        skipTraversal: true,
+        child: _catalog(context),
+      ),
     ),
   );
 
@@ -488,7 +556,10 @@ class _BrowserState extends State<_Browser> {
       return;
     }
     _searchFocus.requestFocus();
-    _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
+    _query.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _query.text.length,
+    );
   }
 
   Widget _catalog(BuildContext context) {
@@ -505,8 +576,13 @@ class _BrowserState extends State<_Browser> {
         unawaited(_open(next));
       }
     }
+
     return PopScope<Book>(
-      canPop: !_busy && !_searching && _history.isEmpty && (_failed == null || page == null),
+      canPop:
+          !_busy &&
+          !_searching &&
+          _history.isEmpty &&
+          (_failed == null || page == null),
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _back();
       },
@@ -525,7 +601,9 @@ class _BrowserState extends State<_Browser> {
                   textInputAction: TextInputAction.search,
                   onChanged: (_) {
                     setState(_filter);
-                    _restoreOffset(_query.text.trim().isEmpty ? _unfilteredOffset : 0);
+                    _restoreOffset(
+                      _query.text.trim().isEmpty ? _unfilteredOffset : 0,
+                    );
                   },
                   decoration: InputDecoration(
                     isDense: true,
@@ -534,20 +612,24 @@ class _BrowserState extends State<_Browser> {
                         ? null
                         : IconButton(
                             tooltip: s.clearSearch,
-                            onPressed: _busy ? null : () {
-                              _query.clear();
-                              setState(_filter);
-                              _restoreOffset(_unfilteredOffset);
-                            },
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    _query.clear();
+                                    setState(_filter);
+                                    _restoreOffset(_unfilteredOffset);
+                                  },
                             icon: const Icon(Icons.clear_rounded),
                           ),
                   ),
                 )
               : Text(
-            page != null && page.title.isNotEmpty ? page.title : s.opdsCatalog,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+                  page != null && page.title.isNotEmpty
+                      ? page.title
+                      : s.opdsCatalog,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
           actions: [
             if (_loading && _browse != null)
               IconButton(
@@ -559,7 +641,9 @@ class _BrowserState extends State<_Browser> {
               IconButton(
                 tooltip: _searching ? s.closeSearch : s.bookFlowOpdsSearchPage,
                 onPressed: _busy ? null : _toggleSearch,
-                icon: Icon(_searching ? Icons.search_off_rounded : Icons.search_rounded),
+                icon: Icon(
+                  _searching ? Icons.search_off_rounded : Icons.search_rounded,
+                ),
               ),
             if (_formats.length > 1)
               PopupMenuButton<String>(
@@ -577,12 +661,17 @@ class _BrowserState extends State<_Browser> {
                     CheckedPopupMenuItem(
                       value: format,
                       checked: _format == format,
-                      child: Text(format.toUpperCase(), textDirection: TextDirection.ltr),
+                      child: Text(
+                        format.toUpperCase(),
+                        textDirection: TextDirection.ltr,
+                      ),
                     ),
                 ],
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
-                    minWidth: Space.target, minHeight: Space.target, maxWidth: 96,
+                    minWidth: Space.target,
+                    minHeight: Space.target,
+                    maxWidth: 96,
                   ),
                   child: Center(
                     widthFactor: 1,
@@ -597,9 +686,12 @@ class _BrowserState extends State<_Browser> {
                                   textDirection: TextDirection.ltr,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: Theme.of(context).colorScheme.primary,
-                                  ),
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
                                 ),
                               ),
                               const Icon(Icons.arrow_drop_down_rounded),
@@ -619,185 +711,218 @@ class _BrowserState extends State<_Browser> {
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, bounds) => Column(
-            children: [
-              if (_loading || _importing) const LoadingBar(),
-              if (_failed case final failed?)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: bounds.maxHeight * .4),
-                  child: SingleChildScrollView(
-                    primary: false,
+              children: [
+                if (_loading || _importing) const LoadingBar(),
+                if (_failed case final failed?)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: bounds.maxHeight * .4,
+                    ),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: Space.gutter,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(s.opdsFailed),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: s.retry,
+                            icon: const Icon(Icons.refresh_rounded),
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    if (_active(request) &&
+                                        view == _view &&
+                                        failed == _failed) {
+                                      unawaited(_open(failed));
+                                    }
+                                  },
+                          ),
+                          IconButton(
+                            tooltip: s.close,
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    if (_active(request) && failed == _failed) {
+                                      setState(() => _failed = null);
+                                    }
+                                  },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_importing && _incoming != null)
+                  Padding(
                     padding: Space.gutter,
                     child: Row(
                       children: [
                         Expanded(
                           child: Semantics(
                             liveRegion: true,
-                            child: Text(s.opdsFailed),
+                            child: Text(
+                              _stopFailed
+                                  ? s.opdsCancelFailed
+                                  : _stopping
+                                  ? s.opdsStopping
+                                  : s.opdsImporting,
+                            ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: s.retry,
-                          icon: const Icon(Icons.refresh_rounded),
-                          onPressed: _busy ? null : () {
-                            if (_active(request) && view == _view && failed == _failed) {
-                              unawaited(_open(failed));
-                            }
-                          },
-                        ),
-                        IconButton(
-                          tooltip: s.close,
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: _busy ? null : () {
-                            if (_active(request) && failed == _failed) {
-                              setState(() => _failed = null);
-                            }
-                          },
-                        ),
+                        if (!_stopping)
+                          IconButton(
+                            tooltip: s.cancelDownload,
+                            onPressed: _stopImport,
+                            icon: const Icon(Icons.stop_rounded),
+                          ),
                       ],
                     ),
                   ),
-                ),
-              if (_importing && _incoming != null)
-                Padding(
-                  padding: Space.gutter,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _stopFailed
-                                ? s.opdsCancelFailed
-                                : _stopping
-                                ? s.opdsStopping
-                                : s.opdsImporting,
-                          ),
-                        ),
-                      ),
-                      if (!_stopping)
-                        IconButton(
-                          tooltip: s.cancelDownload,
-                          onPressed: _stopImport,
-                          icon: const Icon(Icons.stop_rounded),
-                        ),
-                    ],
+                if (_completed case final book?)
+                  ListTile(
+                    title: Text(
+                      book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: TextButton(onPressed: _back, child: Text(s.open)),
                   ),
-                ),
-              if (_completed case final book?)
-                ListTile(
-                  title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  trailing: TextButton(onPressed: _back, child: Text(s.open)),
-                ),
-              Expanded(
-                child: NotificationListener<UserScrollNotification>(
-                  onNotification: (event) {
-                    if (event.depth == 0) _position++;
-                    return false;
-                  },
-                  child: ListView.builder(
-                  controller: _scroll,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount:
-                      1 + visible.length + (hasNext ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.all(Space.lg),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextField(
-                              controller: _address,
-                              enabled: !_busy,
-                              keyboardType: TextInputType.url,
-                              textInputAction: TextInputAction.go,
-                              textDirection: TextDirection.ltr,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              enableIMEPersonalizedLearning: false,
-                              onChanged: (_) {
-                                if (_failed != null) setState(() => _failed = null);
-                              },
-                              onSubmitted: _open,
-                              decoration: InputDecoration(
-                                labelText: s.opdsAddress,
-                                suffixIcon: IconButton(
-                                  tooltip: s.open,
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _open(_address.text),
-                                  icon: const Icon(Icons.arrow_forward_rounded),
+                Expanded(
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (event) {
+                      if (event.depth == 0) _position++;
+                      return false;
+                    },
+                    child: ListView.builder(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: 1 + visible.length + (hasNext ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.all(Space.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TextField(
+                                  controller: _address,
+                                  enabled: !_busy,
+                                  keyboardType: TextInputType.url,
+                                  textInputAction: TextInputAction.go,
+                                  textDirection: TextDirection.ltr,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  enableIMEPersonalizedLearning: false,
+                                  onChanged: (_) {
+                                    if (_failed != null) {
+                                      setState(() => _failed = null);
+                                    }
+                                  },
+                                  onSubmitted: _open,
+                                  decoration: InputDecoration(
+                                    labelText: s.opdsAddress,
+                                    suffixIcon: IconButton(
+                                      tooltip: s.open,
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _open(_address.text),
+                                      icon: const Icon(
+                                        Icons.arrow_forward_rounded,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: Space.md),
+                                Text(s.opdsHint),
+                                if (!_incognito &&
+                                    !_unsupported &&
+                                    widget.catalog is SavedOpdsCatalogs)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: TextButton.icon(
+                                      icon: const Icon(
+                                        Icons.bookmarks_outlined,
+                                      ),
+                                      label: Text(s.bookFlowOpdsSaved),
+                                      onPressed:
+                                          _busy || _security?.busy == true
+                                          ? null
+                                          : () => _savedCatalogs(request),
+                                    ),
+                                  ),
+                                if (page != null && page.entries.isEmpty)
+                                  Text(s.opdsEmpty)
+                                else if ((_searching || _format != null) &&
+                                    visible.isEmpty)
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(s.noResultsFound),
+                                  ),
+                              ],
                             ),
-                            const SizedBox(height: Space.md),
-                            Text(s.opdsHint),
-                            if (!_incognito && !_unsupported && widget.catalog is SavedOpdsCatalogs)
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton.icon(
-                                  icon: const Icon(Icons.bookmarks_outlined),
-                                  label: Text(s.bookFlowOpdsSaved),
-                                  onPressed: _busy || _security?.busy == true
-                                      ? null
-                                      : () => _savedCatalogs(request),
-                                ),
+                          );
+                        }
+                        if (index > visible.length) {
+                          if (loop) {
+                            return Padding(
+                              padding: Space.sheet,
+                              child: Text(
+                                s.bookFlowOpdsLoop,
+                                textAlign: TextAlign.center,
                               ),
-                            if (page != null && page.entries.isEmpty)
-                              Text(s.opdsEmpty)
-                            else if ((_searching || _format != null) && visible.isEmpty)
-                              Semantics(liveRegion: true, child: Text(s.noResultsFound)),
-                          ],
-                        ),
-                      );
-                    }
-                    if (index > visible.length) {
-                      if (loop) {
-                        return Padding(
-                          padding: Space.sheet,
-                          child: Text(s.bookFlowOpdsLoop, textAlign: TextAlign.center),
+                            );
+                          }
+                          return TextButton(
+                            onPressed: _busy ? null : goNext,
+                            child: Text(s.nextPage),
+                          );
+                        }
+                        final entry = visible[index - 1];
+                        final browse = entry.format == 'browse';
+                        return ListTile(
+                          key: ValueKey((view, index)),
+                          enabled:
+                              !_busy &&
+                              !(browse && entry.url.trim() == _current),
+                          leading: Icon(
+                            browse
+                                ? Icons.folder_outlined
+                                : Icons.book_outlined,
+                          ),
+                          title: Text(
+                            entry.title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            [
+                              if (!browse) entry.format.toUpperCase(),
+                              '\u2066${entry.host}\u2069',
+                              if (entry.author.isNotEmpty) entry.author,
+                            ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Icon(
+                            browse
+                                ? Icons.chevron_right
+                                : Icons.download_outlined,
+                          ),
+                          onTap: _busy || browse && entry.url.trim() == _current
+                              ? null
+                              : () => _select(entry, view, request),
                         );
-                      }
-                      return TextButton(
-                        onPressed: _busy ? null : goNext,
-                        child: Text(s.nextPage),
-                      );
-                    }
-                    final entry = visible[index - 1];
-                    final browse = entry.format == 'browse';
-                    return ListTile(
-                      key: ValueKey((view, index)),
-                      enabled: !_busy && !(browse && entry.url.trim() == _current),
-                      leading: Icon(
-                        browse ? Icons.folder_outlined : Icons.book_outlined,
-                      ),
-                      title: Text(
-                        entry.title,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          if (!browse) entry.format.toUpperCase(),
-                          '\u2066${entry.host}\u2069',
-                          if (entry.author.isNotEmpty) entry.author,
-                        ].join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Icon(
-                        browse ? Icons.chevron_right : Icons.download_outlined,
-                      ),
-                      onTap: _busy || browse && entry.url.trim() == _current
-                          ? null
-                          : () => _select(entry, view, request),
-                    );
-                  },
+                      },
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
             ),
           ),
         ),

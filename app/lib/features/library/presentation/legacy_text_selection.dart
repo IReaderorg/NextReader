@@ -45,7 +45,11 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   final _selected = <int>{};
   // Preview numbers follow the frozen list, never the temporary slot IDs.
   late final _books = widget.choices;
-  late final _all = List<int>.generate(_books.length, (i) => i, growable: false);
+  late final _all = List<int>.generate(
+    _books.length,
+    (i) => i,
+    growable: false,
+  );
   late List<int> _matches = _all;
   List<int>? _review;
   List<int>? _adjusting;
@@ -73,7 +77,9 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   void _searchChanged(String _) {
-    if (!_current || _review != null || _adjusting != null || _selectedOnly) return;
+    if (!_current || _review != null || _adjusting != null || _selectedOnly) {
+      return;
+    }
     _debounce?.cancel();
     if (!_filtered) {
       _filter();
@@ -107,7 +113,8 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
             final title = book.title.trim().toLowerCase();
             if (_exact
                 ? title != query
-                : !title.contains(query) && !book.author.toLowerCase().contains(query)) {
+                : !title.contains(query) &&
+                      !book.author.toLowerCase().contains(query)) {
               continue;
             }
           }
@@ -128,15 +135,24 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   void _showSelected(bool selectedOnly) {
-    if (!_current || _review != null || _adjusting != null || _debounce != null) return;
+    if (!_current ||
+        _review != null ||
+        _adjusting != null ||
+        _debounce != null) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     _selectedOnly = selectedOnly;
     _filter();
   }
 
   void _toggle(int index, List<int> displayed) {
-    if (!_current || _review != null || _debounce != null ||
-        !identical(displayed, _adjusting ?? _matches)) return;
+    if (!_current ||
+        _review != null ||
+        _debounce != null ||
+        !identical(displayed, _adjusting ?? _matches)) {
+      return;
+    }
     final book = _books[index];
     setState(() {
       if (_selected.remove(book.slot)) {
@@ -153,9 +169,17 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   void _toggleMatches(List<int> displayed, bool clear) {
-    if (!_current || _review != null || _adjusting != null || _debounce != null ||
-        _selectedOnly || displayed.isEmpty || _invalidCount ||
-        !identical(displayed, _matches) || clear != _allMatched) return;
+    if (!_current ||
+        _review != null ||
+        _adjusting != null ||
+        _debounce != null ||
+        _selectedOnly ||
+        displayed.isEmpty ||
+        _invalidCount ||
+        !identical(displayed, _matches) ||
+        clear != _allMatched) {
+      return;
+    }
     setState(() {
       for (final index in displayed) {
         final book = _books[index];
@@ -169,8 +193,12 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   void _preview() {
-    if (!_current || _selected.isEmpty || _chapters <= 0 ||
-        _review != null || _debounce != null || _invalidCount) {
+    if (!_current ||
+        _selected.isEmpty ||
+        _chapters <= 0 ||
+        _review != null ||
+        _debounce != null ||
+        _invalidCount) {
       return;
     }
     FocusScope.of(context).unfocus();
@@ -200,9 +228,14 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   void _confirm(List<int> reviewed) {
-    if (!_current || !identical(reviewed, _review) || reviewed.isEmpty ||
-        reviewed.length != _selected.length || _chapters <= 0 ||
-        reviewed.any((index) => !_selected.contains(_books[index].slot))) return;
+    if (!_current ||
+        !identical(reviewed, _review) ||
+        reviewed.isEmpty ||
+        reviewed.length != _selected.length ||
+        _chapters <= 0 ||
+        reviewed.any((index) => !_selected.contains(_books[index].slot))) {
+      return;
+    }
     _finished = true;
     Navigator.pop<List<int>>(context, [
       for (final index in reviewed) _books[index].slot,
@@ -219,7 +252,9 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
     final review = _review;
     final displayed = _matches;
     final clear = _allMatched;
-    final title = widget.illustrated ? s.backupIllustrated : s.backupRecoverText;
+    final title = widget.illustrated
+        ? s.backupIllustrated
+        : s.backupRecoverText;
     final question = widget.illustrated
         ? s.backupIllustratedQuestion
         : s.backupRecoverTitle;
@@ -234,7 +269,11 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
           Semantics(
             header: true,
             child: Text(
-              review != null ? question : _adjusting != null ? s.libraryCareEditReviewed : title,
+              review != null
+                  ? question
+                  : _adjusting != null
+                  ? s.libraryCareEditReviewed
+                  : title,
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
@@ -248,7 +287,10 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
           ] else if (_adjusting != null)
             Text(s.libraryCareArchiveAdjustHint)
           else if (_selectedOnly) ...[
-            Text(s.libraryCareSelectedBooks, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              s.libraryCareSelectedBooks,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
@@ -257,8 +299,7 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
                 label: Text(s.libraryCareReturnToMatches),
               ),
             ),
-          ]
-          else ...[
+          ] else ...[
             Text(detail(widget.plan.chapters, widget.plan.books)),
             const SizedBox(height: Space.md),
             if (_books.length > 1) ...[
@@ -271,7 +312,9 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: _exact ? s.libraryCareExactTitle : s.communitySearchStories,
+                  labelText: _exact
+                      ? s.libraryCareExactTitle
+                      : s.communitySearchStories,
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: _search.text.isEmpty
                       ? null
@@ -336,7 +379,10 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
             else if (_matches.isEmpty && !_invalidCount)
               Padding(
                 padding: const EdgeInsets.only(top: Space.md),
-                child: Semantics(liveRegion: true, child: Text(s.migrationNone)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(s.migrationNone),
+                ),
               )
             else if (_matches.isNotEmpty && _books.length > 1) ...[
               if (_filtered)
@@ -344,7 +390,10 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
                   liveRegion: true,
                   child: Text(
                     widget.illustrated
-                        ? s.backupIllustratedCounts(_matchedChapters, _matches.length)
+                        ? s.backupIllustratedCounts(
+                            _matchedChapters,
+                            _matches.length,
+                          )
                         : s.libraryCareMatchedTotals(
                             s.formatNumber(_matches.length),
                             s.formatNumber(_matchedChapters),
@@ -371,13 +420,15 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
 
   Widget _row(AppStrings s, int index, List<int> displayed) {
     final book = _books[index];
-    final details = Text([
-      if (book.author.isNotEmpty) book.author,
-      widget.illustrated
-          ? s.backupIllustratedChapters(book.chapters)
-          : s.libraryCareArchiveChapters(book.chapters),
-      if (_books.length > 1) s.libraryCarePreviewNumber(index + 1),
-    ].join('\n'));
+    final details = Text(
+      [
+        if (book.author.isNotEmpty) book.author,
+        widget.illustrated
+            ? s.backupIllustratedChapters(book.chapters)
+            : s.libraryCareArchiveChapters(book.chapters),
+        if (_books.length > 1) s.libraryCarePreviewNumber(index + 1),
+      ].join('\n'),
+    );
     if (_review != null) {
       return ListTile(
         key: ValueKey(book.slot),
@@ -396,7 +447,10 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   }
 
   Widget _actions(AppStrings s, List<int>? review) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.md,
+      vertical: Space.sm,
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -405,11 +459,16 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                child: Text([
-                  s.libraryCareArchiveSelection(_selected.length, _chapters),
-                  if (_hidden > 0 && review == null && _adjusting == null && _debounce == null)
-                    s.recoveryHiddenSelected(_hidden),
-                ].join('\n')),
+                child: Text(
+                  [
+                    s.libraryCareArchiveSelection(_selected.length, _chapters),
+                    if (_hidden > 0 &&
+                        review == null &&
+                        _adjusting == null &&
+                        _debounce == null)
+                      s.recoveryHiddenSelected(_hidden),
+                  ].join('\n'),
+                ),
               ),
             ),
             if (_books.length > 4)
@@ -433,7 +492,8 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
                 onPressed: _backToResults,
                 child: Text(s.libraryCareReturnToMatches),
               )
-            else if (review == null && _books.length > 1 &&
+            else if (review == null &&
+                _books.length > 1 &&
                 (_selected.isNotEmpty || _selectedOnly))
               FilterChip(
                 label: Text(s.libraryCareSelectedBooks),
@@ -448,7 +508,8 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
               ),
             if (review == null)
               FilledButton(
-                onPressed: _selected.isEmpty || _debounce != null || _invalidCount
+                onPressed:
+                    _selected.isEmpty || _debounce != null || _invalidCount
                     ? null
                     : _preview,
                 child: Text(s.recoveryReviewSelection),
@@ -501,19 +562,23 @@ class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
                             : _selectedOnly
                             ? const PageStorageKey('legacy-text-selected')
                             : const PageStorageKey('legacy-text-selection'),
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         slivers: [
                           SliverToBoxAdapter(child: _heading(s)),
                           SliverList.builder(
                             itemCount: rows.length,
-                            itemBuilder: (_, index) => _row(s, rows[index], rows),
+                            itemBuilder: (_, index) =>
+                                _row(s, rows[index], rows),
                           ),
                         ],
                       ),
                     ),
                     const Divider(height: 1),
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: box.maxHeight * .42),
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .42,
+                      ),
                       child: SingleChildScrollView(
                         key: ValueKey((review != null, _adjusting != null)),
                         primary: false,

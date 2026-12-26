@@ -41,7 +41,8 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
   Future<void> _scope(bool enabled, {bool reset = false}) async {
     if (saving) return;
     final before = view;
-    if (!enabled && before.perCategory &&
+    if (!enabled &&
+        before.perCategory &&
         (widget.view.perCategory || before.hasCategoryOverride)) {
       final s = context.l10n;
       final confirmed = await confirmReaderAction(
@@ -50,8 +51,13 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
         reset ? s.bookFlowResetViews : s.bookFlowForgetViews,
         action: reset ? s.reset : s.disable,
       );
-      if (!confirmed || !mounted || saving || !identical(view, before) ||
-          ModalRoute.isCurrentOf(context) != true) return;
+      if (!confirmed ||
+          !mounted ||
+          saving ||
+          !identical(view, before) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
     }
     setState(() {
       if (reset) {
@@ -82,7 +88,9 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
         shelfView: saved == encoded ? null : encoded,
         layout: layout == settings.layout ? null : layout,
         columns: columns == settings.columns ? null : columns,
-        landscapeColumns: landscapeColumns == settings.landscapeColumns ? null : landscapeColumns,
+        landscapeColumns: landscapeColumns == settings.landscapeColumns
+            ? null
+            : landscapeColumns,
       );
     } catch (_) {
       if (mounted) {
@@ -113,12 +121,16 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       ShelfRule.pinned: s.organizePinned,
     };
     final orders = libraryOrders(s);
-    final name = SmartCategory.byId(view.category)?.label(s) ?? widget.categoryName;
+    final name =
+        SmartCategory.byId(view.category)?.label(s) ?? widget.categoryName;
     final scope = [
       SwitchListTile.adaptive(
         title: Text(s.bookFlowPerCategory),
         subtitle: Text(
-          view.perCategory && view.category != 0 && name != null && name.isNotEmpty
+          view.perCategory &&
+                  view.category != 0 &&
+                  name != null &&
+                  name.isNotEmpty
               ? s.bookFlowCategoryScope(name)
               : s.bookFlowAllScope,
           maxLines: 4,
@@ -133,7 +145,9 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           child: TextButton.icon(
             icon: const Icon(Icons.restore_rounded),
             label: Text(s.bookFlowUseAll),
-            onPressed: saving ? null : () => setState(() => view = view.resetCategory()),
+            onPressed: saving
+                ? null
+                : () => setState(() => view = view.resetCategory()),
           ),
         ),
     ];

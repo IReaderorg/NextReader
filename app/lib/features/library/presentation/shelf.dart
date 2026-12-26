@@ -235,7 +235,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     final security = SecurityScope.maybeOf(context);
     final sealed = security?.sealed == true;
     final changed = _security != null && !identical(_security, security);
-    final sessionChanged = _security != null && _coverSession != security?.coverSession;
+    final sessionChanged =
+        _security != null && _coverSession != security?.coverSession;
     _security = security;
     _coverSession = security?.coverSession;
     if (changed || sealed != _sealed) {
@@ -257,12 +258,18 @@ class LibraryShelfState extends State<LibraryShelf> {
     });
   }
 
-  bool _currentLoad(int request) => mounted && request == _request &&
-      !_sealed && _security?.sealed != true && _security?.coverSession == _coverSession &&
+  bool _currentLoad(int request) =>
+      mounted &&
+      request == _request &&
+      !_sealed &&
+      _security?.sealed != true &&
+      _security?.coverSession == _coverSession &&
       _incognito == widget.settings.incognito;
 
-  bool _active(int request) => _currentLoad(request) &&
-      _security?.busy != true && ModalRoute.isCurrentOf(context) != false;
+  bool _active(int request) =>
+      _currentLoad(request) &&
+      _security?.busy != true &&
+      ModalRoute.isCurrentOf(context) != false;
 
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
@@ -282,12 +289,21 @@ class LibraryShelfState extends State<LibraryShelf> {
       _savedView = widget.settings.shelfView;
       changed = _adoptView(ShelfView.decode(_savedView));
     }
-    if (changed || replaced || preferencesChanged ||
+    if (changed ||
+        replaced ||
+        preferencesChanged ||
         (privacyChanged && _pages == null && !_failed) ||
         widget.revision != oldWidget.revision) {
-      _reload(keepSearchPosition: searching && !changed && !privacyChanged &&
-          !replaced && !preferencesChanged &&
-          !widget.settings.incognito && !_sealed);
+      _reload(
+        keepSearchPosition:
+            searching &&
+            !changed &&
+            !privacyChanged &&
+            !replaced &&
+            !preferencesChanged &&
+            !widget.settings.incognito &&
+            !_sealed,
+      );
     }
   }
 
@@ -322,7 +338,10 @@ class LibraryShelfState extends State<LibraryShelf> {
       _search('');
     } else {
       _searchFocus.requestFocus();
-      _searchText.selection = TextSelection(baseOffset: 0, extentOffset: _searchText.text.length);
+      _searchText.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchText.text.length,
+      );
     }
   }
 
@@ -335,8 +354,11 @@ class LibraryShelfState extends State<LibraryShelf> {
     final keepPreview = searching && query != null;
     // The field already renders the edit. While the same read-only preview
     // is waiting, another nonempty query only needs to replace the request.
-    if (_pages == null && !_failed && _query?.isNotEmpty == true &&
-        query != null && query.isNotEmpty) {
+    if (_pages == null &&
+        !_failed &&
+        _query?.isNotEmpty == true &&
+        query != null &&
+        query.isNotEmpty) {
       _query = query;
       _reload(debounce: true, keepPreview: true);
       return;
@@ -346,7 +368,10 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
     setState(() {
       _query = query;
-      _reload(debounce: query != null && query.isNotEmpty, keepPreview: keepPreview);
+      _reload(
+        debounce: query != null && query.isNotEmpty,
+        keepPreview: keepPreview,
+      );
     });
   }
 
@@ -381,6 +406,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         unawaited(_loadLatest(request, retryStale));
       }
     }
+
     if (debounce) {
       _debounce = Timer(const Duration(milliseconds: 180), run);
     } else {
@@ -457,8 +483,12 @@ class LibraryShelfState extends State<LibraryShelf> {
           }
         }
       }
-      if (ordinary && view.perCategory && (_categoriesEdited ||
-          view.category > 0 && result.category != view.category && view.hasCategoryOverride)) {
+      if (ordinary &&
+          view.perCategory &&
+          (_categoriesEdited ||
+              view.category > 0 &&
+                  result.category != view.category &&
+                  view.hasCategoryOverride)) {
         // Empty categories can be hidden, so tabs alone cannot prove deletion.
         try {
           final groups = await library.collections();
@@ -476,11 +506,13 @@ class LibraryShelfState extends State<LibraryShelf> {
       failed(error);
       return;
     }
-    if (!_currentLoad(request)) return;
+    if (!mounted || !_currentLoad(request)) return;
     final previousCount = selection.count;
     final categoryChanged = ordinary && result.category != view.category;
     final categoryIds = retained;
-    if (categoryIds != null && result.category > 0 && !categoryIds.contains(result.category)) {
+    if (categoryIds != null &&
+        result.category > 0 &&
+        !categoryIds.contains(result.category)) {
       failed(const StaleShelf());
       return;
     }
@@ -499,18 +531,19 @@ class LibraryShelfState extends State<LibraryShelf> {
           _downloadIssue = null;
         }
       }
-      _pages = ShelfPages(
-        result,
-        load: library.shelfPage,
-        failed: failed,
-      );
+      _pages = ShelfPages(result, load: library.shelfPage, failed: failed);
       widget.returnCache?.clear();
       _cacheEpoch = widget.returnCache?._epoch;
     });
     if (categoryChanged || categoryIds != null) _saveView();
     if (previousCount > selection.count && _security?.sealed != true) {
-      notify(context, context.l10n.bookFlowShelfDropped(previousCount - selection.count));
-    } else if (categoryChanged && selection.active && _security?.sealed != true) {
+      notify(
+        context,
+        context.l10n.bookFlowShelfDropped(previousCount - selection.count),
+      );
+    } else if (categoryChanged &&
+        selection.active &&
+        _security?.sealed != true) {
       notify(context, context.l10n.bookFlowShelfChanged);
     }
     if (previousCount > 0 && !selection.active) {
@@ -519,7 +552,11 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   void _setCategory(int id) {
-    if (busy || selection.active || searching || _archiveOpen || id == view.category) {
+    if (busy ||
+        selection.active ||
+        searching ||
+        _archiveOpen ||
+        id == view.category) {
       return;
     }
     setState(() {
@@ -531,7 +568,9 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   void _saveView() {
     final encoded = view.encode();
-    if (encoded == _savedView || _savedView != widget.settings.shelfView) return;
+    if (encoded == _savedView || _savedView != widget.settings.shelfView) {
+      return;
+    }
     _savedView = encoded;
     widget.settings.update(shelfView: _savedView).catchError((Object _) {
       if (mounted && _savedView == encoded) {
@@ -560,7 +599,9 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   bool _sameRules(ShelfView a, ShelfView b) =>
-      a.order == b.order && a.ascending == b.ascending && mapEquals(a.filters, b.filters);
+      a.order == b.order &&
+      a.ascending == b.ascending &&
+      mapEquals(a.filters, b.filters);
 
   // Only ordering, membership and the set of category tabs affect the query.
   // Layout, count visibility and badges can reuse the current ID snapshot.
@@ -570,8 +611,10 @@ class LibraryShelfState extends State<LibraryShelf> {
     return !_sameRules(old, next) ||
         old.category != next.category ||
         old.show(ShelfDisplay.all) != next.show(ShelfDisplay.all) ||
-        old.show(ShelfDisplay.smartCategories) != next.show(ShelfDisplay.smartCategories) ||
-        old.show(ShelfDisplay.hideCategorized) != next.show(ShelfDisplay.hideCategorized);
+        old.show(ShelfDisplay.smartCategories) !=
+            next.show(ShelfDisplay.smartCategories) ||
+        old.show(ShelfDisplay.hideCategorized) !=
+            next.show(ShelfDisplay.hideCategorized);
   }
 
   Future<void> showFilters() async {
@@ -582,10 +625,15 @@ class LibraryShelfState extends State<LibraryShelf> {
       LibraryOptionsSheet(
         view: view,
         settings: settings,
-        categoryName: _tabs.where((tab) => tab.id == view.category).firstOrNull?.name,
+        categoryName: _tabs
+            .where((tab) => tab.id == view.category)
+            .firstOrNull
+            ?.name,
       ),
     );
-    if (result != null && mounted && identical(settings, widget.settings) &&
+    if (result != null &&
+        mounted &&
+        identical(settings, widget.settings) &&
         _savedView != settings.shelfView) {
       setState(() {
         // Settings can notify the parent before the sheet finishes closing.
@@ -616,7 +664,8 @@ class LibraryShelfState extends State<LibraryShelf> {
       _categories(bookId: book.id);
       return;
     }
-    if (selection.active && _downloadIssue == null &&
+    if (selection.active &&
+        _downloadIssue == null &&
         (selection.count > 1 || !selection.contains(book.id))) {
       selection.toggle(book.id);
       _selectionEdits.value++;
@@ -653,7 +702,9 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Future<void> _edit(ShelfAction action) async {
-    if (busy || !selection.active || _pages == null || !_active(_request)) return;
+    if (busy || !selection.active || _pages == null || !_active(_request)) {
+      return;
+    }
     final ids = selection.ids;
     final editsAtOpen = _selectionEdits.value;
     var request = _request;
@@ -667,15 +718,22 @@ class LibraryShelfState extends State<LibraryShelf> {
     bool attached() =>
         mounted &&
         identical(repo, widget.library) &&
-        identical(settings, widget.settings) && settings.incognito == private &&
-        security?.sealed != true && security?.busy != true &&
+        identical(settings, widget.settings) &&
+        settings.incognito == private &&
+        security?.sealed != true &&
+        security?.busy != true &&
         security?.coverSession == session &&
-        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier);
+        identical(
+          security,
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+        );
     bool visible() => attached() && route?.isCurrent != false;
     // Display options (including language badges) do not replace the query.
     // These generations also catch a change back to an earlier search or set.
-    bool sameSelection() => revision == widget.revision &&
-        request == _request && editsAtOpen == _selectionEdits.value &&
+    bool sameSelection() =>
+        revision == widget.revision &&
+        request == _request &&
+        editsAtOpen == _selectionEdits.value &&
         selection.count == ids.length;
 
     // The shelf can refresh behind a dialog. Never apply the old selection
@@ -729,8 +787,11 @@ class LibraryShelfState extends State<LibraryShelf> {
           // The editor covers the shelf and checks its own topmost route.
           // A new shelf query must not retarget an open review.
           bool filingCurrent() =>
-              attached() && route?.isActive == true && busy &&
-              security?.artRevision == access && sameSelection();
+              attached() &&
+              route?.isActive == true &&
+              busy &&
+              security?.artRevision == access &&
+              sameSelection();
           if (!filingCurrent()) return;
           var review = await library.reviewShelfFiling(frozen);
           if (review.memberships.isEmpty) {
@@ -742,7 +803,12 @@ class LibraryShelfState extends State<LibraryShelf> {
             if (!current() || !filingCurrent()) return;
             review = await library.reviewShelfFiling(frozen);
           }
-          if (!mounted || review.memberships.isEmpty || !current() || !filingCurrent()) return;
+          if (!mounted ||
+              review.memberships.isEmpty ||
+              !current() ||
+              !filingCurrent()) {
+            return;
+          }
           final saved = await editShelfCategories(
             context,
             review,
@@ -839,7 +905,9 @@ class LibraryShelfState extends State<LibraryShelf> {
       final s = context.l10n;
       final messages = [
         if (result.stopped)
-          kind == TransferKind.refresh ? s.shelfStopped : s.bookFlowShelfStopped(result.amount)
+          kind == TransferKind.refresh
+              ? s.shelfStopped
+              : s.bookFlowShelfStopped(result.amount)
         else if (result.amount > 0)
           kind == TransferKind.refresh
               ? s.shelfNewChapters(result.amount)
@@ -865,9 +933,13 @@ class LibraryShelfState extends State<LibraryShelf> {
     final session = security?.coverSession;
     final settings = widget.settings;
     final private = settings.incognito;
-    bool current() => _active(request) && !selection.active &&
-        identical(security, _security) && security?.coverSession == session &&
-        identical(settings, widget.settings) && settings.incognito == private;
+    bool current() =>
+        _active(request) &&
+        !selection.active &&
+        identical(security, _security) &&
+        security?.coverSession == session &&
+        identical(settings, widget.settings) &&
+        settings.incognito == private;
     setState(() => busy = true);
     try {
       final rows = await widget.library.collections();
@@ -879,7 +951,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       final selected = await chooseUpdateCategory(context, rows);
       if (!mounted || selected == null || !current()) return;
       final members = await widget.library.members(selected.id);
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (members.isEmpty) {
         notify(context, context.l10n.noNewChapters);
         return;
@@ -946,7 +1018,10 @@ class LibraryShelfState extends State<LibraryShelf> {
   Widget _shelf(BuildContext context) {
     final request = _request;
     void selectMatching(int edits, void Function(List<int>) change) {
-      if (!_active(request) || busy || _pages == null || !selection.active ||
+      if (!_active(request) ||
+          busy ||
+          _pages == null ||
+          !selection.active ||
           edits != _selectionEdits.value) {
         return;
       }
@@ -981,7 +1056,9 @@ class LibraryShelfState extends State<LibraryShelf> {
                   busy: busy,
                   loading: _pages == null,
                   close: () {
-                    if (!busy && selection.active) _changeSelection(selection.clear);
+                    if (!busy && selection.active) {
+                      _changeSelection(selection.clear);
+                    }
                   },
                   selectAll: () => selectMatching(edits, selection.all),
                   invert: () => selectMatching(edits, selection.invert),
@@ -1005,11 +1082,16 @@ class LibraryShelfState extends State<LibraryShelf> {
                   if (searching) _search(text);
                 },
                 onSubmit: (_) {
-                  if (!busy && !selection.active && !_sealed && _debounce?.isActive == true) {
+                  if (!busy &&
+                      !selection.active &&
+                      !_sealed &&
+                      _debounce?.isActive == true) {
                     setState(() => _reload(keepPreview: true));
                   }
                 },
-                onClear: (_query?.isNotEmpty ?? false) ? () => _search('') : null,
+                onClear: (_query?.isNotEmpty ?? false)
+                    ? () => _search('')
+                    : null,
                 onClose: searching ? _closeSearch : null,
                 actions: [
                   if (widget.settings.incognito)
@@ -1146,7 +1228,9 @@ class LibraryShelfState extends State<LibraryShelf> {
                       : const LoadingBar(),
                 ),
                 TextButton(
-                  onPressed: stopped ? null : () => setState(() => stopped = true),
+                  onPressed: stopped
+                      ? null
+                      : () => setState(() => stopped = true),
                   child: Text(strings.stop),
                 ),
               ],
@@ -1166,20 +1250,28 @@ class LibraryShelfState extends State<LibraryShelf> {
                 return Stack(
                   children: [
                     Positioned.fill(child: _content()),
-                    if (searching && _pages == null && !_failed &&
+                    if (searching &&
+                        _pages == null &&
+                        !_failed &&
                         _searchPreview._preview(widget, _security) != null)
-                      const PositionedDirectional(start: 0, end: 0, top: 0, child: LoadingBar()),
-                    if (showFab) PositionedDirectional(
-                      end: Space.lg,
-                      bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
-                      child: FloatingActionButton.extended(
-                        key: const Key('library-resume-fab'),
-                        onPressed: () =>
-                            widget.open(resumeBook, resumeBook.chapter),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(strings.continueReading),
+                      const PositionedDirectional(
+                        start: 0,
+                        end: 0,
+                        top: 0,
+                        child: LoadingBar(),
                       ),
-                    ),
+                    if (showFab)
+                      PositionedDirectional(
+                        end: Space.lg,
+                        bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
+                        child: FloatingActionButton.extended(
+                          key: const Key('library-resume-fab'),
+                          onPressed: () =>
+                              widget.open(resumeBook, resumeBook.chapter),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(strings.continueReading),
+                        ),
+                      ),
                   ],
                 );
               },
@@ -1218,8 +1310,11 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   Widget _content() {
     final strings = context.l10n;
-    final pages = _pages ??
-        (searching && !_failed ? _searchPreview._preview(widget, _security) : null) ??
+    final pages =
+        _pages ??
+        (searching && !_failed
+            ? _searchPreview._preview(widget, _security)
+            : null) ??
         (_request == 1 && !_failed && !searching && !_archived
             ? widget.returnCache?._preview(widget, _security)
             : null);
@@ -1247,7 +1342,10 @@ class LibraryShelfState extends State<LibraryShelf> {
           );
     // ShelfTabs resolves the active ID once per snapshot and keeps the
     // plain page visible while a newly created category is still loading.
-    if (_archiveOpen || searching || _sealed || tabs.isEmpty ||
+    if (_archiveOpen ||
+        searching ||
+        _sealed ||
+        tabs.isEmpty ||
         !view.show(ShelfDisplay.tabs)) {
       return page;
     }
@@ -1260,7 +1358,9 @@ class LibraryShelfState extends State<LibraryShelf> {
         if (_active(request)) _setCategory(id);
       },
       onManage: () {
-        if (_active(request) && !selection.active && !busy) unawaited(_categories());
+        if (_active(request) && !selection.active && !busy) {
+          unawaited(_categories());
+        }
       },
       page: page,
     );
@@ -1281,21 +1381,22 @@ class LibraryShelfState extends State<LibraryShelf> {
         if (box.maxHeight < 250) return list;
         return Column(
           children: [
-            if (!selection.active) ListTile(
-              leading: BookCover(
-                book: book,
-                library: widget.library,
-                width: 36,
+            if (!selection.active)
+              ListTile(
+                leading: BookCover(
+                  book: book,
+                  library: widget.library,
+                  width: 36,
+                ),
+                title: Text(
+                  context.l10n.continueReading,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: MetadataLabel(book.title),
+                trailing: const Icon(Icons.play_arrow_rounded),
+                onTap: () => widget.open(book, book.chapter),
               ),
-              title: Text(
-                context.l10n.continueReading,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: MetadataLabel(book.title),
-              trailing: const Icon(Icons.play_arrow_rounded),
-              onTap: () => widget.open(book, book.chapter),
-            ),
             Expanded(child: list),
           ],
         );
@@ -1364,7 +1465,9 @@ class LibraryShelfState extends State<LibraryShelf> {
     // Saving another tab's rules must not invalidate this tab's scroll
     // position or put the entire category preference table in every key.
     final active = _archiveOpen ? view.archive : view;
-    final columns = widget.settings.columnsFor(MediaQuery.orientationOf(context));
+    final columns = widget.settings.columnsFor(
+      MediaQuery.orientationOf(context),
+    );
     final list = RefreshIndicator(
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
@@ -1372,8 +1475,8 @@ class LibraryShelfState extends State<LibraryShelf> {
         controller: searching ? _searchScroll : null,
         key: searching
             ? widget.settings.incognito
-                ? const ValueKey('private-search')
-                : const PageStorageKey('shelf-search')
+                  ? const ValueKey('private-search')
+                  : const PageStorageKey('shelf-search')
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
@@ -1381,7 +1484,11 @@ class LibraryShelfState extends State<LibraryShelf> {
                 active.ascending,
                 // activeKey also contains global badges and tab preferences.
                 // Only the effective rule states affect this list's rows.
-                active.filters.isEmpty ? '' : ShelfRule.values.map((rule) => active.filters[rule]).join(','),
+                active.filters.isEmpty
+                    ? ''
+                    : ShelfRule.values
+                          .map((rule) => active.filters[rule])
+                          .join(','),
                 page == 0 && active.show(ShelfDisplay.hideCategorized),
                 widget.settings.layout,
               )),
@@ -1420,11 +1527,11 @@ class LibraryShelfState extends State<LibraryShelf> {
               key: ValueKey(b.id),
               listenable: _selectionEdits,
               child: buildTile(b),
-              builder: (_, child) => initial == selection.contains(b.id)
-                  ? child!
-                  : buildTile(b),
+              builder: (_, child) =>
+                  initial == selection.contains(b.id) ? child! : buildTile(b),
             );
           }
+
           final book = pages.at(i);
           if (book != null) return tile(book);
           final placeholder = SizedBox(
@@ -1441,9 +1548,8 @@ class LibraryShelfState extends State<LibraryShelf> {
             key: ValueKey(pages.snapshot.ids[i]),
             valueListenable: pages.pendingPage(i),
             child: placeholder,
-            builder: (_, ready, waiting) => ready == null
-                ? waiting!
-                : tile(ready[i % ShelfPages.size]),
+            builder: (_, ready, waiting) =>
+                ready == null ? waiting! : tile(ready[i % ShelfPages.size]),
           );
         },
       ),

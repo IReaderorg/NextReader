@@ -39,10 +39,12 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
         _value.text != (initial?.value ?? '')) {
       return true;
     }
-    return _drafts.entries.any((entry) =>
-        entry.key != _kind &&
-        entry.value.text.isNotEmpty &&
-        (entry.key != initial?.kind || entry.value.text != initial?.value));
+    return _drafts.entries.any(
+      (entry) =>
+          entry.key != _kind &&
+          entry.value.text.isNotEmpty &&
+          (entry.key != initial?.kind || entry.value.text != initial?.value),
+    );
   }
 
   void _edited() {
@@ -66,14 +68,24 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
 
   Future<void> _reloadRule() async {
     final existing = _base;
-    if (existing == null || !_conflict || _busy || !widget.current() ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (existing == null ||
+        !_conflict ||
+        _busy ||
+        !widget.current() ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       final overview = await widget.store.overview();
       if (!mounted || !widget.current()) return;
-      final latest = overview.rules.where((rule) =>
-          rule.id == existing.id && rule.categoryId == existing.categoryId).firstOrNull;
+      final latest = overview.rules
+          .where(
+            (rule) =>
+                rule.id == existing.id &&
+                rule.categoryId == existing.categoryId,
+          )
+          .firstOrNull;
       setState(() {
         _busy = false;
         if (latest == null) {
@@ -112,7 +124,10 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
   }
 
   Future<void> _commit(_Edit edit) async {
-    if (_busy || _conflict || _discarding || !widget.current() ||
+    if (_busy ||
+        _conflict ||
+        _discarding ||
+        !widget.current() ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
@@ -149,15 +164,19 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
       if (!mounted || !widget.current()) return;
       setState(() {
         _busy = false;
-        _invalidInput = error is CategoryRuleFailure &&
+        _invalidInput =
+            error is CategoryRuleFailure &&
             (error.issue == CategoryRuleIssue.keyword ||
                 error.issue == CategoryRuleIssue.threshold ||
                 error.issue == CategoryRuleIssue.value);
-        _conflict = error is CategoryRuleFailure &&
+        _conflict =
+            error is CategoryRuleFailure &&
             error.issue == CategoryRuleIssue.conflict;
         if (error is! CategoryRuleFailure) _retry = edit;
         _error = _conflict
-            ? (s) => current == null ? s.bookFlowRuleMissing : s.bookFlowRuleConflict
+            ? (s) => current == null
+                  ? s.bookFlowRuleMissing
+                  : s.bookFlowRuleConflict
             : error is CategoryRuleFailure
             ? error.issue.message
             : (s) => edit == _Edit.removed
@@ -190,9 +209,11 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
         ),
         title: Semantics(
           liveRegion: _discarding,
-          child: Text(_discarding
-              ? strings.bookFlowRuleDiscard
-              : strings.categoryRuleForCategory(widget.category.name)),
+          child: Text(
+            _discarding
+                ? strings.bookFlowRuleDiscard
+                : strings.categoryRuleForCategory(widget.category.name),
+          ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -201,7 +222,10 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
             if (_base case final saved?) ...[
               Semantics(
                 header: true,
-                child: Text(strings.bookFlowRuleCurrent, style: type.labelLarge),
+                child: Text(
+                  strings.bookFlowRuleCurrent,
+                  style: type.labelLarge,
+                ),
               ),
               Semantics(liveRegion: true, child: Text(saved.summary(strings))),
               const Divider(height: Space.section),
@@ -263,42 +287,50 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
             ],
           ],
         ),
-        actions: _discarding ? [
-          TextButton(
-            onPressed: () => setState(() => _discarding = false),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => _dismiss(discard: true),
-            child: Text(strings.bookFlowDiscardDraft),
-          ),
-        ] : [
-          if (widget.existing != null && !_conflict)
-            TextButton.icon(
-              onPressed: _busy ? null : () => _commit(_Edit.removed),
-              icon: _retry == _Edit.removed
-                  ? Tooltip(message: strings.retry, child: const Icon(Icons.refresh))
-                  : const Icon(Icons.delete_outline),
-              label: Text(strings.categoryRuleRemove),
-            ),
-          TextButton(
-            onPressed: _busy ? null : _dismiss,
-            child: Text(strings.cancel),
-          ),
-          if (_conflict && _base != null)
-            FilledButton(
-              onPressed: _busy ? null : _reloadRule,
-              child: Text(strings.bookFlowRuleReload),
-            )
-          else if (!_conflict)
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _commit(_Edit.saved),
-              icon: _retry == _Edit.saved
-                  ? Tooltip(message: strings.retry, child: const Icon(Icons.refresh))
-                  : const Icon(Icons.check),
-              label: Text(strings.categoryRuleSave),
-            ),
-        ],
+        actions: _discarding
+            ? [
+                TextButton(
+                  onPressed: () => setState(() => _discarding = false),
+                  child: Text(strings.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => _dismiss(discard: true),
+                  child: Text(strings.bookFlowDiscardDraft),
+                ),
+              ]
+            : [
+                if (widget.existing != null && !_conflict)
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _commit(_Edit.removed),
+                    icon: _retry == _Edit.removed
+                        ? Tooltip(
+                            message: strings.retry,
+                            child: const Icon(Icons.refresh),
+                          )
+                        : const Icon(Icons.delete_outline),
+                    label: Text(strings.categoryRuleRemove),
+                  ),
+                TextButton(
+                  onPressed: _busy ? null : _dismiss,
+                  child: Text(strings.cancel),
+                ),
+                if (_conflict && _base != null)
+                  FilledButton(
+                    onPressed: _busy ? null : _reloadRule,
+                    child: Text(strings.bookFlowRuleReload),
+                  )
+                else if (!_conflict)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _commit(_Edit.saved),
+                    icon: _retry == _Edit.saved
+                        ? Tooltip(
+                            message: strings.retry,
+                            child: const Icon(Icons.refresh),
+                          )
+                        : const Icon(Icons.check),
+                    label: Text(strings.categoryRuleSave),
+                  ),
+              ],
       ),
     );
   }

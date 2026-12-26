@@ -8,7 +8,11 @@ import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
 
 final class EngineCategoryRulesStore
-    implements ReviewedCategoryRules, BatchCategoryStore, DefaultCategoryStore, CategoryOrderStore {
+    implements
+        ReviewedCategoryRules,
+        BatchCategoryStore,
+        DefaultCategoryStore,
+        CategoryOrderStore {
   EngineCategoryRulesStore({String? database}) : _db = EngineDatabase(database);
   final EngineDatabase _db;
 
@@ -64,11 +68,11 @@ final class EngineCategoryRulesStore
 
   @override
   Future<Set<int>?> pendingBatch(List<int> books) => _edit(() async {
-    final Uint32List? pending = await api.categoryPendingBatch(
+    final Future<Uint32List?> pending = api.categoryPendingBatch(
       db: await _db.path,
       books: Uint32List.fromList(books),
     );
-    return pending?.toSet();
+    return (await pending)?.toSet();
   });
 
   @override
@@ -111,8 +115,10 @@ final class EngineCategoryRulesStore
 
   @override
   Future<CategoryApplicationReview?> reviewApplication() => _edit(() async {
-    final wire.CategoryApplicationReview? plan =
-        await api.reviewCategoryRules(db: await _db.path);
+    // Older HTTP hosts may not have a reviewed plan. Native always returns one.
+    final Future<wire.CategoryApplicationReview?> request = api
+        .reviewCategoryRules(db: await _db.path);
+    final plan = await request;
     if (plan == null) return null;
     return (
       previewId: plan.previewId,

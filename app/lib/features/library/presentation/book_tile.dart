@@ -37,13 +37,18 @@ class BookTile extends StatelessWidget {
     const gap = 12.0;
     const listPadding = EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8);
     final captionWidth = list && badges != null
-        ? MediaQuery.sizeOf(context).width - listPadding.horizontal -
-            coverWidth - gap - Space.target
+        ? MediaQuery.sizeOf(context).width -
+              listPadding.horizontal -
+              coverWidth -
+              gap -
+              Space.target
         : 0.0;
     // Keep room for the cover, title and shortcut as badge labels grow.
     // A scaled list can run out of caption space before the grid switches
     // to its large-text layout.
-    final separateBadges = list && badges != null &&
+    final separateBadges =
+        list &&
+        badges != null &&
         (MediaQuery.textScalerOf(context).scale(14) > 20 ||
             MediaQuery.sizeOf(context).width < 360 ||
             captionWidth < MediaQuery.textScalerOf(context).scale(12) * 18);
@@ -72,7 +77,11 @@ class BookTile extends StatelessWidget {
                 ? caption
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [caption, const SizedBox(height: Space.xs), badges!],
+                    children: [
+                      caption,
+                      const SizedBox(height: Space.xs),
+                      badges!,
+                    ],
                   ),
           ),
           ?listAction,
@@ -104,10 +113,7 @@ class BookTile extends StatelessWidget {
         child: list
             ? ColoredBox(
                 color: selected ? colors.primaryContainer : Colors.transparent,
-                child: Padding(
-                  padding: listPadding,
-                  child: listContent(),
-                ),
+                child: Padding(padding: listPadding, child: listContent()),
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,7 +140,9 @@ class BookTile extends StatelessWidget {
                               start: 0,
                               top: 0,
                               end: trailing != null ? Space.target : 0,
-                              bottom: layout == ShelfLayout.comfortable ? 0 : 56,
+                              bottom: layout == ShelfLayout.comfortable
+                                  ? 0
+                                  : 56,
                               child: Align(
                                 alignment: AlignmentDirectional.topStart,
                                 child: badges!,
@@ -189,20 +197,6 @@ class BookCaption extends StatelessWidget {
   });
   final String title, author;
   final bool overlay;
-
-  // This leaf has no child widgets or callbacks to compare. Theme and
-  // accessibility changes still invalidate it through inherited dependencies.
-  @override
-  bool operator ==(Object other) =>
-      other is BookCaption &&
-      other.runtimeType == runtimeType &&
-      other.key == key &&
-      other.overlay == overlay &&
-      identical(other.title, title) &&
-      identical(other.author, author);
-
-  @override
-  int get hashCode => Object.hash(key, overlay, title, author);
 
   @override
   Widget build(BuildContext context) {

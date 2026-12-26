@@ -58,17 +58,29 @@ class _SavedCatalogsState extends State<_SavedCatalogs> {
   void _failure(Object error) {
     _issue = error is OpdsSaveIssue ? error : OpdsSaveIssue.storage;
     if (_issue == OpdsSaveIssue.unsupported) widget.onUnsupported();
-    if (_issue == OpdsSaveIssue.unsupported || _issue == OpdsSaveIssue.storage) {
+    if (_issue == OpdsSaveIssue.unsupported ||
+        _issue == OpdsSaveIssue.storage) {
       _saved = null;
     }
   }
 
-  bool _canUse(OpdsSaved shown) => _current && !_busy && identical(shown, _saved) &&
-      ModalRoute.of(context)?.isCurrent == true && SecurityScope.maybeOf(context)?.busy != true;
+  bool _canUse(OpdsSaved shown) =>
+      _current &&
+      !_busy &&
+      identical(shown, _saved) &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      SecurityScope.maybeOf(context)?.busy != true;
 
-  Future<void> _change(OpdsSaved shown, String url, {required bool remove}) async {
-    if (!_canUse(shown) || shown.urls.contains(url) != remove ||
-        !remove && (url != widget.loaded || shown.urls.length >= _limit)) return;
+  Future<void> _change(
+    OpdsSaved shown,
+    String url, {
+    required bool remove,
+  }) async {
+    if (!_canUse(shown) ||
+        shown.urls.contains(url) != remove ||
+        !remove && (url != widget.loaded || shown.urls.length >= _limit)) {
+      return;
+    }
     // The local write may commit even if the session closes before it replies.
     if (!remove) widget.onSaveRequested();
     setState(() {
@@ -99,7 +111,10 @@ class _SavedCatalogsState extends State<_SavedCatalogs> {
   Widget build(BuildContext context) {
     final security = SecurityScope.maybeOf(context);
     if (ReadingScope.maybeOf(context)?.incognito != false ||
-        security?.sealed == true || !_current) return const SizedBox.shrink();
+        security?.sealed == true ||
+        !_current) {
+      return const SizedBox.shrink();
+    }
     final s = context.l10n;
     final saved = _saved;
     final loaded = widget.loaded;
@@ -135,24 +150,32 @@ class _SavedCatalogsState extends State<_SavedCatalogs> {
                     Text(s.bookFlowOpdsLimit)
                   else
                     FilledButton.tonalIcon(
-                      onPressed: blocked ? null : () => _change(saved, loaded, remove: false),
+                      onPressed: blocked
+                          ? null
+                          : () => _change(saved, loaded, remove: false),
                       icon: const Icon(Icons.bookmark_add_outlined),
                       label: Text(s.bookFlowOpdsRemember),
                     ),
                 ],
                 const SizedBox(height: Space.md),
-                Text(saved.urls.isEmpty ? s.bookFlowOpdsNone : s.bookFlowOpdsFill),
+                Text(
+                  saved.urls.isEmpty ? s.bookFlowOpdsNone : s.bookFlowOpdsFill,
+                ),
                 for (final url in saved.urls)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(url, textDirection: TextDirection.ltr),
-                    onTap: blocked ? null : () {
-                      if (_canUse(saved)) Navigator.pop(context, url);
-                    },
+                    onTap: blocked
+                        ? null
+                        : () {
+                            if (_canUse(saved)) Navigator.pop(context, url);
+                          },
                     trailing: IconButton(
                       tooltip: s.remove,
                       icon: const Icon(Icons.delete_outline_rounded),
-                      onPressed: blocked ? null : () => _change(saved, url, remove: true),
+                      onPressed: blocked
+                          ? null
+                          : () => _change(saved, url, remove: true),
                     ),
                   ),
               ],
@@ -160,8 +183,13 @@ class _SavedCatalogsState extends State<_SavedCatalogs> {
           ),
         ),
         actions: [
-          if (saved == null && message != null && _issue != OpdsSaveIssue.unsupported)
-            TextButton(onPressed: blocked ? null : () => _read(), child: Text(s.retry)),
+          if (saved == null &&
+              message != null &&
+              _issue != OpdsSaveIssue.unsupported)
+            TextButton(
+              onPressed: blocked ? null : () => _read(),
+              child: Text(s.retry),
+            ),
           TextButton(
             onPressed: _writing ? null : () => Navigator.pop(context),
             child: Text(s.close),

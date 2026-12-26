@@ -226,6 +226,7 @@ typedef ChapterCatalog = ({
 typedef ChapterFlagChange = ({List<int> changed, String revision});
 
 enum ChapterFlagsIssue implements Exception { stale, unavailable }
+
 typedef ReaderBookmark = ({ChapterInfo row, int total, String revision});
 
 /// A row revision cannot be used for a catalog mutation or a different book.
@@ -240,10 +241,12 @@ abstract interface class ReaderBookmarkStore {
   });
 }
 
-
 /// Opening a drawer needs only the first page and a handle for later pages.
 abstract interface class ChapterWindowReader {
-  Future<ChapterHeadingWindow?> headingWindow(int bookId, {bool Function()? current});
+  Future<ChapterHeadingWindow?> headingWindow(
+    int bookId, {
+    bool Function()? current,
+  });
 }
 
 typedef HeadingSearch = ({
@@ -257,9 +260,8 @@ typedef HeadingSearch = ({
 /// Keep the engine's page stamps with the immutable rows that they describe.
 /// The previous screen result is the only cache. It expires with that result.
 final class _StampedHeadings extends UnmodifiableListView<ChapterInfo> {
-  _StampedHeadings(List<ChapterInfo> rows, List<String> stamps)
-    : stamps = List.unmodifiable(stamps),
-      super(rows);
+  _StampedHeadings(List<ChapterInfo> super.rows, List<String> stamps)
+    : stamps = List.unmodifiable(stamps);
 
   final List<String> stamps;
 }
@@ -269,12 +271,10 @@ final class ChapterHeadingWindow {
   const ChapterHeadingWindow({
     required this.total,
     required this.first,
-    required Future<List<ChapterInfo>> Function(int, bool, bool Function()?) read,
-    List<String> stamps = const [],
-    Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? match,
-  }) : _read = read,
-       _stamps = stamps,
-       _match = match;
+    required this._read,
+    this._stamps = const [],
+    this._match,
+  });
 
   static const pageSize = 512;
   static const batchPages = 4;
@@ -282,7 +282,8 @@ final class ChapterHeadingWindow {
   final ChapterCatalog first;
   final List<String> _stamps;
 
-  static bool canReuse(ChapterCatalog? catalog) => catalog?.rows is _StampedHeadings;
+  static bool canReuse(ChapterCatalog? catalog) =>
+      catalog?.rows is _StampedHeadings;
 
   final Future<List<ChapterInfo>> Function(int, bool, bool Function()?) _read;
   final Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? _match;
@@ -312,7 +313,9 @@ final class ChapterHeadingWindow {
   }
 
   Future<List<ChapterInfo>> page(int start, {bool Function()? current}) async {
-    if (start < 0 || start >= total || start % pageSize != 0 ||
+    if (start < 0 ||
+        start >= total ||
+        start % pageSize != 0 ||
         current?.call() == false) {
       throw ChapterFlagsIssue.stale;
     }
@@ -326,10 +329,14 @@ final class ChapterHeadingWindow {
   }) async {
     if (current?.call() == false) throw ChapterFlagsIssue.stale;
     if (first.rows.length == total) return first;
-    final stamped = first.rows.length == pageSize &&
+    final stamped =
+        first.rows.length == pageSize &&
         _stamps.length == (total - 1) ~/ pageSize;
     final old = previous?.rows;
-    final prior = stamped && old is _StampedHeadings && old.length == total &&
+    final prior =
+        stamped &&
+            old is _StampedHeadings &&
+            old.length == total &&
             old.stamps.length == _stamps.length
         ? old
         : null;
@@ -369,7 +376,11 @@ final class ChapterHeadingWindow {
       // Don't transfer an already reviewed page to fill a batch.
       var batch = true;
       if (prior != null) {
-        for (var i = offset + 1; i < _stamps.length && i < offset + batchPages; i++) {
+        for (
+          var i = offset + 1;
+          i < _stamps.length && i < offset + batchPages;
+          i++
+        ) {
           if (matches(i)) {
             batch = false;
             break;
@@ -377,7 +388,8 @@ final class ChapterHeadingWindow {
         }
       }
       final next = await _read(start, batch, current);
-      if (next.isEmpty || start + next.length > total ||
+      if (next.isEmpty ||
+          start + next.length > total ||
           current?.call() == false) {
         throw ChapterFlagsIssue.stale;
       }
@@ -390,7 +402,10 @@ final class ChapterHeadingWindow {
 abstract interface class ReviewedChapters {
   /// Stop fetching further heading pages when the caller has left this
   /// book or superseded the read. Null is reserved for an older host.
-  Future<ChapterCatalog?> chapterCatalog(int bookId, {bool Function()? current});
+  Future<ChapterCatalog?> chapterCatalog(
+    int bookId, {
+    bool Function()? current,
+  });
   Future<ChapterFlagChange> changeChapterFlags(
     int bookId,
     List<int> indices, {
@@ -496,7 +511,8 @@ typedef RecoverySelection = Future<List<int>?> Function(
   List<LegacyRecoveryBook> choices,
 );
 
-abstract interface class SelectedLegacyTextRecovery implements LegacyTextRecovery {
+abstract interface class SelectedLegacyTextRecovery
+    implements LegacyTextRecovery {
   Future<LegacyRecovery?> recoverSelectedText({
     required RecoverySelection select,
     required Future<bool> Function(LegacyRecovery) approveLegacy,
@@ -505,8 +521,11 @@ abstract interface class SelectedLegacyTextRecovery implements LegacyTextRecover
 
 /// Only explicitly selected, completely missing illustrated chapters from a
 /// portable archive. A text-only preview cannot authorize this operation.
-abstract interface class IllustratedChapterRecovery implements SelectedLegacyTextRecovery {
-  Future<LegacyRecovery?> recoverIllustratedChapters({required RecoverySelection select});
+abstract interface class IllustratedChapterRecovery
+    implements SelectedLegacyTextRecovery {
+  Future<LegacyRecovery?> recoverIllustratedChapters({
+    required RecoverySelection select,
+  });
 }
 
 abstract interface class RestorableBackupArchive {
@@ -669,7 +688,7 @@ extension LibraryActivityPages on LibraryRepository {
   }) async {
     final store = this;
     if (store is ActivityWindowRepository) {
-      final result = await store.activityWindow(
+      final result = await (store as ActivityWindowRepository).activityWindow(
         history: history,
         offset: offset,
         limit: limit,
@@ -734,7 +753,14 @@ typedef EpubExportReview = ({
 });
 
 enum EpubExportIssue implements Exception {
-  selection, missing, imagesRequired, translation, stale, limit, unsupported, failed,
+  selection,
+  missing,
+  imagesRequired,
+  translation,
+  stale,
+  limit,
+  unsupported,
+  failed,
 }
 
 abstract interface class SelectedEpubExporter {

@@ -41,7 +41,9 @@ Future<List<Book>> importPickedBooks(
   closed = true;
   await work;
   // Duplicate rows refer to the same book that will be filed by the caller.
-  if (choice != null && context.mounted && current() &&
+  if (choice != null &&
+      context.mounted &&
+      current() &&
       ModalRoute.isCurrentOf(context) != false) {
     if (choice.pickAgain) {
       onPickAgain?.call();
@@ -87,7 +89,8 @@ class _ImportDialog extends StatefulWidget {
   State<_ImportDialog> createState() => _ImportDialogState();
 }
 
-class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserver {
+class _ImportDialogState extends State<_ImportDialog>
+    with WidgetsBindingObserver {
   final _failed = <_Result>[];
   final _saved = <_Result>[];
   final _skipped = <_Result>[];
@@ -116,7 +119,8 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     super.initState();
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
-    _foreground = binding.lifecycleState == null ||
+    _foreground =
+        binding.lifecycleState == null ||
         binding.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_paused) _launch();
@@ -162,7 +166,12 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   }
 
   void _resume() {
-    if (!_paused || !_interactive || _working || _omit.length == _order.length - _next) return;
+    if (!_paused ||
+        !_interactive ||
+        _working ||
+        _omit.length == _order.length - _next) {
+      return;
+    }
     final priority = _priority;
     if (priority != null) {
       final position = _order.indexOf(priority, _next);
@@ -201,18 +210,24 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
         });
       },
       onNext: (index) {
-        if (!current() || !remaining.contains(index) || _omit.contains(index)) return;
+        if (!current() || !remaining.contains(index) || _omit.contains(index)) {
+          return;
+        }
         setState(() => _priority = index);
       },
     );
   }
 
-  static final _unsafeName = RegExp(r'[/\\:\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]');
+  static final _unsafeName = RegExp(
+    r'[/\\:\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]',
+  );
 
   String? _name(int index) {
     try {
       final name = widget.selection.displayName(index)?.trim();
-      if (name == null || name.isEmpty || _unsafeName.hasMatch(name)) return null;
+      if (name == null || name.isEmpty || _unsafeName.hasMatch(name)) {
+        return null;
+      }
       return name;
     } catch (_) {
       return null;
@@ -276,12 +291,17 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
         name: name ?? _name(index),
         book: book,
         issue: issue,
-        outcome: book == null ? _Outcome.failed
-            : duplicate ? _Outcome.duplicate : _Outcome.saved,
+        outcome: book == null
+            ? _Outcome.failed
+            : duplicate
+            ? _Outcome.duplicate
+            : _Outcome.saved,
       );
       setState(() => (book == null ? _failed : _saved).add(result));
       // Let the progress, Stop and Back controls run between short imports.
-      if (_phase == _ImportPhase.running && _foreground && _next < selection.count) {
+      if (_phase == _ImportPhase.running &&
+          _foreground &&
+          _next < selection.count) {
         await WidgetsBinding.instance.endOfFrame;
       }
     }
@@ -305,11 +325,17 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
 
   void _finish({int? id, bool pickAgain = false}) {
     if (!mounted || _closing || _active || _route?.isCurrent != true) return;
-    if (id != null && (!_interactive || !widget.allowOpen || !_bookIds.contains(id))) {
+    if (id != null &&
+        (!_interactive || !widget.allowOpen || !_bookIds.contains(id))) {
       return;
     }
-    if (pickAgain && (!_interactive || !widget.allowPickAgain ||
-        id != null || _failed.isEmpty && _skipped.isEmpty)) return;
+    if (pickAgain &&
+        (!_interactive ||
+            !widget.allowPickAgain ||
+            id != null ||
+            _failed.isEmpty && _skipped.isEmpty)) {
+      return;
+    }
     _closing = true;
     Navigator.pop<_ImportChoice>(context, (id: id, pickAgain: pickAgain));
   }
@@ -319,11 +345,13 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(s.appHomeImportSummary(
-          s.formatNumber(_bookIds.length),
-          s.formatNumber(_failed.length),
-          s.formatNumber(_skipped.length),
-        )),
+        Text(
+          s.appHomeImportSummary(
+            s.formatNumber(_bookIds.length),
+            s.formatNumber(_failed.length),
+            s.formatNumber(_skipped.length),
+          ),
+        ),
         if (duplicates > 0)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -340,7 +368,10 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     return query.isEmpty ||
         result.name?.toLowerCase().contains(query) == true ||
         result.book?.title.toLowerCase().contains(query) == true ||
-        s.appHomeImportFile(s.formatNumber(result.index + 1)).toLowerCase().contains(query);
+        s
+            .appHomeImportFile(s.formatNumber(result.index + 1))
+            .toLowerCase()
+            .contains(query);
   }
 
   Widget _row(BuildContext context, _Result result) {
@@ -348,44 +379,50 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     final book = result.book;
     final failed = result.outcome == _Outcome.failed;
     final duplicate = result.outcome == _Outcome.duplicate;
-    final canOpen = widget.allowOpen && !_active && book != null &&
-        result.issue == null && book.id > 0 && book.id <= 0xffffffff;
+    final canOpen =
+        widget.allowOpen &&
+        !_active &&
+        book != null &&
+        result.issue == null &&
+        book.id > 0 &&
+        book.id <= 0xffffffff;
     final ordinal = s.appHomeImportFile(s.formatNumber(result.index + 1));
     final file = result.name ?? ordinal;
     return ListTile(
       key: ValueKey(result.index),
-      leading: Icon(
-        switch (result.outcome) {
-          _Outcome.failed => Icons.error_outline_rounded,
-          _Outcome.saved => Icons.check_circle_outline_rounded,
-          _Outcome.duplicate => Icons.file_copy_outlined,
-          _Outcome.skipped => Icons.skip_next_rounded,
-        },
-        color: failed ? Theme.of(context).colorScheme.error : null,
-      ),
+      leading: Icon(switch (result.outcome) {
+        _Outcome.failed => Icons.error_outline_rounded,
+        _Outcome.saved => Icons.check_circle_outline_rounded,
+        _Outcome.duplicate => Icons.file_copy_outlined,
+        _Outcome.skipped => Icons.skip_next_rounded,
+      }, color: failed ? Theme.of(context).colorScheme.error : null),
       title: Text(
         book == null || duplicate ? file : book.title,
         maxLines: failed ? null : 2,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text([
-        if (result.name != null || book != null && !duplicate) ordinal,
-        if (result.outcome == _Outcome.saved && result.name != null) file,
-        switch (result.outcome) {
-          _Outcome.skipped => s.bookFlowImportSkipped,
-          _Outcome.duplicate => [s.inLibrary, book!.title].join('\n'),
-          _Outcome.saved => s.appHomeChapters(book!.count),
-          _Outcome.failed => result.issue == null
-              ? s.appHomeImportFailedFile
-              : importIssueMessage(s, result.issue!),
-        },
-      ].join('\n')),
+      subtitle: Text(
+        [
+          if (result.name != null || book != null && !duplicate) ordinal,
+          if (result.outcome == _Outcome.saved && result.name != null) file,
+          switch (result.outcome) {
+            _Outcome.skipped => s.bookFlowImportSkipped,
+            _Outcome.duplicate => [s.inLibrary, book!.title].join('\n'),
+            _Outcome.saved => s.appHomeChapters(book!.count),
+            _Outcome.failed =>
+              result.issue == null
+                  ? s.appHomeImportFailedFile
+                  : importIssueMessage(s, result.issue!),
+          },
+        ].join('\n'),
+      ),
       trailing: canOpen
           ? IconButton(
               tooltip: s.bookOpen,
               icon: const Icon(Icons.menu_book_outlined),
               onPressed: () {
-                if (_interactive && _matches(result, s, _search.text.trim().toLowerCase())) {
+                if (_interactive &&
+                    _matches(result, s, _search.text.trim().toLowerCase())) {
                   _finish(id: book.id);
                 }
               },
@@ -430,7 +467,9 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                 padding: const EdgeInsets.all(Space.lg),
                 child: Text(
                   !visible
-                      ? _active ? s.appHomeImportBooks : s.appHomeImportStopped
+                      ? _active
+                            ? s.appHomeImportBooks
+                            : s.appHomeImportStopped
                       : _paused
                       ? s.bookFlowImportPaused
                       : running
@@ -446,86 +485,97 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                 Flexible(child: _pending())
               else if (visible)
                 Flexible(
-                child: ListView.builder(
-                  key: ValueKey(running ? 'running' : 'summary'),
-                  shrinkWrap: running,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: 1 + shown.length,
-                  itemBuilder: (context, index) {
-                    if (index > 0) {
-                      if (!_interactive) return const SizedBox.shrink();
-                      return _row(context, shown[index - 1]);
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.all(Space.lg),
-                      child: Semantics(
-                        liveRegion: running,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (running)
-                              Text(
-                                _stopping || remaining == 0
-                                    ? s.appHomeImportStopping
-                                    : pausing
-                                    ? s.bookFlowImportPausing
-                                    : s.appHomeImportProgress(
-                                        s.formatNumber(_next + 1),
-                                        s.formatNumber(total),
-                                      ),
-                              )
-                            else ...[
-                              _summary(s),
-                              if (_failed.isNotEmpty || _skipped.isNotEmpty) ...[
-                                const SizedBox(height: Space.sm),
-                                Text(s.bookFlowImportRetryHint),
+                  child: ListView.builder(
+                    key: ValueKey(running ? 'running' : 'summary'),
+                    shrinkWrap: running,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: 1 + shown.length,
+                    itemBuilder: (context, index) {
+                      if (index > 0) {
+                        if (!_interactive) return const SizedBox.shrink();
+                        return _row(context, shown[index - 1]);
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.all(Space.lg),
+                        child: Semantics(
+                          liveRegion: running,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (running)
+                                Text(
+                                  _stopping || remaining == 0
+                                      ? s.appHomeImportStopping
+                                      : pausing
+                                      ? s.bookFlowImportPausing
+                                      : s.appHomeImportProgress(
+                                          s.formatNumber(_next + 1),
+                                          s.formatNumber(total),
+                                        ),
+                                )
+                              else ...[
+                                _summary(s),
+                                if (_failed.isNotEmpty ||
+                                    _skipped.isNotEmpty) ...[
+                                  const SizedBox(height: Space.sm),
+                                  Text(s.bookFlowImportRetryHint),
+                                ],
+                                if (results.length > 3) ...[
+                                  const SizedBox(height: Space.md),
+                                  _ImportSearch(
+                                    controller: _search,
+                                    label: s.search,
+                                    onChanged: () => setState(() {}),
+                                  ),
+                                ],
+                                if (outcomes.length > 1) ...[
+                                  const SizedBox(height: Space.sm),
+                                  Wrap(
+                                    spacing: Space.sm,
+                                    children: [
+                                      for (final option in <_Outcome?>[
+                                        null,
+                                        ...outcomes,
+                                      ])
+                                        ChoiceChip(
+                                          label: Text(switch (option) {
+                                            null => s.all,
+                                            _Outcome.failed =>
+                                              s.downloadFilterFailed,
+                                            _Outcome.saved => s.inLibrary,
+                                            _Outcome.duplicate =>
+                                              s.chapterFilterDuplicates,
+                                            _Outcome.skipped =>
+                                              s.bookFlowImportSkipped,
+                                          }),
+                                          selected: _filter == option,
+                                          onSelected: (_) =>
+                                              setState(() => _filter = option),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                if (_filter != null || query.isNotEmpty)
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      shown.isEmpty
+                                          ? s.noMatchesFound
+                                          : s.libraryCareReviewCount(
+                                              s.formatNumber(shown.length),
+                                              s.formatNumber(results.length),
+                                            ),
+                                    ),
+                                  ),
                               ],
-                              if (results.length > 3) ...[
-                                const SizedBox(height: Space.md),
-                                _ImportSearch(
-                                  controller: _search,
-                                  label: s.search,
-                                  onChanged: () => setState(() {}),
-                                ),
-                              ],
-                              if (outcomes.length > 1) ...[
-                                const SizedBox(height: Space.sm),
-                                Wrap(
-                                  spacing: Space.sm,
-                                  children: [
-                                    for (final option in <_Outcome?>[null, ...outcomes])
-                                      ChoiceChip(
-                                        label: Text(switch (option) {
-                                          null => s.all,
-                                          _Outcome.failed => s.downloadFilterFailed,
-                                          _Outcome.saved => s.inLibrary,
-                                          _Outcome.duplicate => s.chapterFilterDuplicates,
-                                          _Outcome.skipped => s.bookFlowImportSkipped,
-                                        }),
-                                        selected: _filter == option,
-                                        onSelected: (_) => setState(() => _filter = option),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                              if (_filter != null || query.isNotEmpty)
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Text(shown.isEmpty
-                                      ? s.noMatchesFound
-                                      : s.libraryCareReviewCount(
-                                          s.formatNumber(shown.length),
-                                          s.formatNumber(results.length),
-                                        )),
-                                ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.all(Space.sm),
                 child: OverflowBar(
@@ -533,7 +583,9 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                   overflowAlignment: OverflowBarAlignment.end,
                   spacing: Space.sm,
                   children: [
-                    if (!_active && visible && widget.allowPickAgain &&
+                    if (!_active &&
+                        visible &&
+                        widget.allowPickAgain &&
                         (_failed.isNotEmpty || _skipped.isNotEmpty))
                       TextButton.icon(
                         onPressed: () => _finish(pickAgain: true),
@@ -541,10 +593,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                         label: Text(s.appHomeImportBooks),
                       ),
                     if (!_active)
-                      FilledButton(
-                        onPressed: _finish,
-                        child: Text(s.close),
-                      )
+                      FilledButton(onPressed: _finish, child: Text(s.close))
                     else if (_paused && visible) ...[
                       TextButton(
                         onPressed: () {
@@ -554,7 +603,11 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                       ),
                       FilledButton(
                         onPressed: included > 0 ? _resume : null,
-                        child: Text(remaining > 1 ? s.bookFlowResumeImports(included) : s.resume),
+                        child: Text(
+                          remaining > 1
+                              ? s.bookFlowResumeImports(included)
+                              : s.resume,
+                        ),
                       ),
                     ] else if (visible && !_stopping && remaining > 1) ...[
                       TextButton(
@@ -566,7 +619,8 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                       if (canPause)
                         FilledButton.tonal(
                           onPressed: () {
-                            if (_interactive && _phase == _ImportPhase.running) {
+                            if (_interactive &&
+                                _phase == _ImportPhase.running) {
                               setState(() => _phase = _ImportPhase.pausing);
                             }
                           },

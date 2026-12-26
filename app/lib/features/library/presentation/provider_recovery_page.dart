@@ -80,7 +80,12 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       pairs: {
         for (final row in plan.rows)
           if (_selected.contains(row.index) || _choices.containsKey(row.index))
-            row.index: (row, row.targetIndex == null ? null : _chapters[row.targetIndex!].title),
+            row.index: (
+              row,
+              row.targetIndex == null
+                  ? null
+                  : _chapters[row.targetIndex!].title,
+            ),
       },
       query: _query.text,
     );
@@ -103,25 +108,33 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   Future<bool> _discard({bool leaving = false}) async {
     final s = context.l10n;
     return await confirmReaderAction(
-      context,
-      s.providerDiscard,
-      leaving ? s.bookFlowDiscardRecovery : s.providerRecoverStale,
-      action: s.bookFlowDiscardDraft,
-    ) && _current && !_committing && (leaving || !_busy) &&
+          context,
+          s.providerDiscard,
+          leaving ? s.bookFlowDiscardRecovery : s.providerRecoverStale,
+          action: s.bookFlowDiscardDraft,
+        ) &&
+        mounted &&
+        _current &&
+        !_committing &&
+        (leaving || !_busy) &&
         ModalRoute.isCurrentOf(context) == true;
   }
 
   Future<void> _leave() async {
     if (_committing || ModalRoute.isCurrentOf(context) != true) return;
-    if (_current && (_dirty || _drafts.isNotEmpty) &&
-        !await _discard(leaving: true)) return;
+    if (_current &&
+        (_dirty || _drafts.isNotEmpty) &&
+        !await _discard(leaving: true)) {
+      return;
+    }
     if (mounted) Navigator.pop(context);
   }
 
   Future<void> _retry() async {
     if (_busy || !_current) return;
     _remember();
-    if ((_error == ProviderLinkIssue.stale || _error == ProviderLinkIssue.invalid) &&
+    if ((_error == ProviderLinkIssue.stale ||
+            _error == ProviderLinkIssue.invalid) &&
         _drafts.containsKey(_start)) {
       if (!await _discard()) return;
       _drafts.remove(_start);
@@ -171,7 +184,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         start: start,
         choices: choices,
       );
-      if (!_current) return;
+      if (!mounted || !_current) return;
       if (widget.providerBookId != plan.providerBookId) {
         throw const ProviderLinkFailure(ProviderLinkIssue.stale);
       }
@@ -184,7 +197,9 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       for (final row in plan.rows) {
         final target = row.targetIndex;
         if (target != null &&
-            (target < 0 || target >= chapters.length || !chapters[target].available)) {
+            (target < 0 ||
+                target >= chapters.length ||
+                !chapters[target].available)) {
           throw const ProviderLinkFailure(ProviderLinkIssue.stale);
         }
       }
@@ -214,19 +229,24 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         if (previous.providerTitle != plan.providerTitle ||
             previous.nextStart != plan.nextStart ||
             previous.rows.length != plan.rows.length ||
-            plan.rows.any((row) => prior[row.index]?.title != row.title ||
-                (row.targetIndex != null &&
-                    (row.targetIndex! >= _chapters.length ||
-                     _chapters[row.targetIndex!].title != chapters[row.targetIndex!].title)))) {
+            plan.rows.any(
+              (row) =>
+                  prior[row.index]?.title != row.title ||
+                  (row.targetIndex != null &&
+                      (row.targetIndex! >= _chapters.length ||
+                          _chapters[row.targetIndex!].title !=
+                              chapters[row.targetIndex!].title)),
+            )) {
           throw const ProviderLinkFailure(ProviderLinkIssue.stale);
         }
         final count = _selected.length;
         _selected.retainAll({
           for (final row in plan.rows)
-            if (row == prior[row.index] && row.targetIndex != null)
-              row.index,
+            if (row == prior[row.index] && row.targetIndex != null) row.index,
         });
-        if (count != _selected.length) notify(context, context.l10n.bookFlowListChanged);
+        if (count != _selected.length) {
+          notify(context, context.l10n.bookFlowListChanged);
+        }
       }
       _plan = plan;
       _choices = choices;
@@ -234,7 +254,9 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     } catch (error) {
       if (!mounted || !_current) return;
       final issue = ProviderLinkFailure.reason(error);
-      if (_plan != null && _drafts[start] == null && issue != ProviderLinkIssue.stale) {
+      if (_plan != null &&
+          _drafts[start] == null &&
+          issue != ProviderLinkIssue.stale) {
         notify(context, _recoveryIssue(context.l10n, issue));
       } else {
         _error = issue;
@@ -254,9 +276,11 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         );
         if (catalog != null) return catalog.rows;
       } on ChapterFlagsIssue catch (issue) {
-        throw ProviderLinkFailure(issue == ChapterFlagsIssue.stale
-            ? ProviderLinkIssue.stale
-            : ProviderLinkIssue.unavailable);
+        throw ProviderLinkFailure(
+          issue == ChapterFlagsIssue.stale
+              ? ProviderLinkIssue.stale
+              : ProviderLinkIssue.unavailable,
+        );
       }
     }
     if (!_current) throw const ProviderLinkFailure(ProviderLinkIssue.stale);
@@ -264,8 +288,12 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   }
 
   Future<void> _choose(MigrationRow row) async {
-    if (_busy || !_current || row.reason == 'protected' ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        !_current ||
+        row.reason == 'protected' ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final plan = _plan;
     final selected = await sheet<int>(
       context,
@@ -278,8 +306,14 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
         },
       ),
     );
-    if (selected == null || !_current || _busy || plan != _plan ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted ||
+        selected == null ||
+        !_current ||
+        _busy ||
+        plan != _plan ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final choices = Map.of(_choices);
     if (selected == _ProviderChapterPicker.automatic) {
       if (!choices.containsKey(row.index)) return;
@@ -299,7 +333,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     List<MigrationRow> selected,
   ) async {
     if (selected.length == plan.matched &&
-        plan.rows.where((row) => row.targetIndex != null).length == selected.length) {
+        plan.rows.where((row) => row.targetIndex != null).length ==
+            selected.length) {
       return plan;
     }
     final subset = await widget.repository.previewRecovery(
@@ -325,13 +360,14 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     }
     // A fresh subset receipt can refer to a different edition at the same
     // indices. MigrationRow contains only the original chapter title.
-    if (!_current || ModalRoute.isCurrentOf(context) != true) {
+    if (!mounted || !_current || ModalRoute.isCurrentOf(context) != true) {
       throw const ProviderLinkFailure(ProviderLinkIssue.stale);
     }
     final chapters = await _providerHeadings(subset.providerBookId);
     for (final row in selected) {
       final index = row.targetIndex!;
-      if (index >= chapters.length || !chapters[index].available ||
+      if (index >= chapters.length ||
+          !chapters[index].available ||
           chapters[index].title != _chapters[index].title) {
         throw const ProviderLinkFailure(ProviderLinkIssue.stale);
       }
@@ -344,7 +380,8 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     final pattern = _search.pattern;
     return pattern != null &&
         (pattern.hasMatch(row.title) ||
-            (row.targetIndex != null && pattern.hasMatch(_chapters[row.targetIndex!].title)));
+            (row.targetIndex != null &&
+                pattern.hasMatch(_chapters[row.targetIndex!].title)));
   }
 
   void _clearSearch() => setState(() {
@@ -352,14 +389,24 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     _search = ChapterSearch('');
   });
 
-  Future<void> _advance(ProviderRecoveryPlan plan, {required bool apply}) async {
-    if (_busy || !_current || plan != _plan ||
-        ModalRoute.isCurrentOf(context) != true) return;
+  Future<void> _advance(
+    ProviderRecoveryPlan plan, {
+    required bool apply,
+  }) async {
+    if (_busy ||
+        !_current ||
+        plan != _plan ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     if (apply) {
       final selected = [
         for (final row in plan.rows)
-          if (row.targetIndex != null && row.reason != 'protected' &&
-              _selected.contains(row.index) && _visible(row)) row,
+          if (row.targetIndex != null &&
+              row.reason != 'protected' &&
+              _selected.contains(row.index) &&
+              _visible(row))
+            row,
       ];
       if (selected.isEmpty || selected.length != _selected.length) return;
       final ProviderRecoveryPlan reviewed;
@@ -367,7 +414,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       try {
         reviewed = await _selectedPlan(plan, selected);
       } catch (error) {
-        if (!_current) return;
+        if (!mounted || !_current) return;
         final issue = ProviderLinkFailure.reason(error);
         if (issue == ProviderLinkIssue.limit) {
           notify(context, _recoveryIssue(context.l10n, issue));
@@ -380,22 +427,35 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       } finally {
         if (mounted) setState(() => _busy = false);
       }
-      if (!_current || _plan != plan ||
-          ModalRoute.isCurrentOf(context) != true) return;
+      if (!mounted ||
+          !_current ||
+          _plan != plan ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
       final s = context.l10n;
       final approved = await confirmReaderAction(
         context,
         s.providerRecover,
         [
           s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
-          s.bookFlowCopyFrom(s.bookFlowLibraryBook(plan.providerBookId, plan.providerTitle)),
-          s.providerRecoverCount(selected.length, plan.rows.length - selected.length),
-          if (_choices.entries.any((e) => e.value != null && !_selected.contains(e.key)))
+          s.bookFlowCopyFrom(
+            s.bookFlowLibraryBook(plan.providerBookId, plan.providerTitle),
+          ),
+          s.providerRecoverCount(
+            selected.length,
+            plan.rows.length - selected.length,
+          ),
+          if (_choices.entries.any(
+            (e) => e.value != null && !_selected.contains(e.key),
+          ))
             s.bookFlowUncheckedRecovery,
           for (final row in selected)
             s.bookFlowChapterPair(
-              row.index + 1, row.title,
-              row.targetIndex! + 1, _chapters[row.targetIndex!].title,
+              row.index + 1,
+              row.title,
+              row.targetIndex! + 1,
+              _chapters[row.targetIndex!].title,
             ),
           s.providerRecoverHint,
           s.providerRecoverMixed,
@@ -408,7 +468,9 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
           _busy ||
           _plan != plan ||
           selected.length != _selected.length ||
-          !selected.every((row) => _selected.contains(row.index) && _visible(row)) ||
+          !selected.every(
+            (row) => _selected.contains(row.index) && _visible(row),
+          ) ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -496,7 +558,11 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                           s.providerRecoverUnavailable,
                       ].join('\n\n'),
                       action: FilledButton(
-                        onPressed: _busy ? null : _current ? _retry : _leave,
+                        onPressed: _busy
+                            ? null
+                            : _current
+                            ? _retry
+                            : _leave,
                         child: Text(_current ? s.refresh : s.close),
                       ),
                     )
@@ -513,7 +579,9 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
   Widget _review(BuildContext context, ProviderRecoveryPlan plan) {
     final s = context.l10n;
     final type = Theme.of(context).textTheme;
-    final rows = _search.term.isEmpty ? plan.rows : plan.rows.where(_visible).toList();
+    final rows = _search.term.isEmpty
+        ? plan.rows
+        : plan.rows.where(_visible).toList();
     final eligible = {
       for (final row in rows)
         if (row.targetIndex != null && row.reason != 'protected') row.index,
@@ -533,12 +601,20 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
+                      s.bookFlowLibraryBook(
+                        widget.owner.book.id,
+                        widget.owner.book.title,
+                      ),
                       style: type.titleLarge,
                     ),
                     const SizedBox(height: Space.sm),
                     Text(
-                      s.bookFlowCopyFrom(s.bookFlowLibraryBook(plan.providerBookId, plan.providerTitle)),
+                      s.bookFlowCopyFrom(
+                        s.bookFlowLibraryBook(
+                          plan.providerBookId,
+                          plan.providerTitle,
+                        ),
+                      ),
                       style: type.titleMedium,
                     ),
                     Text(_summary(s, widget.edition)),
@@ -553,7 +629,10 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                       Text(s.providerRecoverMixed, style: type.bodySmall),
                       const SizedBox(height: Space.md),
                       Text(
-                        s.bookFlowRecoveryRange(plan.rows.first.index + 1, plan.rows.last.index + 1),
+                        s.bookFlowRecoveryRange(
+                          plan.rows.first.index + 1,
+                          plan.rows.last.index + 1,
+                        ),
                         style: type.titleMedium,
                       ),
                       TextField(
@@ -563,17 +642,25 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                           labelText: s.bookFlowSearchBatch,
                           hintText: s.bookFlowChapterSearchHint,
                           prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _query.text.isEmpty ? null : IconButton(
-                            tooltip: s.clearSearch,
-                            icon: const Icon(Icons.clear),
-                            onPressed: _busy ? null : _clearSearch,
-                          ),
+                          suffixIcon: _query.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: s.clearSearch,
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: _busy ? null : _clearSearch,
+                                ),
                         ),
-                        onChanged: (value) => setState(() => _search = ChapterSearch(value)),
+                        onChanged: (value) =>
+                            setState(() => _search = ChapterSearch(value)),
                       ),
-                      Text(rows.isEmpty
-                          ? s.noMatchesFound
-                          : s.bookFlowVisibleCount(rows.length, plan.rows.length)),
+                      Text(
+                        rows.isEmpty
+                            ? s.noMatchesFound
+                            : s.bookFlowVisibleCount(
+                                rows.length,
+                                plan.rows.length,
+                              ),
+                      ),
                     ],
                     const SizedBox(height: Space.md),
                     if (eligible.isNotEmpty)
@@ -582,13 +669,15 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                         controlAffinity: ListTileControlAffinity.leading,
                         title: Text(s.bookFlowSelectMatches(eligible.length)),
                         value: _selected.containsAll(eligible),
-                        onChanged: _busy ? null : (value) => setState(() {
-                          if (value == true) {
-                            _selected.addAll(eligible);
-                          } else {
-                            _selected.removeAll(eligible);
-                          }
-                        }),
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() {
+                                if (value == true) {
+                                  _selected.addAll(eligible);
+                                } else {
+                                  _selected.removeAll(eligible);
+                                }
+                              }),
                       ),
                   ],
                 );
@@ -600,7 +689,10 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                     if (plan.rows.isNotEmpty) ...[
                       const Divider(),
                       Text(
-                        s.providerRecoverCount(_selected.length, plan.rows.length - _selected.length),
+                        s.providerRecoverCount(
+                          _selected.length,
+                          plan.rows.length - _selected.length,
+                        ),
                         style: type.titleMedium,
                       ),
                       const SizedBox(height: Space.md),
@@ -619,7 +711,9 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                       ),
                     if (plan.nextStart == null)
                       TextButton(
-                        onPressed: _busy ? null : () => _advance(plan, apply: false),
+                        onPressed: _busy
+                            ? null
+                            : () => _advance(plan, apply: false),
                         child: Text(
                           _drafts.isNotEmpty
                               ? s.bookFlowRestoreChoice
@@ -640,30 +734,39 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                 leading: target == null || protected
                     ? null
                     : Checkbox(
-                        semanticLabel: s.healthChapterTitle(row.index + 1, row.title),
+                        semanticLabel: s.healthChapterTitle(
+                          row.index + 1,
+                          row.title,
+                        ),
                         value: _selected.contains(row.index),
-                        onChanged: _busy ? null : (value) => setState(() {
-                          if (value == true) {
-                            _selected.add(row.index);
-                          } else {
-                            _selected.remove(row.index);
-                          }
-                        }),
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() {
+                                if (value == true) {
+                                  _selected.add(row.index);
+                                } else {
+                                  _selected.remove(row.index);
+                                }
+                              }),
                       ),
                 title: Text(s.healthChapterTitle(row.index + 1, row.title)),
-                subtitle: Text([
-                  if (target != null)
-                    s.migrationMatched([
-                      s.formatNumber(target + 1),
-                      _chapters[target].title,
-                    ].join(' · ')),
+                subtitle: Text(
                   [
-                    _recoveryReason(s, row.reason),
-                    if (row.wasRead) s.read,
-                    if (row.bookmarked) s.bookmarked,
-                    if (row.notes > 0) s.migrationNotes(row.notes),
-                  ].join(' · '),
-                ].join('\n')),
+                    if (target != null)
+                      s.migrationMatched(
+                        [
+                          s.formatNumber(target + 1),
+                          _chapters[target].title,
+                        ].join(' · '),
+                      ),
+                    [
+                      _recoveryReason(s, row.reason),
+                      if (row.wasRead) s.read,
+                      if (row.bookmarked) s.bookmarked,
+                      if (row.notes > 0) s.migrationNotes(row.notes),
+                    ].join(' · '),
+                  ].join('\n'),
+                ),
                 trailing: Icon(
                   protected
                       ? Icons.lock_outline
@@ -699,8 +802,14 @@ class _ProviderChapterPicker extends StatefulWidget {
 
 class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
   final _query = TextEditingController();
-  late final _indices = List<int>.generate(widget.chapters.length, (i) => i, growable: false);
-  late final _downloaded = _indices.where((i) => widget.chapters[i].available).toList();
+  late final _indices = List<int>.generate(
+    widget.chapters.length,
+    (i) => i,
+    growable: false,
+  );
+  late final _downloaded = _indices
+      .where((i) => widget.chapters[i].available)
+      .toList();
   bool _onlyDownloaded = false;
   Timer? _timer;
   var _search = ChapterSearch('');
@@ -744,7 +853,10 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
                 target == null
                     ? s.healthChapterTitle(row.index + 1, row.title)
                     : s.bookFlowChapterPair(
-                        row.index + 1, row.title, target + 1, widget.chapters[target].title,
+                        row.index + 1,
+                        row.title,
+                        target + 1,
+                        widget.chapters[target].title,
                       ),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -755,14 +867,16 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
                   labelText: s.searchChapters,
                   hintText: s.bookFlowChapterSearchHint,
                   prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _query.text.isEmpty ? null : IconButton(
-                    tooltip: s.clearSearch,
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _query.clear();
-                      _filter('');
-                    },
-                  ),
+                  suffixIcon: _query.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: s.clearSearch,
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _query.clear();
+                            _filter('');
+                          },
+                        ),
                 ),
                 onChanged: _filter,
               ),
@@ -770,14 +884,17 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
                 FilterChip(
                   label: Text(s.downloadedChapters),
                   selected: _onlyDownloaded,
-                  onSelected: (value) => setState(() => _onlyDownloaded = value),
+                  onSelected: (value) =>
+                      setState(() => _onlyDownloaded = value),
                 ),
               if (_timer != null)
                 const LinearProgressIndicator()
               else
-                Text(indices.isEmpty
-                    ? s.noMatchesFound
-                    : s.bookFlowVisibleCount(indices.length, _indices.length)),
+                Text(
+                  indices.isEmpty
+                      ? s.noMatchesFound
+                      : s.bookFlowVisibleCount(indices.length, _indices.length),
+                ),
             ],
           );
         }
@@ -785,7 +902,8 @@ class _ProviderChapterPickerState extends State<_ProviderChapterPicker> {
           return ListTile(
             title: Text(s.migrationAutomatic),
             leading: const Icon(Icons.auto_fix_high),
-            onTap: () => Navigator.pop(context, _ProviderChapterPicker.automatic),
+            onTap: () =>
+                Navigator.pop(context, _ProviderChapterPicker.automatic),
           );
         }
         if (index == 2) {

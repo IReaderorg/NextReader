@@ -12,7 +12,7 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 680));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    ChapterView? result;
+    ChapterViewChoice? result;
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -41,9 +41,10 @@ void main() {
     await press(tester, find.text('Display'));
     await press(tester, find.text('Chapter Number'));
     await press(tester, find.text('Done'));
-    expect(result!.filters, {ChapterFilter.unread: true});
-    expect(result!.descending, isTrue);
-    expect(result!.numbersOnly, isTrue);
+    expect(result!.action, ChapterViewAction.apply);
+    expect(result!.view.filters, {ChapterFilter.unread: true});
+    expect(result!.view.descending, isTrue);
+    expect(result!.view.numbersOnly, isTrue);
     expect(tester.takeException(), isNull);
   });
 

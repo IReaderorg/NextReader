@@ -69,12 +69,19 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
     if (!mounted || !widget.current()) return;
     final route = ModalRoute.of(context);
     if (route?.isCurrent != true) return;
-    if (broad == null ? _request > 0 && !_failed : !_hasExact || broad == _broad) return;
+    if (broad == null
+        ? _request > 0 && !_failed
+        : !_hasExact || broad == _broad) {
+      return;
+    }
     final author = widget.original.author.trim();
     if (author.isEmpty) return;
     final library = widget.library;
     final request = ++_request;
-    bool current() => mounted && request == _request && route?.isActive == true &&
+    bool current() =>
+        mounted &&
+        request == _request &&
+        route?.isActive == true &&
         widget.current();
     if (request > 1) {
       _pages?.dispose();
@@ -112,11 +119,13 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
           _hasExact = true;
         }
       }
-      final result = exact ?? await library.queryShelf(
-        widget.original.archived ? ShelfView().archive : ShelfView(),
-        search: author,
-        limit: ShelfPages.size,
-      );
+      final result =
+          exact ??
+          await library.queryShelf(
+            widget.original.archived ? ShelfView().archive : ShelfView(),
+            search: author,
+            limit: ShelfPages.size,
+          );
       if (!current()) return;
       // ShelfPages validates subsequent windows against these same IDs.
       if (result.items.length > result.ids.length) throw const StaleShelf();
@@ -126,14 +135,16 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
       // Exact snapshots already exclude this ID. Broad snapshots must
       // retain their original page boundaries when skipping it.
       _self = _broad ? result.ids.indexOf(widget.original.id) : -1;
-      setState(() => _pages = ShelfPages(
-        result,
-        load: (ids) async {
-          if (!current()) throw const StaleShelf();
-          return library.shelfPage(ids);
-        },
-        failed: failed,
-      ));
+      setState(
+        () => _pages = ShelfPages(
+          result,
+          load: (ids) async {
+            if (!current()) throw const StaleShelf();
+            return library.shelfPage(ids);
+          },
+          failed: failed,
+        ),
+      );
     } catch (error) {
       failed(error);
     }
@@ -142,12 +153,20 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
   Widget _item(ShelfPages pages, int index) {
     final id = pages.snapshot.ids[index];
     Widget tile(Book book) => ListTile(
-      title: MetadataLabel(context.l10n.bookFlowLibraryBook(id, book.title), maxLines: 2),
-      subtitle: book.author.trim().isEmpty ? null : MetadataLabel(book.author, maxLines: 2),
+      title: MetadataLabel(
+        context.l10n.bookFlowLibraryBook(id, book.title),
+        maxLines: 2,
+      ),
+      subtitle: book.author.trim().isEmpty
+          ? null
+          : MetadataLabel(book.author, maxLines: 2),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () {
-        if (mounted && widget.current() && identical(_pages, pages) &&
-            book.id == id && ModalRoute.of(context)?.isCurrent == true) {
+        if (mounted &&
+            widget.current() &&
+            identical(_pages, pages) &&
+            book.id == id &&
+            ModalRoute.of(context)?.isCurrent == true) {
           Navigator.pop(context, id);
         }
       },
@@ -171,12 +190,17 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
       builder: (context, _) {
         final s = context.l10n;
         if (security?.sealed == true || !widget.current()) {
-          return TextButton(onPressed: () => Navigator.pop(context), child: Text(s.close));
+          return TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.close),
+          );
         }
         final pages = _pages;
         final request = _request;
         final self = _self;
-        final count = pages == null ? 0 : pages.snapshot.ids.length - (_self < 0 ? 0 : 1);
+        final count = pages == null
+            ? 0
+            : pages.snapshot.ids.length - (_self < 0 ? 0 : 1);
         return ListView.builder(
           controller: _scroll,
           padding: Space.sheet,
@@ -185,41 +209,57 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
           itemBuilder: (context, i) {
             if (i > 0) {
               final index = i - 1;
-              return _item(pages!, self >= 0 && index >= self ? index + 1 : index);
+              return _item(
+                pages!,
+                self >= 0 && index >= self ? index + 1 : index,
+              );
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(
-                      widget.original.archived ? s.organizeArchive : s.shelfSearch,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    )),
+                    Expanded(
+                      child: Text(
+                        widget.original.archived
+                            ? s.organizeArchive
+                            : s.shelfSearch,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
                     IconButton(
                       tooltip: s.copy,
                       onPressed: () {
-                        if (widget.current()) copyText(context, widget.original.author);
+                        if (widget.current()) {
+                          copyText(context, widget.original.author);
+                        }
                       },
                       icon: const Icon(Icons.copy_outlined),
                     ),
                     const CloseButton(),
                   ],
                 ),
-                SelectableText(widget.original.author, style: Theme.of(context).textTheme.titleMedium),
+                SelectableText(
+                  widget.original.author,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: Space.sm),
                 if (_hasExact)
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     title: Text(s.bookFlowAuthorBroaden),
-                    subtitle: Text(_broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor),
+                    subtitle: Text(
+                      _broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor,
+                    ),
                     value: _broad,
                     onChanged: (value) {
                       if (request == _request) unawaited(_search(broad: value));
                     },
                   )
                 else
-                  Text(_broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor),
+                  Text(
+                    _broad ? s.bookFlowAuthorMatches : s.bookFlowExactAuthor,
+                  ),
                 const SizedBox(height: Space.md),
                 if (_failed)
                   ListTile(
@@ -236,7 +276,11 @@ class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
                 else
                   Semantics(
                     liveRegion: true,
-                    child: Text(count == 0 ? s.noMatchesFound : s.settingsResultCount(count)),
+                    child: Text(
+                      count == 0
+                          ? s.noMatchesFound
+                          : s.settingsResultCount(count),
+                    ),
                   ),
               ],
             );
@@ -284,8 +328,12 @@ class SimilarTitles extends StatelessWidget {
       service.library is SimilarCatalog;
 
   Future<void> _review(BuildContext context, [Book? suggestion]) async {
-    if (!enabled || !_canSearch || SecurityScope.maybeOf(context)?.sealed == true ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+    if (!enabled ||
+        !_canSearch ||
+        SecurityScope.maybeOf(context)?.sealed == true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     final options = settings.similarTitles;
     await Navigator.push<void>(
       context,
@@ -315,7 +363,9 @@ class SimilarTitles extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
-          !explore && originalUrl == null && options.match == SimilarMatch.genre &&
+          !explore &&
+                  originalUrl == null &&
+                  options.match == SimilarMatch.genre &&
                   genres?.isNotEmpty == true
               ? strings.bookFlowLibraryGenres
               : strings.similarTitle,
@@ -327,8 +377,16 @@ class SimilarTitles extends StatelessWidget {
           Text(strings.similarNoGenre)
         else
           _Suggestions(
-            key: ValueKey((service, bookId, title, sourceId, genres, options,
-                security?.coverSession, security?.session.adultLocked)),
+            key: ValueKey((
+              service,
+              bookId,
+              title,
+              sourceId,
+              genres,
+              options,
+              security?.coverSession,
+              security?.session.adultLocked,
+            )),
             page: this,
             options: options,
           ),
@@ -391,8 +449,12 @@ class _SuggestionsState extends State<_Suggestions> {
     final page = widget.page;
     final service = page.service;
     final options = widget.options;
-    bool current() => mounted && request == _revision && _security?.sealed != true &&
-        options.enabled && (page.explore || !options.exploreOnly) &&
+    bool current() =>
+        mounted &&
+        request == _revision &&
+        _security?.sealed != true &&
+        options.enabled &&
+        (page.explore || !options.exploreOnly) &&
         identical(options, page.settings.similarTitles);
     if (!current()) return const [];
     await service.registry.load();
@@ -415,7 +477,10 @@ class _SuggestionsState extends State<_Suggestions> {
     final books = await library.shelfPage(ids);
     if (!current()) return const [];
     final requested = ids.toSet()..remove(page.bookId);
-    return [for (final book in books) if (requested.remove(book.id)) book];
+    return [
+      for (final book in books)
+        if (requested.remove(book.id)) book,
+    ];
   }
 
   bool _visible(Book book) {
@@ -423,7 +488,8 @@ class _SuggestionsState extends State<_Suggestions> {
     if (_security?.sealed == true) return false;
     if (id == null) return true;
     final source = widget.page.service.registry.find(id);
-    return source != null && source.enabled &&
+    return source != null &&
+        source.enabled &&
         (!source.source.adult || _security?.session.adultLocked != true);
   }
 
@@ -479,45 +545,54 @@ class _SuggestionsState extends State<_Suggestions> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                  ListTile(
-                    contentPadding: const EdgeInsets.all(Space.sm),
-                    title: Text(
-                      book.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      [
-                        if (book.author.isNotEmpty) book.author,
-                        if (book.sourceId case final id?)
-                          widget.page.service.registry.find(id)?.source.name ??
-                              strings.bookLocal
-                        else
-                          strings.bookLocal,
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Icon(Icons.library_books_outlined,
-                        semanticLabel: strings.inLibrary),
-                    onTap: widget.page.enabled && !_opening
-                        ? () {
-                            if (revision == _revision) unawaited(_open(book));
-                          }
-                        : null,
-                  ),
-                  if (widget.page._canSearch)
-                    TextButton.icon(
-                      icon: const Icon(Icons.travel_explore_outlined),
-                      label: Text(strings.similarOnline),
-                      onPressed: !widget.page.enabled || _opening
-                          ? null
-                          : () {
-                              if (revision == _revision && _visible(book)) {
-                                unawaited(widget.page._review(context, book));
+                      ListTile(
+                        contentPadding: const EdgeInsets.all(Space.sm),
+                        title: Text(
+                          book.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            if (book.author.isNotEmpty) book.author,
+                            if (book.sourceId case final id?)
+                              widget.page.service.registry
+                                      .find(id)
+                                      ?.source
+                                      .name ??
+                                  strings.bookLocal
+                            else
+                              strings.bookLocal,
+                          ].join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Icon(
+                          Icons.library_books_outlined,
+                          semanticLabel: strings.inLibrary,
+                        ),
+                        onTap: widget.page.enabled && !_opening
+                            ? () {
+                                if (revision == _revision) {
+                                  unawaited(_open(book));
+                                }
                               }
-                            },
-                    ),
+                            : null,
+                      ),
+                      if (widget.page._canSearch)
+                        TextButton.icon(
+                          icon: const Icon(Icons.travel_explore_outlined),
+                          label: Text(strings.similarOnline),
+                          onPressed: !widget.page.enabled || _opening
+                              ? null
+                              : () {
+                                  if (revision == _revision && _visible(book)) {
+                                    unawaited(
+                                      widget.page._review(context, book),
+                                    );
+                                  }
+                                },
+                        ),
                     ],
                   ),
                 ),

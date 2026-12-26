@@ -30,8 +30,12 @@ class _EditionEditorState extends State<_EditionEditor> {
   late final _language = TextEditingController(
     text: widget.original?.language ?? _owner.sourceLanguage,
   );
-  late final _group = TextEditingController(text: widget.original?.translationGroup);
-  late final _kind = TextEditingController(text: widget.original?.kind ?? 'novel');
+  late final _group = TextEditingController(
+    text: widget.original?.translationGroup,
+  );
+  late final _kind = TextEditingController(
+    text: widget.original?.kind ?? 'novel',
+  );
   late final _aliases = <String>[...?widget.original?.aliases];
   late final _ids = <ProviderIdentifier>[...?widget.original?.externalIds];
   late bool _preferred = widget.original?.preferred ?? false;
@@ -100,11 +104,18 @@ class _EditionEditorState extends State<_EditionEditor> {
         selected: _books[_localId] ?? (_localId == _owner.id ? _owner : null),
       ),
     );
-    if (chosen == null || !mounted || !_local || _busy ||
+    if (chosen == null ||
+        !mounted ||
+        !_local ||
+        _busy ||
         ModalRoute.isCurrentOf(context) != true ||
         !identical(security, SecurityScope.maybeOf(context)) ||
-        security?.sealed == true || security?.coverSession != session) return;
-    if (chosen.id == _localId && (_books.containsKey(_localId) || _localId == _owner.id)) {
+        security?.sealed == true ||
+        security?.coverSession != session) {
+      return;
+    }
+    if (chosen.id == _localId &&
+        (_books.containsKey(_localId) || _localId == _owner.id)) {
       return;
     }
     _edit(() {
@@ -157,7 +168,8 @@ class _EditionEditorState extends State<_EditionEditor> {
             _customKind = !kinds.containsKey(details.kind);
           }),
         ),
-      if (language != null && _language.text.toLowerCase() != language.toLowerCase())
+      if (language != null &&
+          _language.text.toLowerCase() != language.toLowerCase())
         _HintChoice(
           label: s.language,
           value: language,
@@ -412,7 +424,9 @@ class _EditionEditorState extends State<_EditionEditor> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.original == null ? s.providerAddEdition : s.providerEditEdition,
+            widget.original == null
+                ? s.providerAddEdition
+                : s.providerEditEdition,
           ),
         ),
         body: SafeArea(
@@ -427,7 +441,10 @@ class _EditionEditorState extends State<_EditionEditor> {
                   children: [
                     SegmentedButton<bool>(
                       segments: [
-                        ButtonSegment(value: true, label: Text(s.providerLocalBook)),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(s.providerLocalBook),
+                        ),
                         ButtonSegment(value: false, label: Text(s.source)),
                       ],
                       selected: {_local},
@@ -438,10 +455,13 @@ class _EditionEditorState extends State<_EditionEditor> {
                     if (_local)
                       ActionTile(
                         icon: Icons.library_books_outlined,
-                        title: _books[_localId]?.title ?? s.shelfBookMissing(_localId),
+                        title:
+                            _books[_localId]?.title ??
+                            s.shelfBookMissing(_localId),
                         subtitle: [
                           '#${s.formatNumber(_localId)}',
-                          if (_books[_localId]?.author case final author? when author.isNotEmpty)
+                          if (_books[_localId]?.author case final author?
+                              when author.isNotEmpty)
                             author,
                         ].join(' · '),
                         onTap: _chooseBook,
@@ -455,7 +475,8 @@ class _EditionEditorState extends State<_EditionEditor> {
                         hint: s.providerAliasHint,
                         url: true,
                       ),
-                      if (widget.owner.repository case final ProviderIdentityRepository hints)
+                      if (widget.owner.repository
+                          case final ProviderIdentityRepository hints)
                         _ProviderHints(
                           repository: hints,
                           registry: _registry,
@@ -463,7 +484,12 @@ class _EditionEditorState extends State<_EditionEditor> {
                           sourceId: _sourceId,
                           builder: _hintChoices,
                         ),
-                      _list(s.providerAliases, _aliases, _alias, _aliases.removeAt),
+                      _list(
+                        s.providerAliases,
+                        _aliases,
+                        _alias,
+                        _aliases.removeAt,
+                      ),
                     ],
                     _field(_title, s.title, 512),
                     const SizedBox(height: Space.md),
@@ -474,8 +500,14 @@ class _EditionEditorState extends State<_EditionEditor> {
                       decoration: InputDecoration(labelText: s.providerKind),
                       items: [
                         for (final entry in kinds.entries)
-                          DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                        DropdownMenuItem(value: '', child: Text(s.readingRuleCustom)),
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text(s.readingRuleCustom),
+                        ),
                       ],
                       onChanged: (kind) {
                         if (kind == null) return;
@@ -486,7 +518,12 @@ class _EditionEditorState extends State<_EditionEditor> {
                       },
                     ),
                     if (custom)
-                      _field(_kind, s.providerKind, 32, hint: s.providerKindHint),
+                      _field(
+                        _kind,
+                        s.providerKind,
+                        32,
+                        hint: s.providerKindHint,
+                      ),
                     _field(_language, s.language, 35),
                     _field(_group, s.providerGroup, 128),
                     SwitchListTile(
@@ -545,10 +582,15 @@ Future<ProviderIdentifier?> _askIdentifier(
               DropdownButtonFormField<String>(
                 initialValue: scheme,
                 isExpanded: true,
-                decoration: InputDecoration(labelText: s.providerIdentifierScheme),
+                decoration: InputDecoration(
+                  labelText: s.providerIdentifierScheme,
+                ),
                 items: [
                   for (final entry in _schemes(s).entries)
-                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(entry.value),
+                    ),
                 ],
                 onChanged: (next) {
                   if (next != null) update(() => scheme = next);
@@ -562,7 +604,9 @@ Future<ProviderIdentifier?> _askIdentifier(
                 autocorrect: false,
                 enableSuggestions: false,
                 textDirection: TextDirection.ltr,
-                textInputAction: lookup ? TextInputAction.search : TextInputAction.done,
+                textInputAction: lookup
+                    ? TextInputAction.search
+                    : TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: s.providerIdentifier,
                   counterText: '',
@@ -625,7 +669,10 @@ class _BookPickerState extends State<_BookPicker> {
   }
 
   Future<_Window> _page(List<int> ids, int start) async {
-    final page = ids.sublist(start, (start + _pageSize).clamp(start, ids.length));
+    final page = ids.sublist(
+      start,
+      (start + _pageSize).clamp(start, ids.length),
+    );
     final books = await widget.library.shelfPage(page);
     if (!listEquals(page, books.map((b) => b.id).toList())) {
       throw const StaleShelf();
@@ -669,7 +716,11 @@ class _BookPickerState extends State<_BookPicker> {
       action: s.imageReaderJump,
       hint: s.imageReaderRange(pages),
       fields: [
-        PromptField('library-page', s.imageReaderNumber, keyboardType: TextInputType.number),
+        PromptField(
+          'library-page',
+          s.imageReaderNumber,
+          keyboardType: TextInputType.number,
+        ),
       ],
       submit: (values) async {
         final number = positiveInteger(values.single);
@@ -703,7 +754,8 @@ class _BookPickerState extends State<_BookPicker> {
           : null;
       final rows = data?.rows ?? const <Book>[];
       final selected = widget.selected;
-      final failed = !pending &&
+      final failed =
+          !pending &&
           snapshot.connectionState == ConnectionState.done &&
           snapshot.hasError;
       final pages = ((data?.ids.length ?? 0) + _pageSize - 1) ~/ _pageSize;
@@ -819,14 +871,17 @@ class _BookPickerState extends State<_BookPicker> {
                 ? const Icon(Icons.check_circle_rounded)
                 : null,
             title: Text(book.title),
-            subtitle: Text([
-              if (book.author.isNotEmpty) book.author,
-              '#${s.formatNumber(book.id)}',
-              if (book.sourceLanguage case final language? when language.isNotEmpty)
-                language,
-              if (book.downloaded case final downloaded?)
-                s.shelfBadge(s.downloadedChapters, downloaded),
-            ].join(' · ')),
+            subtitle: Text(
+              [
+                if (book.author.isNotEmpty) book.author,
+                '#${s.formatNumber(book.id)}',
+                if (book.sourceLanguage case final language?
+                    when language.isNotEmpty)
+                  language,
+                if (book.downloaded case final downloaded?)
+                  s.shelfBadge(s.downloadedChapters, downloaded),
+              ].join(' · '),
+            ),
             onTap: () {
               if (!_current(window)) return;
               Navigator.pop(context, book);

@@ -93,16 +93,24 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   bool _pending = false;
   Set<int>? _selected;
   int _hidden = 0;
-  ({List<ChapterHealthIssue> issues, List<ChapterHealthRepair> repairs})? _review;
+  ({List<ChapterHealthIssue> issues, List<ChapterHealthRepair> repairs})?
+  _review;
   (SecurityController?, int?, int?, bool)? _access;
   int _approval = 0;
 
   bool get _interactive {
-    if (!mounted || _repairing || _pending || widget.onRepair == null ||
-        ModalRoute.of(context)?.isCurrent != true) return false;
+    if (!mounted ||
+        _repairing ||
+        _pending ||
+        widget.onRepair == null ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
     final security = SecurityScope.maybeOf(context);
-    return security?.busy != true && security?.sealed != true &&
-        _access == (security, security?.coverSession, security?.artRevision, false);
+    return security?.busy != true &&
+        security?.sealed != true &&
+        _access ==
+            (security, security?.coverSession, security?.artRevision, false);
   }
 
   void _clearSelection() {
@@ -116,7 +124,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
-    final access = (owner, owner?.coverSession, owner?.artRevision, owner?.sealed == true);
+    final access = (
+      owner,
+      owner?.coverSession,
+      owner?.artRevision,
+      owner?.sealed == true,
+    );
     if (_access != access) {
       _access = access;
       _clearSelection();
@@ -125,8 +138,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
 
   void _toggle(ChapterHealthRepair repair) {
     final selected = _selected;
-    if (selected == null || _review != null || !_interactive ||
-        _eligible[repair.index] != repair) return;
+    if (selected == null ||
+        _review != null ||
+        !_interactive ||
+        _eligible[repair.index] != repair) {
+      return;
+    }
     if (selected.length >= _repairLimit && !selected.contains(repair.index)) {
       notify(context, context.l10n.bookFlowRepairCap(_repairLimit));
       return;
@@ -140,8 +157,13 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   void _reviewSelection() {
     final selected = _selected;
     final report = _report;
-    if (selected == null || selected.isEmpty || report == null ||
-        _review != null || !_interactive) return;
+    if (selected == null ||
+        selected.isEmpty ||
+        report == null ||
+        _review != null ||
+        !_interactive) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     // Resolve the original report order once, including choices outside
     // the current filters. The review stays fixed until the user goes back.
@@ -150,8 +172,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
         if (selected.contains(issue.index)) issue,
     ];
     final repairs = List<ChapterHealthRepair>.unmodifiable([
-      for (final issue in issues)
-        if (_eligible[issue.index] case final repair?) repair,
+      for (final issue in issues) ?_eligible[issue.index],
     ]);
     if (repairs.length != selected.length || issues.length != repairs.length) {
       notify(context, context.l10n.healthRepairChanged);
@@ -191,7 +212,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
         : [
             for (final issue in report.issues)
               if ((_kind == null || issue.kind == _kind) &&
-                  (search.term.isEmpty || issue.index + 1 == number ||
+                  (search.term.isEmpty ||
+                      issue.index + 1 == number ||
                       pattern?.hasMatch(issue.title) == true))
                 issue,
           ];
@@ -308,7 +330,10 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     if (!_interactive || chapters.isEmpty || _report == null) return;
     final repair = widget.onRepair;
     final review = _review;
-    if (repair == null || _selected != null && !identical(review?.repairs, chapters)) return;
+    if (repair == null ||
+        _selected != null && !identical(review?.repairs, chapters)) {
+      return;
+    }
     if (chapters.length > _repairLimit) {
       notify(context, context.l10n.bookFlowRepairCap(_repairLimit));
       return;
@@ -318,8 +343,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final approval = _approval;
     final scope = _scope;
     final route = ModalRoute.of(context);
-    bool current() => _interactive && request == _request && approval == _approval &&
-        identical(scope, _scope) && identical(review?.repairs, _review?.repairs) &&
+    bool current() =>
+        _interactive &&
+        request == _request &&
+        approval == _approval &&
+        identical(scope, _scope) &&
+        identical(review?.repairs, _review?.repairs) &&
         repair == widget.onRepair;
     final single = chapters.length == 1
         ? (review?.issues ?? _visible).firstWhere(
@@ -329,7 +358,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final spans = identical(chapters, _scope) ? _spans : _ranges(chapters);
     DownloadIssue? failure;
     var retry = false;
-    while (current()) {
+    while (mounted && current()) {
       final strings = context.l10n;
       final confirmed = await confirmReaderAction(
         context,
@@ -390,8 +419,11 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final selected = _selected;
     final review = _review;
     final scope = _scope;
-    bool sameScope() => mounted && identical(scope, _scope) &&
-        identical(selected, _selected) && identical(review?.repairs, _review?.repairs);
+    bool sameScope() =>
+        mounted &&
+        identical(scope, _scope) &&
+        identical(selected, _selected) &&
+        identical(review?.repairs, _review?.repairs);
     final repairable = widget.onRepair == null
         ? const <ChapterHealthRepair>[]
         : review?.repairs ?? _scope;
@@ -403,185 +435,219 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
         if (!popped && selected != null) _back();
       },
       child: Padding(
-      padding: Space.sheet,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: CustomScrollView(
-                key: review == null ? PageStorageKey(_request) : ValueKey(review.issues),
-                shrinkWrap: (review?.issues.length ?? report?.issues.length ?? 0) < 20,
-                primary: false,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                review == null
-                                    ? strings.healthTitle
-                                    : strings.bookFlowReviewRepairs(review.issues.length),
-                                style: theme.textTheme.titleLarge,
-                              ),
-                            ),
-                            if (report != null && review == null)
-                              IconButton(
-                                tooltip: strings.healthCheck,
-                                icon: const Icon(Icons.refresh_rounded),
-                                onPressed: _repairing ? null : _scan,
-                              ),
-                            if (report != null && review == null)
-                              IconButton(
-                                tooltip: strings.healthCopy,
-                                icon: const Icon(Icons.copy_rounded),
-                                onPressed: _repairing ? null : () => copyText(
-                                  context,
-                                  strings._summary(report, widget.bookTitle),
+        padding: Space.sheet,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: CustomScrollView(
+                  key: review == null
+                      ? PageStorageKey(_request)
+                      : ValueKey(review.issues),
+                  shrinkWrap:
+                      (review?.issues.length ?? report?.issues.length ?? 0) <
+                      20,
+                  primary: false,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  review == null
+                                      ? strings.healthTitle
+                                      : strings.bookFlowReviewRepairs(
+                                          review.issues.length,
+                                        ),
+                                  style: theme.textTheme.titleLarge,
                                 ),
                               ),
-                          ],
-                        ),
-                        const SizedBox(height: Space.sm),
-                        if (_failed)
-                          Text(strings.healthScanFailed)
-                        else if (report == null) ...[
-                          LinearProgressIndicator(
-                            value: _total == 0 ? null : _done / _total,
+                              if (report != null && review == null)
+                                IconButton(
+                                  tooltip: strings.healthCheck,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  onPressed: _repairing ? null : _scan,
+                                ),
+                              if (report != null && review == null)
+                                IconButton(
+                                  tooltip: strings.healthCopy,
+                                  icon: const Icon(Icons.copy_rounded),
+                                  onPressed: _repairing
+                                      ? null
+                                      : () => copyText(
+                                          context,
+                                          strings._summary(
+                                            report,
+                                            widget.bookTitle,
+                                          ),
+                                        ),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: Space.sm),
-                          Text(
-                            _total == 0
-                                ? strings.healthChecking
-                                : strings.healthProgress(_done, _total),
-                            style: theme.textTheme.bodyMedium,
-                          ),
+                          if (_failed)
+                            Text(strings.healthScanFailed)
+                          else if (report == null) ...[
+                            LinearProgressIndicator(
+                              value: _total == 0 ? null : _done / _total,
+                            ),
+                            const SizedBox(height: Space.sm),
+                            Text(
+                              _total == 0
+                                  ? strings.healthChecking
+                                  : strings.healthProgress(_done, _total),
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  if (report != null)
-                    _ChapterResults(
-                      report: report,
-                      visible: review?.issues ?? _visible,
-                      filters: review == null
-                          ? _filters(context, report, repairable)
-                          : const SizedBox.shrink(),
-                      reviewing: review != null,
-                      selected: selected,
-                      onToggle: !canChoose || review != null ? null : (repair) {
-                        if (sameScope()) _toggle(repair);
-                      },
-                      onOpenChapter: _repairing || _pending || selected != null
-                          ? null
-                          : widget.onOpenChapter,
-                      repairs: selected != null || repairable.length > 1 ? _eligible : const {},
-                      onRepair: !canChoose || selected != null ? null : (chapters) {
-                        if (sameScope()) unawaited(_repair(chapters));
-                      },
-                    ),
-                ],
-              ),
-            ),
-            if (_failed) ...[
-              const SizedBox(height: Space.md),
-              OverflowBar(
-                alignment: MainAxisAlignment.end,
-                spacing: Space.sm,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(strings.close),
-                  ),
-                  FilledButton(
-                    onPressed: () {
-                      if (_failed) _scan();
-                    },
-                    child: Text(strings.retry),
-                  ),
-                ],
-              ),
-            ] else if (report == null) ...[
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  onPressed: () {
-                    _request++;
-                    Navigator.pop(context);
-                  },
-                  child: Text(strings.cancel),
+                    if (report != null)
+                      _ChapterResults(
+                        report: report,
+                        visible: review?.issues ?? _visible,
+                        filters: review == null
+                            ? _filters(context, report, repairable)
+                            : const SizedBox.shrink(),
+                        reviewing: review != null,
+                        selected: selected,
+                        onToggle: !canChoose || review != null
+                            ? null
+                            : (repair) {
+                                if (sameScope()) _toggle(repair);
+                              },
+                        onOpenChapter:
+                            _repairing || _pending || selected != null
+                            ? null
+                            : widget.onOpenChapter,
+                        repairs: selected != null || repairable.length > 1
+                            ? _eligible
+                            : const {},
+                        onRepair: !canChoose || selected != null
+                            ? null
+                            : (chapters) {
+                                if (sameScope()) unawaited(_repair(chapters));
+                              },
+                      ),
+                  ],
                 ),
               ),
-            ] else ...[
-              const SizedBox(height: Space.sm),
-              if (selected != null && review == null && !_pending && _hidden > 0)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(strings.bookFlowHiddenRepairs(_hidden)),
-                ),
-              OverflowBar(
-                alignment: MainAxisAlignment.end,
-                spacing: Space.sm,
-                children: [
-                  if (selected == null) ...[
+              if (_failed) ...[
+                const SizedBox(height: Space.md),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  spacing: Space.sm,
+                  children: [
                     TextButton(
-                      onPressed: _repairing ? null : () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(context),
                       child: Text(strings.close),
                     ),
-                    if (widget.onRepair != null && _eligible.length > 1 && repairable.isNotEmpty)
-                      IconButton(
-                        tooltip: strings.selectChapters,
-                        icon: const Icon(Icons.checklist_rounded),
-                        onPressed: !canChoose ? null : () {
-                          if (_interactive && _selected == null && identical(report, _report)) {
-                            setState(() => _selected = <int>{});
-                          }
-                        },
-                      ),
-                  ] else if (review == null) ...[
-                    IconButton(
-                      tooltip: strings.catalogCancelSelection,
-                      icon: const Icon(Icons.close),
-                      onPressed: _back,
-                    ),
                     FilledButton(
-                      onPressed: canChoose && selected.isNotEmpty ? () {
-                        if (sameScope()) _reviewSelection();
-                      } : null,
-                      child: Text(strings.bookFlowReviewRepairs(selected.length)),
+                      onPressed: () {
+                        if (_failed) _scan();
+                      },
+                      child: Text(strings.retry),
                     ),
-                  ] else
-                    TextButton(
-                      onPressed: _repairing ? null : _back,
-                      child: Text(strings.back),
-                    ),
-                  if ((selected == null || review != null) && repairable.isNotEmpty)
-                    FilledButton.icon(
-                      onPressed: !canChoose
-                          ? null
-                          : () {
-                              if (sameScope()) unawaited(_repair(repairable));
-                            },
-                      icon: const Icon(Icons.download_outlined),
-                      label: Text(
-                        _repairing
-                            ? strings.healthRepairing
-                            : strings.healthRepair(repairable.length),
+                  ],
+                ),
+              ] else if (report == null) ...[
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: () {
+                      _request++;
+                      Navigator.pop(context);
+                    },
+                    child: Text(strings.cancel),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: Space.sm),
+                if (selected != null &&
+                    review == null &&
+                    !_pending &&
+                    _hidden > 0)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(strings.bookFlowHiddenRepairs(_hidden)),
+                  ),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  spacing: Space.sm,
+                  children: [
+                    if (selected == null) ...[
+                      TextButton(
+                        onPressed: _repairing
+                            ? null
+                            : () => Navigator.pop(context),
+                        child: Text(strings.close),
                       ),
-                    ),
-                ],
-              ),
+                      if (widget.onRepair != null &&
+                          _eligible.length > 1 &&
+                          repairable.isNotEmpty)
+                        IconButton(
+                          tooltip: strings.selectChapters,
+                          icon: const Icon(Icons.checklist_rounded),
+                          onPressed: !canChoose
+                              ? null
+                              : () {
+                                  if (_interactive &&
+                                      _selected == null &&
+                                      identical(report, _report)) {
+                                    setState(() => _selected = <int>{});
+                                  }
+                                },
+                        ),
+                    ] else if (review == null) ...[
+                      IconButton(
+                        tooltip: strings.catalogCancelSelection,
+                        icon: const Icon(Icons.close),
+                        onPressed: _back,
+                      ),
+                      FilledButton(
+                        onPressed: canChoose && selected.isNotEmpty
+                            ? () {
+                                if (sameScope()) _reviewSelection();
+                              }
+                            : null,
+                        child: Text(
+                          strings.bookFlowReviewRepairs(selected.length),
+                        ),
+                      ),
+                    ] else
+                      TextButton(
+                        onPressed: _repairing ? null : _back,
+                        child: Text(strings.back),
+                      ),
+                    if ((selected == null || review != null) &&
+                        repairable.isNotEmpty)
+                      FilledButton.icon(
+                        onPressed: !canChoose
+                            ? null
+                            : () {
+                                if (sameScope()) unawaited(_repair(repairable));
+                              },
+                        icon: const Icon(Icons.download_outlined),
+                        label: Text(
+                          _repairing
+                              ? strings.healthRepairing
+                              : strings.healthRepair(repairable.length),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -618,10 +684,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                     : IconButton(
                         tooltip: s.clearSearch,
                         icon: const Icon(Icons.clear_rounded),
-                        onPressed: _repairing ? null : () {
-                          _query.clear();
-                          _filter();
-                        },
+                        onPressed: _repairing
+                            ? null
+                            : () {
+                                _query.clear();
+                                _filter();
+                              },
                       ),
               ),
             ),
@@ -634,10 +702,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                   ChoiceChip(
                     label: Text(s._label(kind)),
                     selected: _kind == kind,
-                    onSelected: _repairing ? null : (selected) {
-                      _kind = selected ? kind : null;
-                      _filter();
-                    },
+                    onSelected: _repairing
+                        ? null
+                        : (selected) {
+                            _kind = selected ? kind : null;
+                            _filter();
+                          },
                   ),
               ],
             ),
@@ -692,37 +762,38 @@ class _ChapterResults extends StatelessWidget {
     final colors = theme.colorScheme;
     return SliverMainAxisGroup(
       slivers: [
-        if (!reviewing) SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: Space.md),
-            child: Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                _StatBadge(
-                  label: strings.healthHealthy(report.healthyChapters),
-                  color: colors.primaryContainer,
-                  foreground: colors.onPrimaryContainer,
-                ),
-                _StatBadge(
-                  label: strings.healthIssues(report.issues.length),
-                  color: report.isHealthy
-                      ? colors.surfaceContainerHighest
-                      : colors.errorContainer,
-                  foreground: report.isHealthy
-                      ? colors.onSurfaceVariant
-                      : colors.onErrorContainer,
-                ),
-                if (report.missingOffline > 0)
+        if (!reviewing)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: Space.md),
+              child: Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
                   _StatBadge(
-                    label: strings.healthMissing(report.missingOffline),
-                    color: colors.surfaceContainerHighest,
-                    foreground: colors.onSurfaceVariant,
+                    label: strings.healthHealthy(report.healthyChapters),
+                    color: colors.primaryContainer,
+                    foreground: colors.onPrimaryContainer,
                   ),
-              ],
+                  _StatBadge(
+                    label: strings.healthIssues(report.issues.length),
+                    color: report.isHealthy
+                        ? colors.surfaceContainerHighest
+                        : colors.errorContainer,
+                    foreground: report.isHealthy
+                        ? colors.onSurfaceVariant
+                        : colors.onErrorContainer,
+                  ),
+                  if (report.missingOffline > 0)
+                    _StatBadge(
+                      label: strings.healthMissing(report.missingOffline),
+                      color: colors.surfaceContainerHighest,
+                      foreground: colors.onSurfaceVariant,
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
         SliverToBoxAdapter(child: filters),
         if (report.scannedChapters == 0 || report.isHealthy)
           SliverToBoxAdapter(
@@ -754,7 +825,10 @@ class _ChapterResults extends StatelessWidget {
             itemBuilder: (context, i) {
               final issue = visible[i];
               final repair = repairs[issue.index];
-              final title = strings.healthChapterTitle(issue.index + 1, issue.title);
+              final title = strings.healthChapterTitle(
+                issue.index + 1,
+                issue.title,
+              );
               final detail = strings.healthIssue(
                 strings._label(issue.kind),
                 strings._detail(issue),
@@ -764,7 +838,11 @@ class _ChapterResults extends StatelessWidget {
                   key: ValueKey(issue.index),
                   controlAffinity: ListTileControlAffinity.leading,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  title: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Text(detail),
                   value: selected!.contains(issue.index),
                   onChanged: onToggle == null ? null : (_) => onToggle!(repair),
@@ -777,37 +855,44 @@ class _ChapterResults extends StatelessWidget {
                 title: Text(
                   title,
                   maxLines: reviewing ? null : 2,
-                  overflow: reviewing ? TextOverflow.visible : TextOverflow.ellipsis,
+                  overflow: reviewing
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
                 ),
-                subtitle: selected != null ? Text(detail) : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(detail),
-                    Wrap(
-                      spacing: Space.sm,
-                      children: [
-                        TextButton(
-                          onPressed: onOpenChapter == null
-                              ? null
-                              : () {
-                                  if (ModalRoute.isCurrentOf(context) != true) return;
-                                  Navigator.pop(context);
-                                  onOpenChapter!(issue.index);
-                                },
-                          child: Text(strings.open),
-                        ),
-                        if (repair != null)
-                          TextButton.icon(
-                            onPressed: onRepair == null
-                                ? null
-                                : () => onRepair!([repair]),
-                            icon: const Icon(Icons.download_outlined),
-                            label: Text(strings.healthRepair(1)),
+                subtitle: selected != null
+                    ? Text(detail)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(detail),
+                          Wrap(
+                            spacing: Space.sm,
+                            children: [
+                              TextButton(
+                                onPressed: onOpenChapter == null
+                                    ? null
+                                    : () {
+                                        if (ModalRoute.isCurrentOf(context) !=
+                                            true) {
+                                          return;
+                                        }
+                                        Navigator.pop(context);
+                                        onOpenChapter!(issue.index);
+                                      },
+                                child: Text(strings.open),
+                              ),
+                              if (repair != null)
+                                TextButton.icon(
+                                  onPressed: onRepair == null
+                                      ? null
+                                      : () => onRepair!([repair]),
+                                  icon: const Icon(Icons.download_outlined),
+                                  label: Text(strings.healthRepair(1)),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
-                  ],
-                ),
+                        ],
+                      ),
               );
             },
           ),

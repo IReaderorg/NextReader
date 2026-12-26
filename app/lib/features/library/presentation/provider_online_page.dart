@@ -37,12 +37,17 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
   bool get _busy => _cancel != null;
 
   bool get _permitted {
-    if (!mounted || _paused || widget.owner.settings.incognito ||
-        _security?.sealed == true || _security?.coverSession != _session) {
+    if (!mounted ||
+        _paused ||
+        widget.owner.settings.incognito ||
+        _security?.sealed == true ||
+        _security?.coverSession != _session) {
       return false;
     }
     final entry = widget.owner.registry.find(widget.source.id);
-    return entry != null && entry.enabled && !entry.source.extractorOnly &&
+    return entry != null &&
+        entry.enabled &&
+        !entry.source.extractorOnly &&
         identical(entry.source, widget.source);
   }
 
@@ -97,7 +102,9 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
   }
 
   Future<void> _preview(int start, Map<int, int?> choices) async {
-    if (_busy || !_permitted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (_busy || !_permitted || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     final revision = ++_revision;
     final request = widget.repository.previewOnline(
       source: widget.source,
@@ -126,13 +133,20 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
   }
 
   Future<void> _apply(ProviderOnlinePlan plan) async {
-    if (_busy || !_permitted || _selected.isEmpty || !identical(plan, _plan) ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        !_permitted ||
+        _selected.isEmpty ||
+        !identical(plan, _plan) ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final s = context.l10n;
     final selected = [
       for (final row in plan.rows)
-        if (row.targetIndex != null && row.reason != 'protected' &&
-            _selected.contains(row.index)) row.index,
+        if (row.targetIndex != null &&
+            row.reason != 'protected' &&
+            _selected.contains(row.index))
+          row.index,
     ];
     if (selected.length != _selected.length) return;
     final approved = await confirmReaderAction(
@@ -147,17 +161,26 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
         for (final (slot, row) in plan.rows.indexed)
           if (selected.contains(row.index))
             s.bookFlowChapterPair(
-              row.index + 1, row.title,
-              row.targetIndex! + 1, plan.targetTitles[slot],
+              row.index + 1,
+              row.title,
+              row.targetIndex! + 1,
+              plan.targetTitles[slot],
             ),
         s.providerRecoverMixed,
         widget.source.effectiveOrigins.join('\n'),
       ].join('\n\n'),
       action: s.providerOnlineDownload(s.formatNumber(selected.length)),
     );
-    if (!approved || !_permitted || !identical(plan, _plan) ||
-        selected.length != _selected.length || !selected.every(_selected.contains) ||
-        ModalRoute.of(context)?.isCurrent != true || _busy) return;
+    if (!mounted ||
+        !approved ||
+        !_permitted ||
+        !identical(plan, _plan) ||
+        selected.length != _selected.length ||
+        !selected.every(_selected.contains) ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _busy) {
+      return;
+    }
     final revision = ++_revision;
     final refresh = widget.owner.onRecovered;
     final request = plan.apply(selected, () => _current(revision));
@@ -167,7 +190,7 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
     try {
       await request.result;
       refresh?.call();
-      if (!_current(revision)) return;
+      if (!mounted || !_current(revision)) return;
       notify(context, context.l10n.providerRecoverDone(selected.length));
       // Leave remaining gaps available for another explicit selection.
       _selected.clear();
@@ -206,7 +229,9 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
         PromptField(
           'chapter',
           s.providerOnlineTarget(count),
-          initial: row.targetIndex == null ? '' : (row.targetIndex! + 1).toString(),
+          initial: row.targetIndex == null
+              ? ''
+              : (row.targetIndex! + 1).toString(),
           keyboardType: TextInputType.number,
         ),
       ],
@@ -269,9 +294,16 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
     final row = plan.rows[index];
     final selected = _selected.contains(row.index);
     final target = row.targetIndex;
-    final enabled = !_busy && target != null && row.reason != 'protected' &&
+    final enabled =
+        !_busy &&
+        target != null &&
+        row.reason != 'protected' &&
         (selected || _selected.length < 8);
-    final canEdit = !_busy && _selected.isEmpty && row.reason != 'protected' && plan.targetCount > 0;
+    final canEdit =
+        !_busy &&
+        _selected.isEmpty &&
+        row.reason != 'protected' &&
+        plan.targetCount > 0;
     return Row(
       children: [
         Expanded(
@@ -279,21 +311,27 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             title: Text(s.healthChapterTitle(row.index + 1, row.title)),
-            subtitle: Text([
-              if (target != null)
-                s.migrationMatched(s.healthChapterTitle(target + 1, plan.targetTitles[index])),
-              _recoveryReason(s, row.reason),
-            ].join('\n')),
+            subtitle: Text(
+              [
+                if (target != null)
+                  s.migrationMatched(
+                    s.healthChapterTitle(target + 1, plan.targetTitles[index]),
+                  ),
+                _recoveryReason(s, row.reason),
+              ].join('\n'),
+            ),
             value: selected,
-            onChanged: !enabled ? null : (value) => setState(() {
-              if (_busy || !_permitted || !identical(plan, _plan)) return;
-              if (value == true) {
-                if (_selected.length >= 8) return;
-                _selected.add(row.index);
-              } else {
-                _selected.remove(row.index);
-              }
-            }),
+            onChanged: !enabled
+                ? null
+                : (value) => setState(() {
+                    if (_busy || !_permitted || !identical(plan, _plan)) return;
+                    if (value == true) {
+                      if (_selected.length >= 8) return;
+                      _selected.add(row.index);
+                    } else {
+                      _selected.remove(row.index);
+                    }
+                  }),
           ),
         ),
         if (canEdit)
@@ -310,13 +348,19 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final plan = _plan;
-    final error = _sourceIssue?.label(s) ??
+    final error =
+        _sourceIssue?.label(s) ??
         (_issue == null ? null : _recoveryIssue(s, _issue!));
     return Scaffold(
       appBar: AppBar(title: Text(s.providerOnlineTitle)),
       body: SafeArea(
         child: !_permitted
-            ? Center(child: Padding(padding: Space.sheet, child: Text(s.providerRecoverStale)))
+            ? Center(
+                child: Padding(
+                  padding: Space.sheet,
+                  child: Text(s.providerRecoverStale),
+                ),
+              )
             : Column(
                 children: [
                   if (_busy) const LinearProgressIndicator(),
@@ -334,7 +378,12 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (error != null) ...[
-                              Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                              Text(
+                                error,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
                               const SizedBox(height: Space.md),
                             ],
                             if (plan == null && !_busy)
@@ -344,7 +393,8 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
                                 label: Text(s.providerOnlineLoad),
                               ),
                             if (plan?.nextStart case final next?) ...[
-                              if (_selected.isNotEmpty) Text(s.providerOnlineNextHint),
+                              if (_selected.isNotEmpty)
+                                Text(s.providerOnlineNextHint),
                               TextButton(
                                 onPressed: _busy || _selected.isNotEmpty
                                     ? null
@@ -368,9 +418,15 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
                                 child: Text(s.cancel),
                               )
                             : FilledButton.icon(
-                                onPressed: plan == null ? null : () => _apply(plan),
+                                onPressed: plan == null
+                                    ? null
+                                    : () => _apply(plan),
                                 icon: const Icon(Icons.download_outlined),
-                                label: Text(s.providerOnlineDownload(s.formatNumber(_selected.length))),
+                                label: Text(
+                                  s.providerOnlineDownload(
+                                    s.formatNumber(_selected.length),
+                                  ),
+                                ),
                               ),
                       ),
                     ),

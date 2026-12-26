@@ -127,19 +127,6 @@ class _BookBadges extends StatelessWidget {
   final Book book;
   final bool inline;
 
-  // Selection changes rebuild the frame, but not the counts or their labels.
-  // Compare only immutable inputs, never a subtree or an action callback.
-  @override
-  bool operator ==(Object other) =>
-      other is _BookBadges &&
-      identical(other.book, book) &&
-      identical(other.options, options) &&
-      other.inline == inline;
-
-  @override
-  int get hashCode =>
-      Object.hash(identityHashCode(book), identityHashCode(options), inline);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -202,50 +189,54 @@ class _BookBadges extends StatelessWidget {
     );
 
     final items = <Widget>[
-        if (book.pinned)
-          marker(Icons.push_pin, strings.organizePinned, colors.primary),
-        if (options.show(ShelfDisplay.total))
-          count(
-            strings.totalChapters,
-            book.count,
-            inline ? colors.primary : colors.inverseSurface,
-            inline ? colors.onPrimary : colors.onInverseSurface,
-          ),
-        if (options.show(ShelfDisplay.unread) && unread > 0)
-          count(strings.unread, unread, colors.primary, colors.onPrimary),
-        if (options.show(ShelfDisplay.read) && book.count > unread)
-          count(
-            strings.read,
-            book.count - unread,
-            colors.secondary,
-            colors.onSecondary,
-          ),
-        if (options.show(ShelfDisplay.downloaded) && available > 0)
-          count(
-            strings.downloaded,
-            available,
-            colors.tertiary,
-            colors.onTertiary,
-          ),
-        if (book.isLocal && options.show(ShelfDisplay.local))
-          inline
-              ? badge(strings.bookLocal, colors.secondary, colors.onSecondary)
-              : marker(Icons.folder_rounded, strings.bookLocal, colors.secondary),
-        if (book.archived)
-          inline
-              ? badge(strings.organizeArchived, colors.error, colors.onError)
-              : marker(Icons.archive_rounded, strings.organizeArchived, colors.error),
-        if (language != null &&
-            language.isNotEmpty &&
-            options.show(ShelfDisplay.language))
-          badge(
-            language,
-            colors.surfaceContainerHighest,
-            colors.onSurfaceVariant,
-            label: strings.sourceReportLanguage(language),
-          ),
-        if (book.favorite)
-          marker(Icons.favorite_rounded, strings.favorite, colors.primary),
+      if (book.pinned)
+        marker(Icons.push_pin, strings.organizePinned, colors.primary),
+      if (options.show(ShelfDisplay.total))
+        count(
+          strings.totalChapters,
+          book.count,
+          inline ? colors.primary : colors.inverseSurface,
+          inline ? colors.onPrimary : colors.onInverseSurface,
+        ),
+      if (options.show(ShelfDisplay.unread) && unread > 0)
+        count(strings.unread, unread, colors.primary, colors.onPrimary),
+      if (options.show(ShelfDisplay.read) && book.count > unread)
+        count(
+          strings.read,
+          book.count - unread,
+          colors.secondary,
+          colors.onSecondary,
+        ),
+      if (options.show(ShelfDisplay.downloaded) && available > 0)
+        count(
+          strings.downloaded,
+          available,
+          colors.tertiary,
+          colors.onTertiary,
+        ),
+      if (book.isLocal && options.show(ShelfDisplay.local))
+        inline
+            ? badge(strings.bookLocal, colors.secondary, colors.onSecondary)
+            : marker(Icons.folder_rounded, strings.bookLocal, colors.secondary),
+      if (book.archived)
+        inline
+            ? badge(strings.organizeArchived, colors.error, colors.onError)
+            : marker(
+                Icons.archive_rounded,
+                strings.organizeArchived,
+                colors.error,
+              ),
+      if (language != null &&
+          language.isNotEmpty &&
+          options.show(ShelfDisplay.language))
+        badge(
+          language,
+          colors.surfaceContainerHighest,
+          colors.onSurfaceVariant,
+          label: strings.sourceReportLanguage(language),
+        ),
+      if (book.favorite)
+        marker(Icons.favorite_rounded, strings.favorite, colors.primary),
     ];
     if (items.isEmpty) return const SizedBox.shrink();
     final badges = Wrap(
@@ -258,7 +249,9 @@ class _BookBadges extends StatelessWidget {
     // a bounded fit to keep the caption clear on the smallest covers.
     if (inline || items.length < 3) return badges;
     final dense = items.length > 3;
-    if (!dense && MediaQuery.textScalerOf(context).scale(11) <= 14) return badges;
+    if (!dense && MediaQuery.textScalerOf(context).scale(11) <= 14) {
+      return badges;
+    }
     return LayoutBuilder(
       builder: (context, box) => FittedBox(
         alignment: AlignmentDirectional.topStart,

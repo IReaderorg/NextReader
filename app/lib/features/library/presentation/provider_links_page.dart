@@ -21,7 +21,8 @@ import '../../sources/domain/source.dart'
     show Source, SourceIssue, SourceFailure, sourceUrl;
 import '../../sources/domain/use_cases.dart' show BookMatch;
 import '../../sources/presentation/details_page.dart' show DetailsPage;
-import '../../sources/presentation/shared.dart' show SourceIssueLabel, sourceAccess;
+import '../../sources/presentation/shared.dart'
+    show SourceIssueLabel, sourceAccess;
 import '../domain/library.dart';
 import '../domain/provider_links.dart';
 import '../domain/shelf/shelf_queries.dart';
@@ -99,7 +100,14 @@ class ProviderLinksPage extends StatefulWidget {
 enum _Action { open, switchProvider, edit, prefer, recover, remove }
 
 const _recoverableKinds = {
-  'novel', 'book', 'text', 'manga', 'manhwa', 'manhua', 'comic', 'webtoon',
+  'novel',
+  'book',
+  'text',
+  'manga',
+  'manhwa',
+  'manhua',
+  'comic',
+  'webtoon',
 };
 
 class _ProviderLinksPageState extends State<ProviderLinksPage> {
@@ -162,7 +170,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
           if (!mounted) return;
           final editions = {for (final row in state.editions) row.key: row};
           final byKey = {for (final row in targets) row.key: row};
-          if (targets.length != state.editions.length || byKey.length != targets.length ||
+          if (targets.length != state.editions.length ||
+              byKey.length != targets.length ||
               !editions.keys.every(byKey.containsKey)) {
             throw const ProviderLinkFailure(ProviderLinkIssue.stale);
           }
@@ -177,10 +186,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       if (!mounted) return;
       final ids = <int>{
         widget.book.id,
-        for (final item in state.editions)
-          if (item.localBookId case final id?) id,
-        for (final target in links.values)
-          if (target.localBookId case final id?) id,
+        for (final item in state.editions) ?item.localBookId,
+        for (final target in links.values) ?target.localBookId,
       };
       final books = await _targets(ids.toList());
       if (!mounted) return;
@@ -202,7 +209,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         _ordered = ordered;
         _targetsFailed = targetsFailed;
         _books = {for (final book in books) book.id: book};
-        if (_localOnly && (!_ordered.any(_localRecovery) || _ordered.every(_localRecovery))) {
+        if (_localOnly &&
+            (!_ordered.any(_localRecovery) || _ordered.every(_localRecovery))) {
           _localOnly = false;
         }
       });
@@ -215,7 +223,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
 
   bool _canRecover(ProviderEdition item) {
     final target = _links[item.key];
-    if (_targetsFailed || target?.ambiguous == true || target?.active == true ||
+    if (_targetsFailed ||
+        target?.ambiguous == true ||
+        target?.active == true ||
         widget.repository is! ProviderRecoveryRepository ||
         (!widget.canMigrate && _active == null) ||
         !_recoverableKinds.contains(item.kind)) {
@@ -248,12 +258,16 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     final request = _recoveryRequest;
     final state = _state;
     final owner = widget;
-    bool current() => mounted && request == _recoveryRequest &&
-        identical(state, _state) && owner.book.id == widget.book.id &&
+    bool current() =>
+        mounted &&
+        request == _recoveryRequest &&
+        identical(state, _state) &&
+        owner.book.id == widget.book.id &&
         identical(owner.library, widget.library) &&
         identical(owner.repository, widget.repository) &&
         identical(security, SecurityScope.maybeOf(context)) &&
-        security?.sealed != true && security?.coverSession == session &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
         ModalRoute.of(context)?.isCurrent == true;
     if (!current() || state == null) return;
     final id = item.sourceId;
@@ -264,11 +278,17 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     } else {
       final latest = await owner.repository.load(state.bookId);
       if (!mounted || !current()) return;
-      final edition = latest.editions.where((e) => e.key == item.key).singleOrNull;
-      if (latest.bookId != state.bookId || latest.workKey != state.workKey ||
-          latest.revision != state.revision || edition == null ||
-          edition.localBookId != item.localBookId || edition.sourceId != item.sourceId ||
-          edition.bookUrl != item.bookUrl || edition.kind != item.kind ||
+      final edition = latest.editions
+          .where((e) => e.key == item.key)
+          .singleOrNull;
+      if (latest.bookId != state.bookId ||
+          latest.workKey != state.workKey ||
+          latest.revision != state.revision ||
+          edition == null ||
+          edition.localBookId != item.localBookId ||
+          edition.sourceId != item.sourceId ||
+          edition.bookUrl != item.bookUrl ||
+          edition.kind != item.kind ||
           !listEquals(edition.aliases, item.aliases)) {
         throw const ProviderLinkFailure(ProviderLinkIssue.stale);
       }
@@ -276,7 +296,10 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     var localId = target?.localBookId ?? item.localBookId;
     if (target == null && localId == null && id != null) {
       // The same reviewed edition can already be present under an old URL.
-      for (final address in [if (item.bookUrl != null) item.bookUrl!, ...item.aliases]) {
+      for (final address in [
+        if (item.bookUrl != null) item.bookUrl!,
+        ...item.aliases,
+      ]) {
         final uri = Uri.tryParse(address);
         if (uri == null || uri.scheme != 'https' || !uri.hasAuthority) continue;
         final existing = await widget.library.linkedCatalog(id, uri);
@@ -309,10 +332,16 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     }
     final entry = id == null ? null : widget.registry.find(id);
     final uri = Uri.tryParse(item.bookUrl ?? '');
-    if (repository is! ProviderOnlineRepository || _active == null ||
-        entry == null || !entry.enabled || entry.source.adult ||
-        entry.source.sha256.isEmpty || uri == null || uri.scheme != 'https' ||
-        !uri.hasAuthority || !entry.source.effectiveOrigins.contains(uri.origin)) {
+    if (repository is! ProviderOnlineRepository ||
+        _active == null ||
+        entry == null ||
+        !entry.enabled ||
+        entry.source.adult ||
+        entry.source.sha256.isEmpty ||
+        uri == null ||
+        uri.scheme != 'https' ||
+        !uri.hasAuthority ||
+        !entry.source.effectiveOrigins.contains(uri.origin)) {
       notify(context, context.l10n.providerRecoverUnavailable);
       return;
     }
@@ -326,7 +355,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
           owner: widget,
           edition: item,
           source: entry.source,
-          repository: repository,
+          repository: repository as ProviderOnlineRepository,
         ),
       ),
     );
@@ -334,9 +363,13 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
 
   Future<void> _change(_Action action, [ProviderEdition? item]) async {
     final state = _state;
-    if (_busy || state == null || ModalRoute.of(context)?.isCurrent != true ||
+    if (_busy ||
+        state == null ||
+        ModalRoute.of(context)?.isCurrent != true ||
         state.bookId != widget.book.id ||
-        (item != null && !state.editions.any((e) => identical(e, item)))) return;
+        (item != null && !state.editions.any((e) => identical(e, item)))) {
+      return;
+    }
     final request = _recoveryRequest;
     ProviderState? saved;
     setState(() {
@@ -378,14 +411,21 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
           widget,
           state,
           item,
-          action == _Action.remove ? null : item.withPreference(!item.preferred),
+          action == _Action.remove
+              ? null
+              : item.withPreference(!item.preferred),
           _books,
         );
       }
     } catch (error) {
-      if (mounted && request == _recoveryRequest && ModalRoute.of(context)?.isCurrent == true) {
+      if (mounted &&
+          request == _recoveryRequest &&
+          ModalRoute.of(context)?.isCurrent == true) {
         final s = context.l10n;
-        notify(context, error is SourceFailure ? error.issue.label(s) : _issue(s, error));
+        notify(
+          context,
+          error is SourceFailure ? error.issue.label(s) : _issue(s, error),
+        );
       }
     } finally {
       if (mounted && request == _recoveryRequest) {
@@ -395,10 +435,17 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         });
       }
     }
-    if (!mounted || request != _recoveryRequest || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted ||
+        request != _recoveryRequest ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     if (saved != null) notify(context, context.l10n.providerSaved);
-    if (saved != null || action == _Action.edit || action == _Action.recover ||
-        action == _Action.open || action == _Action.switchProvider) {
+    if (saved != null ||
+        action == _Action.edit ||
+        action == _Action.recover ||
+        action == _Action.open ||
+        action == _Action.switchProvider) {
       await _load(saved: saved);
     }
   }
@@ -484,16 +531,16 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
               icon: const Icon(Icons.close_rounded),
             )
           else ...[
-          IconButton(
-            tooltip: s.providerLookup,
-            onPressed: _busy ? null : _lookup,
-            icon: const Icon(Icons.manage_search_rounded),
-          ),
-          IconButton(
-            tooltip: s.refresh,
-            onPressed: _busy ? null : () => _load(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+            IconButton(
+              tooltip: s.providerLookup,
+              onPressed: _busy ? null : _lookup,
+              icon: const Icon(Icons.manage_search_rounded),
+            ),
+            IconButton(
+              tooltip: s.refresh,
+              onPressed: _busy ? null : () => _load(),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
           ],
         ],
       ),
@@ -532,9 +579,13 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     final book = _books[widget.book.id] ?? widget.book;
     final activeId = _active?.sourceId;
     final active = activeId == null ? null : widget.registry.find(activeId);
-    final online = !_sourcesFailed && !widget.settings.incognito &&
+    final online =
+        !_sourcesFailed &&
+        !widget.settings.incognito &&
         _providerService(context, widget) != null;
-    final localEditions = _ordered.where(_localRecovery).toList(growable: false);
+    final localEditions = _ordered
+        .where(_localRecovery)
+        .toList(growable: false);
     final editions = _localOnly ? localEditions : _ordered;
     return ListView.builder(
       padding: Space.sheet,
@@ -563,8 +614,10 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                   subtitle: Text(
                     active == null
                         ? s.providerMissing
-                        : [active.source.name, if (!active.enabled) s.disabled]
-                            .join(' · '),
+                        : [
+                            active.source.name,
+                            if (!active.enabled) s.disabled,
+                          ].join(' · '),
                   ),
                 ),
               const SizedBox(height: Space.md),
@@ -579,15 +632,22 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                   ),
                   if (widget.canMigrate)
                     OutlinedButton.icon(
-                      onPressed: _busy ? null : () => Navigator.pop(context, true),
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.pop(context, true),
                       icon: const Icon(Icons.swap_horiz_rounded),
                       label: Text(s.migrate),
                     ),
-                  if (localEditions.isNotEmpty && localEditions.length < _ordered.length)
+                  if (localEditions.isNotEmpty &&
+                      localEditions.length < _ordered.length)
                     FilterChip(
-                      label: Text(s.bookFlowRecoveryEditions(localEditions.length)),
+                      label: Text(
+                        s.bookFlowRecoveryEditions(localEditions.length),
+                      ),
                       selected: _localOnly,
-                      onSelected: _busy ? null : (value) => setState(() => _localOnly = value),
+                      onSelected: _busy
+                          ? null
+                          : (value) => setState(() => _localOnly = value),
                     ),
                 ],
               ),
@@ -605,13 +665,20 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         final recoverLocal = _localRecovery(item);
         final source = widget.registry.find(item.sourceId ?? '');
         final remote = online && _providerMatch(item, source) != null;
-        final open = target != null && !target.ambiguous && !target.active &&
+        final open =
+            target != null &&
+            !target.ambiguous &&
+            !target.active &&
             local != widget.book.id &&
             (local == null ? remote : _books.containsKey(local));
         // A reviewed domain move can resolve to the current saved book by
         // alias while offering a different canonical address for migration.
-        final move = target != null && !target.ambiguous && target.canSwitch &&
-            widget.canMigrate && remote;
+        final move =
+            target != null &&
+            !target.ambiguous &&
+            target.canSwitch &&
+            widget.canMigrate &&
+            remote;
         return ListTile(
           key: ValueKey(item.key),
           contentPadding: EdgeInsets.zero,
@@ -627,43 +694,66 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text([
-                _summary(s, item),
-                if (target?.ambiguous == true)
-                  s.providerAmbiguous
-                else if (target != null && target.active && !target.canSwitch)
-                  s.providerCurrent
-                else if (recoverLocal && local != null)
-                  s.bookFlowCopyFrom(s.bookFlowLibraryBook(local, _books[local]!.title))
-                else if (local != null)
-                  [s.providerLocalBook, _books[local]?.title ?? s.shelfBookMissing(local)]
-                      .join(' · ')
-                else if (source != null)
-                  [source.source.name, if (!source.enabled) s.disabled].join(' · ')
-                else
-                  s.providerMissing,
-                if (item.externalIds.isNotEmpty)
-                  item.externalIds.map((id) => _identifier(s, id)).join('  ·  '),
-              ].join('\n')),
+              Text(
+                [
+                  _summary(s, item),
+                  if (target?.ambiguous == true)
+                    s.providerAmbiguous
+                  else if (target != null && target.active && !target.canSwitch)
+                    s.providerCurrent
+                  else if (recoverLocal && local != null)
+                    s.bookFlowCopyFrom(
+                      s.bookFlowLibraryBook(local, _books[local]!.title),
+                    )
+                  else if (local != null)
+                    [
+                      s.providerLocalBook,
+                      _books[local]?.title ?? s.shelfBookMissing(local),
+                    ].join(' · ')
+                  else if (source != null)
+                    [
+                      source.source.name,
+                      if (!source.enabled) s.disabled,
+                    ].join(' · ')
+                  else
+                    s.providerMissing,
+                  if (item.externalIds.isNotEmpty)
+                    item.externalIds
+                        .map((id) => _identifier(s, id))
+                        .join('  ·  '),
+                ].join('\n'),
+              ),
               if (open || move || recoverLocal)
                 Wrap(
                   spacing: Space.sm,
                   children: [
                     if (recoverLocal)
                       TextButton.icon(
-                        onPressed: _busy ? null : () => _change(_Action.recover, item),
+                        onPressed: _busy
+                            ? null
+                            : () => _change(_Action.recover, item),
                         icon: const Icon(Icons.restore_page_outlined),
                         label: Text(s.providerRecover),
                       ),
                     if (open)
                       TextButton.icon(
-                        onPressed: _busy ? null : () => _change(_Action.open, item),
-                        icon: Icon(local == null ? Icons.public_rounded : Icons.menu_book_rounded),
-                        label: Text(local == null ? s.providerOpenOnline : s.open),
+                        onPressed: _busy
+                            ? null
+                            : () => _change(_Action.open, item),
+                        icon: Icon(
+                          local == null
+                              ? Icons.public_rounded
+                              : Icons.menu_book_rounded,
+                        ),
+                        label: Text(
+                          local == null ? s.providerOpenOnline : s.open,
+                        ),
                       ),
                     if (move)
                       TextButton.icon(
-                        onPressed: _busy ? null : () => _change(_Action.switchProvider, item),
+                        onPressed: _busy
+                            ? null
+                            : () => _change(_Action.switchProvider, item),
                         icon: const Icon(Icons.swap_horiz_rounded),
                         label: Text(s.providerSwitch),
                       ),
@@ -711,10 +801,9 @@ class _MatchTile extends StatelessWidget {
     final s = context.l10n;
     return ListTile(
       title: Text(match.title),
-      subtitle: Text([
-        _kinds(s)[match.kind] ?? match.kind,
-        '#${match.bookId}',
-      ].join(' · ')),
+      subtitle: Text(
+        [_kinds(s)[match.kind] ?? match.kind, '#${match.bookId}'].join(' · '),
+      ),
       onTap: onTap,
       trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
     );
@@ -733,7 +822,8 @@ Future<ProviderState?> _review(
   final session = security?.coverSession;
   final sourceId = after?.sourceId;
   final source = sourceId == null ? null : owner.registry.find(sourceId);
-  final changedTarget = sourceId != null &&
+  final changedTarget =
+      sourceId != null &&
       (sourceId != before?.sourceId || after?.bookUrl != before?.bookUrl);
   if (changedTarget && source?.enabled != true) {
     notify(context, context.l10n.providerMissing);
@@ -800,16 +890,20 @@ Future<ProviderState?> _review(
                   Text(_summary(s, item)),
                   const SizedBox(height: Space.sm),
                   if (local != null)
-                    Text([
-                      s.providerLocalBook,
-                      '#$local',
-                      if (books[local] case final book?) book.title,
-                    ].join(' · '))
+                    Text(
+                      [
+                        s.providerLocalBook,
+                        '#$local',
+                        if (books[local] case final book?) book.title,
+                      ].join(' · '),
+                    )
                   else ...[
-                    Text([
-                      provider?.source.name ?? s.providerMissing,
-                      if (item.sourceId != null) item.sourceId!,
-                    ].join(' · ')),
+                    Text(
+                      [
+                        provider?.source.name ?? s.providerMissing,
+                        if (item.sourceId != null) item.sourceId!,
+                      ].join(' · '),
+                    ),
                     Text(item.bookUrl ?? '', textDirection: TextDirection.ltr),
                   ],
                   if (item.aliases.isNotEmpty) ...[
@@ -820,7 +914,10 @@ Future<ProviderState?> _review(
                   ],
                   if (item.externalIds.isNotEmpty) ...[
                     const SizedBox(height: Space.sm),
-                    Text(s.providerIdentifiers, style: theme.textTheme.labelLarge),
+                    Text(
+                      s.providerIdentifiers,
+                      style: theme.textTheme.labelLarge,
+                    ),
                     for (final id in item.externalIds) Text(_identifier(s, id)),
                   ],
                 ],
@@ -839,7 +936,10 @@ Future<ProviderState?> _review(
             ),
             const SizedBox(height: Space.sm),
             Text(
-              s.bookFlowLibraryBook(owner.book.id, books[owner.book.id]?.title ?? owner.book.title),
+              s.bookFlowLibraryBook(
+                owner.book.id,
+                books[owner.book.id]?.title ?? owner.book.title,
+              ),
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: Space.sm),

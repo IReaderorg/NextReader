@@ -65,14 +65,22 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
 
   void _remember() {
     final controller = _controller;
-    if (controller == null || controller.indexIsChanging || widget.selecting) return;
+    if (controller == null || controller.indexIsChanging || widget.selecting) {
+      return;
+    }
     final id = widget.tabs[controller.index].id;
     if (widget.view.category != id) widget.onChoose(id);
   }
 
   void _choose(int index) {
-    if (!mounted || widget.selecting || index < 0 || index >= widget.tabs.length ||
-        index == _index || ModalRoute.of(context)?.isCurrent == false) return;
+    if (!mounted ||
+        widget.selecting ||
+        index < 0 ||
+        index >= widget.tabs.length ||
+        index == _index ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
     widget.onChoose(widget.tabs[index].id);
   }
 
@@ -119,26 +127,30 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                   child: controller == null
                       ? _longStrip(context, name, counts)
                       : ReaderTabs(
-                  controller: controller,
-                  tabs: [
-                    for (final row in widget.tabs)
-                      Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 205),
-                              child: MetadataLabel(name(row)),
-                            ),
-                            if (counts) ...[
-                              const SizedBox(width: 6),
-                              Text(context.l10n.bookTabCount(row.count)),
-                            ],
+                          controller: controller,
+                          tabs: [
+                            for (final row in widget.tabs)
+                              Tab(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 205,
+                                      ),
+                                      child: MetadataLabel(name(row)),
+                                    ),
+                                    if (counts) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        context.l10n.bookTabCount(row.count),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
-                      ),
-                  ],
-                  ),
                 ),
               ),
               IconButton(
@@ -158,46 +170,60 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                   onChoose: _choose,
                 )
               : TabBarView(
-            controller: controller,
-            physics: widget.selecting
-                ? const NeverScrollableScrollPhysics()
-                : null,
-            children: [
-              for (final row in widget.tabs)
-                KeyedSubtree(
-                  key: ValueKey(row.id),
-                  child: row.id == view.category
-                      ? widget.page
-                      : const SizedBox.shrink(),
+                  controller: controller,
+                  physics: widget.selecting
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  children: [
+                    for (final row in widget.tabs)
+                      KeyedSubtree(
+                        key: ValueKey(row.id),
+                        child: row.id == view.category
+                            ? widget.page
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
-            ],
-          ),
         ),
       ],
     );
   }
 
-  Widget _longStrip(BuildContext context, String Function(ShelfTab) name, bool counts) {
-    final style = Theme.of(context).textTheme.labelLarge ?? DefaultTextStyle.of(context).style;
+  Widget _longStrip(
+    BuildContext context,
+    String Function(ShelfTab) name,
+    bool counts,
+  ) {
+    final style =
+        Theme.of(context).textTheme.labelLarge ??
+        DefaultTextStyle.of(context).style;
     final font = MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14);
-    return LayoutBuilder(builder: (context, box) {
-      // A known stride lets us start at any category without laying out
-      // intervening names. Only the visible items need localized labels.
-      final extent = math.min(box.maxWidth, font * (counts ? 10 : 8) + 2 * Space.md);
-      return SizedBox(
-        height: math.max(Space.target, font * (style.height ?? 1.5) + 2 * Space.sm + 3),
-        child: _CategoryStrip(
-          key: ValueKey((extent, box.maxWidth, Directionality.of(context))),
-          extent: extent,
-          width: box.maxWidth,
-          index: _index,
-          tabs: widget.tabs,
-          name: name,
-          counts: counts,
-          onChoose: _choose,
-        ),
-      );
-    });
+    return LayoutBuilder(
+      builder: (context, box) {
+        // A known stride lets us start at any category without laying out
+        // intervening names. Only the visible items need localized labels.
+        final extent = math.min(
+          box.maxWidth,
+          font * (counts ? 10 : 8) + 2 * Space.md,
+        );
+        return SizedBox(
+          height: math.max(
+            Space.target,
+            font * (style.height ?? 1.5) + 2 * Space.sm + 3,
+          ),
+          child: _CategoryStrip(
+            key: ValueKey((extent, box.maxWidth, Directionality.of(context))),
+            extent: extent,
+            width: box.maxWidth,
+            index: _index,
+            tabs: widget.tabs,
+            name: name,
+            counts: counts,
+            onChoose: _choose,
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -226,16 +252,24 @@ class _CategoryStrip extends StatefulWidget {
 
 class _CategoryStripState extends State<_CategoryStrip> {
   double get _target => ((widget.index + .5) * widget.extent - widget.width / 2)
-      .clamp(0.0, math.max(0.0, widget.tabs.length * widget.extent - widget.width))
+      .clamp(
+        0.0,
+        math.max(0.0, widget.tabs.length * widget.extent - widget.width),
+      )
       .toDouble();
-  late final _scroll = ScrollController(initialScrollOffset: _target, keepScrollOffset: false);
+  late final _scroll = ScrollController(
+    initialScrollOffset: _target,
+    keepScrollOffset: false,
+  );
   bool _active = false;
   bool _focused = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final visible = TickerMode.of(context) && ModalRoute.isCurrentOf(context) != false;
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
     if (visible && !_active) _reveal();
     _active = visible;
   }
@@ -243,7 +277,8 @@ class _CategoryStripState extends State<_CategoryStrip> {
   @override
   void didUpdateWidget(_CategoryStrip old) {
     super.didUpdateWidget(old);
-    if (old.index != widget.index || old.tabs.length != widget.tabs.length ||
+    if (old.index != widget.index ||
+        old.tabs.length != widget.tabs.length ||
         old.tabs[old.index].id != widget.tabs[widget.index].id) {
       _reveal();
     }
@@ -255,11 +290,19 @@ class _CategoryStripState extends State<_CategoryStrip> {
       final position = _scroll.position;
       final start = widget.index * widget.extent;
       if (start >= position.pixels &&
-          start + widget.extent <= position.pixels + position.viewportDimension &&
-          !position.isScrollingNotifier.value) return;
+          start + widget.extent <=
+              position.pixels + position.viewportDimension &&
+          !position.isScrollingNotifier.value) {
+        return;
+      }
       final offset = _target;
-      if (activeMotion(context) && (position.pixels - offset).abs() <= widget.width) {
-        _scroll.animateTo(offset, duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
+      if (activeMotion(context) &&
+          (position.pixels - offset).abs() <= widget.width) {
+        _scroll.animateTo(
+          offset,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+        );
       } else {
         _scroll.jumpTo(offset);
       }
@@ -278,10 +321,14 @@ class _CategoryStripState extends State<_CategoryStrip> {
     final forward = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => widget.onChoose(widget.index + forward),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => widget.onChoose(widget.index - forward),
-        const SingleActivator(LogicalKeyboardKey.home): () => widget.onChoose(0),
-        const SingleActivator(LogicalKeyboardKey.end): () => widget.onChoose(widget.tabs.length - 1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            widget.onChoose(widget.index + forward),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            widget.onChoose(widget.index - forward),
+        const SingleActivator(LogicalKeyboardKey.home): () =>
+            widget.onChoose(0),
+        const SingleActivator(LogicalKeyboardKey.end): () =>
+            widget.onChoose(widget.tabs.length - 1),
         const SingleActivator(LogicalKeyboardKey.enter): _reveal,
         const SingleActivator(LogicalKeyboardKey.space): _reveal,
       },
@@ -308,21 +355,24 @@ class _CategoryStripState extends State<_CategoryStrip> {
     final selected = widget.index == index;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final style = (theme.textTheme.labelLarge ?? DefaultTextStyle.of(context).style).copyWith(
-      color: selected ? colors.primary : colors.onSurfaceVariant,
-      fontWeight: selected ? FontWeight.w600 : null,
-    );
+    final style =
+        (theme.textTheme.labelLarge ?? DefaultTextStyle.of(context).style)
+            .copyWith(
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : null,
+            );
     final name = widget.name(row);
     final count = widget.counts ? context.l10n.bookTabCount(row.count) : null;
-    final position = MaterialLocalizations.of(context).tabLabel(
-      tabIndex: index + 1,
-      tabCount: widget.tabs.length,
-    );
+    final position = MaterialLocalizations.of(context)
+        .tabLabel(tabIndex: index + 1, tabCount: widget.tabs.length);
     void choose() {
-      if (mounted && index < widget.tabs.length && widget.tabs[index].id == row.id) {
+      if (mounted &&
+          index < widget.tabs.length &&
+          widget.tabs[index].id == row.id) {
         widget.onChoose(index);
       }
     }
+
     return Semantics(
       key: ValueKey(row.id),
       button: true,
@@ -344,10 +394,12 @@ class _CategoryStripState extends State<_CategoryStrip> {
                 child: Container(
                   height: double.infinity,
                   decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(
-                      color: selected ? colors.primary : Colors.transparent,
-                      width: 3,
-                    )),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: selected ? colors.primary : Colors.transparent,
+                        width: 3,
+                      ),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -356,8 +408,15 @@ class _CategoryStripState extends State<_CategoryStrip> {
                       if (count != null) ...[
                         const SizedBox(width: 6),
                         ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: widget.extent * .4),
-                          child: Text(count, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          constraints: BoxConstraints(
+                            maxWidth: widget.extent * .4,
+                          ),
+                          child: Text(
+                            count,
+                            style: style,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ],
@@ -375,7 +434,12 @@ class _CategoryStripState extends State<_CategoryStrip> {
 /// Keep only the active shelf mounted. A settled swipe requests a new ID
 /// through the same parent callback as a tap or keyboard selection.
 class _CategorySwipe extends StatefulWidget {
-  const _CategorySwipe({super.key, required this.index, required this.shelf, required this.onChoose});
+  const _CategorySwipe({
+    super.key,
+    required this.index,
+    required this.shelf,
+    required this.onChoose,
+  });
   final int index;
   final ShelfTabs shelf;
   final ValueChanged<int> onChoose;
@@ -385,7 +449,10 @@ class _CategorySwipe extends StatefulWidget {
 }
 
 class _CategorySwipeState extends State<_CategorySwipe> {
-  late final _pages = PageController(initialPage: widget.index, keepPage: false);
+  late final _pages = PageController(
+    initialPage: widget.index,
+    keepPage: false,
+  );
   List<ShelfTab>? _origin;
 
   @override
@@ -413,20 +480,33 @@ class _CategorySwipeState extends State<_CategorySwipe> {
         final origin = _origin;
         _origin = null;
         final index = _pages.page?.round() ?? widget.index;
-        if (index == widget.index || index < 0 || index >= shelf.tabs.length) return false;
-        final id = origin != null && index < origin.length ? origin[index].id : null;
+        if (index == widget.index || index < 0 || index >= shelf.tabs.length) {
+          return false;
+        }
+        final id = origin != null && index < origin.length
+            ? origin[index].id
+            : null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_pages.hasClients || _pages.page?.round() != index ||
-              _pages.position.isScrollingNotifier.value) return;
+          if (!mounted ||
+              !_pages.hasClients ||
+              _pages.page?.round() != index ||
+              _pages.position.isScrollingNotifier.value) {
+            return;
+          }
           final current = widget.shelf;
-          if (!shelf.selecting && !current.selecting && index < current.tabs.length &&
-              current.tabs[index].id == id && ModalRoute.of(context)?.isCurrent != false) {
+          if (!shelf.selecting &&
+              !current.selecting &&
+              index < current.tabs.length &&
+              current.tabs[index].id == id &&
+              ModalRoute.of(context)?.isCurrent != false) {
             widget.onChoose(index);
           }
           // A denied change leaves the parent ID unchanged. Restore that
           // page if its keyed viewport is still mounted after the rebuild.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _pages.hasClients && _pages.page?.round() == index &&
+            if (mounted &&
+                _pages.hasClients &&
+                _pages.page?.round() == index &&
                 !_pages.position.isScrollingNotifier.value) {
               _pages.jumpToPage(widget.index);
             }
@@ -440,7 +520,8 @@ class _CategorySwipeState extends State<_CategorySwipe> {
         controller: _pages,
         physics: shelf.selecting ? const NeverScrollableScrollPhysics() : null,
         itemCount: shelf.tabs.length,
-        itemBuilder: (_, i) => i == widget.index ? shelf.page : const SizedBox.shrink(),
+        itemBuilder: (_, i) =>
+            i == widget.index ? shelf.page : const SizedBox.shrink(),
       ),
     );
   }

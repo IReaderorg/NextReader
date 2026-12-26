@@ -145,7 +145,8 @@ class _BackupPageState extends State<_BackupView> {
     LegacyRecovery? recovered,
     bool illustrated,
     Set<BackupSection>? sections,
-  })? _receipt;
+  })?
+  _receipt;
   SecurityController? _security;
   Listenable? _reading;
 
@@ -229,7 +230,9 @@ class _BackupPageState extends State<_BackupView> {
       _security = owner;
     }
     final pending = _pending;
-    if (_receipt != null || _retrySections != null || pending?.reading != null) {
+    if (_receipt != null ||
+        _retrySections != null ||
+        pending?.reading != null) {
       final reading = ReadingScope.maybeOf(context);
       if (!identical(reading, pending?.reading ?? _reading) ||
           reading?.incognito == true) {
@@ -260,8 +263,11 @@ class _BackupPageState extends State<_BackupView> {
     final recovery = illustrated ?? text;
     if (recovery != null && !identical(recovery, widget.library)) return;
     if (afterRestore != null &&
-        (recovery == null || _receipt?.restored != afterRestore)) return;
-    final reading = afterRestore != null || recovery is SelectedLegacyTextRecovery
+        (recovery == null || _receipt?.restored != afterRestore)) {
+      return;
+    }
+    final reading =
+        afterRestore != null || recovery is SelectedLegacyTextRecovery
         ? ReadingScope.maybeOf(context)
         : null;
     final review = _begin(reading: reading);
@@ -275,7 +281,8 @@ class _BackupPageState extends State<_BackupView> {
     BackupReport? report;
     LegacyRecovery? result;
 
-    bool private() => reading?.incognito == true ||
+    bool private() =>
+        reading?.incognito == true ||
         review.security?.session.adultLocked == true;
     void guardReceipt() {
       if (private()) review.cancel();
@@ -287,15 +294,23 @@ class _BackupPageState extends State<_BackupView> {
       if (prompted) return false;
       prompted = true;
       await review.waitForPicker();
-      if (!mounted || !review.active || review.reviewing || review.approved ||
-          !identical(review, _pending) || !identical(library, widget.library)) {
+      if (!mounted ||
+          !review.active ||
+          review.reviewing ||
+          review.approved ||
+          !identical(review, _pending) ||
+          !identical(library, widget.library)) {
         return false;
       }
       setState(() => review.reviewing = true);
       try {
         final accepted = await prompt();
-        review.approved = accepted && mounted && review.active &&
-            identical(review, _pending) && identical(library, widget.library) &&
+        review.approved =
+            accepted &&
+            mounted &&
+            review.active &&
+            identical(review, _pending) &&
+            identical(library, widget.library) &&
             identical(review.security, SecurityScope.maybeOf(context));
         return review.approved;
       } finally {
@@ -355,11 +370,13 @@ class _BackupPageState extends State<_BackupView> {
           if (!offer(plan)) return null;
           List<int>? slots;
           final accepted = await decide(() async {
-            if (!mounted || !identical(reading, ReadingScope.maybeOf(context))) {
+            if (!mounted ||
+                !identical(reading, ReadingScope.maybeOf(context))) {
               return false;
             }
             final security = review.security;
-            if (reading?.incognito == true || security?.session.adultLocked == true) {
+            if (reading?.incognito == true ||
+                security?.session.adultLocked == true) {
               notify(context, context.l10n.libraryCareArchivePrivate);
               return false;
             }
@@ -367,7 +384,9 @@ class _BackupPageState extends State<_BackupView> {
             final available = <int>{};
             var chapters = 0;
             for (final book in choices) {
-              if (book.chapters <= 0 || book.slot < 0 || book.slot >= 10000 ||
+              if (book.chapters <= 0 ||
+                  book.slot < 0 ||
+                  book.slot >= 10000 ||
                   !available.add(book.slot)) {
                 throw RestoreIssue.stale;
               }
@@ -386,6 +405,7 @@ class _BackupPageState extends State<_BackupView> {
                 review.cancel();
               }
             }
+
             security?.addListener(privacyChanged);
             reading?.addListener(privacyChanged);
             final lifecycle = AppLifecycleListener(
@@ -400,10 +420,14 @@ class _BackupPageState extends State<_BackupView> {
                 review.watch,
                 illustrated: illustrated != null,
               );
-              if (selected == null || selected.isEmpty || !mounted ||
-                  reading?.incognito == true || security?.session.adultLocked == true ||
+              if (selected == null ||
+                  selected.isEmpty ||
+                  !mounted ||
+                  reading?.incognito == true ||
+                  security?.session.adultLocked == true ||
                   security?.coverSession != session ||
-                  !review.active || !identical(reading, ReadingScope.maybeOf(context))) {
+                  !review.active ||
+                  !identical(reading, ReadingScope.maybeOf(context))) {
                 return false;
               }
               for (final slot in selected) {
@@ -432,11 +456,17 @@ class _BackupPageState extends State<_BackupView> {
           result = await recovery.recoverLegacyText(approveLegacy);
         }
       }
-      if (afterRestore != null && !empty && !review.approved && result == null) {
+      if (afterRestore != null &&
+          !empty &&
+          !review.approved &&
+          result == null) {
         // Cancelling the picker or the selection returns to the receipt.
         // Another attempt must collect a fresh file, plan and approval.
         await review.waitForPicker();
-        if (mounted && identical(_pending, review) && review.active && !private() &&
+        if (mounted &&
+            identical(_pending, review) &&
+            review.active &&
+            !private() &&
             identical(library, widget.library) &&
             identical(reading, ReadingScope.maybeOf(context)) &&
             identical(review.security, SecurityScope.maybeOf(context))) {
@@ -454,7 +484,8 @@ class _BackupPageState extends State<_BackupView> {
       final problem = switch (error) {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
         BackupScheduleUnconfirmed() => _BackupProblem.schedule,
-        RestoreIssue.illustratedUnsupported => _BackupProblem.illustratedUnsupported,
+        RestoreIssue.illustratedUnsupported =>
+          _BackupProblem.illustratedUnsupported,
         RestoreIssue.stale =>
           recovering ? _BackupProblem.recoverChanged : _BackupProblem.changed,
         RestoreIssue.limit =>
@@ -499,7 +530,9 @@ class _BackupPageState extends State<_BackupView> {
     final session = _begin(reviewing: true);
     if (session == null) return;
     bool active() =>
-        mounted && session.active && identical(StorageScope.of(context), storage);
+        mounted &&
+        session.active &&
+        identical(StorageScope.of(context), storage);
     try {
       final choose = await showModalBottomSheet<bool>(
         context: context,
@@ -670,7 +703,10 @@ class _BackupPageState extends State<_BackupView> {
           children: [
             Semantics(
               liveRegion: true,
-              child: Text(message, style: Theme.of(context).textTheme.titleMedium),
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
             if (restored != null && restored.unavailable > 0) ...[
               const SizedBox(height: Space.sm),
@@ -678,22 +714,29 @@ class _BackupPageState extends State<_BackupView> {
             ],
             if (restored != null && recoveryActions.isNotEmpty) ...[
               const SizedBox(height: Space.md),
-              Text(restored.unavailable > 0
-                  ? s.libraryCareRestoreMissing
-                  : s.libraryCareRestoreDuplicates),
+              Text(
+                restored.unavailable > 0
+                    ? s.libraryCareRestoreMissing
+                    : s.libraryCareRestoreDuplicates,
+              ),
               ...recoveryActions,
             ],
             if (sections != null) ...[
               const SizedBox(height: Space.sm),
-              Text(s.libraryCareOptional(
-                s.formatNumber(sections.length),
-                s.formatNumber(BackupSection.values.length),
-              )),
+              Text(
+                s.libraryCareOptional(
+                  s.formatNumber(sections.length),
+                  s.formatNumber(BackupSection.values.length),
+                ),
+              ),
               if (sections.isNotEmpty)
-                Text([
-                  for (final section in BackupSection.values)
-                    if (sections.contains(section)) backupSectionLabel(s, section),
-                ].join(' · ')),
+                Text(
+                  [
+                    for (final section in BackupSection.values)
+                      if (sections.contains(section))
+                        backupSectionLabel(s, section),
+                  ].join(' · '),
+                ),
             ],
             Wrap(
               alignment: WrapAlignment.end,
@@ -732,21 +775,25 @@ class _BackupPageState extends State<_BackupView> {
         () => _customBackup(library),
       (_BackupProblem.save, _, null) => () => _save(saveAs: true),
       (
-        _BackupProblem.changed || _BackupProblem.limit || _BackupProblem.restore,
+        _BackupProblem.changed ||
+            _BackupProblem.limit ||
+            _BackupProblem.restore,
         _,
         _,
       ) =>
         _restore,
       (
-        _BackupProblem.recover || _BackupProblem.recoverLimit ||
-          _BackupProblem.noMatch || _BackupProblem.recoverChanged,
+        _BackupProblem.recover ||
+            _BackupProblem.recoverLimit ||
+            _BackupProblem.noMatch ||
+            _BackupProblem.recoverChanged,
         final LegacyTextRecovery library,
         _,
       ) =>
         illustrated
             ? library is IllustratedChapterRecovery
-                ? () => _restore(illustrated: library)
-                : null
+                  ? () => _restore(illustrated: library)
+                  : null
             : () => _restore(text: library),
       _ => null,
     };
@@ -777,9 +824,11 @@ class _BackupPageState extends State<_BackupView> {
                   if (retry != null)
                     FilledButton.tonal(
                       onPressed: retry,
-                      child: Text(problem == _BackupProblem.save && _retrySections == null
-                          ? strings.backupSaveAs
-                          : strings.retry),
+                      child: Text(
+                        problem == _BackupProblem.save && _retrySections == null
+                            ? strings.backupSaveAs
+                            : strings.retry,
+                      ),
                     ),
                 ],
               ),
@@ -808,27 +857,44 @@ class _BackupPageState extends State<_BackupView> {
     if (widget.library case final LegacyTextRecovery library) {
       // Skipped books aren't counted as newly unavailable chapters. Only
       // a fresh recovery preview can establish whether any text matches.
-      final suggest = missing || (unlocked && restored != null && restored.duplicates > 0);
-      (suggest ? receiptActions : recoveryActions).add(ActionTile(
-        icon: Icons.text_snippet_outlined,
-        title: strings.backupRecoverText,
-        subtitle: strings.backupRecoverHint,
-        onTap: busy ? null : () {
-          if (currentReceipt()) _restore(text: library, afterRestore: suggest ? restored : null);
-        },
-      ));
+      final suggest =
+          missing || (unlocked && restored != null && restored.duplicates > 0);
+      (suggest ? receiptActions : recoveryActions).add(
+        ActionTile(
+          icon: Icons.text_snippet_outlined,
+          title: strings.backupRecoverText,
+          subtitle: strings.backupRecoverHint,
+          onTap: busy
+              ? null
+              : () {
+                  if (currentReceipt()) {
+                    _restore(
+                      text: library,
+                      afterRestore: suggest ? restored : null,
+                    );
+                  }
+                },
+        ),
+      );
     }
     if (widget.library case final IllustratedChapterRecovery library) {
-      (missing ? receiptActions : recoveryActions).add(ActionTile(
-        icon: Icons.collections_outlined,
-        title: strings.backupIllustrated,
-        subtitle: strings.backupIllustratedHint,
-        onTap: busy ? null : () {
-          if (currentReceipt()) {
-            _restore(illustrated: library, afterRestore: missing ? restored : null);
-          }
-        },
-      ));
+      (missing ? receiptActions : recoveryActions).add(
+        ActionTile(
+          icon: Icons.collections_outlined,
+          title: strings.backupIllustrated,
+          subtitle: strings.backupIllustratedHint,
+          onTap: busy
+              ? null
+              : () {
+                  if (currentReceipt()) {
+                    _restore(
+                      illustrated: library,
+                      afterRestore: missing ? restored : null,
+                    );
+                  }
+                },
+        ),
+      );
     }
     return Scaffold(
       appBar: AppBar(title: Text(strings.backupAndRestore)),
@@ -842,8 +908,7 @@ class _BackupPageState extends State<_BackupView> {
                   controller: _scroll,
                   padding: Space.sheet,
                   children: [
-                    if (_receipt != null)
-                      _result(strings, receiptActions),
+                    if (_receipt != null) _result(strings, receiptActions),
                     if (_problem case final problem?)
                       _feedback(
                         strings,

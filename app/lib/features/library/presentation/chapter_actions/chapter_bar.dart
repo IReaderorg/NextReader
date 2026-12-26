@@ -39,7 +39,8 @@ AppBar chapterSelectionBar(
 }) {
   final strings = context.l10n;
   final canSelect = !busy && !loading;
-  final compact = MediaQuery.sizeOf(context).width < 400 ||
+  final compact =
+      MediaQuery.sizeOf(context).width < 400 ||
       MediaQuery.textScalerOf(context).scale(16) > 20;
   final scope = visibleCount == null
       ? MaterialLocalizations.of(context).selectedRowCountTitle(count)
@@ -156,14 +157,20 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
   Future<void> _reviewDownload() async {
     final before = widget;
     final submit = before.onAction;
-    if (_reviewing || submit == null || ModalRoute.isCurrentOf(context) != true) return;
+    if (_reviewing ||
+        submit == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final security = SecurityScope.maybeOf(context);
     if (security?.sealed == true || security?.busy == true) return;
     final session = security?.coverSession;
     final access = security?.artRevision;
     // Book Details supplies a revision for its mutable selection. Only other
     // callers without that guard need a snapshot of the actual ordinals.
-    final snapshot = before.selectionRevision == null ? before.selected.toSet() : null;
+    final snapshot = before.selectionRevision == null
+        ? before.selected.toSet()
+        : null;
     final s = context.l10n;
     _reviewing = true;
     try {
@@ -172,13 +179,20 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
         s.downloadChapters,
         s.bookFlowSelectedDownload(_downloadable, _count),
       );
-      if (!approved || !mounted || ModalRoute.isCurrentOf(context) != true ||
+      if (!approved ||
+          !mounted ||
+          ModalRoute.isCurrentOf(context) != true ||
           !identical(security, SecurityScope.maybeOf(context)) ||
-          security?.coverSession != session || security?.artRevision != access ||
-          security?.sealed == true || security?.busy == true) return;
+          security?.coverSession != session ||
+          security?.artRevision != access ||
+          security?.sealed == true ||
+          security?.busy == true) {
+        return;
+      }
       if (widget.onAction == null ||
           before.selectionRevision != widget.selectionRevision ||
-          !identical(before.rows, widget.rows) || !identical(before.mapped, widget.mapped) ||
+          !identical(before.rows, widget.rows) ||
+          !identical(before.mapped, widget.mapped) ||
           snapshot != null && !setEquals(snapshot, widget.selected)) {
         notify(context, context.l10n.downloadChanged);
         return;
@@ -265,7 +279,8 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
           ),
           onPressed: onAction == null
               ? null
-              : item == ChapterAction.download && _downloadable >= largeChapterDownload
+              : item == ChapterAction.download &&
+                    _downloadable >= largeChapterDownload
               ? _reviewDownload
               : () => onAction(item),
         );
@@ -281,73 +296,76 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
               padding: const EdgeInsets.symmetric(vertical: Space.xs),
               child: Wrap(
                 alignment: WrapAlignment.spaceEvenly,
-            children: [
-              if (_downloadable > 0)
-                action(
-                  ChapterAction.download,
-                  Icons.download_outlined,
-                  _count == 1
-                      ? strings.download
-                      : '${strings.download}\n${strings.bookFlowSelectedDownload(_downloadable, _count)}',
-                ),
-              if (_bookmarked < _count)
-                action(
-                  ChapterAction.bookmark,
-                  Icons.bookmark_add_outlined,
-                  strings.bookmark,
-                ),
-              if (_bookmarked > 0)
-                action(
-                  ChapterAction.unbookmark,
-                  Icons.bookmark_remove_outlined,
-                  strings.readerRemoveBookmark,
-                ),
-              if (_read < _count)
-                action(
-                  ChapterAction.read,
-                  Icons.done_rounded,
-                  strings.markAsRead,
-                ),
-              if (_read > 0)
-                action(
-                  ChapterAction.unread,
-                  Icons.remove_done_rounded,
-                  strings.markAsUnread,
-                ),
-              action(
-                ChapterAction.previous,
-                Icons.playlist_add_check_rounded,
-                strings.markPreviousAsRead,
-              ),
-              if (_offline > 0)
-                action(
-                  ChapterAction.translate,
-                  Icons.translate_rounded,
-                  strings.translate,
-                ),
-              if (widget.onExportEpub != null)
-                IconButton(
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  tooltip: strings.bookFlowEpubSelected,
-                  icon: const Icon(Icons.ios_share_rounded),
-                  onPressed: onAction == null ? null : widget.onExportEpub,
-                ),
-              if (chapter != null &&
-                  (_chapterDate(chapter, uploaded: true) != null ||
-                      _chapterDate(chapter, uploaded: false) != null))
-                action(
-                  ChapterAction.dates,
-                  Icons.date_range_rounded,
-                  strings.bookFlowChapterDates,
-                ),
-              if (_removable > 0)
-                action(
-                  ChapterAction.remove,
-                  Icons.delete_outline_rounded,
-                  _count == 1
-                      ? strings.deleteContent
-                      : strings.bookFlowSelectedRemoval(_removable, _count),
-                ),
+                children: [
+                  if (_downloadable > 0)
+                    action(
+                      ChapterAction.download,
+                      Icons.download_outlined,
+                      _count == 1
+                          ? strings.download
+                          : '${strings.download}\n${strings.bookFlowSelectedDownload(_downloadable, _count)}',
+                    ),
+                  if (_bookmarked < _count)
+                    action(
+                      ChapterAction.bookmark,
+                      Icons.bookmark_add_outlined,
+                      strings.bookmark,
+                    ),
+                  if (_bookmarked > 0)
+                    action(
+                      ChapterAction.unbookmark,
+                      Icons.bookmark_remove_outlined,
+                      strings.readerRemoveBookmark,
+                    ),
+                  if (_read < _count)
+                    action(
+                      ChapterAction.read,
+                      Icons.done_rounded,
+                      strings.markAsRead,
+                    ),
+                  if (_read > 0)
+                    action(
+                      ChapterAction.unread,
+                      Icons.remove_done_rounded,
+                      strings.markAsUnread,
+                    ),
+                  action(
+                    ChapterAction.previous,
+                    Icons.playlist_add_check_rounded,
+                    strings.markPreviousAsRead,
+                  ),
+                  if (_offline > 0)
+                    action(
+                      ChapterAction.translate,
+                      Icons.translate_rounded,
+                      strings.translate,
+                    ),
+                  if (widget.onExportEpub != null)
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      tooltip: strings.bookFlowEpubSelected,
+                      icon: const Icon(Icons.ios_share_rounded),
+                      onPressed: onAction == null ? null : widget.onExportEpub,
+                    ),
+                  if (chapter != null &&
+                      (_chapterDate(chapter, uploaded: true) != null ||
+                          _chapterDate(chapter, uploaded: false) != null))
+                    action(
+                      ChapterAction.dates,
+                      Icons.date_range_rounded,
+                      strings.bookFlowChapterDates,
+                    ),
+                  if (_removable > 0)
+                    action(
+                      ChapterAction.remove,
+                      Icons.delete_outline_rounded,
+                      _count == 1
+                          ? strings.deleteContent
+                          : strings.bookFlowSelectedRemoval(_removable, _count),
+                    ),
                 ],
               ),
             ),
@@ -360,12 +378,20 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
 
 DateTime? _chapterDate(ChapterInfo info, {required bool uploaded}) {
   final seconds = uploaded ? null : ChapterView.fetchedSeconds(info.addedAt);
-  final ms = uploaded ? info.uploadedAtMs : seconds == null ? null : (seconds * 1000).round();
+  final ms = uploaded
+      ? info.uploadedAtMs
+      : seconds == null
+      ? null
+      : (seconds * 1000).round();
   if (ms == null || ms <= 0 || ms > 253402300799999) return null;
   return DateTime.fromMillisecondsSinceEpoch(ms);
 }
 
-Future<void> showChapterDates(BuildContext context, int index, ChapterInfo info) {
+Future<void> showChapterDates(
+  BuildContext context,
+  int index,
+  ChapterInfo info,
+) {
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
   final access = security?.artRevision;
@@ -376,7 +402,8 @@ Future<void> showChapterDates(BuildContext context, int index, ChapterInfo info)
       final s = context.l10n;
       final local = MaterialLocalizations.of(context);
       final style = Theme.of(context).textTheme;
-      final wide = MediaQuery.sizeOf(context).width >= 520 &&
+      final wide =
+          MediaQuery.sizeOf(context).width >= 520 &&
           MediaQuery.textScalerOf(context).scale(16) <= 21;
       Widget field(String label, DateTime? date) => MergeSemantics(
         child: Column(
@@ -388,50 +415,74 @@ Future<void> showChapterDates(BuildContext context, int index, ChapterInfo info)
               Text(s.unknown)
             else ...[
               Text(local.formatFullDate(date)),
-              Text(local.formatTimeOfDay(
-                TimeOfDay.fromDateTime(date),
-                alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-              )),
+              Text(
+                local.formatTimeOfDay(
+                  TimeOfDay.fromDateTime(date),
+                  alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                    context,
+                  ),
+                ),
+              ),
             ],
           ],
         ),
       );
-      final uploaded = field(s.bookDateUploaded, _chapterDate(info, uploaded: true));
-      final fetched = field(s.shelfDateFetched, _chapterDate(info, uploaded: false));
-      final current = identical(owner, security) &&
-          owner?.coverSession == session && owner?.artRevision == access &&
+      final uploaded = field(
+        s.bookDateUploaded,
+        _chapterDate(info, uploaded: true),
+      );
+      final fetched = field(
+        s.shelfDateFetched,
+        _chapterDate(info, uploaded: false),
+      );
+      final current =
+          identical(owner, security) &&
+          owner?.coverSession == session &&
+          owner?.artRevision == access &&
           owner?.sealed != true;
       return AlertDialog(
         scrollable: true,
         title: Text(s.bookFlowChapterDates),
-        content: !current ? Text(s.bookUnavailable) : SizedBox(
-          width: 440,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.bookOrdinal(s.formatNumber(index + 1)), style: style.titleMedium),
-              if (info.title.trim().isNotEmpty)
-                Text(info.title, maxLines: 3, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: Space.lg),
-              if (wide)
-                Row(
+        content: !current
+            ? Text(s.bookUnavailable)
+            : SizedBox(
+                width: 440,
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: uploaded),
-                    const SizedBox(width: Space.lg),
-                    Expanded(child: fetched),
+                    Text(
+                      s.bookOrdinal(s.formatNumber(index + 1)),
+                      style: style.titleMedium,
+                    ),
+                    if (info.title.trim().isNotEmpty)
+                      Text(
+                        info.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    const SizedBox(height: Space.lg),
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: uploaded),
+                          const SizedBox(width: Space.lg),
+                          Expanded(child: fetched),
+                        ],
+                      )
+                    else ...[
+                      uploaded,
+                      const SizedBox(height: Space.lg),
+                      fetched,
+                    ],
                   ],
-                )
-              else ...[
-                uploaded,
-                const SizedBox(height: Space.lg),
-                fetched,
-              ],
-            ],
-          ),
-        ),
+                ),
+              ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(s.close)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.close),
+          ),
         ],
       );
     },
@@ -529,8 +580,11 @@ class ChapterRow extends StatelessWidget {
     final stamp = showUpload || showFetched
         ? _chapterDate(info, uploaded: showUpload)
         : null;
-    final date = stamp == null ? null : MaterialLocalizations.of(context).formatCompactDate(stamp);
-    final ordinalOnly = info.title.isEmpty ||
+    final date = stamp == null
+        ? null
+        : MaterialLocalizations.of(context).formatCompactDate(stamp);
+    final ordinalOnly =
+        info.title.isEmpty ||
         (numbersOnly && (highlight == null || matchNumber));
     final label = ordinalOnly ? strings.bookOrdinal(number) : info.title;
     final activeCurrent = !selecting && current;
@@ -554,7 +608,11 @@ class ChapterRow extends StatelessWidget {
         return CircleAvatar(
           radius: 17,
           backgroundColor: colors.primary,
-          child: Icon(Icons.menu_book_rounded, size: 19, color: colors.onPrimary),
+          child: Icon(
+            Icons.menu_book_rounded,
+            size: 19,
+            color: colors.onPrimary,
+          ),
         );
       }
       if (ordinalOnly) return null;
@@ -565,7 +623,8 @@ class ChapterRow extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               number,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: accent),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: accent),
             ),
           ),
         ),
@@ -578,11 +637,10 @@ class ChapterRow extends StatelessWidget {
         ? strings.online
         : strings.bookFlowMissingChapter;
     final unmatched = linkedBook && !mapped;
-    final statusStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: accent,
-    );
+    final statusStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: accent);
     final details = [
-      if (date != null) date,
+      ?date,
       availability,
       if (unmatched) strings.bookFlowUnmapped,
     ];
@@ -595,7 +653,10 @@ class ChapterRow extends StatelessWidget {
       child: ListTile(
         focusNode: row,
         contentPadding: const EdgeInsetsDirectional.fromSTEB(
-          Space.md, Space.xs, Space.xs, Space.xs,
+          Space.md,
+          Space.xs,
+          Space.xs,
+          Space.xs,
         ),
         horizontalTitleGap: Space.md,
         minLeadingWidth: 34,
@@ -606,7 +667,9 @@ class ChapterRow extends StatelessWidget {
               )
             : const RoundedRectangleBorder(borderRadius: Space.control),
         selected: selecting ? selected : current,
-        selectedTileColor: selecting ? colors.secondaryContainer : colors.primaryContainer,
+        selectedTileColor: selecting
+            ? colors.secondaryContainer
+            : colors.primaryContainer,
         selectedColor: accent,
         title: !ordinalOnly && (selecting || activeCurrent)
             ? Row(
@@ -619,21 +682,24 @@ class ChapterRow extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         number,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: accent,
-                        ),
+                        style: Theme.of(context).textTheme.labelLarge
+                            ?.copyWith(color: accent),
                       ),
                     ),
                   ),
                   const SizedBox(width: Space.sm),
-                  Flexible(flex: 4, child: _label(context, label, activeCurrent)),
+                  Flexible(
+                    flex: 4,
+                    child: _label(context, label, activeCurrent),
+                  ),
                 ],
               )
             : _label(context, label, activeCurrent),
         subtitle: Semantics(
           excludeSemantics: true,
           label: [
-            if (date != null) showUpload ? strings.bookDateUploaded : strings.shelfDateFetched,
+            if (date != null)
+              showUpload ? strings.bookDateUploaded : strings.shelfDateFetched,
             ...details,
             if (info.wasRead) strings.read,
             if (info.bookmarked) strings.bookmarked,
@@ -659,9 +725,13 @@ class ChapterRow extends StatelessWidget {
             ? null
             : mapped
             ? IconButton(
-                tooltip: info.available ? strings.deleteContent : strings.download,
+                tooltip: info.available
+                    ? strings.deleteContent
+                    : strings.download,
                 icon: Icon(
-                  info.available ? Icons.download_done_rounded : Icons.download_outlined,
+                  info.available
+                      ? Icons.download_done_rounded
+                      : Icons.download_outlined,
                 ),
                 onPressed: transfer,
               )
@@ -676,10 +746,11 @@ class ChapterRow extends StatelessWidget {
       onSelect: select,
       builder: (row) => CallbackShortcuts(
         bindings: {
-          if (extend != null)
-            const SingleActivator(LogicalKeyboardKey.enter, shift: true): extend!,
+          const SingleActivator(LogicalKeyboardKey.enter, shift: true): ?extend,
         },
-        child: revealed ? Semantics(liveRegion: true, child: tile(row)) : tile(row),
+        child: revealed
+            ? Semantics(liveRegion: true, child: tile(row))
+            : tile(row),
       ),
     );
   }

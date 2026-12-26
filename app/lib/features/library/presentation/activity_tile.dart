@@ -21,8 +21,7 @@ class _ActivityAnchors {
 
   _ActivityOffsets capture() => {
     for (final tile in _tiles)
-      if (tile.mounted)
-        if (tile.top(visibleOnly: true) case final top?) tile.identity: top,
+      if (tile.mounted) tile.identity: ?tile.top(visibleOnly: true),
   };
 
   // Reading can move the first visit to the top of History. Prefer the
@@ -88,15 +87,21 @@ class _ActivityTileState extends State<_ActivityTile> {
 
   double? top({required bool visibleOnly}) {
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) {
+    if (box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize ||
+        box.size.isEmpty) {
       return null;
     }
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return null;
     final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
     final bounds = viewport.paintBounds;
-    if (!top.isFinite || visibleOnly &&
-        (top >= bounds.bottom || top + box.size.height <= bounds.top)) return null;
+    if (!top.isFinite ||
+        visibleOnly &&
+            (top >= bounds.bottom || top + box.size.height <= bounds.top)) {
+      return null;
+    }
     return top;
   }
 
@@ -150,7 +155,9 @@ class _ActivityTileState extends State<_ActivityTile> {
     final selectionLabel = selected
         ? strings.selectionRemoveItem
         : strings.selectionAddItem;
-    final detailsLabel = selecting ? selectionLabel : strings.activityViewDetails;
+    final detailsLabel = selecting
+        ? selectionLabel
+        : strings.activityViewDetails;
     final muted = !history && event.wasRead && !selected;
     final emphasis = selected ? colors.onSecondaryContainer : colors.primary;
     final scaled = MediaQuery.textScalerOf(context).scale(16);
@@ -167,7 +174,9 @@ class _ActivityTileState extends State<_ActivityTile> {
           style: type.titleMedium?.copyWith(
             color: selected
                 ? colors.onSecondaryContainer
-                : muted ? colors.onSurfaceVariant : colors.onSurface,
+                : muted
+                ? colors.onSurfaceVariant
+                : colors.onSurface,
             fontWeight: history ? FontWeight.w600 : FontWeight.w500,
           ),
           maxLines: scaled > 20 ? 2 : 1,
@@ -183,8 +192,12 @@ class _ActivityTileState extends State<_ActivityTile> {
         Row(
           children: [
             if (bookmarked) ...[
-              Icon(Icons.bookmark_rounded, size: 16, color: emphasis,
-                  semanticLabel: context.l10n.bookmarked),
+              Icon(
+                Icons.bookmark_rounded,
+                size: 16,
+                color: emphasis,
+                semanticLabel: context.l10n.bookmarked,
+              ),
               const SizedBox(width: Space.xs),
             ],
             if (history) ...[
@@ -197,7 +210,9 @@ class _ActivityTileState extends State<_ActivityTile> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: type.bodySmall?.copyWith(
-                  color: history && event.available ? emphasis : colors.onSurfaceVariant,
+                  color: history && event.available
+                      ? emphasis
+                      : colors.onSurfaceVariant,
                 ),
               ),
             ),
@@ -213,44 +228,53 @@ class _ActivityTileState extends State<_ActivityTile> {
             ? detailsLabel
             : strings.activityGoToChapter,
         child: InkWell(
-        focusNode: focusNode,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            Space.lg, Space.sm, Space.sm, Space.sm,
-          ),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final stacked = constraints.maxWidth <
-                Space.target + Space.md + actions.length * Space.target + scaled * 10;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          focusNode: focusNode,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.lg,
+              Space.sm,
+              Space.sm,
+              Space.sm,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked =
+                    constraints.maxWidth <
+                    Space.target +
+                        Space.md +
+                        actions.length * Space.target +
+                        scaled * 10;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (constraints.maxWidth >= 164) ...[
-                      Tooltip(
-                        message: detailsLabel,
-                        child: InkWell(
-                          onTap: onDetails,
-                          child: BookCover(
-                            book: book,
-                            library: library,
-                            width: Space.target,
+                    Row(
+                      children: [
+                        if (constraints.maxWidth >= 164) ...[
+                          Tooltip(
+                            message: detailsLabel,
+                            child: InkWell(
+                              onTap: onDetails,
+                              child: BookCover(
+                                book: book,
+                                library: library,
+                                width: Space.target,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: Space.md),
-                    ],
-                    Expanded(child: info),
-                    if (!stacked) controls,
+                          const SizedBox(width: Space.md),
+                        ],
+                        Expanded(child: info),
+                        if (!stacked) controls,
+                      ],
+                    ),
+                    if (stacked) controls,
                   ],
-                ),
-                if (stacked) controls,
-              ],
-            );
-          }),
-        ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

@@ -28,8 +28,8 @@ final class _SourceOrdinals extends ListBase<int> {
   }
 
   @override
-  int indexOf(int element, [int start = 0]) {
-    if (element < 0 || element >= length) return -1;
+  int indexOf(Object? element, [int start = 0]) {
+    if (element is! int || element < 0 || element >= length) return -1;
     final index = descending ? length - 1 - element : element;
     return index < start ? -1 : index;
   }
@@ -124,14 +124,17 @@ final class ChapterView {
   static final RegExp _anyNumber = RegExp(r'\d+(?:\.\d+)?');
 
   static double? extractChapterNumber(String title) {
-    final match = _prefixedNumber.firstMatch(title)?.group(1) ??
+    final match =
+        _prefixedNumber.firstMatch(title)?.group(1) ??
         _anyNumber.firstMatch(title)?.group(0);
     final value = match == null ? null : double.tryParse(match);
     return value != null && value.isFinite ? value : null;
   }
 
   static double? fetchedSeconds(double seconds) =>
-      seconds.isFinite && seconds > 0 && seconds <= 253402300799 ? seconds : null;
+      seconds.isFinite && seconds > 0 && seconds <= 253402300799
+      ? seconds
+      : null;
 
   bool get directOrder => filters.isEmpty && order == ChapterOrder.source;
 
@@ -143,11 +146,11 @@ final class ChapterView {
       before.uploadedAtMs == after.uploadedAtMs &&
       (before.wasRead == after.wasRead ||
           order != ChapterOrder.read &&
-          !filters.containsKey(ChapterFilter.read) &&
-          !filters.containsKey(ChapterFilter.unread)) &&
+              !filters.containsKey(ChapterFilter.read) &&
+              !filters.containsKey(ChapterFilter.unread)) &&
       (before.bookmarked == after.bookmarked ||
           order != ChapterOrder.bookmarked &&
-          !filters.containsKey(ChapterFilter.bookmarked)) &&
+              !filters.containsKey(ChapterFilter.bookmarked)) &&
       (before.available == after.available ||
           !filters.containsKey(ChapterFilter.downloaded));
 
@@ -161,8 +164,12 @@ final class ChapterView {
         ? [for (final row in rows) row.title.trim().toLowerCase()]
         : const <String>[];
     final values = switch (order) {
-      ChapterOrder.number => [for (final row in rows) extractChapterNumber(row.title)],
-      ChapterOrder.fetched => [for (final row in rows) fetchedSeconds(row.addedAt)],
+      ChapterOrder.number => [
+        for (final row in rows) extractChapterNumber(row.title),
+      ],
+      ChapterOrder.fetched => [
+        for (final row in rows) fetchedSeconds(row.addedAt),
+      ],
       _ => const <double?>[],
     };
     final duplicates = <String>{};
@@ -230,11 +237,16 @@ final class ChapterView {
 
     indices.sort((a, b) {
       final result = switch (order) {
-        ChapterOrder.uploaded => knownFirst(rows[a].uploadedAtMs, rows[b].uploadedAtMs),
-        ChapterOrder.number || ChapterOrder.fetched => knownFirst(values[a], values[b]),
+        ChapterOrder.uploaded => knownFirst(
+          rows[a].uploadedAtMs,
+          rows[b].uploadedAtMs,
+        ),
+        ChapterOrder.number ||
+        ChapterOrder.fetched => knownFirst(values[a], values[b]),
         ChapterOrder.title => directed(titles[a].compareTo(titles[b])),
-        ChapterOrder.read || ChapterOrder.bookmarked || ChapterOrder.source =>
-          a.compareTo(b),
+        ChapterOrder.read ||
+        ChapterOrder.bookmarked ||
+        ChapterOrder.source => a.compareTo(b),
       };
       return result == 0 ? a.compareTo(b) : result;
     });
@@ -255,7 +267,8 @@ final class ChapterSearch {
   ChapterSearch(String query, {this.titlesOnly = false}) : term = query.trim();
 
   static const delay = Duration(milliseconds: 150);
-  static bool defer(int count, String query) => count >= 300 && query.isNotEmpty;
+  static bool defer(int count, String query) =>
+      count >= 300 && query.isNotEmpty;
 
   final String term;
   final bool titlesOnly;
@@ -434,7 +447,8 @@ final class _ChapterScan {
         }
         return false;
       }
-      if (_insertTarget && (_descending ? index <= _target : index >= _target)) {
+      if (_insertTarget &&
+          (_descending ? index <= _target : index >= _target)) {
         _insertTarget = false;
         _add(_target);
         if (index == _target) continue;
@@ -466,7 +480,9 @@ final class ChapterSelection extends ShelfSelection {
   void all(Iterable<int> visible) {
     // The prepared chapter order is independent of the selection. Invert
     // passes a lazy view over the selection, which still needs a snapshot.
-    final order = visible is List<int> ? visible : visible.toList(growable: false);
+    final order = visible is List<int>
+        ? visible
+        : visible.toList(growable: false);
     indices
       ..clear()
       ..addAll(order);

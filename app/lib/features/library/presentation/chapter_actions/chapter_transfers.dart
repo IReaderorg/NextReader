@@ -63,95 +63,106 @@ Future<List<int>?> chapterDownloads(
     }
   }
   // The book menu already picked the scope. It still needs the same review.
-  final picked = downloadAll ? _Transfer.all : await sheet<_Transfer>(
-    context,
-    Builder(
-      builder: (dialog) {
-        Widget action(
-          _Transfer choice,
-          IconData icon,
-          String label, {
-          int? count,
-          int? total,
-        }) => ActionTile(
-          icon: icon,
-          title: label,
-          subtitle: eligible != null && count != null && total != null
-              ? strings.bookFlowEligible(count, total)
-              : null,
-          onTap: count == 0 ? null : () {
-            if (ModalRoute.isCurrentOf(dialog) == true) {
-              Navigator.pop(dialog, choice);
-            }
-          },
-        );
-        Widget quick(_Transfer choice, IconData icon, int size) {
-          final range = nextChapterIndices(rows, startIndex: start, count: size);
-          return action(
-            choice,
-            icon,
-            strings.downloadNextCount(range.length),
-            count: eligible == null ? null : range.where(eligible.contains).length,
-            total: range.length,
-          );
-        }
-        return SingleChildScrollView(
-          padding: Space.sheet,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                strings.downloadChapters,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: Space.sm),
-              Text(strings.bookFlowTransferScope),
-              if (eligible != null)
-                Text(
-                  pending == null
-                      ? strings.bookFlowDownloadHint
-                      : strings.downloadEligibleHint,
-                  style: Theme.of(dialog).textTheme.bodyMedium,
+  final picked = downloadAll
+      ? _Transfer.all
+      : await sheet<_Transfer>(
+          context,
+          Builder(
+            builder: (dialog) {
+              Widget action(
+                _Transfer choice,
+                IconData icon,
+                String label, {
+                int? count,
+                int? total,
+              }) => ActionTile(
+                icon: icon,
+                title: label,
+                subtitle: eligible != null && count != null && total != null
+                    ? strings.bookFlowEligible(count, total)
+                    : null,
+                onTap: count == 0
+                    ? null
+                    : () {
+                        if (ModalRoute.isCurrentOf(dialog) == true) {
+                          Navigator.pop(dialog, choice);
+                        }
+                      },
+              );
+              Widget quick(_Transfer choice, IconData icon, int size) {
+                final range = nextChapterIndices(
+                  rows,
+                  startIndex: start,
+                  count: size,
+                );
+                return action(
+                  choice,
+                  icon,
+                  strings.downloadNextCount(range.length),
+                  count: eligible == null
+                      ? null
+                      : range.where(eligible.contains).length,
+                  total: range.length,
+                );
+              }
+
+              return SingleChildScrollView(
+                padding: Space.sheet,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      strings.downloadChapters,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Text(strings.bookFlowTransferScope),
+                    if (eligible != null)
+                      Text(
+                        pending == null
+                            ? strings.bookFlowDownloadHint
+                            : strings.downloadEligibleHint,
+                        style: Theme.of(dialog).textTheme.bodyMedium,
+                      ),
+                    if (remaining >= 1)
+                      quick(_Transfer.next1, Icons.looks_one_outlined, 1),
+                    if (remaining >= 2)
+                      quick(_Transfer.next5, Icons.looks_5_outlined, 5),
+                    if (remaining >= 6)
+                      quick(_Transfer.next10, Icons.playlist_play_rounded, 10),
+                    action(
+                      _Transfer.unread,
+                      Icons.mark_email_unread_outlined,
+                      strings.downloadUnread,
+                      count: unreadCount,
+                      total: unreadTotal,
+                    ),
+                    action(
+                      _Transfer.range,
+                      Icons.linear_scale,
+                      strings.downloadChapterRange,
+                      count: eligible?.length ?? rows.length,
+                    ),
+                    action(
+                      _Transfer.next,
+                      Icons.skip_next_outlined,
+                      strings.downloadNextChapters,
+                      count: eligible?.length ?? rows.length,
+                    ),
+                    action(
+                      _Transfer.all,
+                      Icons.download_rounded,
+                      strings.downloadAll,
+                      count: eligible?.length ?? rows.length,
+                      total: rows.length,
+                    ),
+                  ],
                 ),
-              if (remaining >= 1)
-                quick(_Transfer.next1, Icons.looks_one_outlined, 1),
-              if (remaining >= 2)
-                quick(_Transfer.next5, Icons.looks_5_outlined, 5),
-              if (remaining >= 6)
-                quick(_Transfer.next10, Icons.playlist_play_rounded, 10),
-              action(
-                _Transfer.unread,
-                Icons.mark_email_unread_outlined,
-                strings.downloadUnread,
-                count: unreadCount,
-                total: unreadTotal,
-              ),
-              action(
-                _Transfer.range,
-                Icons.linear_scale,
-                strings.downloadChapterRange,
-                count: eligible?.length ?? rows.length,
-              ),
-              action(
-                _Transfer.next,
-                Icons.skip_next_outlined,
-                strings.downloadNextChapters,
-                count: eligible?.length ?? rows.length,
-              ),
-              action(
-                _Transfer.all,
-                Icons.download_rounded,
-                strings.downloadAll,
-                count: eligible?.length ?? rows.length,
-                total: rows.length,
-              ),
-            ],
+              );
+            },
           ),
         );
-      },
-    ),
-  );
   if (!context.mounted || picked == null || stillCurrent?.call() == false) {
     return null;
   }
@@ -186,7 +197,8 @@ Future<List<int>?> chapterDownloads(
     return [
       for (var i = 0; i < rows.length; i++)
         if ((!unread || !rows[i].wasRead) &&
-            (eligible == null || eligible.contains(i))) i,
+            (eligible == null || eligible.contains(i)))
+          i,
     ];
   }
   final indices = switch (picked) {
@@ -246,7 +258,9 @@ class _RangeState extends State<_Range> {
         ? const []
         : chapterRange(widget.total, _from, _to, next: widget.next);
     final eligible = widget.eligible;
-    _count = eligible == null ? _range.length : _range.where(eligible.contains).length;
+    _count = eligible == null
+        ? _range.length
+        : _range.where(eligible.contains).length;
   }
 
   @override
@@ -264,9 +278,13 @@ class _RangeState extends State<_Range> {
     final count = _count;
 
     void submit() {
-      if (count == 0 || !identical(range, _range) ||
-          _start.text != _from || _end.text != _to ||
-          ModalRoute.isCurrentOf(context) != true) return;
+      if (count == 0 ||
+          !identical(range, _range) ||
+          _start.text != _from ||
+          _end.text != _to ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
       Navigator.pop(context, _selected(range, eligible));
     }
 
@@ -314,7 +332,7 @@ class _RangeState extends State<_Range> {
                   range.length == 1
                       ? strings.formatNumber(range.first + 1)
                       : '\u2066${strings.formatNumber(range.first + 1)}'
-                          '–${strings.formatNumber(range.last + 1)}\u2069',
+                            '–${strings.formatNumber(range.last + 1)}\u2069',
                 ),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
@@ -336,9 +354,11 @@ class _RangeState extends State<_Range> {
         ),
         FilledButton(
           onPressed: count == 0 ? null : submit,
-          child: Text(count >= largeChapterDownload
-              ? strings.catalogDownload(count)
-              : strings.download),
+          child: Text(
+            count >= largeChapterDownload
+                ? strings.catalogDownload(count)
+                : strings.download,
+          ),
         ),
       ],
     );

@@ -151,23 +151,25 @@ Future<bool> editShelfCategories(
   Set<int> selected, {
   required bool Function() current,
   required Future<ShelfFilingReview> Function() refresh,
-  required Future<void> Function(ShelfCategoryEdits edits, String revision) save,
+  required Future<void> Function(ShelfCategoryEdits edits, String revision)
+  save,
 }) async {
   final security = SecurityScope.maybeOf(context);
   if (security?.sealed == true || selected.isEmpty) return false;
   return await sheet<bool>(
-    context,
-    _ShelfCategorySheet(
-      review: review,
-      selected: selected,
-      current: current,
-      refresh: refresh,
-      save: save,
-      security: security,
-      session: security?.coverSession,
-    ),
-    enableDrag: false,
-  ) ?? false;
+        context,
+        _ShelfCategorySheet(
+          review: review,
+          selected: selected,
+          current: current,
+          refresh: refresh,
+          save: save,
+          security: security,
+          session: security?.coverSession,
+        ),
+        enableDrag: false,
+      ) ??
+      false;
 }
 
 enum _FilingIssue { save, stale, refresh, expired }
@@ -228,7 +230,9 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     }
     if (_pendingOnly || _filtered == null) return true;
     final term = _query.text.trim().toLowerCase();
-    return _pending.keys.every((group) => group.name.toLowerCase().contains(term));
+    return _pending.keys.every(
+      (group) => group.name.toLowerCase().contains(term),
+    );
   }
 
   @override
@@ -241,7 +245,8 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     _groups = _review.memberships.keys.toList(growable: false);
     _names = null;
     _edits = ShelfCategoryEdits(widget.selected, {
-      for (final entry in _review.memberships.entries) entry.key.id: entry.value,
+      for (final entry in _review.memberships.entries)
+        entry.key.id: entry.value,
     });
   }
 
@@ -277,8 +282,14 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
   }
 
   void _showPending(bool value) {
-    if (!_active || _locked || _comparison != null || value == _pendingOnly ||
-        (value && _pending.isEmpty) || !_current()) return;
+    if (!_active ||
+        _locked ||
+        _comparison != null ||
+        value == _pendingOnly ||
+        (value && _pending.isEmpty) ||
+        !_current()) {
+      return;
+    }
     if (value) {
       _listOffset = _scroll.hasClients ? _scroll.offset : 0;
       FocusScope.of(context).unfocus();
@@ -291,11 +302,19 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     // The short review still owns the scroll extent until the list lays out.
     final filtered = _filtered;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_active || _locked || _pendingOnly || _comparison != null ||
-          !identical(filtered, _filtered) || !_scroll.hasClients) return;
+      if (!_active ||
+          _locked ||
+          _pendingOnly ||
+          _comparison != null ||
+          !identical(filtered, _filtered) ||
+          !_scroll.hasClients) {
+        return;
+      }
       final position = _scroll.position;
       if (!position.hasContentDimensions) return;
-      _scroll.jumpTo(_listOffset.clamp(0.0, position.maxScrollExtent).toDouble());
+      _scroll.jumpTo(
+        _listOffset.clamp(0.0, position.maxScrollExtent).toDouble(),
+      );
     });
   }
 
@@ -304,10 +323,7 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     setState(() {
       _issue = null;
       // The domain edit owns the mixed → all → none → mixed cycle.
-      final before = _pending.putIfAbsent(
-        group,
-        () => _edits.value(group.id),
-      );
+      final before = _pending.putIfAbsent(group, () => _edits.value(group.id));
       _edits.toggle(group.id);
       if (before == _edits.value(group.id)) _pending.remove(group);
     });
@@ -349,7 +365,8 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
   bool _current() {
     if (!mounted || _leaving) return false;
     if (widget.security?.sealed != true &&
-        widget.session == widget.security?.coverSession && widget.current()) {
+        widget.session == widget.security?.coverSession &&
+        widget.current()) {
       return true;
     }
     _report(_FilingIssue.expired);
@@ -366,8 +383,11 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
       for (final entry in next.memberships.entries) {
         final id = entry.key.id;
         // A duplicate or system ID cannot identify a user category.
-        byId[id] = id > 0 && !byId.containsKey(id) &&
-                entry.value >= 0 && entry.value <= widget.selected.length
+        byId[id] =
+            id > 0 &&
+                !byId.containsKey(id) &&
+                entry.value >= 0 &&
+                entry.value <= widget.selected.length
             ? entry
             : null;
       }
@@ -377,7 +397,9 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
         final before = _comparison?[group]?.now ?? _review.memberships[group]!;
         diff[group] = (
           before: before,
-          now: saved != null && saved.key.name == group.name ? saved.value : null,
+          now: saved != null && saved.key.name == group.name
+              ? saved.value
+              : null,
         );
       }
       setState(() {
@@ -440,11 +462,14 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
   @override
   Widget build(BuildContext context) {
     final security = SecurityScope.maybeOf(context);
-    if (!identical(widget.security, security) || security?.sealed == true ||
+    if (!identical(widget.security, security) ||
+        security?.sealed == true ||
         widget.session != security?.coverSession) {
       final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (route != null && route.isActive) route.navigator?.removeRoute(route);
+        if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
       });
       return const SizedBox.shrink();
     }
@@ -497,7 +522,8 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
         padding: Space.sheet,
         child: LayoutBuilder(
           builder: (context, box) {
-            final pinActions = box.maxHeight >=
+            final pinActions =
+                box.maxHeight >=
                 MediaQuery.textScalerOf(context).scale(16) * 15;
             final list = ListView.builder(
               controller: _scroll,
@@ -525,12 +551,15 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
                           liveRegion: true,
                           child: Text(
                             message,
-                            style: _issue == null ? null : TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
+                            style: _issue == null
+                                ? null
+                                : TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
                           ),
                         ),
-                      if ((_groups.length > 6 || _query.text.isNotEmpty) && !_pendingOnly)
+                      if ((_groups.length > 6 || _query.text.isNotEmpty) &&
+                          !_pendingOnly)
                         TextField(
                           controller: _query,
                           enabled: !_locked,
@@ -579,8 +608,11 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
                     confirmed: _confirmed.contains(group.id),
                     busy: _locked,
                     onConfirm: (checked) {
-                      if (!_active || _locked || !identical(comparison, _comparison) ||
-                          !_pending.containsKey(group) || diff.now == null ||
+                      if (!_active ||
+                          _locked ||
+                          !identical(comparison, _comparison) ||
+                          !_pending.containsKey(group) ||
+                          diff.now == null ||
                           diff.now == (include ? widget.selected.length : 0)) {
                         return;
                       }
@@ -601,15 +633,19 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
                   key: ValueKey(group.id),
                   title: MetadataLabel(group.name, maxLines: 2),
                   subtitle: value == null
-                      ? Text(s.bookFlowMixedCategory(
-                          _review.memberships[group]!,
-                          widget.selected.length,
-                        ))
+                      ? Text(
+                          s.bookFlowMixedCategory(
+                            _review.memberships[group]!,
+                            widget.selected.length,
+                          ),
+                        )
                       : null,
                   value: value,
                   selected: _pending.containsKey(group),
                   tristate: true,
-                  onChanged: _locked || group.id <= 0 ? null : (_) => _toggle(group),
+                  onChanged: _locked || group.id <= 0
+                      ? null
+                      : (_) => _toggle(group),
                 );
               },
             );
