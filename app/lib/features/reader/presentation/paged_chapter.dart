@@ -36,6 +36,7 @@ class PagedChapter extends StatefulWidget {
     required this.transitions,
     required this.onProgress,
     this.onPartialProgress,
+    this.canTurn,
     required this.onBoundary,
   });
   final ChapterBody content;
@@ -47,6 +48,7 @@ class PagedChapter extends StatefulWidget {
   // the old counter without changing the saved location.
   final ValueChanged<double?>? onPartialProgress;
   final ValueChanged<ReadingAction> onBoundary;
+  final bool Function()? canTurn;
   @override
   State<PagedChapter> createState() => PagedChapterState();
 }
@@ -67,6 +69,7 @@ class PagedChapterState extends State<PagedChapter> {
   final _windows = <int, ChapterBody>{};
   double _overscroll = 0;
   int _revision = 0;
+  int _turnRevision = 0;
 
   @override
   void didUpdateWidget(PagedChapter oldWidget) {
@@ -118,6 +121,7 @@ class PagedChapterState extends State<PagedChapter> {
   void _changed(int page, {bool reflow = false}) {
     final pages = _pages;
     if (pages == null || page >= pages.count || _jumping) return;
+    if (!reflow && widget.canTurn?.call() == false) return;
     _page = page;
     final start = pages.range(page).start;
     // Keep the exact anchor through repeated toolbar, font and viewport changes.
@@ -164,6 +168,7 @@ class PagedChapterState extends State<PagedChapter> {
   }
 
   void seek(double value) {
+    _turnRevision++;
     _offset = _picture = null;
     _anchor = value.clamp(0, 1);
     _pendingForward = false;
@@ -196,10 +201,45 @@ class PagedChapterState extends State<PagedChapter> {
     _changed(target, reflow: true);
   }
 
+  /// Discard unfinished gestures and queued turns while preserving the
+  /// measured pages and any explicit search or spoken-passage target.
+  void pauseTurns() {
+    final request = ++_turnRevision;
+    _pendingForward = false;
+    _turnTarget = null;
+    _overscroll = 0;
+    _finger = null;
+    _moving = false;
+    final controller = _controller;
+    if (controller == null || controller.positions.length != 1) return;
+    final position = controller.position;
+    if (!position.isScrollingNotifier.value &&
+        (!position.hasContentDimensions || controller.page == _page)) return;
+    // Route and lifecycle notifications may arrive during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || request != _turnRevision || controller != _controller ||
+          controller.positions.length != 1 || _pendingSeek) {
+        return;
+      }
+      _jumping = true;
+      try {
+        controller.jumpToPage(_page);
+      } finally {
+        _jumping = false;
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   Future<void> step(bool forward) async {
+    if (widget.canTurn?.call() == false) {
+      _pendingForward = false;
+      return;
+    }
     final pages = _pages;
     final controller = _controller;
     if (pages == null || controller == null || !controller.hasClients) return;
+    final request = ++_turnRevision;
     _pendingForward = false;
     _pendingSeek = false;
     final turning = _turnTarget;
@@ -226,7 +266,8 @@ class PagedChapterState extends State<PagedChapter> {
           curve: Curves.easeOutCubic,
         );
       } finally {
-        if (controller == _controller && _turnTarget == target) {
+        if (request == _turnRevision && controller == _controller &&
+            _turnTarget == target) {
           _turnTarget = null;
         }
       }
@@ -322,6 +363,8 @@ class PagedChapterState extends State<PagedChapter> {
   bool _moving = false;
 
   void _down(PointerDownEvent event) {
+    if (widget.canTurn?.call() == false) return;
+    _turnRevision++;
     _turnTarget = null;
     _moving = false;
     _finger = event.kind == PointerDeviceKind.touch && _finger == null
@@ -367,8 +410,9 @@ class PagedChapterState extends State<PagedChapter> {
       if (_overscroll.abs() > 60) {
         final forward = _overscroll > 0;
         final revision = _revision;
+        final turn = _turnRevision;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || revision != _revision) return;
+          if (!mounted || revision != _revision || turn != _turnRevision) return;
           unawaited(step(forward));
         });
       }

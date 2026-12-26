@@ -12,8 +12,15 @@ import 'reader_scrollbar.dart';
 /// ScrollPosition's linear animation is synchronized to the display. A
 /// cancelled motion must never be mistaken for finishing a chapter.
 final class ReaderAutoScroll extends ChangeNotifier {
-  ReaderAutoScroll(this.scroll, this.settings, this.onEnd, {this.sectionEnd});
+  ReaderAutoScroll(
+    this.scroll,
+    this.settings,
+    this.onEnd, {
+    this.sectionEnd,
+    this.canRun,
+  });
   final double? Function()? sectionEnd;
+  final bool Function()? canRun;
 
   final ScrollController scroll;
   final ReadingPreferences settings;
@@ -21,6 +28,8 @@ final class ReaderAutoScroll extends ChangeNotifier {
   bool running = false;
   bool available = false;
   int _request = 0;
+  int _speedChange = 0;
+  ScrollPosition? _moving;
 
   void report(ScrollMetrics metrics) {
     final next = metrics.maxScrollExtent > 0 && metrics.extentAfter > .5;
@@ -30,26 +39,38 @@ final class ReaderAutoScroll extends ChangeNotifier {
   }
 
   Future<void> start(double ratio) async {
-    if (!scroll.hasClients) return;
+    if (canRun?.call() == false || scroll.positions.length != 1) return;
     final pos = scroll.position;
-    if (!pos.hasContentDimensions || pos.extentAfter <= .5) return;
+    if (!pos.hasContentDimensions || !pos.maxScrollExtent.isFinite ||
+        pos.extentAfter <= .5) {
+      return;
+    }
     final limit = sectionEnd?.call();
     final end = limit?.clamp(0.0, pos.maxScrollExtent) ?? pos.maxScrollExtent;
     if (end - pos.pixels <= .01) return;
     final current = ++_request;
+    _moving = pos;
     running = true;
     notifyListeners();
-    await pos.animateTo(
-      end,
-      duration: settings.readerOptions.scrollDuration(end - pos.pixels, ratio),
-      curve: Curves.linear,
-    );
     if (current != _request) return;
-    running = false;
-    notifyListeners();
-    if (limit == null &&
-        scroll.hasClients &&
-        scroll.position == pos &&
+    try {
+      await pos.animateTo(
+        end,
+        duration: settings.readerOptions.scrollDuration(end - pos.pixels, ratio),
+        curve: Curves.linear,
+      );
+    } finally {
+      if (current == _request) {
+        _moving = null;
+        running = false;
+        notifyListeners();
+      }
+    }
+    if (current == _request &&
+        limit == null &&
+        canRun?.call() != false &&
+        scroll.positions.length == 1 &&
+        identical(scroll.position, pos) &&
         (pos.maxScrollExtent - end).abs() < .5 &&
         pos.extentAfter <= .5) {
       onEnd();
@@ -60,13 +81,21 @@ final class ReaderAutoScroll extends ChangeNotifier {
     if (!running) return;
     ++_request;
     running = false;
-    if (scroll.hasClients) scroll.jumpTo(scroll.offset);
+    final pos = _moving;
+    _moving = null;
+    // Two chapter layouts may briefly share the controller. Only interrupt
+    // the position that owns this animation.
+    if (pos != null && scroll.positions.contains(pos) && pos.hasPixels) {
+      pos.jumpTo(pos.pixels);
+    }
     notifyListeners();
   }
 
   @override
   void dispose() {
     ++_request;
+    _moving = null;
+    running = false;
     super.dispose();
   }
 }
@@ -124,16 +153,21 @@ class AutomaticScrollBar extends StatelessWidget {
       final strings = context.l10n;
       final settings = controller.settings;
       final speed = settings.readerOptions.scrollSpeed;
-      void start() =>
-          unawaited(controller.start(MediaQuery.devicePixelRatioOf(context)));
-      void change(int value) {
-        savePreference(
+      Future<void> change(int value) async {
+        final request = controller._request;
+        final change = ++controller._speedChange;
+        await savePreference(
           context,
           () => settings.saveReaderOptions(
             settings.readerOptions.copyWith(scrollSpeed: value),
           ),
         );
-        start();
+        if (!context.mounted || change != controller._speedChange ||
+            request != controller._request ||
+            !controller.running || settings.readerOptions.scrollSpeed != value) {
+          return;
+        }
+        unawaited(controller.start(MediaQuery.devicePixelRatioOf(context)));
       }
 
       // Start and pause share one stable place in the bottom shortcut row.

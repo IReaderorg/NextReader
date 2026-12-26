@@ -493,11 +493,26 @@ class _NavigationOptions extends StatelessWidget {
     final constrained =
         settings.palette == Palette.ink || MediaQuery.disableAnimationsOf(context);
     final reduced = constrained || options.reducedMotion;
+    String movement(ReadingAction? action) => switch (action) {
+      ReadingAction.forward => options.mode == ReadingMode.paged
+          ? strings.nextPage
+          : strings.shortcutForward,
+      ReadingAction.backward => options.mode == ReadingMode.paged
+          ? strings.imageReaderPrevious
+          : strings.shortcutBackward,
+      ReadingAction.controls || null => strings.navigationControls,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: Space.lg),
-        Text(strings.navigationControls, style: Theme.of(context).textTheme.titleMedium),
+        Semantics(
+          header: true,
+          child: Text(
+            strings.navigationControls,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
         _ReaderSwitch(
           settings, strings.pageTransitions, !constrained && options.animate,
           reduced ? null : (current, value) => current.copyWith(transitions: value),
@@ -512,6 +527,10 @@ class _NavigationOptions extends StatelessWidget {
             _ReaderSwitch(
               settings, strings.invertTapping, options.invertTaps,
               (current, value) => current.copyWith(invertTaps: value),
+              subtitle: strings.readingFlowTapGuide(
+                movement(options.tap(0)),
+                movement(options.tap(1)),
+              ),
             ),
         ],
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
@@ -523,6 +542,10 @@ class _NavigationOptions extends StatelessWidget {
             _ReaderSwitch(
               settings, strings.invertVolumeKeys, options.invertVolume,
               (current, value) => current.copyWith(invertVolume: value),
+              subtitle: strings.readingFlowVolumeGuide(
+                movement(options.volume(up: true)),
+                movement(options.volume(up: false)),
+              ),
             ),
         ],
       ],

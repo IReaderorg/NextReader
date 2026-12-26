@@ -39,6 +39,7 @@ import '../domain/chapter_stream.dart';
 import 'volume_keys.dart';
 import '../domain/reader_options.dart';
 import '../display.dart';
+import '../../../design/chapter_body.dart' show ChapterBody;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
@@ -132,7 +133,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     scroll,
     widget.settings,
     () {
-      if (!mounted || closing || !_visible || _paged || chapter == null) return;
+      if (!_canScroll) return;
       final next = index + 1;
       // Auto-scroll can advance one local chapter. Remote chapters still need
       // explicit user action before any network request.
@@ -142,12 +143,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         unawaited(_save());
       }
     },
+    canRun: () => _canScroll,
     sectionEnd: () =>
         _infinite ? _stream.currentState?.sectionEnd ?? scroll.offset : null,
   );
   ReadingActivity? activity;
   SecurityController? _security;
   bool _visible = false;
+  ModalRoute<dynamic>? _readerRoute;
   late final _display = DisplayRequest(
     onUnavailable: () {
       if (mounted && _displayActive) {
@@ -176,19 +179,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _pages = ValueNotifier<PageProgress?>(null);
   late final _keys = ReaderVolumeKeys((up) {
     final action = widget.settings.readerOptions.volume(up: up);
-    if (mounted && _visible && !_drawerOpen && !closing && action != null) {
+    if (_displayActive && action != null) {
       _move(action);
     }
   });
   bool get _paged => widget.settings.readerOptions.mode == ReadingMode.paged;
 
-  bool get _displayActive =>
+  // isCurrent changes synchronously, before the next inherited route update.
+  // A queued key or a finishing animation must not turn a covered chapter.
+  bool get _acceptsInput =>
+      mounted &&
       !_drawerOpen &&
       _visible &&
+      (_readerRoute?.isCurrent ?? true) &&
       !closing &&
       _security?.sealed != true &&
-      chapter != null &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  bool get _displayActive => _acceptsInput && chapter != null;
+  bool get _canScroll => _displayActive && !_paged && !_viewingImages;
+
+  void _pauseReading() {
+    _auto.stop();
+    _pager.currentState?.pauseTurns();
+  }
+
+  void _toggleAutoScroll() {
+    if (!_canScroll) return;
+    if (_auto.running) {
+      _auto.stop();
+    } else if (_auto.available) {
+      unawaited(_auto.start(MediaQuery.devicePixelRatioOf(context)));
+    }
+  }
+
+  // Auto-scroll checkpoints are spaced further apart than manual updates.
+  // Flush the last sample on pause instead of waiting for that long timer.
+  void _scrollStateChanged() {
+    if (!mounted || closing || _auto.running || _idle.isRunning ||
+        _debounce?.isActive != true) {
+      return;
+    }
+    _debounce?.cancel();
+    _debounce = null;
+    unawaited(_save());
+  }
 
   Timer? _breakTimer;
   int? _breakInterval;
@@ -250,7 +285,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     _nextBreak = null;
-    _auto.stop();
+    _pauseReading();
     final minutes = _readingMinutes;
     final cycle = _breakPlugin?.timer;
     final step = _breakStep;
@@ -292,6 +327,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     _syncBreak();
     if (!active || _paged || _viewingImages) _auto.stop();
+    if (!active || !_paged || _viewingImages) _pager.currentState?.pauseTurns();
     final level = active
         ? widget.settings.readerOptions.windowBrightness
         : null;
@@ -373,7 +409,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.didChangeDependencies();
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
-    final visible = ModalRoute.isCurrentOf(context) ?? true;
+    _readerRoute = ModalRoute.of(context);
+    final visible = _readerRoute?.isCurrent ?? true;
     if (_visible && !visible && !closing && _debounce?.isActive == true) {
       _debounce?.cancel();
       unawaited(_save());
@@ -890,6 +927,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _listen(Chapter part) {
+    _pauseReading();
     showListeningPlayer(
       context,
       book: widget.book,
@@ -924,9 +962,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _bilingualLayout = _effectiveLayout;
     readingRulesChanged.addListener(_rulesChanged);
     widget.settings.addListener(_settingsChanged);
+    _auto.addListener(_scrollStateChanged);
     lifecycle = AppLifecycleListener(
       onStateChange: (_) => _syncDisplay(),
       onInactive: () {
+        _pauseReading();
+        _debounce?.cancel();
         unawaited(_save());
       },
     );
@@ -1021,6 +1062,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (target < 0 || target >= marks.length || closing) return;
     final replacing = generation > 0 && chapter == null && error == null;
     if (replacing && target == index && focus == _focus) return;
+    _pauseReading();
     if (chapter != null) {
       _resume = (chapter: index, progress: fraction);
       activity?.clock.progress(fraction);
@@ -1407,8 +1449,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _move(ReadingAction action) {
+    if (!_displayActive) return;
     _auto.stop();
-    if (chapter == null || closing) return;
     if (action == ReadingAction.controls) {
       setState(() => chrome = !chrome);
       _syncDisplay();
@@ -1423,7 +1465,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_pager.currentState?.step(forward));
       return;
     }
-    if (!scroll.hasClients) return;
+    if (scroll.positions.length != 1 || !scroll.position.hasContentDimensions) {
+      return;
+    }
     final pos = scroll.position;
     final target = (pos.pixels + pos.viewportDimension * (forward ? .85 : -.85))
         .clamp(0.0, pos.maxScrollExtent);
@@ -1444,7 +1488,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _boundary(ReadingAction action) {
-    if (chapter == null || closing) return;
+    if (!_displayActive) return;
     if (action == ReadingAction.backward) {
       unawaited(_open(index - 1));
     } else if (action == ReadingAction.forward) {
@@ -1454,6 +1498,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _horizontal(bool right) {
+    if (!_acceptsInput) return;
     if (_viewingImages) {
       final forward = right != (widget.settings.imageReadingMode == 'rtl');
       _move(forward ? ReadingAction.forward : ReadingAction.backward);
@@ -1492,6 +1537,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _clearOfflinePreload();
     _cancelWifiPreload();
     _debounce?.cancel();
+    _auto.removeListener(_scrollStateChanged);
     readingRulesChanged.removeListener(_rulesChanged);
     _session.stop();
     _breakTimer?.cancel();
@@ -1546,8 +1592,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   LogicalKeyboardKey.arrowUp,
                 ])
                   SingleActivator(key): () => _move(ReadingAction.backward),
-                const SingleActivator(LogicalKeyboardKey.home): () => _seek(0),
-                const SingleActivator(LogicalKeyboardKey.end): () => _seek(1),
+                if (!_paged && !_viewingImages)
+                  for (final shortcut in const [
+                    SingleActivator(LogicalKeyboardKey.pause, includeRepeats: false),
+                    SingleActivator(
+                      LogicalKeyboardKey.space,
+                      control: true,
+                      includeRepeats: false,
+                    ),
+                  ])
+                    shortcut: _toggleAutoScroll,
+                const SingleActivator(LogicalKeyboardKey.home): () {
+                  if (_displayActive) _seek(0);
+                },
+                const SingleActivator(LogicalKeyboardKey.end): () {
+                  if (_displayActive) _seek(1);
+                },
                 const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
                     _horizontal(false),
                 const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -1555,13 +1615,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 const SingleActivator(
                   LogicalKeyboardKey.arrowLeft,
                   control: true,
-                ): () =>
-                    _open(index - 1),
+                ): () {
+                  if (_acceptsInput) unawaited(_open(index - 1));
+                },
                 const SingleActivator(
                   LogicalKeyboardKey.arrowRight,
                   control: true,
-                ): () =>
-                    _open(index + 1),
+                ): () {
+                  if (_acceptsInput) unawaited(_open(index + 1));
+                },
               },
         child: Focus(
           autofocus: true,
@@ -1584,7 +1646,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
             bottomNavigationBar: chrome && !_viewingImages
-                ? ReaderNavigationBar(
+                ? _toolbarKeys(ReaderNavigationBar(
                     index: index,
                     count: marks.length,
                     chapterTitle: title,
@@ -1602,7 +1664,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ? () => _listen(part)
                         : null,
                     onSettings: _showPreferences,
-                  )
+                  ))
                 : null,
             body: MediaQuery(
               data: MediaQuery.of(context),
@@ -1635,7 +1697,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     left: 0,
                     right: 0,
                     child: chrome
-                        ? _topBar(part)
+                        ? _toolbarKeys(_topBar(part))
                         // Keep the heading reachable beyond the first viewport.
                         // A sibling leaves the text and scroll semantics intact.
                         : SafeArea(
@@ -1667,7 +1729,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  // Keep the Space page shortcut on the reading surface, including galleries.
+  Widget _toolbarKeys(Widget bar) => Shortcuts(
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+    },
+    child: bar,
+  );
+
   Future<void> _showPreferences() async {
+    _pauseReading();
     final revision = generation;
     final settings = widget.settings;
     await sheet<void>(
@@ -1716,7 +1787,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _showActions(Chapter part) async {
     if (closing || _security?.sealed == true || original == null) return;
-    _auto.stop();
+    _pauseReading();
     final revision = generation;
     final session = _security?.coverSession;
     final selected = await sheet<String>(
@@ -1902,7 +1973,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
         },
         onBoundary: (action) {
-          if (!current() || !_visible || _drawerOpen) return;
+          if (!current() || !_displayActive) return;
           if (!_imagePreview) {
             _boundary(action);
           } else if (action == ReadingAction.forward && last) {
@@ -1992,10 +2063,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       pictures: pictures,
                       initialFraction: fraction,
                       transitions: settings.readerOptions.animate,
+                      canTurn: () => revision == generation &&
+                          _displayActive && _paged && !_viewingImages,
                       onBoundary: (action) {
-                        if (mounted && revision == generation &&
-                            _paged && !_viewingImages && !_drawerOpen &&
-                            _visible && _security?.sealed != true) {
+                        if (revision == generation && _paged && !_viewingImages) {
                           _boundary(action);
                         }
                       },

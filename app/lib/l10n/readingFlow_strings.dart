@@ -1,6 +1,20 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowOriginal =>
+      _text('readingFlow.original', 'Original');
+  String get readingFlowTranslateParagraph =>
+      _text('readingFlow.translateParagraph', 'Translate paragraph');
+  String readingFlowTapGuide(String left, String right) => _text(
+    'readingFlow.tapGuide',
+    'Left edge · {0}\nCenter · Show or hide controls\nRight edge · {1}',
+    [left, right],
+  );
+  String readingFlowVolumeGuide(String up, String down) => _text(
+    'readingFlow.volumeGuide',
+    'Volume up · {0}\nVolume down · {1}',
+    [up, down],
+  );
   String get readingFlowFitWidth =>
       _text('readingFlow.fitWidth', 'Fit to width');
   String get readingFlowSinglePage =>

@@ -1,4 +1,28 @@
 {
+  "readingFlow.original": {
+    "en": "Original",
+    "es": "Original",
+    "fa": "متن اصلی",
+    "ar": "النص الأصلي"
+  },
+  "readingFlow.translateParagraph": {
+    "en": "Translate paragraph",
+    "es": "Traducir párrafo",
+    "fa": "ترجمهٔ بند",
+    "ar": "ترجمة الفقرة"
+  },
+  "readingFlow.tapGuide": {
+    "en": "Left edge · {0}\nCenter · Show or hide controls\nRight edge · {1}",
+    "es": "Borde izquierdo · {0}\nCentro · Mostrar u ocultar controles\nBorde derecho · {1}",
+    "fa": "لبهٔ چپ · {0}\nوسط · نمایش یا پنهان کردن کنترل‌ها\nلبهٔ راست · {1}",
+    "ar": "الحافة اليسرى · {0}\nالوسط · إظهار عناصر التحكم أو إخفاؤها\nالحافة اليمنى · {1}"
+  },
+  "readingFlow.volumeGuide": {
+    "en": "Volume up · {0}\nVolume down · {1}",
+    "es": "Subir volumen · {0}\nBajar volumen · {1}",
+    "fa": "افزایش صدا · {0}\nکاهش صدا · {1}",
+    "ar": "رفع الصوت · {0}\nخفض الصوت · {1}"
+  },
   "readingFlow.fitWidth": {
     "en": "Fit to width",
     "es": "Ajustar al ancho",

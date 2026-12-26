@@ -13,6 +13,43 @@ class _SideBySideBilingualBody extends StatelessWidget {
   final ValueChanged<String> onTranslate;
   final ReadingPreferences settings;
 
+  Widget _menu(BuildContext context, EditableTextState state, String text) {
+    final selection = state.textEditingValue.selection;
+    if (!settings.readerOptions.paragraphTranslation ||
+        !selection.isValid ||
+        selection.isCollapsed ||
+        selection.end > text.length) {
+      return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
+    }
+    final selected = selection.textInside(text);
+    final trimmed = selected.trim();
+    final paragraph = text.length <= 4096 ? text.trim() : null;
+    ContextMenuButtonItem translate(String label, String passage) =>
+        ContextMenuButtonItem(
+          label: label,
+          onPressed: () {
+            if (!state.mounted ||
+                !settings.readerOptions.selectable ||
+                !settings.readerOptions.paragraphTranslation ||
+                state.textEditingValue.selection != selection ||
+                state.textEditingValue.text != text) {
+              return;
+            }
+            state.hideToolbar();
+            onTranslate(passage);
+          },
+        );
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: [
+        ...state.contextMenuButtonItems,
+        if (trimmed.isNotEmpty) translate(context.l10n.translate, selected),
+        if (paragraph != null && paragraph.isNotEmpty && trimmed != paragraph)
+          translate(context.l10n.readingFlowTranslateParagraph, paragraph),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final baseStyle = settings.withReaderShadow(
@@ -26,75 +63,100 @@ class _SideBySideBilingualBody extends StatelessWidget {
     };
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     final selectable = settings.readerOptions.selectable;
-    Widget cell(String text) => selectable
-        ? SelectableText(
-            text,
-            style: baseStyle,
-            textAlign: align,
-            contextMenuBuilder: (menuContext, state) {
-              final selection = state.textEditingValue.selection;
-              if (!settings.readerOptions.paragraphTranslation ||
-                  !selection.isValid ||
-                  selection.isCollapsed ||
-                  selection.end > text.length) {
-                return AdaptiveTextSelectionToolbar.editableText(
-                  editableTextState: state,
-                );
-              }
-              return AdaptiveTextSelectionToolbar.buttonItems(
-                anchors: state.contextMenuAnchors,
-                buttonItems: [
-                  ...state.contextMenuButtonItems,
-                  ContextMenuButtonItem(
-                    label: menuContext.l10n.translate,
-                    onPressed: () {
-                      state.hideToolbar();
-                      onTranslate(
-                        (text.length <= 4096
-                                ? text
-                                : selection.textInside(text))
-                            .trim(),
-                      );
-                    },
+    final size = MediaQuery.textScalerOf(context).scale(baseStyle.fontSize ?? 16);
+    final labels = context.l10n;
+    Widget cell(String text, {required bool original, required bool stacked}) {
+      final direction = ChapterBody(text: text).directionOf(context);
+      final mark = stacked && !original;
+      return Semantics(
+        container: true,
+        label: original ? labels.readingFlowOriginal : labels.translated,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: mark
+                ? BorderDirectional(
+                    start: BorderSide(color: dividerColor, width: 2),
+                  )
+                : null,
+          ),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(start: mark ? Space.md : 0),
+            child: selectable
+                ? SelectableText(
+                    text,
+                    style: baseStyle,
+                    textDirection: direction,
+                    textAlign: align,
+                    contextMenuBuilder: (context, state) =>
+                        _menu(context, state, text),
+                  )
+                : Text(
+                    text,
+                    style: baseStyle,
+                    textDirection: direction,
+                    textAlign: align,
                   ),
-                ],
-              );
-            },
-          )
-        : Text(text, style: baseStyle, textAlign: align);
+          ),
+        ),
+      );
+    }
+
     Widget row(BuildContext context, int index) {
       final pair = rows[index];
-      return ReaderTouchSurface(
-        options: settings.readerOptions,
-        onAction: onAction,
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: index == 0 ? 0 : settings.paragraphSpace,
-          ),
-          child: Stack(
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: cell(pair.original)),
-                  const SizedBox(width: Space.lg),
-                  Expanded(child: cell(pair.translated)),
-                ],
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Center(
-                    child: ColoredBox(
-                      color: dividerColor,
-                      child: const SizedBox(
-                        width: 1,
-                        height: double.infinity,
-                      ),
+      return KeyedSubtree(
+        key: ValueKey((rows, index)),
+        child: ReaderTouchSurface(
+          options: settings.readerOptions,
+          onAction: onAction,
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : settings.paragraphSpace,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final column = (width - Space.lg) / 2;
+                final stacked = column < size * 10 ||
+                    pair.original.isEmpty || pair.translated.isEmpty;
+                // Keep both editors in place as the viewport changes. The
+                // wrap follows UI direction, each text follows its own script.
+                return Stack(
+                  children: [
+                    Wrap(
+                      spacing: Space.lg,
+                      runSpacing: Space.sm,
+                      children: [
+                        for (final original in const [true, false])
+                          if ((original ? pair.original : pair.translated).isNotEmpty)
+                            SizedBox(
+                              key: ValueKey(original),
+                              width: stacked ? width : column,
+                              child: cell(
+                                original ? pair.original : pair.translated,
+                                original: original,
+                                stacked: stacked,
+                              ),
+                            ),
+                      ],
                     ),
-                  ),
-                ),
-              ),
-            ],
+                    if (!stacked)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: ColoredBox(
+                              color: dividerColor,
+                              child: const SizedBox(
+                                width: 1,
+                                height: double.infinity,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       );

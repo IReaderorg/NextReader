@@ -32,6 +32,8 @@ class _ReadingBreakReminderDialogState
     extends State<ReadingBreakReminderDialog> {
   _Stage _stage = _Stage.reminder;
   int _seconds = 15;
+  final _elapsed = Stopwatch();
+  int _duration = 15;
   Timer? _countdown;
   ModalRoute<dynamic>? _route;
   SecurityController? _security;
@@ -63,18 +65,29 @@ class _ReadingBreakReminderDialogState
 
   void _syncCountdown() {
     if (!_counting) {
+      _elapsed.stop();
       _countdown?.cancel();
       _countdown = null;
       return;
     }
-    _countdown ??= Timer(const Duration(seconds: 1), () {
+    if (_countdown != null) return;
+    // Measure visible time only. Keep partial seconds through a snooze
+    // menu, security cover or app switch, even when timer delivery is late.
+    _elapsed.start();
+    final tick = Duration(seconds: _duration - _seconds + 1);
+    _countdown = Timer(tick - _elapsed.elapsed, () {
       _countdown = null;
-      if (!mounted || !_counting) return;
-      if (_seconds == 1 && !_accessible) {
+      if (!mounted || !_counting) {
+        _elapsed.stop();
+        return;
+      }
+      final remaining = (_duration - _elapsed.elapsed.inSeconds).clamp(0, _duration);
+      if (remaining == 0 && !_accessible) {
+        _elapsed.stop();
         Navigator.of(context).pop();
         return;
       }
-      setState(() => _seconds--);
+      if (_seconds != remaining) setState(() => _seconds = remaining);
       _syncCountdown();
     });
   }
@@ -83,7 +96,9 @@ class _ReadingBreakReminderDialogState
     setState(() {
       _stage = stage;
       if (stage == _Stage.resting && widget.interval != null) {
-        _seconds = Duration(minutes: widget.interval!.restMinutes).inSeconds;
+        _elapsed.reset();
+        _duration = Duration(minutes: widget.interval!.restMinutes).inSeconds;
+        _seconds = _duration;
       }
     });
     _syncCountdown();
@@ -97,6 +112,7 @@ class _ReadingBreakReminderDialogState
 
   @override
   void dispose() {
+    _elapsed.stop();
     _lifecycle.dispose();
     _countdown?.cancel();
     super.dispose();
