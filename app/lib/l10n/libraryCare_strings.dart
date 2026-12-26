@@ -1,6 +1,45 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String recoveryConnectedAccount(String provider) => _text(
+    'libraryCare.recoveryConnectedAccount',
+    'Linked account · {0}',
+    [provider],
+  );
+
+  String recoverySelectedCounts(int added, int pending) => _text(
+    'libraryCare.recoverySelectedCounts',
+    'Books to add · {0}\nPending migration · {1}',
+    [formatNumber(added), formatNumber(pending)],
+  );
+
+  String recoveryBookChapters(int chapters, int downloaded) => _text(
+    'libraryCare.recoveryBookChapters',
+    'Chapters · {0}   Downloaded · {1}',
+    [formatNumber(chapters), formatNumber(downloaded)],
+  );
+
+  String get recoveryReviewSelection => _text(
+    'libraryCare.recoveryReviewSelection',
+    'Review selected books',
+  );
+
+  String get recoveryPendingMigration => _text(
+    'libraryCare.recoveryPendingMigration',
+    'Pending migration',
+  );
+
+  String get recoverySharedAccount => _text(
+    'libraryCare.recoverySharedAccount',
+    'Personal Supabase with community sign-in',
+  );
+
+  String recoveryHiddenSelected(int count) => _text(
+    'libraryCare.recoveryHiddenSelected',
+    'Selected outside this search · {0}',
+    [formatNumber(count)],
+  );
+
   String libraryCarePriorProgress(String done, String total) => _text(
     'libraryCare.priorProgress',
     'Previously translated {0} of {1} parts',

@@ -57,10 +57,10 @@ pub(crate) enum CatalogCommand {
     /// Inspect saved quotations.
     #[command(subcommand)]
     Quotes(QuotesCommand),
-    /// Inspect highlights and notes.
+    /// Inspect or export highlights and notes.
     #[command(subcommand)]
     Annotations(AnnotationsCommand),
-    /// Inspect saved chapter bookmarks.
+    /// Inspect or export saved chapter bookmarks.
     #[command(subcommand)]
     Bookmarks(BookmarksCommand),
 }
@@ -70,6 +70,12 @@ pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
     match &command {
         Update { all: false } => return Err(invalid()),
         Library(LibraryCommand::Stats) => (),
+        Annotations(AnnotationsCommand::Export { .. }) | Bookmarks(BookmarksCommand::Export(_)) => {
+            if ctx.is_server() {
+                return Err(CliError::new("unavailable"));
+            }
+            ctx.read_only()?;
+        }
         _ if ctx.dry_run => ctx.read_only()?,
         _ => ctx.library()?,
     }

@@ -85,6 +85,61 @@ class PersonalRecovery {
           previewId == other.previewId;
 }
 
+/// A position is valid only for the accompanying review. No source identity
+/// or book URL is needed by the picker.
+class PersonalRecoveryBook {
+  final int slot;
+  final String title;
+  final String author;
+  final int chapters;
+  final int downloaded;
+
+  const PersonalRecoveryBook({
+    required this.slot,
+    required this.title,
+    required this.author,
+    required this.chapters,
+    required this.downloaded,
+  });
+
+  @override
+  int get hashCode =>
+      slot.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      chapters.hashCode ^
+      downloaded.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonalRecoveryBook &&
+          runtimeType == other.runtimeType &&
+          slot == other.slot &&
+          title == other.title &&
+          author == other.author &&
+          chapters == other.chapters &&
+          downloaded == other.downloaded;
+}
+
+class PersonalRecoveryOptions {
+  final PersonalRecovery preview;
+  final List<PersonalRecoveryBook> choices;
+
+  const PersonalRecoveryOptions({required this.preview, required this.choices});
+
+  @override
+  int get hashCode => preview.hashCode ^ choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonalRecoveryOptions &&
+          runtimeType == other.runtimeType &&
+          preview == other.preview &&
+          choices == other.choices;
+}
+
 class PersonalSelection {
   final bool books;
   final bool chapters;

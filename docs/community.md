@@ -70,6 +70,8 @@ link an existing account. Only selected fields participate. A book match
 uses the source and key or a local digest. Legacy anonymous, URL-derived
 accounts are excluded. Explicit recovery can read an authenticated
 `synced_books` fallback when the selected account has no manifest.
+Choose the missing books to recover and review the selection before
+adding them. A changed plan requires a fresh review.
 Supported favorites with no chapter metadata stay pending. Drive and
 WebDAV use `sync_manifest.json`. Drive visibility depends on the OAuth
 app folder. WebDAV credentials are confined to native clients.

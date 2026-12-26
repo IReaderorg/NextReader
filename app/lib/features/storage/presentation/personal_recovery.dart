@@ -1,5 +1,28 @@
 part of 'personal_panel.dart';
 
+// Never offer a selection against an incomplete or ambiguous preview.
+List<PersonalRecoveryBook> _recoveryChoices(PersonalRecoveryOptions options) {
+  final preview = options.preview;
+  final choices = options.choices;
+  if (choices.length > 2000) {
+    throw const PersonalFailure(PersonalIssue.limit, 'recover');
+  }
+  final slots = <int>{};
+  var pending = 0;
+  for (final book in choices) {
+    if (!slots.add(book.slot)) {
+      throw const PersonalFailure(PersonalIssue.changed, 'recover');
+    }
+    if (book.chapters == 0) pending++;
+  }
+  if (pending != preview.pending ||
+      choices.length - pending != preview.added ||
+      choices.isNotEmpty && preview.previewId.isEmpty) {
+    throw const PersonalFailure(PersonalIssue.changed, 'recover');
+  }
+  return List<PersonalRecoveryBook>.unmodifiable(choices);
+}
+
 Future<bool> _reviewRecovery(
   BuildContext context,
   PersonalRecovery preview,

@@ -208,5 +208,71 @@
     "es": "Estilos descargados · {0}/{1}",
     "fa": "سبک‌های دانلودشده · {0} از {1}",
     "ar": "الأنماط المنزّلة · {0} من {1}"
+  },
+  "readingFlow.exportNotebook": {
+    "en": "Export notebook",
+    "es": "Exportar cuaderno",
+    "fa": "خروجی گرفتن از دفترچه",
+    "ar": "تصدير دفتر الملاحظات"
+  },
+  "readingFlow.exportNotesHint": {
+    "en": "Includes all notes and highlights that match your filters across all pages. Keep the file private. It contains your quotes and notes.",
+    "es": "Incluye las notas y los resaltados de todas las páginas que coincidan con tus filtros. Mantén el archivo en privado porque contiene tus citas y notas.",
+    "fa": "همهٔ یادداشت‌ها و بخش‌های برجستهٔ مطابق با فیلترها از تمام صفحه‌ها در فایل قرار می‌گیرند. فایل را خصوصی نگه دارید چون شامل نقل‌قول‌ها و یادداشت‌های شماست.",
+    "ar": "يشمل الملف كل الملاحظات والمقاطع المظللة المطابقة لعوامل التصفية في جميع الصفحات. احتفظ بالملف لنفسك لأنه يحتوي على اقتباساتك وملاحظاتك."
+  },
+  "readingFlow.exportBookmarksHint": {
+    "en": "Includes all bookmarked chapters in this book that match your filters across all pages. Chapter titles may reveal what you read. Keep the file private.",
+    "es": "Incluye todos los capítulos con marcador de este libro que coincidan con tus filtros en todas las páginas. Los títulos pueden revelar lo que lees. Mantén el archivo en privado.",
+    "fa": "همهٔ فصل‌های نشانک‌دار این کتاب که با فیلترها مطابقت دارند از تمام صفحه‌ها در فایل قرار می‌گیرند. عنوان فصل‌ها ممکن است نشان دهد چه می‌خوانید. فایل را خصوصی نگه دارید.",
+    "ar": "يشمل الملف كل فصول هذا الكتاب التي وضعت عليها إشارة مرجعية وتطابق عوامل التصفية في جميع الصفحات. قد تكشف عناوين الفصول عمّا تقرأه. احتفظ بالملف لنفسك."
+  },
+  "readingFlow.exportPlain": {
+    "en": "Plain text",
+    "es": "Texto sin formato",
+    "fa": "متن ساده",
+    "ar": "نص عادي"
+  },
+  "readingFlow.exportMarkdown": {
+    "en": "Markdown",
+    "es": "Markdown",
+    "fa": "مارک‌داون",
+    "ar": "ماركداون"
+  },
+  "readingFlow.exportSave": {
+    "en": "Save locally…",
+    "es": "Guardar en el dispositivo…",
+    "fa": "ذخیره در دستگاه…",
+    "ar": "حفظ على الجهاز…"
+  },
+  "readingFlow.exportLimit": {
+    "en": "Exports are limited to 2 MiB and 10,000 entries. Narrow your filters and try again.",
+    "es": "El límite por archivo es de 2 MiB y 10.000 elementos. Ajusta los filtros para reducir los resultados e inténtalo de nuevo.",
+    "fa": "حداکثر حجم فایل ۲ مِبی‌بایت و حداکثر تعداد موارد ۱۰٬۰۰۰ است. با فیلترها نتایج را محدود کنید و دوباره تلاش کنید.",
+    "ar": "الحد الأقصى للملف هو ٢ ميبيبايت و١٠٬٠٠٠ عنصر. ضيّق نطاق التصفية وحاول مجددًا."
+  },
+  "readingFlow.exportChanged": {
+    "en": "The notebook changed. Review the results and try again.",
+    "es": "El cuaderno ha cambiado. Revisa los resultados e inténtalo de nuevo.",
+    "fa": "دفترچه تغییر کرده است. نتایج را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّر دفتر الملاحظات. راجع النتائج وحاول مجددًا."
+  },
+  "readingFlow.exportUnsupported": {
+    "en": "Notebook export is unavailable in this version.",
+    "es": "Esta versión no permite exportar el cuaderno.",
+    "fa": "در این نسخه نمی‌توان از دفترچه خروجی گرفت.",
+    "ar": "تصدير دفتر الملاحظات غير متاح في هذا الإصدار."
+  },
+  "readingFlow.exportFailed": {
+    "en": "Could not save the file. Try again.",
+    "es": "No se pudo guardar el archivo. Inténtalo de nuevo.",
+    "fa": "فایل ذخیره نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ الملف. حاول مجددًا."
+  },
+  "readingFlow.exportSaved": {
+    "en": "File saved locally.",
+    "es": "Archivo guardado en el dispositivo.",
+    "fa": "فایل در دستگاه ذخیره شد.",
+    "ar": "حُفظ الملف على الجهاز."
   }
 }

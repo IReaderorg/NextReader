@@ -25,6 +25,8 @@ pub(super) fn dispatch(
             || matches!(
                 method,
                 "personal_sync_recover"
+                    | "personal_sync_recovery_options"
+                    | "personal_sync_recover_selected"
                     | "personal_sync_run"
                     | "personal_sync_activate"
                     | "personal_sync_link"
@@ -97,6 +99,25 @@ pub(super) fn dispatch(
             string(params, "approvedUrl")?,
             opt_string(params, "previewId")?,
         )?),
+        "personal_sync_recovery_options" => encode(api::personal_sync_recovery_options(
+            db,
+            typed(params, "revision")?,
+            string(params, "approvedUrl")?,
+        )?),
+        "personal_sync_recover_selected" => {
+            if !params.get("slots").and_then(Value::as_array)
+                .is_some_and(|rows| (1..=2000).contains(&rows.len()))
+            {
+                return Err("personal.invalid".into());
+            }
+            encode(api::personal_sync_recover_selected(
+                db,
+                typed(params, "revision")?,
+                string(params, "approvedUrl")?,
+                string(params, "previewId")?,
+                typed(params, "slots").map_err(|_| "personal.invalid")?,
+            )?)
+        }
         "personal_sync_run" => encode(api::personal_sync_run(
             db,
             typed(params, "revision")?,

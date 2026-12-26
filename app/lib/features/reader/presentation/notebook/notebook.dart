@@ -22,6 +22,7 @@ export 'anchors.dart' show NotebookTarget;
 part 'body.dart';
 part 'chapter_find.dart';
 part 'editor.dart';
+part 'export.dart';
 part 'page.dart';
 
 // Both callers turn a bookmark into a chapter number. Check its identity

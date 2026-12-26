@@ -154,3 +154,22 @@ pub struct PersonalRecovery {
     pub titles: Vec<String>,
     pub preview_id: String,
 }
+
+/// A position is valid only for the accompanying review. No source identity
+/// or book URL is needed by the picker.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalRecoveryBook {
+    pub slot: u32,
+    pub title: String,
+    pub author: String,
+    pub chapters: u32,
+    pub downloaded: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalRecoveryOptions {
+    pub preview: PersonalRecovery,
+    pub choices: Vec<PersonalRecoveryBook>,
+}

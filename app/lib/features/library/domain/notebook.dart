@@ -52,6 +52,28 @@ abstract interface class NotebookIndex {
   });
 }
 
+enum NotebookExportIssue implements Exception {
+  empty,
+  limit,
+  changed,
+  unsupported,
+  failed,
+}
+
+/// Export all matches in one snapshot. Recheck session access before saving.
+abstract interface class NotebookExporter {
+  Future<bool> exportNotebook(
+    int bookId, {
+    required bool markdown,
+    required bool bookmarks,
+    required String query,
+    int? index,
+    int? color,
+    bool notesOnly = false,
+    required bool Function() current,
+  });
+}
+
 abstract interface class Notebook {
   Future<Note> annotate(
     int bookId,

@@ -10,8 +10,8 @@ use crate::{
     data::{community::ProjectSession, credentials, sync_config, tracking},
     domain::{
         personal_sync::{
-            PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus,
-            PersonalTrigger,
+            PersonalProvider, PersonalReader, PersonalRecovery, PersonalRecoveryOptions,
+            PersonalSelection, PersonalStatus, PersonalTrigger,
         },
         sync_config::{SyncProject, SyncProjectInput},
     },
@@ -531,6 +531,86 @@ pub fn recover(
     approved_url: &str,
     preview_id: Option<&str>,
 ) -> Result<PersonalRecovery, String> {
+    recovery(db, revision, approved_url, Recovery::All(preview_id)).map(|out| out.preview)
+}
+
+pub fn recovery_options(
+    db: &str,
+    revision: i64,
+    approved_url: &str,
+) -> Result<PersonalRecoveryOptions, String> {
+    recovery(db, revision, approved_url, Recovery::Options)
+}
+
+pub fn recover_selected(
+    db: &str,
+    revision: i64,
+    approved_url: &str,
+    preview_id: &str,
+    mut slots: Vec<u32>,
+) -> Result<PersonalRecovery, String> {
+    if preview_id.len() != 64
+        || !preview_id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    {
+        return Err(CHANGED.into());
+    }
+    if slots.len() > manifest::BOOKS {
+        return Err(LIMIT.into());
+    }
+    if slots.is_empty() || slots.iter().any(|&slot| slot >= manifest::BOOKS as u32) {
+        return Err(INVALID.into());
+    }
+    slots.sort_unstable();
+    if slots.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(INVALID.into());
+    }
+    recovery(
+        db,
+        revision,
+        approved_url,
+        Recovery::Selected(preview_id, &slots),
+    )
+    .map(|out| out.preview)
+}
+
+#[derive(Clone, Copy)]
+enum Recovery<'a> {
+    All(Option<&'a str>),
+    Options,
+    Selected(&'a str, &'a [u32]),
+}
+
+fn selection_token(local: &Local, client: &providers::Client) -> Result<Sha256, String> {
+    let token = Sha256::new()
+        .chain_update(b"nextreader/recover-selected/v1")
+        .chain_update(serde_json::to_vec(&local.status.selection).map_err(|_| INVALID)?);
+    // Bind to the account that fetched this manifest. Access-token refresh
+    // alone does not change the Supabase subject or the Drive account.
+    Ok(match client {
+        providers::Client::Project(project, session) => token
+            .chain_update(b"supabase")
+            .chain_update(binding(&project.url, session))
+            .chain_update(Sha256::digest(project.anon_key.as_bytes())),
+        providers::Client::Drive(drive) => token
+            .chain_update(b"drive")
+            .chain_update(drive.binding()),
+        providers::Client::WebDav(_) => token
+            .chain_update(b"webdav")
+            .chain_update(Sha256::digest(local.dav.as_deref().ok_or(ACCOUNT)?)),
+    })
+}
+
+fn recovery(
+    db: &str,
+    revision: i64,
+    approved_url: &str,
+    request: Recovery<'_>,
+) -> Result<PersonalRecoveryOptions, String> {
+    let preview_id = match request {
+        Recovery::All(id) => id,
+        Recovery::Options => None,
+        Recovery::Selected(id, _) => Some(id),
+    };
     if preview_id.is_some_and(|id| id.len() != 64) {
         return Err(CHANGED.into());
     }
@@ -552,8 +632,12 @@ pub fn recover(
     if encoded.len() > MAX {
         return Err(LIMIT.into());
     }
-    let revision_token = Sha256::new()
-        .chain_update(b"nextreader/recover/v1")
+    let scope = match request {
+        Recovery::All(_) => Sha256::new().chain_update(b"nextreader/recover/v1"),
+        Recovery::Options | Recovery::Selected(_, _) => selection_token(&local, &client)?
+            .chain_update(existing.version.unwrap_or(-1).to_be_bytes()),
+    };
+    let revision_token = scope
         .chain_update(revision.to_be_bytes())
         .chain_update(Sha256::digest(approved_url.as_bytes()))
         .chain_update(Sha256::digest(&encoded));
@@ -567,7 +651,20 @@ pub fn recover(
         },
         |conn| {
             guard(conn, &local, client.session(), &lease)?;
-            let plan = manifest::recover(conn, &existing.document, &local.status.selection, false)?;
+            let (mut plan, mut selection) = match request {
+                Recovery::All(_) => (
+                    manifest::recover(conn, &existing.document, &local.status.selection, false)?,
+                    None,
+                ),
+                Recovery::Options | Recovery::Selected(_, _) => {
+                    let (plan, selection) = manifest::recovery_options(
+                        conn,
+                        &existing.document,
+                        &local.status.selection,
+                    )?;
+                    (plan, Some(selection))
+                }
+            };
             let token = crate::domain::hex_digest(
                 &revision_token
                     .chain_update(plan.fingerprint.as_bytes())
@@ -590,14 +687,30 @@ pub fn recover(
                         |row| row.get(0),
                     )
                     .map_err(|_| STORAGE)?;
-                let actual =
-                    manifest::recover(conn, &existing.document, &local.status.selection, true)?;
-                if actual.fingerprint != plan.fingerprint
-                    || actual.added != plan.added
-                    || actual.pending != plan.pending
-                    || actual.unavailable != plan.unavailable
-                {
-                    return Err(CHANGED.into());
+                match request {
+                    Recovery::Selected(_, slots) => {
+                        plan = manifest::recover_selected(
+                            conn,
+                            selection.take().ok_or(CHANGED)?,
+                            slots,
+                        )?;
+                    }
+                    Recovery::All(_) => {
+                        let actual = manifest::recover(
+                            conn,
+                            &existing.document,
+                            &local.status.selection,
+                            true,
+                        )?;
+                        if actual.fingerprint != plan.fingerprint
+                            || actual.added != plan.added
+                            || actual.pending != plan.pending
+                            || actual.unavailable != plan.unavailable
+                        {
+                            return Err(CHANGED.into());
+                        }
+                    }
+                    Recovery::Options => return Err(CHANGED.into()),
                 }
                 guard(conn, &local, client.session(), &lease)?;
                 conn.execute(
@@ -607,13 +720,16 @@ pub fn recover(
                 .map_err(|_| STORAGE)?;
             }
             lease.check()?;
-            Ok(PersonalRecovery {
-                added: plan.added,
-                pending: plan.pending,
-                duplicates: plan.duplicates,
-                unavailable: plan.unavailable,
-                titles: plan.titles,
-                preview_id: token,
+            Ok(PersonalRecoveryOptions {
+                preview: PersonalRecovery {
+                    added: plan.added,
+                    pending: plan.pending,
+                    duplicates: plan.duplicates,
+                    unavailable: plan.unavailable,
+                    titles: plan.titles,
+                    preview_id: token,
+                },
+                choices: selection.map(|review| review.choices).unwrap_or_default(),
             })
         },
     )

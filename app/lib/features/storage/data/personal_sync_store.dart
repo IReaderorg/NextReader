@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
@@ -8,7 +9,7 @@ import '../../../platform/engine_vault.dart';
 import '../../../platform/validated_wifi.dart';
 import '../domain/personal_sync.dart';
 
-final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
+final class EnginePersonalSync implements PersonalSyncStore, SelectedRecoveryStore {
   EnginePersonalSync({String? database}) : _db = EngineDatabase(database);
 
   final EngineDatabase _db;
@@ -281,11 +282,20 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
     }, previous: current.revision);
   }
 
-  @override
-  Future<PersonalRecovery> recoverMissing(
-    PersonalSyncState current, {
+  PersonalRecovery _recoveryView(wire.PersonalRecovery result) => (
+    added: result.added,
+    pending: result.pending,
+    duplicates: result.duplicates,
+    unavailable: result.unavailable,
+    titles: List<String>.unmodifiable(result.titles.take(8)),
+    previewId: result.previewId,
+  );
+
+  Future<T> _recovery<T>(
+    PersonalSyncState current,
     String? previewId,
-  }) {
+    Future<T> Function(String) action,
+  ) {
     final request = _epoch;
     return _run('recover', (db) async {
       if (request != _epoch) {
@@ -297,21 +307,68 @@ final class EnginePersonalSync implements PersonalSyncStore, RecoveryStore {
           previewId != null && previewId.isEmpty) {
         throw const PersonalFailure(PersonalIssue.changed, 'recover');
       }
-      final result = await api.personalSyncRecover(
+      return action(db);
+    }, vault: true);
+  }
+
+  @override
+  Future<PersonalRecovery> recoverMissing(
+    PersonalSyncState current, {
+    String? previewId,
+  }) => _recovery(current, previewId, (db) async {
+    return _recoveryView(await api.personalSyncRecover(
+      db: db,
+      revision: current.revision,
+      approvedUrl: current.destination,
+      previewId: previewId,
+    ));
+  });
+
+  @override
+  Future<PersonalRecoveryOptions?> recoveryOptions(PersonalSyncState current) =>
+      _recovery(current, null, (db) async {
+        final result = await api.personalSyncRecoveryOptions(
+          db: db,
+          revision: current.revision,
+          approvedUrl: current.destination,
+        );
+        if (result == null) return null;
+        return (
+          preview: _recoveryView(result.preview),
+          choices: List<PersonalRecoveryBook>.unmodifiable(
+            result.choices.map((book) => (
+              slot: book.slot,
+              title: book.title,
+              author: book.author,
+              chapters: book.chapters,
+              downloaded: book.downloaded,
+            )),
+          ),
+        );
+      });
+
+  @override
+  Future<PersonalRecovery> recoverSelected(
+    PersonalSyncState current, {
+    required String previewId,
+    required List<int> slots,
+  }) {
+    // Uint32List converts invalid integers by truncation. Reject them before
+    // conversion so they cannot point at a different title.
+    if (slots.isEmpty || slots.length > 2000 ||
+        slots.any((slot) => slot < 0 || slot >= 2000)) {
+      throw const PersonalFailure(PersonalIssue.invalid, 'recover');
+    }
+    final selection = Uint32List.fromList(slots);
+    return _recovery(current, previewId, (db) async {
+      return _recoveryView(await api.personalSyncRecoverSelected(
         db: db,
         revision: current.revision,
         approvedUrl: current.destination,
         previewId: previewId,
-      );
-      return (
-        added: result.added,
-        pending: result.pending,
-        duplicates: result.duplicates,
-        unavailable: result.unavailable,
-        titles: List<String>.unmodifiable(result.titles.take(8)),
-        previewId: result.previewId,
-      );
-    }, vault: true);
+        slots: selection,
+      ));
+    });
   }
 
   @override

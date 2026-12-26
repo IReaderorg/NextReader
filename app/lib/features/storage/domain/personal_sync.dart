@@ -113,6 +113,32 @@ abstract interface class RecoveryStore {
   });
 }
 
+/// Slot numbers are scoped to one approved preview and have no meaning
+/// outside that review. The provider's identifiers never enter the view.
+typedef PersonalRecoveryBook = ({
+  int slot,
+  String title,
+  String author,
+  int chapters,
+  int downloaded,
+});
+
+typedef PersonalRecoveryOptions = ({
+  PersonalRecovery preview,
+  List<PersonalRecoveryBook> choices,
+});
+
+abstract interface class SelectedRecoveryStore implements RecoveryStore {
+  /// Only a legacy server can return null. Offer a separate full review
+  /// there, never broaden a specific selection on apply.
+  Future<PersonalRecoveryOptions?> recoveryOptions(PersonalSyncState current);
+  Future<PersonalRecovery> recoverSelected(
+    PersonalSyncState current, {
+    required String previewId,
+    required List<int> slots,
+  });
+}
+
 abstract interface class PersonalSyncStore {
   Stream<PersonalSyncState> get changes;
   Future<PersonalSyncState> load();

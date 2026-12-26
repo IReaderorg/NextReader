@@ -111,6 +111,18 @@ nextreader library update --dry-run --json
 
 Choose the target profile before running these examples. An enqueue-only selection is paused. Local work runs in the foreground. An authenticated server can keep a job running after the CLI returns. [Queue ownership](source-cli.md#run-and-recover-queue-jobs) describes what happens to each mode on exit. [Linked library refresh](update-cli.md) updates chapter lists without fetching chapter bodies.
 
+## Save a private notebook locally
+
+```sh
+nextreader --mode local annotations export --book 42 --output notes.md --notes-only --dry-run
+nextreader --mode local bookmarks export --book 42 --search forest --output bookmarks.txt
+```
+
+Choose a new `.md` or `.txt` path. Omit `--dry-run` to save. Both commands
+can filter by `--search`. Annotations also accept a one-based `--chapter`,
+`--color` from 0 to 5 and `--notes-only`. The file can include private
+excerpts and notes. Terminal output omits their contents and the path.
+
 ## Inspect integrations before sending data
 
 ```sh

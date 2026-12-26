@@ -151,7 +151,7 @@ pub fn speech_legacy_matches(
 /// budget for sparse bookmark searches using SQLite record headers, without
 /// copying unbookmarked titles or reading chapter bodies. Bound damaged tables
 /// to the same one extra row as the full selector.
-fn check_heading_budget(conn: &Connection, book_id: u32) -> Result<(), String> {
+pub(super) fn check_heading_budget(conn: &Connection, book_id: u32) -> Result<(), String> {
     let (fits, valid) = conn
         .query_row(
             "SELECT count(*)<=?2 AND coalesce(max(bytes),0)<=?3

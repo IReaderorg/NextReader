@@ -288,6 +288,10 @@ final class DocumentSaver {
     return _browser || uri != null;
   }
 
+  Future<bool> notebook(Uint8List bytes, {required bool markdown}) => markdown
+      ? _write('Omnira-notebook.md', 'text/markdown', bytes)
+      : _write('Omnira-notebook.txt', 'text/plain', bytes);
+
   Future<bool> artwork(Uint8List bytes) =>
       _write('Omnira-art.png', 'image/png', bytes);
 

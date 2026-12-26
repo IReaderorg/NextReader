@@ -236,6 +236,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "personal_sync_activate"
         | "personal_sync_select"
         | "personal_sync_recover"
+        | "personal_sync_recovery_options"
+        | "personal_sync_recover_selected"
         | "personal_sync_run"
         | "personal_sync_cancel"
         | "personal_sync_schema"
@@ -854,6 +856,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "offset")?,
                 u32_of(params, "limit")?,
             )?)
+        }
+        "export_notebook" if state.lan_tls.is_some() => Err("notebook.unavailable".into()),
+        "export_notebook" => {
+            drop(collection_lock(state)?);
+            encode(b64(api::export_notebook(
+                db(),
+                u32_of(params, "bookId")?,
+                string(params, "query")?,
+                opt_u32(params, "index")?,
+                opt_u32(params, "color")?,
+                bool_of(params, "notesOnly")?,
+                bool_of(params, "bookmarks")?,
+                bool_of(params, "markdown")?,
+            )?))
         }
         "find_annotations" => {
             let _guard = lock(&state.db_lock);

@@ -101,6 +101,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   bool _leaving = false;
   bool _dialog = false;
   bool _deleting = false;
+  int? _exportRequest;
   bool _loading = false;
   bool _notesOnly = false;
   HighlightColor? _color;
@@ -143,6 +144,103 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   bool _owns(int request) =>
       mounted && !_leaving && request == _generation && widget.current();
+
+  bool get _canExport => !_search && !_blocked && !_loading &&
+      _exportRequest == null && _error == null && _batch.items?.isNotEmpty == true;
+
+  Future<void> _export(NotebookExporter exporter) async {
+    if (!_canExport || !_current || !identical(widget.notebook, exporter)) return;
+    final preferences = ReadingScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    if (preferences == null || preferences.incognito ||
+        security == null || security.sealed) return;
+
+    final bookId = widget.bookId;
+    final request = _generation;
+    final route = ModalRoute.of(context);
+    final session = security.coverSession;
+    final adultLocked = security.session.adultLocked;
+    final mode = _mode;
+    final bookmarks = _bookmarks;
+    final query = _input.text.trim();
+    final index = bookmarks ? null : _index;
+    final color = bookmarks ? null : _color;
+    final notesOnly = !bookmarks && _notesOnly;
+    if (!_within(query, 256)) {
+      notify(context, context.l10n.noteQueryLength);
+      return;
+    }
+
+    // Keep approval bound to this exact list, including any privacy change
+    // while the system save picker is open. A new search can proceed normally.
+    var revoked = false;
+    void privacyChanged() {
+      if (preferences.incognito || security.sealed ||
+          security.session.adultLocked != adultLocked) revoked = true;
+    }
+    bool owns() =>
+        !revoked && _owns(request) && route?.isActive == true &&
+        widget.bookId == bookId && identical(widget.notebook, exporter) &&
+        identical(preferences, ReadingScope.maybeOf(context)) &&
+        !preferences.incognito &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        !security.sealed && security.coverSession == session &&
+        _mode == mode && _input.text.trim() == query &&
+        (bookmarks ||
+            (_index == index && _color == color && _notesOnly == notesOnly));
+    bool current() => owns() && route?.isCurrent == true;
+
+    _field.unfocus();
+    preferences.addListener(privacyChanged);
+    security.addListener(privacyChanged);
+    try {
+      final bool? markdown;
+      _dialog = true;
+      try {
+        markdown = await _confirmNotebookExport(
+          context,
+          bookmarks: bookmarks,
+          query: query,
+          index: index,
+          color: color,
+          notesOnly: notesOnly,
+          current: owns,
+        );
+      } finally {
+        _dialog = false;
+      }
+      if (!mounted || markdown == null || !current()) return;
+      setState(() => _exportRequest = request);
+      final saved = await exporter.exportNotebook(
+        bookId,
+        markdown: markdown,
+        bookmarks: bookmarks,
+        query: query,
+        index: index,
+        color: color?.index,
+        notesOnly: notesOnly,
+        current: current,
+      );
+      if (mounted && saved && current()) {
+        notify(context, context.l10n.readingFlowExportSaved);
+      }
+    } catch (issue) {
+      if (!mounted || !current()) return;
+      final s = context.l10n;
+      notify(context, switch (issue) {
+        NotebookExportIssue.empty => s.noMatchesFound,
+        NotebookExportIssue.limit => s.readingFlowExportLimit,
+        NotebookExportIssue.changed => s.readingFlowExportChanged,
+        NotebookExportIssue.unsupported => s.readingFlowExportUnsupported,
+        _ => s.readingFlowExportFailed,
+      });
+    } finally {
+      revoked = true;
+      security.removeListener(privacyChanged);
+      preferences.removeListener(privacyChanged);
+      if (mounted) setState(() => _exportRequest = null);
+    }
+  }
 
   void _top() {
     if (_scroll.positions.length == 1 && _scroll.offset > 0) _scroll.jumpTo(0);
@@ -968,6 +1066,9 @@ class _NotebookPageState extends State<_NotebookPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final showExport = !_search &&
+        ReadingScope.maybeOf(context)?.incognito == false &&
+        SecurityScope.maybeOf(context)?.sealed == false && widget.current();
     final back = _search ? _history.isNotEmpty : _batch.offset > 0;
     final next = _search ? _results?.next != null : _batch.more;
     final page = _search ? _history.length + 1 : _batch.offset ~/ _limit + 1;
@@ -988,6 +1089,17 @@ class _NotebookPageState extends State<_NotebookPage> {
         appBar: AppBar(
           title: Text(title, overflow: TextOverflow.ellipsis),
           actions: [
+            if (widget.notebook case final NotebookExporter exporter when showExport)
+              IconButton(
+                tooltip: s.readingFlowExportNotebook,
+                onPressed: _canExport ? () => _export(exporter) : null,
+                icon: _exportRequest == _generation
+                    ? const SizedBox.square(
+                        dimension: Space.lg,
+                        child: LoadingSpinner(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.file_download_outlined),
+              ),
             if (_mode != _NotebookMode.notes)
               IconButton(
                 tooltip: s.bookNotes,
@@ -1090,7 +1202,6 @@ class _NotebookPageState extends State<_NotebookPage> {
                           icon: const Icon(Icons.vertical_align_top_rounded),
                           label: Text(s.savedMediaPage(page)),
                         ),
-                       ),
                       ),
                     ),
                     if (next)

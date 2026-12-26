@@ -95,4 +95,48 @@ extension ReadingFlowStrings on AppStrings {
     'Downloaded styles · {0}/{1}',
     [formatNumber(saved), formatNumber(total)],
   );
+  String get readingFlowExportNotebook => _text(
+    'readingFlow.exportNotebook',
+    'Export notebook',
+  );
+  String get readingFlowExportNotesHint => _text(
+    'readingFlow.exportNotesHint',
+    'Includes all notes and highlights that match your filters across all pages. Keep the file private. It contains your quotes and notes.',
+  );
+  String get readingFlowExportBookmarksHint => _text(
+    'readingFlow.exportBookmarksHint',
+    'Includes all bookmarked chapters in this book that match your filters across all pages. Chapter titles may reveal what you read. Keep the file private.',
+  );
+  String get readingFlowExportPlain => _text(
+    'readingFlow.exportPlain',
+    'Plain text',
+  );
+  String get readingFlowExportMarkdown => _text(
+    'readingFlow.exportMarkdown',
+    'Markdown',
+  );
+  String get readingFlowExportSave => _text(
+    'readingFlow.exportSave',
+    'Save locally…',
+  );
+  String get readingFlowExportLimit => _text(
+    'readingFlow.exportLimit',
+    'Exports are limited to 2 MiB and 10,000 entries. Narrow your filters and try again.',
+  );
+  String get readingFlowExportChanged => _text(
+    'readingFlow.exportChanged',
+    'The notebook changed. Review the results and try again.',
+  );
+  String get readingFlowExportUnsupported => _text(
+    'readingFlow.exportUnsupported',
+    'Notebook export is unavailable in this version.',
+  );
+  String get readingFlowExportFailed => _text(
+    'readingFlow.exportFailed',
+    'Could not save the file. Try again.',
+  );
+  String get readingFlowExportSaved => _text(
+    'readingFlow.exportSaved',
+    'File saved locally.',
+  );
 }

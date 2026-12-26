@@ -1,11 +1,13 @@
 use super::{book, chapter_index, invalid, page};
-use crate::{CliResult, Context};
+use crate::{CliError, CliResult, Context, files, transfer};
 use clap::{Args, Subcommand};
+use nextreader_engine::api;
 use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterQuery,
 };
 use serde_json::{Value, json};
+use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub(crate) enum UpdatesCommand {
@@ -76,6 +78,19 @@ pub(crate) enum QuotesCommand {
     },
 }
 
+#[derive(Args)]
+pub(crate) struct NotebookOutput {
+    /// Export matching entries for one local book.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    book: u32,
+    /// Apply the same literal search as list, up to 256 characters.
+    #[arg(long)]
+    search: Option<String>,
+    /// A new .md or .txt file. The terminal prints only a summary.
+    #[arg(long)]
+    output: PathBuf,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum AnnotationsCommand {
     /// List stored highlights without loading chapter bodies.
@@ -99,6 +114,20 @@ pub(crate) enum AnnotationsCommand {
         #[arg(long)]
         include_text: bool,
     },
+    /// Export private notes and highlighted passages locally, across all pages.
+    Export {
+        #[command(flatten)]
+        destination: NotebookOutput,
+        /// Restrict to one 1-based chapter number.
+        #[arg(long)]
+        chapter: Option<u32>,
+        /// Restrict to one highlight color (0 through 5).
+        #[arg(long, value_parser = clap::value_parser!(u32).range(0..=5))]
+        color: Option<u32>,
+        /// Only include highlights with a note.
+        #[arg(long)]
+        notes_only: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -115,6 +144,8 @@ pub(crate) enum BookmarksCommand {
         #[arg(long)]
         descending: bool,
     },
+    /// Export matching bookmarked chapter titles locally, across all pages.
+    Export(NotebookOutput),
 }
 
 pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
@@ -277,64 +308,115 @@ pub(super) fn quotes(
     )
 }
 
-pub(super) fn annotations(
+fn export_notebook(
     ctx: &Context,
-    AnnotationsCommand::List {
-        book,
-        chapter,
-        search,
-        color,
-        notes_only,
-        offset,
-        include_text,
-    }: AnnotationsCommand,
+    args: NotebookOutput,
+    chapter: Option<u32>,
+    color: Option<u32>,
+    notes_only: bool,
+    bookmarks: bool,
 ) -> CliResult<Value> {
     let index = chapter.map(chapter_index).transpose()?;
-    let rows = if search.is_some() || color.is_some() || notes_only {
-        // A server without filtered reads must not silently return every mark.
-        let book = book.ok_or_else(invalid)?;
-        ctx.rpc(
-            "annotation_search_page",
-            json!({
-                "bookId": book, "index": index, "query": search.unwrap_or_default(),
-                "color": color, "notesOnly": notes_only, "includeText": include_text,
-                "offset": offset, "limit": ctx.page_size,
-            }),
-        )?
-    } else {
-        ctx.rpc(
-            "annotation_page",
-            json!({
-                "bookId": book, "index": index, "includeText": include_text,
-                "offset": offset, "limit": ctx.page_size,
-            }),
-        )?
+    let format = match args.output.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("md") => "md",
+        Some(ext) if ext.eq_ignore_ascii_case("txt") => "txt",
+        _ => return Err(invalid()),
     };
-    page(ctx, offset, rows)
+    transfer::output_path(&args.output, format)?;
+    ctx.check()?;
+    let bytes = api::export_notebook(
+        ctx.db(),
+        args.book,
+        args.search.unwrap_or_default(),
+        index,
+        color,
+        notes_only,
+        bookmarks,
+        format == "md",
+    )
+    .map_err(|code| match code.as_str() {
+        "notebook.empty" => CliError::new("not_found"),
+        "notebook.limit" => CliError::new("limit"),
+        "notebook.changed" => CliError::new("conflict"),
+        "notebook.invalid" => invalid(),
+        "notebook.unavailable" => CliError::new("unavailable"),
+        _ => CliError::engine(code),
+    })?;
+    ctx.check()?;
+    if !ctx.dry_run {
+        files::save(&args.output, &bytes)?;
+    }
+    Ok(json!({
+        "format":format, "bytes":bytes.len(),
+        "written":!ctx.dry_run, "dryRun":ctx.dry_run,
+    }))
 }
 
-pub(super) fn bookmarks(
-    ctx: &Context,
-    BookmarksCommand::List {
-        book,
-        search,
-        offset,
-        descending,
-    }: BookmarksCommand,
-) -> CliResult<Value> {
-    book::chapters(
-        ctx,
-        ChapterQuery {
-            book_id: book,
-            order: ChapterOrder::Source,
-            descending,
+pub(super) fn annotations(ctx: &Context, command: AnnotationsCommand) -> CliResult<Value> {
+    match command {
+        AnnotationsCommand::Export {
+            destination,
+            chapter,
+            color,
+            notes_only,
+        } => export_notebook(ctx, destination, chapter, color, notes_only, false),
+        AnnotationsCommand::List {
+            book,
+            chapter,
+            search,
+            color,
+            notes_only,
+            offset,
+            include_text,
+        } => {
+            let index = chapter.map(chapter_index).transpose()?;
+            let rows = if search.is_some() || color.is_some() || notes_only {
+                // A server without filtered reads must not silently return every mark.
+                let book = book.ok_or_else(invalid)?;
+                ctx.rpc(
+                    "annotation_search_page",
+                    json!({
+                        "bookId": book, "index": index, "query": search.unwrap_or_default(),
+                        "color": color, "notesOnly": notes_only, "includeText": include_text,
+                        "offset": offset, "limit": ctx.page_size,
+                    }),
+                )?
+            } else {
+                ctx.rpc(
+                    "annotation_page",
+                    json!({
+                        "bookId": book, "index": index, "includeText": include_text,
+                        "offset": offset, "limit": ctx.page_size,
+                    }),
+                )?
+            };
+            page(ctx, offset, rows)
+        }
+    }
+}
+
+pub(super) fn bookmarks(ctx: &Context, command: BookmarksCommand) -> CliResult<Value> {
+    match command {
+        BookmarksCommand::Export(args) => export_notebook(ctx, args, None, None, false, true),
+        BookmarksCommand::List {
+            book,
             search,
             offset,
-            limit: ctx.page_size,
-            filters: vec![ChapterConstraint {
-                filter: ChapterFilter::Bookmarked,
-                include: true,
-            }],
-        },
-    )
+            descending,
+        } => book::chapters(
+            ctx,
+            ChapterQuery {
+                book_id: book,
+                order: ChapterOrder::Source,
+                descending,
+                search,
+                offset,
+                limit: ctx.page_size,
+                filters: vec![ChapterConstraint {
+                    filter: ChapterFilter::Bookmarked,
+                    include: true,
+                }],
+            },
+        ),
+    }
 }

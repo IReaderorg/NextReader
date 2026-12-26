@@ -1,4 +1,46 @@
 {
+  "libraryCare.recoveryConnectedAccount": {
+    "en": "Linked account · {0}",
+    "es": "Cuenta vinculada · {0}",
+    "fa": "حساب پیوندشده · {0}",
+    "ar": "الحساب المرتبط · {0}"
+  },
+  "libraryCare.recoverySelectedCounts": {
+    "en": "Books to add · {0}\nPending migration · {1}",
+    "es": "Libros para añadir · {0}\nMigración pendiente · {1}",
+    "fa": "کتاب‌های قابل افزودن · {0}\nدر انتظار انتقال · {1}",
+    "ar": "كتب للإضافة · {0}\nبانتظار النقل · {1}"
+  },
+  "libraryCare.recoveryBookChapters": {
+    "en": "Chapters · {0}   Downloaded · {1}",
+    "es": "Capítulos · {0}   Descargados · {1}",
+    "fa": "فصل‌ها · {0}   دانلودشده · {1}",
+    "ar": "الفصول · {0}   المنزّل · {1}"
+  },
+  "libraryCare.recoveryReviewSelection": {
+    "en": "Review selected books",
+    "es": "Revisar libros seleccionados",
+    "fa": "مرور کتاب‌های انتخاب‌شده",
+    "ar": "مراجعة الكتب المحددة"
+  },
+  "libraryCare.recoveryPendingMigration": {
+    "en": "Pending migration",
+    "es": "Migración pendiente",
+    "fa": "در انتظار انتقال",
+    "ar": "بانتظار النقل"
+  },
+  "libraryCare.recoverySharedAccount": {
+    "en": "Personal Supabase with community sign-in",
+    "es": "Supabase personal con la cuenta de la comunidad",
+    "fa": "سوپابیس شخصی با حساب انجمن",
+    "ar": "حساب Supabase الشخصي بتسجيل دخول المجتمع"
+  },
+  "libraryCare.recoveryHiddenSelected": {
+    "en": "Selected outside this search · {0}",
+    "es": "Seleccionados fuera de esta búsqueda · {0}",
+    "fa": "انتخاب‌شده خارج از نتایج جست‌وجو · {0}",
+    "ar": "المحدد خارج نتائج البحث · {0}"
+  },
   "libraryCare.priorProgress": {
     "en": "Previously translated {0} of {1} parts",
     "es": "Se tradujeron {0} de {1} partes",

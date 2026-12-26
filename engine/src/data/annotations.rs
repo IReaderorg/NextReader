@@ -11,6 +11,9 @@ use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
+mod notebook;
+pub use notebook::export_notebook;
+
 pub fn open(db: &str) -> Result<impl AnnotationRepository + use<>, String> {
     SqliteLibrary::open(db)
 }
@@ -109,6 +112,14 @@ fn field<'a>(row: &'a Row<'_>, column: usize) -> Result<&'a str, String> {
         .map_err(|_| collection_page::STORAGE.into())
 }
 
+fn mark_scope(index: Option<u32>) -> String {
+    let chapter = if index.is_some() { "ordinal=?2" } else { "?2 IS NULL" };
+    format!(
+        "WHERE book_id=?1 AND {chapter} AND (?3 IS NULL OR color=?3)
+         AND (?4=0 OR octet_length(note)>0)"
+    )
+}
+
 /// Keep color, note and chapter restrictions in SQLite. For Unicode queries borrow
 /// the two text columns while stepping the cursor. Only hydrate the matching
 /// page, without collecting the entire notebook or looking up skipped bodies.
@@ -121,16 +132,10 @@ fn matching_page<T>(
     limit: u32,
     mut project: impl FnMut(&Row<'_>) -> Result<T, String>,
 ) -> Result<Vec<T>, String> {
-    let scope = if index.is_some() {
-        "ordinal=?2"
-    } else {
-        "?2 IS NULL"
-    };
+    let scope = mark_scope(index);
     let mut statement = conn
         .prepare(&format!(
-            "{SELECT_MARKS} WHERE book_id=?1 AND {scope} AND (?3 IS NULL OR color=?3)
-             AND (?4=0 OR octet_length(note)>0)
-             ORDER BY ordinal,start_utf16,id LIMIT ?5 OFFSET ?6"
+            "{SELECT_MARKS} {scope} ORDER BY ordinal,start_utf16,id LIMIT ?5 OFFSET ?6"
         ))
         .map_err(db_error)?;
     let (take, skip) = if filter.needs_text() {

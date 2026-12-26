@@ -627,6 +627,27 @@ Future<void> deleteAnnotation({
   revision: revision,
 );
 
+/// Private export for local storage. Never enters a sync, sharing or provider path.
+Future<Uint8List> exportNotebook({
+  required String db,
+  required int bookId,
+  required String query,
+  int? index,
+  int? color,
+  required bool notesOnly,
+  required bool bookmarks,
+  required bool markdown,
+}) => RustLib.instance.api.crateApiExportNotebook(
+  db: db,
+  bookId: bookId,
+  query: query,
+  index: index,
+  color: color,
+  notesOnly: notesOnly,
+  bookmarks: bookmarks,
+  markdown: markdown,
+);
+
 Future<List<ReaderAnnotation>> listAnnotations({
   required String db,
   required int bookId,
@@ -4338,6 +4359,32 @@ Future<PersonalRecovery> personalSyncRecover({
   revision: revision,
   approvedUrl: approvedUrl,
   previewId: previewId,
+);
+
+/// Read only bounded labels and counts for eligible titles. A legacy
+/// recovery token cannot authorize a selected recovery or vice versa.
+Future<PersonalRecoveryOptions?> personalSyncRecoveryOptions({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiPersonalSyncRecoveryOptions(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+);
+
+Future<PersonalRecovery> personalSyncRecoverSelected({
+  required String db,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+  required String previewId,
+  required List<int> slots,
+}) => RustLib.instance.api.crateApiPersonalSyncRecoverSelected(
+  db: db,
+  revision: revision,
+  approvedUrl: approvedUrl,
+  previewId: previewId,
+  slots: slots,
 );
 
 Future<PersonalStatus> personalSyncRun({

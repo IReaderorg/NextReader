@@ -13,12 +13,14 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../platform/text_share.dart';
 import '../../../platform/validated_wifi.dart';
+import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/personal_sync.dart';
 import '../domain/sync_config.dart';
 import 'personal_schedule.dart';
 
 part 'personal_setup.dart';
 part 'personal_recovery.dart';
+part 'selected_recovery.dart';
 
 String _error(AppStrings s, Object error) => switch (error) {
   PersonalFailure(:final issue) => switch (issue) {
@@ -72,10 +74,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   int _epoch = 0;
   int _loadId = 0;
   ModalRoute<dynamic>? _reviewDialog;
+  GlobalKey<_PersonalSetupState> _setupKey = GlobalKey<_PersonalSetupState>();
   PersonalFailure? _warning;
   Object? _failure;
   ({SyncContent content, bool increases})? _selectionDraft;
   bool _recovering = false;
+  bool _reviewingBooks = false;
   bool _retryRecovery = false;
   bool get _enabled => !_busy && !_hidden && _foreground;
 
@@ -93,6 +97,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final hidden = personalSyncHidden(context);
     if (hidden && !_hidden) {
       _selectionDraft = null;
+      _cancel();
+    }
+    if (_recovering && _transfer && !_reviewingBooks &&
+        ModalRoute.isCurrentOf(context) == false) {
       _cancel();
     }
     _hidden = hidden;
@@ -171,9 +179,18 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     _loadId++;
     final previous = _state;
     if (!_reviewed(next)) _selectionDraft = null;
-    if (_reviewDialog != null &&
+    if ((_reviewDialog != null || _recovering) &&
         (!_reviewed(next) || previous?.pending != next.pending)) {
       _cancel();
+    }
+    if (previous == null ||
+        previous.provider != next.provider ||
+        previous.destination != next.destination ||
+        previous.supabaseUrl != next.supabaseUrl ||
+        previous.webDavUrl != next.webDavUrl ||
+        previous.sharedSignIn != next.sharedSignIn ||
+        previous.connected != next.connected) {
+      _setupKey = GlobalKey<_PersonalSetupState>();
     }
     if (previous?.provider != next.provider ||
         previous?.destination != next.destination ||
@@ -346,18 +363,38 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final Object? store = _store;
     final epoch = _epoch;
     final revision = widget.config.revision;
-    bool current() =>
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    if (_setupKey.currentState?._dirty == true) {
+      notify(context, context.l10n.libraryCareProjectDraft);
+      return;
+    }
+    bool valid() =>
         mounted &&
         epoch == _epoch &&
         revision == widget.config.revision &&
         identical(store, _store) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession &&
         _foreground &&
         !_hidden &&
-        ModalRoute.of(context)?.isCurrent == true &&
+        _selectionDraft == null &&
+        _setupKey.currentState?._dirty != true &&
         !personalSyncHidden(context) &&
         _reviewed(state) &&
+        state.pending == _state?.pending &&
         _state?.connected == true &&
         _state?.content.books == true;
+    bool current() => valid() && ModalRoute.of(context)?.isCurrent == true;
+    void reviewRoute(ModalRoute<dynamic> route) {
+      if (valid()) {
+        _reviewDialog = route;
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (route.isActive) route.navigator?.removeRoute(route);
+        });
+      }
+    }
     if (!_enabled || _reviewDialog != null || _selectionDraft != null ||
         store is! RecoveryStore ||
         !current() ||
@@ -366,58 +403,100 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       return;
     }
     final s = context.l10n;
-    final destination = state.provider == PersonalProvider.drive
-        ? s.providersDrive
-        : state.destination;
+    final account = state.provider == PersonalProvider.supabase && state.sharedSignIn
+        ? s.recoverySharedAccount
+        : s.recoveryConnectedAccount(_title(s, state.provider));
+    final drive = state.provider == PersonalProvider.drive;
+    final destination = drive ? account : state.destination;
     final scope = state.content.copyWith(
       tracking: false,
       reader: false,
       launch: false,
       changes: false,
     );
+    final selection = [
+      if (!drive) account,
+      _selection(s, scope, schedule: false),
+    ].join('\n');
     final approved = await confirmReaderAction(
       context,
       s.personalRecoveryTitle,
       [
         s.personalRecoveryFetch(destination),
-        _selection(s, scope),
+        selection,
         s.personalRecoveryScope,
         if (state.provider == PersonalProvider.supabase && state.pending)
           s.libraryCarePersonalChoices,
         s.personalRecoveryPendingHint,
       ].join('\n\n'),
       action: s.personalRecoveryPreview,
-      onRoute: (route) => _reviewDialog = route,
+      onRoute: reviewRoute,
     );
     _reviewDialog = null;
     if (!approved || !mounted || !current() || !_enabled) return;
-    await _act((_) async {
+    await _act((syncStore) async {
       _recovering = true;
       _retryRecovery = false;
-      final preview = await store.recoverMissing(state);
+      final selectedStore = store is SelectedRecoveryStore ? store : null;
+      final options = await selectedStore?.recoveryOptions(state);
       if (!mounted || !current()) return null;
-      _retryRecovery =
-          preview.previewId.isEmpty && preview.added + preview.pending > 0;
-      final apply = await _reviewRecovery(
-        context,
-        preview,
-        destination,
-        _selection(context.l10n, scope),
-        (route) => _reviewDialog = route,
-      );
-      _reviewDialog = null;
-      if (!mounted ||
-          !apply ||
-          !current() ||
-          preview.previewId.isEmpty ||
-          preview.added + preview.pending == 0) {
-        return null;
+      final PersonalRecovery preview;
+      List<int>? slots;
+      try {
+        if (options != null) {
+          preview = options.preview;
+          final choices = _recoveryChoices(options);
+          _reviewingBooks = true;
+          if (choices.isEmpty) {
+            await _reviewRecovery(context, preview, destination, selection, reviewRoute);
+            return null;
+          }
+          slots = await _selectRecovery(
+            context,
+            (preview: preview, choices: choices),
+            destination,
+            selection,
+            reviewRoute,
+          );
+          if (slots == null || slots.isEmpty) return null;
+        } else {
+          preview = await store.recoverMissing(state);
+          if (!mounted || !current()) return null;
+          _retryRecovery =
+              preview.previewId.isEmpty && preview.added + preview.pending > 0;
+          _reviewingBooks = true;
+          if (!await _reviewRecovery(
+            context,
+            preview,
+            destination,
+            selection,
+            reviewRoute,
+          )) return null;
+          if (preview.previewId.isEmpty || preview.added + preview.pending == 0) {
+            return null;
+          }
+        }
+      } finally {
+        _reviewingBooks = false;
+        _reviewDialog = null;
       }
-      final result = await store.recoverMissing(
-        state,
-        previewId: preview.previewId,
-      );
       if (!mounted || !current()) return null;
+      // Re-read the local connection after review, including changes made
+      // outside this panel. The engine validates the token at apply time.
+      final live = await syncStore.load();
+      if (!mounted || !current()) return null;
+      if (!_reviewed(live) || live.pending != state.pending) {
+        throw const PersonalFailure(PersonalIssue.changed, 'recover');
+      }
+      final result = options == null
+          ? await store.recoverMissing(state, previewId: preview.previewId)
+          : await selectedStore!.recoverSelected(
+              state,
+              previewId: preview.previewId,
+              slots: slots!,
+            );
+      if (!mounted || !current()) return null;
+      _recovering = false;
       if (result.added > 0 || result.pending > 0) widget.onChanged?.call();
       if (mounted && current()) {
         notify(
@@ -598,7 +677,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 subtitle: Text(
                   !state.content.books
                       ? s.personalRecoveryEnable
-                      : _retryRecovery && state.provider == PersonalProvider.supabase
+                      : _retryRecovery
                       ? s.libraryCareRecoveryAgain
                       : s.personalRecoveryHint,
                 ),
@@ -782,16 +861,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
             child: Text(s.personalScope),
           ),
           _PersonalSetup(
-            key: ValueKey((
-              _store,
-              widget.config.revision,
-              state.provider,
-              state.destination,
-              state.supabaseUrl,
-              state.webDavUrl,
-              state.sharedSignIn,
-              state.connected,
-            )),
+            key: _setupKey,
             session: _epoch,
             state: state,
             config: widget.config,

@@ -514,6 +514,24 @@ pub fn edit_annotation(
 pub fn delete_annotation(db: String, id: u32, revision: u32) -> Result<(), String> {
     annotations::delete_annotation(&mut crate::data::annotations::open(&db)?, id, revision)
 }
+
+/// Private export for local storage. Never enters a sync, sharing or provider path.
+#[allow(clippy::too_many_arguments)]
+pub fn export_notebook(
+    db: String,
+    book_id: u32,
+    query: String,
+    index: Option<u32>,
+    color: Option<u32>,
+    notes_only: bool,
+    bookmarks: bool,
+    markdown: bool,
+) -> Result<Vec<u8>, String> {
+    crate::data::annotations::export_notebook(
+        &db, book_id, &query, index, color, notes_only, bookmarks, markdown,
+    )
+}
+
 pub fn list_annotations(
     db: String,
     book_id: u32,
@@ -3519,6 +3537,7 @@ pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
 use crate::data::cloud_sync::personal as personal_sync;
 use crate::domain::personal_sync::{
     PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus,
+    PersonalRecoveryOptions,
     PersonalTrigger,
 };
 
@@ -3598,6 +3617,26 @@ pub fn personal_sync_recover(
     preview_id: Option<String>,
 ) -> Result<PersonalRecovery, String> {
     personal_sync::recover(&db, revision, &approved_url, preview_id.as_deref())
+}
+
+/// Read only bounded labels and counts for eligible titles. A legacy
+/// recovery token cannot authorize a selected recovery or vice versa.
+pub fn personal_sync_recovery_options(
+    db: String,
+    revision: i64,
+    approved_url: String,
+) -> Result<Option<PersonalRecoveryOptions>, String> {
+    personal_sync::recovery_options(&db, revision, &approved_url).map(Some)
+}
+
+pub fn personal_sync_recover_selected(
+    db: String,
+    revision: i64,
+    approved_url: String,
+    preview_id: String,
+    slots: Vec<u32>,
+) -> Result<PersonalRecovery, String> {
+    personal_sync::recover_selected(&db, revision, &approved_url, &preview_id, slots)
 }
 
 pub fn personal_sync_run(

@@ -1,7 +1,47 @@
 part of 'native_library.dart';
 
-mixin _NativeNotebook implements Notebook, NotebookIndex {
+mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter {
   Future<String> get _db;
+  DocumentSaver get _saver;
+
+  @override
+  Future<bool> exportNotebook(
+    int bookId, {
+    required bool markdown,
+    required bool bookmarks,
+    required String query,
+    int? index,
+    int? color,
+    bool notesOnly = false,
+    required bool Function() current,
+  }) async {
+    if (!current()) return false;
+    try {
+      final db = await _db;
+      if (!current()) return false;
+      final bytes = await api.exportNotebook(
+        db: db,
+        bookId: bookId,
+        query: query,
+        index: bookmarks ? null : index,
+        color: bookmarks ? null : color,
+        notesOnly: !bookmarks && notesOnly,
+        bookmarks: bookmarks,
+        markdown: markdown,
+      );
+      if (!current()) return false;
+      return await _saver.notebook(bytes, markdown: markdown);
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'notebook.empty' => NotebookExportIssue.empty,
+        'notebook.limit' => NotebookExportIssue.limit,
+        'notebook.changed' => NotebookExportIssue.changed,
+        'notebook.unsupported' => NotebookExportIssue.unsupported,
+        _ => NotebookExportIssue.failed,
+      };
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
 
   Note _note(wire.ReaderAnnotation row) => (
     id: row.id,

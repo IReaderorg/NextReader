@@ -187,16 +187,14 @@ fn grouped<'a>(
     Ok(result)
 }
 
-pub(super) fn plan(
+fn candidates(
     conn: &Connection,
     doc: &Value,
     options: &PersonalSelection,
-    apply: bool,
-) -> Result<RecoveryPlan, String> {
+) -> Result<(RecoveryPlan, LegacyBackup, bool), String> {
     if !options.books
         || !doc.is_object()
         || doc.get("version").is_some_and(|v| v.as_i64() != Some(1))
-        || (apply && conn.is_autocommit())
     {
         return Err(INVALID.into());
     }
@@ -273,6 +271,19 @@ pub(super) fn plan(
     result.fingerprint = hex_digest(&Sha256::digest(
         serde_json::to_vec(&eligible).map_err(|_| INVALID)?,
     ));
+    Ok((result, backup, legacy))
+}
+
+pub(super) fn plan(
+    conn: &Connection,
+    doc: &Value,
+    options: &PersonalSelection,
+    apply: bool,
+) -> Result<RecoveryPlan, String> {
+    if apply && conn.is_autocommit() {
+        return Err(INVALID.into());
+    }
+    let (mut result, backup, legacy) = candidates(conn, doc, options)?;
     if backup.books.is_empty() {
         return Ok(result);
     }
@@ -283,6 +294,97 @@ pub(super) fn plan(
     }
     result.added = report.added;
     result.unavailable = report.unavailable;
+    Ok(result)
+}
+
+/// Private to one transaction. Each choice points at its exact validated
+/// candidate in manifest order, including favorites with no chapters yet.
+pub(in crate::data::cloud_sync) struct Selection {
+    pub choices: Vec<PersonalRecoveryBook>,
+    backup: LegacyBackup,
+    legacy: bool,
+}
+
+pub(in crate::data::cloud_sync) fn recovery_options(
+    conn: &Connection,
+    doc: &Value,
+    options: &PersonalSelection,
+) -> Result<(RecoveryPlan, Selection), String> {
+    let (mut result, backup, legacy) = candidates(conn, doc, options)?;
+    let mut choices = Vec::with_capacity(backup.books.len());
+    for (slot, book) in backup.books.iter().enumerate() {
+        let chapters = book.chapters.len() as u32;
+        let downloaded = book
+            .chapters
+            .iter()
+            .filter(|row| row.text.is_some())
+            .count() as u32;
+        result.added += u32::from(chapters != 0);
+        result.unavailable += chapters - downloaded;
+        choices.push(PersonalRecoveryBook {
+            slot: slot as u32,
+            title: book.title.trim().chars().take(128).collect(),
+            author: book.author.trim().chars().take(64).collect(),
+            chapters,
+            downloaded,
+        });
+    }
+    Ok((
+        result,
+        Selection {
+            choices,
+            backup,
+            legacy,
+        },
+    ))
+}
+
+pub(in crate::data::cloud_sync) fn recover_selected(
+    conn: &Connection,
+    selection: Selection,
+    slots: &[u32],
+) -> Result<RecoveryPlan, String> {
+    if conn.is_autocommit() || slots.is_empty() {
+        return Err(INVALID.into());
+    }
+    let mut result = RecoveryPlan::default();
+    let mut approved = slots.iter().copied().peekable();
+    let mut subset = LegacyBackup::default();
+    for (choice, book) in selection.choices.into_iter().zip(selection.backup.books) {
+        if approved.peek() != Some(&choice.slot) {
+            continue;
+        }
+        approved.next();
+        if choice.chapters == 0 {
+            result.pending += 1;
+        } else {
+            result.added += 1;
+            result.unavailable += choice.chapters - choice.downloaded;
+        }
+        if result.titles.len() < 8 {
+            result.titles.push(choice.title);
+        }
+        subset.books.push(book);
+    }
+    if approved.next().is_some() {
+        return Err("personal.changed".into());
+    }
+    // Only the approved records enter the legacy planner and writer. A
+    // smaller selection may fit even if all missing favorites would not.
+    capacity(conn, &subset, selection.legacy)?;
+    let report = restore::merge_legacy(conn, subset, true).map_err(|_| "personal.storage")?;
+    let pending = report
+        .warnings
+        .iter()
+        .find(|notice| notice.kind == restore::RestoreNoticeKind::PendingBooks)
+        .map_or(0, |notice| notice.count);
+    if report.duplicates != 0
+        || report.added != result.added
+        || pending != result.pending
+        || report.unavailable != result.unavailable
+    {
+        return Err("personal.changed".into());
+    }
     Ok(result)
 }
 

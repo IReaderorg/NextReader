@@ -1567,6 +1567,32 @@ Future<void> deleteAnnotation({
   });
 }
 
+Future<Uint8List> exportNotebook({
+  required String db,
+  required int bookId,
+  required String query,
+  int? index,
+  int? color,
+  required bool notesOnly,
+  required bool bookmarks,
+  required bool markdown,
+}) async {
+  try {
+    return _unb64(await httpApiClient.call('export_notebook', {
+      'bookId': bookId,
+      'query': query,
+      'index': index,
+      'color': color,
+      'notesOnly': notesOnly,
+      'bookmarks': bookmarks,
+      'markdown': markdown,
+    }));
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'export_notebook'") rethrow;
+    throw const RpcFailure('notebook.unsupported');
+  }
+}
+
 Future<List<ReaderAnnotation>> findAnnotations({
   required String db,
   required int bookId,
@@ -5241,6 +5267,41 @@ Future<PersonalRecovery> personalSyncRecover({
     'revision': revision,
     'approvedUrl': approvedUrl,
     'previewId': previewId,
+  }),
+  PersonalRecovery.fromJson,
+);
+
+Future<PersonalRecoveryOptions?> personalSyncRecoveryOptions({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('personal_sync_recovery_options', {
+        'revision': revision,
+        'approvedUrl': approvedUrl,
+      }),
+      PersonalRecoveryOptions.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message == "unknown RPC method 'personal_sync_recovery_options'") return null;
+    rethrow;
+  }
+}
+
+Future<PersonalRecovery> personalSyncRecoverSelected({
+  required String db,
+  required int revision,
+  required String approvedUrl,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('personal_sync_recover_selected', {
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+    'previewId': previewId,
+    'slots': slots.toList(growable: false),
   }),
   PersonalRecovery.fromJson,
 );

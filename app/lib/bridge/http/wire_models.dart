@@ -3356,6 +3356,62 @@ class PersonalRecovery {
   };
 }
 
+class PersonalRecoveryBook {
+  final int slot;
+  final String title;
+  final String author;
+  final int chapters;
+  final int downloaded;
+
+  const PersonalRecoveryBook({
+    required this.slot,
+    required this.title,
+    required this.author,
+    required this.chapters,
+    required this.downloaded,
+  });
+
+  factory PersonalRecoveryBook.fromJson(Map<String, dynamic> json) =>
+      PersonalRecoveryBook(
+        slot: (json['slot'] as num).toInt(),
+        title: json['title'] as String,
+        author: json['author'] as String,
+        chapters: (json['chapters'] as num).toInt(),
+        downloaded: (json['downloaded'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    'title': title,
+    'author': author,
+    'chapters': chapters,
+    'downloaded': downloaded,
+  };
+}
+
+class PersonalRecoveryOptions {
+  final PersonalRecovery preview;
+  final List<PersonalRecoveryBook> choices;
+
+  const PersonalRecoveryOptions({required this.preview, required this.choices});
+
+  factory PersonalRecoveryOptions.fromJson(Map<String, dynamic> json) =>
+      PersonalRecoveryOptions(
+        preview: PersonalRecovery.fromJson(
+          json['preview'] as Map<String, dynamic>,
+        ),
+        choices: [
+          for (final e in json['choices'] as List)
+            PersonalRecoveryBook.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'preview': preview.toJson(),
+    'choices': [for (final e in choices) e.toJson()],
+  };
+}
+
 class PersonalSelection {
   final bool books;
   final bool chapters;

@@ -3,6 +3,8 @@ use unicode_segmentation::GraphemeCursor;
 
 pub(crate) const CONTEXT_CHARS: usize = 32;
 pub(crate) const MAX_ANNOTATIONS: u32 = 1_000;
+pub(crate) const MAX_NOTE_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_QUOTE_BYTES: usize = 8192;
 const MAX_PAGE: u32 = 250;
 const MAX_COLOR: u32 = 5;
 
@@ -46,11 +48,16 @@ pub struct AnnotationFilter {
     literal: Option<regex::Regex>,
 }
 
+pub(crate) fn validate_notebook_query(query: &str) -> Result<(), String> {
+    if query.chars().nth(256).is_some() || query.contains('\0') {
+        return Err("Search for a word or phrase up to 256 characters.".into());
+    }
+    Ok(())
+}
+
 impl AnnotationFilter {
     pub(crate) fn new(query: &str, color: Option<u32>, notes_only: bool) -> Result<Self, String> {
-        if query.chars().nth(256).is_some() || query.contains('\0') {
-            return Err("Search for a word or phrase up to 256 characters.".into());
-        }
+        validate_notebook_query(query)?;
         if color.is_some_and(|value| value > MAX_COLOR) {
             return Err("Select a highlight color.".into());
         }
@@ -159,14 +166,14 @@ pub trait AnnotationRepository {
 }
 
 pub(crate) fn validate_note(note: &str, color: u32) -> Result<(), String> {
-    if color > MAX_COLOR || note.len() > 16 * 1024 || note.contains('\0') {
+    if color > MAX_COLOR || note.len() > MAX_NOTE_BYTES || note.contains('\0') {
         return Err("Select a highlight color and keep the note within 16 KiB.".into());
     }
     Ok(())
 }
 
 pub(crate) fn validate_quote(start: u32, end: u32, quote: &str) -> Result<(), String> {
-    if quote.len() > 8192
+    if quote.len() > MAX_QUOTE_BYTES
         || quote.trim().is_empty()
         || quote.contains('\0')
         || end.checked_sub(start) != Some(quote.encode_utf16().count() as u32)
@@ -174,6 +181,99 @@ pub(crate) fn validate_quote(start: u32, end: u32, quote: &str) -> Result<(), St
         return Err("Choose a nonempty passage up to 8 KiB.".into());
     }
     Ok(())
+}
+
+/// A notebook contains only the visible passages and notes, or only numbered
+/// chapter headings. Neither format includes anchors or internal identifiers.
+pub(crate) struct NotebookExport {
+    text: String,
+    markdown: bool,
+    entries: usize,
+}
+
+impl NotebookExport {
+    pub(crate) fn new(title: &str, markdown: bool) -> Self {
+        let mut file = Self {
+            text: String::new(),
+            markdown,
+            entries: 0,
+        };
+        if markdown {
+            file.text.push_str("# ");
+        }
+        let heading = file.literal(title, "&#10;");
+        file.text.push_str(&heading);
+        file.text.push_str("\n\n");
+        file
+    }
+
+    fn literal(&self, value: &str, continuation: &str) -> String {
+        if !self.markdown {
+            return value.to_owned();
+        }
+        // Escape punctuation including URL separators and backslashes, so a
+        // literal link, image or HTML fragment cannot become active markup.
+        let mut text = String::with_capacity(value.len());
+        let mut chars = value.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\r' | '\n' | '\u{2028}' | '\u{2029}' => {
+                    if c == '\r' && chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    text.push_str(continuation);
+                }
+                '&' => text.push_str("&amp;"),
+                '<' => text.push_str("&lt;"),
+                '>' => text.push_str("&gt;"),
+                _ => {
+                    if c.is_ascii_punctuation() {
+                        text.push('\\');
+                    }
+                    text.push(c);
+                }
+            }
+        }
+        text
+    }
+
+    fn append(&mut self, piece: &str) -> Result<(), String> {
+        if self.text.len() + piece.len() > 2 * 1024 * 1024 {
+            return Err(super::collection_page::LIMIT.into());
+        }
+        self.text.push_str(piece);
+        Ok(())
+    }
+
+    pub(crate) fn entry(
+        &mut self,
+        heading: Option<(u32, &str)>,
+        passage: Option<(&str, &str)>,
+    ) -> Result<(), String> {
+        if self.entries == 10_000 {
+            return Err(super::collection_page::LIMIT.into());
+        }
+        self.entries += 1;
+        if let Some((index, title)) = heading {
+            let prefix = if self.markdown { "## " } else { "" };
+            let sep = if title.is_empty() { "" } else { " · " };
+            let title = self.literal(title, "&#10;");
+            self.append(&format!("{prefix}{}{sep}{title}\n\n", u64::from(index) + 1))?;
+        }
+        if let Some((quote, note)) = passage {
+            let quote = self.literal(quote, "  \n> ");
+            self.append(&format!("> {quote}\n\n"))?;
+            if !note.is_empty() {
+                let note = self.literal(note, "  \n  ");
+                self.append(&format!("- {note}\n\n"))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> Vec<u8> {
+        if self.entries == 0 { Vec::new() } else { self.text.into_bytes() }
+    }
 }
 
 pub fn create_annotation(

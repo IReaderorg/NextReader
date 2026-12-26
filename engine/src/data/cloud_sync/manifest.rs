@@ -1,4 +1,7 @@
-use crate::domain::{hex_digest, personal_sync::PersonalSelection};
+use crate::domain::{
+    hex_digest,
+    personal_sync::{PersonalRecoveryBook, PersonalSelection},
+};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -7,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 mod incoming;
 mod outgoing;
 mod recover;
+pub(super) use recover::{recovery_options, recover_selected};
 
 #[derive(Default)]
 pub(super) struct RecoveryPlan {
@@ -27,7 +31,7 @@ pub(super) fn recover(
     recover::plan(conn, document, options, apply)
 }
 
-const BOOKS: usize = 2_000;
+pub(super) const BOOKS: usize = 2_000;
 const CHAPTERS: usize = 10_000;
 const BYTES: usize = 8 * 1024 * 1024;
 const INVALID: &str = "personal.invalid";

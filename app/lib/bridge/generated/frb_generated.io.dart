@@ -335,6 +335,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PersonalReader dco_decode_box_autoadd_personal_reader(dynamic raw);
 
   @protected
+  PersonalRecoveryOptions dco_decode_box_autoadd_personal_recovery_options(
+    dynamic raw,
+  );
+
+  @protected
   PersonalSelection dco_decode_box_autoadd_personal_selection(dynamic raw);
 
   @protected
@@ -999,6 +1004,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PeerPosition> dco_decode_list_peer_position(dynamic raw);
 
   @protected
+  List<PersonalRecoveryBook> dco_decode_list_personal_recovery_book(
+    dynamic raw,
+  );
+
+  @protected
   List<PluginDependency> dco_decode_list_plugin_dependency(dynamic raw);
 
   @protected
@@ -1425,6 +1435,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PersonalReader? dco_decode_opt_box_autoadd_personal_reader(dynamic raw);
 
   @protected
+  PersonalRecoveryOptions? dco_decode_opt_box_autoadd_personal_recovery_options(
+    dynamic raw,
+  );
+
+  @protected
   PluginColors? dco_decode_opt_box_autoadd_plugin_colors(dynamic raw);
 
   @protected
@@ -1568,6 +1583,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalRecovery dco_decode_personal_recovery(dynamic raw);
+
+  @protected
+  PersonalRecoveryBook dco_decode_personal_recovery_book(dynamic raw);
+
+  @protected
+  PersonalRecoveryOptions dco_decode_personal_recovery_options(dynamic raw);
 
   @protected
   PersonalSelection dco_decode_personal_selection(dynamic raw);
@@ -2468,6 +2489,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PersonalRecoveryOptions sse_decode_box_autoadd_personal_recovery_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PersonalSelection sse_decode_box_autoadd_personal_selection(
     SseDeserializer deserializer,
   );
@@ -3350,6 +3376,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PersonalRecoveryBook> sse_decode_list_personal_recovery_book(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PluginDependency> sse_decode_list_plugin_dependency(
     SseDeserializer deserializer,
   );
@@ -3926,6 +3957,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PersonalRecoveryOptions? sse_decode_opt_box_autoadd_personal_recovery_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PluginColors? sse_decode_opt_box_autoadd_plugin_colors(
     SseDeserializer deserializer,
   );
@@ -4119,6 +4155,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PersonalRecovery sse_decode_personal_recovery(SseDeserializer deserializer);
+
+  @protected
+  PersonalRecoveryBook sse_decode_personal_recovery_book(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalRecoveryOptions sse_decode_personal_recovery_options(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PersonalSelection sse_decode_personal_selection(SseDeserializer deserializer);
@@ -5208,6 +5254,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_personal_reader(
     PersonalReader self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_personal_recovery_options(
+    PersonalRecoveryOptions self,
     SseSerializer serializer,
   );
 
@@ -6340,6 +6392,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_personal_recovery_book(
+    List<PersonalRecoveryBook> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_plugin_dependency(
     List<PluginDependency> self,
     SseSerializer serializer,
@@ -7078,6 +7136,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_personal_recovery_options(
+    PersonalRecoveryOptions? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_plugin_colors(
     PluginColors? self,
     SseSerializer serializer,
@@ -7326,6 +7390,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_personal_recovery(
     PersonalRecovery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_personal_recovery_book(
+    PersonalRecoveryBook self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_personal_recovery_options(
+    PersonalRecoveryOptions self,
     SseSerializer serializer,
   );
 

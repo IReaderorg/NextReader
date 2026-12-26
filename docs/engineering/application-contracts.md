@@ -66,6 +66,18 @@ stored counts. Portable backups, preference exports and sync exclude
 the private key. A raw database copy can contain it. The operation has
 no LAN or terminal endpoint. An older server cannot record counts.
 
+Only explicit personal recovery requests use `personal_sync_recovery_options`
+and `personal_sync_recover_selected`. Selection slots expire with the
+reviewed account, settings, remote data or eligible library entries.
+Only clients without selection support can offer the older whole-plan
+confirmation. A failed selection never retries as full recovery.
+There is no new background or terminal sync operation.
+
+`export_notebook` writes no library data. Native and local server clients
+receive UTF-8 bytes for the active filters from one snapshot. The local
+CLI can write a new Markdown or text file. Exports stop at 10,000 entries
+or 2 MiB and never shorten the result. LAN and older servers cannot export.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device
