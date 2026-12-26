@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -216,15 +217,41 @@ class BookHeader extends StatelessWidget {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   final scale = MediaQuery.textScalerOf(context).scale(16);
-                  final stack = width < 236 || width < scale * 16;
-                  final coverWidth = (width * (stack ? .42 : .32))
-                      .clamp(80.0, 144.0)
+                  final compact = width < 248 || width < scale * 16;
+                  final wide = width >= 560 && width >= scale * 28;
+                  final separateStatus = compact &&
+                      (author.isNotEmpty || source?.isNotEmpty == true);
+                  final gap = compact ? Space.md : Space.lg;
+                  final coverWidth = (width * .31)
+                      .clamp(72.0, wide ? 160.0 : 128.0)
                       .clamp(0.0, width);
                   final art = Material(
                     color: colors.surfaceContainerHigh,
                     borderRadius: Space.control,
                     elevation: MediaQuery.highContrastOf(context) ? 0 : 2,
                     child: _artwork(context, coverWidth),
+                  );
+                  final heading = _title(
+                    context,
+                    (width < 340 || compact ? type.titleLarge : type.headlineSmall)
+                        ?.copyWith(fontWeight: FontWeight.w700, height: 1.18),
+                  );
+                  final publication = Wrap(
+                    spacing: Space.lg,
+                    runSpacing: Space.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(statusIcon, size: 16, color: colors.primary),
+                          const SizedBox(width: Space.xs),
+                          Flexible(child: Text(status, style: type.labelLarge)),
+                        ],
+                      ),
+                      if (updatedLabel case final updated?)
+                        Text(updated, style: secondary),
+                    ],
                   );
                   final metadata = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,11 +264,9 @@ class BookHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: type.labelLarge?.copyWith(color: colors.primary),
                         ),
-                      _title(
-                        context,
-                        (width < 340 ? type.titleLarge : type.headlineSmall)
-                            ?.copyWith(fontWeight: FontWeight.w700, height: 1.18),
-                      ),
+                      if (!compact) heading,
+                      if (compact && author.isNotEmpty && source?.isNotEmpty == true)
+                        const SizedBox(height: Space.xs),
                       if (author.isNotEmpty)
                         Text(
                           author,
@@ -251,35 +276,42 @@ class BookHeader extends StatelessWidget {
                             color: colors.onSurfaceVariant,
                           ),
                         ),
-                      const SizedBox(height: Space.md),
-                      Row(
-                        children: [
-                          Icon(statusIcon, size: 16, color: colors.primary),
-                          const SizedBox(width: Space.xs),
-                          Expanded(child: Text(status, style: type.labelLarge)),
-                        ],
-                      ),
-                      if (updatedLabel case final updated?) ...[
-                        const SizedBox(height: Space.xs),
-                        Text(updated, style: secondary),
+                      if (!separateStatus) ...[
+                        if (!compact) const SizedBox(height: Space.md),
+                        publication,
                       ],
                     ],
                   );
-                  if (stack) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(child: art),
-                        const SizedBox(height: Space.md),
-                        metadata,
-                      ],
-                    );
-                  }
-                  return Row(
+                  // Give the title the full line when large type would leave
+                  // a narrow column. Keep the cover beside the shorter labels.
+                  final stack = width - coverWidth - gap < scale * 4;
+                  final identity = stack
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(child: art),
+                            const SizedBox(height: Space.sm),
+                            metadata,
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            art,
+                            SizedBox(width: gap),
+                            Expanded(child: metadata),
+                          ],
+                        );
+                  if (!compact) return identity;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      art,
-                      const SizedBox(width: Space.lg),
-                      Expanded(child: metadata),
+                      heading,
+                      const SizedBox(height: Space.sm),
+                      identity,
+                      if (separateStatus) ...[
+                        const SizedBox(height: Space.sm),
+                        publication,
+                      ],
                     ],
                   );
                 },
@@ -531,58 +563,130 @@ class BookSynopsis extends StatefulWidget {
 }
 
 class _BookSynopsisState extends State<BookSynopsis> {
-  bool expanded = false;
+  static const _lines = 4;
+  late String _text = widget.text.trim();
+  bool _expanded = false;
+  bool _overflow = false;
+  Object? _measurement;
+
+  @override
+  void didUpdateWidget(BookSynopsis oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text == oldWidget.text) return;
+    _text = widget.text.trim();
+    _expanded = false;
+    _measurement = null;
+  }
+
+  bool _canExpand(BuildContext context, TextStyle style, double width) {
+    final direction = Directionality.of(context);
+    final scale = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final key = (width, style, direction, scale, locale);
+    if (key == _measurement) return _overflow;
+
+    // Probe a short prefix first. Only inspect the rest if the prefix
+    // actually fits, for example on a very wide display.
+    bool exceeds(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scale,
+        locale: locale,
+        maxLines: _lines,
+        ellipsis: '…',
+      );
+      try {
+        painter.layout(maxWidth: width);
+        return painter.didExceedMaxLines;
+      } finally {
+        painter.dispose();
+      }
+    }
+
+    _overflow = (_text.length > 1024 && exceeds(_text.substring(0, 1024))) ||
+        exceeds(_text);
+    _measurement = key;
+    return _overflow;
+  }
+
+  void _copy() => copyText(context, widget.text);
+
   @override
   Widget build(BuildContext context) {
+    if (_text.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    if (widget.text.trim().isEmpty) return const SizedBox.shrink();
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 120),
-      alignment: Alignment.topCenter,
-      child: InkWell(
-        onTap: () => setState(() => expanded = !expanded),
-        onLongPress: () => copyText(context, widget.text),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final s = context.l10n;
+    final reduce = MediaQuery.disableAnimationsOf(context) ||
+        ReadingScope.maybeOf(context)?.reduceMotion == true;
+    final style = DefaultTextStyle.of(context).style.merge(theme.textTheme.bodyMedium)
+        .copyWith(
+          height: 22 / 14,
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final canExpand = _canExpand(context, style, box.maxWidth);
+          final collapsed = canExpand && !_expanded;
+          final label = collapsed ? s.bookExpand : s.bookCollapse;
+          void toggle() => setState(() => _expanded = !_expanded);
+          final content = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Expanded(
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
                       child: Text(
-                        context.l10n.bookSynopsis,
+                        s.bookSynopsis,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    Icon(
-                      expanded ? Icons.expand_less : Icons.expand_more,
-                      color: theme.colorScheme.primary,
-                      semanticLabel: expanded
-                          ? context.l10n.bookCollapse
-                          : context.l10n.bookExpand,
+                  ),
+                  IconButton(
+                    tooltip: s.copy,
+                    onPressed: _copy,
+                    icon: const Icon(Icons.copy_outlined),
+                  ),
+                  if (canExpand)
+                    Semantics(
+                      expanded: _expanded,
+                      child: IconButton(
+                        tooltip: label,
+                        onPressed: toggle,
+                        icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+                      ),
                     ),
-                  ],
-                ),
+                ],
               ),
               Text(
-                widget.text.trim(),
-                maxLines: expanded ? null : 4,
-                overflow: expanded ? null : TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  height: 22 / 14,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                _text,
+                maxLines: collapsed ? _lines : null,
+                overflow: collapsed ? TextOverflow.ellipsis : TextOverflow.visible,
+                style: style,
               ),
             ],
-          ),
-        ),
+          );
+          return InkWell(
+            canRequestFocus: false,
+            excludeFromSemantics: true,
+            onTap: canExpand ? toggle : null,
+            onLongPress: _copy,
+            child: reduce
+                ? content
+                : AnimatedSize(
+                    duration: const Duration(milliseconds: 120),
+                    alignment: Alignment.topCenter,
+                    child: content,
+                  ),
+          );
+        },
       ),
     );
   }

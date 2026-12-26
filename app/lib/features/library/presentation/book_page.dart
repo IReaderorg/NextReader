@@ -1062,29 +1062,39 @@ class _BookPageState extends State<BookPage> {
     _jumpToChapter(book.chapter);
   }
 
-  void _revealChapterTools() {
-    if (busy || _selection.active) return;
-    // Restore the header sliver before scrolling to its chapter controls.
-    setState(() => _anchor = null);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+  void _revealChapterTools({bool search = false}) {
+    if (busy || _selection.active || !_canTransfer) return;
+    if (search && !_searching) setState(() => _searching = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _selection.active) return;
+      if (!mounted || busy || _selection.active || !_canTransfer) return;
       final tools = _toolsKey.currentContext;
-      if (tools != null) {
-        unawaited(Scrollable.ensureVisible(tools));
-        if (_searching) _searchFocus.requestFocus();
+      if (tools == null) return;
+      // In an anchored list zero is the selected chapter. Reveal the
+      // existing header sliver directly, leaving that anchor intact.
+      final field = _searching ? _searchFocus.context : null;
+      if (field != null) {
+        _searchFocus.requestFocus();
+        if (search) {
+          _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+        }
       }
+      unawaited(Scrollable.ensureVisible(field ?? tools));
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _toggleSearch() {
+    if (busy || _selection.active) return;
+    if (!_searching) {
+      _revealChapterTools(search: true);
+      return;
+    }
     _searchDelay?.cancel();
+    _searchFocus.unfocus();
     setState(() {
-      _searching = !_searching;
-      if (!_searching) {
-        _search.clear();
-        _query.value = ChapterSearch('');
-      }
+      _searching = false;
+      _search.clear();
+      _query.value = ChapterSearch('');
     });
   }
 
@@ -1602,7 +1612,11 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _showActions(BuildContext context, _BookData? current) async {
+  Future<void> _showActions(
+    BuildContext context,
+    _BookData? current, {
+    required bool includeFavorite,
+  }) async {
     if (busy || _selection.active) return;
     final id = book.id;
     final request = _refreshRequest;
@@ -1632,6 +1646,12 @@ class _BookPageState extends State<BookPage> {
                     style: Theme.of(dialog).textTheme.titleLarge,
                   ),
                 ),
+                if (includeFavorite)
+                  item(
+                    'favorite',
+                    book.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    book.favorite ? strings.bookUnfavorite : strings.bookFavorite,
+                  ),
                 item('search', Icons.search_rounded, strings.bookSearch),
                 item('notes', Icons.notes_rounded, strings.bookNotes),
                 if (current != null && current.link != null)
@@ -1727,6 +1747,14 @@ class _BookPageState extends State<BookPage> {
       final start = current == null ? -1 : _startChapter(book, current);
       return CallbackShortcuts(
         bindings: {
+          if (current != null && !busy && !selecting) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true, includeRepeats: false):
+                () => _revealChapterTools(search: true),
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true, includeRepeats: false):
+                () => _revealChapterTools(search: true),
+            if (_searching)
+              const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): _toggleSearch,
+          },
           if (current != null && !busy)
             const SingleActivator(LogicalKeyboardKey.keyG, control: true, includeRepeats: false):
                 () => _choosePosition(current),
@@ -1739,6 +1767,10 @@ class _BookPageState extends State<BookPage> {
               constraints.biggest,
               MediaQuery.textScalerOf(context).scale(16),
             );
+            final bodyHeight = constraints.maxHeight - kToolbarHeight -
+                MediaQuery.paddingOf(context).vertical - MediaQuery.viewInsetsOf(context).bottom;
+            final pinTools = wide && bodyHeight >= 460 + Space.sm + Space.lg &&
+                _view.filters.isEmpty && MediaQuery.textScalerOf(context).scale(16) <= 20;
             final maxWidth = wide ? Space.maxWidth : 720.0;
             final inset = constraints.maxWidth > maxWidth
                 ? (constraints.maxWidth - maxWidth) / 2
@@ -1758,11 +1790,16 @@ class _BookPageState extends State<BookPage> {
                     )
                   : current == null
                   ? const Center(child: LoadingSpinner())
-                  : _content(context, current, start, wide),
+                  : _content(context, current, start, wide, pinTools),
               builder: (context, revision, content) => PopScope(
-              canPop: !selecting,
+              canPop: !selecting && !_searching,
               onPopInvokedWithResult: (popped, _) {
-                if (!popped && selecting && !_applying) clear();
+                if (popped) return;
+                if (selecting && !_applying) {
+                  clear();
+                } else if (!selecting && _searching && !busy) {
+                  _toggleSearch();
+                }
               },
               child: Scaffold(
                 appBar: selecting
@@ -1778,7 +1815,7 @@ class _BookPageState extends State<BookPage> {
                         invert: () => _editSelection(() => _selection.invert(visible)),
                         between: () => _editSelection(() => _selection.between(visible)),
                       )
-                    : _appBar(context, current, wide, inset),
+                    : _appBar(context, current, wide, pinTools, inset),
                 floatingActionButton: floating && current != null
                     ? _resumeFab(context, current)
                     : null,
@@ -1817,10 +1854,16 @@ class _BookPageState extends State<BookPage> {
     BuildContext context,
     _BookData? current,
     bool wide,
+    bool pinTools,
     double inset,
   ) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final sync = _bookCheck != null || current?.link != null;
+    final available = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal - 2 * inset;
+    final favoriteInMenu = available < kToolbarHeight +
+        Space.target * (sync ? 4 : 3) + MediaQuery.textScalerOf(context).scale(96);
     return AppBar(
       leadingWidth: kToolbarHeight + inset,
       leading: const Align(
@@ -1844,25 +1887,28 @@ class _BookPageState extends State<BookPage> {
                   ),
       ),
       actions: [
-        if (!wide && current != null)
+        if (!pinTools && current != null)
           ValueListenableBuilder<bool>(
             valueListenable: _compactResume,
-            builder: (context, compact, _) => compact || _anchor != null
+            builder: (context, compact, _) => !wide || compact || _anchor != null
                 ? IconButton(
-                    tooltip: s.chapters,
-                    onPressed: busy ? null : _revealChapterTools,
-                    icon: const Icon(Icons.format_list_numbered_rounded),
+                    tooltip: _searching ? s.searchChapters : s.chapters,
+                    onPressed: busy ? null : () => _revealChapterTools(),
+                    icon: Icon(_searching
+                        ? Icons.search_rounded
+                        : Icons.format_list_numbered_rounded),
                   )
                 : const SizedBox.shrink(),
           ),
-        IconButton(
-          tooltip: book.favorite ? s.bookUnfavorite : s.bookFavorite,
-          onPressed: busy ? null : () => _action('favorite'),
-          icon: Icon(
-            book.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            color: book.favorite && !busy ? theme.colorScheme.primary : null,
+        if (!favoriteInMenu)
+          IconButton(
+            tooltip: book.favorite ? s.bookUnfavorite : s.bookFavorite,
+            onPressed: busy ? null : () => _action('favorite'),
+            icon: Icon(
+              book.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: book.favorite && !busy ? theme.colorScheme.primary : null,
+            ),
           ),
-        ),
         if (_bookCheck != null)
           IconButton(
             tooltip: _bookCheck == _BookCheck.stopping
@@ -1891,7 +1937,9 @@ class _BookPageState extends State<BookPage> {
         IconButton(
           tooltip: s.bookActions,
           icon: const Icon(Icons.more_vert_rounded),
-          onPressed: busy ? null : () => _showActions(context, current),
+          onPressed: busy
+              ? null
+              : () => _showActions(context, current, includeFavorite: favoriteInMenu),
         ),
         SizedBox(width: inset + Space.xs),
       ],
@@ -1919,7 +1967,8 @@ class _BookPageState extends State<BookPage> {
     return ValueListenableBuilder<bool>(
       valueListenable: _compactResume,
       builder: (context, compact, _) => FloatingActionButton.extended(
-        isExtended: !compact && _anchor == null,
+        isExtended: !compact && _anchor == null && !_searching &&
+            MediaQuery.viewInsetsOf(context).bottom == 0,
         tooltip: label,
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
@@ -1944,6 +1993,7 @@ class _BookPageState extends State<BookPage> {
     _BookData current,
     int start,
     bool wide,
+    bool pinTools,
   ) => ValueListenableBuilder<ChapterSearch>(
     valueListenable: _query,
     child: _header(context, current, start, wide),
@@ -1954,6 +2004,7 @@ class _BookPageState extends State<BookPage> {
       details!,
       start,
       wide,
+      pinTools,
     ),
   );
 
@@ -1964,6 +2015,7 @@ class _BookPageState extends State<BookPage> {
     Widget details,
     int start,
     bool wide,
+    bool pinTools,
   ) {
     final selecting = _selection.active;
     final tools = _tools(context, current, visible);
@@ -2017,22 +2069,14 @@ class _BookPageState extends State<BookPage> {
           const SizedBox(width: Space.lg),
           Expanded(
             flex: 3,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // In short windows keep every tool reachable by scrolling.
-                if (constraints.maxHeight < 460 ||
-                    _view.filters.isNotEmpty ||
-                    MediaQuery.textScalerOf(context).scale(16) > 20) {
-                  return _chapters(current, visible, header: tools);
-                }
-                return Column(
-                  children: [
-                    Padding(padding: Space.gutter, child: tools),
-                    Expanded(child: _chapters(current, visible)),
-                  ],
-                );
-              },
-            ),
+            child: !pinTools
+                ? _chapters(current, visible, header: tools)
+                : Column(
+                    children: [
+                      if (!selecting) Padding(padding: Space.gutter, child: tools),
+                      Expanded(child: _chapters(current, visible)),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -2184,7 +2228,7 @@ class _BookPageState extends State<BookPage> {
     final showBackdrop =
         book.hasCover &&
         !widget.settings.hideNovelBackdrop &&
-        widget.settings.palette != Palette.ink &&
+        !widget.settings.reduceMotion &&
         !MediaQuery.disableAnimationsOf(context) &&
         !MediaQuery.highContrastOf(context) &&
         SecurityScope.maybeOf(context)?.hideArtwork != true;
