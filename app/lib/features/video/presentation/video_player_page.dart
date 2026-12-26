@@ -198,6 +198,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   int _resumeMs = 0;
   int _historySession = 0;
   bool _showingCaptions = false;
+  bool _adjustingCaptions = false;
   int _timeSession = 0;
   DialogRoute<int>? _timeDialog;
 
@@ -479,9 +480,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   // Sheets live on their own route and can outlast the player's contents
   // during a privacy change. Never leave a saved transcript behind.
-  Future<T?> _panel<T>(Widget child) => sheet<T>(
-    context,
-    !_offline ? child : Builder(
+  Future<T?> _panel<T>(Widget child) => sheet<T>(context, _panelContent(child));
+
+  Widget _panelContent(Widget child) => !_offline ? child : Builder(
       builder: (context) {
         final private = ReadingScope.maybeOf(context)?.incognito != false;
         final locked = SecurityScope.maybeOf(context)?.sealed == true;
@@ -493,8 +494,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         }
         return child;
       },
-    ),
-  );
+    );
 
   Future<void> _showTimeline() async {
     final lease = _lease;
@@ -543,13 +543,77 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     if (mounted && _renewPending) _resumeRenewal();
   }
 
+  // The decoder lays out native cues and the seek controls in its own
+  // viewport. Keep that whole viewport clear while adjusting a track.
+  Size _captionSpace(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.viewPaddingOf(context);
+    final width = size.width - padding.horizontal;
+    final height = size.height - padding.vertical;
+    if (width >= 720 && height >= 240 && width >= height) {
+      return Size((width * .4).clamp(320.0, 420.0).toDouble(), 0);
+    }
+    if (height >= Space.tablet) {
+      return Size(0, (height * .44).clamp(260.0, 460.0).toDouble());
+    }
+    return Size.zero;
+  }
+
+  Future<void> _captionPanel(Widget panel) async {
+    if (_captionSpace(context) == Size.zero) {
+      await _panel<void>(panel);
+      return;
+    }
+    final content = _panelContent(panel);
+    final route = DialogRoute<void>(
+      context: context,
+      useSafeArea: false,
+      barrierColor: Colors.transparent,
+      builder: (context) {
+        final space = _captionSpace(context);
+        final beside = space.width > 0;
+        return SafeArea(
+          maintainBottomViewPadding: true,
+          child: Align(
+            alignment: beside ? AlignmentDirectional.centerEnd : Alignment.bottomCenter,
+            child: SizedBox(
+              width: beside ? space.width : double.infinity,
+              height: space.height > 0 ? space.height : double.infinity,
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: Semantics(
+                  scopesRoute: true,
+                  namesRoute: true,
+                  label: context.l10n.videoCaptions,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: content,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    setState(() => _adjustingCaptions = true);
+    try {
+      await Navigator.of(context).push(route);
+      await route.completed;
+    } finally {
+      if (mounted) setState(() => _adjustingCaptions = false);
+    }
+  }
+
   Future<void> _subtitles() async {
-    if (!_foreground) return;
+    if (!_foreground || _adjustingCaptions) return;
     final reading = ReadingScope.maybeOf(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final lease = _lease;
-    await _panel<void>(
+    await _captionPanel(
       SubtitlePanel(
         controls: _captions,
         lease: lease,
@@ -1188,6 +1252,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     if (_sealed) return const Scaffold();
     final unavailable = _retired || _unavailable;
     final wide = _theater && !unavailable;
+    final captionSpace = _adjustingCaptions ? _captionSpace(context) : Size.zero;
     final compact = MediaQuery.sizeOf(context).width < 420 &&
         _selected && !unavailable && !_leaving;
     final drain = _offline && !unavailable && _selected && _progress != null;
@@ -1206,6 +1271,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         }
       },
       child: Scaffold(
+        // The exact-delay dialog owns its keyboard. Keep the underlying
+        // decoder at a stable size while the keyboard opens and closes.
+        resizeToAvoidBottomInset: !_adjustingCaptions,
         appBar: wide
             ? null
             : AppBar(
@@ -1274,6 +1342,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
           autofocus: true,
           onKeyEvent: _transportKey,
           child: SafeArea(
+          maintainBottomViewPadding: _adjustingCaptions,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -1326,33 +1395,39 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                   ),
                 )
               else
-                VideoSurface(
-                  address: _lease?.address,
-                  markers: _lease?.closing == false && !_privacyBlocked
-                      ? _timeline.markers : const [],
-                  nextEpisodeLabel: widget.canChooseSaved ? s.listeningChooseSaved
-                      : nextEpisode == null ? null : s.readerOptionValue(
-                    s.listeningNextEpisode, _episodeLabel(s, nextEpisode),
+                PositionedDirectional(
+                  start: 0,
+                  top: 0,
+                  end: captionSpace.width,
+                  bottom: captionSpace.height,
+                  child: VideoSurface(
+                    address: _lease?.address,
+                    markers: _lease?.closing == false && !_privacyBlocked
+                        ? _timeline.markers : const [],
+                    nextEpisodeLabel: widget.canChooseSaved ? s.listeningChooseSaved
+                        : nextEpisode == null ? null : s.readerOptionValue(
+                      s.listeningNextEpisode, _episodeLabel(s, nextEpisode),
+                    ),
+                    theater: wide,
+                    hasOptions: _selected,
+                    hasCaptions: _showingCaptions,
+                    busy: _sharing || _switching || _leaving,
+                    onAction: _playerAction,
+                    resumeMs: _resumeMs,
+                    live: _edition?.live ?? false,
+                    onProgress: _progress == null ? null : _remember,
+                    format: _edition?.format,
+                    seekable: _edition?.seekable ?? true,
+                    controls: _controls,
+                    onItem: _item,
+                    onSeek: _captions.seek,
+                    onFailedStream: _failedStream,
+                    onUnavailable: () {
+                      if (!mounted || _unavailable) return;
+                      setState(() => _unavailable = true);
+                      unawaited(_release());
+                    },
                   ),
-                  theater: wide,
-                  hasOptions: _selected,
-                  hasCaptions: _showingCaptions,
-                  busy: _sharing || _switching || _leaving,
-                  onAction: _playerAction,
-                  resumeMs: _resumeMs,
-                  live: _edition?.live ?? false,
-                  onProgress: _progress == null ? null : _remember,
-                  format: _edition?.format,
-                  seekable: _edition?.seekable ?? true,
-                  controls: _controls,
-                  onItem: _item,
-                  onSeek: _captions.seek,
-                  onFailedStream: _failedStream,
-                  onUnavailable: () {
-                    if (!mounted || _unavailable) return;
-                    setState(() => _unavailable = true);
-                    unawaited(_release());
-                  },
                 ),
               if (_switching || _leaving)
                 const Align(
