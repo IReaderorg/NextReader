@@ -605,6 +605,20 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(max)],
   );
 
+  String get bookFlowOpdsSearchPage =>
+      _text('bookFlow.opdsSearchPage', 'Search this page');
+
+  String get bookFlowOpdsFormat =>
+      _text('bookFlow.opdsFormat', 'File format');
+
+  String get bookFlowOpdsAllFormats =>
+      _text('bookFlow.opdsAllFormats', 'All formats');
+
+  String get bookFlowOpdsLoop => _text(
+    'bookFlow.opdsLoop',
+    'The next link points to a page you’ve already visited.',
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

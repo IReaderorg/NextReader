@@ -671,6 +671,30 @@
     "fa": "هر بار می‌توانید وضعیت مطالعه یا نشانک‌های حداکثر {0} فصل را تغییر دهید. بازهٔ کوچک‌تری انتخاب کنید. «علامت‌گذاری فصل‌های قبلی» شامل همهٔ فصل‌های پیشین است.",
     "ar": "يمكنك تغيير حالة القراءة أو الإشارات المرجعية لما يصل إلى {0} فصلًا في المرة الواحدة. اختر نطاقًا أصغر. يشمل خيار «تحديد الفصول السابقة» جميع الفصول السابقة."
   },
+  "bookFlow.opdsSearchPage": {
+    "en": "Search this page",
+    "es": "Buscar en esta página",
+    "fa": "جست‌وجو در این صفحه",
+    "ar": "البحث في هذه الصفحة"
+  },
+  "bookFlow.opdsFormat": {
+    "en": "File format",
+    "es": "Formato de archivo",
+    "fa": "قالب فایل",
+    "ar": "صيغة الملف"
+  },
+  "bookFlow.opdsAllFormats": {
+    "en": "All formats",
+    "es": "Todos los formatos",
+    "fa": "همهٔ قالب‌ها",
+    "ar": "كل الصيغ"
+  },
+  "bookFlow.opdsLoop": {
+    "en": "The next link points to a page you’ve already visited.",
+    "es": "El enlace a la página siguiente lleva a una página que ya visitaste.",
+    "fa": "پیوند صفحهٔ بعد به صفحه‌ای می‌رود که قبلاً دیده‌اید.",
+    "ar": "يؤدي رابط الصفحة التالية إلى صفحة سبق أن زرتها."
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",

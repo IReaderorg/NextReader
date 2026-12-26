@@ -10,6 +10,8 @@ import '../domain/library.dart';
 import '../domain/opds.dart';
 import 'epub_transfer_sheet.dart';
 
+part 'opds_review.dart';
+
 Future<Book?> showOpdsCatalog(BuildContext context, OpdsCatalog catalog) =>
     Navigator.of(context)
         .push<Book>(MaterialPageRoute(builder: (_) => _Browser(catalog)));
@@ -31,9 +33,13 @@ class _BrowserState extends State<_Browser> {
     OpdsPage page,
     double offset,
     String? query,
+    String? format,
     double unfilteredOffset,
   })>[];
   List<OpdsEntry> _visible = const [];
+  Set<String> _formats = const {};
+  String? _format;
+  int _view = 0;
   bool _searching = false;
   double _unfilteredOffset = 0;
   int _request = 0;
@@ -140,21 +146,39 @@ class _BrowserState extends State<_Browser> {
   }
 
   void _filter() {
+    _view++;
     final entries = _page?.entries ?? const <OpdsEntry>[];
     final term = _query.text.trim().toLowerCase();
-    _visible = term.isEmpty
+    final format = _format;
+    _visible = term.isEmpty && format == null
         ? entries
         : entries.where((entry) =>
-            entry.title.toLowerCase().contains(term) ||
-            entry.author.toLowerCase().contains(term) ||
-            entry.format.toLowerCase().contains(term)).toList(growable: false);
+            (format == null || entry.format.toLowerCase() == format) &&
+            (term.isEmpty || entry.title.toLowerCase().contains(term) ||
+                entry.author.toLowerCase().contains(term) ||
+                entry.format.toLowerCase().contains(term))).toList(growable: false);
+  }
+
+  void _selectFormat(String choice, int view, int request) {
+    if (_busy || !_active(request) || view != _view ||
+        choice.isNotEmpty && !_formats.contains(choice)) return;
+    final next = choice.isEmpty ? null : choice;
+    if (_format == next) return;
+    setState(() {
+      _format = next;
+      _unfilteredOffset = 0;
+      _filter();
+    });
+    _restoreOffset(0);
   }
 
   void _restoreOffset(double offset) {
     final position = ++_position;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || position != _position || !_scroll.hasClients) return;
-      _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+      if (!mounted || position != _position || !_scroll.hasClients || _sealed) return;
+      // The first viewport only estimates the extent of mixed-height rows.
+      // Let the list correct the saved offset when it lays out the target.
+      _scroll.jumpTo(offset < 0 ? 0 : offset);
     });
   }
 
@@ -175,7 +199,7 @@ class _BrowserState extends State<_Browser> {
   }
 
   void _back() {
-    if (_sealed) return;
+    if (!_active(_request)) return;
     if (_completed case final book?) {
       Navigator.of(context).pop(book);
       return;
@@ -186,16 +210,28 @@ class _BrowserState extends State<_Browser> {
     } else if (_searching) {
       _toggleSearch();
     } else if (_history.isNotEmpty) {
-      final previous = _history.removeLast();
-      _show(previous.url, previous.page, previous.offset,
-          query: previous.query, unfilteredOffset: previous.unfilteredOffset);
+      _returnTo(_history.length - 1);
     }
   }
+
+  void _returnTo(int index) {
+    final previous = _history[index];
+    _history.removeRange(index, _history.length);
+    _request++;
+    _show(previous.url, previous.page, previous.offset,
+        query: previous.query, format: previous.format,
+        unfilteredOffset: previous.unfilteredOffset);
+  }
+
+  bool _visited(String url) =>
+      url.trim() == _current || _history.any((p) => p.url == url.trim());
 
   Future<void> _open(String address) async {
     if (_busy || !_active(_request)) return;
     FocusScope.of(context).unfocus();
     final url = address.trim();
+    final samePage = url == _current;
+    final offset = _offset;
     final request = ++_request;
     setState(() => _loading = true);
     try {
@@ -206,17 +242,21 @@ class _BrowserState extends State<_Browser> {
       final page = await (transfer?.result ?? catalog.browseOpds(url));
       if (!_active(request) || page == null) return;
       final previous = _page;
-      if (previous != null && url != _current) {
+      if (previous != null && !samePage) {
         if (_history.length == 12) _history.removeAt(0);
         _history.add((
           url: _current!,
           page: previous,
-          offset: _offset,
+          offset: offset,
           query: _searching ? _query.text : null,
+          format: _format,
           unfilteredOffset: _unfilteredOffset,
         ));
       }
-      _show(url, page, 0);
+      _show(url, page, samePage ? offset : 0,
+          query: samePage && _searching ? _query.text : null,
+          format: samePage ? _format : null,
+          unfilteredOffset: samePage ? _unfilteredOffset : 0);
     } catch (_) {
       if (!_active(request)) return;
       setState(() => _failed = url);
@@ -231,65 +271,53 @@ class _BrowserState extends State<_Browser> {
 
   void _show(String url, OpdsPage page, double offset, {
     String? query,
+    String? format,
     double unfilteredOffset = 0,
   }) {
+    final formats = {
+      for (final entry in page.entries)
+        if (entry.format != 'browse' && entry.format.isNotEmpty)
+          entry.format.toLowerCase(),
+    };
     setState(() {
       _page = page;
+      _formats = formats;
+      _format = formats.length > 1 && formats.contains(format) ? format : null;
       _current = url;
       _address.text = url;
       _searching = query != null;
       _query.text = query ?? '';
-      _unfilteredOffset = unfilteredOffset;
+      _unfilteredOffset = _format == format ? unfilteredOffset : 0;
       _filter();
       _failed = null;
     });
-    _restoreOffset(offset);
+    _restoreOffset(_format == format ? offset : 0);
   }
 
-  Future<void> _select(OpdsEntry entry) async {
-    if (_busy || !_active(_request)) return;
+  Future<void> _select(OpdsEntry entry, int view, int owner) async {
+    if (_busy || !_active(owner) || view != _view) return;
     if (entry.format == 'browse') {
-      await _open(entry.url);
+      final url = entry.url.trim();
+      if (url == _current) return;
+      final previous = _history.lastIndexWhere((p) => p.url == url);
+      if (previous >= 0) {
+        _returnTo(previous);
+      } else {
+        await _open(url);
+      }
       return;
     }
+    final offset = _offset;
+    final position = _position;
     FocusScope.of(context).unfocus();
-    final request = _request;
+    final request = ++_request;
+    bool current() => _active(request) && view == _view;
+    void restore() {
+      if (current() && position == _position) _restoreOffset(offset);
+    }
     final review = DialogRoute<bool>(
       context: context,
-      builder: (context) {
-        final s = context.l10n;
-        return AlertDialog(
-          scrollable: true,
-          title: Text(
-            entry.title,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(s.opdsConfirm(entry.format.toUpperCase())),
-              const SizedBox(height: Space.md),
-              SelectableText(entry.host, textDirection: TextDirection.ltr),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (ModalRoute.of(context)?.isCurrent == true) {
-                  Navigator.pop(context, true);
-                }
-              },
-              child: Text(s.download),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _OpdsReview(entry: entry),
     );
     setState(() => _review = review);
     final approved = await Navigator.of(context, rootNavigator: true)
@@ -299,7 +327,11 @@ class _BrowserState extends State<_Browser> {
             setState(() => _review = null);
           }
         });
-    if (approved != true || !_active(request) || _busy) return;
+    if (!current() || _busy) return;
+    if (approved != true) {
+      restore();
+      return;
+    }
     setState(() {
       _importing = true;
       _stopping = _stopFailed = false;
@@ -312,12 +344,13 @@ class _BrowserState extends State<_Browser> {
       final book = await (transfer?.result ?? catalog.importOpds(entry));
       if (!mounted) return;
       if (book == null) {
-        if (_active(request)) {
+        if (current()) {
+          restore();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(context.l10n.cancelled)),
           );
         }
-      } else if (_active(request)) {
+      } else if (current()) {
         Navigator.of(context).pop(book);
       } else {
         // A save may finish after a lock or another route covers us. Let
@@ -325,7 +358,8 @@ class _BrowserState extends State<_Browser> {
         _completed = book;
       }
     } catch (error) {
-      if (!mounted || !_active(request)) return;
+      if (!mounted || !current()) return;
+      restore();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(importFailureMessage(context.l10n, error, online: true)),
@@ -351,7 +385,17 @@ class _BrowserState extends State<_Browser> {
   Widget _catalog(BuildContext context) {
     final s = context.l10n;
     final page = _page;
-    final next = page?.next;
+    final visible = _visible;
+    final view = _view;
+    final request = _request;
+    final next = page?.next?.trim() ?? '';
+    final hasNext = next.isNotEmpty;
+    final loop = hasNext && _visited(next);
+    void goNext() {
+      if (hasNext && !loop && view == _view && _active(request)) {
+        unawaited(_open(next));
+      }
+    }
     return PopScope<Book>(
       canPop: !_busy && !_searching && _history.isEmpty,
       onPopInvokedWithResult: (popped, _) {
@@ -367,13 +411,15 @@ class _BrowserState extends State<_Browser> {
                   autofocus: _query.text.isEmpty,
                   autocorrect: false,
                   enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
                   textInputAction: TextInputAction.search,
                   onChanged: (_) {
                     setState(_filter);
                     _restoreOffset(_query.text.trim().isEmpty ? _unfilteredOffset : 0);
                   },
                   decoration: InputDecoration(
-                    hintText: s.search,
+                    isDense: true,
+                    labelText: s.bookFlowOpdsSearchPage,
                     suffixIcon: _query.text.isEmpty
                         ? null
                         : IconButton(
@@ -401,14 +447,61 @@ class _BrowserState extends State<_Browser> {
               ),
             if (!_loading && page != null && page.entries.isNotEmpty)
               IconButton(
-                tooltip: _searching ? s.closeSearch : s.search,
+                tooltip: _searching ? s.closeSearch : s.bookFlowOpdsSearchPage,
                 onPressed: _busy ? null : _toggleSearch,
                 icon: Icon(_searching ? Icons.search_off_rounded : Icons.search_rounded),
               ),
-            if (!_loading && next != null && !_searching)
+            if (_formats.length > 1)
+              PopupMenuButton<String>(
+                tooltip: s.bookFlowOpdsFormat,
+                enabled: !_busy,
+                initialValue: _format ?? '',
+                onSelected: (choice) => _selectFormat(choice, view, request),
+                itemBuilder: (_) => [
+                  CheckedPopupMenuItem(
+                    value: '',
+                    checked: _format == null,
+                    child: Text(s.bookFlowOpdsAllFormats),
+                  ),
+                  for (final format in _formats)
+                    CheckedPopupMenuItem(
+                      value: format,
+                      checked: _format == format,
+                      child: Text(format.toUpperCase(), textDirection: TextDirection.ltr),
+                    ),
+                ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: Space.target, minHeight: Space.target, maxWidth: 96,
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    child: _format == null
+                        ? const Icon(Icons.filter_list_rounded)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _format!.toUpperCase(),
+                                  textDirection: TextDirection.ltr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: Theme.of(context).colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                              const Icon(Icons.arrow_drop_down_rounded),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            if (!_loading && hasNext && !loop && !_searching)
               IconButton(
                 tooltip: s.nextPage,
-                onPressed: _busy ? null : () => _open(next),
+                onPressed: _busy ? null : goNext,
                 icon: const Icon(Icons.arrow_forward_rounded),
               ),
           ],
@@ -449,12 +542,17 @@ class _BrowserState extends State<_Browser> {
                   trailing: TextButton(onPressed: _back, child: Text(s.open)),
                 ),
               Expanded(
-                child: ListView.builder(
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: (event) {
+                    if (event.depth == 0) _position++;
+                    return false;
+                  },
+                  child: ListView.builder(
                   controller: _scroll,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount:
-                      1 + _visible.length + (next == null ? 0 : 1),
+                      1 + visible.length + (hasNext ? 1 : 0),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return Padding(
@@ -484,30 +582,40 @@ class _BrowserState extends State<_Browser> {
                             ),
                             const SizedBox(height: Space.md),
                             Text(s.opdsHint),
-                            if (_failed != null) ...[
+                            if (_failed case final failed?) ...[
                               Text(s.opdsFailed),
                               TextButton(
-                                onPressed: _busy ? null : () => _open(_failed!),
+                                onPressed: _busy ? null : () {
+                                  if (_active(request) && failed == _failed) {
+                                    unawaited(_open(failed));
+                                  }
+                                },
                                 child: Text(s.retry),
                               ),
                             ] else if (page != null && page.entries.isEmpty)
                               Text(s.opdsEmpty)
-                            else if (_searching && _visible.isEmpty)
+                            else if ((_searching || _format != null) && visible.isEmpty)
                               Semantics(liveRegion: true, child: Text(s.noResultsFound)),
                           ],
                         ),
                       );
                     }
-                    if (index > _visible.length) {
+                    if (index > visible.length) {
+                      if (loop) {
+                        return Padding(
+                          padding: Space.sheet,
+                          child: Text(s.bookFlowOpdsLoop, textAlign: TextAlign.center),
+                        );
+                      }
                       return TextButton(
-                        onPressed: _busy ? null : () => _open(next!),
+                        onPressed: _busy ? null : goNext,
                         child: Text(s.nextPage),
                       );
                     }
-                    final entry = _visible[index - 1];
+                    final entry = visible[index - 1];
                     final browse = entry.format == 'browse';
                     return ListTile(
-                      enabled: !_busy,
+                      enabled: !_busy && !(browse && entry.url.trim() == _current),
                       leading: Icon(
                         browse ? Icons.folder_outlined : Icons.book_outlined,
                       ),
@@ -518,9 +626,9 @@ class _BrowserState extends State<_Browser> {
                       ),
                       subtitle: Text(
                         [
-                          if (entry.author.isNotEmpty) entry.author,
                           if (!browse) entry.format.toUpperCase(),
-                          entry.host,
+                          '\u2066${entry.host}\u2069',
+                          if (entry.author.isNotEmpty) entry.author,
                         ].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -528,9 +636,12 @@ class _BrowserState extends State<_Browser> {
                       trailing: Icon(
                         browse ? Icons.chevron_right : Icons.download_outlined,
                       ),
-                      onTap: _busy ? null : () => _select(entry),
+                      onTap: _busy || browse && entry.url.trim() == _current
+                          ? null
+                          : () => _select(entry, view, request),
                     );
                   },
+                  ),
                 ),
               ),
             ],
