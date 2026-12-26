@@ -122,6 +122,64 @@ extension _DirectChapter on _ReaderPageState {
     }
   }
 
+  void _setBookmark(int target, bool value) {
+    final row = _singleHeading;
+    if (row == null) {
+      marks[target] = value;
+    } else {
+      _singleHeading = (
+        title: row.title,
+        bookmarked: value,
+        available: row.available,
+        wasRead: row.wasRead,
+        addedAt: row.addedAt,
+        uploadedAtMs: row.uploadedAtMs,
+      );
+    }
+  }
+
+  /// A single bookmark still uses the host's whole-edition revision. Fetch
+  /// only the page containing the tap before submitting the normal edit.
+  Future<bool> _reviewCurrentBookmark(
+    ChapterWindowReader reader,
+    int target,
+    bool shown,
+    bool Function() current,
+  ) async {
+    final book = widget.book;
+    final view = await reader.headingWindow(book.id, current: current);
+    if (view != null && mounted && identical(book, widget.book) &&
+        identical(reader, widget.library)) {
+      _reviewSupport = true;
+    }
+    if (!current()) return false;
+    ChapterInfo? row;
+    if (view == null) {
+      if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
+      row = await widget.library.headingAt(book.id, target);
+    } else if (view.total == book.count && target < view.total) {
+      if (view.first.bookmarkRevision.isEmpty) throw ChapterFlagsIssue.unavailable;
+      final start = view.first.rows.length == view.total
+          ? 0
+          : target - target % ChapterHeadingWindow.pageSize;
+      final page = await view.page(start, current: current);
+      if (target - start < page.length) row = page[target - start];
+    }
+    if (!current()) return false;
+    if (row == null || !row.available || row.title != _currentHeading.title) {
+      _catalogChanged = true;
+      notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
+      return false;
+    }
+    final changed = _refreshBookmarks || row.bookmarked != shown;
+    _refreshBookmarks = false;
+    _reviewSupport = view != null;
+    _bookmarkRevision = view?.first.bookmarkRevision;
+    _singleHeading = row;
+    if (changed) notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    return !changed;
+  }
+
   void _selectFromDrawer(int target, [ChapterInfo? row]) {
     if (!_inReader || target == index) return;
     final owner = _security;

@@ -640,7 +640,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _catalogRead = null;
       _drawerWindow = null;
       _afterDrawerClose = null;
-    } else if (_singleHeading != null && !_catalogFailed) {
+    } else if (_singleHeading != null && !_catalogFailed && !marking) {
       if (_drawerOpen && _drawerWindow == null) {
         unawaited(_requireCatalog(drawerOnly: true));
       } else if (active && (widget.settings.preloadNextChapter ||
@@ -2511,7 +2511,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _mark(int target, bool shown, bool Function() owns) async {
     if (marking || !owns() || !_displayActive || target != index ||
         _marked(target) != shown) return;
-    if (_singleHeading != null) {
+    if (_singleHeading != null &&
+        (widget.library is! ChapterWindowReader || _catalogRead != null)) {
       if (!await _requireCatalog() || !mounted || !owns() || !_displayActive ||
           target != index || marking) return;
       if (_marked(target) != shown) {
@@ -2524,7 +2525,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final rows = _chapters;
     final route = _readerRoute;
     final raw = original;
-    if (_catalogChanged || raw == null || raw.title != rows[target].title) {
+    if (_catalogChanged || raw == null || raw.title != _currentHeading.title) {
       notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
       return;
     }
@@ -2533,11 +2534,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         identical(rows, _chapters) && target == index && raw == original;
     setState(() => marking = true);
     try {
-      if (library case final ReviewedChapters reviewed when _reviewSupport != false) {
-        if (_bookmarkRevision == null || _refreshBookmarks) {
+      if (library case final ReviewedChapters reviewed
+          when _reviewSupport != false || _singleHeading != null) {
+        if (_singleHeading != null || _bookmarkRevision == null || _refreshBookmarks) {
           if (!await _reviewBookmarks(reviewed, target, shown, current)) return;
         }
-        if (!current() || marks[target] != shown) return;
+        if (!current() || _marked(target) != shown) return;
         final revision = _bookmarkRevision;
         if (revision != null) {
           try {
@@ -2554,7 +2556,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               _refreshBookmarks = true;
             } else {
               _bookmarkRevision = result.revision;
-              marks[target] = !shown;
+              _setBookmark(target, !shown);
             }
           } on ChapterFlagsIssue catch (issue) {
             if (issue != ChapterFlagsIssue.stale) rethrow;
@@ -2570,13 +2572,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
       if (!current()) return;
       await library.bookmark(book.id, target, !shown);
-      if (current()) marks[target] = !shown;
+      if (current()) _setBookmark(target, !shown);
     } on ChapterFlagsIssue {
       if (current()) notify(context, context.l10n.bookFlowFlagsUnavailable);
     } catch (_) {
       if (current()) notify(context, context.l10n.readerBookmarkFailed);
     } finally {
-      if (mounted) setState(() => marking = false);
+      if (mounted) {
+        setState(() => marking = false);
+        if (_singleHeading != null) _syncDisplay();
+      }
     }
   }
 
@@ -2589,6 +2594,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     bool Function() current,
   ) async {
     final id = widget.book.id;
+    if (_singleHeading != null && reviewed is ChapterWindowReader) {
+      return _reviewCurrentBookmark(reviewed as ChapterWindowReader, target, shown, current);
+    }
     final snapshot = await reviewed.chapterCatalog(id, current: current);
     // Remember host support even if the user left this chapter mid-read.
     // The returned rows and revision still require the original tap owner.
