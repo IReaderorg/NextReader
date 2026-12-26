@@ -40,8 +40,9 @@ pub use reading::{
 };
 pub use reviews::{
     achievements, book_reviews, chapter_reviews, evaluate_achievements, my_glossary,
-    public_glossary, review_reading_glossary, submit_book_review, submit_chapter_review,
-    sync_glossary, sync_reading_glossary, upload_reviewed_glossary,
+    public_glossary, publish_book_review, publish_chapter_review, review_publication,
+    review_reading_glossary, submit_book_review, submit_chapter_review, sync_glossary,
+    sync_reading_glossary, upload_reviewed_glossary,
 };
 
 use crate::domain::sync_config::SyncProject as Role;

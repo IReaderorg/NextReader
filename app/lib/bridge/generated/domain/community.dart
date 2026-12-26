@@ -830,6 +830,33 @@ class CommunityProofDraft {
           proofImageUrl == other.proofImageUrl;
 }
 
+/// A local preview for one public review. The approval is valid only for
+/// the exact draft, destination and authoring session.
+class CommunityReviewApproval {
+  final String account;
+  final String destination;
+  final String approval;
+
+  const CommunityReviewApproval({
+    required this.account,
+    required this.destination,
+    required this.approval,
+  });
+
+  @override
+  int get hashCode =>
+      account.hashCode ^ destination.hashCode ^ approval.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CommunityReviewApproval &&
+          runtimeType == other.runtimeType &&
+          account == other.account &&
+          destination == other.destination &&
+          approval == other.approval;
+}
+
 class CommunityReviewDraft {
   final String bookTitle;
   final String? chapterName;

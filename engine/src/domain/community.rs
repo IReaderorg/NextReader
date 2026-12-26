@@ -131,6 +131,16 @@ pub struct CommunityReviewDraft {
     pub review_text: String,
 }
 
+/// A local preview for one public review. The approval is valid only for
+/// the exact draft, destination and authoring session.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityReviewApproval {
+    pub account: String,
+    pub destination: String,
+    pub approval: String,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommunityGlossaryDraft {

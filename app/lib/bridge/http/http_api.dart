@@ -7163,6 +7163,49 @@ Future<List<RemoteBookReviewItem>> communityBookReviews({
   RemoteBookReviewItem.fromJson,
 );
 
+Future<CommunityReviewApproval?> communityReviewPublication({
+  required String db,
+  required CommunityReviewDraft input,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('community_review_publication', {
+        'input': input.toJson(),
+      }),
+      CommunityReviewApproval.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'community_review_publication'") {
+      rethrow;
+    }
+    return null;
+  }
+}
+
+Future<RemoteBookReviewItem> communityPublishBookReview({
+  required String db,
+  required CommunityReviewDraft input,
+  required String approval,
+}) async => _one(
+  await httpApiClient.call('community_publish_book_review', {
+    'input': input.toJson(),
+    'approval': approval,
+  }),
+  RemoteBookReviewItem.fromJson,
+);
+
+Future<RemoteChapterReviewItem> communityPublishChapterReview({
+  required String db,
+  required CommunityReviewDraft input,
+  required String approval,
+}) async => _one(
+  await httpApiClient.call('community_publish_chapter_review', {
+    'input': input.toJson(),
+    'approval': approval,
+  }),
+  RemoteChapterReviewItem.fromJson,
+);
+
 Future<RemoteBookReviewItem> communitySubmitBookReview({
   required String db,
   required CommunityReviewDraft input,

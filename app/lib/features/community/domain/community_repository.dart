@@ -10,6 +10,34 @@ final class CommunityBackendException implements Exception {
   final String operation;
 }
 
+typedef PublicReviewDraft = ({
+  String bookTitle,
+  String? chapterName,
+  int rating,
+  String reviewText,
+});
+
+typedef CommunityReviewApproval = ({
+  String account,
+  String destination,
+  String approval,
+});
+
+abstract interface class ReviewedPublications {
+  /// A missing approval leaves the draft unpublished.
+  Future<CommunityReviewApproval?> reviewPublication(PublicReviewDraft draft);
+
+  Future<RemoteBookReviewItem> publishBookReview(
+    PublicReviewDraft draft,
+    String approval,
+  );
+
+  Future<RemoteChapterReviewItem> publishChapterReview(
+    PublicReviewDraft draft,
+    String approval,
+  );
+}
+
 /// Local IDs and the enabled flag identify the entries for review only.
 typedef GlossaryUploadTerm = ({
   String id,

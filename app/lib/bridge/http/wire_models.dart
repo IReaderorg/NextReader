@@ -6566,6 +6566,31 @@ class CommunityProofDraft {
   };
 }
 
+class CommunityReviewApproval {
+  final String account;
+  final String destination;
+  final String approval;
+
+  const CommunityReviewApproval({
+    required this.account,
+    required this.destination,
+    required this.approval,
+  });
+
+  factory CommunityReviewApproval.fromJson(Map<String, dynamic> json) =>
+      CommunityReviewApproval(
+        account: json['account'] as String,
+        destination: json['destination'] as String,
+        approval: json['approval'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'account': account,
+    'destination': destination,
+    'approval': approval,
+  };
+}
+
 class CommunityReviewDraft {
   final String bookTitle;
   final String? chapterName;

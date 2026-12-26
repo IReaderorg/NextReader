@@ -1057,6 +1057,8 @@
   "bookExtra.website": "فتح موقع الكتاب",
   "bookExtra.readCount": "الفصول المقروءة: {0} من {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.reviewDestination": "النشر باسم {0} على هذا الخادم\n{1}",
+  "bookFlow.reviewUpgrade": "حدّث Omnira أو خادم القارئ قبل نشر هذه المراجعة.",
   "bookFlow.allFailureReasons": "كل أسباب الفشل",
   "bookFlow.retryableOnly": "ما يمكن إعادة محاولته فقط",
   "bookFlow.visibleFailures": "يُعرض {0} من أصل {1} إخفاقًا مسجّلًا",

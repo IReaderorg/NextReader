@@ -707,6 +707,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CommunityProofDraft dco_decode_community_proof_draft(dynamic raw);
 
   @protected
+  CommunityReviewApproval dco_decode_community_review_approval(dynamic raw);
+
+  @protected
   CommunityReviewDraft dco_decode_community_review_draft(dynamic raw);
 
   @protected
@@ -3171,6 +3174,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CommunityProofDraft sse_decode_community_proof_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityReviewApproval sse_decode_community_review_approval(
     SseDeserializer deserializer,
   );
 
@@ -6311,6 +6319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_community_proof_draft(
     CommunityProofDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_review_approval(
+    CommunityReviewApproval self,
     SseSerializer serializer,
   );
 

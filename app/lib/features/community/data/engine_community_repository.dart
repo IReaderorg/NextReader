@@ -19,6 +19,7 @@ enum _Access { public, optional, account }
 final class EngineCommunityRepository
     implements
         CommunityRepository,
+        ReviewedPublications,
         ReviewedGlossarySync,
         ProfileStanding,
         AccountPassword,
@@ -890,6 +891,60 @@ final class EngineCommunityRepository
       )).map(_remoteBookReviewItem),
     ),
     access: _Access.optional,
+  );
+
+  wire.CommunityReviewDraft _reviewInput(PublicReviewDraft draft) =>
+      wire.CommunityReviewDraft(
+        bookTitle: draft.bookTitle,
+        chapterName: draft.chapterName,
+        rating: draft.rating,
+        reviewText: draft.reviewText,
+      );
+
+  @override
+  Future<CommunityReviewApproval?> reviewPublication(PublicReviewDraft draft) =>
+      _run<CommunityReviewApproval?>('review_publication', (db) async {
+        final wire.CommunityReviewApproval? review =
+            await api.communityReviewPublication(
+              db: db,
+              input: _reviewInput(draft),
+            );
+        if (review == null) return null;
+        return (
+          account: review.account,
+          destination: review.destination,
+          approval: review.approval,
+        );
+      });
+
+  @override
+  Future<RemoteBookReviewItem> publishBookReview(
+    PublicReviewDraft draft,
+    String approval,
+  ) => _run(
+    'publish_book_review',
+    (db) async => _remoteBookReviewItem(
+      await api.communityPublishBookReview(
+        db: db,
+        input: _reviewInput(draft),
+        approval: approval,
+      ),
+    ),
+  );
+
+  @override
+  Future<RemoteChapterReviewItem> publishChapterReview(
+    PublicReviewDraft draft,
+    String approval,
+  ) => _run(
+    'publish_chapter_review',
+    (db) async => _remoteChapterReviewItem(
+      await api.communityPublishChapterReview(
+        db: db,
+        input: _reviewInput(draft),
+        approval: approval,
+      ),
+    ),
   );
 
   @override

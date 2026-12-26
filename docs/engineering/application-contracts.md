@@ -204,6 +204,13 @@ scope, omits the original and returns a bounded first page. Native and HTTP
 clients can page the ordered IDs with `shelf_page`. Older hosts retain the
 broader title and author query. The local CLI exposes `book by-author`.
 
+`community_review_publication` prepares an account and destination preview
+from the local vault. The app supplies that approval and the same draft to
+`community_publish_book_review` or `community_publish_chapter_review`.
+These are interactive native and HTTP operations. Older clients retain
+their existing submissions. The updated reader never sends an unreviewed
+draft to an older server. Local reviews remain independent.
+
 `community_review_reading_glossary` prepares normalized private rows locally
 for the signed-in account. `community_upload_reviewed_glossary` requires the
 matching account, destination, settings, review and selected rule IDs.
@@ -213,7 +220,10 @@ app-only. An unsupported or stale selection never becomes a full upload.
 Large local books and downloaded linked chapters can open one indexed heading
 directly. A count mismatch on a linked book returns to the ordinary catalog.
 Single bookmarks and offline preloading work from one row. Automatic turns
-stay offline. Speech and infinite reading still require all chapter headings.
+stay offline. Speech can use the same local catalog window. It retains
+the opening page, up to three more pages and active playback neighbours.
+A broad drawer search, an older host or infinite reading can still require
+all chapter headings.
 
 The drawer can request `chapter_catalog_matches` with its opening read and
 bookmark revisions. The result contains original ordinals and matching

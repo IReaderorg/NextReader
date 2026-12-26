@@ -1,6 +1,17 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String bookFlowReviewDestination(String account, String destination) => _text(
+    'bookFlow.reviewDestination',
+    'Publish as {0} on this server\n{1}',
+    ['\u2068$account\u2069', '\u2066$destination\u2069'],
+  );
+
+  String get bookFlowReviewUpgrade => _text(
+    'bookFlow.reviewUpgrade',
+    'Update Omnira or the reader server before publishing this review.',
+  );
+
   String get bookFlowAllFailureReasons => _text(
     'bookFlow.allFailureReasons',
     'All failure reasons',

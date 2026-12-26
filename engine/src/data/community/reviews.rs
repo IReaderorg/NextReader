@@ -4,10 +4,14 @@ use super::{
     values::default_text,
     *,
 };
-use crate::domain::community::{
-    CommunityGlossaryDraft, CommunityReviewDraft, RemoteAchievementItem, RemoteBookReviewItem,
-    RemoteChapterReviewItem, RemoteGlossaryEntry, validation,
+use crate::domain::{
+    community::{
+        CommunityGlossaryDraft, CommunityReviewApproval, CommunityReviewDraft, RemoteAchievementItem,
+        RemoteBookReviewItem, RemoteChapterReviewItem, RemoteGlossaryEntry, validation,
+    },
+    hex_digest, valid_position_revision,
 };
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 mod reading_glossary;
@@ -15,7 +19,7 @@ pub use reading_glossary::{
     review_reading_glossary, sync_reading_glossary, upload_reviewed_glossary,
 };
 
-fn review(row: &Value) -> Option<RemoteBookReviewItem> {
+fn review(row: &Value, display_title: &str) -> Option<RemoteBookReviewItem> {
     let rating = int(row, "rating");
     validation::rating(rating).ok()?;
     let title = field(row, "book_title")?;
@@ -28,7 +32,7 @@ fn review(row: &Value) -> Option<RemoteBookReviewItem> {
     Some(RemoteBookReviewItem {
         id: default_text(row, "id", &format!("{user_id}-{title}")),
         user_id,
-        book_title: title.into(),
+        book_title: display_title.into(),
         rating,
         review_text: field(row, "review_text")?.into(),
         username,
@@ -37,8 +41,8 @@ fn review(row: &Value) -> Option<RemoteBookReviewItem> {
     })
 }
 
-fn chapter_review(row: &Value) -> Option<RemoteChapterReviewItem> {
-    let review = review(row)?;
+fn chapter_review(row: &Value, display_title: &str) -> Option<RemoteChapterReviewItem> {
+    let review = review(row, display_title)?;
     let chapter = field(row, "chapter_name")?;
     Some(RemoteChapterReviewItem {
         id: default_text(row, "id", &format!("{}-{chapter}", review.user_id)),
@@ -60,36 +64,50 @@ fn destination(chapter: bool) -> (Role, remote::Route) {
     }
 }
 
-fn fetch(db: &str, title: &str, chapter: bool) -> Result<Vec<Value>> {
-    let title = bounded(title, 1024)?.to_lowercase();
-    if title.is_empty() {
+// The service indexes reviews by lowercase title. Keep its original row
+// identity, but only display the reader's spelling for a matching book.
+fn matches_book(row: &Value, canonical: &str, chapter: bool) -> bool {
+    (chapter || row["chapter_name"].is_null())
+        && field(row, "book_title").is_some_and(|title| {
+            title == canonical || title.len() <= 1024 && title.trim().to_lowercase() == canonical
+        })
+}
+
+fn fetch<T>(
+    db: &str,
+    title: &str,
+    chapter: bool,
+    parse: fn(&Value, &str) -> Option<T>,
+) -> Result<Vec<T>> {
+    let display = bounded(title, 1024)?;
+    if display.is_empty() {
         return Ok(vec![]);
     }
+    let canonical = display.to_lowercase();
     let (role, route) = destination(chapter);
     let client = Client::public(db, role)?;
-    Select::new(route)
-        .eq("book_title", &title)
+    let rows = Select::new(route)
+        .eq("book_title", &canonical)
         .fields("*,users(username)")
         .order("created_at.desc")
         .limit(50)
-        .load(&client)
+        .load(&client)?;
+    Ok(rows
+        .iter()
+        .filter(|row| matches_book(row, &canonical, chapter))
+        .filter_map(|row| parse(row, display))
+        .collect())
 }
 
 pub fn book_reviews(db: &str, book_title: String) -> Result<Vec<RemoteBookReviewItem>> {
-    Ok(fetch(db, &book_title, false)?
-        .iter()
-        .filter_map(review)
-        .collect())
+    fetch(db, &book_title, false, review)
 }
 pub fn chapter_reviews(db: &str, book_title: String) -> Result<Vec<RemoteChapterReviewItem>> {
-    Ok(fetch(db, &book_title, true)?
-        .iter()
-        .filter_map(chapter_review)
-        .collect())
+    fetch(db, &book_title, true, chapter_review)
 }
 
-fn submit(db: &str, input: CommunityReviewDraft, chapter: bool) -> Result<Value> {
-    let title = bounded(&input.book_title, 1024)?.to_lowercase();
+fn review_fields(input: &CommunityReviewDraft, chapter: bool) -> Result<(&str, &str, &str)> {
+    let title = bounded(&input.book_title, 1024)?;
     let text = bounded(&input.review_text, 64 * 1024)?;
     let name = bounded(input.chapter_name.as_deref().unwrap_or_default(), 1024)?;
     if title.is_empty()
@@ -100,23 +118,134 @@ fn submit(db: &str, input: CommunityReviewDraft, chapter: bool) -> Result<Value>
         return Err("community.reviewText".into());
     }
     validation::rating(input.rating)?;
+    Ok((title, name, text))
+}
+
+fn account_label(client: &Client<'_>) -> Result<String> {
+    let session = client.session().ok_or(SIGNED_OUT)?;
+    let email = validation::email(&session.email).ok().filter(|email| {
+        !email.chars().any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+    });
+    let label = email.unwrap_or(&session.user_id);
+    if label == session.access_token || label == session.refresh_token {
+        return Err(INVALID.into());
+    }
+    Ok(label.to_owned())
+}
+
+fn publication<'db>(
+    db: &'db str,
+    input: &CommunityReviewDraft,
+    role: Role,
+) -> Result<(Client<'db>, CommunityReviewApproval)> {
+    // Load only the authorized local vault. Even a refresh needs consent.
+    let mut client = Client::new(db)?;
+    let destination = client.endpoint(role, false)?.url.clone();
+    client.vault = Some(session::Vault::load(&client)?);
+    let account = account_label(&client)?;
+    let stamp = client.vault.as_ref().and_then(|v| v.stamp).ok_or(STALE)?;
+    // Bind the unmodified draft too, including casing and surrounding spaces.
+    let scope = (
+        db, &destination, client.user()?, &account, input.chapter_name.is_some(), input,
+    );
+    let digest = Sha256::new()
+        .chain_update(b"nextreader/public-review/v1\0")
+        .chain_update(client.config.revision.to_be_bytes())
+        .chain_update(stamp)
+        .chain_update(serde_json::to_vec(&scope).map_err(|_| INVALID)?)
+        .finalize();
+    client.current()?;
+    Ok((
+        client,
+        CommunityReviewApproval {
+            account,
+            destination,
+            approval: hex_digest(&digest),
+        },
+    ))
+}
+
+pub fn review_publication(db: &str, input: CommunityReviewDraft) -> Result<CommunityReviewApproval> {
+    let chapter = input.chapter_name.is_some();
+    review_fields(&input, chapter)?;
+    let (role, _) = destination(chapter);
+    Ok(publication(db, &input, role)?.1)
+}
+
+fn submit<T>(
+    db: &str,
+    input: CommunityReviewDraft,
+    chapter: bool,
+    approval: Option<&str>,
+    parse: fn(&Value, &str) -> Option<T>,
+) -> Result<T> {
+    let (display, name, text) = review_fields(&input, chapter)?;
+    let title = display.to_lowercase();
     let (role, route) = destination(chapter);
-    let client = Client::signed(db, role)?;
-    let mut data = json!({"user_id":client.user()?,"book_title":title,"rating":input.rating,"review_text":text});
+    let client = if let Some(approval) = approval {
+        if !valid_position_revision(approval) {
+            return Err(REJECTED.into());
+        }
+        let (mut client, reviewed) = publication(db, &input, role)?;
+        if reviewed.approval != approval {
+            return Err(STALE.into());
+        }
+        if client.session().is_some_and(session::Session::expiring) {
+            client.vault = session::refresh(&client)?;
+            if account_label(&client)? != reviewed.account {
+                return Err(STALE.into());
+            }
+        }
+        client
+    } else {
+        Client::signed(db, role)?
+    };
+    let user = client.user()?;
+    let mut data = json!({"user_id":user,"book_title":title,"rating":input.rating,"review_text":text});
     if chapter {
         data["chapter_name"] = json!(name)
     }
-    values::first(client.insert(route, data, None, true)?)
+    let rows = values::rows(client.insert(route, data, None, true)?)?;
+    let row = rows.first().ok_or(INVALID)?;
+    if !matches_book(row, &title, chapter) || chapter && field(row, "chapter_name") != Some(name) {
+        return Err(INVALID.into());
+    }
+    if approval.is_some()
+        && (rows.len() != 1
+            || field(row, "user_id") != Some(user)
+            || int(row, "rating") != input.rating
+            || row["rating"].as_f64().is_some_and(|rating| rating != input.rating as f64)
+            || field(row, "review_text") != Some(text))
+    {
+        return Err(INVALID.into());
+    }
+    parse(row, display).ok_or_else(|| INVALID.into())
 }
 
 pub fn submit_book_review(db: &str, input: CommunityReviewDraft) -> Result<RemoteBookReviewItem> {
-    review(&submit(db, input, false)?).ok_or_else(|| INVALID.into())
+    submit(db, input, false, None, review)
 }
 pub fn submit_chapter_review(
     db: &str,
     input: CommunityReviewDraft,
 ) -> Result<RemoteChapterReviewItem> {
-    chapter_review(&submit(db, input, true)?).ok_or_else(|| INVALID.into())
+    submit(db, input, true, None, chapter_review)
+}
+
+pub fn publish_book_review(
+    db: &str,
+    input: CommunityReviewDraft,
+    approval: String,
+) -> Result<RemoteBookReviewItem> {
+    submit(db, input, false, Some(&approval), review)
+}
+
+pub fn publish_chapter_review(
+    db: &str,
+    input: CommunityReviewDraft,
+    approval: String,
+) -> Result<RemoteChapterReviewItem> {
+    submit(db, input, true, Some(&approval), chapter_review)
 }
 
 fn term(row: &Value) -> Option<RemoteGlossaryEntry> {

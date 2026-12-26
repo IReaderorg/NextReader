@@ -1,4 +1,16 @@
 {
+  "bookFlow.reviewDestination": {
+    "en": "Publish as {0} on this server\n{1}",
+    "es": "Publicar como {0} en este servidor\n{1}",
+    "fa": "انتشار با حساب {0} در این سرور\n{1}",
+    "ar": "النشر باسم {0} على هذا الخادم\n{1}"
+  },
+  "bookFlow.reviewUpgrade": {
+    "en": "Update Omnira or the reader server before publishing this review.",
+    "es": "Actualiza Omnira o el servidor de lectura antes de publicar esta reseña.",
+    "fa": "پیش از انتشار این نقد، Omnira یا سرور کتاب‌خوان را به‌روز کنید.",
+    "ar": "حدّث Omnira أو خادم القارئ قبل نشر هذه المراجعة."
+  },
   "bookFlow.allFailureReasons": {
     "en": "All failure reasons",
     "es": "Todos los motivos del fallo",

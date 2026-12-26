@@ -1025,6 +1025,8 @@
   "bookExtra.website": "باز کردن وب‌سایت کتاب",
   "bookExtra.readCount": "فصل‌های خوانده‌شده: {0} از {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.reviewDestination": "انتشار با حساب {0} در این سرور\n{1}",
+  "bookFlow.reviewUpgrade": "پیش از انتشار این نقد، Omnira یا سرور کتاب‌خوان را به‌روز کنید.",
   "bookFlow.allFailureReasons": "همهٔ دلایل خطا",
   "bookFlow.retryableOnly": "فقط موارد قابل تلاش مجدد",
   "bookFlow.visibleFailures": "نمایش {0} از {1} خطای ثبت‌شده",

@@ -1051,6 +1051,8 @@
   "bookExtra.website": "Open book website",
   "bookExtra.readCount": "Chapters read: {0} of {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.reviewDestination": "Publish as {0} on this server\n{1}",
+  "bookFlow.reviewUpgrade": "Update Omnira or the reader server before publishing this review.",
   "bookFlow.allFailureReasons": "All failure reasons",
   "bookFlow.retryableOnly": "Retryable only",
   "bookFlow.visibleFailures": "Showing {0} of {1} recorded failures",

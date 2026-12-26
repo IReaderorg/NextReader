@@ -1051,6 +1051,8 @@
   "bookExtra.website": "Abrir el sitio web del libro",
   "bookExtra.readCount": "Capítulos leídos: {0} de {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.reviewDestination": "Publicar como {0} en este servidor\n{1}",
+  "bookFlow.reviewUpgrade": "Actualiza Omnira o el servidor de lectura antes de publicar esta reseña.",
   "bookFlow.allFailureReasons": "Todos los motivos del fallo",
   "bookFlow.retryableOnly": "Solo los que se pueden reintentar",
   "bookFlow.visibleFailures": "Se muestran {0} de {1} fallos registrados",

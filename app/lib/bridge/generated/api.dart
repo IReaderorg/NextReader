@@ -5596,6 +5596,34 @@ Future<List<RemoteBookReviewItem>> communityBookReviews({
   bookTitle: bookTitle,
 );
 
+Future<CommunityReviewApproval> communityReviewPublication({
+  required String db,
+  required CommunityReviewDraft input,
+}) => RustLib.instance.api.crateApiCommunityReviewPublication(
+  db: db,
+  input: input,
+);
+
+Future<RemoteBookReviewItem> communityPublishBookReview({
+  required String db,
+  required CommunityReviewDraft input,
+  required String approval,
+}) => RustLib.instance.api.crateApiCommunityPublishBookReview(
+  db: db,
+  input: input,
+  approval: approval,
+);
+
+Future<RemoteChapterReviewItem> communityPublishChapterReview({
+  required String db,
+  required CommunityReviewDraft input,
+  required String approval,
+}) => RustLib.instance.api.crateApiCommunityPublishChapterReview(
+  db: db,
+  input: input,
+  approval: approval,
+);
+
 Future<RemoteBookReviewItem> communitySubmitBookReview({
   required String db,
   required CommunityReviewDraft input,

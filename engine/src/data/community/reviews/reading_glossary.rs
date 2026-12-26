@@ -1,10 +1,10 @@
 //! Explicit upload of a reviewed local glossary. Remote upserts never modify
 //! reading rules. No connection or read transaction is held across HTTP.
-use super::{glossary_row, upsert_terms};
+use super::{account_label, glossary_row, upsert_terms};
 use crate::{
     data::{community::*, reading_rules, sqlite::SqliteLibrary},
     domain::{
-        community::{CommunityGlossaryDraft, GlossaryUploadReview, GlossaryUploadTerm, validation},
+        community::{CommunityGlossaryDraft, GlossaryUploadReview, GlossaryUploadTerm},
         hex_digest,
         reading_rules::{MAX_RULES, RuleKind, TextRule, validate_edit},
     },
@@ -153,18 +153,6 @@ struct Reviewed<'a> {
     account: String,
     titles: Titles,
     terms: Vec<Term>,
-}
-
-fn account_label(client: &Client<'_>) -> Result<String> {
-    let session = client.session().ok_or(SIGNED_OUT)?;
-    let email = validation::email(&session.email).ok().filter(|email| {
-        !email.chars().any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-    });
-    let label = email.unwrap_or(&session.user_id);
-    if label == session.access_token || label == session.refresh_token {
-        return Err(INVALID.into());
-    }
-    Ok(label.to_owned())
 }
 
 // Do not call prepare(true) here. Even an expired session can be reviewed

@@ -83,8 +83,11 @@ app folder. WebDAV credentials are confined to native clients.
   after login. Use **Sign out** to remove the local session even if remote
   revocation fails. Sign-out preserves local books and edits.
 - Opening a local review keeps its book title private. **Find community reviews**
-  sends the title to search the project. Publishing shares the selected
-  review details. A local spoiler flag does not hide the published text.
+  sends the title to search the project. Before you publish, the app shows
+  the account, destination and public review. Changing the account, project
+  or draft requires fresh approval. A local spoiler flag does not hide the
+  published text. On older servers, local reviews remain available and
+  publishing requires an update.
 - Reading statistics are sent only after approval. The engine calculates
   aggregate activity locally. Profile changes, reviews, stories and other
   submissions are separate actions. Treat published material as visible to

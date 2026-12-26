@@ -4725,6 +4725,29 @@ pub fn community_book_reviews(
     community::book_reviews(&db, book_title)
 }
 
+pub fn community_review_publication(
+    db: String,
+    input: CommunityReviewDraft,
+) -> Result<crate::domain::community::CommunityReviewApproval, String> {
+    community::review_publication(&db, input)
+}
+
+pub fn community_publish_book_review(
+    db: String,
+    input: CommunityReviewDraft,
+    approval: String,
+) -> Result<RemoteBookReviewItem, String> {
+    community::publish_book_review(&db, input, approval)
+}
+
+pub fn community_publish_chapter_review(
+    db: String,
+    input: CommunityReviewDraft,
+    approval: String,
+) -> Result<RemoteChapterReviewItem, String> {
+    community::publish_chapter_review(&db, input, approval)
+}
+
 pub fn community_submit_book_review(
     db: String,
     input: CommunityReviewDraft,
