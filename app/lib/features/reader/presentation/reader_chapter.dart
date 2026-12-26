@@ -23,6 +23,7 @@ class ReaderChapter extends StatelessWidget {
     required this.child,
     this.sliverBody,
     this.pages,
+    this.onJumpToPage,
     this.elapsed,
     this.estimatedMinutes,
     this.headerInViewport = false,
@@ -44,6 +45,7 @@ class ReaderChapter extends StatelessWidget {
   final Widget child;
   final Widget? sliverBody;
   final ValueListenable<PageProgress?>? pages;
+  final VoidCallback? onJumpToPage;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +84,7 @@ class ReaderChapter extends StatelessWidget {
                     count: count,
                     active: active,
                     pages: pages,
+                    onJumpToPage: onJumpToPage,
                     reserveSpace: pagedBarVisible,
                     stabilizeWidth: paged &&
                         (settings.showCurrentTime || elapsed != null),
@@ -173,6 +176,7 @@ class ReaderCounter extends StatelessWidget {
     required this.index,
     required this.count,
     required this.pages,
+    this.onJumpToPage,
     this.active = true,
     this.reserveSpace = false,
     this.stabilizeWidth = false,
@@ -180,6 +184,7 @@ class ReaderCounter extends StatelessWidget {
 
   final int index, count;
   final bool active, reserveSpace, stabilizeWidth;
+  final VoidCallback? onJumpToPage;
   final ValueListenable<PageProgress?>? pages;
 
   Widget _counter(BuildContext context, PageProgress? page) {
@@ -198,11 +203,24 @@ class ReaderCounter extends StatelessWidget {
             : strings.setupPosition(current, total),
       ),
     );
-    if (!stabilizeWidth) return counter;
+    final action = onJumpToPage;
+    final value = active && !reserveSpace && page != null && total > 1 && action != null
+        ? ReaderTouchSurface.action(
+            child: Tooltip(
+              message: strings.imageReaderJump,
+              child: InkWell(
+                borderRadius: Space.control,
+                onTap: action,
+                child: counter,
+              ),
+            ),
+          )
+        : counter;
+    if (!stabilizeWidth) return value;
     return _CounterSlot(
       key: ValueKey(index),
       total: page?.count,
-      child: counter,
+      child: value,
     );
   }
 

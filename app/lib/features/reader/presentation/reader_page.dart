@@ -2508,6 +2508,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!open) action?.call();
   }
 
+  void _jumpToTextPage() {
+    if (!_displayActive || !_paged || _viewingImages || _find != null ||
+        _awaitingReveal || (_pages.value?.count ?? 0) < 2) return;
+    unawaited(_pager.currentState?.jumpToPage(current: _editionGuard()));
+  }
+
   Future<void> _mark(int target, bool shown, bool Function() owns) async {
     if (marking || !owns() || !_displayActive || target != index ||
         _marked(target) != shown) return;
@@ -2703,6 +2709,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 if (_find != null)
                   const SingleActivator(LogicalKeyboardKey.escape): _closeFind
                 else ...{
+                  if (_paged && !_viewingImages)
+                    const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false):
+                        _jumpToTextPage,
                 for (final key in [
                   LogicalKeyboardKey.pageDown,
                   LogicalKeyboardKey.arrowDown,
@@ -2753,6 +2762,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           autofocus: true,
           child: Scaffold(
             key: _scaffold,
+            // A page-number dialog must not repaginate the book underneath it.
+            resizeToAvoidBottomInset: !_paged || _viewingImages || _find != null || _drawerOpen,
             backgroundColor: _viewingImages
                 ? Theme.of(context).colorScheme.surfaceContainerLowest
                 : null,
@@ -2959,7 +2970,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               overflow: TextOverflow.ellipsis,
             )
           : _paged && part != null && widget.settings.showPageNumber
-          ? ReaderCounter(index: index, count: _chapterCount, pages: _pages)
+          ? ReaderCounter(
+              index: index,
+              count: _chapterCount,
+              pages: _pages,
+              onJumpToPage: _jumpToTextPage,
+            )
           : null,
       bookmarked: shown,
       bookmarkBusy: marking,
@@ -3483,6 +3499,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         finding: _find != null,
         pagedBarVisible: _paged && chrome,
         pages: _paged ? _pages : null,
+        onJumpToPage: active && _paged ? _jumpToTextPage : null,
         settings: settings,
         onAction: _move,
         elapsed: settings.readerOptions.showReadingTime

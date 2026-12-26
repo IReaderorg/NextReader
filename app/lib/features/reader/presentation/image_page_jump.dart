@@ -11,14 +11,24 @@ class ImagePageJump {
     BuildContext context, {
     required int current,
     required int total,
+    bool textChapter = false,
   }) async {
     final host = ModalRoute.of(context);
     if (active || total < 2 || host == null || !host.isCurrent) return null;
     final navigator = Navigator.of(context, rootNavigator: true);
-    final route = DialogRoute<int>(
+    final route = _PageJumpRoute(
       context: context,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      builder: (_) => _ImagePageJump(current: current, total: total),
+      onCovered: textChapter
+          ? (covered) {
+              if (identical(_route, covered)) dismiss();
+            }
+          : null,
+      builder: (_) => _ImagePageJump(
+        current: current,
+        total: total,
+        textChapter: textChapter,
+      ),
     );
     _route = route;
     try {
@@ -39,13 +49,37 @@ class ImagePageJump {
   }
 }
 
+// Observe the route transition itself, even if the covering route is gone
+// before the dialog's next build. A repaginated chapter may have new bounds.
+class _PageJumpRoute extends DialogRoute<int> {
+  _PageJumpRoute({
+    required super.context,
+    required super.themes,
+    required super.builder,
+    required this.onCovered,
+  });
+
+  final ValueChanged<DialogRoute<int>>? onCovered;
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (nextRoute != null) onCovered?.call(this);
+  }
+}
+
 /// This dialog receives page numbers only. Typing a target never mounts a
 /// different page or starts an image request.
 class _ImagePageJump extends StatefulWidget {
-  const _ImagePageJump({required this.current, required this.total});
+  const _ImagePageJump({
+    required this.current,
+    required this.total,
+    required this.textChapter,
+  });
 
   final int current;
   final int total;
+  final bool textChapter;
 
   @override
   State<_ImagePageJump> createState() => _ImagePageJumpState();
@@ -116,7 +150,9 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
           ? const EdgeInsets.all(Space.lg) : null,
       title: Text(s.imageReaderJump),
       content: TextField(
-        key: const Key('reader-image-jump-input'),
+        key: widget.textChapter
+            ? const Key('reader-text-jump-input')
+            : const Key('reader-image-jump-input'),
         controller: _input,
         focusNode: _focus,
         autofocus: true,

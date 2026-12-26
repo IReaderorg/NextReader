@@ -12,6 +12,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../domain/bilingual.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
+import 'image_viewer.dart' show ImagePageJump;
 import 'pagination.dart';
 
 part 'bilingual_paging.dart';
@@ -102,6 +103,8 @@ class PagedChapterState extends State<PagedChapter> {
   int? _edgePage;
   int _revision = 0;
   int _turnRevision = 0;
+  final _pageDialog = ImagePageJump();
+  bool Function()? _jumpCurrent;
 
   int? get _followOffset {
     if (widget.rows != null) return null;
@@ -136,6 +139,7 @@ class PagedChapterState extends State<PagedChapter> {
   }
 
   void _follow(int offset) {
+    _cancelPageJump();
     _turnRevision++;
     _turnTarget = null;
     _queuedPage = null;
@@ -159,6 +163,7 @@ class PagedChapterState extends State<PagedChapter> {
   @override
   void didUpdateWidget(PagedChapter oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_jumpCurrent?.call() == false) _cancelPageJump();
     if (!identical(widget.content, oldWidget.content)) _windows.clear();
     final offset = _followOffset;
     if (_pendingSeek && _offset != null && offset == null) {
@@ -181,6 +186,7 @@ class PagedChapterState extends State<PagedChapter> {
 
   @override
   void dispose() {
+    _cancelPageJump();
     _revision++;
     _controller?.dispose();
     super.dispose();
@@ -240,6 +246,7 @@ class PagedChapterState extends State<PagedChapter> {
   }
 
   void seek(double value) {
+    _cancelPageJump();
     _turnRevision++;
     _turnTarget = null;
     _finger = null;
@@ -283,6 +290,63 @@ class PagedChapterState extends State<PagedChapter> {
     }
   }
 
+  void _cancelPageJump() {
+    _jumpCurrent = null;
+    _pageDialog.dismiss();
+  }
+
+  /// [current] guards the chapter, edition and privacy session even while
+  /// the dialog itself covers the reader and temporarily suspends turns.
+  Future<void> jumpToPage({required bool Function() current}) async {
+    final pages = _pages;
+    final controller = _controller;
+    if (!mounted || _jumpCurrent != null || pages == null ||
+        !pages.complete || pages.count < 2 || controller == null) return;
+    final revision = _revision;
+    final from = _page;
+    final host = ModalRoute.of(context);
+    final canTurn = widget.canTurn;
+    bool owns() => mounted && revision == _revision && current();
+    bool ready() =>
+        owns() && _page == from &&
+        controller == _controller && _shownCount == pages.count &&
+        !_pendingSeek && _turnTarget == null && _queuedPage == null &&
+        _finger == null && !_jumping && _publishRevision == null &&
+        controller.positions.length == 1 &&
+        controller.position.hasContentDimensions &&
+        !controller.position.isScrollingNotifier.value &&
+        host?.isCurrent == true && host == ModalRoute.of(context) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        canTurn?.call() != false && widget.canTurn?.call() != false;
+    if (!ready()) return;
+
+    _jumpCurrent = owns;
+    final lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if (state != AppLifecycleState.resumed && _jumpCurrent == owns) {
+        _cancelPageJump();
+      }
+    });
+    try {
+      final number = await _pageDialog.show(
+        context, current: from + 1, total: pages.count, textChapter: true,
+      );
+      if (number == null || number == from + 1 || number < 1 ||
+          number > pages.count || _jumpCurrent != owns) return;
+      // The parent restores its route visibility in didChangeDependencies.
+      await WidgetsBinding.instance.endOfFrame;
+      if (_jumpCurrent != owns || !ready()) return;
+      _turnRevision++;
+      _edgePage = null;
+      _overscroll = 0;
+      // Page boundaries need not be evenly spaced, even in plain prose.
+      _jumpSilently(controller, number - 1);
+      _changed(number - 1);
+    } finally {
+      lifecycle.dispose();
+      if (_jumpCurrent == owns) _jumpCurrent = null;
+    }
+  }
+
   /// Discard unfinished gestures and queued turns while preserving the
   /// measured pages and any explicit search or spoken-passage target.
   void pauseTurns() {
@@ -313,6 +377,7 @@ class PagedChapterState extends State<PagedChapter> {
       _queuedPage = null;
       return;
     }
+    if (_jumpCurrent != null) _cancelPageJump();
     final pages = _pages;
     final controller = _controller;
     if (pages == null || controller == null || controller.positions.length != 1) return;
@@ -363,6 +428,7 @@ class PagedChapterState extends State<PagedChapter> {
   void _arrange(_Measure measure) {
     final previous = _measure;
     if (previous != null && _sameLayout(previous, measure)) return;
+    _cancelPageJump();
     final pages = _pages;
     final sameContent = previous != null &&
         previous.rows == measure.rows &&
@@ -400,7 +466,12 @@ class PagedChapterState extends State<PagedChapter> {
     _finger = null;
     _overscroll = 0;
     if (old != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        old.dispose();
+        if (mounted && revision == _revision && _pages == null) {
+          widget.onPartialProgress?.call(null);
+        }
+      });
     }
     _layout = _paginate(
       measure,
@@ -524,6 +595,7 @@ class PagedChapterState extends State<PagedChapter> {
 
   void _down(PointerDownEvent event) {
     if (widget.canTurn?.call() == false) return;
+    if (_jumpCurrent != null) _cancelPageJump();
     _turnRevision++;
     _turnTarget = null;
     _queuedPage = null;
