@@ -1197,6 +1197,8 @@
   },
   "categoryRule.full": "Rule limit reached. Remove a rule before adding another.",
   "categoryRule.membershipLimit": "Too many category assignments. No changes were made.",
+  "categoryRule.newAssignments": "New category assignments · {0}",
+  "categoryRule.planChanged": "The rules or matching books changed. Review them again before applying.",
   "chapterLanguage.show": "Show translated content",
   "chapterLanguage.showHint": "Use the saved translation when opening a chapter. You can still switch to the original.",
   "chapterLanguage.nextHint": "Offer to translate one downloaded chapter after the current translation is saved. Review the chapter before starting.",

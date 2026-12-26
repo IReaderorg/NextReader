@@ -2342,7 +2342,9 @@ pub fn quote_exports(
 }
 
 use crate::data::category_rules;
-use crate::domain::category_rules::{CategoryOverview, CategoryRuleRecord, RuleApplication};
+use crate::domain::category_rules::{
+    CategoryApplicationReview, CategoryOverview, CategoryRuleRecord, RuleApplication,
+};
 
 use crate::domain::category_rules::{CategoryOrder, CategoryResetReview, DefaultCategory};
 
@@ -2410,6 +2412,18 @@ pub fn category_rule_save(
 
 pub fn category_rule_delete(db: String, id: String, updated_at_ms: i64) -> Result<(), String> {
     category_rules::delete(&db, &id, updated_at_ms)
+}
+
+/// Compute the rule set and the changes the reader is about to approve.
+pub fn review_category_rules(db: String) -> Result<CategoryApplicationReview, String> {
+    category_rules::review_application(&db)
+}
+
+pub fn apply_category_rules_reviewed(
+    db: String,
+    preview_id: String,
+) -> Result<RuleApplication, String> {
+    category_rules::apply_reviewed(&db, &preview_id)
 }
 
 pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
@@ -3321,7 +3335,7 @@ pub fn translation_bilingual(original: String, translated: String) -> Result<Str
 use crate::data::{speech_profiles, speech_service};
 use crate::domain::{
     speech_profiles::{SpeechProfile, SpeechProfiles},
-    speech_service::{SpeechCacheCoverage, SpeechMetadata, SpeechServer},
+    speech_service::{SpeechCacheCoverage, SpeechDownloadReview, SpeechMetadata, SpeechServer},
 };
 
 pub fn speech_profiles_load(db_path: String) -> Result<SpeechProfiles, String> {
@@ -3437,6 +3451,18 @@ pub fn speech_cache_chapter(
     review: Option<String>,
 ) -> Result<SpeechCacheCoverage, String> {
     speech_service::cache_chapter(&db, server, passage, platform, review)
+}
+
+/// An earlier approved download can fill clips shared by later chapters.
+/// Only the same or a smaller set of missing clips is eligible.
+pub fn speech_cache_reviewed_plan(
+    db: String,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+    approval: Option<String>,
+) -> Result<SpeechDownloadReview, String> {
+    speech_service::cache_reviewed_plan(&db, server, passage, platform, approval)
 }
 
 pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {

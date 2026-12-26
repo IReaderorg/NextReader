@@ -78,6 +78,18 @@ receive UTF-8 bytes for the active filters from one snapshot. The local
 CLI can write a new Markdown or text file. Exports stop at 10,000 entries
 or 2 MiB and never shorten the result. LAN and older servers cannot export.
 
+Category filing on current clients uses `review_category_rules` and
+`apply_category_rules_reviewed`. The app shows enabled rules and the
+number of new assignments. The CLI's `category rules review` reports
+only counts and a preview ID. Pass it to `category rules apply --preview-id`
+to reject changed matches. Existing direct apply commands remain available.
+Earlier servers retain the original app confirmation with a fresh rule read.
+
+`speech_cache_reviewed_plan` allows fewer missing clips after earlier
+chapters have filled the cache. A new miss, changed text or voice needs
+a fresh approval. Older servers support the original unreviewed planning
+operation before approval. Removal always requires an exact revision.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

@@ -37,6 +37,32 @@ class SpeechCacheCoverage {
           revision == other.revision;
 }
 
+/// One local snapshot. Missing ranges are UTF-16 start/end pairs, one per
+/// distinct phrase. Only the download approval tolerates newly cached clips.
+class SpeechDownloadReview {
+  final SpeechCacheCoverage coverage;
+  final String approval;
+  final Uint32List missing;
+
+  const SpeechDownloadReview({
+    required this.coverage,
+    required this.approval,
+    required this.missing,
+  });
+
+  @override
+  int get hashCode => coverage.hashCode ^ approval.hashCode ^ missing.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpeechDownloadReview &&
+          runtimeType == other.runtimeType &&
+          coverage == other.coverage &&
+          approval == other.approval &&
+          missing == other.missing;
+}
+
 class SpeechMetadata {
   final int sampleRate;
   final int channels;

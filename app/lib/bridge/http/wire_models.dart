@@ -1981,6 +1981,41 @@ class ShelfWindow {
   };
 }
 
+class CategoryApplicationReview {
+  final String previewId;
+  final int assigned;
+  final List<CategoryRuleRecord> rules;
+  final List<CategoryEntry> categories;
+
+  const CategoryApplicationReview({
+    required this.previewId,
+    required this.assigned,
+    required this.rules,
+    required this.categories,
+  });
+
+  factory CategoryApplicationReview.fromJson(Map<String, dynamic> json) =>
+      CategoryApplicationReview(
+        previewId: json['previewId'] as String,
+        assigned: (json['assigned'] as num).toInt(),
+        rules: [
+          for (final e in json['rules'] as List)
+            CategoryRuleRecord.fromJson(e as Map<String, dynamic>),
+        ],
+        categories: [
+          for (final e in json['categories'] as List)
+            CategoryEntry.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'previewId': previewId,
+    'assigned': assigned,
+    'rules': [for (final e in rules) e.toJson()],
+    'categories': [for (final e in categories) e.toJson()],
+  };
+}
+
 class CategoryEntry {
   final int id;
   final String name;
@@ -4463,6 +4498,35 @@ class SpeechCacheCoverage {
     'available': available,
     'bytes': bytes,
     'revision': revision,
+  };
+}
+
+class SpeechDownloadReview {
+  final SpeechCacheCoverage coverage;
+  final String approval;
+  final Uint32List missing;
+
+  const SpeechDownloadReview({
+    required this.coverage,
+    required this.approval,
+    required this.missing,
+  });
+
+  factory SpeechDownloadReview.fromJson(Map<String, dynamic> json) =>
+      SpeechDownloadReview(
+        coverage: SpeechCacheCoverage.fromJson(
+          json['coverage'] as Map<String, dynamic>,
+        ),
+        approval: json['approval'] as String,
+        missing: Uint32List.fromList([
+          for (final e in json['missing'] as List) (e as num).toInt(),
+        ]),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'coverage': coverage.toJson(),
+    'approval': approval,
+    'missing': List<int>.from(missing),
   };
 }
 

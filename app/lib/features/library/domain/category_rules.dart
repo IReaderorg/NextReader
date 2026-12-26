@@ -39,6 +39,20 @@ typedef CategoryOverview = ({
 
 typedef RuleApplication = ({int assigned, int rulesEvaluated});
 
+/// Approval covers this exact set of enabled rules and missing assignments.
+typedef CategoryApplicationReview = ({
+  String previewId,
+  int assigned,
+  List<CategoryAutoRule> rules,
+  List<CategoryEntry> categories,
+});
+
+abstract interface class ReviewedCategoryRules implements CategoryRulesStore {
+  /// Only older servers return null, before the user has reviewed anything.
+  Future<CategoryApplicationReview?> reviewApplication();
+  Future<RuleApplication> applyReviewed(String previewId);
+}
+
 enum CategoryRuleIssue {
   keyword,
   threshold,

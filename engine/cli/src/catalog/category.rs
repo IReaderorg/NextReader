@@ -39,8 +39,14 @@ pub(crate) enum RulesCommand {
         #[arg(long, default_value_t = 0)]
         offset: u32,
     },
+    /// Inspect assignment counts and return a revision for a guarded apply.
+    Review,
     /// Add new memberships. Use --dry-run to count matches without writing.
-    Apply,
+    Apply {
+        /// Only add the exact assignments returned by rules review.
+        #[arg(long)]
+        preview_id: Option<String>,
+    },
 }
 
 pub(super) fn run(ctx: &Context, command: CategoryCommand) -> CliResult<Value> {
@@ -113,7 +119,22 @@ pub(super) fn run(ctx: &Context, command: CategoryCommand) -> CliResult<Value> {
                 }),
             )?,
         ),
-        Rules(RulesCommand::Apply) => {
+        Rules(RulesCommand::Review) => ctx.rpc("terminal_category_review", json!({})),
+        Rules(RulesCommand::Apply { preview_id: Some(id) }) => {
+            if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')) {
+                return Err(invalid());
+            }
+            if ctx.dry_run {
+                let mut plan = ctx.rpc("terminal_category_review", json!({}))?;
+                plan["matchesPreview"] = json!(plan["previewId"].as_str() == Some(id.as_str()));
+                plan["dryRun"] = json!(true);
+                return Ok(plan);
+            }
+            let mut result = ctx.rpc("apply_category_rules_reviewed", json!({"previewId":id}))?;
+            result["dryRun"] = json!(false);
+            Ok(result)
+        }
+        Rules(RulesCommand::Apply { preview_id: None }) => {
             let method = if ctx.dry_run {
                 "preview_category_rules"
             } else {

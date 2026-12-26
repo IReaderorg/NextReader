@@ -8,7 +8,7 @@ import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
 
 final class EngineCategoryRulesStore
-    implements CategoryRulesStore, BatchCategoryStore, DefaultCategoryStore, CategoryOrderStore {
+    implements ReviewedCategoryRules, BatchCategoryStore, DefaultCategoryStore, CategoryOrderStore {
   EngineCategoryRulesStore({String? database}) : _db = EngineDatabase(database);
   final EngineDatabase _db;
 
@@ -103,18 +103,39 @@ final class EngineCategoryRulesStore
     updatedAtMs: row.updatedAtMs,
   );
 
+  CategoryEntry _category(wire.CategoryEntry entry) => (
+    category: Collection(entry.id, entry.name),
+    memberCount: entry.memberCount,
+    checked: entry.checked,
+  );
+
+  @override
+  Future<CategoryApplicationReview?> reviewApplication() => _edit(() async {
+    final wire.CategoryApplicationReview? plan =
+        await api.reviewCategoryRules(db: await _db.path);
+    if (plan == null) return null;
+    return (
+      previewId: plan.previewId,
+      assigned: plan.assigned,
+      rules: plan.rules.map(_fromWire).toList(growable: false),
+      categories: plan.categories.map(_category).toList(growable: false),
+    );
+  });
+
+  @override
+  Future<RuleApplication> applyReviewed(String previewId) => _edit(() async {
+    final result = await api.applyCategoryRulesReviewed(
+      db: await _db.path,
+      previewId: previewId,
+    );
+    return (assigned: result.assigned, rulesEvaluated: result.rulesEvaluated);
+  });
+
   @override
   Future<CategoryOverview> overview({int? bookId}) async {
     final data = await api.categoryOverview(db: await _db.path, bookId: bookId);
     return (
-      categories: [
-        for (final entry in data.categories)
-          (
-            category: Collection(entry.id, entry.name),
-            memberCount: entry.memberCount,
-            checked: entry.checked,
-          ),
-      ],
+      categories: data.categories.map(_category).toList(growable: false),
       rules: data.rules.map(_fromWire).toList(growable: false),
       smartCounts: {
         SmartCategory.inProgress: data.smart.inProgress,

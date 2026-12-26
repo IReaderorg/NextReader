@@ -49,6 +49,7 @@ nextreader --profile cli-demo database verify
 nextreader --profile cli-demo library list --page-size 5
 nextreader --profile cli-demo book chapters 1
 nextreader --profile cli-demo category rules apply --dry-run
+nextreader --profile cli-demo category rules review
 nextreader --profile cli-demo backup create --dry-run
 nextreader --profile cli-demo config list
 nextreader --profile cli-demo config get page-size
@@ -59,6 +60,11 @@ nextreader --profile cli-demo --locale en doctor
 ```
 
 The CLI configuration is versioned separately in `nextreader-cli.v1.json`. Its complete allowlist is `page-size` (1–128, default 64), `locale` (`en` or `es`) and `timeout` (default 300 seconds). Concurrent updates take a lock and re-read the current configuration. Credentials, provider settings, source permissions and application preferences do not belong in this file. Preserve an unrecognized or damaged file for review.
+
+To apply the exact category matches you reviewed, pass the returned
+`previewId` to `category rules apply --preview-id ID` with the same profile.
+A changed plan requires another review. The previous `apply --dry-run`
+command is still available for counts alone.
 
 ## Choose a library
 

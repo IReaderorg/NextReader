@@ -56,6 +56,16 @@ pub struct SpeechCacheCoverage {
     pub revision: String,
 }
 
+/// One local snapshot. Missing ranges are UTF-16 start/end pairs, one per
+/// distinct phrase. Only the download approval tolerates newly cached clips.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechDownloadReview {
+    pub coverage: SpeechCacheCoverage,
+    pub approval: String,
+    pub missing: Vec<u32>,
+}
+
 pub const MAX_PASSAGE_UTF16: usize = 320;
 pub(crate) const REJECTED: &str = "speech.rejected";
 pub(crate) const TOO_LARGE: &str = "speech.tooLarge";

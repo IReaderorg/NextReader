@@ -7,6 +7,39 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// One local snapshot of the active rules and their current destinations.
+/// Only the opaque review ID needs to return when the reader approves.
+class CategoryApplicationReview {
+  final String previewId;
+  final int assigned;
+  final List<CategoryRuleRecord> rules;
+  final List<CategoryEntry> categories;
+
+  const CategoryApplicationReview({
+    required this.previewId,
+    required this.assigned,
+    required this.rules,
+    required this.categories,
+  });
+
+  @override
+  int get hashCode =>
+      previewId.hashCode ^
+      assigned.hashCode ^
+      rules.hashCode ^
+      categories.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryApplicationReview &&
+          runtimeType == other.runtimeType &&
+          previewId == other.previewId &&
+          assigned == other.assigned &&
+          rules == other.rules &&
+          categories == other.categories;
+}
+
 class CategoryEntry {
   final int id;
   final String name;

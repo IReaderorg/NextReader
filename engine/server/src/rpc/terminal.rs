@@ -66,6 +66,15 @@ fn dispatch_checked(
         | "wasm_compare_poll"
         | "wasm_compare_cancel" => super::sources::terminal(state, method, params),
         _ if !existing => Err("profile.missing".into()),
+        "terminal_category_review" => {
+            drop(super::collection_lock(state)?);
+            let plan = super::api::review_category_rules(state.db_path())?;
+            Ok(serde_json::json!({
+                "assigned": plan.assigned,
+                "rulesEvaluated": plan.rules.len(),
+                "previewId": plan.preview_id,
+            }))
+        }
         "terminal_chapter_images" => {
             let params = params.as_object().ok_or("collection.invalid")?;
             drop(super::collection_lock(state)?);
@@ -127,6 +136,7 @@ fn dispatch_checked(
         | "unfile_shelf"
         | "create_category"
         | "change_shelf_categories"
+        | "apply_category_rules_reviewed"
         | "apply_category_rules"
         | "reading_statistics"
         | "library_activity"

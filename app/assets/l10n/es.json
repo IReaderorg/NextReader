@@ -1197,6 +1197,8 @@
   },
   "categoryRule.full": "Se alcanzó el límite de reglas. Elimina una para añadir otra.",
   "categoryRule.membershipLimit": "Demasiadas asignaciones de categorías. No se hizo ningún cambio.",
+  "categoryRule.newAssignments": "Nuevas asignaciones de categoría · {0}",
+  "categoryRule.planChanged": "Han cambiado las reglas o los libros coincidentes. Revísalos antes de aplicar los cambios.",
   "chapterLanguage.show": "Mostrar contenido traducido",
   "chapterLanguage.showHint": "Usa la traducción guardada al abrir un capítulo. Puedes volver al original.",
   "chapterLanguage.nextHint": "Ofrece traducir un capítulo descargado tras guardar la traducción actual. Revisa el capítulo antes de empezar.",

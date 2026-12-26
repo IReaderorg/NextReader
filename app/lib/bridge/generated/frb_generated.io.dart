@@ -504,6 +504,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Category dco_decode_category(dynamic raw);
 
   @protected
+  CategoryApplicationReview dco_decode_category_application_review(dynamic raw);
+
+  @protected
   CategoryEntry dco_decode_category_entry(dynamic raw);
 
   @protected
@@ -1894,6 +1897,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechCacheCoverage dco_decode_speech_cache_coverage(dynamic raw);
 
   @protected
+  SpeechDownloadReview dco_decode_speech_download_review(dynamic raw);
+
+  @protected
   SpeechMetadata dco_decode_speech_metadata(dynamic raw);
 
   @protected
@@ -2734,6 +2740,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Category sse_decode_category(SseDeserializer deserializer);
+
+  @protected
+  CategoryApplicationReview sse_decode_category_application_review(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CategoryEntry sse_decode_category_entry(SseDeserializer deserializer);
@@ -4514,6 +4525,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SpeechDownloadReview sse_decode_speech_download_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SpeechMetadata sse_decode_speech_metadata(SseDeserializer deserializer);
 
   @protected
@@ -5562,6 +5578,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_category(Category self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_category_application_review(
+    CategoryApplicationReview self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_category_entry(CategoryEntry self, SseSerializer serializer);
@@ -7885,6 +7907,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_speech_cache_coverage(
     SpeechCacheCoverage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_download_review(
+    SpeechDownloadReview self,
     SseSerializer serializer,
   );
 

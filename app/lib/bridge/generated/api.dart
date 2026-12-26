@@ -2922,6 +2922,18 @@ Future<void> categoryRuleDelete({
   updatedAtMs: updatedAtMs,
 );
 
+/// Compute the rule set and the changes the reader is about to approve.
+Future<CategoryApplicationReview> reviewCategoryRules({required String db}) =>
+    RustLib.instance.api.crateApiReviewCategoryRules(db: db);
+
+Future<RuleApplication> applyCategoryRulesReviewed({
+  required String db,
+  required String previewId,
+}) => RustLib.instance.api.crateApiApplyCategoryRulesReviewed(
+  db: db,
+  previewId: previewId,
+);
+
 Future<RuleApplication> applyCategoryRules({required String db}) =>
     RustLib.instance.api.crateApiApplyCategoryRules(db: db);
 
@@ -4137,6 +4149,22 @@ Future<SpeechCacheCoverage> speechCacheChapter({
   passage: passage,
   platform: platform,
   review: review,
+);
+
+/// An earlier approved download can fill clips shared by later chapters.
+/// Only the same or a smaller set of missing clips is eligible.
+Future<SpeechDownloadReview> speechCacheReviewedPlan({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+  String? approval,
+}) => RustLib.instance.api.crateApiSpeechCacheReviewedPlan(
+  db: db,
+  server: server,
+  passage: passage,
+  platform: platform,
+  approval: approval,
 );
 
 Future<int> speechCacheSize({required String db, required bool clear}) =>

@@ -85,10 +85,16 @@ final class ChapterAudioCoverage {
     required this.available,
     required this.bytes,
     required this.revision,
+    this.downloadApproval,
   });
 
   final int clips, available, bytes;
+  /// Exact coverage for removal. Adding a clip changes this revision.
   final String revision;
+
+  /// A download can skip clips filled since inspection. Hosts without
+  /// reviewed plans leave this absent.
+  final String? downloadApproval;
 
   bool get complete => clips > 0 && available == clips;
 }
@@ -101,6 +107,18 @@ abstract interface class ChapterSpeechCache {
     SpeechServer server,
     String text, {
     String? review,
+  });
+}
+
+abstract interface class ReviewedSpeechCache
+    implements SpeechCache, ChapterSpeechCache {
+  /// Pass the inspected approval only after the user confirms the download.
+  @override
+  Future<void> download(
+    SpeechServer server,
+    String text,
+    void Function(int completed, int total) progress, {
+    String? approval,
   });
 }
 

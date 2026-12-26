@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
-import '../../../bridge/wire.dart' show SpeechCacheCoverage;
+import '../../../bridge/wire.dart' show SpeechCacheCoverage, SpeechDownloadReview;
 import '../domain/server_session.dart';
 import '../domain/speech_server.dart';
 import 'speech_bridge.dart';
@@ -23,9 +23,10 @@ Future<List<int>> speechPassageEnds(String text) =>
 /// One instance per listener or sample tester. Request IDs only correlate
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
 final class ServerSynthesis
-    implements SpeechSynthesis, SpeechProbe, ChapterSpeechCache, SpeechCache, SpeechDiscovery {
+    implements SpeechSynthesis, SpeechProbe, ReviewedSpeechCache, SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
+  bool? _supportsReview;
 
   @override
   Future<SpeechServer> validate(SpeechServer server) =>
@@ -113,36 +114,86 @@ final class ServerSynthesis
     String? review,
   }) => speechCall('chapterAudio', () async {
     await ensureEngine();
+    final db = await EngineDatabase().path;
+    final destination = encodeSpeechServer(server);
+    final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+    if (review == null && _supportsReview != false) {
+      final SpeechDownloadReview? plan = await api.speechCacheReviewedPlan(
+        db: db,
+        server: destination,
+        passage: text,
+        platform: platform,
+      );
+      if (plan != null) {
+        _supportsReview = true;
+        if (plan.approval.isEmpty || plan.coverage.clips == 0 ||
+            plan.coverage.revision.isEmpty) {
+          throw const SynthesisFailure('cachePlan');
+        }
+        return _coverage(plan.coverage, approval: plan.approval);
+      }
+      // Only a host lacking the operation on first inspection can use the
+      // legacy flow. Losing support must never broaden an approved request.
+      if (_supportsReview == true) {
+        throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+      }
+      _supportsReview = false;
+    }
     final SpeechCacheCoverage? value = await api.speechCacheChapter(
-      db: await EngineDatabase().path,
-      server: encodeSpeechServer(server),
+      db: db,
+      server: destination,
       passage: text,
-      platform: kIsWeb ? 'web' : defaultTargetPlatform.name,
+      platform: platform,
       review: review,
     );
-    if (value == null) return null;
-    return ChapterAudioCoverage(
-      clips: value.clips,
-      available: value.available,
-      bytes: value.bytes,
-      revision: value.revision,
-    );
+    return value == null ? null : _coverage(value);
   });
+
+  ChapterAudioCoverage _coverage(
+    SpeechCacheCoverage value, {
+    String? approval,
+  }) => ChapterAudioCoverage(
+    clips: value.clips,
+    available: value.available,
+    bytes: value.bytes,
+    revision: value.revision,
+    downloadApproval: approval,
+  );
 
   @override
   Future<void> download(
     SpeechServer server,
     String text,
-    void Function(int completed, int total) progress,
-  ) => _send('download', (id) async {
+    void Function(int completed, int total) progress, {
+    String? approval,
+  }) => _send('download', (id) async {
     final db = await EngineDatabase().path;
     final destination = encodeSpeechServer(server);
-    final plan = await api.speechCacheDownloadPlan(
-      db: db,
-      server: destination,
-      passage: text,
-      platform: kIsWeb ? 'web' : defaultTargetPlatform.name,
-    );
+    final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+    final Uint32List plan;
+    if (approval != null) {
+      final SpeechDownloadReview? reviewed = await api.speechCacheReviewedPlan(
+        db: db,
+        server: destination,
+        passage: text,
+        platform: platform,
+        approval: approval,
+      );
+      if (reviewed == null) {
+        throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+      }
+      plan = reviewed.missing;
+    } else {
+      if (_supportsReview == true) {
+        throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+      }
+      plan = await api.speechCacheDownloadPlan(
+        db: db,
+        server: destination,
+        passage: text,
+        platform: platform,
+      );
+    }
     if (_pending != id) {
       throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
     }
@@ -151,23 +202,25 @@ final class ServerSynthesis
     }
     // A fully cached chapter needs neither a keychain request nor synthesis.
     if (plan.isEmpty) return;
+    for (var i = 0; i < plan.length; i += 2) {
+      final start = plan[i];
+      final end = plan[i + 1];
+      if (end <= start || end > text.length || i > 0 && start < plan[i - 1]) {
+        throw const SynthesisFailure('cachePlan');
+      }
+    }
     final total = plan.length ~/ 2;
     progress(0, total);
     for (var i = 0; i < plan.length; i += 2) {
       if (_pending != id) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
-      final start = plan[i];
-      final end = plan[i + 1];
-      if (end <= start || end > text.length || i > 0 && start < plan[i - 1]) {
-        throw const SynthesisFailure('cachePlan');
-      }
       final secret = await deviceSpeechKeys.read(server);
       if (_pending != id) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
       final request = _clipRequest = newSpeechToken();
-      final clip = text.substring(start, end);
+      final clip = text.substring(plan[i], plan[i + 1]);
       if (secret != null) {
         await protected.speechAuthenticated(
           db: db,
@@ -187,6 +240,9 @@ final class ServerSynthesis
           approved: true,
           requestId: request,
         );
+      }
+      if (_pending != id) {
+        throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
       progress(i ~/ 2 + 1, total);
     }

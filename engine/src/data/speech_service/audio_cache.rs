@@ -6,8 +6,11 @@ use super::{
 };
 use crate::data::ownership;
 use crate::domain::hex_digest;
-use crate::domain::speech_service::{MAX_PASSAGE_UTF16, SpeechCacheCoverage, passage_ends};
+use crate::domain::speech_service::{
+    MAX_PASSAGE_UTF16, SpeechCacheCoverage, SpeechDownloadReview, passage_ends,
+};
 use crate::domain::waveform;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -23,6 +26,8 @@ const STALE: &str = "speech.stale";
 const BUDGET: u32 = 256 * 1024 * 1024;
 const MAX_FILES: usize = 2048;
 const MAX_CLIPS: usize = 512;
+const MASK_BYTES: usize = MAX_CLIPS / 8;
+const APPROVAL_BYTES: usize = MASK_BYTES + 32;
 static GENERATION: Mutex<u64> = Mutex::new(0);
 
 fn location(db: &str) -> Result<PathBuf, String> {
@@ -239,21 +244,67 @@ pub fn cache_download_plan(
     passage: String,
     platform: String,
 ) -> Result<Vec<u32>, String> {
-    let ChapterPlan { keys, .. } = chapter_plan(server, &passage, &platform)?;
-    let dir = location(db)?;
-    let guard = GENERATION.lock().map_err(|_| STORAGE)?;
-    let exists = directory_exists(&dir)?;
-    let mut buffer = vec![0; if exists { waveform::MAX_HEADER } else { 0 }];
-    let mut bytes = 0;
-    let mut missing = Vec::new();
-    for (key, clip) in keys {
-        if !exists || inspect_clip(&clip_path(&dir, &key), &mut buffer, &mut bytes)?.is_none() {
-            missing.push(clip.first);
+    cache_reviewed_plan(db, server, passage, platform, None).map(|review| review.missing)
+}
+
+struct MissingClips {
+    scope: [u8; 32],
+    mask: [u8; MASK_BYTES],
+    ranges: Vec<[u32; 2]>,
+}
+
+impl MissingClips {
+    fn seal(&self, mask: &[u8]) -> [u8; APPROVAL_BYTES] {
+        let digest = Sha256::new()
+            .chain_update(b"speech-cache-download.v1\0")
+            .chain_update(self.scope)
+            .chain_update(mask)
+            .finalize();
+        let mut token = [0; APPROVAL_BYTES];
+        token[..MASK_BYTES].copy_from_slice(mask);
+        token[MASK_BYTES..].copy_from_slice(&digest);
+        token
+    }
+}
+
+/// Earlier chapters in an approved batch can populate shared phrases.
+/// A new miss still needs a fresh review, even if the total count shrank.
+pub fn cache_reviewed_plan(
+    db: &str,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+    approval: Option<String>,
+) -> Result<SpeechDownloadReview, String> {
+    let expected = approval
+        .map(|value| {
+            if value.len() != APPROVAL_BYTES * 4 / 3 {
+                return Err(REJECTED);
+            }
+            let raw = URL_SAFE_NO_PAD.decode(value).map_err(|_| REJECTED)?;
+            <[u8; APPROVAL_BYTES]>::try_from(raw).map_err(|_| REJECTED)
+        })
+        .transpose()?;
+    let mut plan = MissingClips {
+        scope: [0; 32],
+        mask: [0; MASK_BYTES],
+        ranges: Vec::new(),
+    };
+    let coverage = inspect_chapter(db, server, &passage, &platform, None, Some(&mut plan))?;
+    if let Some(expected) = expected {
+        let approved = &expected[..MASK_BYTES];
+        if plan.seal(approved) != expected
+            || plan.mask.iter().zip(approved).any(|(&now, &old)| now & !old != 0)
+        {
+            return Err(STALE.into());
         }
     }
-    drop(guard);
-    missing.sort_unstable();
-    Ok(missing.into_iter().flatten().collect())
+    plan.ranges.sort_unstable();
+    Ok(SpeechDownloadReview {
+        coverage,
+        approval: URL_SAFE_NO_PAD.encode(plan.seal(&plan.mask)),
+        missing: plan.ranges.into_iter().flatten().collect(),
+    })
 }
 
 /// Inspect only the files named by the playback plan. No synthesis request,
@@ -265,12 +316,23 @@ pub fn cache_chapter(
     platform: String,
     review: Option<String>,
 ) -> Result<SpeechCacheCoverage, String> {
+    inspect_chapter(db, server, &passage, &platform, review, None)
+}
+
+fn inspect_chapter(
+    db: &str,
+    server: SpeechServer,
+    passage: &str,
+    platform: &str,
+    review: Option<String>,
+    mut missing: Option<&mut MissingClips>,
+) -> Result<SpeechCacheCoverage, String> {
     if review.as_ref().is_some_and(|id| {
         id.len() != 64 || !id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
     }) {
         return Err(REJECTED.into());
     }
-    let ChapterPlan { voice, keys, clips } = chapter_plan(server, &passage, &platform)?;
+    let ChapterPlan { voice, keys, clips } = chapter_plan(server, passage, platform)?;
     let dir = location(db)?;
     let scope = voice
         .chain_update(b"speech-cache-review.v1\0")
@@ -282,19 +344,35 @@ pub fn cache_chapter(
     let scoped = |generation: u64| scope.clone().chain_update(generation.to_be_bytes());
     let mut generation = GENERATION.lock().map_err(|_| STORAGE)?;
     let mut digest = scoped(*generation);
+    if let Some(plan) = &mut missing {
+        // Bind voice, location, platform, complete text and clear generation.
+        // Only the exact removal revision below includes file metadata.
+        plan.scope = digest.clone().finalize().into();
+    }
     let mut available = 0;
     let mut bytes = 0u32;
     let mut selected = Vec::new();
-    if directory_exists(&dir)? {
-        let mut buffer = vec![0; waveform::MAX_HEADER];
-        for (key, clip) in keys {
-            let path = clip_path(&dir, &key);
+    let exists = directory_exists(&dir)?;
+    if exists || missing.is_some() {
+        let mut buffer = vec![0; if exists { waveform::MAX_HEADER } else { 0 }];
+        // Sorted unique keys give each phrase a stable bit independent of
+        // which files exist. The first occurrence supplies the playback range.
+        for (ordinal, (key, clip)) in keys.into_iter().enumerate() {
+            let inspected = if exists {
+                inspect_clip(&clip_path(&dir, &key), &mut buffer, &mut bytes)?
+            } else {
+                None
+            };
             let Some(ClipHeader {
                 size,
                 modified,
                 header,
-            }) = inspect_clip(&path, &mut buffer, &mut bytes)?
+            }) = inspected
             else {
+                if let Some(plan) = &mut missing {
+                    plan.mask[ordinal / 8] |= 1 << (ordinal % 8);
+                    plan.ranges.push(clip.first);
+                }
                 continue;
             };
             available += clip.uses;

@@ -463,78 +463,118 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
 
   Future<void> _apply(Future<_Overview> source, _Overview view) async {
     if (!_canAct(source) || _searching || view.active == 0) return;
-    final rules = view.data.rules.where((rule) => rule.enabled).toList();
-    if (rules.any((rule) => !view.byId.containsKey(rule.categoryId))) {
-      setState(() {
-        _failed = true;
-        _message = (s) => s.bookFlowRulesChanged;
-        _overview = _load();
-      });
-      return;
-    }
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        _watch(source, ModalRoute.of(context)!);
-        final s = context.l10n;
-        return AlertDialog(
-          title: Text(s.categoryRuleApply(rules.length)),
-          content: SizedBox(
-            width: Space.rail,
-            height: MediaQuery.sizeOf(context).height * .45,
-            child: ListView.builder(
-              itemCount: rules.length + 1,
-              itemBuilder: (_, index) {
-                if (index == 0) return Text(s.bookFlowRulesScope);
-                final rule = rules[index - 1];
-                final row = view.byId[rule.categoryId]!;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.categoryRuleSmartCount(row.category.name, row.memberCount)),
-                  subtitle: Text(rule.summary(s)),
-                );
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(s.apply),
-            ),
-          ],
-        );
-      },
-    );
-    if (_owns(source)) _dialog = null;
-    if (approved != true || !_canAct(source) || _searching) return;
     final store = _store;
+    final guarded = store is ReviewedCategoryRules ? store : null;
+    bool current() => _owns(source) && !_searching &&
+        identical(store, _store) && ModalRoute.isCurrentOf(context) == true;
     await _update(source, () async {
-      // applyRules operates on every enabled rule. Check the reviewed set
-      // again because that operation accepts neither IDs nor a revision.
-      final latest = await store.overview();
-      if (!_owns(source) || ModalRoute.isCurrentOf(context) != true) return;
-      final names = {for (final row in latest.categories) row.category.id: row.category.name};
-      final enabled = {for (final rule in latest.rules) if (rule.enabled) rule.id: rule};
-      if (enabled.length != rules.length || rules.any((rule) {
-        final saved = enabled[rule.id];
-        return saved == null || saved.updatedAtMs != rule.updatedAtMs ||
-            saved.categoryId != rule.categoryId || saved.kind != rule.kind ||
-            saved.value != rule.value ||
-            names[rule.categoryId] != view.byId[rule.categoryId]?.category.name;
-      })) {
+      final plan = await guarded?.reviewApplication();
+      if (!current()) return;
+      final rules = plan?.rules ?? view.data.rules.where((rule) => rule.enabled).toList();
+      final targets = plan == null ? view.byId : {
+        for (final entry in plan.categories) entry.category.id: entry,
+      };
+      if (rules.any((rule) => !targets.containsKey(rule.categoryId))) {
         _failed = true;
         _message = (s) => s.bookFlowRulesChanged;
         return;
       }
-      final report = await store.applyRules();
+      if (rules.isEmpty || plan?.assigned == 0) {
+        _message = (s) => s.categoryRuleNoChanges;
+        _top();
+        return;
+      }
+      if (!mounted) return;
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          _watch(source, ModalRoute.of(context)!);
+          final s = context.l10n;
+          return AlertDialog(
+            title: Text(s.categoryRuleApply(rules.length)),
+            content: SizedBox(
+              width: Space.rail,
+              height: MediaQuery.sizeOf(context).height * .45,
+              child: ListView.builder(
+                itemCount: rules.length + 1,
+                itemBuilder: (_, index) {
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (plan != null) ...[
+                          Text(
+                            s.categoryRuleNewAssignments(plan.assigned),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: Space.sm),
+                        ],
+                        Text(s.bookFlowRulesScope),
+                      ],
+                    );
+                  }
+                  final rule = rules[index - 1];
+                  final row = targets[rule.categoryId]!;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.categoryRuleSmartCount(row.category.name, row.memberCount)),
+                    subtitle: Text(rule.summary(s)),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s.apply),
+              ),
+            ],
+          );
+        },
+      );
+      if (_owns(source)) _dialog = null;
+      if (approved != true || !current()) return;
+      final RuleApplication report;
+      if (plan != null) {
+        try {
+          report = await guarded!.applyReviewed(plan.previewId);
+        } on CategoryRuleFailure catch (failure) {
+          if (failure.issue != CategoryRuleIssue.conflict) rethrow;
+          if (!_owns(source)) return;
+          _failed = true;
+          _message = (s) => s.categoryRulePlanChanged;
+          _top();
+          return;
+        }
+      } else {
+        // Older stores cannot bind the write to a review. Re-read the
+        // enabled set before applying, as on previous app versions.
+        final latest = await store.overview();
+        if (!current()) return;
+        final names = {for (final row in latest.categories) row.category.id: row.category.name};
+        final enabled = {for (final rule in latest.rules) if (rule.enabled) rule.id: rule};
+        if (enabled.length != rules.length || rules.any((rule) {
+          final saved = enabled[rule.id];
+          return saved == null || saved.updatedAtMs != rule.updatedAtMs ||
+              saved.categoryId != rule.categoryId || saved.kind != rule.kind ||
+              saved.value != rule.value ||
+              names[rule.categoryId] != targets[rule.categoryId]?.category.name;
+        })) {
+          _failed = true;
+          _message = (s) => s.bookFlowRulesChanged;
+          return;
+        }
+        report = await store.applyRules();
+      }
       if (!_owns(source)) return;
       _message = (s) => report.assigned == 0
           ? s.categoryRuleNoChanges
           : s.categoryRuleApplied(report.assigned, report.rulesEvaluated);
+      _top();
     }, failure: (s) => s.categoryRuleApplyFailed, reloadOnError: true);
   }
 

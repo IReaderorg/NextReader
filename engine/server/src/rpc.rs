@@ -616,6 +616,17 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 typed(params, "updatedAtMs")?,
             )?)
         }
+        "review_category_rules" => {
+            drop(collection_lock(state)?);
+            encode(api::review_category_rules(db())?)
+        }
+        "apply_category_rules_reviewed" => {
+            let _guard = collection_lock(state)?;
+            encode(api::apply_category_rules_reviewed(
+                db(),
+                string(params, "previewId")?,
+            )?)
+        }
         "apply_category_rules" => {
             let _guard = collection_lock(state)?;
             encode(api::apply_category_rules(db())?)
@@ -2542,6 +2553,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_cache"
         | "speech_cache_chapter"
         | "speech_cache_size"
+        | "speech_cache_reviewed_plan"
         | "speech_cache_download_plan"
         | "speech_cache_plan"
         | "speech_render"

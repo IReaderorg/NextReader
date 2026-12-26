@@ -4,13 +4,16 @@ use super::{
     sqlite::{SqliteLibrary, db_error},
 };
 use crate::domain::category_rules::{
-    CategoryEntry, CategoryOverview, CategoryRuleKind, CategoryRuleRecord, MAX_RULES,
-    MAX_TIMESTAMP, RuleApplication, SmartCounts, trim, validate_id,
+    BookFacts, CategoryEntry, CategoryOverview, CategoryRuleKind, CategoryRuleRecord,
+    MAX_RULES, MAX_TIMESTAMP, RuleApplication, RuleSet, SmartCounts, trim, validate_id,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Deserializer};
+use sha2::Sha256;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod application;
+pub use application::{apply_reviewed, review_application};
 pub mod order;
 pub mod reset;
 
@@ -275,12 +278,15 @@ pub(crate) fn upsert_if_newer(
 // 400 pairs stay within SQLite's historical 999-parameter default. Only the
 // placeholders vary, and all values are bound. Full chunks reuse a statement.
 const PAIRS_PER_BATCH: usize = 400;
+const UNASSIGNED: &str = "NOT EXISTS(
+    SELECT 1 FROM membership WHERE book_id=c.book_id AND category_id=c.category_id)";
 
 fn assign_matches(
     conn: &Connection,
     pairs: &mut Vec<u32>,
     remaining: &mut usize,
     preview: bool,
+    revision: Option<&mut Sha256>,
 ) -> Result<(), String> {
     if pairs.is_empty() {
         return Ok(());
@@ -288,27 +294,38 @@ fn assign_matches(
     let values = std::iter::repeat_n("(?,?)", pairs.len() / 2)
         .collect::<Vec<_>>()
         .join(",");
+    let reviewed = revision
+        .map(|hash| application::missing(conn, &values, pairs, hash))
+        .transpose()?;
+    // A prior successful preview could only have fit within the available
+    // capacity. A replay exceeding it means the snapshot has changed.
+    if !preview && reviewed.is_some_and(|missing| missing > *remaining) {
+        return Err(CONFLICT.into());
+    }
     let params = rusqlite::params_from_iter(pairs.iter());
-    let added = if preview {
+    let added = match (preview, reviewed) {
+        (true, Some(missing)) => missing,
+        (false, Some(0)) => 0,
         // RuleSet yields each (book, category) once. A read-only count
         // therefore matches INSERT ... ON CONFLICT even across batches.
-        conn.prepare_cached(&format!(
+        (true, None) => conn.prepare_cached(&format!(
             "WITH candidates(book_id,category_id) AS (VALUES {values})
-             SELECT count(*) FROM candidates c WHERE NOT EXISTS(
-                 SELECT 1 FROM membership WHERE book_id=c.book_id AND category_id=c.category_id)"
+             SELECT count(*) FROM candidates c WHERE {UNASSIGNED}"
         ))
         .map_err(db_error)?
         .query_row(params, |r| r.get::<_, u32>(0))
-        .map_err(db_error)? as usize
-    } else {
-        conn.prepare_cached(&format!(
+        .map_err(db_error)? as usize,
+        (false, _) => conn.prepare_cached(&format!(
             "INSERT INTO membership(book_id,category_id) VALUES {values}
              ON CONFLICT(book_id,category_id) DO NOTHING"
         ))
         .map_err(db_error)?
         .execute(params)
-        .map_err(db_error)?
+        .map_err(db_error)?,
     };
+    if reviewed.is_some_and(|missing| missing != added) {
+        return Err(CONFLICT.into());
+    }
     *remaining = remaining
         .checked_sub(added)
         .ok_or("categoryRule.membershipLimit")?;
@@ -328,8 +345,16 @@ pub fn apply(db: &str) -> Result<RuleApplication, String> {
 }
 
 pub(super) fn evaluate_in(tx: &Connection, preview: bool) -> Result<RuleApplication, String> {
-    use crate::domain::category_rules::{BookFacts, RuleSet};
     let rules = RuleSet::compile(list_in(tx)?)?;
+    evaluate_rules(tx, &rules, preview, None)
+}
+
+fn evaluate_rules(
+    tx: &Connection,
+    rules: &RuleSet,
+    preview: bool,
+    mut revision: Option<&mut Sha256>,
+) -> Result<RuleApplication, String> {
     if rules.count() == 0 {
         return Ok(RuleApplication::default());
     }
@@ -347,7 +372,7 @@ pub(super) fn evaluate_in(tx: &Connection, preview: bool) -> Result<RuleApplicat
                     CASE WHEN ?3 THEN EXISTS(
                       SELECT 1 FROM chapters WHERE book_id=books.id AND available=1
                     ) ELSE 0 END
-             FROM books"
+             FROM books ORDER BY id"
         ).map_err(db_error)?;
         let rows = statement
             .query_map(
@@ -373,11 +398,11 @@ pub(super) fn evaluate_in(tx: &Connection, preview: bool) -> Result<RuleApplicat
             for category_id in rules.categories(&book) {
                 pairs.extend([book_id, category_id]);
                 if pairs.len() == PAIRS_PER_BATCH * 2 {
-                    assign_matches(tx, &mut pairs, &mut remaining, preview)?;
+                    assign_matches(tx, &mut pairs, &mut remaining, preview, revision.as_deref_mut())?;
                 }
             }
         }
-        assign_matches(tx, &mut pairs, &mut remaining, preview)?;
+        assign_matches(tx, &mut pairs, &mut remaining, preview, revision)?;
     }
     Ok(RuleApplication {
         assigned: (capacity - remaining) as u32,

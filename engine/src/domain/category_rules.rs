@@ -1,5 +1,6 @@
 //! Rules assign a book to a category only when the reader requests a batch.
 use serde::{Deserialize, Serialize};
+use std::borrow::Borrow;
 
 pub const MAX_RULES: usize = 10_000;
 pub const MAX_ID_UNITS: usize = 128;
@@ -166,6 +167,17 @@ pub struct RuleApplication {
     pub rules_evaluated: u32,
 }
 
+/// One local snapshot of the active rules and their current destinations.
+/// Only the opaque review ID needs to return when the reader approves.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryApplicationReview {
+    pub preview_id: String,
+    pub assigned: u32,
+    pub rules: Vec<CategoryRuleRecord>,
+    pub categories: Vec<CategoryEntry>,
+}
+
 /// Text matching uses Unicode lowercasing, the same literal search as the
 /// reader's previous implementation. SQLite lower() only covers ASCII.
 enum Predicate {
@@ -195,11 +207,21 @@ pub(crate) struct BookFacts {
 
 impl RuleSet {
     pub fn compile(records: Vec<CategoryRuleRecord>) -> Result<Self, String> {
+        Self::compile_records(records)
+    }
+
+    pub(crate) fn compile_records<T: Borrow<CategoryRuleRecord>>(
+        records: impl IntoIterator<Item = T>,
+    ) -> Result<Self, String> {
         let mut predicates = Vec::new();
         let mut titles = false;
         let mut authors = false;
         let mut downloads = false;
-        for rule in records.into_iter().filter(|rule| rule.enabled) {
+        for entry in records {
+            let rule = entry.borrow();
+            if !rule.enabled {
+                continue;
+            }
             rule.validate()?;
             let predicate = match rule.kind {
                 CategoryRuleKind::TitleContains => {

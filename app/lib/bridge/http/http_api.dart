@@ -4394,6 +4394,26 @@ Future<void> categoryRuleDelete({
   });
 }
 
+Future<CategoryApplicationReview?> reviewCategoryRules({required String db}) async {
+  try {
+    return _one(
+      await httpApiClient.call('review_category_rules'),
+      CategoryApplicationReview.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'review_category_rules'") rethrow;
+    return null;
+  }
+}
+
+Future<RuleApplication> applyCategoryRulesReviewed({
+  required String db,
+  required String previewId,
+}) async => _one(
+  await httpApiClient.call('apply_category_rules_reviewed', {'previewId': previewId}),
+  RuleApplication.fromJson,
+);
+
 Future<RuleApplication> applyCategoryRules({required String db}) async => _one(
   await httpApiClient.call('apply_category_rules'),
   RuleApplication.fromJson,
@@ -5015,6 +5035,30 @@ Future<Uint8List> speechCache({
     'action': action,
   }),
 );
+
+Future<SpeechDownloadReview?> speechCacheReviewedPlan({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+  String? approval,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('speech_cache_reviewed_plan', {
+        'server': server.toJson(),
+        'passage': passage,
+        'platform': platform,
+        if (approval != null) 'approval': approval,
+      }),
+      SpeechDownloadReview.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'speech_cache_reviewed_plan'") rethrow;
+    if (approval != null) throw const RpcFailure('speech.stale');
+    return null;
+  }
+}
 
 Future<SpeechCacheCoverage?> speechCacheChapter({
   required String db,

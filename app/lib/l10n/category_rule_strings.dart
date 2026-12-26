@@ -116,4 +116,13 @@ extension CategoryRuleStrings on AppStrings {
     'categoryRule.membershipLimit',
     'Too many category assignments. No changes were made.',
   );
+  String categoryRuleNewAssignments(int count) => _text(
+    'categoryRule.newAssignments',
+    'New category assignments · {0}',
+    [formatNumber(count)],
+  );
+  String get categoryRulePlanChanged => _text(
+    'categoryRule.planChanged',
+    'The rules or matching books changed. Review them again before applying.',
+  );
 }

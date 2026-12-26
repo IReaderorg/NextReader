@@ -65,7 +65,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   int? _session;
   int _generation = 0;
   bool _foreground = true, _visible = false, _private = false;
-  bool _expanded = false, _reviewingUpcoming = false, _retryUpcoming = false;
+  bool _expanded = false, _reviewingDownload = false, _retryUpcoming = false;
+  bool _inspected = false;
   final _selected = <int>{};
   Map<int, _Preview> _upcoming = {};
   int? _activeChapter;
@@ -91,6 +92,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final ChapterSpeechCache cache when _eligible => cache,
     _ => null,
   };
+
+  bool get _canDownload =>
+      _eligible &&
+      widget.current?.call() != false &&
+      (_cache is! ReviewedSpeechCache || _inspected);
 
   bool get _canBrowse {
     final book = widget.book;
@@ -122,10 +128,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   }
 
   void _revoke() {
-    if (!mounted || !_expanded) return;
-    if (_reviewingUpcoming || _activeChapter != null) {
+    if (!mounted) return;
+    if (_reviewingDownload || _downloading) {
       _sync(reset: true);
-    } else {
+    } else if (_expanded) {
       // Discard the preview without interrupting an independent cache action.
       setState(() {
         _expanded = false;
@@ -180,6 +186,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _private = incognito;
       _bytes = null;
       _coverage = null;
+      _inspected = false;
       _expanded = false;
       _selected.clear();
       _upcoming = {};
@@ -195,7 +202,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     _cache.cancel();
     final review = _review;
     _review = null;
-    _reviewingUpcoming = false;
+    _reviewingDownload = false;
     if (review != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (review.isActive) review.navigator?.removeRoute(review);
@@ -300,20 +307,20 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       ),
     );
     _review = dialog;
-    _reviewingUpcoming = batch;
+    _reviewingDownload = download;
     try {
       return await Navigator.of(context, rootNavigator: true).push(dialog) ??
           false;
     } finally {
       if (identical(_review, dialog)) {
         _review = null;
-        _reviewingUpcoming = false;
+        _reviewingDownload = false;
       }
     }
   }
 
-  // Only keep local coverage and display labels between preview and consent.
-  Future<(Narration, ChapterAudioCoverage)?> _inspect(
+  // Keep only local coverage, approval and labels between preview and consent.
+  Future<Narration?> _candidate(
     int index,
     bool Function() current,
   ) async {
@@ -327,12 +334,20 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         candidate.translated != anchor.translated || candidate.text.isEmpty) {
       return null;
     }
+    return candidate;
+  }
+
+  Future<ChapterAudioCoverage?> _inspect(
+    Narration candidate,
+    bool Function() current,
+  ) async {
+    if (!current()) return null;
     final coverage = await _chapterCache!.chapter(widget.server!, candidate.text);
     if (!current()) return null;
     if (coverage == null || coverage.clips == 0 || coverage.revision.isEmpty) {
       throw const SynthesisFailure('chapterAudio');
     }
-    return (candidate, coverage);
+    return coverage;
   }
 
   Future<Map<int, _Preview>> _preview(int generation) async {
@@ -346,7 +361,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       ChapterAudioCoverage? coverage;
       SpeechIssue? issue;
       try {
-        coverage = (await _inspect(i, current))?.$2;
+        final candidate = await _candidate(i, current);
+        if (candidate != null) coverage = await _inspect(candidate, current);
       } on SynthesisFailure catch (failure) {
         issue = failure.issue;
       } catch (_) {
@@ -358,6 +374,32 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     return rows;
   }
 
+  Future<void> _download(
+    int generation,
+    Narration chapter,
+    ChapterAudioCoverage? reviewed,
+    bool Function() current,
+  ) {
+    void progress(int done, int total) {
+      if (!_current(generation)) return;
+      if (current()) {
+        _progress.value = (done, total);
+      } else {
+        _cache.cancel();
+      }
+    }
+
+    final cache = _cache;
+    final approval = reviewed?.downloadApproval;
+    if (approval != null) {
+      if (cache is! ReviewedSpeechCache) {
+        throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+      }
+      return cache.download(widget.server!, chapter.text, progress, approval: approval);
+    }
+    return cache.download(widget.server!, chapter.text, progress);
+  }
+
   Future<SpeechIssue?> _downloadUpcoming(int generation, List<int> selection) async {
     bool current() => _current(generation) && !_cancelling && _expanded && _canBrowse;
     for (final index in selection) {
@@ -366,26 +408,25 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _progress.value = (0, 0);
       setState(() => _activeChapter = index);
       try {
-        final item = await _inspect(index, current);
+        final candidate = await _candidate(index, current);
         if (!current()) return SpeechIssue.cancelled;
-        if (item == null || index >= widget.book!.chapters.length ||
+        if (candidate == null || index >= widget.book!.chapters.length ||
             widget.book!.chapters[index].title != approved.title) {
           return SpeechIssue.stale;
         }
-        final (candidate, coverage) = item;
-        if (coverage.complete) continue;
-        // The local review revision binds the exact text, voice and saved clips.
-        if (coverage.revision != approved.coverage!.revision) {
-          return SpeechIssue.stale;
+        final reviewed = approved.coverage;
+        if (reviewed == null) return SpeechIssue.stale;
+        if (reviewed.complete) continue;
+        if (reviewed.downloadApproval == null) {
+          // Legacy hosts can only compare exact coverage. Reviewed hosts
+          // validate and skip newly filled clips in the dispatch call itself.
+          final coverage = await _inspect(candidate, current);
+          if (!current()) return SpeechIssue.cancelled;
+          if (coverage == null) return SpeechIssue.stale;
+          if (coverage.complete) continue;
+          if (coverage.revision != reviewed.revision) return SpeechIssue.stale;
         }
-        await _cache.download(widget.server!, candidate.text, (done, total) {
-          if (!_current(generation)) return;
-          if (current()) {
-            _progress.value = (done, total);
-          } else {
-            _cache.cancel();
-          }
-        });
+        await _download(generation, candidate, reviewed, current);
       } on SynthesisFailure catch (failure) {
         return failure.issue;
       } catch (_) {
@@ -405,7 +446,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     if (batch && (!_canBrowse || selection.isEmpty)) return;
     final remove = action == _CacheAction.remove;
     final clear = action == _CacheAction.clear;
-    if (download && !_eligible) return;
+    if (download && (!_canDownload || reviewed?.complete == true)) return;
     if (remove && (chapterCache == null || reviewed == null ||
         reviewed.available == 0)) {
       return;
@@ -414,7 +455,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final generation = ++_generation;
     if (action != _CacheAction.refresh &&
         (!await _confirm(action, reviewed, selection) || !_current(generation) ||
-            (batch && !_canBrowse))) {
+            (batch && !_canBrowse) || (download && !_canDownload))) {
       return;
     }
     _progress.value = (0, 0);
@@ -444,14 +485,12 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       });
     } else if (download) {
       try {
-        await _cache.download(widget.server!, widget.chapter!.text, (
-          done,
-          total,
-        ) {
-          if (_current(generation) && _downloading && !_cancelling) {
-            _progress.value = (done, total);
-          }
-        });
+        await _download(
+          generation,
+          widget.chapter!,
+          reviewed,
+          () => _downloading && !_cancelling && _canDownload,
+        );
         if (_cancelling) {
           issue = SpeechIssue.cancelled;
         } else if (chapterCache == null) {
@@ -484,9 +523,14 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     if (!_current(generation)) return;
     // Inspect even after cancellation, partial failure or a stale removal.
     // The total size cannot tell us whether this voice can replay the chapter.
+    // A successful removal returns an exact removal revision only. Get a
+    // fresh download approval before offering another transfer on this host.
+    if (remove && reviewed?.downloadApproval != null) coverage = null;
+    var inspected = coverage != null;
     if (chapterCache != null && coverage == null) {
       try {
         coverage = await chapterCache.chapter(widget.server!, widget.chapter!.text);
+        inspected = true;
         if (coverage == null && download && issue == null) legacySaved = true;
       } on SynthesisFailure catch (failure) {
         issue ??= failure.issue;
@@ -503,6 +547,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       }
       _bytes = bytes;
       _coverage = coverage;
+      _inspected = inspected;
       _legacySaved = legacySaved && (bytes ?? 0) > 0;
       _retryDownload = retry && coverage?.complete != true;
       _retryUpcoming = batch && issue != null && _selected.isNotEmpty;
@@ -691,7 +736,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                             )
                           else if (!_busy)
                             FilledButton.icon(
-                              onPressed: () => _run(_CacheAction.download),
+                              onPressed: _canDownload
+                                  ? () => _run(_CacheAction.download)
+                                  : null,
                               icon: Icon(
                                 hasClips || _retryDownload
                                     ? Icons.refresh
