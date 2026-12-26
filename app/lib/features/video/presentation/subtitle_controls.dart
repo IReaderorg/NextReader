@@ -57,6 +57,13 @@ class SubtitleControls extends ChangeNotifier {
   final focused = ValueNotifier<int>(0);
   List<SubtitleCue> get cues => _cues;
   int get delay => _delay;
+  static const maxDelay = 5000;
+  int get timingTrack => _loadId;
+  bool get canAdjustTiming => !_disposed && visible && _view.ready &&
+      !_working && !_applyingTranslation;
+  bool canAlignCue(int index) => canAdjustTiming && index >= 0 &&
+      index < _cues.length && _cues[index].startMs >= 0 &&
+      _cues[index].endMs > _cues[index].startMs;
   bool get transcriptSelected => _sourceIndex == -2;
   int? _sourceIndex;
   String? _alternativeName;
@@ -211,15 +218,46 @@ class SubtitleControls extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _update() {
+  // Use the unshifted cue time. The position-only helper also returns zero
+  // on a failed read, so require a real playback window before accepting it.
+  Future<int?> alignmentDelay(int index) async {
+    if (!canAlignCue(index)) return null;
+    final cue = _cues[index];
+    final track = _loadId;
+    final display = _displayId;
+    final previous = _delay;
+    final sample = await _view.playbackWindow();
+    if (!canAdjustTiming || track != _loadId || display != _displayId ||
+        previous != _delay || index >= _cues.length || _cues[index] != cue ||
+        sample.durationMs <= 0 || sample.positionMs < 0 ||
+        sample.positionMs >= sample.durationMs) return null;
+    return sample.positionMs - cue.startMs;
+  }
+
+  Future<bool> applyDelay(int value) async {
+    if (!canAdjustTiming || value.abs() > maxDelay) return false;
+    if (_delay == value) return true;
+    final previous = _delay;
+    _delay = value;
+    return _sendDisplay(restoreDelay: previous);
+  }
+
+  void _update() => unawaited(_sendDisplay());
+
+  Future<bool> _sendDisplay({int? restoreDelay}) async {
     final request = ++_displayId;
     final revision = _revision;
     notifyListeners();
-    unawaited(_display().catchError((Object _) {
-      if (!_current(revision) || request != _displayId) return;
+    try {
+      await _display();
+      return _current(revision) && request == _displayId;
+    } catch (_) {
+      if (!_current(revision) || request != _displayId) return false;
+      if (restoreDelay != null) _delay = restoreDelay;
       _problem = _Problem.remote;
       notifyListeners();
-    }));
+      return false;
+    }
   }
 
   Future<void> _load({
@@ -983,14 +1021,15 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
   void _apply(int value) {
     if (!widget.enabled || widget.controls._working) return;
     setState(() => _preview = null);
-    widget.controls._delay = value.clamp(-5000, 5000);
-    widget.controls._update();
+    const limit = SubtitleControls.maxDelay;
+    unawaited(widget.controls.applyDelay(value.clamp(-limit, limit)));
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final delay = _preview ?? widget.controls.delay;
+    const limit = SubtitleControls.maxDelay;
     String label(int value) => s.videoDelayValue(s.formatNumber(value));
     return SettingsGroup(
       children: [
@@ -1008,15 +1047,15 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
             IconButton(
               tooltip: s.videoCaptionsEarlier,
               icon: const Icon(Icons.remove_rounded),
-              onPressed: !widget.enabled || delay <= -5000
+              onPressed: !widget.enabled || delay <= -limit
                   ? null : () => _apply(delay - 100),
             ),
             Expanded(
               child: Slider(
-                min: -5000,
-                max: 5000,
+                min: -limit.toDouble(),
+                max: limit.toDouble(),
                 divisions: 100,
-                value: delay.clamp(-5000, 5000).toDouble(),
+                value: delay.clamp(-limit, limit).toDouble(),
                 label: label(delay),
                 semanticFormatterCallback: (value) => label(value.round()),
                 onChanged: widget.enabled
@@ -1030,7 +1069,7 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
             IconButton(
               tooltip: s.videoCaptionsLater,
               icon: const Icon(Icons.add_rounded),
-              onPressed: !widget.enabled || delay >= 5000
+              onPressed: !widget.enabled || delay >= limit
                   ? null : () => _apply(delay + 100),
             ),
           ],

@@ -252,6 +252,18 @@ extension ListeningFlowStrings on AppStrings {
     '{0} is unavailable. Open the chapter list.',
     ['\u2068$title\u2069'],
   );
+  String get listeningAlignCue => _text(
+    'listeningFlow.alignCue',
+    'Align this subtitle’s start with the current playback position',
+  );
+  String get listeningAlignmentRange => _text(
+    'listeningFlow.alignmentRange',
+    'Choose a subtitle that starts within 5 seconds of the current playback position.',
+  );
+  String get listeningAlignmentFailed => _text(
+    'listeningFlow.alignmentFailed',
+    'Could not change subtitle timing.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

@@ -425,6 +425,24 @@
     "fa": "{0} در دسترس نیست. فهرست فصل‌ها را باز کنید.",
     "ar": "{0} غير متاح. افتح قائمة الفصول."
   },
+  "listeningFlow.alignCue": {
+    "en": "Align this subtitle’s start with the current playback position",
+    "es": "Ajustar el inicio de este subtítulo a la posición actual de reproducción",
+    "fa": "هماهنگ کردن شروع این زیرنویس با موقعیت فعلی پخش",
+    "ar": "ضبط بداية هذا السطر من الترجمة على موضع التشغيل الحالي"
+  },
+  "listeningFlow.alignmentRange": {
+    "en": "Choose a subtitle that starts within 5 seconds of the current playback position.",
+    "es": "Elige un subtítulo que empiece como máximo 5 segundos antes o después de la posición actual de reproducción.",
+    "fa": "زیرنویسی انتخاب کنید که حداکثر ۵ ثانیه قبل یا بعد از موقعیت فعلی پخش شروع شود.",
+    "ar": "اختر سطر ترجمة يبدأ قبل موضع التشغيل الحالي أو بعده بخمس ثوانٍ على الأكثر."
+  },
+  "listeningFlow.alignmentFailed": {
+    "en": "Could not change subtitle timing.",
+    "es": "No se pudo ajustar la sincronización de los subtítulos.",
+    "fa": "تغییر زمان‌بندی زیرنویس ممکن نشد.",
+    "ar": "تعذّر تغيير توقيت الترجمة."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",
