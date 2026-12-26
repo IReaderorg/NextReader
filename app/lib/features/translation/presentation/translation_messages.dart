@@ -28,7 +28,7 @@ extension DeviceModelMessages on DeviceModelState {
     DeviceModelState.unavailable =>
       nano ? s.deviceNanoUnavailable : s.deviceUnavailable,
     DeviceModelState.basic => s.deviceNanoBasic,
-    DeviceModelState.downloading => s.deviceNanoProgress,
-    DeviceModelState.busy => s.deviceNanoBusy,
+    DeviceModelState.downloading => nano ? s.deviceNanoProgress : s.mlKitBusy,
+    DeviceModelState.busy => nano ? s.deviceNanoBusy : s.mlKitBusy,
   };
 }

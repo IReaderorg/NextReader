@@ -1,4 +1,64 @@
 {
+  "libraryCare.mlKitPackGone": {
+    "en": "This language pack is no longer listed. No removal was requested.",
+    "es": "Este paquete de idioma ya no aparece en la lista. No se solicitó su eliminación.",
+    "fa": "این بستهٔ زبان دیگر در فهرست نیست. درخواست حذفی ارسال نشد.",
+    "ar": "لم تعد حزمة اللغة هذه مدرجة. لم يُرسل طلب لإزالتها."
+  },
+  "libraryCare.mlKitRemove": {
+    "en": "Remove the {0} pack?",
+    "es": "¿Eliminar el paquete de {0}?",
+    "fa": "بستهٔ زبان {0} حذف شود؟",
+    "ar": "هل تريد إزالة حزمة {0}؟"
+  },
+  "libraryCare.mlKitRemoved": {
+    "en": "Removed the {0} pack.",
+    "es": "Se eliminó el paquete de {0}.",
+    "fa": "بستهٔ زبان {0} حذف شد.",
+    "ar": "تمت إزالة حزمة {0}."
+  },
+  "libraryCare.mlKitInstalled": {
+    "en": "Installed language packs",
+    "es": "Paquetes de idiomas instalados",
+    "fa": "بسته‌های زبان نصب‌شده",
+    "ar": "حزم اللغات المثبّتة"
+  },
+  "libraryCare.mlKitShared": {
+    "en": "English is built in. Other language pairs may use the same packs.",
+    "es": "El inglés viene incluido. Otros pares de idiomas pueden usar los mismos paquetes.",
+    "fa": "انگلیسی به‌صورت پیش‌فرض موجود است. جفت‌زبان‌های دیگر هم ممکن است از همین بسته‌ها استفاده کنند.",
+    "ar": "الإنجليزية مدمجة. قد تستخدم أزواج لغات أخرى الحزم نفسها."
+  },
+  "libraryCare.mlKitEmpty": {
+    "en": "No downloaded language packs.",
+    "es": "No hay paquetes de idiomas descargados.",
+    "fa": "هیچ بستهٔ زبانی دانلود نشده است.",
+    "ar": "لا توجد حزم لغات تم تنزيلها."
+  },
+  "libraryCare.mlKitListFailed": {
+    "en": "Could not load installed language packs.",
+    "es": "No se pudieron cargar los paquetes de idiomas instalados.",
+    "fa": "بارگیری فهرست بسته‌های زبان نصب‌شده ممکن نشد.",
+    "ar": "تعذّر تحميل قائمة حزم اللغات المثبّتة."
+  },
+  "libraryCare.mlKitBusy": {
+    "en": "A language pack is in use or being updated. Try again when the operation finishes.",
+    "es": "Hay un paquete de idioma en uso o en proceso de actualización. Inténtalo cuando termine la operación.",
+    "fa": "یک بستهٔ زبان در حال استفاده یا به‌روزرسانی است. پس از پایان عملیات دوباره تلاش کنید.",
+    "ar": "إحدى حزم اللغات قيد الاستخدام أو التحديث. حاول مجددًا بعد انتهاء العملية."
+  },
+  "libraryCare.mlKitRemoveFailed": {
+    "en": "Could not confirm removal. Refresh the list before trying again.",
+    "es": "No se pudo confirmar la eliminación. Actualiza la lista antes de volver a intentarlo.",
+    "fa": "حذف تأیید نشد. پیش از تلاش دوباره، فهرست را به‌روز کنید.",
+    "ar": "تعذّر تأكيد الإزالة. حدّث القائمة قبل المحاولة مجددًا."
+  },
+  "libraryCare.mlKitRemoveEffect": {
+    "en": "Every language pair that uses this pack will need it downloaded again for offline translation.",
+    "es": "Cada par de idiomas que use este paquete necesitará volver a descargarlo para traducir sin conexión.",
+    "fa": "برای ترجمهٔ آفلاین با هر جفت‌زبانی که از این بسته استفاده می‌کند، باید آن را دوباره دانلود کنید.",
+    "ar": "ستحتاج إلى تنزيل هذه الحزمة مجددًا للترجمة بلا اتصال مع أي زوج لغات يستخدمها."
+  },
   "libraryCare.subtitleReviewCost": {
     "en": "The provider may charge for each batch of subtitle text, including retries.",
     "es": "El proveedor puede cobrar por cada lote de subtítulos, incluidos los reintentos.",

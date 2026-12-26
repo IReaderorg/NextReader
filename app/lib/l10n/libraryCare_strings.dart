@@ -1,6 +1,52 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get mlKitPackGone => _text(
+    'libraryCare.mlKitPackGone',
+    'This language pack is no longer listed. No removal was requested.',
+  );
+
+  String mlKitRemove(String language) =>
+      _text('libraryCare.mlKitRemove', 'Remove the {0} pack?', [language]);
+
+  String mlKitRemoved(String language) =>
+      _text('libraryCare.mlKitRemoved', 'Removed the {0} pack.', [language]);
+
+  String get mlKitInstalled => _text(
+    'libraryCare.mlKitInstalled',
+    'Installed language packs',
+  );
+
+  String get mlKitShared => _text(
+    'libraryCare.mlKitShared',
+    'English is built in. Other language pairs may use the same packs.',
+  );
+
+  String get mlKitEmpty => _text(
+    'libraryCare.mlKitEmpty',
+    'No downloaded language packs.',
+  );
+
+  String get mlKitListFailed => _text(
+    'libraryCare.mlKitListFailed',
+    'Could not load installed language packs.',
+  );
+
+  String get mlKitBusy => _text(
+    'libraryCare.mlKitBusy',
+    'A language pack is in use or being updated. Try again when the operation finishes.',
+  );
+
+  String get mlKitRemoveFailed => _text(
+    'libraryCare.mlKitRemoveFailed',
+    'Could not confirm removal. Refresh the list before trying again.',
+  );
+
+  String get mlKitRemoveEffect => _text(
+    'libraryCare.mlKitRemoveEffect',
+    'Every language pair that uses this pack will need it downloaded again for offline translation.',
+  );
+
   String get subtitleReviewCost => _text(
     'libraryCare.subtitleReviewCost',
     'The provider may charge for each batch of subtitle text, including retries.',

@@ -28,6 +28,53 @@ abstract final class DeviceTranslation {
     }
   }
 
+  static bool _packCode(String code) =>
+      code.length == 2 &&
+      code != 'en' &&
+      code.codeUnits.every((unit) => unit >= 97 && unit <= 122);
+
+  /// Removable ML Kit packs only. Null means the local inventory is unavailable.
+  static Future<List<String>?> installedLanguages() async {
+    if (!supported) return null;
+    try {
+      final codes = await _channel.invokeListMethod<String>('installedLanguages');
+      if (codes == null || !codes.every(_packCode)) return null;
+      return List<String>.unmodifiable(codes);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  static Future<DeviceModelState> removeLanguage(
+    String language, {
+    required bool approved,
+  }) async {
+    if (!supported || !approved) return DeviceModelState.unavailable;
+    if (!_packCode(language)) return DeviceModelState.unsupported;
+    try {
+      final state = await _channel.invokeMethod<String>('removeLanguage', {
+        'language': language,
+        'approved': approved,
+      });
+      return switch (state) {
+        'missing' => DeviceModelState.missing,
+        'busy' => DeviceModelState.busy,
+        'unsupported' => DeviceModelState.unsupported,
+        _ => DeviceModelState.unavailable,
+      };
+    } on PlatformException {
+      return DeviceModelState.unavailable;
+    } on MissingPluginException {
+      return DeviceModelState.unavailable;
+    } on TypeError {
+      return DeviceModelState.unavailable;
+    }
+  }
+
   static Future<DeviceModelState> models(
     String source,
     String target, {
